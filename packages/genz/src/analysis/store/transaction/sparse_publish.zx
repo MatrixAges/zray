@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 
 import builtin from "../../../ast/context/builtin"
 import checked from "../../../ast/context/checked"
@@ -7,8 +6,7 @@ import dereference from "../../../ast/context/dereference"
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
 import invoke from "../../../ast/context/method"
-import object from "../../../ast/context/object"
-import append from "../../../ast/fields/append_values"
+import tuple from "../../../ast/context/tuple"
 import empty from "../../../ast/fields/empty"
 import assign from "../../../ast/statements/builder/assignment"
 import evaluate from "../../../ast/statements/builder/evaluate"
@@ -18,10 +16,16 @@ import { allocator_name, create_member } from "../../construction/const"
 import { prepared_method } from "../claim/const"
 import { pending_name } from "../const"
 import bind from "./sparse_bind"
+import stage from "./sparse_stage"
 
 import type { Columns as Fields } from "../../../ast/fields/model"
 import type { Output as Binding } from "./sparse_bind"
-import type { Buffer as Input, Emit } from "./sparse_model"
+import type { Emit, LoweredColumn, Target } from "./sparse_model"
+import type { State } from "./sparse_stage"
+
+export type Input = Emit & Target & {
+    columns: LoweredColumn[]
+}
 
 export type Output = Emit & {
     fields: Fields
@@ -52,6 +56,7 @@ export default function (in: Input): Output {
     }))
 
     const box = bind({
+        writer: in.writer,
         context: created.state,
         statements: in.statements,
         name: "zx_sparse_object",
@@ -69,20 +74,33 @@ export default function (in: Input): Output {
         value: old.id
     })
 
-    const changed = field({
-        state: shell.state,
-        target: box.id,
-        name: in.field
-    })
+    const initial: State = {
+        ...in.omit(["columns"]),
+        context: shell.state,
+        statements: copied,
+        box: box.id,
+        fields: empty({}),
+        edits: []
+    }
 
-    const set = assign({
-        state: copied,
-        target: changed.id,
-        value: in.items
+    const staged = loop({
+        state: initial,
+        index: 0
+    }, {
+        while: work => work.index < in.columns.length,
+        next: work => {
+            work.state = stage({
+                state: work.state,
+                column: in.columns[work.index]
+            })
+
+            work.index += 1
+        },
+        return: work => work.state
     })
 
     const pending = identifier({
-        state: changed.state,
+        state: staged.context,
         name: bytes.fromText(pending_name)
     })
 
@@ -92,70 +110,45 @@ export default function (in: Input): Output {
         name: in.slot_name
     })
 
-    const staged = assign({
-        state: set,
+    const stored = assign({
+        state: staged.statements,
         target: target.id,
         value: box.id
     })
 
-    const version = builtin({
+    const edits = tuple({
         state: target.state,
-        name: ExpressionsBuiltinName.IntFromPtr,
-        arguments: [box.id]
-    })
-
-    const fields = append({
-        table: empty({}),
-        names: [
-            bytes.fromText("items"),
-            bytes.fromText("index"),
-            bytes.fromText("value"),
-            bytes.fromText("slot"),
-            bytes.fromText("version"),
-            bytes.fromText("capacity")
-        ],
-        values: [
-            in.items,
-            in.position,
-            in.replacement,
-            in.slot,
-            version.id,
-            in.capacity
-        ]
-    })
-
-    const edit = object({
-        state: version.state,
-        first: target.state.source.field_base,
-        count: integers.narrow(fields.name.length)
+        values: staged.edits
     })
 
     const returned: Binding? = match {
         in.result == null => null,
         _ => bind({
-            context: edit.state,
-            statements: staged,
+            writer: in.writer,
+            context: edits.state,
+            statements: stored,
             name: "zx_sparse_result",
             value: in.result
         })
     }
 
     const committed = checked(invoke({
-        state: returned == null ? edit.state : returned.context,
+        state: returned == null ? edits.state : returned.context,
         target: in.receiver,
         path: [prepared_method],
         arguments: [
             pending.id,
-            edit.id
+            edits.id
         ]
     }))
 
     return {
+        writer: in.writer,
         context: committed.state,
-        fields,
+        fields: staged.fields,
         statements: result({
             state: evaluate({
-                state: returned == null ? staged : returned.statements,
+                state: returned == null ? stored : returned.statements,
                 value: committed.id,
                 discard: false
             }),

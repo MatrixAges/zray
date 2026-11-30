@@ -1,0 +1,73 @@
+<Module>
+    <Type from="model" as="Call" />
+
+    <Args in={Call.Converted} out={Call.Invocation} />
+
+    <Call
+        fn="spans"
+        in={[
+            $in.argument,
+            $in.call,
+            $in.converted
+        ]}
+    />
+
+    <If on={!$in.finish}>
+        <Return
+            value={{
+                value: $ctx.spans,
+                uses_context: $in.uses_context
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../../ast/rows/collect_spans"
+        in={[
+            $in.writer,
+            [],
+            [],
+            $ctx.spans.parts,
+            $ctx.spans.last,
+            true,
+            false
+        ]}
+    />
+
+    <Call fn="../../tasks/worker/execute/reference" />
+
+    <If on={$in.unwrap_empty && $ctx.reference.count == 0}>
+        <Return
+            value={{
+                value: {
+                    root: $ctx.spans.root,
+                    parts: [],
+                    last: 0
+                },
+                uses_context: $in.uses_context
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../aggregate/execute/finish_stored"
+        in={[
+            $in.frame,
+            $in.writer,
+            $ctx.collect_spans,
+            $ctx.spans.root,
+            null
+        ]}
+    />
+
+    <Return
+        value={{
+            value: {
+                root: $ctx.finish_stored,
+                parts: [],
+                last: 0
+            },
+            uses_context: $in.uses_context
+        }}
+    />
+</Module>

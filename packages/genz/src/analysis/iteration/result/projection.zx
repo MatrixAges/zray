@@ -1,5 +1,3 @@
-import { Operation } from "./projection/model"
-
 import type { LoopConsumer } from "lowering_host"
 import type { Request } from "./projection/model"
 
@@ -10,21 +8,10 @@ export type Output = Request
 export default function (in: Input): Output {
     const [consumer, state, buffered, row] = in
 
-    const operation = match {
-        buffered && row != null => Operation.ReadBuffered,
-        buffered => Operation.ApplyBuffered,
-        row != null => Operation.Read,
-        _ => Operation.Apply
-    }
-
     return {
-        operation,
-        ...consumer.pick([
-            "symbol",
-            "result",
-            "layout"
-        ]),
+        consumer,
         state,
+        buffered,
         row
     }
 }

@@ -9,50 +9,53 @@ import { Property } from "../../types/layout/query"
 import { buffered_flag, flag_radix } from "../buffers/const"
 import { Action } from "./model"
 
-import type { Input, Progress as Output } from "./execute_model"
+import type { Progress as Output, Request } from "./execute_model"
+
+export type Input = [Request, bool]
 
 export default function (in: Input): Output {
-    const row = integers.widen(in.subject)
-    const type_id = in.expressions.types[row]
+    const [request, projected_output] = in
+
+    const row = integers.widen(request.subject)
+    const type_id = request.expressions.types[row]
     const index = integers.widen(type_id)
-    const value = in.layouts[index]
-    const selected = in.consumer
+    const value = request.layouts[index]
+    const selected = request.consumer
 
     const scalar_result = selected != null && scalar({
-        kinds: in.types.kinds,
-        first: in.types.first,
-        type_id: in.expressions.types[integers.widen(selected.result)]
+        kinds: request.types.kinds,
+        first: request.types.first,
+        type_id: request.expressions.types[integers.widen(selected.result)]
     })
 
     const projected = selected != null && projection([
-        in.expressions,
+        request.expressions,
         integers.widen(selected.symbol),
         integers.widen(selected.result)
     ])
 
-    const buffer_candidate = row < in.flags.length &&
-        (in.flags[row] / buffered_flag) % flag_radix != 0
+    const buffer_candidate = row < request.flags.length &&
+        (request.flags[row] / buffered_flag) % flag_radix != 0
 
     return {
-        ...in.omit([
+        ...request.omit([
             "layouts",
             "state_queries",
             "subject",
             "mode",
             "state_active",
-            "consumer",
-            "projected_output"
+            "consumer"
         ]),
         type_id,
-        state_type: in.expressions.types[integers.widen(in.initial)],
+        state_type: request.expressions.types[integers.widen(request.initial)],
         action: Action.CheckPure,
         forwarded: null,
         running: true,
         facts: {
-            mode: in.mode,
-            state_active: in.state_active,
+            mode: request.mode,
+            state_active: request.state_active,
             consumer: selected != null,
-            projected_output: in.projected_output,
+            projected_output,
             flat: layoutQuery({
                 value,
                 property: Property.Flat
@@ -66,7 +69,7 @@ export default function (in: Input): Output {
                 property: Property.Aggregate
             }),
             state_represented: stateQuery({
-                value: in.state_queries[index],
+                value: request.state_queries[index],
                 property: StateProperty.Represented
             }),
             buffer_candidate,

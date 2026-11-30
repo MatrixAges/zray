@@ -1,0 +1,28 @@
+import type { Table } from "./batch_model"
+
+export type Input = {
+    table: Table,
+    index: u64
+}
+
+export type Output = u64
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const before = in.table.first[0]
+    const end = in.table.first.length
+
+    $store.batch.table = {
+        ...in.table,
+        first: in.table.first
+            .with(0, 33)
+            .with(0, 44)
+            .push(55)[0]
+            .with(end, 66),
+        second: in.table.second.with(in.index, 77),
+        rows: in.table.rows.with(0, in.table.rows[1])
+    }
+
+    return before
+}

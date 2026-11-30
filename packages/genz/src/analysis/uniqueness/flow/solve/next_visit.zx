@@ -1,24 +1,24 @@
-import type { Advance, Visit } from "../fixpoint/model"
+import type { Visit } from "../fixpoint/model"
 import type { RecursiveCursor as Output } from "./model"
 
 export type Input = {
-    queue: Advance,
+    cursor: Output,
     visit: Visit,
     changed: bool
 }
 
 export default function (in: Input): Output {
-    const { queue, visit, changed } = in
+    const { cursor, visit, changed } = in
 
     return {
+        ...cursor,
         queue: {
-            ...queue,
+            ...cursor.queue,
             indices: visit.indices,
             queued: visit.queued,
             count: visit.count,
             changed: changed ? visit.index : null
         },
-        started: true,
         running: true
     }
 }

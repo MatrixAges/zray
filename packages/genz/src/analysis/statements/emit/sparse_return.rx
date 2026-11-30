@@ -12,12 +12,15 @@
     <Call fn="sparse_setup" in={$in.omit(["fallthrough"])} />
 
     <Call
-        fn="../../collections/update/sparse_operands"
-        in={$ctx.sparse_setup.operands}
+        fn="../../store/transaction/sparse_publish"
+        in={$ctx.sparse_setup.omit([
+            "scopes",
+            "enabled",
+            "available",
+            "matches",
+            "capture"
+        ])}
     />
-
-    <Call fn="../../collections/update/sparse_buffer" />
-    <Call fn="../../store/transaction/sparse_publish" />
 
     <Call
         fn="sparse_finish"
@@ -77,7 +80,7 @@
                 $ctx.sparse_finish,
                 $ctx.store_write
             ],
-            value: $ctx.sparse_setup.operands.result
+            value: $ctx.sparse_setup.result
         }}
     />
 

@@ -7,6 +7,8 @@ import type {
 import type { Prepare, Prepared } from "../../conversion/output/model"
 import type { Input as TypeInput, Plan as TypePlan } from "../../types/model"
 
+export { StoredType, materializeType } from "lowering_host"
+
 export { Operation as BorrowOperation } from "../../borrow/model"
 export { Operation as ConversionOperation } from "../../conversion/model"
 export { Operation as TypeOperation } from "../../types/model"
@@ -17,11 +19,13 @@ export type Root = {
     root: u32
 }
 
-export type Borrow = Root & {
+export type Borrow = {
+    frame: Lowering,
     source: BorrowInput
 }
 
-export type Input = Root & {
+export type Input = {
+    frame: Lowering,
     source: ConversionInput
 }
 

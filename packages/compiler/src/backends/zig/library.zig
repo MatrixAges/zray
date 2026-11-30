@@ -589,13 +589,7 @@ pub const Gateway = struct {
             else => unreachable,
         }) orelse return error.MissingGatewayService;
 
-        const routes = try allocator.alloc(Route, published.len);
-
-        for (published, routes) |item, *route| {
-            route.* = .{ .path = item.path, .method = item.method, .service = @intCast(item.service) };
-        }
-
-        return routes;
+        return zx.columns.bridge([]const Route, allocator, published);
     }
     pub fn create(result: *const Library, bundle: *Bundle, options: Gateway.Options) !modules.Bundle {
         var frame: Workflow = .{

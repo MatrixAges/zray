@@ -1,3 +1,5 @@
+import { parallel_minimum } from "./preparation"
+
 import type { Cursor, Request } from "./preparation"
 
 export type Input = [Request, Cursor, u64]
@@ -10,9 +12,9 @@ export type Output = {
 export default function (in: Input): Output {
     const [request, accepted, workers] = in
     const { count, last } = accepted
-    const { minimum, selection } = request
+    const { selection } = request
 
-    const limit = workers >= minimum ? workers : minimum
+    const limit = workers >= parallel_minimum ? workers : parallel_minimum
 
     const next = match {
         count == limit => last + 1,
@@ -20,7 +22,7 @@ export default function (in: Input): Output {
     }
 
     const participants = match {
-        count < minimum => 0,
+        count < parallel_minimum => 0,
         count < workers => count,
         _ => workers
     }

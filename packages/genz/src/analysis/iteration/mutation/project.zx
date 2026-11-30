@@ -2,7 +2,7 @@ import bytes from "std:bytes"
 
 import field from "../../../ast/context/field"
 import { length_member } from "../../intrinsics/index/const"
-import { owner_field, items_field } from "../types/const"
+import { items_field, owned_field, owner_field } from "../types/const"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -25,9 +25,16 @@ export default function (in: Input): Output {
         name: bytes.fromText(length_member)
     })
 
+    const owned = field({
+        state: length.state,
+        target: in.source.target.reference,
+        name: bytes.fromText(owned_field)
+    })
+
     return {
         ...in,
-        context: length.state,
+        context: owned.state,
+        owned: owned.id,
         owner: owner.id,
         items: items.id,
         length: length.id

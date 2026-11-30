@@ -1,0 +1,49 @@
+<Module>
+    <Type from="../body/model" as="Body" />
+
+    <Args
+        in={Body.Build & {
+            index: u32,
+            retain: bool
+        }}
+        out={Body.Facts?}
+    />
+
+    <Store from="execution" as="flow" />
+
+    <If on={!$in.retain}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        fn="retained_facts"
+        in={{
+            index: $in.index,
+            retained: $store.flow.retained
+        }}
+    />
+
+    <If on={$ctx.retained_facts != null}>
+        <Return value={$ctx.retained_facts} />
+    </If>
+
+    <Call
+        module="../body/build"
+        in={$in.pick([
+            "source",
+            "counts"
+        ])}
+    />
+
+    <Call
+        fn="retain_facts"
+        in={{
+            retained: $store.flow.retained,
+            index: $in.index,
+            facts: $ctx.build
+        }}
+        setter={[$store.flow.retained]}
+    />
+
+    <Return value={$ctx.build} />
+</Module>

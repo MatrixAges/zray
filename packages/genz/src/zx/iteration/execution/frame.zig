@@ -168,7 +168,7 @@ pub const Preparation = struct {
 
     pub fn beginLoweredLoop(frame: *Frame) Error!Admission {
         const self = frame.lowering;
-        const projected = if (frame.consumer) |selected| try @import("../../iteration_value/result.zig").candidate(self.allocator, self.program, selected) else false;
+        const projected = !generated and if (frame.consumer) |selected| try @import("../../iteration_value/result.zig").candidate(self.allocator, self.program, selected) else false;
 
         if (!generated) {
             frame.name = try self.fresh("state");

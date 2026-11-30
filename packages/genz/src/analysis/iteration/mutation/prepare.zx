@@ -1,8 +1,18 @@
+import bytes from "std:bytes"
 import integers from "std:integer"
 
+import call from "../../../ast/context/call"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import unary from "../../../ast/context/unary"
 import branch from "../../../ast/statements/branch"
+import { ExpressionsUnaryOperator } from "../../../printer/model/expressions"
+import {
+    allocator_name,
+    append_member,
+    append_reserved_member
+} from "../buffer/const"
 import branches from "../buffer/prepare/branches"
-import project from "../buffer/prepare/project_context"
 import { Mode } from "./model"
 
 import type { State as Input, State as Output } from "./model"
@@ -11,38 +21,74 @@ export default function (in: Input): Output {
     const first = in.context.source.statement_base +
         integers.narrow(in.context.statements.tags.length)
 
-    const projected = project({
-        context: in.context,
-        value: in.source.target.reference,
-        detached_owner: in.source.detached ? in.owner : null,
-        reserved: in.source.mode == Mode.Push
+    const reserved = in.source.mode == Mode.Push
+    const member = reserved ? append_reserved_member : append_member
+
+    const append = field({
+        state: in.context,
+        target: in.owner,
+        name: bytes.fromText(member)
     })
 
-    const prepared = branches(projected)
+    const allocator = identifier({
+        state: append.state,
+        name: bytes.fromText(allocator_name)
+    })
+
+    const arguments = match {
+        reserved => [in.items],
+        _ => [
+            allocator.id,
+            in.items
+        ]
+    }
+
+    const copied = call({
+        state: allocator.state,
+        callee: append.id,
+        arguments,
+        fallible: !reserved
+    })
+
+    const prepared = branches({
+        context: copied.state,
+        owner: in.owner,
+        items: in.items,
+        owned: in.owned,
+        copied: copied.id
+    })
+
+    const borrowed = unary({
+        state: prepared.context,
+        operator: ExpressionsUnaryOperator.Not,
+        operand: in.owned
+    })
+
+    const context = reserved ? borrowed.state : prepared.context
 
     const selected = branch({
         table: {
-            ...prepared.context.statements,
+            ...context.statements,
             ...in.body
         },
         base: 0,
-        condition: prepared.owned,
-        yes_start: first,
+        condition: reserved ? borrowed.id : in.owned,
+        yes_start: reserved ? first + 1 : first,
         yes_count: 1,
-        no_start: first + 1,
-        no_count: 1
+        no_start: reserved ? 0 : first + 1,
+        no_count: reserved ? 0 : 1
     })
 
     return {
         ...in,
         context: {
-            ...prepared.context,
+            ...context,
             statements: {
                 ...selected.table,
-                tags: prepared.context.statements.tags,
-                offsets: prepared.context.statements.offsets
+                tags: context.statements.tags,
+                offsets: context.statements.offsets
             },
-            valid: prepared.context.valid && selected.valid
+            valid: context.valid && selected.valid
         },
         body: selected.table.pick([
             "tags",

@@ -1,3 +1,4 @@
+import { parallel_minimum } from "./preparation"
 import preview from "./preview"
 
 import type { Request } from "./preparation"
@@ -8,16 +9,16 @@ export type Input = Request
 export type Output = Selected?
 
 export default function (in: Input): Output {
-    const { selection, minimum } = in
+    const { selection } = in
 
-    if (selection.end - selection.start < minimum) {
+    if (selection.end - selection.start < parallel_minimum) {
         return null
     }
 
     const initial = preview({
         ...selection,
-        capacity: minimum
+        capacity: parallel_minimum
     })
 
-    return initial.positions.length < minimum ? null : initial
+    return initial.positions.length < parallel_minimum ? null : initial
 }

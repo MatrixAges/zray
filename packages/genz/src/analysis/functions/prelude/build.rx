@@ -1,9 +1,18 @@
 <Module>
     <Type from="model" as="Prelude" />
+    <Type from="publication" as="AST" />
 
-    <Args in={Prelude.Input} out={Prelude.Output} />
+    <Args in={Prelude.Request} out={Prelude.Published} />
 
-    <Call fn="safety" in={$in} />
+    <Call fn="../../../ast/rows/uncaptured_origin" in={$in.writer} />
+
+    <Call
+        fn="safety"
+        in={{
+            ...$in.omit(["writer"]),
+            bases: $ctx.uncaptured_origin
+        }}
+    />
 
     <Call module="resource" />
 
@@ -11,5 +20,50 @@
     <Call fn="unused" />
     <Call fn="finish" />
 
-    <Return value={$ctx.finish} />
+    <Call fn="publication.requireAllocation" in={$ctx.finish.valid} />
+    <Call fn="publication" in={$ctx.finish} />
+
+    <Task name="expressions">
+        <Call
+            fn="publication.publishAstRows"
+            in={[
+                $in.writer,
+                {
+                    expression: $ctx.publication.expression
+                }
+            ]}
+        />
+    </Task>
+
+    <Call
+        fn="publication.publishAstRows"
+        in={[
+            $in.writer,
+            {
+                field: {
+                    source: $ctx.finish.fields,
+                    borrow_text: true
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="../../../ast/statements/publish_span"
+        in={{
+            writer: $in.writer,
+            ...$ctx.publication.statement,
+            ownership: AST.AstPayloadOwnership.BorrowingText
+        }}
+    />
+
+    <Return
+        value={{
+            ...$ctx.finish.pick([
+                "declarations",
+                "uses_io"
+            ]),
+            span: $ctx.publish_span
+        }}
+    />
 </Module>

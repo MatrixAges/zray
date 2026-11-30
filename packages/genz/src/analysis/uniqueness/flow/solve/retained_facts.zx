@@ -1,0 +1,18 @@
+import integers from "std:integer"
+
+import type { Facts } from "../body/model"
+
+export type Retained = {
+    facts: Facts?[]
+}
+
+export type Input = {
+    retained: Retained,
+    index: u32
+}
+
+export type Output = Facts?
+
+export default function (in: Input): Output {
+    return in.retained.facts[integers.widen(in.index)]
+}

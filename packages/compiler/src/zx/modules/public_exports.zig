@@ -131,30 +131,8 @@ pub fn invalidRootName(allocator: std.mem.Allocator, roots: anytype) std.mem.All
 
     if (comptime !generated_mode) return (try seedSelect(allocator, roots, @as([]const ir.Constant, &.{}), empty, true, null)).invalid_name;
 
-    const memory = zx.memory;
     const generated = @import("generated_project_public_exports");
-    const Input = std.meta.Child(generated.Input);
-    const names = memory.borrowTextColumn("name", roots);
-    const unused_names = memory.borrowTextColumn("name", empty);
-    const ids = memory.borrowOptionalU32Column("id", empty);
-
-    const keys: std.meta.Child(@FieldType(Input, "keys")) = .{
-        .first = @ptrCast(&names),
-        .second = @ptrCast(&unused_names),
-        .third = @ptrCast(&unused_names),
-        .second_start = roots.len,
-        .third_start = roots.len,
-        .count = roots.len,
-    };
-
-    const input: Input = .{
-        .keys = &keys,
-        .roots = true,
-        .own = null,
-        .ids = @ptrCast(&ids),
-        .signature = null,
-    };
-
+    const names = zx.memory.borrowTextColumn("name", roots);
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -162,13 +140,13 @@ pub fn invalidRootName(allocator: std.mem.Allocator, roots: anytype) std.mem.All
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-    const output = generated.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const invalid = zx.columns.invoke(generated.executeValue, scratch.allocator(), &names) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         error.IndexOutOfBounds => unreachable,
         else => unreachable,
     };
 
-    return if (output.invalid_name) |index| @intCast(index) else null;
+    return if (invalid) |index| @intCast(index) else null;
 }
 
 fn seedSelect(allocator: std.mem.Allocator, first: anytype, second: []const ir.Constant, functions: anytype, roots: bool, own: ?ir.FunctionId) std.mem.Allocator.Error!Plan {

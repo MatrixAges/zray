@@ -9,18 +9,12 @@ pub const projection = seed.projection;
 pub const independent = seed.independent;
 
 pub fn read(self: *Lower, consumer: Consumer, id: ir.ExprId, state: node.ExpressionId) Lower.Error!node.ExpressionId {
-    if (@import("genz_options").generated_analysis) return Execution.read(self, consumer.symbol, id, state);
-
-    return readSeed(self, consumer, id, state);
-}
-
-fn readSeed(self: *Lower, consumer: Consumer, id: ir.ExprId, state: node.ExpressionId) Lower.Error!node.ExpressionId {
     const expression = self.program.expression(id);
 
     return switch (expression.value) {
         .reference => |symbol| if (symbol == consumer.symbol) state else unreachable,
         .field, .tuple_field => |field| value: {
-            const target = try readSeed(self, consumer, field.target, state);
+            const target = try read(self, consumer, field.target, state);
             const type_id = self.program.expression(field.target).type_id;
             const kind = self.program.typeOf(type_id);
             const name = if (expression.value == .field) kind.object.at(field.index).name else try std.fmt.allocPrint(self.allocator, "{d}", .{field.index});
@@ -31,13 +25,13 @@ fn readSeed(self: *Lower, consumer: Consumer, id: ir.ExprId, state: node.Express
             break :value fromAbi(self, expression.type_id, projected);
         },
         .index => |item| value: {
-            const projected = try @import("intrinsics/seed.zig").index(self, try @import("state_value/list.zig").items(self, self.program.expression(item.target).type_id, try readSeed(self, consumer, item.target, state)), try self.expr(item.index));
+            const projected = try @import("intrinsics/seed.zig").index(self, try @import("state_value/list.zig").items(self, self.program.expression(item.target).type_id, try read(self, consumer, item.target, state)), try self.expr(item.index));
 
             if (!self.state_active or !self.state_plan.represented(self.program, expression.type_id)) break :value projected;
 
             break :value @import("state_value/element_emission.zig").Elements.expression(self, self.program.expression(item.target).type_id, projected);
         },
-        .length => |child| self.cast(try self.typeExpr(expression.type_id), try self.field(try @import("state_value/list.zig").items(self, self.program.expression(child).type_id, try readSeed(self, consumer, child, state)), "len")),
+        .length => |child| self.cast(try self.typeExpr(expression.type_id), try self.field(try @import("state_value/list.zig").items(self, self.program.expression(child).type_id, try read(self, consumer, child, state)), "len")),
         else => unreachable,
     };
 }
@@ -99,9 +93,6 @@ pub fn Continuation(comptime Store: type) type {
 pub const Execution = struct {
     const zx = @import("zx");
     const publication = @import("construction/publication.zig");
-    const reader = @import("generated_consumer_read");
-    const ReadInput = std.meta.Child(reader.Input);
-    const ReadSource = std.meta.Child(@FieldType(ReadInput, "source"));
 
     const SimdHost = struct {
         lowering: *Lower,
@@ -145,40 +136,5 @@ pub const Execution = struct {
         const result = entry.executeIn(owner, &input, SimdHost{ .lowering = self }) catch |err| return publication.failure(err);
 
         return if (result) |value| @fromBackingInt(value) else null;
-    }
-    fn read(self: *Lower, symbol: ir.SymbolId, root: ir.ExprId, state: node.ExpressionId) Lower.Error!node.ExpressionId {
-        var arena = std.heap.ArenaAllocator.init(self.workspace);
-        var storage: [1024]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&storage, arena.allocator());
-
-        defer arena.deinit();
-
-        const program: *const ir.Program = &self.program;
-        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(ReadSource, "types")), program.types);
-
-        const source: ReadSource = .{
-            .table = zx.columns.pointer(@FieldType(ReadSource, "table"), &program.expressions),
-            .types = &types,
-            .selected = self.state_plan.selected,
-            .queries = zx.columns.slice(@FieldType(ReadSource, "queries"), self.state_plan.queries),
-            .element_storage = self.state_plan.element_storage,
-            .active = self.state_active,
-            .root = @backingInt(root),
-            .symbol = @backingInt(symbol),
-        };
-
-        const ast_writer = publication.Writer.init(self);
-        const writer = ast_writer.bind();
-
-        const input: ReadInput = .{
-            .frame = @ptrCast(self),
-            .writer = @ptrCast(&writer),
-            .source = &source,
-            .state = @backingInt(state),
-        };
-
-        const output = reader.executeIn(scratch.allocator(), &input) catch |err| return publication.failure(err);
-
-        return @fromBackingInt(output);
     }
 };

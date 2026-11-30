@@ -32,7 +32,14 @@
     <Call
         module="../unification/commit"
         in={{
-            graph: $in.scalar,
+            graph: {
+                parents: $in.view.parents,
+                kinds: $in.view.graph.kinds,
+                arguments: $in.view.graph.arguments,
+                allowed: $in.view.allowed,
+                type_kinds: $in.view.types.kinds,
+                type_arguments: $in.view.types.first
+            },
             parent: $in.frame.parent,
             ...$ctx.constraint_pair
         }}

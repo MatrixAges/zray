@@ -6,6 +6,16 @@
     <Store from="../../aggregate/operands/observation" as="observation" />
 
     <Call
+        fn="prepare_layout"
+        in={$in.pick([
+            "frame",
+            "mode",
+            "types",
+            "type_id"
+        ])}
+    />
+
+    <Call
         module="../../aggregate/operands/evaluate"
         in={{
             ...$in.pick([
@@ -28,11 +38,11 @@
 
     <Call
         fn="layout"
-        in={$in.pick([
-            "frame",
-            "layout",
-            "type_id"
-        ])}
+        in={{
+            frame: $in.frame,
+            type_id: $in.type_id,
+            prepared: $ctx.prepare_layout.layout
+        }}
     />
 
     <Call fn="../../../ast/rows/origin" in={$in.writer} />
@@ -49,6 +59,7 @@
             $in,
             $ctx.evaluate,
             $ctx.layout,
+            $ctx.prepare_layout.element,
             $ctx.iteration,
             $ctx.origin,
             $store.observation.cache

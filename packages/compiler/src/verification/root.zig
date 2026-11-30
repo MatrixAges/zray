@@ -525,8 +525,10 @@ pub const Expression = struct {
         temporary: std.mem.Allocator,
         store_0: *CallCache,
         store_1: *Store,
+        store_2: *Graph.Definitions,
         pub fn commit(host: *Host, pending: rule.zx_pending) zx.Error!void {
             if (pending.store_0) |updated| host.store_0.* = updated;
+            if (pending.store_2) |updated| host.store_2.* = updated;
 
             const operation = pending.store_1 orelse return;
             const request = operation.request.?;
@@ -543,20 +545,11 @@ pub const Expression = struct {
 
                     result.value = try value.view(@TypeOf(result.value), allocator);
                 },
-                .Bind => result.text = try evaluator.boolean(request.text.?, host.span),
                 .Select => {
                     const yes = Evaluation.fromView(request.yes.?);
                     const no = Evaluation.fromView(request.no.?);
                     const selected = try evaluator.graph.select(evaluator.program, host.target, request.text.?, yes.value, no.value, host.span);
                     result.value = try (Evaluation{ .value = selected }).view(@TypeOf(result.value), allocator);
-                },
-                .Retain => {
-                    const value = try evaluator.retainAt(host.target, host.span, .{
-                        .value = Evaluation.fromView(request.value.?).value,
-                        .safe = request.text.?,
-                    });
-
-                    result.value = try value.view(@TypeOf(result.value), allocator);
                 },
                 .ExecuteCall => {
                     const value = try executeCallee(evaluator, request.row.?, Evaluation.fromView(request.value.?).value);
@@ -601,6 +594,7 @@ pub const Expression = struct {
             .types = &evaluator.types.?,
             .functions = &functions,
             .id = @backingInt(id),
+            .file = evaluator.program.file_name,
             .depth = depth,
             .call_depth = evaluator.call_depth,
             .environment = evaluator.environment,
@@ -616,7 +610,6 @@ pub const Expression = struct {
         var store: Store = &.{
             .request = null,
             .result = &.{
-                .text = "",
                 .value = &.{ .text = null, .fields = &.{}, .safe = "true" },
             },
         };
@@ -628,12 +621,14 @@ pub const Expression = struct {
             .temporary = temporary.allocator(),
             .store_0 = &evaluator.graph.calls,
             .store_1 = &store,
+            .store_2 = &evaluator.graph.definitions,
         };
 
         const outcome = rule.executeIn(evaluator.allocator, &input, &host) catch |err| return ContractExecution.failure(err);
 
         if (outcome.diagnostic) |message| return evaluator.reporter.fail(.unsupported, span, message);
         if (outcome.contract) |message| return evaluator.reporter.fail(.contract, span, message);
+        if (outcome.failure) |rejected| return if (rejected.message) |message| evaluator.reporter.fail(.unsupported, span, message) else error.InvalidSource;
 
         if (outcome.fields) |rows| {
             const fields = try evaluator.allocator.alloc(Value, rows.len);
@@ -643,15 +638,7 @@ pub const Expression = struct {
             return .{ .value = .{ .fields = fields }, .safe = outcome.safe orelse "true" };
         }
 
-        if (outcome.value) |source| {
-            var evaluated = Evaluation.fromView(source);
-
-            if (outcome.safe) |safe| evaluated.safe = safe;
-
-            return evaluated;
-        }
-
-        return .{ .value = .{ .scalar = outcome.scalar }, .safe = outcome.safe orelse "true" };
+        return Evaluation.fromView(outcome.value);
     }
     pub const Value = struct {
         scalar: ?[]const u8 = null,
@@ -708,20 +695,11 @@ pub const Expression = struct {
             const row = @backingInt(id);
             const target: ir.TypeId = @fromBackingInt(table.types[row]);
             const span: zx.Span = .{ .start = @intCast(table.span_start[row]), .end = @intCast(table.span_end[row]) };
-            const result = try self.retainAt(target, span, try execute(self, id, target, span));
+            const result = try execute(self, id, target, span);
 
             try self.cache.put(self.scratch.allocator(), id, result);
 
             return result;
-        }
-        pub fn retainAt(self: *Self, target: ir.TypeId, span: zx.Span, result: Evaluation) zx.Error!Evaluation {
-            return .{
-                .value = try self.graph.retain(self.program, target, result.value, span),
-                .safe = try self.boolean(result.safe, span),
-            };
-        }
-        pub fn boolean(self: *Self, value: []const u8, span: zx.Span) zx.Error![]const u8 {
-            return self.graph.bind(value, .{ .file_name = self.program.file_name, .span = span });
         }
     };
     fn executeCallee(evaluator: *Evaluator, target: u32, argument: Value) zx.Error!Evaluation {
@@ -753,8 +731,6 @@ pub const Expression = struct {
         const MergeInput = std.meta.Child(merge_entry.Input);
         const MergeValue = @FieldType(MergeInput, "initial");
         const Self = @This();
-        const Registration = std.meta.Child(registration.Input);
-        const TypeWidth = std.meta.Child(@typeInfo(@FieldType(Registration, "type_width")).optional.child);
         pub const Origin = struct { file_name: []const u8, span: zx.Span };
         pub const Definitions = std.meta.Child(@FieldType(registration.zx_pending, "store_0"));
 
@@ -778,14 +754,11 @@ pub const Expression = struct {
         },
         calls: CallCache = &.{ .count = 0, .keys = &.{}, .results = &.{}, .buckets = &.{}, .steps = 0 },
         pub fn bind(self: *Self, expression: []const u8, origin: Self.Origin) zx.Error![]const u8 {
-            return self.bindTyped(expression, origin, null);
-        }
-        fn bindTyped(self: *Self, expression: []const u8, origin: Self.Origin, type_width: ?*const TypeWidth) zx.Error![]const u8 {
             var host: DefinitionHost = .{ .store_0 = &self.definitions };
 
             const plan = registration.executeIn(self.allocator, &.{
                 .expression = expression,
-                .type_width = type_width,
+                .type_width = null,
                 .file = origin.file_name,
                 .start = origin.span.start,
                 .end = origin.span.end,
@@ -801,19 +774,6 @@ pub const Expression = struct {
             }
 
             return plan.name.?;
-        }
-        /// Every composite is assembled from evaluations whose scalar leaves are already bound.
-        pub fn retain(self: *Self, program: zx.ir.Program, type_id: zx.ir.TypeId, input: Value, span: zx.Span) zx.Error!Value {
-            const text = input.scalar orelse return input;
-            const index = @backingInt(type_id);
-
-            const width: TypeWidth = .{
-                .kind = program.types.kinds[index],
-                .first = program.types.first[index],
-                .second = program.types.second[index],
-            };
-
-            return .{ .scalar = try self.bindTyped(text, .{ .file_name = program.file_name, .span = span }, &width) };
         }
         pub fn select(self: *Self, program: zx.ir.Program, type_id: zx.ir.TypeId, condition: []const u8, yes: Value, no: Value, span: zx.Span) zx.Error!Value {
             const before = (Evaluation{ .value = no }).descriptor(std.meta.Child(MergeValue));

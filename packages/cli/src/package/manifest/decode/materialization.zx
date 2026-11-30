@@ -1,0 +1,30 @@
+import type { ManifestData } from "package_workspace_host"
+
+export type Request = {
+    data: ManifestData,
+    copy_text: bool
+}
+
+export type Workspace = {
+    packages: string[]
+}
+
+export type Input = ManifestData
+
+export type Output = ManifestData.Omit("workspace") & {
+    workspace?: Workspace
+}
+
+export default function (in: Input): Output {
+    const workspace: Workspace? = match {
+        in.workspace != null => ({
+            packages: in.workspace
+        }),
+        _ => null
+    }
+
+    return {
+        ...in.omit(["workspace"]),
+        workspace
+    }
+}

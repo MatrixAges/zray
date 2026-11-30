@@ -1,31 +1,22 @@
-import encoding from "std:encoding"
+import explicitName from "../../binding/explicit_name"
 
-import type { Names } from "./model"
-
-export type Input = Names
+import type { Names as Input } from "../../binding/model"
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { source, locals, originals } = in
-
     return loop({
         index: 0,
         found: false
     }, {
-        while: state => !state.found && state.index < locals.length,
+        while: state => !state.found && state.index < in.count,
         next: state => {
-            const local = locals[state.index]
-            const original = originals[state.index]
-            const same_span = local.start == original.start && local.end == original.end
+            const name = explicitName([
+                in,
+                state.index
+            ])
 
-            if (!same_span) {
-                const left = encoding.sliceBytes(source, local.start, local.end)
-                const right = encoding.sliceBytes(source, original.start, original.end)
-
-                state.found = left != right
-            }
-
+            state.found = name.local != name.original
             state.index += 1
         },
         return: state => state.found

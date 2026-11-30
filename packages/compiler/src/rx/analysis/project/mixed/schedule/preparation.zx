@@ -3,10 +3,12 @@ import type { Input as Preview, Output as Selected } from "./preview"
 
 export const preview_capacity: u64 = 8
 
+// Waking other cores costs more than analyzing two or three modules in order.
+export const parallel_minimum: u64 = 4
+
 export type Request = {
     selection: Preview.Omit("capacity"),
-    prior: PriorBatch,
-    minimum: u64
+    prior: PriorBatch
 }
 
 export type Collect = [Request, Selected, u64]

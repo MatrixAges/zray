@@ -1,6 +1,6 @@
-import bytes from "std:bytes"
-
 import identifier from "../../../ast/context/identifier"
+import fresh from "../../../ast/fresh"
+import retainText from "../../../ast/rows/retain_text"
 import binding from "../../../ast/statements/builder/binding"
 
 import type { Emit } from "./sparse_model"
@@ -17,14 +17,26 @@ export type Output = Emit & {
 }
 
 export default function (in: Input): Output {
-    const name = bytes.fromText(in.name)
+    const generated = fresh({
+        serial: in.context.serial,
+        prefix: in.name
+    })
+
+    const name = retainText([
+        in.writer,
+        generated.name
+    ])
 
     const saved = identifier({
-        state: in.context,
+        state: {
+            ...in.context,
+            serial: generated.serial
+        },
         name
     })
 
     return {
+        writer: in.writer,
         context: saved.state,
         statements: binding({
             state: in.statements,

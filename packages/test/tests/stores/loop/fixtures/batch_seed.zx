@@ -1,0 +1,12 @@
+import type { Table as Input } from "./batch_model"
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.batch.table = {
+        ...in,
+        first: in.first.push(7)[0]
+    }
+}

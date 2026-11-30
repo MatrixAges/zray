@@ -1,7 +1,7 @@
 import { Kind as Shape } from "../unification/model"
 import { Kind, Receiver } from "./model"
 
-import type { Candidate, Parts } from "./model"
+import type { Candidate, Parts, Spread } from "./model"
 
 export type Input = {
     parts: Parts,
@@ -15,6 +15,8 @@ export default function (in: Input): Output {
 
     return loop({
         cursor: in.parts.explicit.length,
+        remaining_spreads: in.parts.spreads.length,
+        root: 0,
         part: 0,
         value: missing,
         receiver: Receiver.Node,
@@ -25,10 +27,16 @@ export default function (in: Input): Output {
         next: state => {
             const part = state.cursor - 1
             const explicit = in.parts.explicit[part]
-            const aliases = explicit == null && in.parts.aliases[part]
+            // Each unnamed part has one spread in source order.
+            const spread: Spread? = match {
+                explicit == null => in.parts.spreads[state.remaining_spreads - 1],
+                _ => null
+            }
+
+            const aliases = spread != null && spread.aliases
 
             const names: string[] = match {
-                explicit == null => in.parts.fields[part],
+                spread != null => spread.names,
                 _ => []
             }
 
@@ -58,23 +66,27 @@ export default function (in: Input): Output {
                     state.value = in.parts.explicit_values[part]
                 } else if (aliases) {
                     state.receiver = Receiver.Target
-                } else {
-                    const shape = in.parts.shapes[in.parts.roots[part]]
+                } else if (spread != null) {
+                    const shape = in.parts.shapes[spread.root]
 
                     state.receiver = shape == Shape.Known ? Receiver.Type : Receiver.Node
-                    state.value = in.parts.values[part][field]
+                    state.value = spread.values[field]
                 }
 
                 state.done = true
-            } else if (explicit == null && in.parts.open[part]) {
+            } else if (spread != null && spread.open) {
                 const previous = state.kind != Kind.Absent
-                const root = in.parts.roots[part]
-                const repeated = previous && root == in.parts.roots[state.part]
+                const repeated = previous && spread.root == state.root
 
                 if (!repeated) {
                     state.kind = previous ? Kind.AmbiguousOpen : Kind.Open
                     state.part = part
+                    state.root = spread.root
                 }
+            }
+
+            if (spread != null) {
+                state.remaining_spreads -= 1
             }
 
             state.cursor -= 1

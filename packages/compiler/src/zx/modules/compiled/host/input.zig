@@ -165,24 +165,19 @@ pub const Validation = struct {
 
         graph.init(&library);
 
-        const StoreState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+        var progress: rule.State = .{ .arena = &scratch };
 
-        const StoreHost = struct {
-            store_0: *StoreState,
-            pub fn commit(self: *@This(), pending: anytype) error{}!void {
-                if (pending.store_0) |next| self.store_0.* = next;
-            }
+        progress.initialize() catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => unreachable,
         };
 
-        var state_value: std.meta.Child(StoreState) = .{ .ir_started = false, .surface_started = false };
-        var state_ptr: StoreState = &state_value;
-        var host: StoreHost = .{ .store_0 = &state_ptr };
         const input: ValidationInput = .{ .graph = &graph.input };
 
-        const status = rule.executeIn(temporary, &input, &host) catch |err| switch (@as(anyerror, err)) {
+        const status = rule.executeIn(temporary, &input, &progress) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return if (state_ptr.ir_started) error.OutOfMemory else error.InvalidIr,
-            else => return if (state_ptr.surface_started) error.InvalidLibrary else error.InvalidIr,
+            error.IntegerOverflow, error.Overflow => return if (progress.value_0.ir_started) error.OutOfMemory else error.InvalidIr,
+            else => return if (progress.value_0.surface_started) error.InvalidLibrary else error.InvalidIr,
         };
 
         return switch (status) {

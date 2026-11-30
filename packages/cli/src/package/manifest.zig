@@ -166,34 +166,12 @@ pub fn parsePackageManifest(allocator: std.mem.Allocator, bytes: []const u8, wit
 }
 
 pub fn materialize(allocator: std.mem.Allocator, source: anytype, copy_text: bool) !Manifest {
-    const own = @import("cli_source").manifest_own;
-    const data = try abi_columns.bridge(own.Input, allocator, source);
-    const retained = if (copy_text) try own.executeIn(allocator, data) else data;
-    const External = std.meta.Elem(@FieldType(Manifest, "externals"));
-    const externals = try allocator.alloc(External, retained.externals.len);
+    const materialize_manifest = @import("cli_source").manifest_materialize;
+    const Input = std.meta.Child(materialize_manifest.Input);
+    const data = try abi_columns.bridge(@FieldType(Input, "data"), allocator, source);
+    const result = try materialize_manifest.executeIn(allocator, &.{ .data = data, .copy_text = copy_text });
 
-    for (externals, retained.externals) |*external, row| {
-        external.* = .{
-            .specifier = row.specifier,
-            .export_name = row.export_name,
-            .signature = row.signature,
-            .implementation = try abi_columns.bridge(@FieldType(External, "implementation"), allocator, row.implementation),
-        };
-    }
-
-    var result: Manifest = undefined;
-
-    inline for (@typeInfo(Manifest).@"struct".field_names) |name| {
-        @field(result, name) = if (comptime std.mem.eql(u8, name, "workspace"))
-            if (retained.workspace) |paths| .{ .packages = paths } else null
-
-        else if (comptime std.mem.eql(u8, name, "externals"))
-            externals
-        else
-            try abi_columns.bridge(@FieldType(Manifest, name), allocator, @field(retained, name));
-    }
-
-    return result;
+    return abi_columns.bridge(Manifest, allocator, result);
 }
 
 const LayoutToken = struct {

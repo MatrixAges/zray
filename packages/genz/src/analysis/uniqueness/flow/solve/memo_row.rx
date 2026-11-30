@@ -1,34 +1,41 @@
 <Module>
     <Type from="model" as="Flow" />
-    <Type from="effect" as="Effect" />
 
-    <Args in={Flow.MemoCursor} out={Flow.MemoCursor} />
+    <Args in={Flow.Body} out={Flow.Visit} />
 
-    <Store from="execution" as="flow" />
+    <Call fn="memo_lookup" in={$in} />
 
-    <Call fn="layers" in={$in} />
+    <Call
+        fn="visit_input"
+        in={{
+            body: $in.omit([
+                "memo",
+                "additions"
+            ]),
+            cached: $ctx.memo_lookup.cached,
+            layered: true
+        }}
+    />
 
-    <If on={$ctx.layers.keep}>
-        <Call
-            fn="submit"
-            in={{
-                step: Effect.Step.KeepMemo,
-                row: $ctx.layers.body
+    <Call module="../body/visit" />
+
+    <If on={$in.memo == null}>
+        <Return
+            value={{
+                index: $in.index,
+                rows: $ctx.visit
             }}
-            setter={[$store.flow.exchange]}
         />
-
-        <Else>
-            <Call
-                fn="submit"
-                in={{
-                    step: Effect.Step.PublishMemo,
-                    row: $ctx.layers.body
-                }}
-                setter={[$store.flow.exchange]}
-            />
-        </Else>
     </If>
 
-    <Return value={$ctx.layers.next} />
+    <Return
+        value={{
+            index: $in.index,
+            rows: $ctx.visit,
+            memo: {
+                key: $ctx.memo_lookup.key,
+                keep: $ctx.visit.hit
+            }
+        }}
+    />
 </Module>

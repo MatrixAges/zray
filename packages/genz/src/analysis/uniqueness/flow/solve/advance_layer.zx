@@ -1,14 +1,61 @@
-import type { LayerCursor as Input } from "./model"
+import addMemo from "./memo_add"
 
-export type Output = Input
+import type { LayerCursor as Output, Visit } from "./model"
+
+export type Input = {
+    layer: Output,
+    visits: Visit[]
+}
 
 export default function (in: Input): Output {
-    const layer = in.layer + 1
+    const { layer, visits } = in
+
+    const next = layer.layer + 1
+
+    const memo = loop({
+        ...layer.pick([
+            "additions",
+            "keep",
+            "publish"
+        ]),
+        position: 0
+    }, {
+        while: state => state.position < visits.length,
+        next: state => {
+            const visit = visits[state.position]
+            const update = visit.memo
+
+            if (update != null) {
+                if (update.keep) {
+                    state.keep = state.keep.push(update.key)[0]
+                } else {
+                    const record = {
+                        key: update.key,
+                        rows: visit.rows.pick([
+                            "held",
+                            "text_held",
+                            "written"
+                        ])
+                    }
+
+                    state.publish = state.publish.push(record)[0]
+                    state.additions = addMemo({
+                        memo: state.additions,
+                        record
+                    })
+                }
+            }
+
+            state.position += 1
+        },
+        return: state => state.omit(["position"])
+    })
 
     return {
-        ...in,
-        layer,
-        first: in.ends[in.layer],
-        running: layer < in.ends.length
+        ...layer,
+        ...memo,
+        layer: next,
+        first: layer.ends[layer.layer],
+        running: next < layer.ends.length
     }
 }

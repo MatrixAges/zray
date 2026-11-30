@@ -3,11 +3,41 @@
 
     <Args in={Conversion.Execute} out={Conversion.Result} />
 
+    <If on={$in.borrowed}>
+        <Call
+            module="../../borrow/emit/execute"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer",
+                    "value"
+                ]),
+                source: $in.source.omit(["inline_lists"])
+            }}
+        />
+
+        <Return value={$ctx.execute} />
+    </If>
+
+    <If on={$in.returned != null}>
+        <Call
+            module="returned"
+            in={{
+                ...$in.omit([
+                    "returned",
+                    "borrowed"
+                ]),
+                returned: $in.returned
+            }}
+        />
+
+        <Return value={$ctx.returned} />
+    </If>
+
     <Call
         module="../../resources/prepare/input"
         in={$in.pick([
             "frame",
-            "root",
             "source"
         ])}
     />

@@ -6,7 +6,6 @@ pub const render_module = @import("render.zig").Generated;
 pub const zx = @import("zx/render.zig");
 pub const gateway = @import("gateway/root.zig");
 pub const host = @import("host/root.zig");
-const flow = @import("zx/uniqueness/flow.zig");
 
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
     @This(),
@@ -18,7 +17,6 @@ pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
     @import("zx/state_value/element_emission.zig"),
     @import("zx/uniqueness/basis.zig"),
     @import("zx/uniqueness/flow.zig"),
-    @import("zx/uniqueness/flow/execution.zig"),
     @import("zx/uniqueness/identity.zig"),
     @import("zx/uniqueness/program/driver.zig"),
 }).resolve;

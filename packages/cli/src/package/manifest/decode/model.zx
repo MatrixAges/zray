@@ -1,4 +1,9 @@
-import type { ManifestData, ManifestIssue } from "package_workspace_host"
+import type {
+    ManifestData,
+    ManifestIssue,
+    YamlExternal,
+    YamlExternalImplementation
+} from "package_workspace_host"
 import type { Input as Value } from "./value"
 
 export type Export = {
@@ -34,24 +39,9 @@ export type NativeModule = {
     abi_aliases?: AbiAlias[]
 }
 
-export type ExternalImplementation = {
-    module: string,
-    member: string,
-    allocator_argument: bool,
-    io_argument: bool,
-    process_argument: bool,
-    expand_tuple: bool,
-    errors?: string[],
-    fallible: bool,
-    concurrent: bool
-}
+export type External = YamlExternal
 
-export type External = {
-    specifier: string,
-    signature: string,
-    export_name?: string,
-    implementation: ExternalImplementation
-}
+export type ExternalImplementation = YamlExternalImplementation
 
 export type Input = Value & {
     version_limit: u64

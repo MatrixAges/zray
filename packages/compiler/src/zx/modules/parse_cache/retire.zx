@@ -5,16 +5,22 @@ import type { ReadColumn } from "memory"
 
 export type Input = {
     marks: ReadColumn,
-    first: u64,
-    count: u64
+    first: u64
 }
 
-export type Output = u64
+export type Output = {
+    retained: u64,
+    end: u64
+}
 
 export default function (in: Input): Output {
-    const { marks, first, count } = in
+    const { marks, first } = in
 
-    return loop({
+    const width: u64 = 64
+    const remaining = marks.count - first
+    const count = remaining < width ? remaining : width
+
+    const retained = loop({
         row: 0,
         retained: 0
     }, {
@@ -32,4 +38,9 @@ export default function (in: Input): Output {
         },
         return: state => state.retained
     })
+
+    return {
+        retained,
+        end: first + count
+    }
 }

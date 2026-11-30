@@ -1,0 +1,21 @@
+import integers from "std:integer"
+
+import { Mode } from "../result/model"
+
+import type { Input as Output } from "../result/model"
+import type { Consumer, Request } from "./execute_model"
+
+export type Input = [Request, Consumer]
+
+export default function (in: Input): Output {
+    const [request, consumer] = in
+
+    return {
+        types: request.types,
+        table: request.expressions,
+        symbol: integers.widen(consumer.symbol),
+        result: integers.widen(consumer.result),
+        mode: Mode.Candidate,
+        capture: false
+    }
+}

@@ -3,6 +3,15 @@
 
     <Args in={Preparation.Input} out={Preparation.InputOutput} />
 
+    <Call
+        fn="model.materializeType"
+        in={[
+            $in.frame,
+            $in.source.root,
+            Preparation.StoredType.IterationType
+        ]}
+    />
+
     <Call fn="../../conversion/operation" in={$in.source} />
 
     <If on={$ctx.operation == Preparation.ConversionOperation.Value}>
@@ -16,7 +25,7 @@
         in={{
             frame: $in.frame,
             mode: Preparation.Mode.Input,
-            root: $in.root,
+            root: $ctx.materializeType,
             types: $ctx.plan.types,
             borrowed: [],
             operations: $ctx.plan.kinds,

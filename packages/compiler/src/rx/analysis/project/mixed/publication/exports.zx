@@ -1,6 +1,6 @@
 import memory from "memory"
 
-import validateNames from "../../../../../zx/modules/project/exports/names"
+import validateRoots from "../../../../../zx/modules/project/exports/roots"
 import { invalid_export_name, missing_export } from "./const"
 
 import type { ReadColumn, TextColumn } from "memory"
@@ -21,25 +21,7 @@ export default function (in: Input): Output {
 
     const count = roots.count
 
-    const empty: ReadColumn = {
-        bytes: [],
-        count: 0,
-        offset: 0,
-        stride: 0
-    }
-
-    const { invalid_name } = validateNames({
-        keys: {
-            first: in.names,
-            second: empty,
-            third: empty,
-            second_start: count,
-            third_start: count,
-            count
-        },
-        roots: true,
-        ids: empty
-    })
+    const invalid_name = validateRoots(in.names)
 
     const first: Output = {
         count: 0

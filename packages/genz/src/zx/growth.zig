@@ -134,14 +134,16 @@ const generated_analysis = @import("genz_options").generated_analysis;
 const GrowthMode = if (generated_analysis) @typeInfo(@typeInfo(@TypeOf(@import("generated_expression_growth").executeValue)).@"fn".return_type.?).error_union.payload else enum { Keep, Normalize, Renew };
 
 pub inline fn finish(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-    return switch (selectGrowth(self.plan.get(id))) {
+    const getters = self.placement.ephemeral_getters;
+
+    return switch (selectGrowth(self.plan.get(id), getters.len != 0 and getters[@backingInt(id)])) {
         .Keep => value,
         .Normalize => normalize(self, id, value),
         .Renew => renewValue(self, id, value),
     };
 }
 
-inline fn selectGrowth(flags: Flags) GrowthMode {
+inline fn selectGrowth(flags: Flags, borrowed_store: bool) GrowthMode {
     if (!generated_analysis) {
         if (flags.normalize) return .Normalize;
         if (flags.renew) return .Renew;
@@ -149,5 +151,5 @@ inline fn selectGrowth(flags: Flags) GrowthMode {
         return .Keep;
     }
 
-    return @import("generated_expression_growth").executeValue(.failing, @as(u8, @bitCast(flags))) catch unreachable;
+    return @import("generated_expression_growth").executeValue(.failing, &.{ .flags = @as(u8, @bitCast(flags)), .borrowed_store = borrowed_store }) catch unreachable;
 }

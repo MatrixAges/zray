@@ -1,0 +1,40 @@
+import encoding from "std:encoding"
+import memory from "memory"
+
+import type { Name, Names } from "./model"
+
+export type Input = [Names, u64]
+
+export type Output = Name
+
+export default function (in: Input): Output {
+    const [names, index] = in
+
+    const native = names.native
+
+    if (native != null) {
+        return {
+            original: (memory.readTextColumn(native.originals, index, false) ?? ""),
+            local: (memory.readTextColumn(native.locals, index, false) ?? ""),
+            start: memory.readColumnIndex(native.starts, index),
+            end: memory.readColumnIndex(native.ends, index)
+        }
+    }
+
+    const span = names.originals[index]
+    const source = names.source
+    const original = encoding.sliceBytes(source, span.start, span.end)
+    const local_span = names.locals[index]
+
+    const local = match {
+        local_span.start == span.start && local_span.end == span.end => original,
+        _ => encoding.sliceBytes(source, local_span.start, local_span.end)
+    }
+
+    return {
+        original,
+        local,
+        start: span.start,
+        end: span.end
+    }
+}

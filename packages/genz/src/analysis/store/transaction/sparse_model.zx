@@ -1,32 +1,53 @@
+import type { AstWriter } from "ast_rows"
 import type { State as Context } from "../../../ast/context/model"
 import type { State as Statements } from "../../../ast/statements/builder/model"
 
-export type Edit = {
-    source: u32,
+export type Change = {
     replacement: u32,
-    index?: u32,
+    index?: u32
+}
+
+export type Column = {
+    source: u32,
+    value: u32,
     field: string,
+    changes: Change[]
+}
+
+export type Edit = {
+    columns: Column[],
     slot: u32,
     candidate: u32
 }
 
+export type LoweredColumn = {
+    field: u8[],
+    changes: Change[]
+}
+
 export type Emit = {
+    writer: AstWriter,
     context: Context,
     statements: Statements
 }
 
-export type Operands = Emit & {
+export type Target = {
     receiver: u32,
     slot: u32,
     slot_name: u8[],
     old: u32,
-    column: u32,
     claim: u32,
-    replacement: u32,
-    position: u32,
-    count: u32,
-    field: u8[],
     result?: u32
+}
+
+export type Operands = Emit & Target & {
+    column: u32,
+    count: u32
+}
+
+export type Evaluated = {
+    position: u32,
+    replacement: u32
 }
 
 export type Buffer = Operands & {

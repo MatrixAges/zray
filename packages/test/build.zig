@@ -25,7 +25,10 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(@import("build/reduce_runtime.zig").add(b, cli_dependency, target, optimize));
     test_step.dependOn(@import("build/multiple_append.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/store_ownership_proof.zig").add(b, compiler, target, optimize));
-    test_step.dependOn(@import("build/store_reclamation.zig").add(b, compiler, target, optimize));
+
+    const store_reclamation = @import("build/store_reclamation.zig").add(b, compiler, target, optimize);
+
+    test_step.dependOn(store_reclamation);
     test_step.dependOn(@import("build/store_alias_lifetime.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/cached_ownership.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/field_ownership.zig").add(b, compiler, target, optimize));
@@ -97,8 +100,12 @@ pub fn build(b: *std.Build) void {
     expression_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
     expression_step.dependOn(&b.addRunArtifact(expression_tests).step);
     test_step.dependOn(expression_step);
-    test_step.dependOn(@import("build/rx_runtime.zig").add(b, compiler, target, optimize));
-    test_step.dependOn(@import("build/rx_store_runtime.zig").addLoop(b, compiler, cli_dependency, target, optimize));
+
+    const store_loop = @import("build/rx_store_runtime.zig").addLoop(b, compiler, cli_dependency, target, optimize);
+
+    store_reclamation.dependOn(store_loop.batch);
+    test_step.dependOn(@import("build/rx_runtime.zig").add(b, compiler, target, optimize, store_loop.batch));
+    test_step.dependOn(store_loop.loop);
     test_step.dependOn(@import("build/rx_parallel_runtime.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/rx_parallel_inference.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/expression_runtime.zig").add(b, compiler, target, optimize));

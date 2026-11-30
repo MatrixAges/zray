@@ -1,0 +1,15 @@
+import type { StateConversion as Output, StatementValue } from "ast_rows"
+
+export type Input = [Output, StatementValue, Output]
+
+export default function (in: Input): Output {
+    const [argument, call, value] = in
+
+    const emitted = argument.parts.push(argument.last)[0].push(call.span)[0]
+
+    return {
+        root: value.root,
+        parts: emitted.concat(value.parts)[0],
+        last: value.last
+    }
+}

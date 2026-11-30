@@ -296,36 +296,23 @@ pub const Workflow = struct {
 
         defer scheduler.deinit();
 
-        const steps = entry.executeIn(scheduler.allocator(), &input) catch |err| return failure(err);
-        var output: Analysis = undefined;
+        const plan = entry.executeIn(scheduler.allocator(), &input) catch |err| return failure(err);
+        var basis = work;
+        const thread = if (plan.basis == .Concurrent) std.Thread.spawn(.{}, Analysis.BasisBuild.run, .{&basis}) catch null else null;
 
-        try run(work, exported, &output, steps);
+        if (plan.basis != .Ready and thread == null) basis.run();
+
+        const collected = facts.analyze(work.allocator, work.workspace, work.program.*, exported, work.source.basis());
+
+        if (thread) |worker| worker.join();
+
+        var output = try collected;
+
+        try basis.result;
+
+        const ownership = if (plan.concurrent_ownership) &Uniqueness.analyzeConcurrent else &Uniqueness.analyze;
+        output.uniqueness = try ownership(work.allocator, work.workspace, work.program.*, exported, output.basis, output.return_allocations, work.memo);
 
         return output;
-    }
-    fn run(work: Analysis.BasisBuild, exported: []const ir.FunctionId, output: *Analysis, steps: anytype) Error!void {
-        var basis = work;
-        var thread: ?std.Thread = null;
-
-        defer if (thread) |worker| worker.join();
-
-        for (steps) |step| switch (step) {
-            .StartBasis => {
-                thread = std.Thread.spawn(.{}, Analysis.BasisBuild.run, .{&basis}) catch null;
-
-                if (thread == null) basis.run();
-            },
-            .BuildBasis => basis.run(),
-            .CollectFacts => output.* = try facts.analyze(work.allocator, work.workspace, work.program.*, exported, work.source.basis()),
-            .JoinBasis => {
-                if (thread) |worker| worker.join();
-
-                thread = null;
-
-                try basis.result;
-            },
-            .PlanSerial => output.uniqueness = try Uniqueness.analyze(work.allocator, work.workspace, work.program.*, exported, output.basis, output.return_allocations, work.memo),
-            .PlanConcurrent => output.uniqueness = try Uniqueness.analyzeConcurrent(work.allocator, work.workspace, work.program.*, exported, output.basis, output.return_allocations, work.memo),
-        };
     }
 };

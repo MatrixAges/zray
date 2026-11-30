@@ -46,10 +46,6 @@ const Result = union(enum) {
     rx: struct { prepared: Rx.Prepared, value: ?Compilation.Value = null },
 };
 
-/// Fewer modules than this are analyzed at their turn: waking the other cores costs more than a run of two or three
-/// modules saves.
-const minimum = 4;
-
 fn initArenas(self: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!void {
     if (self.arenas.len != 0) return;
 
@@ -260,7 +256,6 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
             .history = if (previous) |prefix| &prefix.history else null,
         },
         .prior = &.{ .rows = frame.ahead.items.len, .workers = frame.ahead.arenas.len },
-        .minimum = minimum,
     };
 
     var scratch = std.heap.ArenaAllocator.init(state.scratch.child_allocator);

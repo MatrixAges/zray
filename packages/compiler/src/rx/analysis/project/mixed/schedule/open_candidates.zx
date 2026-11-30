@@ -1,3 +1,5 @@
+import { parallel_minimum } from "./preparation"
+
 import type { Cursor as Output, Collect as Input } from "./preparation"
 
 export default function (in: Input): Output {
@@ -5,7 +7,7 @@ export default function (in: Input): Output {
 
     return {
         selection: request.selection,
-        limit: workers >= request.minimum ? workers : request.minimum,
+        limit: workers >= parallel_minimum ? workers : parallel_minimum,
         cursor: 0,
         scan: initial.next,
         positions: initial.positions,

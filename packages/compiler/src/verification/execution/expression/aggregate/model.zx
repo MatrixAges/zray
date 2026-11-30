@@ -1,6 +1,7 @@
-import type { AggregateField, Columns, Payload } from "../model"
+import type { DefinitionFailure } from "../../../graph/workflow/model"
+import type { AggregateField, Payload } from "../model"
 
-export type Input = [Columns, u64, bool]
+export type Input = [Payload, bool]
 
 export type Walk = Payload & {
     object: bool,
@@ -9,7 +10,8 @@ export type Walk = Payload & {
     end: u64,
     watch_end: u64,
     safe: string,
-    fields: AggregateField[]
+    fields: AggregateField[],
+    failure?: DefinitionFailure
 }
 
 export type Item = {

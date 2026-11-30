@@ -6,7 +6,6 @@ const archive = @import("zig_archive");
 const abi = @import("cli_abi").native.@"zig:toolchain_host";
 const locked = source.toolchain_locked_cache;
 const Lease = std.meta.Child(@FieldType(locked.zx_pending, "store_0"));
-const columns = @import("zx").columns;
 pub const constants = source.toolchain_constants.@"zx.constants";
 pub const Paths = struct { root: []const u8, executable: []const u8, library: []const u8, standard: []const u8 };
 
@@ -100,18 +99,7 @@ fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.CacheInp
         cwd.deleteTree(io, lease.path) catch {};
     };
 
-    const Locked = std.meta.Child(locked.Input);
-
-    var request: Locked = .{
-        .phase = .Start,
-        .cache = columns.pointer(@FieldType(Locked, "cache"), input),
-        .opened = false,
-        .status = .Ready,
-        .archive = null,
-        .probes = &.{},
-        .probe_index = 0,
-        .readable = false,
-    };
+    var request = (try source.initial_toolchain_locked_cache.executeIn(allocator, input)).*;
 
     while (true) {
         const step = try locked.executeIn(allocator, &request, &host, io);
@@ -123,11 +111,7 @@ fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.CacheInp
             .ClearStaging => try cwd.deleteTree(io, input.paths.staging),
             .ZigArchive, .StandardArchive => try extractArchive(allocator, io, request.archive.?),
             .OpenStaging => request.opened = try openCache(io, input.paths.staging),
-            .ProbeRoot, .ProbeStaging => {
-                const directory = if (request.phase == .ProbeRoot) input.paths.root else input.paths.staging;
-
-                request.readable = try regularFile(io, directory, request.probes[@intCast(request.probe_index)]);
-            },
+            .ProbeRoot, .ProbeStaging => request.readable = try regularFile(io, request.probe_directory, request.probe_path),
             .Done => {
                 if (request.status == .Ready) lease = &.{ .path = "" };
 

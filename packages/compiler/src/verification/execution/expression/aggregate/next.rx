@@ -15,17 +15,32 @@
         }}
     />
 
-    <Call module="../bind_safety" />
-
     <Call
-        fn="advance"
+        module="../../../graph/workflow/run"
         in={{
-            walk: $in,
-            index: $ctx.item.index,
-            value: $ctx.evaluate,
-            safe: $ctx.bind_safety
+            ...$in.definition.omit(["type_width"]),
+            expression: $ctx.conjunction
         }}
     />
 
-    <Return value={$ctx.advance} />
+    <If on={$ctx.run.name != null}>
+        <Call
+            fn="advance"
+            in={{
+                walk: $in,
+                index: $ctx.item.index,
+                value: $ctx.evaluate,
+                safe: $ctx.run.name
+            }}
+        />
+
+        <Return value={$ctx.advance} />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            failure: $ctx.run.failure
+        }}
+    />
 </Module>

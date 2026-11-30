@@ -231,11 +231,6 @@ pub const Context = struct {
     pub fn storage(allocator: std.mem.Allocator, modules: ir.NativeModuleTable) std.mem.Allocator.Error!ir.NativeModuleStorage {
         if (comptime !generated) return storageSeed(allocator, modules);
 
-        const count = modules.count();
-
-        if (count == 0) return .{};
-        if (count > std.math.maxInt(u32)) return error.OutOfMemory;
-
         const entry = @import("generated_native_context_copy");
         const Parameter = @typeInfo(@TypeOf(entry.executeIn)).@"fn".param_types[1].?;
         const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;

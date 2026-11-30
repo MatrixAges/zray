@@ -13,33 +13,21 @@ export type Input = {
 export type Output = u32?
 
 export default function (in: Input): Output {
-    const table = in.table
-    const row = integers.widen(in.value)
+    const { table } = in
 
-    if (table.kinds[row] != ExpressionKind.Field) {
+    const value = integers.widen(in.value)
+
+    if (table.kinds[value] != ExpressionKind.Field) {
         return null
     }
 
-    const payload = integers.widen(table.payloads[row])
+    const payload = integers.widen(table.payloads[value])
 
     if (table.projection_indices[payload] != in.field) {
         return null
     }
 
     const object = table.projection_targets[payload]
-    const base = integers.widen(object)
 
-    if (
-        table.kinds[base] != ExpressionKind.Reference ||
-            table.types[base] != in.object_type
-    ) {
-        return null
-    }
-
-    const reference = integers.widen(table.payloads[base])
-
-    return match {
-        table.references[reference] == 0 => object,
-        _ => null
-    }
+    return table.types[integers.widen(object)] == in.object_type ? object : null
 }

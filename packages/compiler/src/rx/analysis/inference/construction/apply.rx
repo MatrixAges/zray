@@ -37,8 +37,11 @@
     <Call
         module="resolve"
         in={{
-            parts: $in.parts,
-            keys: $ctx.run,
+            parts: {
+                ...$in.parts,
+                spreads: $ctx.run.spreads
+            },
+            keys: $ctx.run.keys,
             final: $in.projection.scan.final
         }}
     />

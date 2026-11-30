@@ -1,8 +1,5 @@
 import integers from "std:integer"
-import { ExpressionAccess } from "lowering_host"
-import host from "lowering_host"
 
-import lowerDiscarded from "../../expressions/evaluate/discard"
 import { Action } from "./model"
 
 import type { BorrowedOperand } from "ast_rows"
@@ -15,40 +12,23 @@ export type BindingInput = {
     type_id: u32
 }
 
-export type Input = [BindingInput, BorrowedOperand?]
+export type Resolved = {
+    request: BindingInput,
+    prepared?: BorrowedOperand
+}
+
+export type Input = [Resolved, u32]
 
 export type Output = {
     publication?: Publication
 }
 
 export default function (in: Input): Output {
-    const [request, prepared] = in
+    const [resolved, lowered] = in
+    const { request, prepared } = resolved
     const { source, binding } = request
     const { frame, writer, selection, variables, names } = source
-    const { action, position, symbol, value } = binding
-
-    const borrowed: u32? = match {
-        prepared != null && prepared.prepared => prepared.root,
-        _ => null
-    }
-
-    const lowered: u32 = borrowed ?? match action {
-        Action.Discard => lowerDiscarded({
-            frame,
-            id: value,
-            kind: source.expressions.kinds[integers.widen(value)]
-        }),
-        Action.Value =>
-            host.lowerExpression(
-                frame,
-                value,
-                false,
-                null,
-                ExpressionAccess.Value,
-                null
-            ),
-        _ => host.lowerExpression(frame, value, false, null, null, null)
-    }
+    const { action, position, symbol } = binding
 
     const row = integers.widen(symbol ?? 0)
     const used = symbol != null && selection.used[row]

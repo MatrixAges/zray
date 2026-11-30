@@ -25,6 +25,7 @@ export default function (in: Input): Output {
     const available = capacity(in)
 
     const bound = bind({
+        writer: in.writer,
         context: available.state,
         statements: in.statements,
         name: "zx_sparse_capacity",
@@ -67,6 +68,7 @@ export default function (in: Input): Output {
     })
 
     const items = bind({
+        writer: in.writer,
         context: initial.state,
         statements: bound.statements,
         name: "zx_sparse_items",

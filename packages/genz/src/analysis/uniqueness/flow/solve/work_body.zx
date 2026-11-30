@@ -1,0 +1,19 @@
+import bodySource from "./body_source"
+
+import type { Body as Output, Work as Input } from "./model"
+
+export default function (in: Input): Output {
+    const index = in.order[in.position]
+
+    return {
+        index,
+        source: bodySource({
+            functions: in.input.functions,
+            index
+        }),
+        environment: in.input.environment,
+        rows: in.rows,
+        memo: in.input.memo,
+        additions: in.additions
+    }
+}

@@ -1,6 +1,5 @@
 <Module>
     <Type from="model" as="Match" />
-    <Type from="../effect/model" as="Operation" />
 
     <Args in={Match.Walk} out={Match.Walk} />
 
@@ -47,19 +46,30 @@
         />
 
         <Call
-            module="../effect/run"
+            module="../retain"
             in={{
-                step: Operation.Step.Retain,
-                value: $ctx.select,
-                text: $ctx.guarded
+                definition: $in.definition,
+                value: {
+                    ...$ctx.select,
+                    safe: $ctx.guarded
+                }
             }}
         />
+
+        <If on={$ctx.retain.failure != null}>
+            <Return
+                value={{
+                    ...$in,
+                    failure: $ctx.retain.failure
+                }}
+            />
+        </If>
 
         <Call
             fn="advance"
             in={[
                 $in,
-                $ctx.run.value
+                $ctx.retain.value
             ]}
         />
 

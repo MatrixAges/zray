@@ -122,18 +122,15 @@ pub const Literals = struct {
     const entry = @import("generated_iteration_literals");
 
     pub fn lowerList(context: *Self, id: ir.TypeId, items: []const ir.ExprId) Lower.Error!node.ExpressionId {
-        const self = context.lowering;
-        const element = try @import("types.zig").get(context, self.program.typeOf(id).list);
-
-        return emit(context, id, .List, null, @backingInt(element), items, null, &.{});
+        return emit(context, id, .List, items, null, &.{});
     }
+
     pub fn lowerAggregate(context: *Self, id: ir.ExprId) Lower.Error!node.ExpressionId {
         const self = context.lowering;
         const expression = self.program.expression(id);
-        const layout = try @import("types.zig").get(context, expression.type_id);
 
         if (expression.value == .tuple) {
-            return emit(context, expression.type_id, .Tuple, @backingInt(layout), 0, expression.value.tuple, null, &.{});
+            return emit(context, expression.type_id, .Tuple, expression.value.tuple, null, &.{});
         }
 
         const object = expression.value.object;
@@ -149,7 +146,7 @@ pub const Literals = struct {
 
         const fields = object.fields.values[0..object.fields.len];
 
-        return emit(context, expression.type_id, .Object, @backingInt(layout), 0, object.evaluation, fields, object.fields.indices);
+        return emit(context, expression.type_id, .Object, object.evaluation, fields, object.fields.indices);
     }
 
     const Input = std.meta.Child(entry.Input);
@@ -165,7 +162,7 @@ pub const Literals = struct {
             self.store_0.* = try self.observation.commit(self.lowering, operand);
         }
     };
-    fn emit(context: *Self, id: ir.TypeId, mode: @FieldType(Input, "mode"), layout: ?u32, element: u32, operands: []const ir.ExprId, fields: ?[]const u32, indices: []const u32) Lower.Error!node.ExpressionId {
+    fn emit(context: *Self, id: ir.TypeId, mode: @FieldType(Input, "mode"), operands: []const ir.ExprId, fields: ?[]const u32, indices: []const u32) Lower.Error!node.ExpressionId {
         const self = context.lowering;
         const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
         const ast_writer = AstWriterStorage.init(self);
@@ -177,8 +174,6 @@ pub const Literals = struct {
             .mode = mode,
             .types = &types,
             .type_id = @backingInt(id),
-            .layout = layout,
-            .element = element,
             .operands = @ptrCast(operands),
             .fields = fields,
             .field_indices = indices,
@@ -238,7 +233,7 @@ const TransferHistory = struct {
     }
 
     pub fn view(self: *const History, comptime Target: type) Target {
-        return .{ .types = self.state.types.items, .owners = self.state.owners.items, .values = self.state.values.items, .ready = self.state.ready.items };
+        return std.mem.zeroInit(Target, .{ .types = self.state.types.items, .owners = self.state.owners.items, .values = self.state.values.items, .ready = self.state.ready.items });
     }
 
     pub fn len(self: *const History) usize {

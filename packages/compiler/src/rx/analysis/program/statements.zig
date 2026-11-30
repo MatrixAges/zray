@@ -173,22 +173,12 @@ const Traversal = struct {
 
         state.initControl(layout);
 
-        var scopes: std.meta.Child(@FieldType(Input, "scopes")) = .{
-            .active = self.builder.bindings.items.len,
-            .bindings = &.{},
-            .values = &.{},
-        };
-
-        var input: Input = .{
+        const input: Input = .{
             .control = &state.control,
-            .scopes = &scopes,
+            .active = self.builder.bindings.items.len,
             .root = root,
             .expected = std.mem.bytesAsSlice(u32, std.mem.asBytes(&self.plan.size)),
             .implicit_return = self.plan.implicit_return,
-            .started = false,
-            .events = &.{},
-            .row = 0,
-            .offset = 0,
             .shape = &.{
                 .steps = &.{
                     .kinds = zx.columns.slice(@FieldType(Steps, "kinds"), @as([]const Flow.Kind, steps.items(.kind))),
@@ -240,35 +230,7 @@ const Traversal = struct {
         var store: Store = &reply;
         var host: Host = .{ .state = &state, .reply = &reply, .store_0 = &store };
 
-        input.events = (try execute(allocator, &input, &host)).events.?;
-        scopes.bindings = state.scope_counts;
-        scopes.values = state.scope_values;
-        input.started = true;
-
-        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-
-        defer arena.deinit();
-
-        var bytes: [4096]u8 = undefined;
-
-        while (true) {
-            var scratch = std.heap.BufferFirstAllocator.init(&bytes, arena.allocator());
-
-            scopes.active = self.builder.bindings.items.len;
-
-            const output = try execute(scratch.allocator(), &input, &host);
-
-            if (output.block) |block| return @fromBackingInt(block);
-
-            const next = output.next.?;
-
-            try state.commit(next.effect);
-
-            input.row = next.row;
-            input.offset = next.offset;
-            input.implicit_return = next.implicit_return;
-            _ = arena.reset(.retain_capacity);
-        }
+        return @fromBackingInt(try execute(allocator, &input, &host));
     }
     fn execute(allocator: std.mem.Allocator, input: *const Input, host: anytype) Statements.Error!Output {
         return rule.executeIn(allocator, input, host) catch |err| switch (@as(anyerror, err)) {
@@ -287,17 +249,11 @@ pub const TraversalHost = struct {
     const Control = std.meta.Child(@FieldType(request, "control"));
     const Cursor = std.meta.Child(@FieldType(Control, "writer"));
 
-    const Scope = struct {
-        bindings: u64,
-        value: ?u32,
-    };
     pub const State = struct {
         statements: *const Statements,
         allocator: std.mem.Allocator,
         root: u32,
         root_writer: *Writer.Cursor,
-        scope_counts: []u64 = &.{},
-        scope_values: []?u32 = &.{},
         writers: []Writer.Cursor = undefined,
         row: *const Plan.Row = undefined,
         writer: *Writer.Cursor = undefined,
@@ -338,12 +294,6 @@ pub const TraversalHost = struct {
             }
 
             if (effect.case_member) |item| writer.commitCase(item.position, item.block, item.label);
-
-            if (effect.scope) |scope| {
-                self.scope_counts[scope.slot] = scope.bindings;
-                self.scope_values[scope.slot] = scope.value;
-            }
-
             if (effect.restore) |count| statements.restoreBindings(@intCast(count));
             if (effect.binding) |symbol| try statements.publishBinding(@fromBackingInt(symbol));
         }
@@ -351,7 +301,8 @@ pub const TraversalHost = struct {
     pub fn apply(state: *State, effect: anytype, reply: anytype) Error!void {
         switch (effect.step) {
             .RejectBlock => return error.InvalidModule,
-            .Reserve => try reserve(state, effect.slots.?),
+            .Reserve => state.writers = try state.allocator.alloc(Writer.Cursor, state.statements.plan.rows[state.root].tag),
+            .Publish => try state.commit(effect.write.?),
             .SelectWriter => selectWriter(state, effect.block.?),
             .EvaluateValue => reply.id = @backingInt(try state.statements.evaluateValue(effect.row.?, effect.borrowed.?)),
             .DefineTask => reply.id = @backingInt(try state.statements.taskSymbol(effect.row.?, @fromBackingInt(effect.value.?))),
@@ -360,16 +311,7 @@ pub const TraversalHost = struct {
             else => try @import("statements/traversal/call.zig").apply(state, effect, reply),
         }
     }
-    fn reserve(state: *State, slots: u64) Error!void {
-        var scopes: std.MultiArrayList(Scope) = .empty;
 
-        try scopes.setCapacity(state.allocator, @intCast(slots));
-
-        scopes.len = @intCast(slots);
-        state.scope_counts = scopes.items(.bindings);
-        state.scope_values = scopes.items(.value);
-        state.writers = try state.allocator.alloc(Writer.Cursor, state.statements.plan.rows[state.root].tag);
-    }
     fn selectWriter(state: *State, block: u32) void {
         state.row = &state.statements.plan.rows[block];
         state.writer = if (block == state.root) state.root_writer else &state.writers[state.row.tag];

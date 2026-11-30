@@ -426,7 +426,6 @@ const Unification = struct {
     const Input = std.meta.Child(rule.Input);
     const View = std.meta.Child(@FieldType(Input, "view"));
     const Forest = std.meta.Child(@FieldType(Input, "forest"));
-    const ScalarInput = std.meta.Child(@FieldType(Input, "scalar"));
     const KnownTypes = std.meta.Child(@FieldType(Forest, "known"));
     const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 
@@ -434,7 +433,6 @@ const Unification = struct {
     span: zx.Span,
     view: View = undefined,
     forest: Forest = undefined,
-    scalar: ScalarInput = undefined,
     nodes: std.meta.Child(@FieldType(View, "graph")) = undefined,
     types: std.meta.Child(@FieldType(View, "types")) = undefined,
     known_types: KnownTypes = undefined,
@@ -443,10 +441,8 @@ const Unification = struct {
     fn bind(self: *Unification) void {
         const graph = self.graph;
         const rows = graph.nodes.slice();
-        const types = &graph.types.items;
         const parent_rows = graph.parents();
 
-        self.scalar = zx.columns.view(ScalarInput, ScalarRules.borrowRestriction(graph, parent_rows));
         self.known_types = graph.pending.known_types.borrow(KnownTypes);
         self.forest = .{ .parents = parent_rows, .known = &self.known_types };
 
@@ -458,27 +454,16 @@ const Unification = struct {
             .arguments = rows.items(.argument),
         };
 
-        self.types = .{
-            .kinds = types.kinds.items,
-            .arguments = types.first.items,
-            .sizes = types.second.items,
-            .children = types.children.items,
-            .field_names = types.field_names.items,
-            .field_values = types.field_types.items,
-        };
+        self.types = zx.columns.view(@TypeOf(self.types), graph.types.items.view());
 
         self.view = .{
             .parents = parent_rows,
             .graph = &self.nodes,
             .types = &self.types,
-            .kind_bytes = std.mem.sliceAsBytes(rows.items(.kind)),
             .allowed = rows.items(.allowed),
             .fallback = rows.items(.fallback),
         };
     }
-
-    const ScalarRules = Self.Scalar;
-
     fn run(graph: *Self, left: Id, right: Id, span: zx.Span) zx.Error!void {
         const execution = @import("../project.zig").execution;
 
@@ -510,7 +495,6 @@ const Unification = struct {
             .left = @backingInt(left),
             .right = @backingInt(right),
             .forest = &work.forest,
-            .scalar = &work.scalar,
             .view = &work.view,
             .depth = 0,
         }, &work) catch |err| return switch (@as(anyerror, err)) {
@@ -549,7 +533,7 @@ const Unification = struct {
                 const parent = effect.parent.?;
                 const child = effect.child.?;
 
-                rows.items(.kind)[parent] = @fromBackingInt(@intCast(effect.kind.?));
+                rows.items(.kind)[parent] = @fromBackingInt(@intCast(@backingInt(effect.kind.?)));
                 rows.items(.argument)[parent] = effect.argument.?;
                 rows.items(.members)[parent] = effect.members.?;
 

@@ -1,0 +1,26 @@
+import integers from "std:integer"
+
+import type { Input as Output } from "../../order/model"
+import type { Bodies } from "./model"
+
+export type Input = {
+    functions: Bodies,
+    index: u32
+}
+
+export default function (in: Input): Output {
+    const { functions } = in
+
+    const index = integers.widen(in.index)
+
+    const control = functions.control[index]
+    const root = functions.roots[index]
+
+    return {
+        expressions: functions.expressions[index],
+        control,
+        symbols: functions.symbols[index].names.length,
+        first: root == null ? 0 : control.block_first[integers.widen(root)],
+        count: root == null ? 0 : control.block_count[integers.widen(root)]
+    }
+}

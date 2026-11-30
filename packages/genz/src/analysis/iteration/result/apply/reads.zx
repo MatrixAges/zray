@@ -1,15 +1,10 @@
-import type { Input, ReadCursor as Output } from "./model"
+import type { Application as Input, ReadCursor as Output } from "./model"
 
 export default function (in: Input): Output {
     const ids = in.plan.reads ?? in.plan.projections
 
     return {
-        ...in.pick([
-            "lower",
-            "consumer",
-            "state",
-            "buffered"
-        ]),
+        ...in.omit(["plan"]),
         ids,
         row: 0,
         running: ids.length != 0

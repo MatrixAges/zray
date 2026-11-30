@@ -2,7 +2,10 @@ import integers from "std:integer"
 
 import { normalize_flag, renew_flag } from "../uniqueness/function/plan/const"
 
-export type Input = u64
+export type Input = {
+    flags: u64,
+    borrowed_store: bool
+}
 
 export enum Output {
     Keep,
@@ -11,9 +14,13 @@ export enum Output {
 }
 
 export default function (in: Input): Output {
-    if (integers.andBits(in, normalize_flag) != 0) {
+    if (in.borrowed_store) {
+        return Output.Keep
+    }
+
+    if (integers.andBits(in.flags, normalize_flag) != 0) {
         return Output.Normalize
     }
 
-    return integers.andBits(in, renew_flag) != 0 ? Output.Renew : Output.Keep
+    return integers.andBits(in.flags, renew_flag) != 0 ? Output.Renew : Output.Keep
 }

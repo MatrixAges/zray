@@ -1,0 +1,58 @@
+<Module>
+    <Type from="batch_model" as="Batch" />
+
+    <Args in={Batch.Input} out={Batch.Output} />
+
+    <Store from="batch_state" as="batch" />
+
+    <If on={$in.snapshot}>
+        <Call fn="batch_snapshot" in={$store.batch.table} />
+
+        <Return
+            value={{
+                result: 0,
+                table: $ctx.batch_snapshot
+            }}
+        />
+    </If>
+
+    <If on={$in.loop}>
+        <Call
+            fn="batch_buffered"
+            in={{
+                table: $store.batch.table,
+                count: $in.count
+            }}
+            setter={[$store.batch.table]}
+        />
+
+        <Return
+            value={{
+                result: $ctx.batch_buffered
+            }}
+        />
+    </If>
+
+    <If on={$in.seed}>
+        <Call
+            fn="batch_seed"
+            in={$store.batch.table}
+            setter={[$store.batch.table]}
+        />
+    </If>
+
+    <Call
+        fn="batch_edit"
+        in={{
+            table: $store.batch.table,
+            index: $in.index
+        }}
+        setter={[$store.batch.table]}
+    />
+
+    <Return
+        value={{
+            result: $ctx.batch_edit
+        }}
+    />
+</Module>

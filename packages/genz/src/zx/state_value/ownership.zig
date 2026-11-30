@@ -48,18 +48,7 @@ pub const Projection = struct {
     const zx = @import("zx");
     const Converted = @import("execution_abi").layouts.@"zig:ast_rows".ConvertedValue;
     const preparation = @import("generated_prepare_ownership_projection");
-    const Position = std.meta.Child(@FieldType(preparation.zx_pending, "store_0"));
 
-    const PreparationHost = struct {
-        lowering: *Lower,
-        store_0: *Position,
-        pub fn commit(self: PreparationHost, pending: anytype) Lower.Error!void {
-            const position = pending.store_0 orelse return;
-
-            self.lowering.serial = @intCast(position.serial);
-            self.store_0.* = position;
-        }
-    };
     pub fn lower(self: *Lower, body: anytype, id: ir.ExprId, type_id: ir.TypeId, value: node.ExpressionId, slot: u32, required: bool) Lower.Error!node.ExpressionId {
         const output = try publish(self, id, type_id, value, slot, required);
         const unpackSpan = @import("../construction/publication.zig").unpackSpan;
@@ -99,9 +88,7 @@ pub const Projection = struct {
         defer scratch.deinit();
 
         const temporary = buffered.allocator();
-        var position: Position = &.{ .serial = self.serial };
-        const host: PreparationHost = .{ .lowering = self, .store_0 = &position };
-        const prepared = (preparation.executeIn(temporary, &request, host) catch |err| return failure(err)) orelse return .{ .root = @backingInt(value), .binding = 0, .body = 0 };
+        const prepared = (preparation.executeIn(temporary, &request) catch |err| return failure(err)) orelse return .{ .root = @backingInt(value), .binding = 0, .body = 0 };
         const emitter = @import("generated_ownership_projection");
         const CallRequest = std.meta.Child(emitter.Input);
         const Input = std.meta.Child(@FieldType(CallRequest, "projection"));

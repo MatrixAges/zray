@@ -5,7 +5,8 @@ import { smt_true } from "../../../scalar/const"
 import type { Input, Walk as Output } from "./model"
 
 export default function (in: Input): Output {
-    const [columns, payload, object] = in
+    const [request, object] = in
+    const { columns, payload } = request
 
     const count = match object {
         true => columns.object_count[payload],
@@ -23,8 +24,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        columns,
-        payload,
+        ...request,
         object,
         field: 0,
         first: integers.widen(first),

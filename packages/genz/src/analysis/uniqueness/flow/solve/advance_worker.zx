@@ -1,0 +1,16 @@
+import type { Visit, Work as Output } from "./model"
+
+export type Input = [Output, Visit]
+
+export default function (in: Input): Output {
+    const [work, visit] = in
+
+    const position = work.position + 1
+
+    return {
+        ...work,
+        position,
+        running: position < work.end,
+        visits: work.visits.push(visit)[0]
+    }
+}

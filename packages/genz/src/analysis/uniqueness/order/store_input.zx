@@ -1,0 +1,44 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    table: Expressions,
+    value: u32
+}
+
+export type Output = u32[]?
+
+export default function (in: Input): Output {
+    const path: u32[] = []
+
+    const { table } = in
+
+    return loop({
+        row: integers.widen(in.value),
+        path,
+        running: true,
+        valid: false
+    }, {
+        while: state => state.running,
+        next: state => {
+            const payload = integers.widen(table.payloads[state.row])
+
+            switch (table.kinds[state.row]) {
+                case ExpressionKind.Field:
+                    state.path =
+                        state.path.push(table.projection_indices[payload])[0]
+                    state.row = integers.widen(table.projection_targets[payload])
+
+                case ExpressionKind.Reference:
+                    state.valid = table.references[payload] == 0
+                    state.running = false
+
+                default:
+                    state.running = false
+            }
+        },
+        return: state => state.valid ? state.path : null
+    })
+}

@@ -220,16 +220,8 @@ fn runWriter(self: *Self, mode: WriterMode) void {
     } else seedSchedule(mode, active, self.writer != null, waiting);
 
     self.completeWrites(plan.finish);
-    self.startWriter(plan.start);
-}
 
-fn startWriter(self: *Self, action: WriterAction) void {
-    switch (action) {
-        .Idle => {},
-        .Drain => self.startWrites(false),
-        .Spawn => self.startWrites(true),
-        .Join => unreachable,
-    }
+    if (plan.start == .Drain or plan.start == .Spawn) self.startWrites(plan.start == .Spawn);
 }
 
 fn startWrites(self: *Self, background: bool) void {

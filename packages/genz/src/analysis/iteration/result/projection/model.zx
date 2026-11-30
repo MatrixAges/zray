@@ -1,15 +1,13 @@
-export enum Operation {
-    Apply,
-    Read,
-    ApplyBuffered,
-    ReadBuffered
+export type Consumer = {
+    symbol: u32,
+    result: u32,
+    result_type: u32,
+    layout: bool
 }
 
 export type Request = {
-    operation: Operation,
-    symbol: u32,
-    result: u32,
-    layout: bool,
+    consumer: Consumer,
     state: u32,
+    buffered: bool,
     row?: u32
 }

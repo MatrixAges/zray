@@ -2,9 +2,10 @@ import fixed from "../../../ast/context/fixed_array"
 import integer from "../../../ast/context/integer"
 import pointer from "../../../ast/context/pointer"
 import primitive from "../../../ast/context/primitive"
+import standard from "../../../ast/context/standard"
 import optional from "../../../ast/expressions/optional_type"
 import { ExpressionsPrimitive } from "../../../printer/model/expressions"
-import { claim_size } from "./const"
+import { claim_key_size } from "./const"
 
 import type { State } from "../../../ast/context/model"
 
@@ -23,7 +24,7 @@ export type Output = {
 export default function (in: Input): Output {
     const size = integer({
         state: in.state,
-        value: claim_size
+        value: claim_key_size
     })
 
     const word = primitive({
@@ -37,16 +38,29 @@ export default function (in: Input): Output {
         element: word.id
     })
 
+    const map = standard({
+        state: entry.state,
+        path: [
+            "array_hash_map",
+            "Auto"
+        ],
+        arguments: [
+            entry.id,
+            word.id
+        ],
+        fallible: false
+    })
+
     if (!in.address) {
         return {
-            ...entry,
+            ...map,
             types: in.types
         }
     }
 
     const address = pointer({
-        state: entry.state,
-        value: entry.id
+        state: map.state,
+        value: map.id
     })
 
     const shape = optional({

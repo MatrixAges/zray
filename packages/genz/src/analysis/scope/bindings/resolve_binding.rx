@@ -1,0 +1,58 @@
+<Module>
+    <Type from="publish_binding" as="Binding" />
+    <Type from="model" as="Scope" />
+
+    <Args in={Binding.Resolved} out={Binding.Output} />
+
+    <If on={$in.prepared != null && $in.prepared.prepared}>
+        <Call
+            fn="publish_binding"
+            in={[
+                $in,
+                $in.prepared.root
+            ]}
+        />
+
+        <Return value={$ctx.publish_binding} />
+    </If>
+
+    <If on={$in.request.binding.action == Scope.Action.Discard}>
+        <Call fn="discard_input" in={$in.request} />
+
+        <Call fn="../../expressions/evaluate/discard" />
+
+        <Call
+            fn="publish_binding"
+            in={[
+                $in,
+                $ctx.discard
+            ]}
+        />
+
+        <Return value={$ctx.publish_binding} />
+    </If>
+
+    <Call fn="binding_access" in={$in.request.binding.action} />
+
+    <Call
+        fn="workflow.lowerExpression"
+        in={[
+            $in.request.source.frame,
+            $in.request.binding.value,
+            false,
+            null,
+            $ctx.binding_access,
+            null
+        ]}
+    />
+
+    <Call
+        fn="publish_binding"
+        in={[
+            $in,
+            $ctx.lowerExpression
+        ]}
+    />
+
+    <Return value={$ctx.publish_binding} />
+</Module>

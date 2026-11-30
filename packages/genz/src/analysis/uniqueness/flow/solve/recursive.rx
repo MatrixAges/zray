@@ -1,6 +1,5 @@
 <Module>
     <Type from="model" as="Flow" />
-    <Type from="effect" as="Effect" />
 
     <Args in={Flow.RecursiveCursor} out={Flow.RecursiveCursor} />
 
@@ -9,45 +8,60 @@
     <Call fn="../fixpoint/run" in={$in.queue} />
 
     <If on={$ctx.run.index != null}>
-        <If on={!$in.started}>
-            <Call
-                fn="submit"
-                in={{
-                    step: Effect.Step.OpenRecursive
-                }}
-                setter={[$store.flow.exchange]}
-            />
-        </If>
-
-        <If on={$ctx.run.retain}>
-            <Call
-                fn="submit"
-                in={{
-                    step: Effect.Step.RetainFacts,
-                    index: $ctx.run.index
-                }}
-                setter={[$store.flow.exchange]}
-            />
-        </If>
-
         <Call
-            fn="submit"
+            fn="body_source"
             in={{
-                step: Effect.Step.Visit,
-                index: $ctx.run.index,
-                retained: $ctx.run.retain
+                functions: $in.source.functions,
+                index: $ctx.run.index
             }}
-            setter={[$store.flow.exchange]}
         />
 
-        <Call fn="read" in={$store.flow.exchange} />
+        <Call
+            module="retained_body"
+            in={{
+                index: $ctx.run.index,
+                retain: $ctx.run.retain,
+                source: $ctx.body_source,
+                counts: $in.source.environment.counts
+            }}
+        />
+
+        <Call fn="read" in={$store.flow.rows} />
+
+        <Call
+            fn="visit_input"
+            in={{
+                body: {
+                    index: $ctx.run.index,
+                    source: $ctx.body_source,
+                    environment: $in.source.environment,
+                    rows: $ctx.read
+                },
+                facts: $ctx.retained_body,
+                layered: false
+            }}
+        />
+
+        <Call module="../body/visit" />
+
+        <If on={$ctx.visit.changed}>
+            <Call
+                fn="publish_row"
+                in={{
+                    rows: $store.flow.rows,
+                    index: $ctx.run.index,
+                    visited: $ctx.visit
+                }}
+                setter={[$store.flow.rows]}
+            />
+        </If>
 
         <Call
             fn="next_visit"
             in={{
-                queue: $in.queue,
+                cursor: $in,
                 visit: $ctx.run,
-                changed: $ctx.read.changed
+                changed: $ctx.visit.changed
             }}
         />
 

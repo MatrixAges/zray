@@ -1,0 +1,110 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import { sha256_digest_width } from "core/const"
+import memory from "memory"
+
+import touch from "../../memo/table/touch"
+import assemble from "../key/assemble"
+import { identity_domain } from "../key/const"
+import word from "../key/word"
+import flags from "./memo_flag_bytes"
+
+import type { Summary } from "../body/model"
+import type { Body as Input } from "./model"
+
+export type Output = {
+    key: u8[],
+    cached?: Summary
+}
+
+export default function (in: Input): Output {
+    const memo = in.memo
+
+    if (memo == null) {
+        return {
+            key: []
+        }
+    }
+
+    const calls = in.source.expressions.call_functions
+    const offset = integers.widen(in.index) * sha256_digest_width
+    const parts: u8[][] = []
+
+    const encoded = loop({
+        cursor: 0,
+        parts
+    }, {
+        while: state => state.cursor < calls.length,
+        next: state => {
+            const callee = integers.widen(calls[state.cursor])
+            const held = in.rows.held[callee]
+            const text = in.rows.text_held[callee]
+
+            const held_size = word({
+                value: integers.narrow(held.length),
+                little_endian: memo.little_endian
+            })
+
+            const text_size = word({
+                value: integers.narrow(text.length),
+                little_endian: memo.little_endian
+            })
+
+            state.parts = state.parts
+                .push(held_size)[0]
+                .push(flags(held))[0]
+                .push(
+                    text_size
+                )[0]
+                .push(
+                    flags(
+                        text
+                    )
+                )[0]
+                .push(
+                    flags(
+                        in.rows.written[callee]
+                    )
+                )[0]
+            state.cursor += 1
+        },
+        return: state => state.parts
+    })
+
+    const key = assemble({
+        seed: bytes.join(bytes.fromText(""), [
+            bytes.fromText(identity_domain),
+            memo.types,
+            memory.borrowU8Range(
+                memo.contents,
+                offset,
+                sha256_digest_width
+            )
+        ]),
+        callees: bytes.join(bytes.fromText(""), encoded)
+    })
+
+    const added = touch({
+        keys: in.additions.keys,
+        buckets: in.additions.buckets,
+        key
+    })
+
+    if (added != null) {
+        return {
+            key,
+            cached: in.additions.rows[integers.widen(added)]
+        }
+    }
+
+    const row = touch({
+        keys: memo.keys,
+        buckets: memo.buckets,
+        key
+    })
+
+    return {
+        key,
+        cached: row == null ? null : memo.rows[integers.widen(row)]
+    }
+}

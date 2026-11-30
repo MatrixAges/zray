@@ -121,48 +121,5 @@ fn install(context: *Context, body: *Context.Statements, argument: ir.ExprId, ty
 fn borrowArgument(self: *Context, body: *Context.Statements, id: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
     if (!@import("genz_options").generated_analysis) return @import("borrow_seed.zig").lower(self, body, id, value);
 
-    const lowering = self.lowering;
-    const root_layout = try lowering.layoutExpr(id);
-    const preparation = @import("generated_iteration_borrow_emit");
-    const Prepare = std.meta.Child(preparation.Input);
-    const Input = std.meta.Child(@FieldType(Prepare, "source"));
-    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), lowering.program.types);
-
-    const request: Input = .{
-        .types = &types,
-        .layouts = zx.columns.slice(@FieldType(Input, "layouts"), lowering.layout_types),
-        .root = @backingInt(id),
-    };
-
-    var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
-    var buffer: [std.heap.page_size_min]u8 = undefined;
-    var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-    defer scratch.deinit();
-
-    const ast_writer = AstWriterStorage.init(lowering);
-
-    const prepare: Prepare = .{
-        .source = &request,
-        .root = @backingInt(root_layout),
-        .frame = @ptrCast(lowering),
-        .writer = @ptrCast(&ast_writer.bind()),
-        .value = @backingInt(value),
-    };
-
-    const published = prepared: {
-        var resources: Context.Resources = undefined;
-
-        resources.push(self);
-        defer resources.pop();
-
-        break :prepared (preparation.executeIn(buffered.allocator(), &prepare) catch |err|
-            return @import("../construction/publication.zig").failure(err)) orelse return value;
-    };
-
-    const unpackSpan = @import("../construction/publication.zig").unpackSpan;
-
-    try body.append(unpackSpan(published.span));
-
-    return @fromBackingInt(published.root);
+    return @import("conversion.zig").borrow(self, body, id, value);
 }

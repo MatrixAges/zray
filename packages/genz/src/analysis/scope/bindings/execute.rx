@@ -16,23 +16,22 @@
         />
 
         <Call
-            fn="publish_binding"
-            in={[
-                $in,
-                $ctx.materialize
-            ]}
+            module="resolve_binding"
+            in={{
+                request: $in,
+                prepared: $ctx.materialize
+            }}
         />
 
-        <Return value={$ctx.publish_binding} />
+        <Return value={$ctx.resolve_binding} />
     </If>
 
     <Call
-        fn="publish_binding"
-        in={[
-            $in,
-            null
-        ]}
+        module="resolve_binding"
+        in={{
+            request: $in
+        }}
     />
 
-    <Return value={$ctx.publish_binding} />
+    <Return value={$ctx.resolve_binding} />
 </Module>

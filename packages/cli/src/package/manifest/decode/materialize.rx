@@ -1,0 +1,17 @@
+<Module>
+    <Type from="materialization" as="Manifest" />
+
+    <Args in={Manifest.Request} out={Manifest.Output} />
+
+    <If on={$in.copy_text}>
+        <Call fn="own" in={$in.data} />
+
+        <Call fn="materialization" />
+
+        <Return value={$ctx.materialization} />
+    </If>
+
+    <Call fn="materialization" in={$in.data} />
+
+    <Return value={$ctx.materialization} />
+</Module>

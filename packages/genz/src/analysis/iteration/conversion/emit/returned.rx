@@ -1,0 +1,50 @@
+<Module>
+    <Type from="execute_model" as="Conversion" />
+    <Type from="../../resources/prepare/model" as="Preparation" />
+
+    <Args in={Conversion.ReturnRequest} out={Conversion.Result} />
+
+    <Call
+        fn="../../resources/prepare/model.materializeType"
+        in={[
+            $in.frame,
+            $in.source.root,
+            Preparation.StoredType.Layout
+        ]}
+    />
+
+    <Call
+        module="../../resources/prepare/returned"
+        in={{
+            frame: $in.frame,
+            root: $ctx.materializeType,
+            source: {
+                source: $in.source,
+                facts: $in.returned
+            }
+        }}
+    />
+
+    <If on={$ctx.returned != null}>
+        <Call
+            module="../output/execute"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer",
+                    "value"
+                ]),
+                prepared: $ctx.returned
+            }}
+        />
+
+        <Return
+            value={{
+                root: $ctx.execute,
+                span: 0
+            }}
+        />
+    </If>
+
+    <Return value={null} />
+</Module>

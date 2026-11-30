@@ -3,20 +3,6 @@
 
     <Args in={Import.Input} out={Import.Result} />
 
-    <If on={$in.initializers != null}>
-        <Call
-            fn="../../../../core/row_buffer/capacity"
-            in={$in.initializers}
-        />
-
-        <Return
-            value={{
-                capacity: $ctx.capacity,
-                inherited: false
-            }}
-        />
-    </If>
-
     <If on={$in.added != null}>
         <Call fn="find" in={$in.added} />
 
@@ -38,6 +24,20 @@
             value={{
                 row: $ctx.find,
                 inherited: true
+            }}
+        />
+    </If>
+
+    <If on={$in.initializers != null}>
+        <Call
+            fn="../../../../core/row_buffer/capacity"
+            in={$in.initializers}
+        />
+
+        <Return
+            value={{
+                capacity: $ctx.capacity,
+                inherited: false
             }}
         />
     </If>

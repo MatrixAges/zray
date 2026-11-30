@@ -1,0 +1,40 @@
+import integers from "std:integer"
+import { TransformKind } from "core/expression_table/kinds"
+
+import type { Input as Request, Symbols as Output } from "./model"
+
+export type Input = Request.Pick(
+    "kind",
+    "initial",
+    "parameters",
+    "names",
+    "used",
+    "facts"
+)
+
+export default function (in: Input): Output {
+    const reduced = in.kind == TransformKind.Reduce
+    const context = !reduced && in.initial != null
+    const context_symbol = context ? integers.widen(in.parameters[1]) : 0
+    const context_used = context && in.used[context_symbol]
+    const element_symbol = reduced ? in.parameters[1] : in.parameters[0]
+
+    return {
+        context_used,
+        context_name: match {
+            context_used => in.names[context_symbol],
+            _ => []
+        },
+        context_type: context ? in.facts.symbol_types[context_symbol] : 0,
+        element_symbol,
+        element_name: match {
+            in.kind == TransformKind.Filter =>
+                in.names[integers.widen(element_symbol)],
+            _ => []
+        },
+        accumulator: match {
+            reduced => in.names[integers.widen(in.parameters[0])],
+            _ => []
+        }
+    }
+}

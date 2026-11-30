@@ -1,15 +1,15 @@
+import type { Spread } from "../model"
 import type { Step } from "../sources"
 import type { Cursor as Output, Request } from "./model"
 
-export type Input = [Request, Step, u64, string[]]
+export type Input = [Request, Step, Spread[]]
 
 export default function (in: Input): Output {
-    const [request, step, row, keys] = in
+    const [request, step, spreads] = in
 
     return {
         ...step,
         request,
-        row,
-        keys
+        spreads
     }
 }

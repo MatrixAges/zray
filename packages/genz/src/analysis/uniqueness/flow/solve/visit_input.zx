@@ -1,0 +1,35 @@
+import integers from "std:integer"
+
+import type { Facts, Summary, Visit as Output } from "../body/model"
+import type { VisitBody } from "./model"
+
+export type Input = {
+    body: VisitBody,
+    facts?: Facts,
+    cached?: Summary,
+    layered: bool
+}
+
+export default function (in: Input): Output {
+    const { index, source, environment, rows } = in.body
+    const { held, text_held, written } = rows
+
+    const row = integers.widen(index)
+
+    return {
+        function_index: index,
+        source,
+        environment,
+        held,
+        text_held,
+        written,
+        current: {
+            held: held[row],
+            text_held: text_held[row],
+            written: written[row]
+        },
+        facts: in.facts,
+        cached: in.cached,
+        layered: in.layered
+    }
+}

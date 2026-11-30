@@ -1,0 +1,32 @@
+import validateNames from "./names"
+
+import type { ReadColumn, TextColumn } from "memory"
+
+export type Input = TextColumn
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const count = in.count
+
+    const empty: ReadColumn = {
+        bytes: [],
+        count: 0,
+        offset: 0,
+        stride: 0
+    }
+
+    const names = validateNames({
+        keys: {
+            first: in,
+            second: empty,
+            third: empty,
+            second_start: count,
+            third_start: count,
+            count
+        },
+        roots: true
+    })
+
+    return names.invalid_name
+}

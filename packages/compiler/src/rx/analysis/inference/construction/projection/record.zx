@@ -1,0 +1,29 @@
+import integers from "std:integer"
+
+import type { Spread } from "../model"
+import type { Cursor, Members } from "./model"
+
+export type Input = [Cursor, bool]
+
+export type Output = Spread[]
+
+export default function (in: Input): Output {
+    const [cursor, open] = in
+
+    const aliases = cursor.root == cursor.request.scan.result
+
+    const members: Members = match {
+        aliases => {
+            names: [],
+            values: []
+        },
+        _ => cursor.request.members
+    }
+
+    return cursor.spreads.push({
+        ...members,
+        root: integers.widen(cursor.root),
+        open,
+        aliases
+    })[0]
+}

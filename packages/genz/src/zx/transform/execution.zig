@@ -10,6 +10,8 @@ const Input = std.meta.Child(entry.Input);
 const Ast = std.meta.Child(@FieldType(Input, "ast"));
 const Elements = std.meta.Child(@FieldType(Ast, "elements"));
 const Sort = std.meta.Child(std.meta.Child(@FieldType(Input, "sort")));
+const Facts = std.meta.Child(@FieldType(Input, "facts"));
+const Index = std.meta.Child(@FieldType(Input, "index"));
 const RenewalSource = std.meta.Child(std.meta.Child(@FieldType(Input, "renewal_source")));
 const RenewalWorkspace = @import("../growth.zig").RenewalWorkspace;
 const Error = Lower.Error;
@@ -73,8 +75,6 @@ const Context = struct {
 };
 
 pub fn lower(self: *Lower, id: ir.ExprId, transform: ir.Transform) Error!node.ExpressionId {
-    comptime @import("../../node/view.zig").compatible(@FieldType(ir.Transform, "kind"), @FieldType(Input, "kind"));
-
     var context: Context = .{
         .lowering = self,
         .id = id,
@@ -99,118 +99,48 @@ pub fn lower(self: *Lower, id: ir.ExprId, transform: ir.Transform) Error!node.Ex
 fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*const RenewalSource) Error!node.ExpressionId {
     const self = context.lowering;
     const transform = context.transform;
-    const result_type = self.program.expressions.types[@backingInt(context.id)];
-    const source_type = self.program.expressions.types[@backingInt(transform.target)];
-    const has_context = transform.kind != .reduce and transform.initial != null;
-    const context_symbol = if (has_context) @backingInt(transform.parameters[1]) else 0;
-    const context_used = has_context and self.used[context_symbol];
-    const element_symbol = if (transform.kind == .sort) 0 else @backingInt(transform.parameters[@intFromBool(transform.kind == .reduce)]);
+
+    comptime @import("../../node/view.zig").compatible(@FieldType(ir.Transform, "kind"), @FieldType(Input, "kind"));
+
     var types: std.meta.Child(@FieldType(Elements, "types")) = undefined;
     const elements = @import("../state_value/element_emission.zig").borrowSource(Elements, self, &types);
     const ast_writer = AstWriterStorage.init(self);
     const writer = ast_writer.bind();
-
-    const ast: Ast = .{
-        .writer = @ptrCast(&writer),
-        .lower = @ptrCast(self),
-        .elements = &elements,
-    };
-
-    const sort: Sort = if (transform.kind == .sort) .{
-        .id = @backingInt(context.id),
-        .writer = ast.writer,
-        .auxiliary_base = self.task_declarations.count(),
-        .lower = ast.lower,
-        .target = @backingInt(transform.target),
-        .environment = @backingInt(transform.initial.?),
-        .list_type = source_type,
-        .elements = &elements,
-        .selected = @import("../state_value/list.zig").selected(self, @fromBackingInt(source_type)),
-        .reusable = self.plan.get(context.id).in_place,
-        .errors = try @import("../error_effects.zig").expression(self, context.id),
-    } else undefined;
-
-    const Parameters = std.meta.Child(@FieldType(Input, "parameters"));
-    const Facts = std.meta.Child(@FieldType(Parameters, "facts"));
-    const ParameterElements = std.meta.Child(@FieldType(Parameters, "elements"));
-
-    const facts: Facts = .{
-        .symbol_types = self.program.symbols.types,
-        .queries = zx.columns.slice(@FieldType(Facts, "queries"), self.state_plan.queries),
-    };
-
-    const parameter_elements: ParameterElements = .{
-        .types = elements.types,
-        .selected = elements.selected,
-        .element_storage = elements.element_storage,
-        .list = source_type,
-    };
-
     const current = self.state_symbols.current();
     const previous = current.*;
-    const Index = std.meta.Child(@FieldType(Parameters, "index"));
-    const index: Index = zx.columns.view(Index, previous);
 
     defer if (transform.kind != .sort) {
         current.* = previous;
     };
 
-    const parameters: Parameters = .{
-        .facts = &facts,
-        .index = &index,
-        .active = self.state_active,
-        .elements = &parameter_elements,
-        .kind = @fromBackingInt(@backingInt(transform.kind)),
-        .parameters = @import("../../node/view.zig").slice([]const u32, transform.parameters),
-    };
-
     const program: *const ir.Program = &self.program;
-    const Simd = std.meta.Child(@FieldType(Input, "simd"));
-    const SimdAnalysis = std.meta.Child(@FieldType(Simd, "analysis"));
-
-    const simd_analysis: SimdAnalysis = .{
-        .types = &types,
-        .expressions = zx.columns.pointer(@FieldType(SimdAnalysis, "expressions"), &program.expressions),
-        .subject = @backingInt(context.id),
-        .consumer = null,
-    };
-
-    const simd: Simd = .{
-        .frame = ast.lower,
-        .writer = ast.writer,
-        .analysis = &simd_analysis,
-        .result_type = result_type,
-        .list_selection = &.{
-            .active = self.state_active,
-            .chosen = self.state_active and self.state_plan.selected[result_type],
-            .kind = if (self.state_active) self.program.types.kinds[result_type] else 0,
-        },
-    };
 
     const input: Input = .{
-        .ast = &ast,
-        .sort = if (transform.kind == .sort) &sort else null,
-        .simd = &simd,
-        .parameters = &parameters,
+        .ast = &.{ .writer = @ptrCast(&writer), .lower = @ptrCast(self), .elements = &elements },
+        .sort = if (transform.kind == .sort) &@as(Sort, .{
+            .auxiliary_base = self.task_declarations.count(),
+            .environment = @backingInt(transform.initial.?),
+            .reusable = self.plan.get(context.id).in_place,
+            .errors = try @import("../error_effects.zig").expression(self, context.id),
+        }) else null,
+        .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &program.expressions),
+        .facts = &.{
+            .symbol_types = program.symbols.types,
+            .queries = zx.columns.slice(@FieldType(Facts, "queries"), self.state_plan.queries),
+        },
+        .index = &zx.columns.view(Index, previous),
+        .parameters = @import("../../node/view.zig").slice([]const u32, transform.parameters),
+        .names = self.names,
+        .used = self.used,
         .kind = @fromBackingInt(@backingInt(transform.kind)),
         .id = @backingInt(context.id),
         .target = @backingInt(transform.target),
-        .source_type = source_type,
-        .result_type = result_type,
-        .result_selected = @import("../state_value/list.zig").selected(self, @fromBackingInt(result_type)),
         .scratch = self.scratchFor(context.id),
         .body_expr = @backingInt(transform.body),
         .initial = if (transform.initial) |initial| @backingInt(initial) else null,
-        .context_used = context_used,
-        .context_name = if (context_used) self.names[context_symbol] else &.{},
-        .context_type = if (has_context) self.program.symbols.types[context_symbol] else 0,
-        .element_symbol = element_symbol,
-        .element_name = if (transform.kind == .filter) self.names[element_symbol] else &.{},
-        .state_active = self.state_active,
         .inline_lists = if (self.iteration_value) |iteration| iteration.inline_lists else false,
         .may_grow = self.may_grow,
         .shared = self.shared_types,
-        .accumulator = if (transform.kind == .reduce) self.names[@backingInt(transform.parameters[0])] else &.{},
         .renewal_source = renewal_source,
     };
 

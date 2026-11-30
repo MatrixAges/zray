@@ -6,7 +6,6 @@ const Source = frontend.project.artifact.source_link;
 const ir = @import("zx").ir;
 const target = @import("../../call/target.zig");
 const SourceGraph = @import("../source_graph.zig").Graph;
-const columns = @import("../history/columns.zig");
 const Types = frontend.project.artifact.type_link.Table;
 const Self = @This();
 const generated = @import("rx_options").generated_graph;
@@ -42,91 +41,51 @@ pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: Sou
 
     try self.initializers.appendSlice(allocator, signatures.store_initializers);
 
-    const opening: Opening = .{ .state = &self, .types = &types };
-
     if (comptime generated) {
         const rule = @import("generated_rx_open_mixed_state");
-        const Command = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+        const zx = @import("zx");
+        const Origins = @TypeOf(self.types.origins);
+        const Input = std.meta.Child(rule.Input);
+        const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), types);
+        const natives = zx.columns.columns(std.meta.Child(@FieldType(Input, "modules")), options.context.native_modules);
+        const origins = Origins.Table.borrow(std.meta.Child(@FieldType(Input, "origins")), options.context.nominal_types);
 
-        const Host = struct {
-            opening: *const Opening,
-            store_0: *Command,
-            pub fn commit(host: *@This(), pending: rule.zx_pending) Error!void {
-                const command = pending.store_0 orelse return;
-                const state = host.opening;
-
-                switch (command.step) {
-                    .Types => try state.installTypes(),
-                    .Natives => try state.installNatives(),
-                    .Results => try state.openResults(),
-                    .Origins => try state.installOrigins(),
-                    .Signatures => try state.installSignatures(@intCast(command.signatures.?)),
-                }
-            }
-        };
-
-        const initial: std.meta.Child(Command) = .{ .step = .Types, .signatures = null };
-        var command: Command = &initial;
-        var host: Host = .{ .opening = &opening, .store_0 = &command };
-        var temporary = std.heap.ArenaAllocator.init(backing);
-
-        defer temporary.deinit();
-
-        var buffer: [512]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, temporary.allocator());
-
-        rule.executeIn(scratch.allocator(), signatures.functions.count(), &host) catch |err| return switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow => error.OutOfMemory,
-            error.InvalidSourceGraph => error.InvalidSourceGraph,
+        const snapshot = (rule.executeIn(allocator, &.{
+            .table = &table,
+            .modules = &natives,
+            .origins = &origins,
+            .names = options.context.nominal_types.names,
+        }) catch |err| return switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
             else => unreachable,
-        };
+        }) orelse return error.InvalidSourceGraph;
+
+        self.types.items = zx.columns.storage.adopt(ir.TypeStorage, snapshot.types);
+        self.native_modules = zx.columns.storage.adopt(ir.NativeModuleStorage, snapshot.modules);
+        self.types.origins.items = zx.columns.storage.adopt(Origins.Storage, snapshot.origins);
     } else {
-        try opening.installTypes();
-        try opening.installNatives();
-        try opening.openResults();
-        try opening.installOrigins();
-        try opening.installSignatures(signatures.functions.count());
-    }
+        self.types.items = try frontend.type_table.storage(allocator, types);
+        self.native_modules = try frontend.native_context.storage(allocator, options.context.native_modules);
 
-    return self;
-}
-
-const Opening = struct {
-    state: *Self,
-    types: *const ir.TypeTable,
-    fn installTypes(self: *const Opening) std.mem.Allocator.Error!void {
-        self.state.types.items = try frontend.type_table.storage(self.state.allocator, self.types.*);
-    }
-    fn installNatives(self: *const Opening) std.mem.Allocator.Error!void {
-        self.state.native_modules = try frontend.native_context.storage(self.state.allocator, self.state.options.context.native_modules);
-    }
-
-    fn openResults(self: *const Opening) std.mem.Allocator.Error!void {
-        self.state.finished = try Finished.init(self.state.allocator, self.state.graph.modules.len);
-    }
-
-    fn installOrigins(self: *const Opening) Error!void {
-        const state = self.state;
-
-        state.types.origins.seed(state.types.items.view(), state.options.context.nominal_types) catch |err| {
+        self.types.origins.seed(self.types.items.view(), options.context.nominal_types) catch |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
 
             return error.InvalidSourceGraph;
         };
     }
-    fn installSignatures(self: *const Opening, length: usize) std.mem.Allocator.Error!void {
-        if (length == 0) return;
 
-        const state = self.state;
-        const count = @typeInfo(ir.FunctionStorage).@"struct".field_names.len;
-        var transfers: [count]@import("zx").memory.column_transfer.Column = undefined;
+    self.finished = try Finished.init(allocator, graph.modules.len);
 
-        columns.bindTransfers(&transfers, &state.functions, state.signatures.functions);
+    const functions = signatures.functions;
 
-        for (transfers) |column| _ = try column.reserve(state.allocator, length);
-        for (transfers) |column| column.appendBorrowed(0, length);
+    try self.functions.reserve(allocator, functions.count());
+
+    inline for (@typeInfo(ir.FunctionStorage).@"struct".field_names) |name| {
+        @field(self.functions, name).appendSliceAssumeCapacity(@field(functions, name));
     }
-};
+
+    return self;
+}
 
 pub fn destination(self: *Self) frontend.project.artifact.program_link.Destination {
     return .{ .allocator = self.allocator, .temporary = self.scratch.allocator(), .types = &self.types, .functions = &self.functions, .native_modules = &self.native_modules };

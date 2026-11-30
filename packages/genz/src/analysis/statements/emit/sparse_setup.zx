@@ -4,7 +4,6 @@ import host from "lowering_host"
 
 import binary from "../../../ast/context/binary"
 import builtin from "../../../ast/context/builtin"
-import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
 import initialize from "../../../ast/context/initialize"
 import integer from "../../../ast/context/integer"
@@ -24,8 +23,12 @@ import slotName from "../../store/retain_slot_name"
 import bind from "../../store/transaction/sparse_bind"
 
 import type { Scope } from "../../../ast/statements/builder/model"
-import type { Input as Operands } from "../../collections/update/sparse_operands"
-import type { Edit } from "../../store/transaction/sparse_model"
+import type {
+    Edit,
+    Emit,
+    LoweredColumn,
+    Target
+} from "../../store/transaction/sparse_model"
 import type { Context } from "../traversal/execute/model"
 
 export type Input = {
@@ -34,8 +37,8 @@ export type Input = {
     result?: u32
 }
 
-export type Output = {
-    operands: Operands,
+export type Output = Emit & Target & {
+    columns: LoweredColumn[],
     scopes: Scope[],
     enabled: u32,
     available: u32,
@@ -47,15 +50,46 @@ export default function (in: Input): Output {
     const { context, edit } = in
     const { frame, writer } = context
 
-    const source = host.lowerExpression(frame, edit.source, false, null, null, null)
+    const source = host.lowerExpression(
+        frame,
+        edit.columns[0].source,
+        false,
+        null,
+        null,
+        null
+    )
 
-    const replacement =
-        host.lowerExpression(frame, edit.replacement, false, null, null, null)
+    const columns = edit.columns.map(column => ({
+        field: retainText([
+            writer,
+            bytes.fromText(column.field)
+        ]),
+        changes: column.changes.map(change => {
+            const index: u32? = match {
+                change.index == null => null,
+                _ => host.lowerExpression(
+                    frame,
+                    change.index,
+                    false,
+                    null,
+                    null,
+                    null
+                )
+            }
 
-    const index: u32? = match {
-        edit.index == null => null,
-        _ => host.lowerExpression(frame, edit.index, false, null, null, null)
-    }
+            return {
+                index,
+                replacement: host.lowerExpression(
+                    frame,
+                    change.replacement,
+                    false,
+                    null,
+                    null,
+                    null
+                )
+            }
+        })[0]
+    }))[0]
 
     const result: u32? = match {
         in.result == null => null,
@@ -145,6 +179,7 @@ export default function (in: Input): Output {
     const executing = open(supported.state)
 
     const slot = bind({
+        writer,
         context: resolved.state,
         statements: executing.state,
         name: "zx_sparse_slot",
@@ -163,34 +198,19 @@ export default function (in: Input): Output {
         right: missing.id
     })
 
-    const name = retainText([
-        writer,
-        bytes.fromText(edit.field)
-    ])
-
-    const column = field({
-        state: same.state,
-        target: source,
-        name
-    })
-
     const aligned = open(slot.statements)
 
     return {
-        operands: {
-            context: column.state,
-            statements: aligned.state,
-            receiver: receiver.id,
-            slot: slot.id,
-            slot_name,
-            old: source,
-            column: column.id,
-            claim: claim.id,
-            replacement,
-            field: name,
-            result,
-            index
-        },
+        writer,
+        context: same.state,
+        statements: aligned.state,
+        receiver: receiver.id,
+        slot: slot.id,
+        slot_name,
+        old: source,
+        claim: claim.id,
+        result,
+        columns,
         scopes: [
             supported,
             executing,

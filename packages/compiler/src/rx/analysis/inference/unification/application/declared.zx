@@ -45,7 +45,7 @@ export default function (in: Input): Output {
 
     const declared = in.graph.arguments[integers.widen(source)]
     const type_index = integers.widen(declared)
-    const argument = in.types.arguments[type_index]
+    const argument = in.types.first[type_index]
 
     if (action == Action.KnownChild) {
         return {
@@ -60,8 +60,8 @@ export default function (in: Input): Output {
     }
 
     const first = integers.widen(argument)
-    const count = integers.widen(in.types.sizes[type_index])
-    const values = action == Action.KnownTuple ? in.types.children : in.types.field_values
+    const count = integers.widen(in.types.second[type_index])
+    const values = action == Action.KnownTuple ? in.types.children : in.types.field_types
     const right_members = memory.borrowU32Range(values, first, count)
 
     const right_names = match action {

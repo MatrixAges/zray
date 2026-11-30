@@ -27,16 +27,10 @@ pub fn value(lowering: *Lower, body: ?*Sequence, operation: anytype, pointer: ?b
         try sequence.append(publication.unpackSpan(output.last));
     }
 
-    return @fromBackingInt(output.expression);
+    return @fromBackingInt(output.root);
 }
 
-pub fn borrowed(allocator: std.mem.Allocator, lowering: *Lower, operation: anytype) Error!Ast.StateConversion {
-    const output = try execute(lowering, allocator, operation, true, false);
-
-    return .{ .root = output.expression, .parts = output.parts, .last = output.last };
-}
-
-fn execute(self: *Lower, allocator: std.mem.Allocator, source_call: anytype, borrowed_argument: bool, pointer: ?bool) Error!entry.Output {
+fn execute(self: *Lower, allocator: std.mem.Allocator, source_call: anytype, borrowed_argument: bool, pointer: ?bool) Error!Ast.StateConversion {
     const invocation = if (@TypeOf(source_call) == Operation) source_call else source_call.invocation;
     const index = @backingInt(invocation.function);
     const functions = &self.program.functions;
@@ -94,7 +88,7 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, source_call: anytype, bor
 
     self.uses_context = self.uses_context or output.uses_context;
 
-    return output;
+    return zx.columns.view(Ast.StateConversion, output.value);
 }
 
 pub const Value = struct {
@@ -277,7 +271,7 @@ pub const BorrowedArgument = struct {
 
         defer cached.restore();
 
-        return borrowed(allocator, self, .{ .invocation = invocation, .id = @as(ir.ExprId, @fromBackingInt(id)) });
+        return execute(self, allocator, .{ .invocation = invocation, .id = @as(ir.ExprId, @fromBackingInt(id)) }, true, false);
     }
     fn materializeBorrowedObject(allocator: std.mem.Allocator, self: *Lower, id: u32) Error!StateConversion {
         const expression = self.program.expression(@fromBackingInt(id));

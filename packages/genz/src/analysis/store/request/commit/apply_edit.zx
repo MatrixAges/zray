@@ -1,0 +1,228 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import builtin from "../../../../ast/context/builtin"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import integer from "../../../../ast/context/integer"
+import invoke from "../../../../ast/context/method"
+import primitive from "../../../../ast/context/primitive"
+import index from "../../../../ast/context/subscript"
+import tuple from "../../../../ast/context/tuple"
+import assignment from "../../../../ast/statements/builder/assignment"
+import branch from "../../../../ast/statements/builder/branch"
+import evaluate from "../../../../ast/statements/builder/evaluate"
+import guard from "../../../../ast/statements/builder/guard"
+import open from "../../../../ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive
+} from "../../../../printer/model/expressions"
+import { apply_prepared_name, claim_field, prepared_name } from "../../claim/const"
+import { self_name } from "../../lifecycle/const"
+import { Policy } from "../../lifecycle/model"
+import method from "../method"
+
+import type { State as Input, State as Output } from "../model"
+
+export default function (in: Input): Output {
+    const state = in
+
+    if (state.policy == Policy.ReadOnly) {
+        return state
+    }
+
+    const edits = identifier({
+        state: state.context,
+        name: bytes.fromText(prepared_name)
+    })
+
+    const name = bytes.fromText("position")
+
+    const position = identifier({
+        state: edits.state,
+        name
+    })
+
+    const count = field({
+        state: position.state,
+        target: edits.id,
+        name: bytes.fromText("len")
+    })
+
+    const end = binary({
+        state: count.state,
+        operator: Op.Equal,
+        left: position.id,
+        right: count.id
+    })
+
+    const checked = guard({
+        state: state.statements,
+        condition: end.id
+    })
+
+    const edit = index({
+        state: end.state,
+        target: edits.id,
+        index: position.id
+    })
+
+    const items = field({
+        state: edit.state,
+        target: edit.id,
+        name: bytes.fromText("items")
+    })
+
+    const offset = field({
+        state: items.state,
+        target: edit.id,
+        name: bytes.fromText("index")
+    })
+
+    const pointer = field({
+        state: offset.state,
+        target: items.id,
+        name: bytes.fromText("ptr")
+    })
+
+    const target = index({
+        state: pointer.state,
+        target: pointer.id,
+        index: offset.id
+    })
+
+    const value = field({
+        state: target.state,
+        target: edit.id,
+        name: bytes.fromText("value")
+    })
+
+    const written = assignment({
+        state: checked,
+        target: target.id,
+        value: value.id
+    })
+
+    const slot = field({
+        state: value.state,
+        target: edit.id,
+        name: bytes.fromText("slot")
+    })
+
+    const address = builtin({
+        state: slot.state,
+        name: Builtin.IntFromPtr,
+        arguments: [pointer.id]
+    })
+
+    const capacity = field({
+        state: address.state,
+        target: edit.id,
+        name: bytes.fromText("capacity")
+    })
+
+    const key = tuple({
+        state: capacity.state,
+        values: [
+            slot.id,
+            address.id
+        ]
+    })
+
+    const capture = bytes.fromText("zx_claim")
+
+    const captured = identifier({
+        state: key.state,
+        name: capture
+    })
+
+    const claim = field({
+        state: captured.state,
+        target: state.self,
+        name: bytes.fromText(claim_field)
+    })
+
+    const saved = invoke({
+        state: claim.state,
+        target: captured.id,
+        path: ["putAssumeCapacity"],
+        arguments: [
+            key.id,
+            capacity.id
+        ]
+    })
+
+    const scope = open(written)
+
+    const recorded = branch({
+        scope: {
+            ...scope,
+            state: evaluate({
+                state: scope.state,
+                value: saved.id,
+                discard: false
+            })
+        },
+        condition: claim.id,
+        capture
+    })
+
+    const one = integer({
+        state: saved.state,
+        value: 1
+    })
+
+    const next = binary({
+        state: one.state,
+        operator: Op.Add,
+        left: position.id,
+        right: one.id
+    })
+
+    const applied = invoke({
+        state: next.state,
+        target: state.self,
+        path: [apply_prepared_name],
+        arguments: [
+            edits.id,
+            next.id
+        ]
+    })
+
+    const any = primitive({
+        state: applied.state,
+        value: ExpressionsPrimitive.Anytype
+    })
+
+    const word = primitive({
+        state: any.state,
+        value: ExpressionsPrimitive.Usize
+    })
+
+    return method({
+        state: {
+            ...state,
+            context: word.state,
+            statements: evaluate({
+                state: recorded,
+                value: applied.id,
+                discard: false
+            })
+        },
+        name: bytes.fromText(apply_prepared_name),
+        names: [
+            bytes.fromText(self_name),
+            bytes.fromText(prepared_name),
+            name
+        ],
+        types: [
+            state.request_pointer,
+            any.id,
+            word.id
+        ],
+        return_type: state.unit,
+        comptime_parameter: 2
+    })
+}

@@ -67,22 +67,15 @@ body: union(enum) { types, entry, function: zx.ir.FunctionId },
 own_function: ?zx.ir.FunctionId = null,
 /// Source targets borrow the normalized unit path held by the project arena.
 pub fn copyImport(allocator: std.mem.Allocator, item: anytype, target: Target.Wire, identity: ?[]const u8) std.mem.Allocator.Error!Import {
-    if (comptime @import("parser_options").generated_parser and @hasField(@TypeOf(item.header), "storage")) {
+    if (comptime @import("parser_options").generated_parser) {
         const rule = @import("generated_module_record_import");
-        const storage = item.header.storage;
-        const row = storage.imports[item.index];
-        const first: usize = @intCast(row.first);
-        const count: usize = @intCast(row.count);
         const Input = std.meta.Child(rule.Input);
-        const Names = std.meta.Child(@FieldType(Input, "names"));
         const destination = Target.from(target);
+        var names_storage: @import("binding/input.zig").Storage = undefined;
+        const names = names_storage.importNames(item);
 
         const input: Input = .{
-            .names = &.{
-                .source = item.header.source,
-                .locals = zx.columns.slice(@FieldType(Names, "locals"), storage.import_names[first..][0..count]),
-                .originals = zx.columns.slice(@FieldType(Names, "originals"), storage.import_sources[first..][0..count]),
-            },
+            .names = zx.columns.pointer(@FieldType(Input, "names"), &names),
             .specifier = item.path,
             .identity = identity,
             .target = &.{ .path = destination.path, .instance = destination.instance, .member = destination.member },

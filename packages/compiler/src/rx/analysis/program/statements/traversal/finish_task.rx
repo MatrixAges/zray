@@ -21,13 +21,7 @@
         <Call fn="read_id" in={$store.publication.effect} />
     </Task>
 
-    <Call
-        fn="scope_restore"
-        in={{
-            scopes: $in.scopes,
-            slot: $in.event.slot
-        }}
-    />
+    <Call fn="scope_restore" in={$in.scopes} />
 
     <If on={$in.event.action == Plan.Action.BindTask}>
         <Task name="define_body_task_binding" out={$ctx.read_id}>
@@ -56,7 +50,7 @@
         <Return
             value={{
                 statement: $ctx.binding,
-                restore: $ctx.scope_restore,
+                restore: $ctx.scope_restore.bindings,
                 binding: $ctx.task.define_body_task_binding
             }}
         />
@@ -73,7 +67,7 @@
     <Return
         value={{
             statement: $ctx.binding,
-            restore: $ctx.scope_restore
+            restore: $ctx.scope_restore.bindings
         }}
     />
 </Module>

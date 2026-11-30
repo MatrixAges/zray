@@ -1,0 +1,61 @@
+import allocate from "../../memo/table/allocate"
+import publish from "../../memo/table/publish"
+import rehash from "../../memo/table/rehash"
+
+import type { LayerMemo as Output, MemoWrite } from "./model"
+
+export type Input = {
+    memo: Output,
+    record: MemoWrite
+}
+
+export default function (in: Input): Output {
+    const { memo, record } = in
+
+    const current = memo.rows.length
+
+    const target = publish({
+        ...memo.pick([
+            "keys",
+            "buckets"
+        ]),
+        current,
+        digest: record.key
+    })
+
+    if (target.bucket == null) {
+        return {
+            ...memo,
+            rows: memo.rows.with(target.row, record.rows)
+        }
+    }
+
+    if (current < memo.limit) {
+        return {
+            ...memo,
+            keys: memo.keys.concat(record.key)[0],
+            buckets: memo.buckets.with(target.bucket, target.used),
+            rows: memo.rows.push(record.rows)[0]
+        }
+    }
+
+    const capacity = allocate({
+        current,
+        additional: 1
+    })
+
+    const keys = memo.keys.concat(record.key)[0]
+
+    const buckets = rehash({
+        keys,
+        current: current + 1,
+        buckets: capacity.buckets
+    })
+
+    return {
+        keys,
+        buckets,
+        limit: capacity.limit,
+        rows: memo.rows.push(record.rows)[0]
+    }
+}

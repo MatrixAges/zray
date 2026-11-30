@@ -1,0 +1,28 @@
+import type { Facts } from "../body/model"
+
+export type Input = u64
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const facts: Facts?[] = []
+    const empty: Facts? = null
+
+    const allocated = loop({
+        facts,
+        index: 0
+    }, {
+        while: state => state.index < in,
+        next: state => {
+            state.facts = state.facts.push(empty)[0]
+            state.index += 1
+        },
+        return: state => state.facts
+    })
+
+    $store.flow.retained = {
+        facts: allocated
+    }
+}

@@ -3,23 +3,15 @@
 
     <Args in={Execution.Entry} out={Execution.EntryResult} />
 
-    <If on={$in.publication != null}>
-        <Call module="entry_publish" in={$in.publication} />
+    <Call module="entry_publish" in={$in.publication} />
 
-        <Call
-            fn="entry_result"
-            in={[
-                $ctx.entry_publish,
-                $in.verified
-            ]}
-        />
+    <Call
+        fn="entry_result"
+        in={[
+            $ctx.entry_publish,
+            $in.verified
+        ]}
+    />
 
-        <Return value={$ctx.entry_result} />
-    </If>
-
-    <If on={$in.cache != null}>
-        <Call module="entry_cache/publish" in={$in.cache} />
-    </If>
-
-    <Return value={{}} />
+    <Return value={$ctx.entry_result} />
 </Module>

@@ -1,10 +1,10 @@
 const std = @import("std");
 
-pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
+pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, store_batch: *std.Build.Step) *std.Build.Step {
     const step = b.step("test-rx-runtime", "Execute sequential RX programs through generated Zig");
     const migration = b.step("test-rx-value-migration-runtime", "Execute migrated owned list calls and service control flow");
 
-    step.dependOn(@import("rx_store_runtime.zig").add(b, compiler, target, optimize));
+    step.dependOn(@import("rx_store_runtime.zig").add(b, compiler, target, optimize, store_batch));
     step.dependOn(@import("rx_io_runtime.zig").add(b, compiler, target, optimize));
 
     const tool = b.addExecutable(.{

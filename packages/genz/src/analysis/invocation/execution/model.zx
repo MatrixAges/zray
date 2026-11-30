@@ -1,7 +1,6 @@
 import type {
     AstWriter,
     StateConversion,
-    StatementSpan,
     StateValueMode,
     StatementValue
 } from "ast_rows"
@@ -108,10 +107,8 @@ export type Decision = {
 export type Output = StateConversion
 
 export type Invocation = {
-    expression: u32,
-    uses_context: bool,
-    parts: StatementSpan[],
-    last: StatementSpan
+    value: StateConversion,
+    uses_context: bool
 }
 
 export type Emission =
@@ -137,6 +134,10 @@ export type TargetOutput = StatementValue
 
 export type Finish = Emission & {
     call: StatementValue
+}
+
+export type Converted = Finish & {
+    converted: StateConversion
 }
 
 export type Iteration = {

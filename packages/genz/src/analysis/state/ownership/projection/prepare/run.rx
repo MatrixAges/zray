@@ -3,13 +3,13 @@
 
     <Args in={Preparation.Input} out={Preparation.Output} />
 
-    <Store from="fresh" as="fresh" />
+    <Call fn="../../../../../ast/rows/origin" in={$in.writer} />
 
     <Call
         fn="plan_input"
         in={[
             $in.pick(["plan"]),
-            $store.fresh.position
+            $ctx.origin.serial
         ]}
     />
 
@@ -33,9 +33,21 @@
         />
 
         <Call
-            fn="set_serial"
-            in={$ctx.build.qualified.serial}
-            setter={[$store.fresh.position]}
+            fn="../../../../../ast/rows/effects"
+            in={[
+                $ctx.build.qualified.serial,
+                false
+            ]}
+        />
+
+        <Call
+            fn="../../../../../ast/rows/effects.publishAstRows"
+            in={[
+                $in.writer,
+                {
+                    effects: $ctx.effects
+                }
+            ]}
         />
 
         <Call

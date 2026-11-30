@@ -1,11 +1,12 @@
+import type { DefinitionFailure } from "../../../graph/workflow/model"
 import type { Value } from "../effect/model"
-import type { Columns } from "../model"
+import type { Payload } from "../model"
 
-export type Walk = {
-    columns: Columns,
+export type Walk = Payload.Pick("columns", "definition") & {
     row: u64,
     first: u64,
     subject: Value?,
     value: Value,
-    unsupported?: bool
+    unsupported?: bool,
+    failure?: DefinitionFailure
 }

@@ -36,14 +36,14 @@ export default function (in: Input): Output {
     const left_size = match {
         left == Kind.Tuple => in.graph.members[first].length,
         left_known && concrete == Concrete.Tuple =>
-            integers.widen(in.types.sizes[identity]),
+            integers.widen(in.types.second[identity]),
         _ => 0
     }
 
     const right_size = match {
         right == Kind.Tuple => in.graph.members[second].length,
         right_known && concrete == Concrete.Tuple =>
-            integers.widen(in.types.sizes[identity]),
+            integers.widen(in.types.second[identity]),
         _ => 0
     }
 

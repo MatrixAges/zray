@@ -1,0 +1,23 @@
+<Module>
+    <Type from="retention" as="Retention" />
+
+    <Args in={Retention.Input} out={Retention.Output} />
+
+    <Call
+        module="../../graph/workflow/run"
+        in={{
+            ...$in.definition.omit(["type_width"]),
+            expression: $in.value.safe
+        }}
+    />
+
+    <Return
+        value={{
+            value: {
+                ...$in.value,
+                safe: $ctx.run.name ?? $in.value.safe
+            },
+            failure: $ctx.run.failure
+        }}
+    />
+</Module>

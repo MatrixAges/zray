@@ -1,0 +1,37 @@
+import integers from "std:integer"
+import { materializeType, StoredType } from "lowering_host"
+
+import { Mode } from "./model"
+
+import type { Input as Literal } from "./evaluate_model"
+
+export type Output = {
+    element: u32,
+    layout?: u32
+}
+
+export type Input = Literal.Pick(
+    "frame",
+    "mode",
+    "types",
+    "type_id"
+)
+
+export default function (in: Input): Output {
+    if (in.mode == Mode.List) {
+        const item = in.types.first[integers.widen(in.type_id)]
+
+        return {
+            element: materializeType(in.frame, item, StoredType.ActiveIterationType)
+        }
+    }
+
+    return {
+        element: 0,
+        layout: materializeType(
+            in.frame,
+            in.type_id,
+            StoredType.ActiveIterationType
+        )
+    }
+}

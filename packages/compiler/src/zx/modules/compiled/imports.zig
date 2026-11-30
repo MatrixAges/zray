@@ -7,7 +7,6 @@ const Project = @import("../project.zig").Options;
 const generated = @import("parser_options").generated_parser;
 const Rule = @import("generated_compiled_import_execute");
 const Input = std.meta.Child(Rule.Input);
-const Result = @typeInfo(@TypeOf(Rule.executeIn(undefined, undefined))).error_union.payload;
 pub const Initializers = std.ArrayList(compiled.StoreInitializer);
 pub const Error = std.mem.Allocator.Error || error{ MissingLibrary, ConflictingArtifact, InvalidLibrary, MissingPublicModule };
 const ResolutionError = std.mem.Allocator.Error || error{ MissingLibrary, ConflictingArtifact };
@@ -34,12 +33,8 @@ pub fn load(allocator: std.mem.Allocator, project: *const Project, target: compi
 
     const index = try resolve(allocator, project, target);
     const inherited = cache.inherited.getPtr(index);
-    var added: ?*const Unit = cache.added.getPtr(index);
-
-    if (added == null and inherited == null) {
-        added = try install(allocator, index, &project.compiled_libraries[index], destination, &cache.added, initializers);
-    }
-
+    const added = cache.added.getPtr(index);
+    const library = &project.compiled_libraries[index];
     const added_names = if (added) |unit| memory.borrowTextColumn("name", unit.exports) else undefined;
     const inherited_names = if (inherited) |unit| memory.borrowTextColumn("name", unit.exports) else undefined;
     const Member = std.meta.Child(@typeInfo(@FieldType(Input, "added")).optional.child);
@@ -48,15 +43,34 @@ pub fn load(allocator: std.mem.Allocator, project: *const Project, target: compi
     var buffer: [256]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    const result = try execute(scratch.allocator(), &.{
+    const input: Input = .{
         .added = if (added_member) |*member| member else null,
         .inherited = if (inherited_member) |*member| member else null,
-        .initializers = null,
-    });
+        .initializers = &.{
+            .current = initializers.capacity,
+            .used = initializers.items.len,
+            .additional = library.store_initializers.len,
+            .limit = std.math.maxInt(usize),
+            .base = @max(1, std.atomic.cache_line / @sizeOf(compiled.StoreInitializer)),
+        },
+    };
 
+    const result = Rule.executeIn(scratch.allocator(), &input) catch |err| return switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        else => unreachable,
+    };
+
+    if (result.capacity) |capacity| {
+        const linked = try install(allocator, index, library, destination, &cache.added, initializers, @intCast(capacity));
+        const row = linked.names.find(linked.exports, target.name) orelse return error.MissingPublicModule;
+
+        return &linked.exports[row];
+    }
+
+    const row = result.row orelse return error.MissingPublicModule;
     const unit = if (result.inherited) inherited.? else added.?;
 
-    return &unit.exports[@intCast(result.row orelse return error.MissingPublicModule)];
+    return &unit.exports[@intCast(row)];
 }
 
 pub fn resolve(allocator: std.mem.Allocator, project: *const Project, target: compiled.Target) ResolutionError!usize {
@@ -67,7 +81,7 @@ pub fn resolve(allocator: std.mem.Allocator, project: *const Project, target: co
     };
 }
 
-fn install(allocator: std.mem.Allocator, index: usize, library: *const compiled.Library, destination: Destination, cache: *Snapshot, initializers: *Initializers) (std.mem.Allocator.Error || error{InvalidLibrary})!*const Unit {
+fn install(allocator: std.mem.Allocator, index: usize, library: *const compiled.Library, destination: Destination, cache: *Snapshot, initializers: *Initializers, capacity: usize) (std.mem.Allocator.Error || error{InvalidLibrary})!*const Unit {
     try cache.ensureUnusedCapacity(allocator, 1);
 
     const names = try Index.init(allocator, library.exports.len);
@@ -76,22 +90,8 @@ fn install(allocator: std.mem.Allocator, index: usize, library: *const compiled.
 
     const used = initializers.items.len;
     const count = library.store_initializers.len;
-    var scratch_buffer: [256]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&scratch_buffer);
 
-    const reserved = try execute(scratch.allocator(), &.{
-        .added = null,
-        .inherited = null,
-        .initializers = &.{
-            .current = initializers.capacity,
-            .used = used,
-            .additional = count,
-            .limit = std.math.maxInt(usize),
-            .base = @max(1, std.atomic.cache_line / @sizeOf(compiled.StoreInitializer)),
-        },
-    });
-
-    try initializers.ensureTotalCapacityPrecise(allocator, @intCast(reserved.capacity.?));
+    try initializers.ensureTotalCapacityPrecise(allocator, capacity);
 
     const linked = @import("host/root.zig").load(allocator, library.*, destination, .{
         .export_buckets = names.storage,
@@ -106,13 +106,6 @@ fn install(allocator: std.mem.Allocator, index: usize, library: *const compiled.
     initializers.items.len = used + count;
 
     return added.value_ptr;
-}
-
-fn execute(allocator: std.mem.Allocator, input: *const Input) std.mem.Allocator.Error!Result {
-    return Rule.executeIn(allocator, input) catch |err| return switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
-        else => unreachable,
-    };
 }
 
 pub fn message(err: Error) []const u8 {
@@ -145,9 +138,6 @@ pub const ExportIndex = struct {
     pub fn buckets(self: Self) ?[]u64 {
         return self.storage;
     }
-
-    pub fn finish(_: *Self, _: []const Export) error{InvalidLibrary}!void {}
-
     pub fn borrow(self: *const Self, comptime Lookup: type, names: *const zx.memory.TextColumn, name: []const u8) Lookup {
         const storage = &self.storage;
 

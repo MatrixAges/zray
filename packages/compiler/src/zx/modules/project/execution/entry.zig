@@ -10,24 +10,10 @@ const cache_entries = @import("../../semantic_cache/entries.zig");
 const Artifact = @import("../../artifact.zig");
 const Rule = if (generated) @import("generated_project_execute_entry") else void;
 const Input = if (generated) std.meta.Child(Rule.Input) else void;
-const Pending = if (generated) Rule.zx_pending else void;
-const StoreState = if (generated) stateType(publication_slot) else void;
-const CacheState = if (generated) stateType(cache_slot) else void;
-const publication_slot = if (generated) slotWith("selected") else "";
-const cache_slot = if (generated) slotWith("cache_action") else "";
+const CacheRule = if (generated) @import("generated_project_publish_entry_cache") else void;
+const Pending = if (generated) CacheRule.zx_pending else void;
+const CacheState = if (generated) std.meta.Child(@FieldType(Pending, "store_0")) else void;
 const CacheStatus = if (generated) std.meta.Child(@FieldType(std.meta.Child(CacheState), "status")) else void;
-
-fn stateType(comptime slot: []const u8) type {
-    return std.meta.Child(@FieldType(Pending, slot));
-}
-
-fn slotWith(comptime marker: []const u8) []const u8 {
-    inline for (@typeInfo(Pending).@"struct".field_names) |slot| {
-        if (@hasField(std.meta.Child(stateType(slot)), marker)) return slot;
-    }
-
-    @compileError("missing entry store for " ++ marker);
-}
 
 const Entry = struct {
     project: *Project,
@@ -54,7 +40,7 @@ pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Resu
         const program = &state.result.value.ir;
         program.functions = project.functions.view();
 
-        const Publication = std.meta.Child(@typeInfo(@FieldType(Input, "publication")).optional.child);
+        const Publication = std.meta.Child(@FieldType(Input, "publication"));
         const Original = std.meta.Child(@FieldType(Publication, "original"));
         const functions = zx.columns.view(std.meta.Child(@FieldType(Publication, "functions")), &program.functions);
         const symbols = zx.columns.pointer(@FieldType(Original, "symbols"), @as(*const zx.ir.SymbolTable, &program.symbols));
@@ -74,40 +60,22 @@ pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Resu
                 },
             },
             .verified = project.verified.functions,
-            .cache = null,
         };
 
-        var publication_state: StoreState = &.{ .selected = null, .forwarded = null, .recursive = null };
-
-        var cache_snapshot: std.meta.Child(CacheState) = .{
-            .cache_action = .Extract,
-            .row = null,
-            .digest = null,
-            .bucket = null,
-            .replacement = null,
-            .status = null,
-            .slot = null,
+        const published = Rule.executeIn(project.allocator, &input) catch |err| return switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            else => unreachable,
         };
 
-        var cache_state: CacheState = &cache_snapshot;
+        if (published.update) |update| {
+            try @import("../../function_body.zig").publishEntry(project.allocator, program, update);
+            if (update.recursive) |id| state.result.entry_function = @fromBackingInt(id);
+        }
 
-        var host: Host = .{
-            .entry = &state,
-            .cache_snapshot = &cache_snapshot,
-            .cache_install = undefined,
-            .store_0 = undefined,
-            .store_1 = undefined,
-        };
+        program.functions = program.functions.prefix(@intCast(published.visible_count));
+        project.verified.functions = @intCast(published.verified_count);
 
-        @field(host, publication_slot) = &publication_state;
-        @field(host, cache_slot) = &cache_state;
-
-        const published = try execute(project.allocator, &input, &host);
-
-        program.functions = program.functions.prefix(@intCast(published.visible_count.?));
-        project.verified.functions = @intCast(published.verified_count.?);
-
-        if (try validate(&state) and project.cache_records.items.len != 0) try publishCache(&state, &host);
+        if (try validate(&state) and project.cache_records.items.len != 0) try publishCache(&state);
     } else {
         try seed(&state);
     }
@@ -119,22 +87,9 @@ const Host = struct {
     entry: *Entry,
     cache_snapshot: *std.meta.Child(CacheState),
     cache_install: std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(CacheState), "slot"))),
-    store_0: *stateType("store_0"),
-    store_1: *stateType("store_1"),
-    pub fn commit(self: *Host, pending: Pending) std.mem.Allocator.Error!void {
-        if (@field(pending, publication_slot)) |next| {
-            const result = &self.entry.result;
-
-            try @import("../../function_body.zig").publishEntry(self.entry.project.allocator, &result.value.ir, next);
-
-            @field(self, publication_slot).* = next;
-
-            if (next.recursive) |id| result.entry_function = @fromBackingInt(id);
-        }
-
-        if (@field(pending, cache_slot)) |next| try self.commitCache(next);
-    }
-    fn commitCache(self: *Host, effect: CacheState) std.mem.Allocator.Error!void {
+    store_0: *CacheState,
+    pub fn commit(self: *Host, changes: Pending) std.mem.Allocator.Error!void {
+        const effect = changes.store_0 orelse return;
         const state = self.entry;
         const cache = state.project.semantic_cache.?;
 
@@ -153,7 +108,7 @@ const Host = struct {
                     self.cache_snapshot.slot = &self.cache_install;
                 }
 
-                @field(self, cache_slot).* = self.cache_snapshot;
+                self.store_0.* = self.cache_snapshot;
             },
             .Install => {
                 const pending = &state.pending.?;
@@ -168,7 +123,7 @@ const Host = struct {
     }
 };
 
-fn publishCache(state: *Entry, host: *Host) std.mem.Allocator.Error!void {
+fn publishCache(state: *Entry) std.mem.Allocator.Error!void {
     const project = state.project;
     const records = project.cache_records.items;
 
@@ -179,29 +134,24 @@ fn publishCache(state: *Entry, host: *Host) std.mem.Allocator.Error!void {
         .offset = 0,
     };
 
-    const request: Input = .{
-        .publication = null,
-        .verified = project.verified.functions,
-        .cache = &.{
-            .records = @ptrCast(&record_column),
-            .count = records.len,
-            .root = if (project.cache_root) |row| row else null,
-            .root_digest = &project.cache_context.root,
-            .dependency_digest = &project.cache_context.dependency,
-        },
+    const request: std.meta.Child(CacheRule.Input) = .{
+        .records = @ptrCast(&record_column),
+        .count = records.len,
+        .root = if (project.cache_root) |row| row else null,
+        .root_digest = &project.cache_context.root,
+        .dependency_digest = &project.cache_context.dependency,
     };
 
+    var snapshot = std.mem.zeroInit(std.meta.Child(CacheState), .{ .cache_action = .Extract });
+    var store: CacheState = &snapshot;
+    var host: Host = .{ .entry = state, .cache_snapshot = &snapshot, .cache_install = undefined, .store_0 = &store };
     var buffer: [512]u8 = undefined;
     var arena = std.heap.ArenaAllocator.init(project.arena.child_allocator);
     var temporary = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
     defer arena.deinit();
 
-    _ = try execute(temporary.allocator(), &request, host);
-}
-
-fn execute(allocator: std.mem.Allocator, input: *const Input, host: *Host) std.mem.Allocator.Error!Rule.Output {
-    return Rule.executeIn(allocator, input, host) catch |err| return switch (@as(anyerror, err)) {
+    CacheRule.executeIn(temporary.allocator(), &request, &host) catch |err| return switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
         else => unreachable,
     };

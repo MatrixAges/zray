@@ -1,12 +1,14 @@
-import type { Columns, Payload as Output } from "./model"
+import type { Compute, Payload as Output } from "./model"
 
-export type Input = [Columns, u64]
+export type Input = [Compute, u64]
 
 export default function (in: Input): Output {
-    const [columns, payload] = in
+    const [request, payload] = in
+    const [input, definition] = request
 
     return {
-        columns,
-        payload
+        columns: input.columns,
+        payload,
+        definition
     }
 }

@@ -1,0 +1,72 @@
+import bytes from "std:bytes"
+
+import checked from "../../../../ast/context/checked"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import invoke from "../../../../ast/context/method"
+import branch from "../../../../ast/statements/builder/branch"
+import evaluate from "../../../../ast/statements/builder/evaluate"
+import open from "../../../../ast/statements/builder/open"
+import { claim_field, prepared_name } from "../../claim/const"
+
+import type { Commit as Input, Commit as Output } from "../model"
+
+export default function (in: Input): Output {
+    const { state } = in
+
+    const claim = field({
+        state: state.context,
+        target: state.self,
+        name: bytes.fromText(claim_field)
+    })
+
+    const edits = identifier({
+        state: claim.state,
+        name: bytes.fromText(prepared_name)
+    })
+
+    const count = field({
+        state: edits.state,
+        target: edits.id,
+        name: bytes.fromText("len")
+    })
+
+    const capture = bytes.fromText("zx_claim")
+
+    const active = identifier({
+        state: count.state,
+        name: capture
+    })
+
+    const reserved = checked(invoke({
+        state: active.state,
+        target: active.id,
+        path: ["ensureTotalCapacity"],
+        arguments: [
+            in.child_allocator,
+            count.id
+        ]
+    }))
+
+    const scope = open(state.statements)
+
+    return {
+        ...in,
+        state: {
+            ...state,
+            context: reserved.state,
+            statements: branch({
+                scope: {
+                    ...scope,
+                    state: evaluate({
+                        state: scope.state,
+                        value: reserved.id,
+                        discard: false
+                    })
+                },
+                condition: claim.id,
+                capture
+            })
+        }
+    }
+}

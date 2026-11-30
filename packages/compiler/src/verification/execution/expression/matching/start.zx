@@ -14,7 +14,10 @@ export default function (in: Input): Output {
     const count = integers.widen(columns.match_count[payload])
 
     return {
-        columns,
+        ...request.pick([
+            "columns",
+            "definition"
+        ]),
         row: first + count,
         first,
         subject,

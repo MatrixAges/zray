@@ -98,7 +98,7 @@ pub fn commit(self: *Self, effect: anytype, reply: anytype) zx.Error!void {
             self.memory.close(self.scope);
             self.refresh();
         },
-        .ReserveSpreads, .BindSpread, .CommitSpread, .RegisterSource, .DescribeTarget, .InferField, .RejectConstruction => try Construction.apply(&self.constructed, effect, reply),
+        .BindSpread, .RegisterSource, .DescribeTarget, .InferField, .RejectConstruction => try Construction.apply(&self.constructed, effect, reply),
         else => try Fields.applyReplay(&self.fields, effect, reply),
     }
 }
@@ -131,13 +131,10 @@ pub const Construction = struct {
     const Projection = std.meta.Child(@FieldType(Input, "projection"));
     const Scan = std.meta.Child(@FieldType(Projection, "scan"));
     const Members = std.meta.Child(@FieldType(Projection, "members"));
-    const Spread = struct { fields: []const []const u8, values: []const u32, root: u64, open: bool, aliases: bool };
 
     pub const Frame = struct {
         graph: *Graph,
         object: Object,
-        allocator: std.mem.Allocator,
-        spread: std.MultiArrayList(Spread) = .empty,
         parts: Parts,
         members: Members = undefined,
         shape: Activation = undefined,
@@ -154,14 +151,11 @@ pub const Construction = struct {
         const columns = replay.constructions.columns;
         const frame = &replay.constructed;
 
-        frame.* = .{ .graph = graph, .object = object, .allocator = replay.memory.open(replay.scope, graph.scratch), .parts = .{
+        _ = replay.memory.open(replay.scope, graph.scratch);
+
+        frame.* = .{ .graph = graph, .object = object, .parts = .{
             .explicit = parts.items(.name)[first..][0..count],
             .explicit_values = @ptrCast(parts.items(.value)[first..][0..count]),
-            .fields = &.{},
-            .values = &.{},
-            .roots = &.{},
-            .open = &.{},
-            .aliases = &.{},
             .shapes = columns.kinds,
         } };
 
@@ -194,9 +188,7 @@ pub const Construction = struct {
 
     pub fn apply(frame: *Frame, effect: anytype, reply: anytype) zx.Error!void {
         switch (effect.object_step) {
-            .ReserveSpreads => try reserveObjectSpreadColumns(frame),
-            .BindSpread => bindObjectSpreadFields(frame, effect.root.?, effect.declared.?, effect.inferred.?),
-            .CommitSpread => commitObjectSpread(frame, effect.row.?, effect.root.?, effect.open.?, effect.aliases.?),
+            .BindSpread => bindObjectSpreadFields(frame, effect.root.?, @fromBackingInt(@intCast(@backingInt(effect.mode.?)))),
             .RegisterSource => reply.id = try registerConstructedSource(frame, effect.row.?, effect.type_id.?),
             .DescribeTarget => describeConstructedTarget(frame, effect.target.?),
             .InferField => try inferConstructedField(frame, effect.row.?, effect.name.?, effect.target.?),
@@ -204,34 +196,11 @@ pub const Construction = struct {
             else => unreachable,
         }
     }
-    fn reserveObjectSpreadColumns(frame: *Frame) std.mem.Allocator.Error!void {
-        frame.spread = .empty;
 
-        try frame.spread.resize(frame.allocator, @intCast(frame.object.count));
-
-        const columns = frame.spread.slice();
-
-        frame.parts.fields = columns.items(.fields);
-        frame.parts.values = columns.items(.values);
-        frame.parts.roots = columns.items(.root);
-        frame.parts.open = columns.items(.open);
-        frame.parts.aliases = columns.items(.aliases);
-    }
-    fn bindObjectSpreadFields(frame: *Frame, root: u32, declared: bool, inferred: bool) void {
-        const mode: FieldView.Mode = if (declared) .Declared else if (inferred) .Inferred else .Unknown;
+    fn bindObjectSpreadFields(frame: *Frame, root: u32, mode: FieldView.Mode) void {
         const source = FieldView.readMode(frame.graph, @fromBackingInt(root), mode);
 
         frame.members = .{ .names = source.names, .values = source.values };
-    }
-    fn commitObjectSpread(frame: *Frame, row: u64, root: u32, open: bool, aliases: bool) void {
-        const index: usize = @intCast(row);
-        const columns = frame.spread.slice();
-
-        columns.items(.root)[index] = root;
-        columns.items(.open)[index] = open;
-        columns.items(.aliases)[index] = aliases;
-        columns.items(.fields)[index] = if (aliases) &.{} else frame.members.names;
-        columns.items(.values)[index] = if (aliases) &.{} else frame.members.values;
     }
     fn registerConstructedSource(frame: *Frame, index: u64, type_id: u32) zx.Error!u32 {
         const part = frame.object.part(frame.graph, @intCast(index));

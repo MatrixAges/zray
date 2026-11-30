@@ -166,7 +166,6 @@ pub const SelectionPlan = struct {
             .mode = @fromBackingInt(@intCast(@backingInt(mode))),
             .state_active = self.state_active,
             .consumer = if (consumer) |selected| &.{ .symbol = @backingInt(selected.symbol), .result = @backingInt(selected.result) } else null,
-            .projected_output = projected_output,
             .postcondition = iteration.postcondition,
         };
 

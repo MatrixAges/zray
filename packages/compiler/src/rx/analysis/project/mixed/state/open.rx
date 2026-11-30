@@ -1,60 +1,41 @@
 <Module>
     <Type from="model" as="Opening" />
 
-    <Args in={u64} out={void} />
+    <Args in={Opening.Input} out={Opening.Output} />
 
-    <Store from="open" as="opening" />
+    <Call
+        fn="../../../../../zx/modules/project/state/copy_types"
+        in={$in.table}
+    />
 
-    <Task name="types">
-        <Call
-            fn="publish"
-            in={{
-                step: Opening.Step.Types
-            }}
-            setter={[$store.opening.command]}
-        />
-    </Task>
+    <Call fn="../../../../../zx/modules/native_context/copy" in={$in.modules} />
 
-    <Task name="natives">
-        <Call
-            fn="publish"
-            in={{
-                step: Opening.Step.Natives
-            }}
-            setter={[$store.opening.command]}
-        />
-    </Task>
+    <Call
+        module="../../../../../zx/analysis/semantic/origins"
+        in={{
+            table: $ctx.copy_types,
+            origins: $in.origins,
+            names: $in.names
+        }}
+    />
 
-    <Task name="results">
-        <Call
-            fn="publish"
-            in={{
-                step: Opening.Step.Results
-            }}
-            setter={[$store.opening.command]}
-        />
-    </Task>
+    <If on={!$ctx.origins}>
+        <Return value={null} />
+    </If>
 
-    <Task name="origins">
-        <Call
-            fn="publish"
-            in={{
-                step: Opening.Step.Origins
-            }}
-            setter={[$store.opening.command]}
-        />
-    </Task>
+    <Call
+        fn="../../../../../zx/modules/project/state/copy_origins"
+        in={{
+            origins: $in.origins,
+            labels: $ctx.copy_types.labels
+        }}
+    />
 
-    <Task name="signatures">
-        <If on={$in != 0}>
-            <Call
-                fn="publish"
-                in={{
-                    step: Opening.Step.Signatures,
-                    signatures: $in
-                }}
-                setter={[$store.opening.command]}
-            />
-        </If>
-    </Task>
+    <Return
+        value={{
+            types: $ctx.copy_types,
+            modules: $ctx.copy,
+            origins: $ctx.copy_origins
+        }}
+    />
 </Module>

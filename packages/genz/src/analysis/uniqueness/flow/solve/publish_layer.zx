@@ -1,0 +1,72 @@
+import integers from "std:integer"
+
+import type { Rows, Visit } from "./model"
+
+export type Input = {
+    rows: Rows,
+    visits: Visit[]
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const { rows, visits } = in
+
+    if (!visits.some(visit => visit.rows.changed || visit.rows.hit)) {
+        return
+    }
+
+    const missing: u64? = null
+
+    const positions = loop({
+        values: rows.held.map(row => missing)[0],
+        position: 0
+    }, {
+        while: state => state.position < visits.length,
+        next: state => {
+            const visit = visits[state.position]
+
+            if (visit.rows.changed || visit.rows.hit) {
+                state.values[integers.widen(visit.index)] = state.position
+            }
+
+            state.position += 1
+        },
+        return: state => state.values
+    })
+
+    $store.flow.rows = {
+        held: rows.held.map(
+            (row, index) => {
+                const position = positions[index]
+
+                return match {
+                    position == null => row,
+                    _ => visits[position].rows.held
+                }
+            }
+        )[0],
+        text_held: rows.text_held.map(
+            (row, index) => {
+                const position = positions[index]
+
+                return match {
+                    position == null => row,
+                    _ => visits[position].rows.text_held
+                }
+            }
+        )[0],
+        written: rows.written.map(
+            (row, index) => {
+                const position = positions[index]
+
+                return match {
+                    position == null => row,
+                    _ => visits[position].rows.written
+                }
+            }
+        )[0]
+    }
+}

@@ -2,51 +2,43 @@
     <Type from="workflow" as="Traversal" />
     <Type from="publication" as="Publication" />
 
-    <Args in={Traversal.Request} out={Traversal.Output} />
+    <Args in={Traversal.Request} out={u32} />
 
     <Store from="publication" as="publication" />
 
-    <If on={!$in.started}>
-        <Call
-            fn="walk"
-            in={$in.pick([
-                "shape",
-                "layout",
-                "borrow_root"
-            ])}
-        />
+    <Call
+        fn="walk"
+        in={$in.pick([
+            "shape",
+            "layout",
+            "borrow_root"
+        ])}
+    />
 
+    <Call
+        fn="stage"
+        in={{
+            step: Publication.Step.Reserve
+        }}
+        setter={[$store.publication.effect]}
+    />
+
+    <Loop on={$in.row < $in.events.length}>
         <Call
-            fn="stage"
+            module="step"
             in={{
-                step: Publication.Step.Reserve,
-                slots: $ctx.walk.slots
+                control: $in.control,
+                scopes: {
+                    active: $in.active,
+                    saved: []
+                },
+                events: $ctx.walk,
+                call_ids: $in.shape.steps.firsts,
+                row: 0,
+                offset: 0
             }}
-            setter={[$store.publication.effect]}
         />
-
-        <Return
-            value={{
-                events: $ctx.walk.events
-            }}
-        />
-    </If>
-
-    <If on={$in.row < $in.events.length}>
-        <Call fn="scan_request" in={$in} />
-
-        <Call module="step" />
-
-        <Call
-            fn="next_output"
-            in={[
-                $in,
-                $ctx.step
-            ]}
-        />
-
-        <Return value={$ctx.next_output} />
-    </If>
+    </Loop>
 
     <Call
         fn="stage"
@@ -59,14 +51,22 @@
 
     <If on={$in.implicit_return}>
         <Call
-            fn="next_output"
-            in={[
-                $in,
-                null
-            ]}
+            fn="../../control/write/result"
+            in={{
+                writer: $in.control.writer
+            }}
         />
 
-        <Return value={$ctx.next_output} />
+        <Call
+            fn="stage"
+            in={{
+                step: Publication.Step.Publish,
+                write: {
+                    statement: $ctx.result
+                }
+            }}
+            setter={[$store.publication.effect]}
+        />
     </If>
 
     <Call
@@ -96,9 +96,5 @@
         />
     </If>
 
-    <Return
-        value={{
-            block: $ctx.block_id
-        }}
-    />
+    <Return value={$ctx.block_id} />
 </Module>

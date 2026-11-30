@@ -86,7 +86,7 @@ pub const Storage = struct {
 
         return reference(Input, &self.input);
     }
-    fn importNames(self: *Storage, item: anytype) valueType(Names) {
+    pub fn importNames(self: *Storage, item: anytype) valueType(Names) {
         if (comptime @hasField(@TypeOf(item.header), "storage")) {
             const storage = item.header.storage;
             const row = storage.imports[item.index];

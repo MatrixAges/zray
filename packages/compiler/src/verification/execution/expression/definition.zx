@@ -1,0 +1,23 @@
+import integers from "std:integer"
+
+import type { Input as Definition } from "../../graph/workflow/model"
+import type { Input } from "./model"
+
+export type Output = Definition.Omit("expression")
+
+export default function (in: Input): Output {
+    const { columns, types, id, file } = in
+
+    const type_id = integers.widen(columns.types[id])
+
+    return {
+        file,
+        start: columns.span_start[id],
+        end: columns.span_end[id],
+        type_width: {
+            kind: types.kinds[type_id],
+            first: types.first[type_id],
+            second: types.second[type_id]
+        }
+    }
+}

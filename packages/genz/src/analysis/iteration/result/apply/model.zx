@@ -1,6 +1,9 @@
 import type { AstWriter } from "ast_rows"
+import type { Expressions } from "core/expression_table/model"
+import type { State as Cache } from "core/integer/map/model"
 import type { Table } from "core/type_table/model"
 import type { LoopConsumer, Lowering } from "lowering_host"
+import type { Query } from "../../../state/queries/model"
 import type { Output as Plan } from "../model"
 
 export {
@@ -11,29 +14,37 @@ export {
 
 export type Projection = {
     lower: Lowering,
-    consumer: LoopConsumer,
-    state: u32
-}
-
-export type Input = Projection & {
     writer: AstWriter,
     types: Table,
-    expression_types: u32[],
-    plan: Plan,
+    table: Expressions,
+    selected: bool[],
+    queries: Query[],
+    element_storage: bool[],
+    active: bool,
+    inline_lists: bool,
+    consumer: LoopConsumer,
+    state: u32,
     buffered: bool
 }
 
+export type Input = Projection & {
+    cached: Cache,
+    row?: u32
+}
+
+export type Application = Projection & {
+    plan: Plan
+}
+
+export type Project = [Projection, u32]
+
 export type ReadCursor = Projection & {
-    buffered: bool,
     ids: u32[],
     row: u64,
     running: bool
 }
 
 export type TransferCursor = Projection & {
-    writer: AstWriter,
-    types: Table,
-    expression_types: u32[],
     plan: Plan,
     slots: u32[],
     row: u64,

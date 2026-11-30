@@ -1,6 +1,8 @@
 const std = @import("std");
 
-pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
+pub const Steps = struct { loop: *std.Build.Step, batch: *std.Build.Step };
+
+pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) Steps {
     const imports: []const std.Build.Module.Import = &.{
         .{ .name = "compiler", .module = compiler.module("compiler") },
         .{ .name = "rx", .module = compiler.module("rx") },
@@ -64,5 +66,22 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
     step.dependOn(&sparse_check.step);
     step.dependOn(&cli_check.step);
 
-    return step;
+    const batch_generate = b.addRunArtifact(tool);
+    const batch_directory = batch_generate.addOutputDirectoryArg("batch");
+
+    batch_generate.addArg("batch");
+
+    const batch_check = b.addSystemCommand(&.{"node"});
+
+    batch_check.addFileArg(b.path("tests/stores/loop/sparse_test.ts"));
+    batch_check.addFileInput(b.path("tests/rx/runtime/store/memory/run_test.ts"));
+    batch_check.addFileInput(b.path("tests/support/allocation_testing.zig"));
+    batch_check.addArg(b.graph.zig_exe);
+    batch_check.setEnvironmentVariable("ZXC_TEST_OPTIMIZE", @tagName(optimize));
+    batch_check.addDirectoryArg(batch_directory);
+    batch_check.addFileArg(b.path("tests/stores/loop/batch_observe.zig"));
+    batch_check.addFileArg(b.path("tests/stores/loop/batch_test.zig"));
+    step.dependOn(&batch_check.step);
+
+    return .{ .loop = step, .batch = &batch_check.step };
 }

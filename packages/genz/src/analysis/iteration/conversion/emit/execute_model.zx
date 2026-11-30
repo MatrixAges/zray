@@ -2,11 +2,18 @@ import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { WithSpan } from "../../../../ast/statements/published"
 import type { Input } from "../../resources/prepare/model"
+import type { Facts } from "../output/model"
 import type { Output } from "./model"
 
 export type Execute = Input & {
     writer: AstWriter,
-    value: u32
+    value: u32,
+    returned?: Facts,
+    borrowed: bool
+}
+
+export type ReturnRequest = Execute.Omit("returned", "borrowed") & {
+    returned: Facts
 }
 
 export type PublishAst = {

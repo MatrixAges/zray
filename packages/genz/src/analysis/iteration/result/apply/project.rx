@@ -1,22 +1,67 @@
 <Module>
-    <Type from="../projection" as="Projection" />
+    <Type from="model" as="Application" />
 
-    <Args in={Projection.Input} out={u32} />
+    <Args in={Application.Project} out={u32} />
 
     <Store from="../../transfer/history/publication" as="history" />
 
-    <Call fn="../projection" in={$in} />
+    <If on={$in[0].buffered}>
+        <Call
+            fn="../../transfer/history/publish"
+            in={null}
+            setter={[$store.history.record]}
+        />
+
+        <Call
+            module="../../projection/prepare/run"
+            in={{
+                source: {
+                    ...$in[0].pick([
+                        "types",
+                        "table",
+                        "inline_lists"
+                    ]),
+                    root: $in[1],
+                    symbol: $in[0].consumer.symbol
+                },
+                resources: {
+                    frame: $in[0].lower,
+                    writer: $in[0].writer,
+                    history_count: $store.history.record.types.length
+                },
+                history: $store.history.record.pick([
+                    "types",
+                    "owners",
+                    "values",
+                    "ready"
+                ]),
+                value: $in[0].state
+            }}
+        />
+
+        <Return value={$ctx.run} />
+    </If>
 
     <Call
-        fn="request_projection"
-        in={[
-            $store.history.record,
-            $ctx.projection
-        ]}
-        setter={[$store.history.record]}
+        module="../../../consumer/read/run"
+        in={{
+            frame: $in[0].lower,
+            writer: $in[0].writer,
+            source: {
+                ...$in[0].pick([
+                    "table",
+                    "types",
+                    "selected",
+                    "queries",
+                    "element_storage",
+                    "active"
+                ]),
+                root: $in[1],
+                symbol: $in[0].consumer.symbol
+            },
+            state: $in[0].state
+        }}
     />
 
-    <Call fn="projection_result" in={$store.history.record} />
-
-    <Return value={$ctx.projection_result} />
+    <Return value={$ctx.run} />
 </Module>

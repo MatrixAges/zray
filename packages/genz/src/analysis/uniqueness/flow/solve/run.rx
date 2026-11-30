@@ -1,82 +1,95 @@
 <Module>
     <Type from="model" as="Flow" />
-    <Type from="effect" as="Effect" />
 
-    <Args in={Flow.Input} out={void} />
+    <Args in={Flow.Input} out={Flow.Output} />
 
     <Store from="execution" as="flow" />
 
     <Call
-        fn="submit"
+        module="../initial/build"
         in={{
-            step: Effect.Step.Initialize
+            ...$in.initial,
+            native_modules: $in.functions.native_modules,
+            counts: $in.environment.counts,
+            kinds: $in.environment.type_kinds,
+            layout: $in.environment.layout
         }}
-        setter={[$store.flow.exchange]}
     />
 
-    <Task name="initial" out={$ctx.read}>
-        <Call fn="read" in={$store.flow.exchange} />
-    </Task>
+    <Call fn="initialize" setter={[$store.flow.rows]} />
 
     <Call
         module="../../layers/plan"
         in={{
-            ...$in.functions,
-            held: $ctx.task.initial.held,
-            remembered: $in.remembered
+            ...$in.functions.pick([
+                "native_modules",
+                "expressions"
+            ]),
+            held: $ctx.build.held,
+            remembered: $in.memo != null
         }}
     />
 
-    <If on={$ctx.plan == null}>
+    <If on={$ctx.plan != null}>
         <Call
-            fn="../fixpoint/create"
+            fn="open_layer"
             in={{
-                ...$in.functions,
-                held: $ctx.task.initial.held
+                source: $in,
+                plan: $ctx.plan
             }}
         />
 
-        <Call fn="open_recursive" />
-
         <Loop on={$in.running}>
-            <Call module="recursive" />
+            <Call module="layer" />
         </Loop>
 
-        <Else>
-            <If on={$in.remembered}>
-                <Call
-                    fn="submit"
-                    in={{
-                        step: Effect.Step.ReserveMemo
-                    }}
-                    setter={[$store.flow.exchange]}
-                />
-            </If>
+        <Call fn="read" in={$store.flow.rows} />
 
-            <If on={$ctx.plan.order.length != 0}>
-                <Call
-                    fn="submit"
-                    in={{
-                        step: Effect.Step.OpenWorkers
-                    }}
-                    setter={[$store.flow.exchange]}
-                />
-
-                <Call fn="read" in={$store.flow.exchange} />
-
-                <Call
-                    fn="open_layer"
-                    in={[
-                        $in.remembered,
-                        $ctx.plan,
-                        $ctx.read.hits
-                    ]}
-                />
-
-                <Loop on={$in.running}>
-                    <Call module="layer" />
-                </Loop>
-            </If>
-        </Else>
+        <Return
+            value={{
+                ...$ctx.read,
+                keep: $ctx.layer.keep,
+                publish: $ctx.layer.publish
+            }}
+        />
     </If>
+
+    <Call
+        fn="initialize_facts"
+        in={$in.functions.expressions.length}
+        setter={[$store.flow.retained]}
+    />
+
+    <Call
+        fn="../fixpoint/create"
+        in={{
+            ...$in.functions.pick([
+                "native_modules",
+                "expressions"
+            ]),
+            held: $ctx.build.held
+        }}
+    />
+
+    <Call
+        fn="open_recursive"
+        in={{
+            queue: $ctx.create,
+            source: $in
+        }}
+    />
+
+    <Loop on={$in.running}>
+        <Call module="recursive" />
+    </Loop>
+
+    <Call fn="read" in={$store.flow.rows} />
+
+    <Return
+        value={{
+            ...$ctx.read,
+            keep: [],
+            publish: []
+        }}
+    />
 </Module>

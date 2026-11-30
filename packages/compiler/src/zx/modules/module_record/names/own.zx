@@ -1,7 +1,8 @@
-import encoding from "std:encoding"
 import strings from "std:string"
 
-import type { Names } from "./model"
+import explicitName from "../../binding/explicit_name"
+
+import type { Names } from "../../binding/model"
 
 export type Input = {
     names: Names,
@@ -18,45 +19,44 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { source, locals, originals } = in.names
+    const { names, aliased } = in
 
-    const owned_locals = locals.map(
-        span => {
-            return strings.copy(
-                encoding.sliceBytes(
-                    source,
-                    span.start,
-                    span.end
-                )
-            )
-        }
-    )[0]
+    const locals: string[] = []
+    const originals: string[] = []
 
-    const owned_originals: string[] = match {
-        in.aliased => originals.map(
-            (original, index) => {
-                const span = locals[index]
-                const local = owned_locals[index]
-                const same_span = original.start == span.start && original.end == span.end
-                const text = match {
-                    same_span => local,
-                    _ => encoding.sliceBytes(source, original.start, original.end)
+    const owned = loop({
+        locals,
+        originals,
+        index: 0
+    }, {
+        while: state => state.index < names.count,
+        next: state => {
+            const name = explicitName([
+                names,
+                state.index
+            ])
+
+            const local = strings.copy(name.local)
+            state.locals = state.locals.push(local)[0]
+
+            if (aliased) {
+                const original = match {
+                    name.local == name.original => local,
+                    _ => strings.copy(name.original)
                 }
 
-                return match {
-                    text == local => local,
-                    _ => strings.copy(text)
-                }
+                state.originals = state.originals.push(original)[0]
             }
-        )[0],
-        _ => []
-    }
+
+            state.index += 1
+        }
+    })
 
     const identity = in.identity
 
     return {
-        locals: owned_locals,
-        originals: owned_originals,
+        locals: owned.locals,
+        originals: owned.originals,
         specifier: strings.copy(in.specifier),
         identity: identity == null ? null : strings.copy(identity)
     }

@@ -6,14 +6,15 @@
 
     <Call fn="aggregate/start" in={$in} />
 
-    <Loop on={$in.field < $in.end}>
+    <Loop on={$in.field < $in.end && $in.failure == null}>
         <Call module="aggregate/next" />
     </Loop>
 
     <Return
         value={{
             fields: $ctx.next.fields,
-            safe: $ctx.next.safe
+            safe: $ctx.next.safe,
+            failure: $ctx.next.failure
         }}
     />
 </Module>

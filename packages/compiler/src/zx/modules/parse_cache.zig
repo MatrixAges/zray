@@ -117,23 +117,22 @@ fn retire(self: *Self, published: bool) void {
         var first: usize = 0;
 
         while (first < versions.len) {
-            const count = @min(@bitSizeOf(u64), versions.len - first);
-
             const input: std.meta.Child(rule.Input) = .{
                 .marks = @ptrCast(&marks),
                 .first = first,
-                .count = count,
             };
 
-            var retained = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+            const batch = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+            const end: usize = @intCast(batch.end);
+            var retained = batch.retained;
 
-            for (versions[first .. first + count]) |*version| {
+            for (versions[first..end]) |*version| {
                 self.retireVersion(&version.result, retained & 1 != 0);
 
                 retained >>= 1;
             }
 
-            first += count;
+            first = end;
         }
     } else {
         for (versions) |*version| self.retireVersion(&version.result, version.retention.keep(published));

@@ -1,26 +1,9 @@
 <Module>
     <Type from="model" as="Workflow" />
 
-    <Args in={Workflow.Analysis} out={Workflow.Step[]} />
+    <Args in={Workflow.Analysis} out={Workflow.AnalysisPlan} />
 
     <Call fn="schedule" in={$in} />
 
-    <If on={$ctx.schedule.basis != null}>
-        <Return
-            value={[
-                $ctx.schedule.basis,
-                Workflow.Step.CollectFacts,
-                Workflow.Step.JoinBasis,
-                $ctx.schedule.ownership
-            ]}
-        />
-    </If>
-
-    <Return
-        value={[
-            Workflow.Step.CollectFacts,
-            Workflow.Step.JoinBasis,
-            $ctx.schedule.ownership
-        ]}
-    />
+    <Return value={$ctx.schedule} />
 </Module>

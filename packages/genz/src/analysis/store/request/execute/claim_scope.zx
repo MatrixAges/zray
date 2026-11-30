@@ -3,15 +3,19 @@ import bytes from "std:bytes"
 import address from "../../../../ast/context/address"
 import field from "../../../../ast/context/field"
 import identifier from "../../../../ast/context/identifier"
-import integer from "../../../../ast/context/integer"
+import invoke from "../../../../ast/context/method"
 import nullValue from "../../../../ast/context/null_value"
-import tuple from "../../../../ast/context/tuple"
+import text from "../../../../ast/context/text"
 import assignment from "../../../../ast/statements/builder/assignment"
 import binding from "../../../../ast/statements/builder/binding"
+import evaluate from "../../../../ast/statements/builder/evaluate"
 import result from "../../../../ast/statements/builder/result"
+import { ExpressionsKind } from "../../../../printer/model/expressions"
 import { claim_field, claim_local } from "../../claim/const"
 import claimType from "../../claim/type"
+import { arena_name } from "../../lifecycle/const"
 import { Policy } from "../../lifecycle/model"
+import { child_allocator_name, deinit_name } from "../../regions/const"
 
 import type { State as Output } from "../model"
 
@@ -39,19 +43,10 @@ export default function (in: Input): Output {
         address: false
     })
 
-    const zero = integer({
+    const empty = text({
         state: type_node.state,
-        value: 0
-    })
-
-    const empty = tuple({
-        state: zero.state,
-        values: [
-            zero.id,
-            zero.id,
-            zero.id,
-            zero.id
-        ]
+        kind: ExpressionsKind.EnumLiteral,
+        value: bytes.fromText("empty")
     })
 
     const local_name = bytes.fromText(claim_local)
@@ -108,11 +103,34 @@ export default function (in: Input): Output {
         value: nil.id
     })
 
+    const arena = field({
+        state: nil.state,
+        target: state.self,
+        name: bytes.fromText(arena_name)
+    })
+
+    const allocator = field({
+        state: arena.state,
+        target: arena.id,
+        name: bytes.fromText(child_allocator_name)
+    })
+
+    const released = invoke({
+        state: allocator.state,
+        target: local.id,
+        path: [deinit_name],
+        arguments: [allocator.id]
+    })
+
     return {
         ...state,
-        context: nil.state,
+        context: released.state,
         statements: result({
-            state: cleared,
+            state: evaluate({
+                state: cleared,
+                value: released.id,
+                discard: false
+            }),
             value: answer.id
         })
     }

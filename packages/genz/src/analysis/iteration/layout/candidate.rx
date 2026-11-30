@@ -1,0 +1,21 @@
+<Module>
+    <Type from="execute_model" as="Layout" />
+
+    <Args in={Layout.Request} out={bool} />
+
+    <If on={$in.consumer != null}>
+        <Call
+            fn="candidate_input"
+            in={[
+                $in,
+                $in.consumer
+            ]}
+        />
+
+        <Call module="../result/analyze" />
+
+        <Return value={$ctx.analyze.valid} />
+    </If>
+
+    <Return value={false} />
+</Module>

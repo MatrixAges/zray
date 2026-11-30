@@ -2,18 +2,20 @@ import type { Table as Functions } from "core/function_table/model"
 import type { Effects } from "../../uniqueness/sites/model"
 import type { Plan, Types } from "../../uniqueness/slots/model"
 
-export enum Step {
-    StartBasis,
-    BuildBasis,
-    CollectFacts,
-    JoinBasis,
-    PlanSerial,
-    PlanConcurrent
+export enum BasisMode {
+    Ready,
+    Serial,
+    Concurrent
 }
 
 export type Analysis = {
     build: bool,
     concurrent: bool
+}
+
+export type AnalysisPlan = {
+    basis: BasisMode,
+    concurrent_ownership: bool
 }
 
 export type Basis = {

@@ -1,16 +1,10 @@
-import integers from "std:integer"
-
+import type { Scope } from "./model"
 import type { Scopes } from "./workflow"
 
-export type Input = {
-    scopes: Scopes,
-    slot: u32
-}
+export type Input = Scopes
 
-export type Output = u64
+export type Output = Scope
 
 export default function (in: Input): Output {
-    const { scopes, slot } = in
-
-    return scopes.bindings[integers.widen(slot)]
+    return in.saved[in.saved.length - 1]
 }

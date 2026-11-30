@@ -1,16 +1,11 @@
 import bytes from "std:bytes"
 
-import builtin from "../../../../ast/context/builtin"
-import dereference from "../../../../ast/context/dereference"
 import field from "../../../../ast/context/field"
 import identifier from "../../../../ast/context/identifier"
-import index from "../../../../ast/context/subscript"
-import tuple from "../../../../ast/context/tuple"
-import assignment from "../../../../ast/statements/builder/assignment"
-import branch from "../../../../ast/statements/builder/branch"
-import open from "../../../../ast/statements/builder/open"
-import { ExpressionsBuiltinName } from "../../../../printer/model/expressions"
-import { claim_field, prepared_name } from "../../claim/const"
+import integer from "../../../../ast/context/integer"
+import invoke from "../../../../ast/context/method"
+import evaluate from "../../../../ast/statements/builder/evaluate"
+import { apply_prepared_name, claim_field, prepared_name } from "../../claim/const"
 import invalidate from "../../claim/invalidate"
 
 import type { Commit as Output } from "../model"
@@ -30,13 +25,13 @@ export default function (in: Input): Output {
         name: bytes.fromText(claim_field)
     })
 
-    if (!in.sparse) {
-        const cleared = invalidate({
-            context: claim.state,
-            statements: state.statements,
-            claim: claim.id
-        })
+    const cleared = invalidate({
+        context: claim.state,
+        statements: state.statements,
+        claim: claim.id
+    })
 
+    if (!in.sparse) {
         return {
             ...commit,
             state: {
@@ -49,111 +44,35 @@ export default function (in: Input): Output {
         }
     }
 
-    const edit = identifier({
-        state: claim.state,
+    const edits = identifier({
+        state: cleared.context,
         name: bytes.fromText(prepared_name)
     })
 
-    const items = field({
-        state: edit.state,
-        target: edit.id,
-        name: bytes.fromText("items")
+    const first = integer({
+        state: edits.state,
+        value: 0
     })
 
-    const offset = field({
-        state: items.state,
-        target: edit.id,
-        name: bytes.fromText("index")
-    })
-
-    const target = index({
-        state: offset.state,
-        target: items.id,
-        index: offset.id
-    })
-
-    const value = field({
-        state: target.state,
-        target: edit.id,
-        name: bytes.fromText("value")
-    })
-
-    const written = assignment({
-        state: state.statements,
-        target: target.id,
-        value: value.id
-    })
-
-    const slot = field({
-        state: value.state,
-        target: edit.id,
-        name: bytes.fromText("slot")
-    })
-
-    const pointer = field({
-        state: slot.state,
-        target: items.id,
-        name: bytes.fromText("ptr")
-    })
-
-    const address = builtin({
-        state: pointer.state,
-        name: ExpressionsBuiltinName.IntFromPtr,
-        arguments: [pointer.id]
-    })
-
-    const capacity = field({
-        state: address.state,
-        target: edit.id,
-        name: bytes.fromText("capacity")
-    })
-
-    const object = field({
-        state: capacity.state,
-        target: edit.id,
-        name: bytes.fromText("version")
-    })
-
-    const version = tuple({
-        state: object.state,
-        values: [
-            slot.id,
-            object.id,
-            address.id,
-            capacity.id
+    const applied = invoke({
+        state: first.state,
+        target: state.self,
+        path: [apply_prepared_name],
+        arguments: [
+            edits.id,
+            first.id
         ]
     })
-
-    const name = bytes.fromText("zx_claim")
-
-    const captured = identifier({
-        state: version.state,
-        name
-    })
-
-    const record = dereference({
-        state: captured.state,
-        value: captured.id
-    })
-
-    const scope = open(written)
 
     return {
         ...commit,
         state: {
             ...state,
-            context: record.state,
-            statements: branch({
-                scope: {
-                    ...scope,
-                    state: assignment({
-                        state: scope.state,
-                        target: record.id,
-                        value: version.id
-                    })
-                },
-                condition: claim.id,
-                capture: name
+            context: applied.state,
+            statements: evaluate({
+                state: cleared.statements,
+                value: applied.id,
+                discard: false
             })
         }
     }

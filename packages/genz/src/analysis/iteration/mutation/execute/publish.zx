@@ -16,18 +16,18 @@ export default function (in: Input): Output {
 
     requireAllocation(built.valid)
 
-    const label = retainText([
-        writer,
-        built.expressions.block_label[0]
-    ])
-
     const published_expression = publishAstRows(
         writer,
         {
             expression: {
                 source: {
                     ...built.expressions,
-                    block_label: [label]
+                    block_label: built.expressions.block_label.map(label =>
+                        retainText([
+                            writer,
+                            label
+                        ])
+                    )[0]
                 },
                 forms: built.forms,
                 ownership: AstPayloadOwnership.BorrowingText
@@ -41,7 +41,12 @@ export default function (in: Input): Output {
             statement: {
                 source: {
                     ...built.statements,
-                    break_value_label: [label]
+                    break_value_label: built.statements.break_value_label.map(label =>
+                        retainText([
+                            writer,
+                            label
+                        ])
+                    )[0]
                 },
                 ownership: AstPayloadOwnership.Borrowed
             }

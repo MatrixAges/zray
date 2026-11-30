@@ -1,9 +1,8 @@
 <Module>
     <Type from="model" as="Execution" />
+    <Type from="../../entry_body/publication/model" as="Publication" />
 
-    <Args in={Execution.EntryForwarding} out={void} />
-
-    <Store from="../../entry_body/publication/pending" as="publication" />
+    <Args in={Execution.EntryForwarding} out={Publication.Update} />
 
     <Call
         fn="entry_forward"
@@ -17,12 +16,11 @@
 
     <Call module="../../forward_entry/build" />
 
-    <Call
-        fn="../../entry_body/publication/stage"
-        in={{
+    <Return
+        value={{
+            selected: $in.body,
             forwarded: $ctx.build,
             recursive: $in.native ? null : $in.function_id
         }}
-        setter={[$store.publication.state]}
     />
 </Module>

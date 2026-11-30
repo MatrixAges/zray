@@ -1,12 +1,10 @@
 import type { State as KnownTypes } from "core/integer/map/model"
-import type { Graph as ScalarGraph } from "../scalar/restriction"
 import type { Rooted } from "../unification/admission/model"
 import type { Action, Operands, Step } from "../unification/application/model"
 import type { Output as Alignment } from "../unification/fields/model"
-import type { Route } from "../unification/model"
+import type { Kind, Route } from "../unification/model"
 
 export type View = Rooted.Omit("left", "right") & {
-    kind_bytes: u8[],
     allowed: u16?[],
     fallback: u8?[]
 }
@@ -20,7 +18,7 @@ export type Frame = Operands & {
     second_allowed?: u16,
     first_fallback?: u8,
     second_fallback?: u8,
-    kind: u8,
+    kind: Kind,
     argument: u32,
     members: u32[],
     declared: string[]
@@ -29,7 +27,7 @@ export type Frame = Operands & {
 export type Publication = {
     frame: Frame,
     members: u32[],
-    scalar: ScalarGraph
+    view: View
 }
 
 export type Row = {
@@ -40,7 +38,6 @@ export type Row = {
 
 export type Merge = {
     depth: u64,
-    scalar: ScalarGraph,
     view: View
 }
 
@@ -86,7 +83,7 @@ export type Child = [Cursor, Scan]
 
 export type Publish = {
     row: Row,
-    scalar: ScalarGraph
+    view: View
 }
 
 export type Diagnostic = {

@@ -205,14 +205,7 @@ pub fn publishPrototype(self: *Lower, result: anytype, comptime external: bool) 
 pub fn appendAllocator(self: *Lower, with_io: bool) Lower.Error!node.ExpressionId {
     const entry = @import("generated_allocator_type");
     const Input = std.meta.Child(entry.Input);
-
-    const bases: std.meta.Child(@FieldType(Input, "bases")) = .{
-        .capture = null,
-        .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
-        .statement_base = @intCast(self.builder.nodes.statements.tags.items.len),
-        .field_base = @intCast(self.builder.nodes.field_columns.count()),
-        .serial = self.serial,
-    };
+    const bases = snapshotWithCapture(std.meta.Child(@FieldType(Input, "bases")), self, null);
 
     const input: Input = .{
         .with_io = with_io,
@@ -233,9 +226,13 @@ pub fn appendAllocator(self: *Lower, with_io: bool) Lower.Error!node.ExpressionI
     const values = view.join(result.expressions.*, result.forms.*);
     const expressions = view.join(values, result.extra.*);
 
-    try appendRows(self, &self.builder.nodes.expressions, &expressions, .BorrowingText);
-    try appendRows(self, &self.builder.nodes.statements, result.statements, .BorrowingText);
-    try appendRows(self, &self.builder.nodes.declaration_rows, result.declarations, .BorrowingText);
+    @import("../../node/import_module.zig").appendColumns(self.allocator, self.builder.nodes, .{
+        .expressions = expressions,
+        .statements = result.statements.*,
+        .declarations = result.declarations.*,
+        .fields = {},
+    }, .{ .expressions = .text, .statements = .text, .declarations = .text }) catch |err| return failure(err);
+
     try appendAstFields(self, zx.columns.pointer(*const Ast.FieldRows, result.fields), true);
 
     return @fromBackingInt(result.root);

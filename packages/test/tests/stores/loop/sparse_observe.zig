@@ -23,7 +23,7 @@ pub const Output = struct {
 pub fn execute(arena: *std.heap.ArenaAllocator, _: Input, request: anytype) !Output {
     const claim = request.zxStoreClaim() orelse return error.MissingExecutionClaim;
 
-    try std.testing.expectEqual(@as(usize, 0), claim[3]);
+    try std.testing.expectEqual(@as(usize, 0), claim.count());
 
     const before = @intFromPtr(request.store_0.*.items.ptr);
     const untouched = @intFromPtr(request.store_0.*.untouched.ptr);
@@ -31,7 +31,7 @@ pub fn execute(arena: *std.heap.ArenaAllocator, _: Input, request: anytype) !Out
     const first = @intFromPtr(request.store_0.*.items.ptr);
     const old_second = (try base.execute(arena, 0, request)).value;
     const after_write = @intFromPtr(request.store_0.*.items.ptr);
-    const capacity = claim[3];
+    const capacity = claim.get(.{ @intFromPtr(request.store_0), first }) orelse return error.MissingColumnClaim;
 
     try std.testing.expect(capacity > request.store_0.*.items.len);
 

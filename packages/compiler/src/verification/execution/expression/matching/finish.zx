@@ -5,6 +5,12 @@ import type { Outcome as Output } from "../model"
 import type { Walk as Input } from "./model"
 
 export default function (in: Input): Output {
+    if (in.failure != null) {
+        return {
+            failure: in.failure
+        }
+    }
+
     if (in.unsupported == true) {
         return {
             diagnostic: unsupported_message

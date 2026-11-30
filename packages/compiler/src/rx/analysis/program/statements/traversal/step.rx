@@ -2,7 +2,7 @@
     <Type from="workflow" as="Traversal" />
     <Type from="publication" as="Publication" />
 
-    <Args in={Traversal.Scan} out={Traversal.Step} />
+    <Args in={Traversal.Scan} out={Traversal.Scan} />
 
     <Store from="publication" as="publication" />
 
@@ -26,5 +26,22 @@
         }}
     />
 
-    <Return value={$ctx.apply} />
+    <Call
+        fn="stage"
+        in={{
+            step: Publication.Step.Publish,
+            write: $ctx.apply.effect.omit(["scope"])
+        }}
+        setter={[$store.publication.effect]}
+    />
+
+    <Call
+        fn="advance"
+        in={[
+            $in,
+            $ctx.apply
+        ]}
+    />
+
+    <Return value={$ctx.advance} />
 </Module>

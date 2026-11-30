@@ -2,6 +2,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
+import type { DefinitionFailure, Input as Definition } from "../../graph/workflow/model"
 import type { Layout } from "../../terms/layout"
 import type { Functions } from "../call/model"
 import type { Value } from "./effect/model"
@@ -14,6 +15,8 @@ export type Columns = Expressions.Pick(
     "kinds",
     "payloads",
     "types",
+    "span_start",
+    "span_end",
     "integers",
     "negative_integers",
     "enumerations",
@@ -54,6 +57,7 @@ export type Input = {
     types: Types,
     functions: Functions,
     id: u64,
+    file: string,
     depth: u64,
     call_depth: u64,
     environment: Environment,
@@ -62,9 +66,12 @@ export type Input = {
 
 export type Environment = Value?[]
 
+export type Compute = [Input, Definition.Omit("expression")]
+
 export type Payload = {
     columns: Columns,
-    payload: u64
+    payload: u64,
+    definition: Definition.Omit("expression")
 }
 
 export type Selection = {
@@ -88,7 +95,12 @@ export type Outcome = {
     value?: Value,
     diagnostic?: string,
     contract?: string,
+    failure?: DefinitionFailure,
     fields?: AggregateField[]
+}
+
+export type Evaluation = Outcome.Omit("scalar", "value") & {
+    value: Value
 }
 
 export type AggregateField = {

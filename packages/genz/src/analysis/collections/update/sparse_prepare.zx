@@ -1,0 +1,76 @@
+import bytes from "std:bytes"
+
+import field from "../../../ast/context/field"
+import { length_member } from "../../intrinsics/index/const"
+import buffer from "./sparse_buffer"
+import operands from "./sparse_operands"
+
+import type {
+    Buffer,
+    Emit,
+    Evaluated,
+    LoweredColumn,
+    Operands,
+    Target
+} from "../../store/transaction/sparse_model"
+
+export type Input = Emit & Target & {
+    edit: LoweredColumn
+}
+
+export type Output = Buffer & {
+    writes: Evaluated[]
+}
+
+export default function (in: Input): Output {
+    const column = field({
+        state: in.context,
+        target: in.old,
+        name: in.edit.field
+    })
+
+    const length = field({
+        state: column.state,
+        target: column.id,
+        name: bytes.fromText(length_member)
+    })
+
+    const initial: Operands = {
+        ...in.omit(["edit"]),
+        context: length.state,
+        column: column.id,
+        count: length.id
+    }
+
+    const writes: Evaluated[] = []
+
+    const prepared = loop({
+        work: initial,
+        writes,
+        remaining: in.edit.changes.length
+    }, {
+        while: state => state.remaining != 0,
+        next: state => {
+            state.remaining -= 1
+            const change = in.edit.changes[state.remaining]
+            const bound = operands({
+                ...state.work,
+                ...change
+            })
+
+            state.work = bound.omit([
+                "position",
+                "replacement"
+            ])
+            state.writes = state.writes.push(bound.pick([
+                "position",
+                "replacement"
+            ]))[0]
+        }
+    })
+
+    return {
+        ...buffer(prepared.work),
+        writes: prepared.writes
+    }
+}

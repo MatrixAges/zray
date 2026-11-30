@@ -1,31 +1,103 @@
-import type { Functions } from "../../layers/model"
+import type { Control } from "core/control_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Functions, Plan } from "../../layers/model"
+import type { Probe } from "../../memo/table/model"
+import type { Input as Source } from "../../order/model"
+import type { Environment, Summary, Visited } from "../body/model"
 import type { Advance } from "../fixpoint/model"
+import type { Input as Initial, Plan as InitialRows } from "../initial/model"
+
+export type Rows = InitialRows
+
+export type Cached = Probe & {
+    rows: Summary[]
+}
+
+export type LayerMemo = Cached & {
+    limit: u64
+}
+
+export type Memo = Cached & {
+    types: u8[],
+    contents: u8[],
+    little_endian: bool
+}
+
+export type Bodies = Functions & {
+    control: Control[],
+    roots: u32?[],
+    symbols: Symbols[]
+}
 
 export type Input = {
-    functions: Functions,
-    remembered: bool
+    functions: Bodies,
+    environment: Environment,
+    initial: Initial.Omit("native_modules", "counts", "kinds", "layout"),
+    prepared_columns: bool,
+    memo?: Memo
 }
 
-export type Layers = Input.Pick("remembered") & {
-    order: u32[],
-    ends: u64[],
-    hits: bool[]
+export type MemoUpdate = {
+    key: u8[],
+    keep: bool
 }
 
-export type LayerCursor = Layers & {
+export type MemoWrite = {
+    key: u8[],
+    rows: Summary
+}
+
+export type Output = Rows & {
+    keep: u8[][],
+    publish: MemoWrite[]
+}
+
+export type LayerCursor = Plan & {
+    source: Input,
     layer: u64,
     first: u64,
-    running: bool
+    running: bool,
+    additions: LayerMemo,
+    keep: u8[][],
+    publish: MemoWrite[]
 }
 
-export type MemoCursor = Layers.Pick("order", "hits") & {
+export type VisitBody = {
+    index: u32,
+    source: Source,
+    environment: Environment,
+    rows: Rows
+}
+
+export type Body = VisitBody & {
+    memo?: Memo,
+    additions: LayerMemo
+}
+
+export type Visit = {
+    index: u32,
+    rows: Visited,
+    memo?: MemoUpdate
+}
+
+export type Work = {
+    input: Input,
+    rows: Rows,
+    additions: LayerMemo,
+    order: u32[],
     position: u64,
     end: u64,
-    running: bool
+    running: bool,
+    visits: Visit[]
 }
 
 export type RecursiveCursor = {
     queue: Advance,
-    started: bool,
+    source: Input,
     running: bool
+}
+
+export type Publication = {
+    visits: Visit[],
+    position: u64
 }

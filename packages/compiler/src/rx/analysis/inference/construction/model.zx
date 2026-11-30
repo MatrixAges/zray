@@ -25,15 +25,22 @@ export enum Receiver {
     Target
 }
 
-export type Parts = {
+export type Spread = {
+    names: string[],
+    values: u32[],
+    root: u64,
+    open: bool,
+    aliases: bool
+}
+
+export type Sources = {
     explicit: string?[],
     explicit_values: u32[],
-    fields: string[][],
-    values: u32[][],
-    roots: u64[],
-    open: bool[],
-    aliases: bool[],
     shapes: Shape[]
+}
+
+export type Parts = Sources & {
+    spreads: Spread[]
 }
 
 export type Candidate = {

@@ -1,9 +1,7 @@
 <Module>
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.EntryPublication} out={u64} />
-
-    <Store from="../../entry_body/publication/pending" as="publication" />
+    <Args in={Execution.EntryPublication} out={Execution.EntryVisibility} />
 
     <If on={$in.original.type_only && $in.original.own != null}>
         <Call
@@ -13,14 +11,6 @@
                 row: $in.original.own,
                 functions: $in.functions
             }}
-        />
-
-        <Call
-            fn="../../entry_body/publication/stage"
-            in={{
-                selected: $ctx.entry_selection.body
-            }}
-            setter={[$store.publication.state]}
         />
 
         <If on={$ctx.entry_selection.forward != null}>
@@ -33,9 +23,23 @@
                     function_id: $ctx.entry_selection.forward
                 }}
             />
+
+            <Return
+                value={{
+                    visible_count: $in.linked_count,
+                    update: $ctx.entry_wrap
+                }}
+            />
         </If>
 
-        <Return value={$in.linked_count} />
+        <Return
+            value={{
+                visible_count: $in.linked_count,
+                update: {
+                    selected: $ctx.entry_selection.body
+                }
+            }}
+        />
     </If>
 
     <Call
@@ -57,12 +61,25 @@
             }}
         />
 
-        <Return value={$in.linked_count} />
+        <Return
+            value={{
+                visible_count: $in.linked_count,
+                update: $ctx.entry_wrap
+            }}
+        />
     </If>
 
     <If on={!$in.original.type_only}>
-        <Return value={$in.linked_count - 1} />
+        <Return
+            value={{
+                visible_count: $in.linked_count - 1
+            }}
+        />
     </If>
 
-    <Return value={$in.linked_count} />
+    <Return
+        value={{
+            visible_count: $in.linked_count
+        }}
+    />
 </Module>

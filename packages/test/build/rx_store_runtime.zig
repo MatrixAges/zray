@@ -1,7 +1,7 @@
 const std = @import("std");
 pub const addLoop = @import("../tests/stores/loop/build.zig").add;
 
-pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
+pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, store_batch: *std.Build.Step) *std.Build.Step {
     const tool = b.addExecutable(.{
         .name = "compile-rx-dual-store",
         .root_module = b.createModule(.{
@@ -84,6 +84,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         memory_step.dependOn(&run.step);
     }
 
+    memory_step.dependOn(store_batch);
     step.dependOn(memory_step);
     step.dependOn(@import("rx_store_io.zig").add(b, compiler, target, optimize));
 

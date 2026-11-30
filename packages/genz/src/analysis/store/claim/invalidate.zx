@@ -3,12 +3,12 @@ import bytes from "std:bytes"
 import binary from "../../../ast/context/binary"
 import identifier from "../../../ast/context/identifier"
 import integer from "../../../ast/context/integer"
+import invoke from "../../../ast/context/method"
 import index from "../../../ast/context/subscript"
-import assignment from "../../../ast/statements/builder/assignment"
 import branch from "../../../ast/statements/builder/branch"
+import evaluate from "../../../ast/statements/builder/evaluate"
 import open from "../../../ast/statements/builder/open"
-import { ExpressionsBinaryOperator } from "../../../printer/model/expressions"
-import { capacity_index, slot_index } from "./const"
+import { ExpressionsBinaryOperator as Op } from "../../../printer/model/expressions"
 
 import type { State as Context } from "../../../ast/context/model"
 import type { State as Statements } from "../../../ast/statements/builder/model"
@@ -30,20 +30,11 @@ export default function (in: Input): Output {
         name
     })
 
-    const capacity = integer({
+    const clear = invoke({
         state: captured.state,
-        value: capacity_index
-    })
-
-    const target = index({
-        state: capacity.state,
         target: captured.id,
-        index: capacity.id
-    })
-
-    const nil = integer({
-        state: target.state,
-        value: 0
+        path: ["clearRetainingCapacity"],
+        arguments: []
     })
 
     const outer = open(in.statements)
@@ -51,14 +42,14 @@ export default function (in: Input): Output {
     if (in.address == null) {
         return {
             ...in,
-            context: nil.state,
+            context: clear.state,
             statements: branch({
                 scope: {
                     ...outer,
-                    state: assignment({
+                    state: evaluate({
                         state: outer.state,
-                        target: target.id,
-                        value: nil.id
+                        value: clear.id,
+                        discard: false
                     })
                 },
                 condition: in.claim,
@@ -67,45 +58,80 @@ export default function (in: Input): Output {
         }
     }
 
-    const offset = integer({
-        state: nil.state,
-        value: slot_index
+    const count = invoke({
+        state: clear.state,
+        target: captured.id,
+        path: ["count"],
+        arguments: []
+    })
+
+    const zero = integer({
+        state: count.state,
+        value: 0
+    })
+
+    const nonempty = binary({
+        state: zero.state,
+        operator: Op.NotEqual,
+        left: count.id,
+        right: zero.id
+    })
+
+    // A prepared commit publishes one object, so every key has the same slot.
+    const keys = invoke({
+        state: nonempty.state,
+        target: captured.id,
+        path: ["keys"],
+        arguments: []
+    })
+
+    const first = index({
+        state: keys.state,
+        target: keys.id,
+        index: zero.id
     })
 
     const slot = index({
-        state: offset.state,
-        target: captured.id,
-        index: offset.id
+        state: first.state,
+        target: first.id,
+        index: zero.id
     })
 
     const same = binary({
         state: slot.state,
-        operator: ExpressionsBinaryOperator.Equal,
+        operator: Op.Equal,
         left: slot.id,
         right: in.address
     })
 
+    const observed = binary({
+        state: same.state,
+        operator: Op.LogicalAnd,
+        left: nonempty.id,
+        right: same.id
+    })
+
     const inner = open(outer.state)
 
-    const clear = branch({
+    const invalidated = branch({
         scope: {
             ...inner,
-            state: assignment({
+            state: evaluate({
                 state: inner.state,
-                target: target.id,
-                value: nil.id
+                value: clear.id,
+                discard: false
             })
         },
-        condition: same.id
+        condition: observed.id
     })
 
     return {
         ...in,
-        context: same.state,
+        context: observed.state,
         statements: branch({
             scope: {
                 ...outer,
-                state: clear
+                state: invalidated
             },
             condition: in.claim,
             capture: name

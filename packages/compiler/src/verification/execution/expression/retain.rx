@@ -1,0 +1,41 @@
+<Module>
+    <Type from="retention" as="Retention" />
+
+    <Args in={Retention.Input} out={Retention.Output} />
+
+    <If on={$in.value.text != null}>
+        <Call
+            module="../../graph/workflow/run"
+            in={{
+                ...$in.definition,
+                expression: $in.value.text
+            }}
+        />
+
+        <If on={$ctx.run.failure != null}>
+            <Return
+                value={{
+                    value: $in.value,
+                    failure: $ctx.run.failure
+                }}
+            />
+        </If>
+
+        <Call
+            module="retain_safety"
+            in={{
+                definition: $in.definition,
+                value: {
+                    ...$in.value,
+                    text: $ctx.run.name
+                }
+            }}
+        />
+
+        <Return value={$ctx.retain_safety} />
+    </If>
+
+    <Call module="retain_safety" in={$in} />
+
+    <Return value={$ctx.retain_safety} />
+</Module>

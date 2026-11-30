@@ -1,0 +1,16 @@
+import integers from "std:integer"
+
+export type Input = {
+    types: u32[],
+    source: u32,
+    result: u32
+}
+
+export type Output = Input.Pick("source", "result")
+
+export default function (in: Input): Output {
+    return {
+        source: in.types[integers.widen(in.source)],
+        result: in.types[integers.widen(in.result)]
+    }
+}

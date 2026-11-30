@@ -6,13 +6,13 @@ const Slots = @import("../slots.zig");
 const Memo = @import("../memo.zig");
 const entry = @import("generated_uniqueness_flow_solve");
 const Error = std.mem.Allocator.Error;
-const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
-const Exchange = std.meta.Child(Store);
+const Input = std.meta.Child(entry.Input);
+const MemoView = std.meta.Child(std.meta.Child(@FieldType(Input, "memo")));
+const CachedRow = std.meta.Child(std.meta.Elem(@FieldType(MemoView, "rows")));
 
 const Request = struct {
     allocator: std.mem.Allocator,
     workspace: std.mem.Allocator,
-    temporary: std.mem.Allocator,
     program: *const ir.Program,
     slots: Slots,
     texts: []const bool,
@@ -21,150 +21,91 @@ const Request = struct {
     memo: ?*Memo,
 };
 
-const Frame = struct {
-    request: Request,
-    recursive: ?Fixpoint = null,
-    result: Flow = undefined,
-    remembered: ?Flow.Remembered = null,
-    walkers: []Flow.Walker = &.{},
-};
+pub fn solve(options: Request) Error!Flow {
+    var arena = std.heap.ArenaAllocator.init(options.workspace);
 
-const Host = struct {
-    frame: *Frame,
-    temporary: std.mem.Allocator,
-    store_0: *Store,
-    pub fn commit(host: *Host, pending: anytype) Error!void {
-        const exchange = pending.store_0 orelse return;
-        const effect = exchange.request.?;
-        const frame = host.frame;
-        const input = &frame.request;
+    defer arena.deinit();
 
-        const reply = switch (effect.step) {
-            .Initialize, .OpenWorkers, .Visit => try host.temporary.create(Exchange),
-            else => null,
-        };
+    var state: entry.State = .{ .arena = &arena };
 
-        var next = exchange.*;
+    defer state.deinit();
+    state.initialize() catch |err| return allocationError(err);
 
-        switch (effect.step) {
-            .Initialize => {
-                frame.result = try Flow.InitialFacts.build(input.allocator, input.program.*, input.slots, input.texts);
-                next.held = frame.result.held;
-            },
-            .ReserveMemo => frame.remembered = try Flow.Remembered.init(input.temporary, input.memo.?, input.types, input.contents, input.program.functions.count()),
-            .OpenWorkers => {
-                frame.walkers = try Flow.Walker.open();
-                next.hits = if (frame.remembered) |saved| saved.found else &.{};
-            },
-            .SolveLayer => try solveLayer(frame, effect.order.?, effect.first.?, effect.end.?),
-            .KeepMemo => {
-                const remembered = frame.remembered.?;
+    var request = state.request();
 
-                remembered.memo.keepFlowed(remembered.keys[@intCast(effect.row.?)]);
-            },
-            .PublishMemo => try publishMemo(frame, effect.row.?),
-            .OpenRecursive => frame.recursive = try Fixpoint.open(frame.result, input.temporary, input.workspace, &input.program.functions, input.slots),
-            .RetainFacts => try frame.recursive.?.retain(effect.index.?),
-            .Visit => next.changed = try frame.recursive.?.visit(effect.index.?, effect.retained.?),
-        }
+    defer request.deinit();
 
-        if (reply) |saved| {
-            saved.* = next;
-            host.store_0.* = saved;
-        } else {
-            host.store_0.* = exchange;
-        }
-    }
-};
-
-pub fn solve(request: Request) Error!Flow {
-    var scratch = std.heap.ArenaAllocator.init(request.workspace);
-
-    defer scratch.deinit();
-
-    const temporary = scratch.allocator();
-    var frame: Frame = .{ .request = request };
-    var store: Store = &.{ .request = null, .held = &.{}, .hits = &.{}, .changed = false };
-    var host: Host = .{ .frame = &frame, .temporary = temporary, .store_0 = &store };
-
-    defer Flow.Walker.close(frame.walkers);
-    defer if (frame.recursive) |*recursive| recursive.deinit();
-
-    const Input = std.meta.Child(entry.Input);
-    const Functions = std.meta.Child(@FieldType(Input, "functions"));
-    const functions = &request.program.functions;
+    const allocator = arena.allocator();
+    const functions = &options.program.functions;
+    const slots = options.slots;
+    const memo = if (options.memo) |cache| try memoView(allocator, cache, &options.types, options.contents) else null;
 
     const input: Input = .{
-        .functions = &.{
-            .native_modules = functions.native_modules,
-            .expressions = zx.columns.slice(@FieldType(Functions, "expressions"), functions.expressions),
+        .functions = &zx.columns.view(std.meta.Child(@FieldType(Input, "functions")), functions.*),
+        .environment = &.{
+            .layout = &.{ .offsets = slots.offsets, .members = @ptrCast(slots.members), .unwrapped = @ptrCast(slots.unwrapped) },
+            .type_kinds = slots.types.kinds,
+            .type_first = slots.types.first,
+            .counts = slots.counts,
         },
-        .remembered = request.memo != null,
+        .initial = &.{
+            .input_types = functions.input_types,
+            .output_types = functions.output_types,
+            .texts = options.texts,
+        },
+        .memo = if (memo) |*value| value else null,
+        // The pinned bootstrap can generate this entry with the older Store companion.
+        .prepared_columns = @hasDecl(entry.State.Request, "zxApplyPreparedEdits"),
     };
 
-    entry.executeIn(temporary, &input, &host) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+    const output = request.execute(&input) catch |err| return allocationError(err);
+
+    if (options.memo) |cache| {
+        for (output.publish) |record| {
+            const key = record.key[0..@sizeOf(Memo.Digest)].*;
+            const rows = record.rows;
+
+            try cache.putFlowed(key, rows.held, rows.text_held, rows.written);
+        }
+
+        for (output.keep) |key| cache.keepFlowed(key[0..@sizeOf(Memo.Digest)].*);
+    }
+
+    return .{
+        .held = try retain(options.allocator, output.held),
+        .text_held = try retain(options.allocator, output.text_held),
+        .written = try retain(options.allocator, output.written),
+        .mutable = {},
+    };
+}
+
+fn memoView(allocator: std.mem.Allocator, memo: *const Memo, types: *const Memo.Digest, contents: []const Memo.Digest) Error!MemoView {
+    const table = &memo.flowed;
+    const rows = try allocator.alloc(CachedRow, table.values.items.len);
+
+    for (rows, table.values.items) |*row, value| row.* = zx.columns.view(CachedRow, value);
+
+    return .{
+        .keys = std.mem.sliceAsBytes(table.keys.items),
+        .buckets = table.buckets,
+        .rows = try zx.columns.pointers(@FieldType(MemoView, "rows"), allocator, rows),
+        .types = types,
+        .contents = std.mem.sliceAsBytes(contents),
+        .little_endian = @import("builtin").cpu.arch.endian() == .little,
+    };
+}
+
+fn retain(allocator: std.mem.Allocator, source: []const []const bool) Error![]const []const bool {
+    const rows = try allocator.alloc([]const bool, source.len);
+
+    for (rows, source) |*row, values| row.* = try allocator.dupe(bool, values);
+
+    return rows;
+}
+
+fn allocationError(err: anyerror) Error {
+    return switch (err) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
         else => unreachable,
     };
-
-    return frame.result;
 }
-
-fn solveLayer(frame: *Frame, order: []const u32, first: u64, end: u64) Error!void {
-    const input = &frame.request;
-
-    var layer: Flow.Layer = .{
-        .flow = frame.result,
-        .table = &input.program.functions,
-        .slots = input.slots,
-        .functions = order[@intCast(first)..@intCast(end)],
-        .walkers = frame.walkers,
-        .remembered = frame.remembered,
-    };
-
-    try layer.spread();
-}
-
-fn publishMemo(frame: *const Frame, row: u64) Error!void {
-    const kept = frame.remembered.?;
-    const flow = &frame.result;
-    const index: usize = @intCast(row);
-
-    try kept.memo.putFlowed(kept.keys[index], flow.held[index], flow.text_held[index], flow.written[index]);
-}
-
-const Fixpoint = struct {
-    const Body = @import("../flow.zig").GeneratedBody;
-    const Walk = @import("../flow.zig").GeneratedWalk;
-    const Self = @This();
-    owner: std.mem.Allocator,
-    functions: *const zx.ir.FunctionTable,
-    walk: Walk,
-    bodies: []?*const Body.Facts,
-    pub fn open(flow: Flow, owner: std.mem.Allocator, workspace: std.mem.Allocator, functions: *const zx.ir.FunctionTable, slots: Slots) Error!Self {
-        const bodies = try owner.alloc(?*const Body.Facts, functions.count());
-
-        @memset(bodies, null);
-
-        return .{
-            .owner = owner,
-            .functions = functions,
-            .bodies = bodies,
-            .walk = .{ .allocator = workspace, .flow = flow, .slots = slots },
-        };
-    }
-
-    pub fn deinit(self: *Self) void {
-        self.walk.deinit();
-    }
-
-    pub fn retain(self: *Self, index: u32) Error!void {
-        if (self.bodies[index] == null) {
-            self.bodies[index] = try self.walk.keep(self.owner, Body.View.at(self.functions, index));
-        }
-    }
-
-    pub fn visit(self: *Self, index: u32, retained: bool) Error!bool {
-        return (try self.walk.visit(index, Body.View.at(self.functions, index), if (retained) self.bodies[index] else null, null, false)).changed;
-    }
-};

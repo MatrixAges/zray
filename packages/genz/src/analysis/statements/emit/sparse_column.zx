@@ -1,0 +1,101 @@
+import integers from "std:integer"
+import {
+    kind_list,
+    kind_scalar,
+    scalar_string,
+    scalar_void
+} from "core/type_table/const"
+
+import operand from "../../collections/update/sparse_operand"
+import inputPath from "../../uniqueness/order/store_input"
+import projection from "./sparse_projection"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { Change, Column } from "../../store/transaction/sparse_model"
+
+export type Input = {
+    table: Expressions,
+    types: Table,
+    object_type: u32,
+    value: u32,
+    field: u32
+}
+
+export type Output = Column?
+
+export default function (in: Input): Output {
+    const { table, types } = in
+
+    const changes: Change[] = []
+
+    const chain = loop({
+        value: in.value,
+        changes,
+        running: true
+    }, {
+        while: state => state.running,
+        next: state => {
+            const edit = operand({
+                table,
+                value: state.value
+            })
+
+            if (edit == null) {
+                state.running = false
+            } else {
+                state.changes = state.changes.push({
+                    replacement: edit.value,
+                    index: edit.index
+                })[0]
+                state.value = edit.target
+            }
+        }
+    })
+
+    const source = projection({
+        table,
+        object_type: in.object_type,
+        value: chain.value,
+        field: in.field
+    })
+
+    if (source == null || inputPath({
+        table,
+        value: source
+    }) == null) {
+        return null
+    }
+
+    const list = integers.widen(table.types[integers.widen(chain.value)])
+
+    if (types.kinds[list] != kind_list || chain.changes.length == 0) {
+        return null
+    }
+
+    const element = integers.widen(types.first[list])
+    const descriptor = types.kinds[element] == kind_list
+    const stored = descriptor ? integers.widen(types.first[element]) : element
+    const word = types.first[stored]
+    const numeric = types.kinds[stored] == kind_scalar
+
+    const scalar = (
+        - numeric
+        - and word != scalar_string
+        - and word != scalar_void
+    )
+
+    if (!scalar) {
+        return null
+    }
+
+    const first = integers.widen(types.first[integers.widen(in.object_type)])
+    const name = types.field_names[first + integers.widen(in.field)]
+
+    return {
+        source,
+        value: in.value,
+        field: name,
+        changes: chain.changes
+    }
+}

@@ -5,13 +5,73 @@
 
     <Store from="effects" as="effects" />
 
+    <Call
+        fn="type_ids"
+        in={{
+            types: $in.expressions.types,
+            source: $in.target,
+            result: $in.id
+        }}
+    />
+
     <If on={$in.sort != null}>
-        <Call module="../../sorting/execute/run" in={$in.sort} />
+        <Call
+            fn="list_selection"
+            in={[
+                $in.ast.elements,
+                $ctx.type_ids.source
+            ]}
+        />
+
+        <Call fn="../../state/list/selected" />
+
+        <Call
+            module="../../sorting/execute/run"
+            in={{
+                ...$in.sort,
+                ...$in.pick([
+                    "id",
+                    "target"
+                ]),
+                writer: $in.ast.writer,
+                lower: $in.ast.lower,
+                elements: $in.ast.elements,
+                list_type: $ctx.type_ids.source,
+                selected: $ctx.selected
+            }}
+        />
 
         <Return value={$ctx.run} />
     </If>
 
-    <Call module="../../state/locals/parameters" in={$in.parameters} />
+    <Call
+        fn="symbols"
+        in={$in.pick([
+            "kind",
+            "initial",
+            "parameters",
+            "names",
+            "used",
+            "facts"
+        ])}
+    />
+
+    <Call
+        module="../../state/locals/parameters"
+        in={{
+            ...$in.pick([
+                "facts",
+                "index",
+                "kind",
+                "parameters"
+            ]),
+            active: $in.ast.elements.active,
+            elements: {
+                ...$in.ast.elements.omit(["active"]),
+                list: $ctx.type_ids.source
+            }
+        }}
+    />
 
     <Call fn="set_members" setter={[$store.effects.members]} />
 
@@ -21,27 +81,48 @@
     >
         <Call
             module="predicate"
-            in={$in.pick([
-                "ast",
-                "kind",
-                "target",
-                "source_type",
-                "element_symbol",
-                "body_expr",
-                "initial",
-                "context_used",
-                "context_name",
-                "context_type"
-            ])}
+            in={{
+                ...$in.pick([
+                    "ast",
+                    "kind",
+                    "target",
+                    "body_expr",
+                    "initial"
+                ]),
+                ...$ctx.symbols.pick([
+                    "element_symbol",
+                    "context_used",
+                    "context_name",
+                    "context_type"
+                ]),
+                source_type: $ctx.type_ids.source
+            }}
         />
 
         <Return value={$ctx.predicate} />
     </If>
 
     <Call
+        fn="list_selection"
+        in={[
+            $in.ast.elements,
+            $ctx.type_ids.result
+        ]}
+    />
+
+    <Call
         module="../../simd/execute/scoped"
         in={{
-            ...$in.simd,
+            frame: $in.ast.lower,
+            writer: $in.ast.writer,
+            analysis: {
+                types: $in.ast.elements.types,
+                expressions: $in.expressions,
+                subject: $in.id,
+                consumer: null
+            },
+            result_type: $ctx.type_ids.result,
+            list_selection: $ctx.list_selection,
             scratch: $in.scratch
         }}
     />
@@ -55,7 +136,7 @@
         in={{
             ast: $in.ast,
             target: $in.target,
-            source_type: $in.source_type
+            source_type: $ctx.type_ids.source
         }}
     />
 
@@ -63,7 +144,7 @@
         fn="index.lowerType"
         in={[
             $in.ast.lower,
-            $in.result_type,
+            $ctx.type_ids.result,
             false
         ]}
     />
@@ -87,17 +168,19 @@
                 ...$in.pick([
                     "ast",
                     "id",
-                    "source_type",
-                    "result_type",
-                    "element_symbol",
                     "renewal_source",
                     "initial",
-                    "state_active",
                     "inline_lists",
                     "may_grow",
-                    "shared",
+                    "shared"
+                ]),
+                ...$ctx.symbols.pick([
+                    "element_symbol",
                     "accumulator"
                 ]),
+                source_type: $ctx.type_ids.source,
+                result_type: $ctx.type_ids.result,
+                state_active: $in.ast.elements.active,
                 source: $ctx.bind_source,
                 callback: $ctx.lowerExpression,
                 layout: $ctx.lowerType
@@ -107,23 +190,21 @@
         <Return value={$ctx.reduce} />
     </If>
 
+    <Call fn="../../state/list/selected" in={$ctx.list_selection} />
+
     <Call
         module="collect"
         in={{
             ...$in.pick([
                 "ast",
                 "kind",
-                "source_type",
-                "result_type",
-                "result_selected",
                 "initial",
-                "context_used",
-                "context_name",
-                "context_type",
-                "element_symbol",
-                "element_name",
                 "scratch"
             ]),
+            ...$ctx.symbols.omit(["accumulator"]),
+            source_type: $ctx.type_ids.source,
+            result_type: $ctx.type_ids.result,
+            result_selected: $ctx.selected,
             source: $ctx.bind_source,
             callback: $ctx.lowerExpression
         }}

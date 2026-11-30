@@ -1,0 +1,255 @@
+<Module>
+    <Type from="model" as="Expression" />
+
+    <Args in={Expression.Compute} out={Expression.Outcome} />
+
+    <Store from="effect/operation" as="operation" />
+    <Store from="../../call_cache/cache" as="calls" />
+
+    <Call fn="budget" in={$store.calls.table} />
+
+    <If on={$ctx.budget.diagnostic != null}>
+        <Return
+            value={{
+                diagnostic: $ctx.budget.diagnostic
+            }}
+        />
+    </If>
+
+    <Call
+        fn="advance_budget"
+        in={{
+            table: $store.calls.table,
+            steps: $ctx.budget.steps
+        }}
+        setter={[$store.calls.table]}
+    />
+
+    <Call fn="depth" in={$in[0].depth} />
+
+    <If on={$ctx.depth != null}>
+        <Return
+            value={{
+                diagnostic: $ctx.depth
+            }}
+        />
+    </If>
+
+    <Call fn="prepare" in={$in[0]} />
+
+    <If
+        on={
+        $ctx.prepare.kind == Expression.ExpressionKind.Field ||
+            $ctx.prepare.kind == Expression.ExpressionKind.TupleField
+        }
+    >
+        <Call
+            fn="project"
+            in={[
+                $in[0].columns,
+                $ctx.prepare.payload
+            ]}
+        />
+
+        <Call module="evaluate" in={$ctx.project.expression} />
+
+        <Call
+            fn="field"
+            in={[
+                $ctx.evaluate,
+                $in[0].layout,
+                $ctx.project.index
+            ]}
+        />
+
+        <Return
+            value={{
+                value: $ctx.field
+            }}
+        />
+    </If>
+
+    <If on={$ctx.prepare.literal}>
+        <Call
+            fn="literal"
+            in={[
+                $in[0],
+                $ctx.prepare
+            ]}
+        />
+
+        <Return value={$ctx.literal} />
+    </If>
+
+    <Switch on={$ctx.prepare.kind}>
+        <Case value={Expression.ExpressionKind.Reference}>
+            <Call
+                fn="reference"
+                in={{
+                    environment: $in[0].environment,
+                    symbol: $ctx.prepare.first
+                }}
+            />
+
+            <Return value={$ctx.reference} />
+        </Case>
+
+        <Case value={Expression.ExpressionKind.Unit}>
+            <Return
+                value={{
+                    fields: []
+                }}
+            />
+        </Case>
+
+        <Case value={Expression.ExpressionKind.Unary}>
+            <Call
+                module="evaluate"
+                in={$in[0].columns.unary_operands[$ctx.prepare.payload]}
+            />
+
+            <Call
+                fn="unary"
+                in={[
+                    $ctx.evaluate,
+                    $in[0],
+                    $ctx.prepare
+                ]}
+            />
+
+            <Return value={$ctx.unary} />
+        </Case>
+
+        <Case value={Expression.ExpressionKind.Binary}>
+            <Task name="left" out={$ctx.evaluate}>
+                <Call
+                    module="evaluate"
+                    in={$in[0].columns.binary_left[$ctx.prepare.payload]}
+                />
+            </Task>
+
+            <Task name="right" out={$ctx.evaluate}>
+                <Call
+                    module="evaluate"
+                    in={$in[0].columns.binary_right[$ctx.prepare.payload]}
+                />
+            </Task>
+
+            <Call
+                fn="binary_prepare"
+                in={[
+                    $ctx.task.left,
+                    $ctx.task.right,
+                    $in[0].columns,
+                    $in[0].types,
+                    $ctx.prepare.payload
+                ]}
+            />
+
+            <If on={$ctx.binary_prepare.operands != null}>
+                <Call module="../../scalar/binary" in={$ctx.binary_prepare.operands} />
+
+                <Call fn="binary_finish" />
+
+                <Return value={$ctx.binary_finish} />
+            </If>
+
+            <Return
+                value={{
+                    diagnostic: $ctx.binary_prepare.diagnostic
+                }}
+            />
+        </Case>
+
+        <Case value={Expression.ExpressionKind.Call}>
+            <Call
+                module="../call/run"
+                in={{
+                    functions: $in[0].functions,
+                    call_depth: $in[0].call_depth,
+                    target: $ctx.prepare.first,
+                    argument: $ctx.prepare.second,
+                    layout: $in[0].layout
+                }}
+            />
+
+            <Return value={$ctx.run} />
+        </Case>
+
+        <Case value={Expression.ExpressionKind.Conditional}>
+            <Call
+                fn="payload"
+                in={[
+                    $in,
+                    $ctx.prepare.payload
+                ]}
+            />
+
+            <Call module="conditional" />
+
+            <Return value={$ctx.conditional} />
+        </Case>
+
+        <Case value={Expression.ExpressionKind.Match}>
+            <Call
+                fn="payload"
+                in={[
+                    $in,
+                    $ctx.prepare.payload
+                ]}
+            />
+
+            <Call module="match_value" />
+
+            <Return value={$ctx.match_value} />
+        </Case>
+
+        <Case value={Expression.ExpressionKind.Tuple}>
+            <Call
+                fn="payload"
+                in={[
+                    $in,
+                    $ctx.prepare.payload
+                ]}
+            />
+
+            <Call
+                module="aggregate"
+                in={[
+                    $ctx.payload,
+                    false
+                ]}
+            />
+
+            <Return value={$ctx.aggregate} />
+        </Case>
+
+        <Case value={Expression.ExpressionKind.Object}>
+            <Call
+                fn="payload"
+                in={[
+                    $in,
+                    $ctx.prepare.payload
+                ]}
+            />
+
+            <Call
+                module="aggregate"
+                in={[
+                    $ctx.payload,
+                    true
+                ]}
+            />
+
+            <Return value={$ctx.aggregate} />
+        </Case>
+
+        <Default>
+            <Return
+                value={{
+                    diagnostic: "formal verification does not yet model this expression"
+                }}
+            />
+        </Default>
+    </Switch>
+</Module>

@@ -1,3 +1,4 @@
+import type { AstWriter } from "ast_rows"
 import type { StoreMode } from "core/function_table/complete"
 import type { Input as Bases, State as Context } from "../../../ast/context/model"
 import type { Variables } from "../../../ast/context/model"
@@ -95,4 +96,12 @@ export type Output = {
     declarations: Declarations,
     uses_io: bool,
     valid: bool
+}
+
+export type Request = Input.Omit("bases") & {
+    writer: AstWriter
+}
+
+export type Published = Output.Pick("declarations", "uses_io") & {
+    span: u64
 }

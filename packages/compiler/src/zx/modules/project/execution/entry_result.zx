@@ -1,19 +1,19 @@
 import truncate from "../../../../core/column_lengths/truncate"
 
-import type { EntryResult as Output } from "./model"
+import type { EntryVisibility, EntryResult as Output } from "./model"
 
-export type Input = [u64, u64]
+export type Input = [EntryVisibility, u64]
 
 export default function (in: Input): Output {
-    const [visible_count, verified] = in
+    const [publication, verified] = in
 
     const verified_count = truncate({
         count: verified,
-        limit: visible_count
+        limit: publication.visible_count
     })
 
     return {
-        visible_count,
+        ...publication,
         verified_count
     }
 }

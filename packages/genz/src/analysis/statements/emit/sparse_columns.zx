@@ -1,0 +1,142 @@
+import integers from "std:integer"
+
+import inputPath from "../../uniqueness/order/store_input"
+import samePath from "../../uniqueness/order/store_path_equal"
+import column from "./sparse_column"
+import projection from "./sparse_projection"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { Column } from "../../store/transaction/sparse_model"
+
+export type Input = {
+    table: Expressions,
+    types: Table,
+    candidate: u32
+}
+
+export type Output = Column[]?
+
+export default function (in: Input): Output {
+    const { table, types } = in
+
+    const row = integers.widen(in.candidate)
+    const object = integers.widen(table.payloads[row])
+    const object_type = table.types[row]
+    const first = integers.widen(table.object_first[object])
+    const end = first + integers.widen(table.object_count[object])
+    const empty: Column[] = []
+    const absent: u32[]? = null
+
+    const found = loop({
+        row: first,
+        path: absent,
+        columns: empty,
+        valid: true
+    }, {
+        while: state => state.valid && state.row < end,
+        next: state => {
+            const field = table.object_field_indices[state.row]
+            const value = table.object_field_values[state.row]
+
+            const unchanged = projection({
+                table,
+                object_type,
+                value,
+                field
+            })
+
+            const changed: Column? = match {
+                unchanged != null => null,
+                _ => column({
+                    table,
+                    types,
+                    object_type,
+                    value,
+                    field
+                })
+            }
+
+            const base = match {
+                changed == null => unchanged,
+                _ => changed.source
+            }
+
+            if (base == null) {
+                state.valid = false
+            } else {
+                const path = inputPath({
+                    table,
+                    value: base
+                })
+
+                if (path == null) {
+                    state.valid = false
+                } else {
+                    const previous = state.path
+
+                    state.valid = match {
+                        previous == null => true,
+                        _ => samePath([
+                            previous,
+                            path
+                        ])
+                    }
+                    state.path = path
+
+                    if (changed != null) {
+                        state.columns = state.columns.push(changed)[0]
+                    }
+                }
+            }
+
+            state.row += 1
+        }
+    })
+
+    const path = found.path
+    const complete = found.valid && found.columns.length != 0
+
+    if (!complete || path == null) {
+        return null
+    }
+
+    const evaluation = integers.widen(table.object_evaluation_first[object])
+    const limit = evaluation + integers.widen(table.object_evaluation_count[object])
+
+    const ordered = loop({
+        row: evaluation,
+        columns: empty,
+        valid: true
+    }, {
+        while: state => state.valid && state.row < limit,
+        next: state => {
+            const value = table.object_evaluation_values[state.row]
+            const changed = found.columns.filter(item => item.value == value)[0]
+
+            if (changed.length == 1) {
+                state.valid = !state.columns.some(item => item.value == value)
+                state.columns = state.columns.push(changed[0])[0]
+            } else {
+                const inherited = inputPath({
+                    table,
+                    value
+                })
+
+                state.valid = match {
+                    inherited == null => false,
+                    _ => samePath([
+                        path,
+                        inherited
+                    ])
+                }
+            }
+
+            state.row += 1
+        }
+    })
+
+    const all_evaluated = ordered.columns.length == found.columns.length
+
+    return ordered.valid && all_evaluated ? ordered.columns : null
+}

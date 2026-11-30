@@ -2,7 +2,6 @@ import bytes from "std:bytes"
 
 import binary from "../../../ast/context/binary"
 import builtin from "../../../ast/context/builtin"
-import field from "../../../ast/context/field"
 import integer from "../../../ast/context/integer"
 import primitive from "../../../ast/context/primitive"
 import standard from "../../../ast/context/standard"
@@ -14,26 +13,18 @@ import {
     ExpressionsKind,
     ExpressionsPrimitive
 } from "../../../printer/model/expressions"
-import { bounds_error, length_member } from "../../intrinsics/index/const"
+import { bounds_error } from "../../intrinsics/index/const"
 import bind from "../../store/transaction/sparse_bind"
 
-import type { Operands } from "../../store/transaction/sparse_model"
+import type { Change, Evaluated, Operands } from "../../store/transaction/sparse_model"
 
-export type Input = Operands.Omit("position", "count") & {
-    index?: u32
-}
+export type Input = Operands & Change
 
-export type Output = Operands
+export type Output = Operands & Evaluated
 
 export default function (in: Input): Output {
-    const length = field({
-        state: in.context,
-        target: in.column,
-        name: bytes.fromText(length_member)
-    })
-
     const word = primitive({
-        state: length.state,
+        state: in.context,
         value: ExpressionsPrimitive.Usize
     })
 
@@ -57,6 +48,7 @@ export default function (in: Input): Output {
 
     if (index == null) {
         const replacement = bind({
+            writer: in.writer,
             context: element.state,
             statements: in.statements,
             name: "zx_sparse_value",
@@ -77,13 +69,14 @@ export default function (in: Input): Output {
             ],
             arguments: [
                 word.id,
-                length.id,
+                in.count,
                 one.id
             ],
             fallible: true
         })
 
         const count = bind({
+            writer: in.writer,
             context: addition.state,
             statements: replacement.statements,
             name: "zx_sparse_count",
@@ -95,12 +88,13 @@ export default function (in: Input): Output {
             context: count.context,
             statements: count.statements,
             replacement: replacement.id,
-            position: length.id,
+            position: in.count,
             count: count.id
         }
     }
 
     const bound = bind({
+        writer: in.writer,
         context: element.state,
         statements: in.statements,
         name: "zx_sparse_index",
@@ -111,7 +105,7 @@ export default function (in: Input): Output {
         state: bound.context,
         operator: Op.GreaterEqual,
         left: bound.id,
-        right: length.id
+        right: in.count
     })
 
     const failure = text({
@@ -133,6 +127,7 @@ export default function (in: Input): Output {
     })
 
     const position = bind({
+        writer: in.writer,
         context: cast.state,
         statements: checked,
         name: "zx_sparse_position",
@@ -141,6 +136,7 @@ export default function (in: Input): Output {
     })
 
     const replacement = bind({
+        writer: in.writer,
         context: position.context,
         statements: position.statements,
         name: "zx_sparse_value",
@@ -153,7 +149,6 @@ export default function (in: Input): Output {
         context: replacement.context,
         statements: replacement.statements,
         position: position.id,
-        replacement: replacement.id,
-        count: length.id
+        replacement: replacement.id
     }
 }

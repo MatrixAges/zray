@@ -1,0 +1,12 @@
+import integers from "std:integer"
+
+import type { Input as Output } from "../../expressions/evaluate/discard"
+import type { BindingInput as Input } from "./publish_binding"
+
+export default function (in: Input): Output {
+    return {
+        frame: in.source.frame,
+        id: in.binding.value,
+        kind: in.source.expressions.kinds[integers.widen(in.binding.value)]
+    }
+}

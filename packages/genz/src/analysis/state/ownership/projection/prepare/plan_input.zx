@@ -1,13 +1,13 @@
 import type { Input as Output } from "../plan/model"
-import type { Input as Prepare, Position } from "./model"
+import type { Input as Prepare } from "./model"
 
-export type Input = [Prepare.Pick("plan"), Position]
+export type Input = [Prepare.Pick("plan"), u64]
 
 export default function (in: Input): Output {
-    const [request, position] = in
+    const [request, serial] = in
 
     return {
         ...request.plan,
-        serial: position.serial
+        serial
     }
 }

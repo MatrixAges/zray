@@ -12,7 +12,7 @@ export type Consumer = {
     result: u32
 }
 
-export type Input = {
+export type Request = {
     types: Table,
     expressions: Expressions,
     layouts: Layout[],
@@ -34,18 +34,16 @@ export type Input = {
     mode: Mode,
     state_active: bool,
     consumer?: Consumer,
-    projected_output: bool,
     postcondition: bool
 }
 
-export type Progress = Input.Omit(
+export type Progress = Request.Omit(
     "layouts",
     "state_queries",
     "subject",
     "mode",
     "state_active",
-    "consumer",
-    "projected_output"
+    "consumer"
 ) & {
     type_id: u32,
     state_type: u32,

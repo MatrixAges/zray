@@ -1,0 +1,96 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import emptyExpressions from "../../../ast/expressions/empty"
+import emptyExtensions from "../../../ast/expressions/empty_extensions"
+import emptyForms from "../../../ast/expressions/forms/empty"
+import emptyStatements from "../../../ast/statements/empty"
+
+import type {
+    ExpressionPublication,
+    StatementRows,
+    StatementVariables
+} from "ast_rows"
+import type { Output as Input } from "./model"
+
+export { AstPayloadOwnership, publishAstRows } from "ast_rows"
+export { requireAllocation } from "memory"
+
+export type Output = {
+    expression: ExpressionPublication,
+    statement: {
+        rows: StatementRows,
+        variables: StatementVariables
+    }
+}
+
+export default function (in: Input): Output {
+    const { expressions, statements } = in
+
+    return {
+        expression: {
+            source: {
+                ...emptyExpressions({}),
+                ...expressions.pick([
+                    "tags",
+                    "offsets",
+                    "identifier",
+                    "builtin_name",
+                    "builtin_arguments",
+                    "field_target",
+                    "field_name",
+                    "call_callee",
+                    "call_arguments",
+                    "binary_operator",
+                    "binary_left",
+                    "binary_right",
+                    "comptime_value"
+                ])
+            },
+            forms: {
+                ...emptyForms({}),
+                ...expressions.pick([
+                    "boolean",
+                    "enum_literal",
+                    "object_type_expr",
+                    "object_fields_start",
+                    "object_fields_len",
+                    "string",
+                    "conditional_condition",
+                    "conditional_yes",
+                    "conditional_no",
+                    "conditional_capture",
+                    "conditional_error_capture"
+                ])
+            },
+            details: {
+                extensions: {
+                    ...emptyExtensions({}),
+                    optional_type: expressions.optional_type
+                }
+            },
+            ownership: AstPayloadOwnership.BorrowingText
+        },
+        statement: {
+            rows: {
+                ...emptyStatements({}),
+                ...statements.pick([
+                    "tags",
+                    "offsets",
+                    "expression",
+                    "constant_name",
+                    "constant_type_expr",
+                    "constant_value",
+                    "constant_exported",
+                    "defer_expression",
+                    "discard"
+                ])
+            },
+            variables: statements.pick([
+                "variable_name",
+                "variable_type_expr",
+                "variable_value",
+                "variable_exported"
+            ])
+        }
+    }
+}

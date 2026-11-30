@@ -1,0 +1,39 @@
+import type { Table } from "./batch_model"
+
+export type Input = {
+    table: Table,
+    count: u64
+}
+
+export type Output = u64
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const result = loop({
+        buffer: in.table.buffer,
+        count: 0,
+        last: 0
+    }, {
+        while: state => state.count < in.count,
+        next: state => {
+            const previous = state.buffer[state.buffer.length - 1].value
+
+            state.buffer = state.buffer.push({
+                value: previous + 1
+            })[0]
+            state.buffer[state.buffer.length - 1] = {
+                value: state.buffer[state.buffer.length - 1].value + 1
+            }
+            state.last = state.buffer[state.buffer.length - 1].value
+            state.count += 1
+        }
+    })
+
+    $store.batch.table = {
+        ...in.table,
+        buffer: result.buffer
+    }
+
+    return result.last
+}

@@ -7,9 +7,9 @@ const ir = compiler.ir;
 pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
     const args = try init.minimal.args.toSlice(allocator);
-    const module_paths = [_][]const u8{ "main.rx", "bridge.rx", "step.rx", "sparse_main.rx", "sparse_bridge.rx", "sparse_step.rx" };
-    const store_paths = [_][]const u8{ "left.store.rx", "right.store.rx" };
-    const source_paths = [_][]const u8{ "advance.zx", "snapshot.zx", "after.zx", "candidates.zx", "should_scan.zx", "borrowed_tail.zx", "sparse_write.zx", "sparse_append.zx", "sparse_read.zx" };
+    const module_paths = [_][]const u8{ "main.rx", "bridge.rx", "step.rx", "sparse_main.rx", "sparse_bridge.rx", "sparse_step.rx", "batch_main.rx" };
+    const store_paths = [_][]const u8{ "left.store.rx", "right.store.rx", "batch_state.store.rx" };
+    const source_paths = [_][]const u8{ "advance.zx", "snapshot.zx", "after.zx", "candidates.zx", "should_scan.zx", "borrowed_tail.zx", "sparse_write.zx", "sparse_append.zx", "sparse_read.zx", "batch_model.zx", "batch_snapshot.zx", "batch_seed.zx", "batch_edit.zx", "batch_buffered.zx" };
 
     var parsed: [module_paths.len + store_paths.len]rx.XmlResult = undefined;
     var initialized: usize = 0;
@@ -40,7 +40,14 @@ pub fn main(init: std.process.Init) !void {
         sources[index] = .{ .path = path, .source = @embedFile("fixtures/" ++ path) };
     }
 
-    const entry = if (args.len > 2) "sparse_main.rx" else "main.rx";
+    const entry = if (args.len <= 2)
+        "main.rx"
+
+    else if (std.mem.eql(u8, args[2], "batch"))
+        "batch_main.rx"
+    else
+        "sparse_main.rx";
+
     var result = try analysis.project.infer(allocator, .{ .entry = entry, .modules = &modules, .stores = &stores, .sources = &sources });
 
     defer result.deinit();

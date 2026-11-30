@@ -1,0 +1,23 @@
+import type { LayerCursor, Rows, Work as Output } from "./model"
+
+export type Input = {
+    layer: LayerCursor,
+    rows: Rows
+}
+
+export default function (in: Input): Output {
+    const { layer, rows } = in
+
+    const end = layer.ends[layer.layer]
+
+    return {
+        input: layer.source,
+        order: layer.order,
+        rows,
+        additions: layer.additions,
+        position: layer.first,
+        end,
+        running: layer.first < end,
+        visits: []
+    }
+}

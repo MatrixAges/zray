@@ -4,10 +4,10 @@ import type { Cache } from "../../aggregate/operands/event"
 import type { Input as Request } from "./evaluate_model"
 import type { Input as Output } from "./publication"
 
-export type Input = [Request, Result, u32, u32[], AstOrigin, Cache]
+export type Input = [Request, Result, u32, u32, u32[], AstOrigin, Cache]
 
 export default function (in: Input): Output {
-    const [request, evaluated, layout, field_values, bases, cache] = in
+    const [request, evaluated, layout, element, field_values, bases, cache] = in
 
     return {
         ...request.pick([
@@ -16,11 +16,11 @@ export default function (in: Input): Output {
             "mode",
             "types",
             "type_id",
-            "element",
             "field_indices"
         ]),
         ...evaluated,
         layout,
+        element,
         evaluation: request.operands,
         field_values,
         reads: {

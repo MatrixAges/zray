@@ -2,8 +2,10 @@ import bytes from "std:bytes"
 
 import assignment from "../../../ast/body/assignment"
 import binding from "../../../ast/body/binding"
+import block from "../../../ast/body/block"
 import builtin from "../../../ast/context/builtin"
 import call from "../../../ast/context/call"
+import conditional from "../../../ast/context/conditional"
 import dereference from "../../../ast/context/dereference"
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
@@ -57,7 +59,10 @@ export default function (in: Input): Output {
     const bound = binding({
         state: {
             context: allocated.state,
-            body: in.body
+            body: {
+                tags: [],
+                offsets: []
+            }
         },
         name,
         value: allocated.id
@@ -88,9 +93,39 @@ export default function (in: Input): Output {
         value: empty.id
     })
 
+    const detached = block({
+        state: initialized,
+        value: owner.id
+    })
+
+    // Buffered lowering proves the current view is exclusive before it permits mutation.
+    const selected = conditional({
+        state: detached.state,
+        condition: in.owned,
+        yes: in.owner,
+        no: detached.id
+    })
+
+    const selected_name = bytes.fromText("zx_mutation_owner")
+
+    const bound_owner = binding({
+        state: {
+            context: selected.state,
+            body: in.body
+        },
+        name: selected_name,
+        value: selected.id
+    })
+
+    const target_owner = identifier({
+        state: bound_owner.context,
+        name: selected_name
+    })
+
     return {
         ...in,
-        ...initialized,
-        owner: owner.id
+        context: target_owner.state,
+        body: bound_owner.body,
+        owner: target_owner.id
     }
 }

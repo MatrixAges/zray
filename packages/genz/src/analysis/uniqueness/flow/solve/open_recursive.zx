@@ -1,10 +1,10 @@
-import type { Advance as Input } from "../fixpoint/model"
 import type { RecursiveCursor as Output } from "./model"
+
+export type Input = Output.Omit("running")
 
 export default function (in: Input): Output {
     return {
-        queue: in,
-        started: false,
+        ...in,
         running: true
     }
 }

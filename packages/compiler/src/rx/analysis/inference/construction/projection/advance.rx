@@ -1,6 +1,5 @@
 <Module>
     <Type from="model" as="Projection" />
-    <Type from="../../fields/view" as="Fields" />
     <Type from="../../object_closure/effect" as="ObjectEffect" />
 
     <Args in={Projection.Cursor} out={Projection.Cursor} />
@@ -12,8 +11,7 @@
         in={{
             object_step: ObjectEffect.Step.BindSpread,
             root: $in.root,
-            declared: $in.mode == Fields.Mode.Declared,
-            inferred: $in.mode == Fields.Mode.Inferred
+            mode: $in.mode
         }}
         setter={[$store.object.effect]}
     />
@@ -21,15 +19,11 @@
     <Call module="readiness" in={$in} />
 
     <Call
-        fn="../../object_closure/stage"
-        in={{
-            object_step: ObjectEffect.Step.CommitSpread,
-            row: $in.row,
-            root: $in.root,
-            open: !$ctx.readiness,
-            aliases: $in.root == $in.request.scan.result
-        }}
-        setter={[$store.object.effect]}
+        fn="record"
+        in={[
+            $in,
+            !$ctx.readiness
+        ]}
     />
 
     <Call
@@ -41,15 +35,14 @@
     />
 
     <If on={$in.row + 1 == $in.request.scan.names.length}>
-        <Call
-            fn="complete_cursor"
-            in={[
-                $in,
-                $ctx.collect_keys
-            ]}
+        <Return
+            value={{
+                ...$in,
+                row: $in.row + 1,
+                keys: $ctx.collect_keys,
+                spreads: $ctx.record
+            }}
         />
-
-        <Return value={$ctx.complete_cursor} />
     </If>
 
     <Call
@@ -66,8 +59,7 @@
         in={[
             $in.request,
             $ctx.scan_sources,
-            $ctx.scan_sources.row,
-            $ctx.scan_sources.keys
+            $ctx.record
         ]}
     />
 

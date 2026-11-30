@@ -225,14 +225,8 @@ pub const Prelude = struct {
         const task_type = if (needs_task) try publication.appendAllocator(self, true) else null;
         const prelude_entry = @import("generated_function_prelude");
         const Input = std.meta.Child(prelude_entry.Input);
-
-        const bases: std.meta.Child(@FieldType(Input, "bases")) = .{
-            .capture = null,
-            .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
-            .statement_base = @intCast(self.builder.nodes.statements.tags.items.len),
-            .field_base = @intCast(self.builder.nodes.field_columns.count()),
-            .serial = self.serial,
-        };
+        const ast_writer = publication.Writer.init(self);
+        const writer = ast_writer.bind();
 
         const input: Input = .{
             .exported = flags.exported,
@@ -250,7 +244,7 @@ pub const Prelude = struct {
             .store_mode = @fromBackingInt(@backingInt(self.program.store_mode)),
             .task_type = if (task_type) |id| @backingInt(id) else null,
             .auxiliary_base = @intCast(self.task_declarations.count()),
-            .bases = &bases,
+            .writer = @ptrCast(&writer),
         };
 
         var scratch = std.heap.ArenaAllocator.init(self.workspace);
@@ -260,19 +254,10 @@ pub const Prelude = struct {
         defer scratch.deinit();
 
         const result = prelude_entry.executeIn(memory.allocator(), &input) catch |err| return publication.failure(err);
-
-        if (!result.valid) return error.OutOfMemory;
-
-        @import("../../node/import_payloads.zig").Dense.appendBorrowingText(self.allocator, &self.builder.nodes.expressions, result.expressions) catch |err| return publication.failure(err);
-        _ = @import("../../node/import_payloads.zig").Plain.appendFields(self.allocator, &self.builder.nodes.field_columns, result.fields, true) catch |err| return publication.failure(err);
-
-        const statement_rows = &self.builder.nodes.statements;
-        const start: u32 = @intCast(statement_rows.tags.items.len);
-        @import("../../node/import_payloads.zig").Dense.appendBorrowingText(self.allocator, statement_rows, result.statements) catch |err| return publication.failure(err);
         _ = try self.task_declarations.appendConstants(self.allocator, result.declarations, true);
         self.uses_io = result.uses_io;
 
-        return .{ .start = start, .len = @intCast(result.statements.tags.len) };
+        return publication.unpackSpan(result.span);
     }
 };
 

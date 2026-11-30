@@ -1,0 +1,45 @@
+import { Action } from "./model"
+
+import type { Scan, Step } from "./workflow"
+
+export type Input = [Scan, Step]
+
+export type Output = Scan
+
+export default function (in: Input): Output {
+    const [scan, step] = in
+    const { effect, offset } = step
+    const { scope, restore, bindings, binding } = effect
+    const { saved, active } = scan.scopes
+
+    const action = scan.events[scan.row].action
+
+    const closing = match action {
+        Action.CloseTask => true,
+        Action.EvaluateTask => true,
+        Action.BindTask => true,
+        Action.CloseSelection => true,
+        Action.CloseCase => true,
+        _ => false
+    }
+
+    const next_saved = match {
+        scope != null => saved.push(scope)[0],
+        closing => saved.pop()[0],
+        _ => saved
+    }
+
+    const appended = bindings == null ? 0 : bindings.length
+    const published = binding == null ? 0 : 1
+    const retained = restore ?? (active + appended)
+
+    return {
+        ...scan,
+        row: offset == null ? scan.row + 1 : scan.row,
+        offset: offset ?? 0,
+        scopes: {
+            saved: next_saved,
+            active: retained + published
+        }
+    }
+}

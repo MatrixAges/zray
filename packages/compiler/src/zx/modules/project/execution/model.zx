@@ -1,11 +1,11 @@
 import type { Symbols } from "core/symbol_table/model"
 import type { FunctionBodyRow } from "memory/columns"
 import type { FunctionColumns } from "../../entry_body/model"
+import type { Update } from "../../entry_body/publication/model"
 import type { Publication, Request } from "../publication/model"
 import type { Input as BodyExports } from "./body_exports/model"
 import type { Installation } from "./body_install/model"
 import type { Request as BodyCache } from "./cache/model"
-import type { Request as EntryCache } from "./entry_cache/model"
 
 export type Body = {
     cache?: BodyCache,
@@ -32,15 +32,17 @@ export type RecordedBody = {
 }
 
 export type Entry = {
-    publication?: EntryPublication,
-    verified: u64,
-    cache?: EntryCache
+    publication: EntryPublication,
+    verified: u64
 }
 
 export type EntryResult = {
-    visible_count?: u64,
-    verified_count?: u64
+    visible_count: u64,
+    verified_count: u64,
+    update?: Update
 }
+
+export type EntryVisibility = EntryResult.Omit("verified_count")
 
 export type EntryPublication = {
     functions: LinkedFunctions,

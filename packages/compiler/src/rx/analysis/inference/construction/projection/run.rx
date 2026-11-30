@@ -1,17 +1,43 @@
 <Module>
     <Type from="model" as="Projection" />
 
-    <Args in={Projection.Request} out={string[]} />
+    <Args in={Projection.Request} out={Projection.Result} />
 
-    <Call module="begin" in={$in} />
+    <Call
+        fn="../scan_sources"
+        in={[
+            $in.scan,
+            [],
+            0
+        ]}
+    />
 
-    <If on={$ctx.begin.row < $in.scan.names.length}>
+    <Call
+        fn="cursor"
+        in={[
+            $in,
+            $ctx.scan_sources,
+            []
+        ]}
+    />
+
+    <If on={$ctx.cursor.row < $in.scan.names.length}>
         <Loop on={$in.row < $in.request.scan.names.length}>
-            <Call module="advance" in={$ctx.begin} />
+            <Call module="advance" in={$ctx.cursor} />
         </Loop>
 
-        <Return value={$ctx.advance.keys} />
+        <Return
+            value={$ctx.advance.pick([
+                "keys",
+                "spreads"
+            ])}
+        />
     </If>
 
-    <Return value={$ctx.begin.keys} />
+    <Return
+        value={$ctx.cursor.pick([
+            "keys",
+            "spreads"
+        ])}
+    />
 </Module>

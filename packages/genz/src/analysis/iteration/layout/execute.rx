@@ -1,9 +1,17 @@
 <Module>
     <Type from="execute_model" as="Layout" />
 
-    <Args in={Layout.Input} out={Layout.Output} />
+    <Args in={Layout.Request} out={Layout.Output} />
 
-    <Call fn="begin" in={$in} />
+    <Call module="candidate" in={$in} />
+
+    <Call
+        fn="begin"
+        in={[
+            $in,
+            $ctx.candidate
+        ]}
+    />
 
     <Loop on={$in.running}>
         <Call module="advance" />

@@ -3,7 +3,13 @@
 
     <Args in={Exports.Input} out={Exports.Output} />
 
-    <Call fn="names" in={$in} />
+    <Call
+        fn="names"
+        in={$in.pick([
+            "keys",
+            "roots"
+        ])}
+    />
 
     <If on={$ctx.names.invalid_name != null}>
         <Return

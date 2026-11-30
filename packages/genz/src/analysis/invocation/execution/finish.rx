@@ -1,0 +1,43 @@
+<Module>
+    <Type from="model" as="Call" />
+
+    <Args in={Call.Finish} out={Call.Invocation} />
+
+    <If on={$in.convert != null}>
+        <Call
+            fn="index.convertStateValue"
+            in={[
+                $in.writer,
+                $in.output_type,
+                $in.call.root,
+                $in.convert,
+                $in.target.value == null,
+                null
+            ]}
+        />
+
+        <Call
+            module="finish_spans"
+            in={{
+                ...$in,
+                converted: $ctx.convertStateValue
+            }}
+        />
+
+        <Return value={$ctx.finish_spans} />
+    </If>
+
+    <Call
+        module="finish_spans"
+        in={{
+            ...$in,
+            converted: {
+                root: $in.call.root,
+                parts: [],
+                last: 0
+            }
+        }}
+    />
+
+    <Return value={$ctx.finish_spans} />
+</Module>
