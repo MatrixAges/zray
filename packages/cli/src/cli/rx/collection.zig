@@ -4,7 +4,7 @@ const compiler = @import("compiler");
 const rx_analysis = @import("rx_analysis");
 const gateway = rx_analysis.gateway;
 const Inputs = @import("watch_inputs").Inputs;
-const Text = @import("../sources/text.zig");
+const Sources = @import("../sources.zig");
 const GatewayRoutes = @import("cli_abi").layouts.@"zig:rx_collection_host".GatewayRoutes;
 
 pub const Options = struct {
@@ -17,7 +17,7 @@ pub const Options = struct {
     parse_cache: ?*compiler.project.ParseCache = null,
     libraries: ?*@import("../library/inputs.zig") = null,
     retained_source_allocator: ?std.mem.Allocator = null,
-    texts: ?*Text.Cache = null,
+    texts: ?*Sources.RetainedTexts = null,
     gateway_execution: bool = false,
 };
 
@@ -35,14 +35,6 @@ pub const Result = struct {
         self.arena.deinit();
 
         self.* = undefined;
-    }
-
-    pub fn takeGateway(self: *Result) ?gateway.Result {
-        const analysis = self.gateway_analysis;
-
-        self.gateway_analysis = null;
-
-        return analysis;
     }
 };
 
@@ -64,7 +56,6 @@ pub fn load(allocator: std.mem.Allocator, options: Options) !?Result {
     return result;
 }
 
-const ReferenceEvents = @import("references/events.zig");
 const PhysicalResolution = @import("cli_abi").layouts.@"zig:rx_collection_host".PhysicalResolution;
 const FileRead = @import("cli_abi").layouts.@"zig:rx_collection_host".FileRead;
 const rule = @import("cli_source").collect_rx_sources;
@@ -77,10 +68,50 @@ pub const State = struct {
     options: *const Options,
     project: compiler.project.Options,
     cache: *compiler.project.ParseCache,
-    reference_memory: std.heap.ArenaAllocator,
+    temporary: std.heap.ArenaAllocator,
+    reference_rows: std.ArrayList(*const collection_layouts.ReferenceEvent) = .empty,
     import_scope: compiler.project.ImportScope = undefined,
     documents: std.ArrayList(Document) = .empty,
     checked: ?rx.Result = null,
+    const Event = @import("cli_source").rx_reference_event;
+    const Kind = abi.native.@"zig:rx_collection_host".ReferenceKind;
+    const Role = rx_analysis.project.source_graph.Reference;
+    const Location = rx.ast.Location;
+    pub const Error = std.mem.Allocator.Error || error{ReferenceDiagnostic};
+
+    pub fn dependencies(self: *State) []const compiler.project.Package {
+        return self.import_scope.dependencies(self.project.packages);
+    }
+    pub fn local(self: *State, path: []const u8, at: Location, role: Role) Error!void {
+        return self.recordReference(.Local, path, at, role, null, null);
+    }
+    pub fn qualified(self: *State, path: []const u8, member: []const u8, at: Location) Error!void {
+        return self.recordReference(.Qualified, path, at, .call, member, null);
+    }
+    pub fn store(self: *State, path: []const u8, at: Location, _: []const u8) Error!void {
+        return self.recordReference(.Local, path, at, .store, null, null);
+    }
+    pub fn import(self: *State, path: []const u8, at: Location, role: Role, known: ?compiler.project.PackageMatch) Error!void {
+        return self.recordReference(.Import, path, at, role, null, known);
+    }
+
+    pub fn fail(self: *State, at: Location, message: []const u8) Error {
+        self.recordReference(.Diagnostic, message, at, .dependency, null, null) catch |err| return err;
+
+        return error.ReferenceDiagnostic;
+    }
+    fn recordReference(self: *State, kind: Kind, path: []const u8, at: Location, role: Role, member: ?[]const u8, known: ?compiler.project.PackageMatch) Error!void {
+        const allocator = self.temporary.allocator();
+
+        const row = Event.executeIn(allocator, &.{
+            .kind = kind, .path = path, .member = member, .line = at.line, .column = at.column, .offset = at.offset,
+            .role = @fromBackingInt(@intCast(@backingInt(role))), .selected = known != null,
+            .first = if (known) |match| match.first else null, .duplicate = if (known) |match| match.duplicate else false,
+        }) catch return error.OutOfMemory;
+
+        try self.reference_rows.append(allocator, row);
+    }
+
     pub const Document = union(enum) {
         pending,
         zx: rx.TextSource,
@@ -103,7 +134,7 @@ pub const State = struct {
             .options = options,
             .project = project,
             .cache = options.parse_cache orelse &local_cache,
-            .reference_memory = .init(backing),
+            .temporary = .init(backing),
         };
 
         var store_arena = std.heap.ArenaAllocator.init(backing);
@@ -152,7 +183,7 @@ pub const State = struct {
                 .SelectReference => {
                     const event = input.events[@intCast(input.event_index)];
 
-                    input.selected_reference = try @import("../sources.zig").modulePath(options.io, state.reference_memory.allocator(), input.selected_reference.?, false, event.member, options.inputs);
+                    input.selected_reference = try @import("../sources.zig").modulePath(options.io, state.temporary.allocator(), input.selected_reference.?, false, event.member, options.inputs);
                 },
                 .ResolveReference => {
                     target = try resolveReference(&state, input.selected.?.absolute, input.events[@intCast(input.event_index)], input.reference_owner != null);
@@ -190,7 +221,7 @@ pub const State = struct {
             source.* = .{ .path = module.path, .source = document.bytes, .packages = module.packages };
         }
 
-        for (selected.stores, stores) |row, *store| store.* = documents[@intCast(row)].xml.module;
+        for (selected.stores, stores) |row, *document| document.* = documents[@intCast(row)].xml.module;
         for (selected.functions, functions) |row, *function| function.* = documents[@intCast(row)].zx;
 
         return .{ .gateway = parsed_gateway, .modules = modules, .stores = stores, .sources = sources, .functions = functions };
@@ -198,7 +229,7 @@ pub const State = struct {
 
     fn deinit(self: *State) void {
         self.releaseDocument();
-        self.reference_memory.deinit();
+        self.temporary.deinit();
         self.documents.deinit(self.backing);
     }
 
@@ -214,6 +245,7 @@ pub const State = struct {
             .problem = @errorName(err),
             .source = &.{},
             .fresh = false,
+            .cache_row = null,
         };
     }
 };
@@ -224,7 +256,7 @@ fn selectCollectionPath(self: *State, row: u64, candidate: []const u8, select_zx
 
     self.releaseDocument();
 
-    _ = self.reference_memory.reset(.retain_capacity);
+    _ = self.temporary.reset(.retain_capacity);
 
     const absolute = if (select_zx) try @import("../sources.zig").modulePath(options.io, allocator, candidate, false, null, options.inputs) else candidate;
 
@@ -263,16 +295,17 @@ fn readCollectionFile(self: *State, absolute: []const u8, retained: bool) !FileR
     const allocator = if (retained) options.retained_source_allocator orelse self.allocator else self.allocator;
     const documents = if (retained) options.texts else null;
 
-    const text = Text.read(options.io, allocator, absolute, documents) catch |err| {
+    const text = Sources.readText(options.io, allocator, absolute, documents) catch |err| {
         return self.fileUnavailable(err);
     };
 
-    if (text.fresh) if (options.inputs) |inputs| try inputs.record(options.io, absolute, text.bytes);
+    if (text.fresh) if (options.inputs) |inputs| try inputs.record(options.io, absolute, text.source);
 
     return .{
         .problem = "",
-        .source = text.bytes,
+        .source = text.source,
         .fresh = text.fresh,
+        .cache_row = text.cache_row,
     };
 }
 
@@ -283,8 +316,7 @@ const XmlValidation = abi.native.@"zig:rx_collection_host".XmlValidation;
 
 fn collectReferenceEvents(self: *State, file: *const CollectionDocument, is_zx: bool) ![]const *const collection_layouts.ReferenceEvent {
     self.import_scope = compiler.project.ImportScope.init(self.project.package_scopes, file.absolute);
-
-    var events: ReferenceEvents = .{ .temporary = &self.reference_memory, .packages = self.import_scope.dependencies(self.project.packages) };
+    self.reference_rows = .empty;
     const scanner = rx_analysis.project.source_graph.references;
     const row: usize = @intCast(file.row);
 
@@ -295,18 +327,18 @@ fn collectReferenceEvents(self: *State, file: *const CollectionDocument, is_zx: 
 
         if (parsed.diagnostic() != null) return &.{};
 
-        scanner.collectZx(&events, parsed) catch |err| switch (err) {
+        scanner.collectZx(self, parsed) catch |err| switch (err) {
             error.ReferenceDiagnostic => {},
             else => return err,
         };
     } else {
-        scanner.collect(&events, self.documents.items[row].xml.module) catch |err| switch (err) {
+        scanner.collect(self, self.documents.items[row].xml.module) catch |err| switch (err) {
             error.ReferenceDiagnostic => {},
             else => return err,
         };
     }
 
-    return events.rows.items;
+    return self.reference_rows.items;
 }
 
 fn resolveReference(self: *State, owner: []const u8, event: *const collection_layouts.ReferenceEvent, module: bool) !collection_layouts.ReferenceTarget {
@@ -325,7 +357,7 @@ fn resolveReference(self: *State, owner: []const u8, event: *const collection_la
     } else null;
 
     const target = compiler.project.resolveScopedTarget(
-        .{ .source = self.reference_memory.allocator(), .compiled = self.allocator },
+        .{ .source = self.temporary.allocator(), .compiled = self.allocator },
         owner, event.path, route, self.project, self.import_scope, known, &reporter, .{ .start = offset, .end = offset },
     ) catch |err| {
         if (err == error.OutOfMemory) return err;
@@ -347,9 +379,12 @@ fn resolveReference(self: *State, owner: []const u8, event: *const collection_la
 }
 
 fn parseCollectionXml(self: *State, file: *const CollectionDocument) !bool {
-    const cache = if (file.retained) self.options.texts else null;
-    const text: Text.Read = .{ .bytes = file.source, .fresh = file.fresh };
-    const document = try Text.parseRx(self.allocator, cache, file.absolute, text);
+    const document = if (!file.fresh and file.cache_row != null)
+        try self.options.texts.?.parse(@intCast(file.cache_row.?), file.source)
+
+    else
+        try rx.parseBorrowedIndexedXml(self.allocator, file.source);
+
     const parsed = document.xml;
 
     if (parsed.value == .diagnostic) return diagnose(self, file.relative, parsed.value.diagnostic);
@@ -409,7 +444,7 @@ fn prepareCollectionGateway(self: *State, row: u64) !?*const GatewayRoutes {
 }
 
 fn writeDiagnostic(self: *State, path: []const u8, line: usize, column: usize, code: []const u8, message: []const u8) !bool {
-    try self.options.writer.writeAll(try @import("cli_source").cli_diagnostic.executeIn(self.reference_memory.allocator(), &.{
+    try self.options.writer.writeAll(try @import("cli_source").cli_diagnostic.executeIn(self.temporary.allocator(), &.{
         .path = path, .code = code, .message = message, .source = null,
         .position = &.{ .line = line, .column = column },
     }));

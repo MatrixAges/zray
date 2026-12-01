@@ -1,15 +1,12 @@
 import { Phase } from "./model"
 
-import type { ReadColumn, TextColumn } from "memory"
+import type { YamlExport } from "package_workspace_host"
 import type { Input as Compiled } from "../consumption/model"
 import type { Input as Analysis } from "./model"
 
 export type Input = {
-    export_count: u64,
+    exports: YamlExport[],
     root: string,
-    names: TextColumn,
-    sources: TextColumn,
-    modules: ReadColumn,
     library?: string,
     preserve_legacy: bool
 }
@@ -19,22 +16,17 @@ export type Output = Analysis
 export default function (in: Input): Output {
     const compiled: Compiled? = match {
         in.library != null => {
-            source: {
-                count: in.export_count,
-                names: in.names,
-                modules: in.modules
-            },
+            source: in.exports,
             preserve_legacy: in.preserve_legacy
         },
         _ => null
     }
 
     return {
-        export_count: in.export_count,
+        export_count: in.exports.length,
         exports: {
             root: in.root,
-            names: in.names,
-            sources: in.sources
+            entries: in.exports
         },
         compiled,
         artifact: in.library,

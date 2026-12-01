@@ -1,5 +1,9 @@
 import type { External } from "../../interface/model"
 import type { Source } from "../../load/source_model"
+import type { Input as ScopedFile } from "../../target/file/scoped"
+import type { ProjectImportTarget } from "./effect"
+
+export { ProjectImportKind, ProjectImportRoute } from "./effect"
 
 export type Binding = {
     signature: bool,
@@ -11,7 +15,17 @@ export type Resolve = Source.Omit("path", "row")
 export type Input = Resolve & {
     completed?: u64,
     legacy?: External.Omit("first"),
+    file?: ScopedFile,
     cached: bool
+}
+
+export type TargetRequest = {
+    delivery: Input,
+    file: bool
+}
+
+export type FileDelivery = Resolve & {
+    file: ScopedFile
 }
 
 export type NativeBinding = Binding & {
@@ -20,31 +34,4 @@ export type NativeBinding = Binding & {
 
 export type ResolvedBinding = Binding & {
     target: ProjectImportTarget
-}
-
-export enum ProjectImportRoute {
-    Native,
-    Legacy,
-    Intrinsic,
-    Resolve,
-    DuplicateBinding,
-    InvalidSpecifier,
-    DuplicateInterface,
-    InterfaceConflict,
-    InvalidLegacy,
-    MissingLegacy
-}
-
-export enum ProjectImportKind {
-    Source,
-    Deferred,
-    Compiled,
-    Native,
-    External,
-    Intrinsic
-}
-
-export type ProjectImportTarget = {
-    kind: ProjectImportKind,
-    row?: u64
 }

@@ -1,10 +1,11 @@
-import ast from "ast_rows"
-import { AstPayloadOwnership } from "ast_rows"
+import integers from "std:integer"
+import { AstPayloadOwnership, publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import { astStatementCount } from "../../../ast/rows/counts"
 import effects from "../../../ast/rows/effects"
 import emptyVariables from "../../../ast/statements/empty_variables"
-import publishSpan from "../../../ast/statements/publish_span"
+import { word_radix } from "../../node_headers/block/const"
 
 import type { Published as Publication, PublishAst as Input } from "./execute_model"
 
@@ -15,54 +16,48 @@ export default function (in: Input): Output {
 
     requireAllocation(output.valid)
 
-    const published_expressions = ast.publishAstRows(
+    const start =
+        integers.widen(astStatementCount(writer)) + output.statements.tags.length
+
+    const count = output.body.tags.length
+
+    const published = publishAstRows(
         writer,
         {
             expression: {
                 source: output.expressions,
                 forms: output.forms,
                 ownership: AstPayloadOwnership.Owned
-            }
-        }
-    )
-
-    const published_statements = ast.publishAstRows(
-        writer,
-        {
+            },
             statement: {
                 source: output.statements,
                 ownership: AstPayloadOwnership.Selected
-            }
-        }
-    )
-
-    const span = publishSpan({
-        writer,
-        rows: {
-            ...output.statements,
-            tags: output.body.tags,
-            offsets: output.body.offsets
-        },
-        variables: emptyVariables({}),
-        ownership: AstPayloadOwnership.Selected
-    })
-
-    const published_fields = ast.publishAstRows(
-        writer,
-        {
-            effects: effects([
-                output.serial,
-                output.uses_allocator
-            ]),
+            },
+            body: match {
+                count == 0 => null,
+                _ => {
+                    source: {
+                        ...output.statements,
+                        tags: output.body.tags,
+                        offsets: output.body.offsets
+                    },
+                    variables: emptyVariables({}),
+                    ownership: AstPayloadOwnership.Selected
+                },
+            },
             field: {
                 source: output.fields,
                 borrow_text: true
-            }
+            },
+            effects: effects([
+                output.serial,
+                output.uses_allocator
+            ])
         }
     )
 
     return {
         root: output.root,
-        span
+        span: start * word_radix + count
     }
 }

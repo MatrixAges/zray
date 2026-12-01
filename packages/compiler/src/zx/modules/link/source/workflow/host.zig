@@ -6,7 +6,6 @@ const merge_types = @import("../../../../analysis/semantic/merging/commit.zig");
 const Origins = @import("../../../nominal_origins.zig");
 const Nodes = @import("../../../artifact/nodes.zig");
 const Registry = @import("../../../compiled/initializer_registry.zig");
-const remap = @import("../../../artifact/nodes/remap.zig");
 const function_rows = @import("../../../artifact.zig").FunctionPublication;
 const native_publication = @import("../../../native.zig").Publication;
 const validation = @import("../../../../ir/validate.zig");
@@ -51,6 +50,15 @@ const Batch = std.meta.Child(@typeInfo(@FieldType(Write, "batch")).optional.chil
 const Single = std.meta.Child(@typeInfo(@FieldType(Write, "root")).optional.child);
 const View = std.meta.Child(@FieldType(Batch, "source"));
 const Root = std.meta.Child(@FieldType(Single, "source"));
+
+const RootStorage = struct {
+    const Attributes = std.meta.Child(@FieldType(Root, "attributes"));
+
+    external: std.meta.Child(@typeInfo(@FieldType(Root, "external")).optional.child),
+    attributes: Attributes,
+    native_flags: std.meta.Child(@typeInfo(@FieldType(Attributes, "native")).optional.child),
+};
+
 pub const InitializerRegistration = std.meta.Child(@typeInfo(@FieldType(Write, "initializer")).optional.child);
 const Mappings = std.meta.Child(@FieldType(Batch, "mappings"));
 const Mapping = std.meta.Child(@FieldType(Mappings, "types"));
@@ -67,7 +75,7 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
     const count = if (complete) program.functions.count() else extension.total;
     const base = if (complete) 0 else extension.base;
     const type_allocator = if (complete) destination.types.allocator else destination.temporary;
-    var mapped_types = remap.typeMapping(Mapping, .{ .mapped = &.{} });
+    var mapped_types = Nodes.typeMapping(Mapping, .{ .mapped = &.{} });
     const ids: Mapping = .{ .kind = .Range, .dense = &.{}, .sparse = &.{}, .planned = &.{}, .first = first, .count = count, .prefix = base };
     var mapped_natives: Mapping = .{ .kind = if (complete) .Sparse else .Range, .dense = &.{}, .sparse = &.{}, .planned = &.{}, .first = 0, .count = native_count, .prefix = 0 };
     const types: *[]u32 = @ptrCast(&mapped_types.dense);
@@ -173,9 +181,9 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
 }
 
 pub fn append(nodes: *const Nodes, storage: *ir.FunctionStorage, value: anytype, initializer: ?*const InitializerRegistration, registry: ?*Registry) @import("../../../artifact.zig").Error!void {
-    const types = remap.typeMapping(Mapping, nodes.types);
-    const ids = remap.idMapping(Mapping, nodes.functions);
-    const natives = remap.idMapping(Mapping, nodes.native_modules);
+    const types = Nodes.typeMapping(Mapping, nodes.types);
+    const ids = Nodes.idMapping(Mapping, nodes.functions);
+    const natives = Nodes.idMapping(Mapping, nodes.native_modules);
 
     const result = execute(value, storage, &nodes.allocator, &.{
         .types = &types,
@@ -228,9 +236,8 @@ fn execute(value: anytype, storage: *ir.FunctionStorage, owner: *const std.mem.A
 
     defer function_rows.publishLengths(storage, host.visible);
 
-    var external: if (batch) void else std.meta.Child(@typeInfo(@FieldType(Root, "external")).optional.child) = undefined;
-    var attributes: if (batch) void else std.meta.Child(@FieldType(Root, "attributes")) = undefined;
-    const input_rows = if (batch) zx.columns.view(View, value) else borrowRoot(Root, value, &external, &attributes, if (initializer) |entry| entry.identity else null);
+    var root: if (batch) void else RootStorage = undefined;
+    const input_rows = if (batch) zx.columns.view(View, value) else borrowRoot(value, &root, if (initializer) |entry| entry.identity else null);
     const count = if (batch) value.count() else 1;
 
     input.first = storage.count();
@@ -267,25 +274,34 @@ fn TailStorage(comptime TailInput: type) type {
     };
 }
 
-fn borrowRoot(comptime Shape: type, body: anytype, external: anytype, attributes: anytype, identity: ?[]const u8) Shape {
+fn borrowRoot(body: anytype, storage: *RootStorage, identity: ?[]const u8) Root {
     const view = ir.FunctionView.borrow(body);
     const native = view.signature.external;
 
-    if (native) |value| external.* = @import("../../../artifact.zig").FunctionPublication.Descriptors.borrowExternal(@TypeOf(external.*), value);
+    if (native) |value| {
+        storage.external = @import("../../../artifact.zig").FunctionPublication.Descriptors.borrowExternal(@TypeOf(storage.external), value);
+        storage.native_flags = zx.columns.view(@TypeOf(storage.native_flags), value);
+    }
 
-    attributes.* = remap.attributes(@TypeOf(attributes.*), &view, if (identity != null) .transaction else view.store_mode);
+    storage.attributes = .{
+        .ownership = @fromBackingInt(@intCast(@backingInt(view.signature.output_ownership))),
+        .store_mode = @fromBackingInt(@intCast(@backingInt(view.store_mode))),
+        .root = if (view.body.root) |id| @backingInt(id) else null,
+        .initializer = identity != null,
+        .native = if (native != null) &storage.native_flags else null,
+    };
 
     return .{
         .file = identity orelse view.signature.file_name,
         .input_type = @backingInt(view.signature.input_type),
         .output_type = @backingInt(view.signature.output_type),
-        .attributes = attributes,
+        .attributes = &storage.attributes,
         .native_module = if (native) |value| @backingInt(value.module) else null,
-        .external = if (native != null) external else null,
-        .stores = zx.columns.pointer(@FieldType(Shape, "stores"), view.stores),
-        .symbols = zx.columns.pointer(@FieldType(Shape, "symbols"), view.symbols),
-        .expressions = zx.columns.pointer(@FieldType(Shape, "expressions"), view.expressions),
-        .contracts = zx.columns.pointer(@FieldType(Shape, "contracts"), view.contracts),
-        .control = zx.columns.pointer(@FieldType(Shape, "control"), view.body.control),
+        .external = if (native != null) &storage.external else null,
+        .stores = zx.columns.pointer(@FieldType(Root, "stores"), view.stores),
+        .symbols = zx.columns.pointer(@FieldType(Root, "symbols"), view.symbols),
+        .expressions = zx.columns.pointer(@FieldType(Root, "expressions"), view.expressions),
+        .contracts = zx.columns.pointer(@FieldType(Root, "contracts"), view.contracts),
+        .control = zx.columns.pointer(@FieldType(Root, "control"), view.body.control),
     };
 }

@@ -2,15 +2,14 @@ import integers from "std:integer"
 import memory from "memory"
 
 import scope from "../../identity/scope"
-import { Kind } from "./publication"
 
 import type { Row } from "./model"
-import type { Pending as Output } from "./publication"
+import type { Header as Output } from "./rows"
 
-export type Input = Row.Pick("exports", "first", "instance", "row", "output")
+export type Input = Row.Pick("exports", "first", "instance", "row")
 
 export default function (in: Input): Output {
-    const { exports, row, output } = in
+    const { exports, row } = in
 
     const id = memory.readColumnOptionalU32(exports.functions, row)
 
@@ -20,12 +19,10 @@ export default function (in: Input): Output {
     }
 
     return {
-        kind: Kind.Header,
-        row: output,
-        text: scope({
+        path: scope({
             instance: in.instance,
             value: (memory.readTextColumn(exports.paths, row, false) ?? "")
         }),
-        id: function_id
+        function: function_id
     }
 }

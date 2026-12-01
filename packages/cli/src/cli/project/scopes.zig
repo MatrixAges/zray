@@ -76,7 +76,7 @@ pub fn load(io: std.Io, allocator: std.mem.Allocator, scopes: []compiler.project
     };
 
     switch (status) {
-        .Valid => return state.take(manifests[owner], input.published),
+        .Valid => return state.take(owner, input.published),
         inline else => |failure| return @field(anyerror, @tagName(failure)),
     }
 }

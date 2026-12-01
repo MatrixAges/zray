@@ -18,6 +18,7 @@ scope: *zx.memory.ArenaScope = undefined,
 memory: RowMemory = .{},
 view: View = undefined,
 columns: Columns = undefined,
+type_rows: std.meta.Child(@FieldType(Columns, "types")) = undefined,
 constructions: Constructions = undefined,
 selections: Selections = undefined,
 closure: *std.heap.ArenaAllocator = undefined,
@@ -67,12 +68,13 @@ fn refresh(self: *Self) void {
     const types = &self.graph.types.items;
     const kinds: []const @import("../nodes.zig").Kind = rows.items(.kind);
 
+    self.type_rows = zx.columns.view(@TypeOf(self.type_rows), types.view());
+
     self.columns = .{
         .kinds = zx.columns.slice(@FieldType(Columns, "kinds"), kinds),
         .arguments = rows.items(.argument),
         .members = rows.items(.members),
-        .type_kinds = types.kinds.items,
-        .type_sizes = types.second.items,
+        .types = &self.type_rows,
     };
 
     self.constructions.parents = self.graph.parents();
@@ -188,7 +190,7 @@ pub const Construction = struct {
 
     pub fn apply(frame: *Frame, effect: anytype, reply: anytype) zx.Error!void {
         switch (effect.object_step) {
-            .BindSpread => bindObjectSpreadFields(frame, effect.root.?, @fromBackingInt(@intCast(@backingInt(effect.mode.?)))),
+            .BindSpread => bindObjectSpreadFields(frame, effect.root.?),
             .RegisterSource => reply.id = try registerConstructedSource(frame, effect.row.?, effect.type_id.?),
             .DescribeTarget => describeConstructedTarget(frame, effect.target.?),
             .InferField => try inferConstructedField(frame, effect.row.?, effect.name.?, effect.target.?),
@@ -197,8 +199,8 @@ pub const Construction = struct {
         }
     }
 
-    fn bindObjectSpreadFields(frame: *Frame, root: u32, mode: FieldView.Mode) void {
-        const source = FieldView.readMode(frame.graph, @fromBackingInt(root), mode);
+    fn bindObjectSpreadFields(frame: *Frame, root: u32) void {
+        const source = FieldView.inferred(frame.graph, @fromBackingInt(root));
 
         frame.members = .{ .names = source.names, .values = source.values };
     }
@@ -208,7 +210,7 @@ pub const Construction = struct {
         return @backingInt(try frame.graph.known(@fromBackingInt(type_id), part.span));
     }
     fn describeConstructedTarget(frame: *Frame, target: u32) void {
-        const shape = FieldView.describe(frame.graph, frame.graph.root(@fromBackingInt(target)));
+        const shape = FieldView.describe(frame.graph, frame.graph.root(@fromBackingInt(target)), null);
 
         frame.shape = .{
             .kind = @fromBackingInt(@backingInt(shape.kind)),

@@ -1,6 +1,6 @@
-import type { Transfer } from "./model"
+import append from "./append"
 
-export type Input = Transfer?
+import type { Append as Input } from "./model"
 
 export type Output = void
 
@@ -8,10 +8,7 @@ export default function (in: Input, {
     $store
 }): Output {
     $store.history.record = {
-        transfer: in,
-        types: [],
-        owners: [],
-        values: [],
-        ready: []
+        ...append(in),
+        projections: null
     }
 }

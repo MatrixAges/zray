@@ -1,5 +1,7 @@
+import type { GatewayRoutes } from "rx_collection_host"
 import type { ApplicationLoad, ApplicationText } from "rx_execution_host"
 import type { CommandStatus, Settings } from "../../compilation/model"
+import type { AnalysisStep as GatewayAnalysis } from "./gateway/model"
 
 export enum Phase {
     Start,
@@ -15,6 +17,7 @@ export enum Phase {
     EmitState,
     GatewayStart,
     GatewayLoad,
+    GatewayAnalyzeServices,
     GatewayLink,
     GatewayBind,
     GatewayCache,
@@ -43,6 +46,7 @@ export type Exchange = {
     settings: Settings,
     loaded?: ApplicationLoad,
     stores?: u64,
+    gateway_routes?: GatewayRoutes,
     valid: bool,
     linked: bool,
     text?: ApplicationText,
@@ -52,6 +56,7 @@ export type Exchange = {
 export type Step = {
     phase: Phase,
     generation_path?: string,
+    gateway_analysis?: GatewayAnalysis,
     outcome?: EntryOutcome
 }
 

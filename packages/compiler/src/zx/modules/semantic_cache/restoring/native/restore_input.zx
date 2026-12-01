@@ -2,6 +2,7 @@ import type { Table } from "core/type_table/model"
 import type { Bindings } from "core/type_table/nominal"
 import type { Rows } from "./bindings"
 import type { Input as Publication } from "./publish_model"
+import type { Request } from "./request"
 import type { Input as Validation } from "./validation"
 
 export type Preparation = {
@@ -12,9 +13,13 @@ export type Preparation = {
     admission?: Rows
 }
 
-export type Destination = Publication.Pick("destination", "members", "module")
-
-export type Input = {
-    preparation: Preparation,
-    target: Destination
+export type Input = Request & {
+    base: Table,
+    base_origins: Bindings,
+    origin_names: string[],
+    types: Table,
+    scalar_count: u64,
+    maximum_count: u64,
+    admission?: Rows,
+    destination: Publication.Pick("destination", "members", "module")
 }

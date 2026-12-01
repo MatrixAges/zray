@@ -22,54 +22,31 @@ export default function (in: Input): Output {
 
     requireAllocation(result.valid)
 
-    const published_expressions = ast.publishAstRows(
+    const fields = output.fields
+
+    const published = ast.publishAstRows(
         writer,
         {
             expression: {
                 source: result.expressions,
                 forms: result.forms,
                 ownership: AstPayloadOwnership.Owned
-            }
-        }
-    )
-
-    const published_statements = ast.publishAstRows(
-        writer,
-        {
+            },
             statement: {
                 source: result.statements,
                 ownership: AstPayloadOwnership.Owned
-            }
-        }
-    )
-
-    const published_body = ast.publishAstRows(
-        writer,
-        {
-            statement: {
+            },
+            body: {
                 source: result.body,
                 ownership: AstPayloadOwnership.Owned
-            }
-        }
-    )
-
-    const { fields } = output
-
-    if (fields != null) {
-        const published_fields = ast.publishAstRows(
-            writer,
-            {
-                field: {
+            },
+            field: match {
+                fields == null => null,
+                _ => {
                     source: fields,
                     borrow_text: true
                 }
-            }
-        )
-    }
-
-    const published_effects = ast.publishAstRows(
-        writer,
-        {
+            },
             effects: effects([
                 result.serial,
                 output.uses_allocator

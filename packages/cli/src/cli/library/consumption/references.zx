@@ -1,5 +1,3 @@
-import memory from "memory"
-
 import type { Reference, Rows } from "./model"
 
 export type Input = Rows
@@ -14,18 +12,16 @@ export default function (in: Input): Output {
         valid: true,
         items: empty
     }, {
-        while: state => state.valid && state.index < in.count,
+        while: state => state.valid && state.index < in.length,
         next: state => {
-            const index = state.index
-            const module = memory.readTextColumn(in.modules, index, true)
+            const entry = in[state.index]
+            const { module } = entry
 
             if (module == null) {
                 state.valid = false
             } else {
-                const name = (memory.readTextColumn(in.names, index, false) ?? "")
-
                 state.items = state.items.push({
-                    name,
+                    name: entry.path,
                     module
                 })[0]
                 state.index += 1

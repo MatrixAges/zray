@@ -1,11 +1,9 @@
 <Store name="iteration_execute_state" version={1}>
     <Type from="spans" as="Statements" />
-    <Type from="../../result/projection/model" as="Projection" />
     <Type from="core/integer/map/model" as="Cache" />
+    <Type from="../../initial/model" as="Initial" />
 
     <Object name="state">
-        <Field name="projection" type={Projection.Request?} value={null} />
-        <Field name="projected" type={u32?} value={null} />
         <Field name="projected_spans" type={Statements.Snapshot?} value={null} />
         <Field name="update_spans" type={Statements.Snapshot?} value={null} />
         <Field name="seed" type={u32} value={0} />
@@ -38,6 +36,7 @@
 
     <Object name="representation">
         <Field name="active" type={bool} value={false} />
+        <Field name="initial_plan" type={Initial.Output?} value={null} />
     </Object>
 
     <Object name="update_scope">

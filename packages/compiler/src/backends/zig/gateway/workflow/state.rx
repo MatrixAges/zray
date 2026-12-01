@@ -1,0 +1,30 @@
+<Module>
+    <Type from="model" as="Gateway" />
+
+    <Args in={Gateway.Views?} out={u8[][]?} />
+
+    <If on={$in != null}>
+        <If on={$in.state != null}>
+            <Return value={[$in.state]} />
+        </If>
+
+        <Call
+            module="../../../../genz/analysis/store/state/build"
+            in={{
+                objects: $in.objects,
+                application: "application",
+                execute: false,
+                io: false,
+                process: false
+            }}
+        />
+
+        <If on={$ctx.build != null}>
+            <Call fn="../../../../genz/analysis/gateway/output/flatten" in={$ctx.build} />
+
+            <Return value={$ctx.flatten} />
+        </If>
+    </If>
+
+    <Return value={null} />
+</Module>

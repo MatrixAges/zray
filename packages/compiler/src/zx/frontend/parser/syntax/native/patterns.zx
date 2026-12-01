@@ -1,0 +1,87 @@
+import encoding from "std:encoding"
+
+import { PatternKind } from "../../body/model"
+
+import type { Span } from "../../../lexer/token_model"
+import type { Name as Pattern } from "../../body/model"
+import type { Name } from "./names"
+
+export type Input = {
+    source: string,
+    patterns: Pattern[],
+    starts: u64[],
+    edges: u64[]
+}
+
+export type Field = {
+    key: Name,
+    pattern: u64
+}
+
+export type Row = {
+    kind: PatternKind,
+    span: Span,
+    name: string,
+    fields: Field[],
+    items: u64?[]
+}
+
+export type Output = Row[]
+
+export default function (in: Input): Output {
+    const { source, patterns, starts, edges } = in
+
+    return patterns.map((node, index) => {
+        const fields: Field[] = []
+        const items: u64?[] = []
+
+        const parts = loop({
+            index: 0,
+            fields,
+            items
+        }, {
+            while: state => state.index < node.count,
+            next: state => {
+                const id = edges[starts[index] + state.index]
+                const child = patterns[id]
+
+                if (node.kind == PatternKind.Object) {
+                    const span = child.key
+                    state.fields = state.fields.push({
+                        key: {
+                            span,
+                            text: encoding.sliceBytes(
+                                source,
+                                span.start,
+                                span.end
+                            )
+                        },
+                        pattern: id
+                    })[0]
+                } else {
+                    const item: u64? = child.kind == PatternKind.Hole ? null : id
+                    state.items = state.items.push(item)[0]
+                }
+
+                state.index += 1
+            }
+        })
+
+        const span = node.span
+        const name = match node.kind {
+            PatternKind.Name => encoding.sliceBytes(source, span.start, span.end),
+            PatternKind.Hole => "_",
+            _ => ""
+        }
+
+        return {
+            kind: node.kind,
+            span,
+            name,
+            ...parts.pick([
+                "fields",
+                "items"
+            ])
+        }
+    })[0]
+}

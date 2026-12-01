@@ -1,6 +1,8 @@
 import type { AstWriter } from "ast_rows"
 import type { Rows } from "core/constant/rows"
+import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
+import type { Rows as Signatures } from "../../../external/declaration_model"
 import type { Source as Shape } from "../../../shape/model"
 import type { Rows as Exports } from "../../exports/source"
 import type { Facts as PublicFacts } from "./public_model"
@@ -12,6 +14,7 @@ export type Entry = {
     type_only: bool,
     local: bool,
     native_modules: string[],
+    native_signatures: Signatures,
     io: bool,
     process: bool,
     constants: Rows,
@@ -35,10 +38,16 @@ export type Function = Target & {
     value_function: bool,
     pointer_variant: bool,
     native_modules: string[],
-    native_module?: u32
+    native_module?: u32,
+    native_signatures: Signatures,
+    native_types: Table,
+    id: u32
 }
 
 export type Requests = Target & {
+    native_signatures: Signatures,
+    native_types: Table,
+    aliases: u8[][],
     running: bool
 }
 

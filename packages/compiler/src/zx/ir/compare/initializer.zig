@@ -10,12 +10,8 @@ pub fn source(table: *const ir.FunctionTable, row: u32, initial: Initializer.Bor
     const Input = std.meta.Child(entry.Input);
     const Headers = std.meta.Child(@FieldType(Input, "headers"));
     const Body = std.meta.Child(@FieldType(Input, "body"));
-    const Types = std.meta.Child(@FieldType(Input, "types"));
-    const Ids = std.meta.Child(@FieldType(Types, "symbols"));
     const program = initial.program;
     const headers = zx.columns.borrow(Headers, table);
-    const symbols = ids(Ids, table.symbols[row].types, program.symbols.types);
-    const expressions = ids(Ids, table.expressions[row].types, program.expressions.types);
 
     const input: Input = .{
         .headers = &headers,
@@ -25,10 +21,10 @@ pub fn source(table: *const ir.FunctionTable, row: u32, initial: Initializer.Bor
         .input_type = @backingInt(program.input_type),
         .output_type = @backingInt(program.output_type),
         .root = if (program.body.root) |root| @backingInt(root) else null,
-        .types = &.{ .symbols = &symbols, .expressions = &expressions, .mapping = mapping },
         .body = &.{
             .groups = projection.groups(@FieldType(Body, "groups"), .initializer),
             .table = std.mem.asBytes(table),
+            .mapping = mapping,
             .pointer_size = @sizeOf(*const ir.SymbolTable),
             .right = &.{
                 std.mem.asBytes(&ir.FunctionStorage.empty_stores),
@@ -43,8 +39,4 @@ pub fn source(table: *const ir.FunctionTable, row: u32, initial: Initializer.Bor
     var fixed = std.heap.FixedBufferAllocator.init(&.{});
 
     return entry.executeIn(fixed.allocator(), &input) catch unreachable;
-}
-
-fn ids(comptime Target: type, left: []const u32, right: []const u32) Target {
-    return .{ .left = left, .right = right, .left_bytes = std.mem.sliceAsBytes(left), .right_bytes = std.mem.sliceAsBytes(right) };
 }

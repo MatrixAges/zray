@@ -9,10 +9,11 @@ import type {
 } from "lowering_host"
 import type { Source as StateConversion } from "../../../state/conversion/prepare/model"
 import type { Facts as OwnershipFacts } from "../../../state/ownership/model"
+import type { Query } from "../../../state/queries/model"
 import type { Layout } from "../../../types/layout"
 import type { Source as RenewalSource } from "../../deferred/model"
 import type { Output as InitialPlan } from "../../initial/model"
-import type { Admission } from "../../layout/model"
+import type { Request as LayoutRequest } from "../../layout/execute_model"
 import type { Membership, View } from "../../parameters/model"
 
 export { Admission } from "../../layout/model"
@@ -35,12 +36,13 @@ export type Conversion = {
 }
 
 export type Input = {
-    admission: Admission,
     frame: Lowering,
     writer: AstWriter,
     conversion: Conversion,
     consumer?: LoopConsumer,
     ownership_facts: OwnershipFacts,
+    result_queries: Query[],
+    result_element_storage: bool[],
     state_active: bool,
     scratch: bool,
     forwarded?: u32,
@@ -58,6 +60,27 @@ export type Input = {
     expressions: Expressions,
     symbol_types: u32[],
     flags: u8[]
+}
+
+export type PlanInput = Input.Omit("forwarded", "initial_plan") & {
+    layout_source: LayoutRequest.Pick(
+        "state_queries",
+        "function_inputs",
+        "function_outputs",
+        "pure_functions",
+        "local_functions",
+        "value_functions",
+        "identity_free_functions",
+        "symbol_count",
+        "mode",
+        "fields_allowed"
+    )
+}
+
+export type Body = Input & {
+    name: u8[],
+    state: u32,
+    membership: Membership
 }
 
 export type InitialInput = Input & {

@@ -14,12 +14,35 @@ export type Output = Node
 export default function (in: Input): Output {
     const native = in.source.native
 
-    if (in.reference.enumeration) {
-        const count = match {
-            native != null => native.enumerations[in.reference.index].count,
-            _ => in.source.indexed.declarations[in.reference.index].count
+    if (native != null) {
+        const row = native.nodes[in.reference.index]
+
+        const name = row.name ?? {
+            text: "",
+            start: 0,
+            end: 0
         }
 
+        return {
+            kind: row.kind,
+            name: {
+                ...name,
+                text: row.kind == NodeKind.Intersection ? "&" : name.text
+            },
+            child: row.child ?? {
+                enumeration: false,
+                index: 0
+            },
+            count: match row.kind {
+                NodeKind.Object => row.fields.length,
+                NodeKind.Tuple => row.items.length,
+                _ => row.names.length
+            },
+            position: row.right == null ? 0 : row.right.index
+        }
+    }
+
+    if (in.reference.enumeration) {
         return {
             kind: NodeKind.Enumeration,
             name: {
@@ -31,13 +54,9 @@ export default function (in: Input): Output {
                 enumeration: false,
                 index: 0
             },
-            count: count,
+            count: in.source.indexed.declarations[in.reference.index].count,
             position: 0
         }
-    }
-
-    if (native != null) {
-        return native.nodes[in.reference.index]
     }
 
     const node = in.source.indexed.types.nodes[in.reference.index]

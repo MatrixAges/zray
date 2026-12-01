@@ -1,54 +1,42 @@
 <Module>
     <Type from="model" as="Publication" />
+    <Type from="core/function_table/complete" as="Functions" />
 
     <Args in={Publication.Input} out={Publication.Output} />
 
-    <If on={$in.borrow_body}>
+    <Call module="materialize" in={$in.omit(["entry"])} />
+
+    <If on={$in.entry != null}>
+        <Call
+            module="../entry/finish"
+            in={{
+                ...$in.entry,
+                source: {
+                    file_name: $ctx.materialize.file_name,
+                    input_type: $in.analysis.input_type,
+                    output_type: $in.analysis.output_type,
+                    ownership: $in.analysis.output_ownership,
+                    store_mode: Functions.StoreMode.transaction,
+                    body: $ctx.materialize.body,
+                    contracts: $ctx.materialize.contracts
+                },
+                calls: $ctx.materialize.body.expressions.call_functions,
+                type_only: $in.analysis.type_only
+            }}
+        />
+
         <Return
             value={{
-                body: $in.analysis.body,
-                contracts: $in.analysis.contracts,
-                file_name: $in.file_name,
-                exports: [],
-                constants: null
+                ...$ctx.materialize,
+                entry: $ctx.finish
             }}
         />
     </If>
 
-    <Call
-        module="../body"
-        in={{
-            body: $in.analysis.body,
-            values_only: false
-        }}
-    />
-
-    <Call
-        fn="../exports"
-        in={{
-            names: $in.analysis.export_names,
-            ids: $in.analysis.export_types
-        }}
-    />
-
-    <Call fn="description" in={$in.file_name} />
-    <Call fn="contract_rows" in={$in.analysis.contracts} />
-
-    <Call
-        fn="../constants/write"
-        in={[
-            $in.analysis.constant_scope,
-            $in.analysis.constant_first
-        ]}
-    />
-
     <Return
         value={{
-            body: $ctx.body,
-            contracts: $ctx.contract_rows,
-            file_name: $ctx.description,
-            exports: $ctx.exports,
-            constants: $ctx.write
+            ...$ctx.materialize,
+            entry: null
         }}
     />
 </Module>

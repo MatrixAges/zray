@@ -16,11 +16,21 @@
     />
 
     <Call
+        fn="bindings/borrowed"
+        in={$in.pick([
+            "binding_names",
+            "binding_types",
+            "binding_rows"
+        ])}
+    />
+
+    <Call
         fn="compile_input"
         in={[
             $in,
             $ctx.syntax,
-            $ctx.borrowed_values
+            $ctx.borrowed_values,
+            $ctx.borrowed
         ]}
     />
 

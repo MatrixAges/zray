@@ -70,13 +70,25 @@ pub fn publishAstRows(writer: *const Ast.AstWriter, publication: *const Ast.AstP
 
     if (publication.span) |range| {
         try blocks.appendSpans(self.allocator, self.builder.nodes, range);
-    } else if (publication.expression) |rows| {
+    }
+
+    if (publication.expression) |rows| {
         try appendExpressionRows(self, rows.source, rows.forms, rows.ownership, rows.details);
-    } else if (publication.statement) |rows| {
+    }
+
+    if (publication.statement) |rows| {
         try appendStatementRows(self, rows.source, rows.variables, rows.ownership, rows.scopes);
-    } else if (publication.field) |rows| {
+    }
+
+    if (publication.body) |rows| {
+        try appendStatementRows(self, rows.source, rows.variables, rows.ownership, rows.scopes);
+    }
+
+    if (publication.field) |rows| {
         try appendAstFields(self, rows.source, rows.borrow_text);
-    } else if (publication.declaration) |rows| {
+    }
+
+    if (publication.declaration) |rows| {
         if (rows.module_constants) |source| {
             try appendRows(self, &self.builder.nodes.declaration_rows, source, .BorrowingText);
         } else {
@@ -193,24 +205,6 @@ fn publishAstDeclarations(self: *Lower, functions: ?*const Ast.FunctionRows, con
     const values = try self.task_declarations.appendConstants(self.allocator, source, false);
 
     return values[0];
-}
-
-pub fn publishPrototype(self: *Lower, result: anytype, comptime external: bool) Lower.Error!node.Function {
-    if (!result.valid) return error.OutOfMemory;
-
-    const values = view.join(result.expressions.*, result.forms.*);
-    const expressions = view.join(values, result.extra.*);
-
-    try appendRows(self, &self.builder.nodes.expressions, &expressions, .BorrowingText);
-
-    return .{
-        .name = if (external) try self.allocator.dupe(u8, result.name) else result.name,
-        .parameters = @import("../../node/storage.zig").materializeFields(self.allocator, result.parameters) catch |err| return failure(err),
-        .return_type = @fromBackingInt(result.return_type),
-        .body = .{},
-        .exported = if (external) false else result.exported,
-        .inlined = if (external) false else result.inlined,
-    };
 }
 
 fn appendAstFields(self: *Lower, source: *const Ast.FieldRows, borrow_text: bool) Lower.Error!void {

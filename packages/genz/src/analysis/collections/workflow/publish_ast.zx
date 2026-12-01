@@ -1,9 +1,10 @@
-import ast from "ast_rows"
-import { AstPayloadOwnership } from "ast_rows"
+import integers from "std:integer"
+import { AstPayloadOwnership, publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import { astStatementCount } from "../../../ast/rows/counts"
 import effects from "../../../ast/rows/effects"
-import publishSpan from "../../../ast/statements/publish_span"
+import { word_radix } from "../../node_headers/block/const"
 
 import type { Published as Publication, PublishAst as Input } from "./execute_model"
 
@@ -16,52 +17,40 @@ export default function (in: Input): Output {
 
     const { context } = output.state
 
-    const published_expressions = ast.publishAstRows(
+    const start =
+        integers.widen(astStatementCount(writer)) + context.statements.tags.length
+
+    const count = output.state.body.tags.length
+
+    const published = publishAstRows(
         writer,
         {
             expression: {
                 source: context.expressions,
                 forms: context.forms,
                 ownership: AstPayloadOwnership.Owned
-            }
-        }
-    )
-
-    const published_statements = ast.publishAstRows(
-        writer,
-        {
+            },
             statement: {
                 source: context.statements,
                 variables: context.variables,
                 ownership: AstPayloadOwnership.Selected
-            }
-        }
-    )
-
-    const published_fields = ast.publishAstRows(
-        writer,
-        {
+            },
+            body: match {
+                count == 0 => null,
+                _ => {
+                    source: {
+                        ...context.statements,
+                        tags: output.state.body.tags,
+                        offsets: output.state.body.offsets
+                    },
+                    variables: context.variables,
+                    ownership: AstPayloadOwnership.Selected
+                },
+            },
             field: {
                 source: output.fields,
                 borrow_text: false
-            }
-        }
-    )
-
-    const span = publishSpan({
-        writer,
-        rows: {
-            ...context.statements,
-            tags: output.state.body.tags,
-            offsets: output.state.body.offsets
-        },
-        variables: context.variables,
-        ownership: AstPayloadOwnership.Selected
-    })
-
-    const published_effects = ast.publishAstRows(
-        writer,
-        {
+            },
             effects: effects([
                 output.serial,
                 output.uses_allocator
@@ -71,6 +60,6 @@ export default function (in: Input): Output {
 
     return {
         root: output.root,
-        span
+        span: start * word_radix + count
     }
 }

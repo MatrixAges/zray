@@ -7,10 +7,13 @@ import type { Bindings } from "core/type_table/nominal"
 import type {
     Output as Origins
 } from "../../../analysis/semantic/extracting/materializing/nominal"
-import type { Source as Dependencies } from "../dependencies/publish"
+import type {
+    Output as PublishedDependencies,
+    Source as Dependencies
+} from "../dependencies/publish"
 import type { Prepared } from "../planning/prepare_model"
 import type { Entry } from "../roots/model"
-import type { Sources } from "../surface/model"
+import type { Extracted as Surface, Sources } from "../surface/model"
 import type { Output as Body } from "./body"
 import type { Owned } from "./function_model"
 import type { Mappings } from "./publication/source_model"
@@ -45,5 +48,7 @@ export type Output = {
     signatures: Signatures,
     function?: Owned,
     stores?: Stores,
-    path: string
+    path: string,
+    surface: Surface,
+    dependencies: PublishedDependencies
 }

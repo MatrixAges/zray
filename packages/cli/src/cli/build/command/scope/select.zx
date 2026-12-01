@@ -1,5 +1,3 @@
-import locate from "./locate"
-
 import type { Setup } from "./model"
 
 export type Input = {
@@ -13,10 +11,16 @@ export default function (in: Input): Output {
     const { setup, name } = in
     const { settings } = setup
 
-    return locate({
-        count: settings.count,
-        names: settings.names,
-        name,
-        last: false
+    const result = loop({
+        index: 0,
+        found: false
+    }, {
+        while: state => state.index < settings.length && !state.found,
+        next: state => {
+            state.found = settings[state.index].name == name
+            state.index += 1
+        }
     })
+
+    return result.found ? result.index - 1 : null
 }

@@ -1,0 +1,57 @@
+import bytes from "std:bytes"
+import { writeExclusiveEntry } from "package_extract_host"
+
+export type Input = [string, string]
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const [path, text] = in
+
+    const [failure, _] = try writeExclusiveEntry(
+        null,
+        path,
+        bytes.fromText(text),
+        false
+    )
+
+    if (failure == null) {
+        return null
+    }
+
+    return match failure {
+        error.AccessDenied => "AccessDenied",
+        error.AntivirusInterference => "AntivirusInterference",
+        error.BadPathName => "BadPathName",
+        error.BrokenPipe => "BrokenPipe",
+        error.Canceled => "Canceled",
+        error.DeviceBusy => "DeviceBusy",
+        error.DiskQuota => "DiskQuota",
+        error.FileBusy => "FileBusy",
+        error.FileLocksUnsupported => "FileLocksUnsupported",
+        error.FileNotFound => "FileNotFound",
+        error.FileTooBig => "FileTooBig",
+        error.InputOutput => "InputOutput",
+        error.IsDir => "IsDir",
+        error.LinkQuotaExceeded => "LinkQuotaExceeded",
+        error.LockViolation => "LockViolation",
+        error.NameTooLong => "NameTooLong",
+        error.NetworkNotFound => "NetworkNotFound",
+        error.NoDevice => "NoDevice",
+        error.NoSpaceLeft => "NoSpaceLeft",
+        error.NotDir => "NotDir",
+        error.NotOpenForWriting => "NotOpenForWriting",
+        error.PathAlreadyExists => "PathAlreadyExists",
+        error.PermissionDenied => "PermissionDenied",
+        error.PipeBusy => "PipeBusy",
+        error.ProcessFdQuotaExceeded => "ProcessFdQuotaExceeded",
+        error.ReadOnlyFileSystem => "ReadOnlyFileSystem",
+        error.Streaming => "Streaming",
+        error.SymLinkLoop => "SymLinkLoop",
+        error.SystemFdQuotaExceeded => "SystemFdQuotaExceeded",
+        error.SystemResources => "SystemResources",
+        error.Unexpected => "Unexpected",
+        error.WouldBlock => "WouldBlock",
+        _ => "Unexpected"
+    }
+}

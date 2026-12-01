@@ -1,15 +1,15 @@
 import type { Input as Lookup, Output as Classified } from "../model"
+import type { Input as Publication, Output as Packed } from "../publication/model"
 import type { Record } from "../updates/model"
 
 export type Plan = Classified
 
 export enum Step {
     Fetch,
-    Restore,
+    Copy,
     Record,
     Account,
     Generate,
-    Publish,
     Commit
 }
 
@@ -22,5 +22,7 @@ export type Operation = {
     step: Step,
     record?: Record,
     lookup?: Lookup,
-    plan?: Plan
+    plan?: Plan,
+    publication?: Publication,
+    packing?: Packed
 }

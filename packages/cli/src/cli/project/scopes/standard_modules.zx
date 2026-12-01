@@ -1,18 +1,27 @@
 import type { YamlNativeModule } from "package_workspace_host"
 import type { Addition, Status } from "../standard/model"
 
-export type Input = Addition[]
+export type Input = {
+    configured: YamlNativeModule[],
+    additions: Addition[]
+}
 
 export type Output = YamlNativeModule[]
 
 export type Plan = {
     status: Status,
-    additions: Output
+    modules: Output
 }
 
 export default function (in: Input): Output {
-    return in.map(addition => ({
+    if (in.additions.length == 0) {
+        return in.configured
+    }
+
+    const additions: YamlNativeModule[] = in.additions.map(addition => ({
         ...addition,
         bundle_files: []
     }))[0]
+
+    return in.configured.concat(additions)[0]
 }

@@ -1,5 +1,3 @@
-import memory from "memory"
-
 import paths from "./paths"
 
 import type { Selection } from "./model"
@@ -14,10 +12,7 @@ export default function (in: Input): Output {
     const { setup, index, explicit, root } = in
 
     const source = explicit ?? match {
-        index != null =>
-            (
-                memory.readTextListColumn(setup.settings.includes, index, false) ?? []
-            ),
+        index != null => setup.settings[index].include_paths,
         _ => setup.includes
     }
 

@@ -1,7 +1,7 @@
 import type { Output as Placement } from "../../../uniqueness/order/placement_model"
 import type { Command } from "./phase"
 
-export type Input = [Command, Placement?]
+export type Input = [Command, Placement?, u8[][]?]
 
 export type Output = void
 
@@ -12,7 +12,7 @@ export default function (in: Input, {
 
     $store.body.phase = {
         command: in[0],
-        errors: null,
+        errors: in[2],
         span: 0,
         references: [],
         uses_allocator: false,

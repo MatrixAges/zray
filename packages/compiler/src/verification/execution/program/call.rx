@@ -1,17 +1,10 @@
 <Module>
     <Type from="model" as="Program" />
 
-    <Args in={Program.Entry} out={Program.Outcome} />
+    <Args in={Program.Entry} out={Program.Called} />
 
     <Store from="execution" as="program" />
-
-    <Call
-        fn="operation"
-        in={{
-            step: Program.Step.EnsureGraph
-        }}
-        setter={[$store.program.operation]}
-    />
+    <Store from="../../returns/ledger" as="returns" />
 
     <Call
         fn="operation"
@@ -21,12 +14,19 @@
         setter={[$store.program.operation]}
     />
 
+    <Task name="preconditions" out={$ctx.progress}>
+        <Call fn="progress" in={$store.program.operation} />
+    </Task>
+
     <Call
-        fn="operation"
+        module="body"
         in={{
-            step: Program.Step.RunBody
+            entry: $in,
+            flow: $ctx.task.preconditions.pick([
+                "path",
+                "violations"
+            ])
         }}
-        setter={[$store.program.operation]}
     />
 
     <Call
@@ -40,46 +40,60 @@
 
     <If on={$ctx.returns_unit}>
         <Call
-            fn="operation"
+            fn="../../returns/append"
             in={{
-                step: Program.Step.CheckUnit
-            }}
-            setter={[$store.program.operation]}
-        />
-
-        <Call
-            fn="operation"
-            in={{
-                step: Program.Step.AppendUnit
-            }}
-            setter={[$store.program.operation]}
-        />
-    </If>
-
-    <Call fn="returned" in={$store.program.operation} />
-
-    <If on={$ctx.returned == 0}>
-        <Return
-            value={{
-                diagnostic: {
-                    message: "verified call has no return value",
-                    unsupported: false
+                items: $store.returns.entries.items,
+                returned: {
+                    path: $ctx.body.path,
+                    value: {
+                        fields: [],
+                        safe: "true"
+                    }
                 }
             }}
+            setter={[$store.returns.entries]}
         />
     </If>
 
     <Call
-        fn="operation"
+        fn="merge_request"
         in={{
-            step: Program.Step.Merge
+            entry: $in,
+            violations: $ctx.body.violations,
+            returns: $store.returns.entries.items
         }}
-        setter={[$store.program.operation]}
     />
+
+    <If on={$ctx.merge_request != null}>
+        <Call module="../merge/run" in={$ctx.merge_request} />
+
+        <Call
+            fn="operation"
+            in={{
+                step: Program.Step.Materialize,
+                merged: $ctx.run
+            }}
+            setter={[$store.program.operation]}
+        />
+
+        <Task name="merged" out={$ctx.progress}>
+            <Call fn="progress" in={$store.program.operation} />
+        </Task>
+
+        <Return
+            value={{
+                evaluation: $ctx.task.merged.evaluation,
+                definitions: $ctx.task.merged.definitions
+            }}
+        />
+    </If>
 
     <Return
         value={{
-            diagnostic: null
+            diagnostic: {
+                message: "verified call has no return value",
+                unsupported: false
+            }
         }}
     />
 </Module>

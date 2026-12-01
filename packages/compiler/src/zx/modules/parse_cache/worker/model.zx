@@ -14,7 +14,8 @@ export type Sources = {
 
 export type Range = {
     first: u64,
-    count: u64
+    width: u64,
+    limit: u64
 }
 
 export type Batch = {
@@ -24,19 +25,24 @@ export type Batch = {
 }
 
 export type Miss = {
+    row: u64,
     source: string,
     path: string,
     digest: u8[]
 }
 
-export type Work = {
+export type Hit = {
     row: u64,
-    hit?: u64,
-    miss?: Miss
+    entry: u64
+}
+
+export type Work = {
+    hits: Hit[],
+    misses: Miss[]
 }
 
 export type Scan = Batch & {
     row: u64,
     end: u64,
-    work: Work[]
+    work: Work
 }

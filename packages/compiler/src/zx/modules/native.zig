@@ -131,6 +131,58 @@ pub const Installation = struct {
 
         return .{ .types = self.types.view(), .exports = exports, .members = members };
     }
+
+    pub fn restore(self: Installation, origins: *Origins, artifact: *const @import("artifact.zig").Module, declaration: Native, admitted: bool) @import("semantic_cache/native.zig").RestoreError!Result {
+        const rule = @import("generated_native_restore");
+        const Input = std.meta.Child(rule.Input);
+        const Destination = std.meta.Child(@FieldType(Input, "destination"));
+        const Staging = std.meta.Child(@FieldType(Destination, "members"));
+        const offsets = TypeTail.offsets(self.types);
+        var types: TypeTail = undefined;
+
+        types.init(.{ .allocator = self.allocator, .payload = self.allocator, .types = self.types, .origins = &origins.items, .offsets = &offsets });
+
+        const names = ir.Export.borrowNames(artifact.exports);
+        const imported = if (admitted) undefined else @import("function_import.zig").borrowColumns(artifact.function_imports);
+        const rows = if (admitted) undefined else imported.bind(std.meta.Child(std.meta.Child(@FieldType(Input, "admission"))));
+
+        const published = rule.executeIn(self.allocator, &.{
+            .path = artifact.path,
+            .has_function = artifact.function != null,
+            .dependency_count = artifact.dependencies.len,
+            .type_import_count = artifact.type_imports.len,
+            .constant_export_count = artifact.constant_exports.len,
+            .constant_import_count = artifact.constant_imports.len,
+            .store_count = artifact.stores.count(),
+            .import_count = artifact.function_imports.len,
+            .signatures = &zx.columns.columns(std.meta.Child(@FieldType(Input, "signatures")), artifact.functions),
+            .modules = &zx.columns.columns(std.meta.Child(@FieldType(Input, "modules")), artifact.native_modules),
+            .exports = &ir.Export.viewNames(std.meta.Child(@FieldType(Input, "exports")), &names),
+            .origins = &Origins.Table.borrow(std.meta.Child(@FieldType(Input, "origins")), artifact.nominal_types),
+            .declaration = &.{ .identity = declaration.identity, .specifier = declaration.specifier, .path = declaration.path, .import_name = declaration.module, .namespace = declaration.namespace },
+            .types = &ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), artifact.types),
+            .base = &ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "base")), self.types.view()),
+            .base_origins = &Origins.Table.borrow(std.meta.Child(@FieldType(Input, "base_origins")), origins.items.view()),
+            .origin_names = artifact.nominal_types.names,
+            .admission = if (admitted) null else &rows,
+            .scalar_count = std.enums.values(ir.Scalar).len,
+            .maximum_count = std.math.maxInt(u32),
+            .destination = &.{
+                .destination = zx.columns.pointer(@FieldType(Destination, "destination"), @as(*const TypeTail.Target, &types.target)),
+                .members = &.{ .first = self.functions.count(), .empty = &@import("artifact.zig").FunctionPublication.Descriptors.emptyBody(std.meta.Child(@FieldType(Staging, "empty"))) },
+                .module = @backingInt(self.module),
+            },
+        }) catch |err| return switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            else => error.InvalidModule,
+        };
+
+        return switch (published.status) {
+            .Ready => self.publish(&types, published.installation.?),
+            .Full => error.OutOfMemory,
+            inline else => |failure| @field(@import("semantic_cache/native.zig").RestoreError, @tagName(failure)),
+        };
+    }
 };
 
 pub fn deliver(project: *@import("project.zig").Project, entry: *const Native, module: ir.NativeModuleId, span: zx.Span) zx.Error!Result {

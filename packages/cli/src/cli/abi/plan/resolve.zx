@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 import contains from "compiler_rules/source_abi/contains"
-import memory from "memory"
 
 import { Status } from "./model"
 
@@ -13,29 +12,19 @@ export default function (in: Input): Output {
     const explicit = loop({
         source: in,
         aliases,
-        count: in.count,
         index: 0
     }, {
-        while: current => current.index < current.count,
+        while: current => current.index < current.source.aliases.length,
         next: current => {
-            const { natives } = current.source.source
-            const row = current.source.row
-            const identity = memory.readOptionalTextListItem(
-                natives.alias_identities,
-                row,
-                current.index
-            )
+            const alias = current.source.aliases[current.index]
+            const identity = alias.specifier
 
             if (contains({
                 modules: current.source.source.modules,
                 identity
             })) {
                 current.aliases = current.aliases.push({
-                    name: memory.readOptionalTextListItem(
-                        natives.alias_names,
-                        row,
-                        current.index
-                    ),
+                    name: alias.name,
                     identity
                 })[0]
             }

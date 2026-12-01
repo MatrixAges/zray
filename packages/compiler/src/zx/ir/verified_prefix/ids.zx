@@ -1,26 +1,43 @@
+import { readColumnOptionalU32 } from "memory"
+
+import type { ReadColumn } from "memory"
+import type { Column, Pair } from "./model"
 import type { Window } from "./window"
 
-export type Pair = {
-    left: u32?[],
-    right: u32?[]
-}
-
-export type Input = Window & {
-    pair: Pair
+export type Input = Window & Pair & {
+    column: Column
 }
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    const { left, right } = in.pair
+    const { left, right } = in
+    const { width } = in.column
+
+    const a: ReadColumn = {
+        bytes: left,
+        count: in.end,
+        offset: 0,
+        stride: width
+    }
+
+    const b: ReadColumn = {
+        ...a,
+        bytes: right
+    }
 
     return loop({
-        index: in.first
+        index: in.first,
+        equal: true
     }, {
-        while: state => state.index < in.end &&
-            left[state.index] == right[state.index],
+        while: state => state.equal && state.index < in.end,
         next: state => {
-            state.index += 1
+            state.equal = readColumnOptionalU32(a, state.index) ==
+                readColumnOptionalU32(b, state.index)
+
+            if (state.equal) {
+                state.index += 1
+            }
         },
         return: state => state.index
     })

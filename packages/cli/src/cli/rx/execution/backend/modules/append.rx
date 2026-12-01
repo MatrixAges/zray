@@ -4,19 +4,10 @@
     <Args in={Backend.AppendInput} out={string[]?} />
 
     <Call
-        fn="native_module"
-        in={{
-            modules: $in.modules,
-            imports: $in.imports,
-            index: $in.index
-        }}
-    />
-
-    <Call
         fn="../../../../command/scope/abi"
         in={{
             views: $in.abi_views,
-            name: $ctx.native_module.name
+            name: $in.modules[$in.index].name
         }}
     />
 
@@ -24,7 +15,7 @@
         fn="../../../../command/scope/select"
         in={{
             setup: $in.setup,
-            name: $ctx.native_module.name
+            name: $in.modules[$in.index].name
         }}
     />
 
@@ -41,7 +32,7 @@
         in={{
             setup: $in.setup,
             index: $ctx.select,
-            explicit: $ctx.native_module.includes,
+            explicit: $in.modules[$in.index].include_paths,
             root: $ctx.root
         }}
     />
@@ -50,7 +41,7 @@
         fn="source_path"
         in={{
             root: $in.setup.root,
-            path: $ctx.native_module.path
+            path: $in.modules[$in.index].path
         }}
     />
 
@@ -63,8 +54,8 @@
                 observed: $in.observed,
                 options: $in.options,
                 settings: $in.settings,
-                name: $ctx.native_module.name,
-                header: $ctx.native_module.header ?? "",
+                name: $in.modules[$in.index].name,
+                header: $in.modules[$in.index].header ?? "",
                 includes: $ctx.includes
             }}
         />
@@ -78,9 +69,9 @@
                     in={{
                         spec: {
                             settings: $in.settings,
-                            name: $ctx.native_module.name,
+                            name: $in.modules[$in.index].name,
                             path: $ctx.translate.path,
-                            imports: $ctx.native_module.imports,
+                            imports: $in.modules[$in.index].dependencies,
                             includes: $ctx.includes,
                             canonical: true,
                             abi: $ctx.abi,
@@ -99,9 +90,9 @@
                 in={{
                     spec: {
                         settings: $in.settings,
-                        name: $ctx.native_module.name,
+                        name: $in.modules[$in.index].name,
                         path: $ctx.source_path,
-                        imports: $ctx.native_module.imports,
+                        imports: $in.modules[$in.index].dependencies,
                         includes: $ctx.includes,
                         canonical: true,
                         abi: $ctx.abi,

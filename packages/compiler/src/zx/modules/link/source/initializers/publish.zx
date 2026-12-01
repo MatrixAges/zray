@@ -3,24 +3,44 @@ import memory from "memory"
 
 import remap from "../../../artifact/remapping/id"
 
-import type { Initializer as Output } from "../../../compiled/model"
-import type { Step as Input } from "./resolve_model"
+import type { Initializer } from "../../../compiled/model"
+import type { Output, Scan as Input } from "./resolve_model"
 
 export default function (in: Input): Output {
-    const { source, row, functions } = in
+    const { source, functions, first } = in
+
+    const rows: Initializer[] = []
+
+    const remapped = loop({
+        row: first,
+        rows
+    }, {
+        while: state => state.row < in.end,
+        next: state => {
+            const row = state.row
+            const schema_version = readU32({
+                ...source.schema_version,
+                row
+            })
+
+            state.rows = state.rows.push({
+                identity: memory.readTextColumn(source.identity, row, false) ?? "",
+                schema_version,
+                function: remap({
+                    id: readU32({
+                        ...source.function,
+                        row
+                    }),
+                    mapping: functions
+                })
+            })[0]
+            state.row += 1
+        },
+        return: state => state.rows
+    })
 
     return {
-        identity: (memory.readTextColumn(source.identity, row, false) ?? ""),
-        schema_version: readU32({
-            ...source.schema_version,
-            row
-        }),
-        function: remap({
-            id: readU32({
-                ...source.function,
-                row
-            }),
-            mapping: functions
-        })
+        prefix: first,
+        rows: remapped
     }
 }

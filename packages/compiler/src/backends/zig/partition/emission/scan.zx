@@ -1,0 +1,45 @@
+import scanBatch from "../scanning/batch"
+import { Status } from "../scanning/model"
+import appendBatch from "./append_scan_batch"
+
+import type { Index } from "core/bytes/index/model"
+import type { File } from "../../output/inventory/model"
+import type { Scan } from "./model"
+
+export type Input = {
+    sources: File[],
+    index: Index
+}
+
+export type Output = {
+    status: Status,
+    columns: Scan
+}
+
+export default function (in: Input): Output {
+    const batch = scanBatch({
+        ...in,
+        first: 0,
+        end: in.sources.length,
+        need_inline_names: true
+    })
+
+    const empty: Scan = {
+        callees: [],
+        variants: [],
+        inline_names: []
+    }
+
+    const columns = match {
+        batch.status != Status.Valid => empty,
+        _ => appendBatch({
+            batch: batch.rows,
+            columns: empty
+        })
+    }
+
+    return {
+        status: batch.status,
+        columns
+    }
+}

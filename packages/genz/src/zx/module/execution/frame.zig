@@ -121,8 +121,6 @@ fn Delivery(comptime State: type) type {
                         inline else => |borrow| frame.output.appendColumns(owner, batch.rows, borrow) catch |err| return failure(err),
                     }
 
-                    if (batch.native_aliases) |names| frame.lowering.native_names = try owner.dupe([]const u8, names);
-
                     receipt.declarations = null;
                 },
                 .Store, .RequestedStore => {
@@ -139,7 +137,10 @@ fn Delivery(comptime State: type) type {
 
                     host.view_scope = null;
                 },
-                .OutputSpan => try frame.output.spans.append(.{ .start = operation.span.?.start, .len = operation.span.?.count }),
+                .OutputSpan => {
+                    if (operation.uses_allocator) |uses_allocator| frame.lowering.uses_allocator = uses_allocator;
+                    try frame.output.spans.append(.{ .start = operation.span.?.start, .len = operation.span.?.count });
+                },
                 .Suffix => {
                     receipt.uses_parallel = frame.lowering.uses_parallel;
                     receipt.comparisons = @ptrCast(frame.comparisons.rows.items);
@@ -157,7 +158,6 @@ fn Delivery(comptime State: type) type {
 
                     openNativeFunctionModule(frame);
                 },
-                .NativeBody => try emitFunctionModuleBody(frame, .Native),
                 .RegularBody => try emitFunctionModuleBody(frame, .Regular),
                 .ValueBody => try emitFunctionModuleBody(frame, .Value),
                 .TakeRequest => {
@@ -166,7 +166,6 @@ fn Delivery(comptime State: type) type {
                     receipt.request = @fromBackingInt(@backingInt(form));
                     receipt.request_id = if (form != .Done) @backingInt(frame.requests.?.current.id) else null;
                 },
-                .RequestedNative => try requests.emitRequestedNative(frame),
                 .RequestedOpen => try requests.openRequestedFunction(frame, operation.function_name.?),
                 .RequestedRegular => try requests.emitRequestedBody(frame, operation.function_name.?, false),
                 .RequestedValue => try requests.emitRequestedBody(frame, operation.function_name.?, true),
@@ -207,6 +206,7 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
             .type_only = type_only,
             .local = local,
             .native_modules = self.program.native_modules.import_names,
+            .native_signatures = &ir.SignatureTable.borrow(std.meta.Child(@FieldType(Input, "native_signatures")), &self.program.functions),
             .writer = @ptrCast(&writer),
             .frame = @ptrCast(self),
             .constants = &constants.bind(std.meta.Child(@FieldType(Input, "constants"))),
@@ -248,6 +248,7 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error
 
     if (generated) {
         const entry = @import("generated_lower_function_declarations");
+        const Input = std.meta.Child(entry.Input);
         const ast_writer = @import("../../construction/publication.zig").Writer.init(self);
         const writer = ast_writer.bind();
 
@@ -258,6 +259,9 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error
             .frame = @ptrCast(self),
             .native_modules = self.program.native_modules.import_names,
             .native_module = native_module,
+            .native_signatures = &ir.SignatureTable.borrow(std.meta.Child(@FieldType(Input, "native_signatures")), &self.program.functions),
+            .native_types = &ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "native_types")), self.program.types),
+            .id = index,
         });
     }
 
@@ -313,7 +317,7 @@ pub fn emitFunctionModuleBody(frame: *Frame, form: Form) Lower.Error!void {
             const index = @backingInt(id);
             const signature = ir.SignatureTable.read(&self.program.functions, index);
 
-            break :native try @import("../../external.zig").lower(self, &signature, index);
+            break :native try @import("../../external_seed.zig").lower(self, &signature, index);
         },
         .Regular => if (try @import("../../functions/adapter.zig").build(self, id)) |adapter| adapter else try self.function("call", false),
         .Value => try self.functionValue("callValue"),
@@ -345,7 +349,7 @@ pub const RequestDelivery = struct {
         const index = @backingInt(frame.requests.?.current.id);
         const signature = zx.ir.SignatureTable.read(&lowering.program.functions, index);
 
-        try frame.output.append(lowering.allocator, try @import("../../external.zig").lower(lowering, &signature, index));
+        try frame.output.append(lowering.allocator, try @import("../../external_seed.zig").lower(lowering, &signature, index));
     }
 
     fn openRequestedFunction(frame: *Frame, pending_name: []const u8) Error!void {

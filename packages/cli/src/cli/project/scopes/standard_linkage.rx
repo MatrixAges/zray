@@ -10,17 +10,23 @@
         <Return
             value={{
                 status: $ctx.plan.status,
-                additions: []
+                modules: $in.configured
             }}
         />
     </If>
 
-    <Call fn="standard_modules" in={$ctx.plan.additions} />
+    <Call
+        fn="standard_modules"
+        in={{
+            configured: $in.configured,
+            additions: $ctx.plan.additions
+        }}
+    />
 
     <Return
         value={{
             status: $ctx.plan.status,
-            additions: $ctx.standard_modules
+            modules: $ctx.standard_modules
         }}
     />
 </Module>

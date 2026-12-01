@@ -4,7 +4,6 @@ const Inputs = @import("watch_inputs").Inputs;
 const zx = @import("zx");
 const abi = @import("cli_abi").layouts;
 const rules = @import("cli_source");
-const model = @import("../../../package/manifest/model.zig");
 const Self = @This();
 const Entry = rules.native_scope_load;
 pub const Manifest = abi.@"zig:package_workspace_host".ManifestData;
@@ -13,8 +12,16 @@ const Owned = std.meta.Child(@FieldType(std.meta.Child(Publication), "owned"));
 const Request = std.meta.Child(Entry.Input);
 const Compiled = std.meta.Child(std.meta.Child(@FieldType(Request, "library")));
 const CompiledModules = std.meta.Child(@FieldType(Compiled, "modules"));
-pub const NativeSettings = struct { name: []const u8, root: []const u8, include_paths: []const []const u8 };
-pub const Result = struct { config: model.Manifest, interfaces: []const compiler.project.NativeInterface, settings: []const NativeSettings };
+const Finish = std.meta.Child(rules.native_scope_finish.Output);
+pub const NativeSettings = @FieldType(Finish, "settings");
+
+pub const Result = struct {
+    config: std.meta.Child(@FieldType(Finish, "config")),
+    abi_scope: @FieldType(Finish, "abi_scope"),
+    externals: []const compiler.project.External,
+    interfaces: []const compiler.project.NativeInterface,
+    settings: NativeSettings,
+};
 
 io: std.Io,
 allocator: std.mem.Allocator,
@@ -39,10 +46,18 @@ pub fn finishScope(self: *Self) void {
     self.compiled = null;
 }
 
-pub fn take(self: *Self, config: *const Manifest, published: []const Owned) !Result {
-    const result = try rules.native_scope_finish.executeIn(self.allocator, &.{ .manifest = config, .published = published });
+pub fn take(self: *Self, owner: usize, published: []const Owned) !Result {
+    const result = try rules.native_scope_finish.executeIn(self.allocator, &.{
+        .manifest = self.manifests[owner], .published = published, .owner = owner,
+    });
 
-    return zx.columns.bridge(Result, self.allocator, result);
+    return .{
+        .config = result.config.*,
+        .abi_scope = result.abi_scope,
+        .externals = try zx.columns.bridge([]const compiler.project.External, self.allocator, result.config.externals),
+        .interfaces = try zx.columns.bridge([]const compiler.project.NativeInterface, self.allocator, result.interfaces),
+        .settings = result.settings,
+    };
 }
 
 pub fn publish(self: *Self, value: Publication) !Owned {

@@ -96,7 +96,8 @@ flowchart TD
 | [Wave 136](waves/wave-136.md)（`7cb684c9a` · 已验收）              |                2 |        1 |                51 |           0 |      132（102） |                    0 |                  156（155 / 1） |
 | [Wave 137](waves/wave-137.md)（`b2e11aa8f` · 已验收 · 里程碑全验） |                2 |        1 |                53 |           0 |      132（104） |                    0 |                  160（159 / 1） |
 | [Wave 138](waves/wave-138.md)（`65456624c` · Tier 1 · 已验收）     |                2 |        1 |                60 |           0 |      129（101） |                    0 |                  157（156 / 1） |
-| [Wave 139](waves/wave-139.md)（Tier 1 · 已验收）                   |                2 |        1 |                61 |           0 |      131（102） |                    0 |                  163（162 / 1） |
+| [Wave 139](waves/wave-139.md)（`74052ddc3` · Tier 1 · 已验收）     |                2 |        1 |                61 |           0 |      131（102） |                    0 |                  163（162 / 1） |
+| [Wave 140](waves/wave-140.md)（Tier 1 · 已验收）                   |                2 |        1 |                55 |           0 |       129（99） |                    0 |                  162（161 / 1） |
 
 ### 历史 5 波归档（Waves 1–100）
 
@@ -150,4 +151,5 @@ flowchart TD
 - [Wave 136](waves/wave-136.md)（`7cb684c9a` · 已验收）
 - [Wave 137](waves/wave-137.md)（`b2e11aa8f` · 已验收 · 里程碑全验 · `PROD_ZIG -3,214` / `EFF_RX_ZX +3,092` / 冷 `main` CPU `17.19s`）
 - [Wave 138](waves/wave-138.md)（`65456624c` · Tier 1 · 已验收 · `PROD_ZIG -2,932` / `EFF_RX_ZX +2,189` · 两阶段冒烟通过）
-- [Wave 139](waves/wave-139.md)（Tier 1 · 已验收 · `PROD_ZIG -2,067` / `DEL_FILES 16` / `EFF_RX_ZX +2,717` · 增量 Stage 1 与四包回归通过）
+- [Wave 139](waves/wave-139.md)（`74052ddc3` · Tier 1 · 已验收 · `PROD_ZIG -2,067` / `DEL_FILES 16` / `EFF_RX_ZX +2,717` · 增量 Stage 1 与四包回归通过）
+- [Wave 140](waves/wave-140.md)（Tier 1 · 已验收 · `PROD_ZIG -1,804` / `DEL_FILES 15` / `EFF_RX_ZX +2,551` · `AUDIT=PASS POW=PASS`）

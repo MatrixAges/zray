@@ -1,0 +1,25 @@
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+import type { Rows as NativeSignatures } from "../../../../external/declaration_model"
+import type {
+    Input as Selection,
+    Signature
+} from "../../../../functions/signature/execute/run"
+
+export type Input = Selection & {
+    writer: AstWriter,
+    frame: Lowering,
+    native_signatures: NativeSignatures
+}
+
+export type Plan = {
+    writer: AstWriter,
+    frame: Lowering,
+    native_signatures: NativeSignatures,
+    rows: Signature[]
+}
+
+export type Cursor = Plan & {
+    index: u64,
+    running: bool
+}

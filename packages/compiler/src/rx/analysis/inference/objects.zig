@@ -19,16 +19,20 @@ pub const Object = struct {
 pub fn infer(self: *Expression, fields: anytype, expected: ?Graph.Id, span: zx.Span) zx.Error!Graph.Id {
     const first = self.graph.pending.construction_parts.len;
     const indexed = @import("rx_options").generated_graph and @typeInfo(@TypeOf(fields)) == .@"struct";
-    var buffer: [32]bool = undefined;
 
     try self.graph.pending.construction_parts.resize(self.graph.pending.allocator, first + fields.len);
 
+    var arena = std.heap.ArenaAllocator.init(self.graph.scratch);
+
+    defer arena.deinit();
+
+    var scratch_buf: [256]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
+
     const hints: []const bool = if (indexed and expected != null and fields.len > 1)
-        try markHints(self.graph.scratch, fields, &buffer)
+        try markHints(scratch.allocator(), fields)
     else
         &.{};
-
-    defer if (hints.len > buffer.len) self.graph.scratch.free(hints);
 
     try inferFields(self, fields, expected, first, hints, indexed);
 
@@ -71,17 +75,10 @@ fn inferFields(self: *Expression, fields: anytype, expected: ?Graph.Id, first: u
     }
 }
 
-fn markHints(allocator: std.mem.Allocator, fields: anytype, buffer: []bool) std.mem.Allocator.Error![]bool {
-    const hints = if (fields.len <= buffer.len) buffer[0..fields.len] else try allocator.alloc(bool, fields.len);
+fn markHints(allocator: std.mem.Allocator, fields: anytype) std.mem.Allocator.Error![]const bool {
     const context = fields.context;
-    var arena = std.heap.ArenaAllocator.init(allocator);
 
-    defer arena.deinit();
-
-    var scratch_buf: [256]u8 = undefined;
-    var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
-
-    const result = @import("generated_object_construction_hints").executeValue(fallback.allocator(), &.{
+    return @import("generated_object_construction_hints").executeValue(allocator, &.{
         .source = context.source,
         .fields = context.storage.expressions.fields,
         .order = context.order.edges[fields.first..][0..fields.len],
@@ -89,10 +86,6 @@ fn markHints(allocator: std.mem.Allocator, fields: anytype, buffer: []bool) std.
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };
-
-    @memcpy(hints, result);
-
-    return hints;
 }
 
 fn seedHint(fields: anytype, index: usize, name: []const u8) bool {

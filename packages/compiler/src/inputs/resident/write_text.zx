@@ -3,11 +3,14 @@ import integers from "std:integer"
 
 export type Input = string
 
-export type Output = u8[]
+export type Output = {
+    length: u8[],
+    text: u8[]
+}
 
 export default function (in: Input): Output {
-    return bytes.join(bytes.fromText(""), [
-        bytes.encodeU32Le(integers.narrow(in.length)),
-        bytes.fromText(in)
-    ])
+    return {
+        length: bytes.encodeU32Le(integers.narrow(in.length)),
+        text: bytes.fromText(in)
+    }
 }

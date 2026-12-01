@@ -1,6 +1,7 @@
 import type { Values } from "core/constant/model"
 import type { Rows } from "core/constant/rows"
 import type { Table } from "core/type_table/model"
+import type { NamedRows, ReadColumn, TextColumn } from "memory"
 import type { Expression } from "../../frontend/parser/syntax/model"
 import type { Aliases } from "../semantic/resolving/model"
 
@@ -26,8 +27,26 @@ export type CompileInput = {
     maximum_type_count: u64
 }
 
-export type HostInput = CompileInput.Omit("constant_values", "syntax") & {
+export type BindingRows = {
+    names: TextColumn,
+    types: ReadColumn,
+    count: u64
+}
+
+export type BindingColumns = CompileInput.Pick("binding_names", "binding_types")
+
+export type HostInput = CompileInput.Omit(
+    "constant_values",
+    "syntax",
+    "aliases",
+    "scalar_count",
+    "maximum_type_count"
+) & {
+    alias_rows: NamedRows
+    alias_names: string[]
+    alias_ids: u32[]
     syntax?: Expression
     literal_end: u64
     constant_rows: Rows
+    binding_rows?: BindingRows
 }

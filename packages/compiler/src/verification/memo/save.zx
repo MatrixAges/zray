@@ -1,0 +1,33 @@
+import integers from "std:integer"
+import insert from "core/integer/index/insert"
+
+import type { Entry, Save as Input } from "./model"
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const { memo, result } = in
+
+    const resolved = insert({
+        index: memo.index,
+        key: integers.narrow(in.id)
+    })
+
+    const row: Entry = {
+        scalar: result.text,
+        fields: result.fields,
+        condition: result.safe
+    }
+
+    const values = match {
+        resolved.found => memo.values.with(resolved.position, row),
+        _ => memo.values.push(row)[0]
+    }
+
+    $store.memo.memo = {
+        index: resolved.index,
+        values
+    }
+}

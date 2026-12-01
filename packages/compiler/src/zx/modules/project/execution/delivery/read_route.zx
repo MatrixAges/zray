@@ -4,12 +4,14 @@ import type { Effect as Input } from "./effect"
 
 export type Output = {
     route: ProjectImportRoute,
-    row?: u64
+    row?: u64,
+    file: bool
 }
 
 export default function (in: Input): Output {
     return {
         route: in.route ?? ProjectImportRoute.Resolve,
-        row: in.row
+        row: in.row,
+        file: in.flag ?? false
     }
 }

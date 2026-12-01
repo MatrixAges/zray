@@ -3,6 +3,7 @@ import type { Control } from "core/control_table/model"
 import type { StoreMode } from "core/function_table/complete"
 import type { Lowering } from "lowering_host"
 import type { Source as Placement } from "../../../uniqueness/order/placement_model"
+import type { Source as Errors } from "../../errors/query"
 import type { Input as Contracts } from "../../precondition/execute/model"
 
 export type Transaction = {
@@ -28,6 +29,8 @@ export type Input = {
     value: bool,
     public_value: bool,
     placement: Placement,
+    error_source: Errors,
+    selected_function?: u32,
     contracts: Contracts,
     transaction: Transaction,
     adapter?: u32,

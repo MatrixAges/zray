@@ -1,5 +1,3 @@
-import { readTextColumn } from "memory"
-
 import resolvePathParts from "../../standard/path/resolve"
 
 import type {
@@ -15,13 +13,13 @@ export type Input = {
 export default function (in: Input): Output {
     const { exports, index } = in
 
-    const path = (readTextColumn(exports.sources, index, false) ?? "")
+    const entry = exports.entries[index]
 
     return {
-        name: (readTextColumn(exports.names, index, false) ?? ""),
+        name: entry.path,
         path: resolvePathParts([
             exports.root,
-            path
+            entry.source
         ])
     }
 }

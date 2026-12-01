@@ -1,21 +1,50 @@
+import type { SlotRange } from "../../../../genz/analysis/gateway/adapter/model"
+import type { Route } from "../../../../genz/analysis/gateway/dispatch/model"
+import type { Objects } from "../../../../genz/analysis/store/objects/model"
+import type { Input as Bindings, Status } from "../bindings/model"
+
 export type Input = {
-    has_library: bool,
-    modules: u64,
-    public_modules: u64,
-    exports: u64
+    library?: Bindings,
+    facade_count: u64,
+    routes: Route[],
+    listen: string,
+    max_header_bytes: u32,
+    max_body_bytes: u32
 }
 
-export enum Step {
-    BindState,
-    ReserveFiles,
-    AppendModules,
-    AppendFacades,
-    PublishContract,
-    PublishState,
-    PublishApplication
+export type Columns = {
+    modules: string[],
+    writable: bool[],
+    indices: u64[],
+    access: bool[],
+    independent: bool
 }
 
-export type Operation = {
-    step: Step,
-    capacity?: u64
+export type Views = {
+    objects: Objects,
+    slots: SlotRange,
+    state?: u8[]
+}
+
+export type Exchange = {
+    requested?: Columns,
+    views?: Views
+}
+
+export type File = {
+    name: string,
+    chunks: u8[][],
+    imports: string[]
+}
+
+export type Files = {
+    contract: File,
+    state: File,
+    application: File
+}
+
+export type Output = {
+    status: Status,
+    invalid_route: bool,
+    files?: Files
 }

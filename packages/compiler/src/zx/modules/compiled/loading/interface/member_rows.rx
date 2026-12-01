@@ -1,9 +1,8 @@
 <Module>
     <Type from="publication" as="Publication" />
+    <Type from="../../../link/source/members/model" as="Members" />
 
-    <Args in={Publication.MemberList} out={void} />
-
-    <Store from="rows" as="rows" />
+    <Args in={Publication.MemberList} out={Members.Row[]} />
 
     <Call
         fn="member_view"
@@ -13,28 +12,18 @@
         ])}
     />
 
-    <Call
-        fn="stage"
-        in={{
-            kind: Publication.Kind.AllocateMembers,
-            row: $in.output,
-            text: "",
-            count: $ctx.member_view.count
-        }}
-        setter={[$store.rows.pending]}
-    />
-
     <If on={$ctx.member_view.intrinsics != null}>
-        <Loop on={$in.index < $in.count}>
-            <Call
-                module="next_member"
-                in={{
-                    ...$in.omit(["output"]),
-                    intrinsics: $ctx.member_view.intrinsics,
-                    count: $ctx.member_view.count,
-                    index: 0
-                }}
-            />
-        </Loop>
+        <Call
+            fn="members"
+            in={{
+                ...$in,
+                intrinsics: $ctx.member_view.intrinsics,
+                count: $ctx.member_view.count
+            }}
+        />
+
+        <Return value={$ctx.members} />
     </If>
+
+    <Return value={[]} />
 </Module>

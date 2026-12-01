@@ -43,7 +43,7 @@ pub fn view(allocator: std.mem.Allocator, expression: anytype) std.mem.Allocator
     if (comptime enabled and @TypeOf(expression) != *const zx.ast.Expression) {
         const context = expression.context;
 
-        return indexedView(allocator, context.source, context.storage.expressions.nodes, expression.index);
+        return writeIndexed(allocator, context.source, context.storage.expressions.nodes, expression.index, false);
     }
 
     const value = syntax.value(expression);
@@ -51,14 +51,6 @@ pub fn view(allocator: std.mem.Allocator, expression: anytype) std.mem.Allocator
     if (value == .identifier) return .{ .text = value.identifier.text };
 
     return .{ .text = try copy(allocator, expression, seed.pathLength(expression) orelse return null), .allocated = true };
-}
-
-fn indexedView(allocator: std.mem.Allocator, source: []const u8, nodes: IndexedNodes, index: u64) std.mem.Allocator.Error!?Path {
-    const node = nodes[@intCast(index)];
-
-    if (node.kind == .Identifier) return .{ .text = source[@intCast(node.name.start)..@intCast(node.name.end)] };
-
-    return writeIndexed(allocator, source, nodes, index, false);
 }
 
 pub fn renderIndexed(allocator: std.mem.Allocator, source: []const u8, nodes: IndexedNodes, index: u64, length: u64) std.mem.Allocator.Error!Path {

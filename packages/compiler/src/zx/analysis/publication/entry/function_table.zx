@@ -1,0 +1,63 @@
+import type { Complete } from "core/function_table/complete"
+import type { Registration, Source } from "./model"
+
+export type Input = [Source?, bool]
+
+export type Output = Registration?
+
+export default function (in: Input): Output {
+    const [source, split] = in
+
+    if (source == null) {
+        return null
+    }
+
+    const { body } = source
+
+    const contracts = source.contracts ?? {
+        kinds: [],
+        predicates: [],
+        symbols: [],
+        expressions: [],
+        span_start: [],
+        span_end: []
+    }
+
+    const functions: Complete = {
+        files: [source.file_name],
+        input_types: [source.input_type],
+        output_types: [source.output_type],
+        ownership: [source.ownership],
+        store_modes: [source.store_mode],
+        contracts: [{
+            ...contracts
+        }],
+        native_inputs: [null],
+        native_modules: [null],
+        native_members: [[]],
+        native_exports: [null],
+        native_allocators: [false],
+        native_io: [false],
+        native_process: [false],
+        native_tuples: [false],
+        native_fallible: [false],
+        native_errors: [null],
+        native_concurrent: [false],
+        symbols: [{
+            ...body.symbols
+        }],
+        expressions: [{
+            ...body.expressions
+        }],
+        control: [body.control],
+        roots: [body.root],
+        stores: [{
+            ...body.stores
+        }]
+    }
+
+    return {
+        functions,
+        split
+    }
+}

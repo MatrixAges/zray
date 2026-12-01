@@ -1,0 +1,17 @@
+import type { File } from "../../partition/emission/render_model"
+import type { Render as Input } from "./model"
+
+export type Output = Input & {
+    row: u64,
+    files: File[],
+    valid: bool
+}
+
+export default function (in: Input): Output {
+    return {
+        ...in,
+        row: 0,
+        files: [],
+        valid: true
+    }
+}

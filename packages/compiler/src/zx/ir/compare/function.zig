@@ -37,6 +37,10 @@ pub const Projection = struct {
                     .current = storageOffset(group[1]),
                     .width = @sizeOf(group[0]),
                     .columns = describe(@FieldType(Group, "columns"), group[0], mode),
+                    .mapped_offset = if (mode == .initializer and (group[0] == ir.SymbolTable or group[0] == ir.ExpressionTable))
+                        @offsetOf(group[0], "types")
+                    else
+                        null,
                 };
             }
 

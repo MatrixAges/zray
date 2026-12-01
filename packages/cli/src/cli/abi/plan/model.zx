@@ -1,6 +1,10 @@
-import type { Bindings, Scopes } from "compiler_rules/source_abi/model"
+import type { Bindings } from "compiler_rules/source_abi/model"
 import type { Alias } from "genz/abi/model"
-import type { OptionalListColumn, TextColumn } from "memory"
+import type { TextColumn } from "memory"
+import type { YamlAbiAlias } from "package_workspace_host"
+import type { NativeModules } from "../../command/scope/model"
+import type { Settings } from "../../scopes/own_module"
+import type { AbiScope } from "../../scopes/publication_result"
 
 export enum Status {
     Valid,
@@ -8,34 +12,19 @@ export enum Status {
     NameConflict
 }
 
-export type Natives = {
-    count: u64,
-    names: TextColumn,
-    alias_names: OptionalListColumn,
-    alias_identities: OptionalListColumn
-}
-
-export type Settings = {
-    count: u64,
-    names: TextColumn,
-    roots: TextColumn
-}
-
 export type Input = {
     modules: Bindings,
     root: string,
-    scopes: Scopes,
-    natives: Natives,
-    settings: Settings,
-    file_count: u64,
+    scope?: AbiScope,
+    natives: NativeModules,
+    settings: Settings[],
     files: TextColumn
 }
 
 export type ViewInput = {
     source: Input,
     module: string,
-    row: u64,
-    count: u64
+    aliases: YamlAbiAlias[]
 }
 
 export type Resolved = {

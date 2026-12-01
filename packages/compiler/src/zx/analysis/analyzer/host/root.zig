@@ -1,6 +1,5 @@
 const std = @import("std");
 const zx = @import("zx");
-const model = Abi;
 const ir = zx.ir;
 const NominalOrigins = @import("../../../modules/nominal_origins.zig");
 const ConstantRows = @import("../../constants/input.zig").Rows;
@@ -39,37 +38,65 @@ const entry = @import("generated_analysis_publish_module");
 const generated = @import("generated_analyzer");
 const borrow = @import("zx").columns;
 const diagnostic = @import("../../../frontend/parse.zig").Diagnostics;
+const Input = std.meta.Child(generated.Input);
+const AnalysisContext = std.meta.Child(@FieldType(Input, "context"));
+const PublishInput = std.meta.Child(entry.Input);
+const EntryInput = std.meta.Child(@typeInfo(@FieldType(PublishInput, "entry")).optional.child);
 
-pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_name: []const u8) zx.Error!zx.ir.Program {
-    const view = borrow.pointer(@FieldType(model.Input, "syntax"), syntax);
+pub const Entry = struct {
+    initializers: []const @import("../../../modules/compiled.zig").StoreInitializer,
+    verified: ?ir.FunctionTable,
+};
 
-    if (analyzer.body_scratch) |scratch| return run(analyzer, scratch, source, view, file_name);
+pub const Analysis = struct {
+    program: ir.Program,
+    entry: ?ir.FunctionId = null,
+    suffix: ?*const ir.FunctionTable = null,
+};
 
+pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_name: []const u8, finish: ?Entry) zx.Error!Analysis {
     var arena = zx.Arena.init(analyzer.allocator);
 
     defer arena.deinit();
 
-    return run(analyzer, &arena, source, view, file_name);
-}
+    const scratch = analyzer.body_scratch orelse &arena;
+    const aliases = ir.Export.borrowNames(analyzer.aliases);
+    const constants = ConstantRows.borrow(analyzer.constant_imports);
+    const imports = FunctionImport.borrowColumns(analyzer.function_imports);
+    const stores = zx.memory.borrowReadFields(store_columns, analyzer.store_bindings);
+    const Origin = std.meta.Child(@FieldType(AnalysisContext, "nominal_origin"));
 
-fn run(analyzer: *Context, arena: *zx.Arena, source: []const u8, syntax: @FieldType(model.Input, "syntax"), file_name: []const u8) zx.Error!zx.ir.Program {
-    const prepared = PreparedInput.init(analyzer);
-    const aliases = borrow.pointer(@FieldType(model.AnalysisContext, "alias_rows"), &prepared.aliases);
-    const constants = prepared.constants.view(model.Constants);
-    const columns = prepared.imports.bind(model.ImportColumns);
-    const stores = prepared.stores.bind(model.StoreBindings);
-    const context = prepared.context(analyzer, aliases, &constants, &columns, &stores);
+    const origin: Origin = switch (analyzer.origin) {
+        .source => |owner| .{ .kind = 0, .owner = owner, .member = "" },
+        .native => |owner| .{ .kind = 1, .owner = owner, .member = "" },
+        .external => |item| .{ .kind = 2, .owner = item.module, .member = item.member },
+    };
 
-    const input = model.Input{
+    const context: AnalysisContext = .{
+        .mode = @fromBackingInt(@backingInt(analyzer.mode)),
+        .type_base = &ir.TypeTable.borrow(std.meta.Child(@FieldType(AnalysisContext, "type_base")), analyzer.base_types),
+        .alias_rows = borrow.pointer(@FieldType(AnalysisContext, "alias_rows"), &aliases),
+        .constant_rows = &constants.view(std.meta.Child(@FieldType(AnalysisContext, "constant_rows"))),
+        .nominal_base = &NominalOrigins.Table.borrow(std.meta.Child(@FieldType(AnalysisContext, "nominal_base")), analyzer.base_origins),
+        .nominal_names = analyzer.base_origins.names,
+        .nominal_origin = &origin,
+        .import_columns = &imports.bind(std.meta.Child(@FieldType(AnalysisContext, "import_columns"))),
+        .complete_functions = &borrow.view(std.meta.Child(@FieldType(AnalysisContext, "complete_functions")), analyzer.functions),
+        .native_modules = &borrow.columns(std.meta.Child(@FieldType(AnalysisContext, "native_modules")), analyzer.native_modules),
+        .store_bindings = &stores.bind(std.meta.Child(@FieldType(AnalysisContext, "store_bindings"))),
+        .store_type_count = analyzer.store_type_count,
+    };
+
+    const input: Input = .{
         .bytes = source,
         .source_text = source,
         .file_name = file_name,
-        .syntax = syntax,
+        .syntax = borrow.pointer(@FieldType(Input, "syntax"), syntax),
         .context = &context,
         .borrow_body = analyzer.body_scratch != null,
     };
 
-    const output = generated.executeIn(arena.allocator(), &input) catch |err| switch (err) {
+    const output = generated.executeIn(scratch.allocator(), &input) catch |err| switch (err) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => return analyzer.reporter.fail(.contract, .{ .start = 0, .end = 0 }, try std.fmt.allocPrint(analyzer.allocator, "internal compiler error: generated analyzer failed with {s}", .{@errorName(err)})),
     };
@@ -88,117 +115,84 @@ fn run(analyzer: *Context, arena: *zx.Arena, source: []const u8, syntax: @FieldT
 
     try table.commitPlan(allocator, analyzer.types, &analyzer.origins.items, output.type_publication.?);
 
-    return publish(analyzer, output.analysis, file_name);
-}
+    const initializers = if (finish) |request| request.initializers else &.{};
+    const column = zx.memory.borrowReadColumn(ir.FunctionId, "function", initializers);
 
-const PreparedInput = struct {
-    const Self = @This();
-    types: model.Types,
-    aliases: ir.Export.NameRows,
-    constants: ConstantRows,
-    origins: model.Origins,
-    origin: model.Origin,
-    functions: model.Functions,
-    complete_functions: model.CompleteFunctions,
-    native_modules: model.NativeModules,
-    imports: FunctionImport.Columns,
-    stores: zx.memory.ReadFields(store_columns),
-    fn init(analyzer: *const Context) Self {
-        const origin = analyzer.origin;
+    const module_entry: ?EntryInput = if (finish != null) .{
+        .base_count = analyzer.functions.count(),
+        .declared = syntax.function_name != null,
+        .resolved = analyzer.mode == .resolved,
+        .native_modules = borrow.pointer(@FieldType(EntryInput, "native_modules"), context.native_modules),
+        .initializers = borrow.pointer(@FieldType(EntryInput, "initializers"), &column),
+    } else null;
 
-        return .{
-            .types = ir.TypeTable.borrow(model.Types, analyzer.base_types),
-            .aliases = ir.Export.borrowNames(analyzer.aliases),
-            .constants = ConstantRows.borrow(analyzer.constant_imports),
-            .origins = NominalOrigins.Table.borrow(model.Origins, analyzer.base_origins),
-            .origin = .{
-                .kind = switch (origin) {
-                    .source => 0,
-                    .native => 1,
-                    .external => 2,
-                },
-                .owner = switch (origin) {
-                    .source, .native => |name| name,
-                    .external => |value| value.module,
-                },
-                .member = if (origin == .external) origin.external.member else "",
-            },
-            .functions = @import("zx").columns.view(model.Functions, analyzer.functions),
-            .complete_functions = @import("zx").columns.view(model.CompleteFunctions, analyzer.functions),
-            .native_modules = @import("zx").columns.columns(model.NativeModules, analyzer.native_modules),
-            .imports = FunctionImport.borrowColumns(analyzer.function_imports),
-            .stores = zx.memory.borrowReadFields(store_columns, analyzer.store_bindings),
-        };
-    }
-    fn context(self: *const Self, analyzer: *const Context, aliases: @FieldType(model.AnalysisContext, "alias_rows"), constants: *const model.Constants, imports: *const model.ImportColumns, stores: *const model.StoreBindings) model.AnalysisContext {
-        return .{
-            .mode = @fromBackingInt(@backingInt(analyzer.mode)),
-            .type_base = &self.types,
-            .alias_rows = aliases,
-            .constant_rows = constants,
-            .nominal_base = &self.origins,
-            .nominal_names = analyzer.base_origins.names,
-            .nominal_origin = &self.origin,
-            .import_columns = imports,
-            .functions = &self.functions,
-            .complete_functions = &self.complete_functions,
-            .native_modules = &self.native_modules,
-            .store_bindings = stores,
-            .store_type_count = analyzer.store_type_count,
-        };
-    }
-};
-
-pub const Abi = struct {
-    pub const Input = std.meta.Child(generated.Input);
-    pub const Output = std.meta.Child(@FieldType(std.meta.Child(generated.Output), "analysis"));
-    pub const AnalysisContext = std.meta.Child(@FieldType(Input, "context"));
-    pub const Types = std.meta.Child(@FieldType(AnalysisContext, "type_base"));
-    pub const Constants = std.meta.Child(@FieldType(AnalysisContext, "constant_rows"));
-    pub const Origins = std.meta.Child(@FieldType(AnalysisContext, "nominal_base"));
-    pub const Origin = std.meta.Child(@FieldType(AnalysisContext, "nominal_origin"));
-    pub const Functions = std.meta.Child(@FieldType(AnalysisContext, "functions"));
-    pub const CompleteFunctions = std.meta.Child(@FieldType(AnalysisContext, "complete_functions"));
-    pub const NativeModules = std.meta.Child(@FieldType(AnalysisContext, "native_modules"));
-    pub const ImportColumns = std.meta.Child(@FieldType(AnalysisContext, "import_columns"));
-    pub const StoreBindings = std.meta.Child(@FieldType(AnalysisContext, "store_bindings"));
-};
-
-fn publish(analyzer: *Context, output: *const model.Output, file_name: []const u8) zx.Error!ir.Program {
-    const PublishInput = std.meta.Child(entry.Input);
-
-    const input: PublishInput = .{
-        .analysis = zx.columns.pointer(@FieldType(PublishInput, "analysis"), output),
+    const publication: PublishInput = .{
+        .analysis = borrow.pointer(@FieldType(PublishInput, "analysis"), output.analysis),
         .file_name = file_name,
-        .borrow_body = analyzer.body_scratch != null,
+        .borrow_body = input.borrow_body,
+        .entry = if (module_entry) |*value| value else null,
     };
 
-    const published = entry.executeIn(analyzer.allocator, &input) catch |err| switch (@as(anyerror, err)) {
+    const published = entry.executeIn(allocator, &publication) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
     };
 
     const body = interface.bodyView(published.body);
 
-    return .{
+    var result: Analysis = .{ .program = .{
         .file_name = published.file_name,
         .types = if (analyzer.body_scratch == null) analyzer.types.view() else .{},
-        .input_type = @fromBackingInt(output.input_type),
-        .output_type = @fromBackingInt(output.output_type),
-        .output_ownership = switch (output.output_ownership) {
-            .Copy => .copy,
-            .Borrowed => .borrowed,
-            .Owned => .owned,
-        },
+        .input_type = @fromBackingInt(output.analysis.input_type),
+        .output_type = @fromBackingInt(output.analysis.output_type),
+        .output_ownership = @fromBackingInt(@backingInt(output.analysis.output_ownership)),
         .symbols = body.symbols,
         .expressions = body.expressions,
         .body = body.control,
         .stores = body.stores,
-        .contracts = if (published.contracts) |rows| zx.columns.columns(ir.ContractTable, rows.*) else .{},
+        .contracts = if (published.contracts) |rows| borrow.columns(ir.ContractTable, rows.*) else .{},
         .exports = try interface.exportRows(analyzer.allocator, published.exports),
         .constant_exports = if (published.constants) |rows| try interface.constantRows(analyzer.allocator, rows) else &.{},
-        .type_only = output.type_only,
-    };
+        .type_only = output.analysis.type_only,
+    } };
+
+    if (published.entry) |plan| {
+        const program = &result.program;
+
+        program.functions = analyzer.functions;
+        program.native_modules = if (plan.native_modules) |modules| borrow.columns(ir.NativeModuleTable, modules.*) else analyzer.native_modules;
+
+        if (plan.registration) |registration| {
+            const rows = borrow.columns(ir.FunctionTable, registration.functions.*);
+
+            if (registration.split) {
+                const suffix = try allocator.create(ir.FunctionTable);
+
+                suffix.* = rows;
+                result.suffix = suffix;
+            } else program.functions = rows;
+        }
+
+        const checks = @import("../../../ir/validate.zig");
+
+        if (checks.internal) if (finish.?.verified) |verified| {
+            var temporary = std.heap.ArenaAllocator.init(allocator);
+
+            defer temporary.deinit();
+
+            var checked = program.*;
+
+            if (result.suffix) |rows| checked.functions = try @import("../../../modules/link/function_table.zig").join(temporary.allocator(), program.functions, rows.*);
+            if (try checks.validateExtending(temporary.allocator(), checked, verified)) |issue| return analyzer.reporter.fail(issue.code, issue.span, issue.message);
+        };
+
+        if (plan.diagnostic) |issue| return diagnostic.report(allocator, analyzer.reporter, issue);
+        if (plan.forwarded) |forwarded| try @import("../../../modules/function_body.zig").applyForward(allocator, program, forwarded);
+
+        result.entry = if (plan.entry) |id| @fromBackingInt(id) else null;
+    }
+
+    return result;
 }
 
 pub const Published = struct {
@@ -229,15 +223,39 @@ pub const Published = struct {
         stores: ir.StoreTable,
         control: ir.ControlBody,
     };
-    pub fn body(allocator: std.mem.Allocator, source: anytype, values_only: bool) std.mem.Allocator.Error!Body {
+    const BodyOptions = struct {
+        values_only: bool,
+        file_name: []const u8,
+        native_modules: ir.NativeModuleTable,
+        borrow_native_modules: bool,
+    };
+    const PublishedBody = struct {
+        body: Body,
+        file_name: []const u8,
+        native_modules: ?ir.NativeModuleTable,
+    };
+    pub fn body(allocator: std.mem.Allocator, source: anytype, options: BodyOptions) std.mem.Allocator.Error!PublishedBody {
         const rule = @import("generated_analysis_publish_body");
+        const Value = @typeInfo(@TypeOf(rule.executeValue)).@"fn".param_types[1].?;
+        const Native = std.meta.Child(@FieldType(Value, "native_modules"));
+        const native = columns.columns(Native, options.native_modules);
 
-        const result = columns.invoke(rule.executeValue, allocator, &.{ .body = source, .values_only = values_only }) catch |err| switch (@as(anyerror, err)) {
+        const result = rule.executeValue(allocator, .{
+            .body = columns.borrow(@FieldType(Value, "body"), source),
+            .values_only = options.values_only,
+            .file_name = options.file_name,
+            .native_modules = &native,
+            .borrow_native_modules = options.borrow_native_modules,
+        }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
 
-        return bodyView(result);
+        return .{
+            .body = bodyView(result.body),
+            .file_name = result.file_name,
+            .native_modules = if (result.native_modules) |modules| columns.view(ir.NativeModuleTable, modules) else null,
+        };
     }
 
     pub fn bodyView(result: anytype) Body {

@@ -1,0 +1,26 @@
+import bytes from "std:bytes"
+
+import writeText from "../write_text"
+
+import type { Request as Input } from "../model"
+import type { Output as Field } from "../write_text"
+
+export type Output = {
+    path: Field,
+    cwd: Field,
+    manifest: Field,
+    output: Field,
+    cache: Field,
+    partitions: u8[]
+}
+
+export default function (in: Input): Output {
+    return {
+        path: writeText(in.path),
+        cwd: writeText(in.cwd),
+        manifest: writeText(in.manifest),
+        output: writeText(in.output),
+        cache: writeText(in.cache),
+        partitions: bytes.encodeU32Le(in.partitions)
+    }
+}

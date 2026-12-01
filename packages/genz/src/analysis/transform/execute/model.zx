@@ -1,8 +1,10 @@
 import type { AstWriter, StatementValue } from "ast_rows"
+import type { Control } from "core/control_table/model"
 import type { TransformKind } from "core/expression_table/kinds"
 import type { Expressions } from "core/expression_table/model"
 import type { Index } from "core/integer/index/model"
 import type { Lowering } from "lowering_host"
+import type { Source as Errors } from "../../functions/errors/query"
 import type { Source as RenewalSource } from "../../iteration/deferred/model"
 import type { Input as Sort } from "../../sorting/execute/model"
 import type { Source as ElementStorage } from "../../state/elements/storage"
@@ -16,8 +18,12 @@ export type Ast = {
     elements: ElementStorage
 }
 
-export type SortSource =
-    Sort.Pick("auxiliary_base", "environment", "reusable", "errors")
+export type SortSource = Sort.Pick("auxiliary_base", "environment", "reusable") & {
+    error_source: Errors,
+    control: Control,
+    root?: u32,
+    stores: bool
+}
 
 export type Input = {
     ast: Ast,

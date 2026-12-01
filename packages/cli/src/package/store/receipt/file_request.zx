@@ -1,0 +1,26 @@
+import { Operation } from "snapshot_host"
+
+import { package_directory } from "../const"
+
+import type { ObservationRequest } from "snapshot_host"
+import type { FileInput } from "./model"
+
+export type Input = FileInput
+
+export type Output = ObservationRequest
+
+export default function (in: Input): Output {
+    return {
+        operation: Operation.BoundedDigest,
+        path: in.path,
+        file_scope: {
+            ...in.pick([
+                "root",
+                "inode",
+                "remaining",
+                "executable"
+            ]),
+            directory: package_directory
+        }
+    }
+}

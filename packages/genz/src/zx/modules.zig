@@ -74,7 +74,7 @@ fn signatureSeed(lower: *Lower, output: *publication.Output, names: Names, units
             const prototype = if (native) native_prototype: {
                 const signature = ir.SignatureTable.read(&selected.program.functions, index);
 
-                break :native_prototype try @import("external.zig").prototype(&selected, &signature, index);
+                break :native_prototype try @import("external_seed.zig").prototype(&selected, &signature, index);
             } else try selected.prototype("signature", false);
 
             try variants.append(temporary, try signatureType(&selected, "call", prototype));

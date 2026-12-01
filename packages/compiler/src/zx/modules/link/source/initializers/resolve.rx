@@ -1,21 +1,21 @@
 <Module>
     <Type from="resolve_model" as="Initializers" />
 
-    <Args in={Initializers.Input} out={u64} />
+    <Args in={Initializers.Input} out={Initializers.Output} />
 
-    <Call fn="../initializer_prefix" in={$in.prefix} />
+    <Call fn="prefix" in={$in.omit(["functions"])} />
 
     <Call
-        fn="open_scan"
-        in={[
-            $in,
-            $ctx.initializer_prefix
-        ]}
+        fn="publish"
+        in={{
+            ...$in.pick([
+                "source",
+                "functions",
+                "end"
+            ]),
+            first: $ctx.prefix
+        }}
     />
 
-    <Loop on={$in.row < $in.end}>
-        <Call module="next" />
-    </Loop>
-
-    <Return value={$ctx.initializer_prefix} />
+    <Return value={$ctx.publish} />
 </Module>

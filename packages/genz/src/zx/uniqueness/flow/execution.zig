@@ -4,10 +4,13 @@ const ir = zx.ir;
 const Flow = @import("../flow.zig");
 const Slots = @import("../slots.zig");
 const Memo = @import("../memo.zig");
+const Retain = @import("../row_output.zig").Retain;
 const entry = @import("generated_uniqueness_flow_solve");
+const retaining = @import("generated_uniqueness_retain_flow");
 const Error = std.mem.Allocator.Error;
 const Input = std.meta.Child(entry.Input);
 const MemoView = std.meta.Child(std.meta.Child(@FieldType(Input, "memo")));
+const Retention = @typeInfo(@TypeOf(retaining.executeValue)).@"fn".param_types[1].?;
 
 const Request = struct {
     allocator: std.mem.Allocator,
@@ -61,10 +64,19 @@ pub fn solve(options: Request) Error!Flow {
 
     if (options.memo) |cache| try publishMemo(cache, output);
 
+    const Tables = std.meta.Child(@FieldType(Retention, "tables"));
+
+    const retained = (try Retain.retain(retaining, options.allocator, Retention{
+        .held = &.{},
+        .text_held = &.{},
+        .written = &.{},
+        .tables = zx.columns.view(Tables, output.*),
+    })).tables.?;
+
     return .{
-        .held = try retain(options.allocator, output.held),
-        .text_held = try retain(options.allocator, output.text_held),
-        .written = try retain(options.allocator, output.written),
+        .held = retained.held,
+        .text_held = retained.text_held,
+        .written = retained.written,
         .mutable = {},
     };
 }
@@ -93,7 +105,7 @@ fn publishMemo(memo: *Memo, output: entry.Output) Error!void {
 
         for (output.publish, batch.placements) |record, slot| {
             const rows = record.rows;
-            const value = try @import("../row_output.zig").Retain.flow(owner, rows.held, rows.text_held, rows.written);
+            const value = try Retain.flow(owner, rows.held, rows.text_held, rows.written);
 
             table.install(record.key[0..@sizeOf(Memo.Digest)].*, value, slot);
 
@@ -102,14 +114,6 @@ fn publishMemo(memo: *Memo, output: entry.Output) Error!void {
     }
 
     for (output.keep) |row| table.values.items[row].used = true;
-}
-
-fn retain(allocator: std.mem.Allocator, source: []const []const bool) Error![]const []const bool {
-    const rows = try allocator.alloc([]const bool, source.len);
-
-    for (rows, source) |*row, values| row.* = try allocator.dupe(bool, values);
-
-    return rows;
 }
 
 fn allocationError(err: anyerror) Error {

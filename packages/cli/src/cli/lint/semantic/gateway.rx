@@ -1,0 +1,69 @@
+<Module>
+    <Type from="model" as="Semantic" />
+    <Type from="../model" as="Lint" />
+    <Type from="../../rx/execution/gateway/model" as="Gateway" />
+
+    <Args in={Semantic.Input} out={Semantic.Step} />
+
+    <If on={$in.project != null && $in.gateway_entry != null}>
+        <Call
+            module="../../rx/execution/gateway/analyze"
+            in={{
+                root: $in.project.root,
+                entry: $in.gateway_entry,
+                has_library: $in.project.has_library ?? false,
+                phase: match {
+                    $in.stage == Semantic.Stage.GatewayStart =>
+                        Gateway.AnalysisPhase.Start,
+                    _ => Gateway.AnalysisPhase.Documents
+                },
+                routes: $in.gateway_routes
+            }}
+        />
+
+        <Switch on={$ctx.analyze.outcome}>
+            <Case value={Gateway.AnalysisOutcome.Collect}>
+                <Return
+                    value={{
+                        stage: Semantic.Stage.GatewayCollect,
+                        gateway_analysis: $ctx.analyze
+                    }}
+                />
+            </Case>
+
+            <Case value={Gateway.AnalysisOutcome.Rejected}>
+                <Return
+                    value={{
+                        stage: Semantic.Stage.GatewayCollect,
+                        gateway_analysis: $ctx.analyze
+                    }}
+                />
+            </Case>
+
+            <Case value={Gateway.AnalysisOutcome.AnalyzeServices}>
+                <Return
+                    value={{
+                        stage: Semantic.Stage.AnalyzeGateway,
+                        exports: $ctx.analyze.services
+                    }}
+                />
+            </Case>
+
+            <Case value={Gateway.AnalysisOutcome.Valid}>
+                <Return
+                    value={{
+                        stage: Semantic.Stage.Done,
+                        outcome: Lint.SemanticOutcome.Valid
+                    }}
+                />
+            </Case>
+        </Switch>
+    </If>
+
+    <Return
+        value={{
+            stage: Semantic.Stage.Done,
+            outcome: Lint.SemanticOutcome.Invalid
+        }}
+    />
+</Module>

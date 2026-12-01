@@ -104,17 +104,6 @@ pub const Materialization = struct {
         };
     }
 
-    pub fn publishedSurface(self: *const Materialization, imports: []const Binding, members: []const Binding) surfaces.Surface {
-        return .{
-            .exports = self.exported.exports(),
-            .constant_exports = self.exported.constants(),
-            .constant_imports = self.imported.constants(),
-            .type_imports = self.imported.exports(),
-            .function_imports = imports,
-            .members = members,
-        };
-    }
-
     const DependencyInput = struct {
         const Header = @import("../../module_record.zig").Columns;
 
@@ -142,10 +131,8 @@ pub const Materialization = struct {
 };
 
 const Frame = struct {
-    record: *const Record,
     allocator: std.mem.Allocator,
     materialization: Materialization = undefined,
-    rows: Rows = .{},
     scratch: std.mem.Allocator,
     pub fn zxScratchBacking(self: *const Frame) std.mem.Allocator {
         return self.scratch;
@@ -156,9 +143,6 @@ const Frame = struct {
                 try self.materialization.imported.publishExport(self.allocator, entry);
             } else try self.materialization.exported.publishExport(self.allocator, entry);
         }
-
-        if (pending.store_1) |entry| try self.rows.bindings(self.allocator, self.record, entry);
-        if (pending.store_2) |entry| try self.rows.dependency(self.allocator, self.record.imports, entry);
     }
 };
 
@@ -167,7 +151,7 @@ pub fn extract(allocator: std.mem.Allocator, scratch: std.mem.Allocator, analysi
 
     preparation.bind(analysis, &record);
 
-    var frame: Frame = .{ .record = &record, .allocator = allocator, .scratch = scratch };
+    var frame: Frame = .{ .allocator = allocator, .scratch = scratch };
 
     frame.materialization.bind(&record);
 
@@ -199,54 +183,34 @@ pub fn extract(allocator: std.mem.Allocator, scratch: std.mem.Allocator, analysi
         null;
 
     const stores: zx.ir.StoreTable = if (materialized.stores) |value| zx.columns.view(zx.ir.StoreTable, value) else .{};
-    const surface = frame.materialization.publishedSurface(frame.rows.function_imports, frame.rows.members);
+    const surface = &frame.materialization;
+    const dependencies = try allocator.alloc(Record.Import, materialized.dependencies.len);
+
+    for (record.imports, materialized.dependencies, dependencies) |original, published, *slot| {
+        slot.* = original;
+        slot.specifier = published.specifier;
+        slot.identity = published.identity;
+        slot.names = published.names;
+        slot.source_names = published.source_names;
+
+        if (published.path) |path| slot.target.path = path;
+    }
 
     return .{
         .path = materialized.path,
         .source_digest = record.source_digest,
-        .dependencies = frame.rows.dependencies,
+        .dependencies = dependencies,
         .types = types,
         .nominal_types = origins,
-        .exports = surface.exports,
-        .constant_exports = surface.constant_exports,
-        .constant_imports = surface.constant_imports,
-        .type_imports = surface.type_imports,
-        .function_imports = surface.function_imports,
-        .members = surface.members,
+        .exports = surface.exported.exports(),
+        .constant_exports = surface.exported.constants(),
+        .constant_imports = surface.imported.constants(),
+        .type_imports = surface.imported.exports(),
+        .function_imports = try Binding.takePublished(allocator, materialized.surface.function_imports),
+        .members = try Binding.takePublished(allocator, materialized.surface.members),
         .functions = functions,
         .native_modules = native_modules,
         .function = function,
         .stores = stores,
     };
 }
-
-const Rows = struct {
-    function_imports: []Binding = &.{},
-    members: []Binding = &.{},
-    dependencies: []Record.Import = &.{},
-    fn bindings(self: *Rows, allocator: std.mem.Allocator, record: *const Record, entry: anytype) std.mem.Allocator.Error!void {
-        const rows = if (entry.member) &self.members else &self.function_imports;
-
-        if (rows.len == 0) {
-            rows.* = try allocator.alloc(Binding, if (entry.member) record.reexports.functions.len else record.function_imports.len);
-        }
-
-        rows.*[@intCast(entry.row)] = try zx.columns.bridge(Binding, allocator, entry);
-    }
-
-    fn dependency(self: *Rows, allocator: std.mem.Allocator, source: []const Record.Import, entry: anytype) std.mem.Allocator.Error!void {
-        if (self.dependencies.len == 0) self.dependencies = try allocator.alloc(Record.Import, source.len);
-
-        const index: usize = @intCast(entry.row);
-        var row = source[index];
-
-        row.specifier = entry.specifier;
-        row.identity = entry.identity;
-        row.names = entry.names;
-        row.source_names = entry.source_names;
-
-        if (entry.path) |value| row.target.path = value;
-
-        self.dependencies[index] = row;
-    }
-};

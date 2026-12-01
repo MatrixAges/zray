@@ -1,0 +1,25 @@
+<Module>
+    <Type from="model" as="Tree" />
+
+    <Args in={[Tree.File[], Tree.Render]} out={Tree.File[]?} />
+
+    <Call fn="render_range" in={$in[1]} />
+
+    <Loop on={$in.valid && $in.row < $in.jobs.length}>
+        <Call module="render_next" />
+    </Loop>
+
+    <If on={$ctx.render_next.valid}>
+        <Call
+            fn="apply_rendered"
+            in={[
+                $in[0],
+                $ctx.render_next.files
+            ]}
+        />
+
+        <Return value={$ctx.apply_rendered} />
+    </If>
+
+    <Return value={null} />
+</Module>

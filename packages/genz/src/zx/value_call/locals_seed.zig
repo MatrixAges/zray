@@ -87,7 +87,7 @@ fn inputProjection(program: ir.Program, id: ir.ExprId) bool {
 }
 
 pub fn scope(self: *Lower, value: ir.ScopeRow, layout: bool) Lower.Error![]const ir.SymbolId {
-    const layout_analysis = @import("../iteration_layout.zig");
+    const layout_analysis = @import("../iteration_layout/types_seed.zig");
     const value_analysis = @import("analysis.zig");
     var stacked: std.ArrayList(ir.SymbolId) = .empty;
 
@@ -96,7 +96,7 @@ pub fn scope(self: *Lower, value: ir.ScopeRow, layout: bool) Lower.Error![]const
     };
 
     const result_type = self.program.expression(value.result).type_id;
-    const local_root = layout and layout_analysis.aggregate(self, result_type);
+    const local_root = layout and layout_analysis.aggregate(self.program, result_type);
     const projected = self.state_active and self.value_output;
     const scoped_locals = self.value_output or (self.entry_flags.scalar and !self.entry_flags.tasks);
 
@@ -127,7 +127,7 @@ pub fn scope(self: *Lower, value: ir.ScopeRow, layout: bool) Lower.Error![]const
                     !((projected or local_root) and self.projected_symbols.?[@backingInt(symbol)])) continue;
 
                 if (@import("../state_value/root.zig").selected(self, type_id)) continue;
-                if (!layout_analysis.aggregate(self, type_id) or self.stack_symbols.contains(symbol)) continue;
+                if (!layout_analysis.aggregate(self.program, type_id) or self.stack_symbols.contains(symbol)) continue;
 
                 const borrowed_alias = binding.borrow and kind == .object and switch (self.program.expression(binding.value).value) {
                     .reference, .field, .tuple_field, .index, .optional_value => true,

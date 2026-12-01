@@ -1,19 +1,24 @@
 import text from "./text"
 
-import type { Source, Field } from "./model"
+import type { Reference, Source, Field } from "./model"
 
 export type Input = {
     source: Source,
-    position: u64
+    position: u64,
+    reference?: Reference
 }
 
 export type Output = Field
 
 export default function (in: Input): Output {
     const native = in.source.native
+    const reference = in.reference
 
-    if (native != null) {
-        return native.fields[in.position - 1]
+    if (native != null && reference != null) {
+        return {
+            ...native.nodes[reference.index].fields[in.position],
+            next: in.position + 1
+        }
     }
 
     const { types, order } = in.source.indexed

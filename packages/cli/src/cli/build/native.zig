@@ -9,7 +9,6 @@ const Loaded = project_model.Loaded;
 const Paths = @import("toolchain_cache").Paths;
 const memory = @import("zx").memory;
 const layouts = @import("cli_abi").layouts.@"zig:native_build_host";
-const abi_input = @import("../abi/input.zig");
 const native = @import("cli_abi").native.@"zig:native_build_host";
 const Inputs = @import("watch_inputs").Inputs;
 const Invocation = std.meta.Child(application_entry.Input);
@@ -44,14 +43,9 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     const native_modules = project.config.native_modules;
     const generated_names = memory.borrowTextColumn("name", bundle.modules);
     const generated_imports = memory.borrowReadColumn([]const []const u8, "imports", bundle.modules);
-    const native_imports = memory.borrowReadColumn([]const []const u8, "dependencies", native_modules);
     const tracking = if (context.watch) |watch| watch.inputs else null;
     const previous_backend = if (context.watch) |watch| watch.previous_backend else &.{};
     const observed_paths = if (tracking) |inputs| try inputs.paths(scratch) else &.{};
-    var native_input: project_model.NativeInput = undefined;
-
-    native_input.init(project);
-
     const options = context.options;
 
     const target_query = if (options.target) |triple|
@@ -68,8 +62,6 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
 
     std.Io.random(context.io, &random);
 
-    var borrowed_abi: abi_input.Borrowed = undefined;
-    const abi = borrowed_abi.init(bundle.native_modules, bundle.modules, project);
     const module_sources = memory.borrowTextColumn("source", bundle.modules);
     var workspace: Workspace = undefined;
     var node_sources: NodeSources = undefined;
@@ -91,8 +83,12 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
         .abi_input = &.{
             .names = bundle.type_names,
             .source = bundle.types,
-            .identities = bundle.native_modules.identities,
-            .plan = &abi,
+            .modules = &.{ .specifiers = bundle.native_modules.specifiers, .identities = bundle.native_modules.identities },
+            .scope = project.abi_scope,
+            .natives = native_modules,
+            .settings = project.native_settings,
+            .files = @ptrCast(&generated_names),
+            .root = project.project.root_dir,
         },
         .environment = &.{
             .names = context.environment.keys(),
@@ -122,10 +118,13 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
             .imports = @ptrCast(&generated_imports),
         },
         .native = &.{
-            .count = native_modules.len,
-            .imports = @ptrCast(&native_imports),
-            .modules = &native_input.modules,
-            .setup = &native_input.setup,
+            .modules = native_modules,
+            .setup = &.{
+                .root = project.project.root_dir,
+                .includes = project.config.include_paths,
+                .libraries = project.config.library_paths,
+                .settings = project.native_settings,
+            },
         },
     })).*;
 
@@ -165,7 +164,12 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
 
                 const configuration = try std.json.Stringify.valueAlloc(scratch, .{
                     .options = step.cache_options.?.*,
-                    .project = project,
+                    .project = .{
+                        .project = project.project,
+                        .config = project.config,
+                        .native_settings = project.native_settings,
+                        .diagnostic = project.diagnostic,
+                    },
                     .node_host_sources = if (resources) |files| files.node else &.{},
                     .node_sources = if (resources) |files| files.napi else &.{},
                 }, .{});

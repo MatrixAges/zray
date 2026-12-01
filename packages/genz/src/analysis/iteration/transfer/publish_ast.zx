@@ -1,52 +1,53 @@
-import ast from "ast_rows"
-import { AstPayloadOwnership } from "ast_rows"
+import integers from "std:integer"
+import { AstAllocation, AstPayloadOwnership, publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import publishSpan from "../../../ast/statements/publish_span"
+import { astStatementCount } from "../../../ast/rows/counts"
+import { word_radix } from "../../node_headers/block/const"
 
-import type { Publication as Output, PublishAst as Input } from "./execute_model"
+import type { Published as Output, PublishAst as Input } from "./execute_model"
 
 export default function (in: Input): Output {
     const [writer, output] = in
 
     requireAllocation(output.valid)
 
-    const published_expressions = ast.publishAstRows(
+    const start =
+        integers.widen(astStatementCount(writer)) + output.statements.tags.length
+
+    const count = output.prefix.tags.length
+
+    const published = publishAstRows(
         writer,
         {
             expression: {
                 source: output.expressions,
                 forms: output.forms,
                 ownership: AstPayloadOwnership.Owned
-            }
-        }
-    )
-
-    const published_statements = ast.publishAstRows(
-        writer,
-        {
+            },
             statement: {
                 source: output.statements,
                 ownership: AstPayloadOwnership.Owned
+            },
+            body: match {
+                count == 0 => null,
+                _ => {
+                    source: output.prefix,
+                    variables: output.variables,
+                    ownership: AstPayloadOwnership.Owned
+                }
+            },
+            effects: {
+                serial: output.serial,
+                allocation: AstAllocation.Required
             }
         }
     )
-
-    const span = publishSpan({
-        writer,
-        rows: output.prefix,
-        variables: output.variables,
-        ownership: AstPayloadOwnership.Owned
-    })
 
     return {
         root: output.root,
         cached: output.record.value,
-        transfer: {
-            ...output.record,
-            span,
-            serial: output.serial,
-            uses_allocator: true
-        }
+        record: output.record,
+        span: start * word_radix + count
     }
 }

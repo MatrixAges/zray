@@ -5,53 +5,53 @@ import memory from "memory"
 import { ExprKind } from "../../../parser/expressions/state/model"
 import decodedBytes from "../../../string_literal/decoded_bytes"
 
-import type { Diagnostic } from "../../../lexer/model"
+import type { Span } from "../../../lexer/token_model"
 import type { ExprTree } from "../../../parser/expressions/state/model"
 import type { Output as Order } from "./slices"
 
 export type Selection = {
     source: u8[],
     node: u64,
-    order: Order
+    order: Order,
+    offset: u64,
+    decode: bool
 }
 
 export type Input = Selection & {
     tree: ExprTree
 }
 
-export type Output = {
+export type Output = Span & {
     names: string[],
-    issue?: Diagnostic
+    message: string,
+    duplicate: bool
 }
 
 export default function (in: Input): Output {
-    const { tree, source, order } = in
+    const { tree, source, order, offset } = in
 
     const call = tree.nodes[in.node]
+    const wrong_arity = call.count == 0 || call.count - 1 != offset
 
-    if (call.type_argument != 0 || call.count != 1) {
+    if (call.type_argument != 0 || wrong_arity) {
         return {
+            ...call.span,
             names: [],
-            issue: {
-                ...call.span,
-                code: "type_mismatch",
-                message: "object selection requires one static field array"
-            }
+            message: "object selection requires one static field array",
+            duplicate: false
         }
     }
 
     const argument = order.expressions[in.node]
-    const list_id = tree.items[order.edges[argument]].value
+    const list_id = tree.items[order.edges[argument + offset]].value
     const key_list = tree.nodes[list_id]
 
     if (key_list.kind != ExprKind.List) {
         return {
+            ...key_list.span,
             names: [],
-            issue: {
-                ...key_list.span,
-                code: "type_mismatch",
-                message: "object selection fields must be a string literal array"
-            }
+            message: "object selection fields must be a string literal array",
+            duplicate: false
         }
     }
 
@@ -79,24 +79,30 @@ export default function (in: Input): Output {
 
     if (checked != null) {
         return {
+            ...tree.nodes[checked].span,
             names: [],
-            issue: {
-                ...tree.nodes[checked].span,
-                code: "type_mismatch",
-                message: "object selection fields must be string literals"
-            }
+            message: "object selection fields must be string literals",
+            duplicate: false
         }
     }
 
     const start: Output = {
-        names: []
+        names: [],
+        message: "",
+        duplicate: false,
+        start: 0,
+        end: 0
+    }
+
+    if (!in.decode) {
+        return start
     }
 
     return loop({
         position: 0,
         result: start
     }, {
-        while: state => state.position < size && state.result.issue == null,
+        while: state => state.position < size && state.result.message == "",
         next: state => {
             const id = tree.items[order.edges[first + state.position]].value
             const row = tree.nodes[id]
@@ -115,17 +121,13 @@ export default function (in: Input): Output {
 
             if (state.result.names.some(previous => previous == key)) {
                 state.result = {
+                    ...row.span,
                     names: [],
-                    issue: {
-                        ...row.span,
-                        code: "name",
-                        message: "duplicate object selection field"
-                    }
+                    message: "duplicate object selection field",
+                    duplicate: true
                 }
             } else {
-                state.result = {
-                    names: state.result.names.push(key)[0]
-                }
+                state.result.names = state.result.names.push(key)[0]
             }
 
             state.position += 1

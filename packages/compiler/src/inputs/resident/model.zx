@@ -39,16 +39,6 @@ export type Paths = {
 
 export type Request = Identity & Paths
 
-export type RequestFrame = Request.Omit(
-    "size",
-    "mtime_low",
-    "mtime_high",
-    "partitions"
-) & {
-    identity: u8[],
-    options: u8[]
-}
-
 export type ReplyFrame = {
     known: bool,
     accepted: bool
@@ -64,11 +54,6 @@ export type Admission = {
 export type Reply = {
     status: Status,
     summary: string
-}
-
-export type Parts = {
-    head: u8[],
-    tail: u8[]
 }
 
 export type Idle = {

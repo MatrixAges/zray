@@ -1,9 +1,8 @@
 <Module>
     <Type from="publication" as="Publication" />
+    <Type from="../../../artifact/surface/constants" as="Constants" />
 
-    <Args in={Publication.ConstantList} out={void} />
-
-    <Store from="rows" as="rows" />
+    <Args in={Publication.ConstantList} out={Constants.Row[]} />
 
     <Call
         fn="list_count"
@@ -27,11 +26,12 @@
             fn="constants"
             in={{
                 source: $ctx.constant_view,
-                output: $in.output,
                 mapping: $in.mapping
             }}
         />
 
-        <Call fn="stage" setter={[$store.rows.pending]} />
+        <Return value={$ctx.constants} />
     </If>
+
+    <Return value={[]} />
 </Module>

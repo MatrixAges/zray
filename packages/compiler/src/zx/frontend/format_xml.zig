@@ -86,15 +86,19 @@ pub fn formatText(allocator: std.mem.Allocator, source: []const u8) std.mem.Allo
         return .{ .diagnostic = try diagnostic.clone(allocator) };
     }
 
-    if (comptime indexed) return .{ .source = try allocator.dupe(u8, parsed.?.formatted.?) };
-
     return .{ .source = try formatParsed(allocator, source, &parsed) };
 }
 
 pub fn format(allocator: std.mem.Allocator, source: []const u8, node: dsl.ast.Node) std.mem.Allocator.Error![]u8 {
-    var parsed: ?Parsed = if (indexed) try IndexedSyntax.parseWithFormat(allocator, source, false, true) else null;
+    if (comptime indexed) {
+        var parsed: ?Parsed = try IndexedSyntax.parseWithFormat(allocator, source, false, true);
 
-    return formatWith(allocator, source, lint.rx.NodeView{ .node = node }, &parsed);
+        if (parsed.?.value == .document) return formatParsed(allocator, source, &parsed);
+
+        release(&parsed);
+    }
+
+    return formatSeed(allocator, source, .{ .node = node }, null);
 }
 
 pub fn schemaRoot(parsed: *const Parsed) if (indexed) Node else dsl.ast.Node {
@@ -104,7 +108,26 @@ pub fn schemaRoot(parsed: *const Parsed) if (indexed) Node else dsl.ast.Node {
 }
 
 pub fn formatParsed(allocator: std.mem.Allocator, source: []const u8, parsed: *?Parsed) std.mem.Allocator.Error![]u8 {
-    return formatWith(allocator, source, root(&parsed.*.?), parsed);
+    const value = &parsed.*.?;
+
+    defer release(parsed);
+
+    if (comptime indexed) {
+        if (value.formatted) |text| return allocator.dupe(u8, text);
+
+        var arena = std.heap.ArenaAllocator.init(allocator);
+
+        defer arena.deinit();
+
+        const entry = IndexedSyntax.generated;
+        const Input = std.meta.Child(entry.Input);
+        const prepared = zx.columns.pointer(@typeInfo(@FieldType(Input, "prepared")).optional.child, value.value.document);
+        const result = try IndexedSyntax.execute(arena.allocator(), &.{ .source = source, .schema = null, .format = null, .prepared = prepared });
+
+        return allocator.dupe(u8, result.formatted.?);
+    }
+
+    return formatSeed(allocator, source, .{ .node = value.value.node }, parsed);
 }
 
 pub fn parse(allocator: std.mem.Allocator, source: []const u8, comptime schema: bool) std.mem.Allocator.Error!Parsed {
@@ -125,45 +148,21 @@ pub fn release(parsed: *?Parsed) void {
     parsed.* = null;
 }
 
-fn formatWith(allocator: std.mem.Allocator, source: []const u8, node: anytype, parsed: *?Parsed) std.mem.Allocator.Error![]u8 {
-    var arena = std.heap.ArenaAllocator.init(allocator);
+fn formatSeed(allocator: std.mem.Allocator, source: []const u8, node: lint.rx.NodeView, parsed: ?*?Parsed) std.mem.Allocator.Error![]u8 {
+    var scratch = std.heap.ArenaAllocator.init(allocator);
 
-    defer arena.deinit();
-    defer release(parsed);
+    defer scratch.deinit();
 
-    const temporary = arena.allocator();
-
-    if (comptime indexed) if (parsed.*) |*value| {
-        if (value.formatted) |formatted| return allocator.dupe(u8, formatted);
-        if (value.value == .document) return allocator.dupe(u8, try formatIndexed(temporary, value.value.document));
-    };
-
-    if (comptime @TypeOf(node) != lint.rx.NodeView) unreachable;
-
-    return finish(allocator, temporary, source, node, parsed);
-}
-
-fn finish(allocator: std.mem.Allocator, temporary: std.mem.Allocator, source: []const u8, node: anytype, parsed: *?Parsed) std.mem.Allocator.Error![]u8 {
-    const structured = try lint.rx.structureView(temporary, source, node);
+    const structured = try lint.rx.structureView(scratch.allocator(), source, node);
 
     if (std.mem.eql(u8, source, structured)) return lint.rx.formatView(allocator, source, node);
-
-    release(parsed);
+    if (parsed) |value| release(value);
 
     var document = try dsl.parseXmlWith(allocator, structured, boundary);
 
     defer document.deinit();
 
     return lint.rx.format(allocator, structured, document.value.node);
-}
-
-fn formatIndexed(allocator: std.mem.Allocator, document: *const IndexedSyntax.Document) std.mem.Allocator.Error![]const u8 {
-    const rule = @import("generated_xml_format");
-
-    return (zx.columns.invoke(rule.executeValue, allocator, document) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
-        else => unreachable,
-    }).?;
 }
 
 pub const IndexedSyntax = struct {
@@ -302,6 +301,14 @@ pub const IndexedSyntax = struct {
     fn slice(source: []const u8, span: anytype) []const u8 {
         return source[@intCast(span.start)..@intCast(span.end)];
     }
+
+    fn execute(allocator: std.mem.Allocator, input: generated.Input) std.mem.Allocator.Error!generated.Output {
+        return generated.executeIn(allocator, input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            else => unreachable,
+        };
+    }
+
     pub fn parse(allocator: std.mem.Allocator, source: []const u8, schema: ?bool) std.mem.Allocator.Error!IndexedSyntax.Result {
         return parseWithFormat(allocator, source, schema, false);
     }
@@ -310,7 +317,7 @@ pub const IndexedSyntax = struct {
 
         errdefer arena.deinit();
 
-        const output = generated.executeIn(arena.allocator(), &.{ .source = source, .schema = schema, .format = format_source }) catch |err| switch (@as(anyerror, err)) {
+        const output = generated.executeIn(arena.allocator(), &.{ .source = source, .schema = schema, .format = format_source, .prepared = null }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => {
                 const message = try std.fmt.allocPrint(arena.allocator(), "internal compiler error: generated XML parser failed with {s}", .{@errorName(err)});

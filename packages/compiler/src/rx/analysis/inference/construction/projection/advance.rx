@@ -1,28 +1,33 @@
 <Module>
     <Type from="model" as="Projection" />
     <Type from="../../object_closure/effect" as="ObjectEffect" />
+    <Type from="../../fields/view" as="Fields" />
 
     <Args in={Projection.Cursor} out={Projection.Cursor} />
 
     <Store from="../../object_closure/object" as="object" />
 
-    <Call
-        fn="../../object_closure/stage"
-        in={{
-            object_step: ObjectEffect.Step.BindSpread,
-            root: $in.root,
-            mode: $in.mode
-        }}
-        setter={[$store.object.effect]}
-    />
+    <If on={$in.mode == Fields.Mode.Inferred}>
+        <Call
+            fn="../../object_closure/stage"
+            in={{
+                object_step: ObjectEffect.Step.BindSpread,
+                root: $in.root
+            }}
+            setter={[$store.object.effect]}
+        />
+    </If>
 
     <Call module="readiness" in={$in} />
+
+    <Call fn="members" in={$in} />
 
     <Call
         fn="record"
         in={[
             $in,
-            !$ctx.readiness
+            !$ctx.readiness,
+            $ctx.members
         ]}
     />
 
@@ -30,7 +35,7 @@
         fn="../collect_keys"
         in={{
             keys: $in.keys,
-            additions: $in.request.members.names
+            additions: $ctx.members.names
         }}
     />
 

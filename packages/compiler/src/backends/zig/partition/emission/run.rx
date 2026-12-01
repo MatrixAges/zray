@@ -3,26 +3,25 @@
 
     <Args in={Partition.Input} out={Partition.Output} />
 
-    <Store from="operation" as="partition" />
-
     <Call fn="path_keys" in={$in.files.paths} />
 
     <Call fn="../../path_index" />
 
     <Call
-        fn="scan_request"
-        in={[
-            $in.files.bodies,
-            $ctx.path_index
-        ]}
+        fn="scan"
+        in={{
+            sources: $in.files.bodies,
+            index: $ctx.path_index
+        }}
     />
 
-    <Call
-        fn="submit"
-        setter={[$store.partition.operation]}
-    />
-
-    <Call fn="scanned" in={$store.partition.operation} />
+    <If on={$ctx.scan.status != Partition.Status.Valid}>
+        <Return
+            value={{
+                status: $ctx.scan.status
+            }}
+        />
+    </If>
 
     <Call
         fn="support_batch"
@@ -47,7 +46,7 @@
     <Call
         module="../layout/plan"
         in={{
-            ...$ctx.scanned,
+            ...$ctx.scan.columns,
             ...$ctx.support,
             paths: $ctx.path_keys,
             ...$in.pick([

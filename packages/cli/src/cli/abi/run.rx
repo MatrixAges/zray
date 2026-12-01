@@ -4,7 +4,7 @@
 
     <Args in={Abi.Input} out={Abi.Output} />
 
-    <Call fn="../compiler_rules/source_abi/scoped" in={$in.identities} />
+    <Call fn="../compiler_rules/source_abi/scoped" in={$in.modules.identities} />
 
     <If on={!$ctx.scoped}>
         <Return
@@ -16,7 +16,13 @@
         />
     </If>
 
-    <Call module="plan/build" in={$in.plan} />
+    <Call
+        module="plan/build"
+        in={$in.omit([
+            "names",
+            "source"
+        ])}
+    />
 
     <If on={$ctx.build.status != Plan.Status.Valid}>
         <Return

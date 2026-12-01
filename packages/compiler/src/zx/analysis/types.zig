@@ -95,42 +95,25 @@ pub fn resolveView(self: *Self, view: anytype, value: @TypeOf(view).Ref) zx.Erro
 pub fn wrap(self: *Self, kind: enum { optional, list }, child: ir.TypeId) zx.Error!ir.TypeId {
     if (!@import("parser_options").generated_parser) return seed.wrap(self, kind, child);
 
-    var candidate = Construction.candidate(if (kind == .optional) .Optional else .List);
-
-    candidate.first = @backingInt(child);
-
-    return Construction.create(self, &candidate);
+    return Construction.create(self, if (kind == .optional) .Optional else .List, &.{@backingInt(child)}, &.{});
 }
 
 pub fn tuple(self: *Self, children: []const ir.TypeId) zx.Error!ir.TypeId {
     if (!@import("parser_options").generated_parser) return seed.tuple(self, children);
 
-    var candidate = Construction.candidate(.Tuple);
-
-    candidate.children = @ptrCast(children);
-
-    return Construction.create(self, &candidate);
+    return Construction.create(self, .Tuple, @ptrCast(children), &.{});
 }
 
 pub fn errorSet(self: *Self, members: []const []const u8) zx.Error!ir.TypeId {
     if (!@import("parser_options").generated_parser) return seed.errorSet(self, members);
 
-    var candidate = Construction.candidate(.ErrorSet);
-
-    candidate.names = members;
-
-    return Construction.create(self, &candidate);
+    return Construction.create(self, .ErrorSet, &.{}, members);
 }
 
 pub fn task(self: *Self, result: ir.TypeId, errors: ir.TypeId) zx.Error!ir.TypeId {
     if (!@import("parser_options").generated_parser) return seed.task(self, result, errors);
 
-    var candidate = Construction.candidate(.Task);
-
-    candidate.first = @backingInt(result);
-    candidate.second = @backingInt(errors);
-
-    return Construction.create(self, &candidate);
+    return Construction.create(self, .Task, &.{ @backingInt(result), @backingInt(errors) }, &.{});
 }
 
 pub fn get(self: *const Self, id: ir.TypeId) ir.Type {
@@ -140,11 +123,11 @@ pub fn get(self: *const Self, id: ir.TypeId) ir.Type {
 pub fn object(self: *Self, fields: Fields) zx.Error!ir.TypeId {
     if (!@import("parser_options").generated_parser) return seed.object(self, fields);
 
-    return Construction.object(self, fields.names, fields.types);
+    return Construction.create(self, .Object, fields.types, fields.names);
 }
 
 pub fn objectWithNames(self: *Self, names: []const []const u8, type_ids: []u32) zx.Error!ir.TypeId {
-    if (@import("parser_options").generated_parser) return Construction.object(self, names, type_ids);
+    if (@import("parser_options").generated_parser) return Construction.create(self, .Object, type_ids, names);
 
     const copy = try self.allocator.dupe([]const u8, names);
 
@@ -176,36 +159,11 @@ pub fn reportConstruction(types: *Self, span: zx.Span, code: []const u8, message
 const Construction = struct {
     const rule = @import("generated_type_construction");
     const Input = std.meta.Child(rule.Input);
-    const Tables = std.meta.Child(@FieldType(Input, "tables"));
-    const Table = std.meta.Child(@FieldType(Tables, "base"));
-    const Candidate = std.meta.Child(@FieldType(Input, "candidate"));
-    const FieldView = std.meta.Child(@FieldType(Candidate, "fields"));
-    const empty_fields: FieldView = .{ .names = &.{}, .types = &.{} };
+    const Kind = @FieldType(Input, "kind");
+    const Table = std.meta.Child(@FieldType(Input, "base"));
 
-    fn candidate(kind: @FieldType(Candidate, "kind")) Candidate {
-        return .{
-            .kind = kind,
-            .first = 0,
-            .second = 0,
-            .label = "",
-            .children = &.{},
-            .fields = &empty_fields,
-            .names = &.{},
-        };
-    }
-    fn object(types: *Self, names: []const []const u8, type_ids: []const u32) zx.Error!ir.TypeId {
-        var request = candidate(.Object);
-        const fields: FieldView = .{ .names = names, .types = type_ids };
-
-        request.fields = &fields;
-
-        return create(types, &request);
-    }
-    fn create(types: *Self, request: *const Candidate) zx.Error!ir.TypeId {
-        const base = ir.TypeTable.borrow(Table, types.items.view());
-        const empty = ir.TypeTable.borrow(Table, .{});
-        const tables: Tables = .{ .base = &base, .delta = &empty };
-        const input: Input = .{ .tables = &tables, .candidate = request };
+    fn create(types: *Self, kind: Kind, ids: []const u32, names: []const []const u8) zx.Error!ir.TypeId {
+        const input: Input = .{ .base = &ir.TypeTable.borrow(Table, types.items.view()), .kind = kind, .types = ids, .names = names };
         var arena = std.heap.ArenaAllocator.init(types.scratch orelse types.allocator);
 
         defer arena.deinit();

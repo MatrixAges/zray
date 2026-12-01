@@ -15,15 +15,29 @@
 
     <Call fn="fetched" in={$store.operation.current} />
 
-    <If on={$ctx.fetched != null}>
-        <Call module="../plan" in={$ctx.fetched} />
+    <If on={$ctx.fetched.lookup != null}>
+        <Task name="classified" out={$ctx.plan}>
+            <Call module="../plan" in={$ctx.fetched.lookup} />
+        </Task>
 
-        <If on={$ctx.plan.reused.length != 0}>
+        <If on={$ctx.task.classified.reused.length != 0}>
+            <Task name="reused" out={$ctx.plan}>
+                <Call
+                    module="../publication/plan"
+                    in={{
+                        items: $ctx.fetched.lookup.sources,
+                        count: $ctx.fetched.lookup.count,
+                        limit: $ctx.fetched.lookup.limit,
+                        reused: $ctx.task.classified.reused
+                    }}
+                />
+            </Task>
+
             <Call
                 fn="submit"
                 in={{
-                    step: Sources.Step.Restore,
-                    plan: $ctx.plan
+                    step: Sources.Step.Copy,
+                    packing: $ctx.task.reused
                 }}
                 setter={[$store.operation.current]}
             />
@@ -31,7 +45,7 @@
 
         <Call
             module="../updates/record"
-            in={$ctx.plan.pick([
+            in={$ctx.task.classified.pick([
                 "stored",
                 "ordered"
             ])}
@@ -46,18 +60,18 @@
             setter={[$store.operation.current]}
         />
 
-        <If on={!$ctx.plan.ordered}>
+        <If on={!$ctx.task.classified.ordered}>
             <Call
                 fn="submit"
                 in={{
                     step: Sources.Step.Account,
-                    plan: $ctx.plan
+                    plan: $ctx.task.classified
                 }}
                 setter={[$store.operation.current]}
             />
         </If>
 
-        <Return value={$ctx.plan} />
+        <Return value={$ctx.task.classified} />
     </If>
 
     <Return value={null} />

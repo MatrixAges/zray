@@ -1,0 +1,33 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import requireRow from "../expressions/require_row"
+
+import type { Call as Output, Declaration as Input } from "./declaration_model"
+
+export default function (in: Input): Output {
+    const { signatures, types, aliases } = in
+
+    const index = integers.widen(in.id)
+    const input = integers.widen(signatures.input_types[index])
+    const output = integers.widen(signatures.output_types[index])
+    const module = integers.widen(requireRow(signatures.native_modules[index]))
+
+    return {
+        native: aliases[module],
+        member:
+            signatures.native_members[index].map(member => bytes.fromText(member))[0],
+        allocator_argument: signatures.native_allocators[index],
+        io_argument: signatures.native_io[index],
+        process_argument: signatures.native_process[index],
+        expand_tuple: signatures.native_tuples[index],
+        fallible: signatures.native_fallible[index],
+        input_kind: types.kinds[input],
+        input_scalar: types.first[input],
+        input_count: types.second[input],
+        opaque_output: kind(types.kinds[output]) == Kind.NativeReference &&
+            types.first[output] == 0
+    }
+}

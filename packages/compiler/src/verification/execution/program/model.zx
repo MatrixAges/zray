@@ -1,17 +1,20 @@
-import type { Definitions, Text } from "../../query/model"
+import type { Table as Types } from "core/type_table/model"
+import type { Table } from "../../graph/workflow/model"
+import type { Text } from "../../query/model"
+import type { Layout } from "../../terms/layout"
+import type { Path } from "../block/effect/model"
+import type { Output as Merge } from "../merge/model"
 import type { Binding, Plan as Parameters, Ports } from "../parameter/model"
 
 export type { Ports } from "../parameter/model"
 
 export enum Step {
-    EnsureGraph,
     PublishParameter,
     EntryPreconditions,
     CallPreconditions,
     RunBody,
     CheckUnit,
-    AppendUnit,
-    Merge
+    Materialize
 }
 
 export type ResultType = {
@@ -22,6 +25,9 @@ export type ResultType = {
 
 export type Entry = {
     types: Ports,
+    merge_types: Types,
+    layout: Layout,
+    file: string,
     input: u32,
     type_only: bool,
     stores: u64,
@@ -37,6 +43,16 @@ export type Outcome = {
     diagnostic?: Diagnostic
 }
 
+export type Evaluation = {
+    value: u8[],
+    safe: string
+}
+
+export type Called = Outcome & {
+    evaluation?: Evaluation,
+    definitions?: Table
+}
+
 export type Query = Text & {
     inputs: Binding[]
 }
@@ -45,15 +61,29 @@ export type Verification = Outcome & {
     query?: Query
 }
 
-export type Hardware = Outcome & {
+export type Hardware = Called & {
     inputs: Binding[]
 }
 
 export type Operation = {
     step: Step,
     parameters?: Parameters,
-    returned: u64,
-    definitions?: Definitions
+    flow: Path,
+    merged?: Merge,
+    evaluation?: Evaluation,
+    definitions?: Table
 }
 
-export type Request = Operation.Omit("returned", "definitions")
+export type Progress =
+    Path & Operation.Pick("evaluation", "definitions") & {
+        definition_count: u64
+    }
+
+export type Request = Operation.Pick("step", "parameters", "merged") & {
+    flow?: Path
+}
+
+export type Body = {
+    entry: Entry,
+    flow: Path
+}

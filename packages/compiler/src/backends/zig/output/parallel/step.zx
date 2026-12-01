@@ -1,71 +1,25 @@
 import integers from "std:integer"
 
-import scanBatch from "../../partition/scanning/batch"
-import { batch_size } from "../../partition/scanning/const"
-import mark from "../assembly/mark"
-
-import type { File, Marked, Scanned, Work } from "./model"
+import type { File as Output, Work } from "./model"
 
 export type Input = {
     jobs: Work,
     row: u64
 }
 
-export type Output = {
-    marked?: Marked,
-    scanned?: Scanned,
-    file?: File
-}
-
 export default function (in: Input): Output {
     const { jobs, row } = in
-    const { scan, hash, write } = jobs
+    const { head, functions } = jobs.sections
 
-    if (hash != null) {
-        return {
-            marked: mark({
-                plan: hash,
-                block: row
-            })
-        }
+    const selected = integers.widen(jobs.changed[row])
+
+    const file = match {
+        selected < head.length => head[selected],
+        _ => functions[selected - head.length]
     }
-
-    if (scan != null) {
-        const first = row * batch_size
-        const remaining = scan.length - first
-        const end = first + (remaining < batch_size ? remaining : batch_size)
-
-        const batch = scanBatch({
-            sources: scan.sources,
-            index: scan.index,
-            first,
-            end,
-            need_inline_names: true
-        })
-
-        return {
-            scanned: batch
-        }
-    }
-
-    if (write == null) {
-        return {
-            marked: null
-        }
-    }
-
-    const { head, functions } = write.sections
-
-    const selected = integers.widen(write.changed[row])
-    const in_head = selected < head.length
-    const source = in_head ? head : functions
-    const index = in_head ? selected : selected - head.length
-    const file = source[index]
 
     return {
-        file: {
-            path: file.path,
-            body: file.source
-        }
+        path: file.path,
+        body: file.source
     }
 }

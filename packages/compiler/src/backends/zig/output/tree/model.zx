@@ -4,6 +4,8 @@ import type { Status } from "../../partition/scanning/model"
 import type { File, Input as AssemblyInput } from "../assembly/model"
 import type { OriginalFunctions } from "../inventory/model"
 
+export type { File } from "../assembly/model"
+
 export type Input = {
     assembly: AssemblyInput.Omit("partitioned"),
     public: Public,
@@ -28,8 +30,7 @@ export type Prepared = {
 }
 
 export type Output = Prepared.Omit("partition") & {
-    status: Status,
-    render?: Render
+    status: Status
 }
 
 export type Render = OriginalFunctions.Pick("paths", "names") & {

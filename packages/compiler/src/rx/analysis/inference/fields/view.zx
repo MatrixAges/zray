@@ -1,4 +1,6 @@
+import integers from "std:integer"
 import { kind_object } from "core/type_table/const"
+import memory from "memory"
 
 import { Kind } from "../unification/model"
 
@@ -12,20 +14,47 @@ export enum Mode {
     Invalid
 }
 
-export type Input = [Shape, u8, u64, Extent?]
-
 export type Extent = {
     kind: Shape,
     count: u64
 }
 
+export type TypeRows = {
+    kinds: u8[],
+    first: u32[],
+    second: u32[],
+    field_names: string[],
+    field_types: u32[]
+}
+
+export type Input = {
+    kind: Shape,
+    argument: u32,
+    restricted: bool,
+    inferred_count: u64,
+    types: TypeRows,
+    previous?: Extent
+}
+
 export type Output = {
+    kind: Shape,
+    type_kind: u8,
+    type_argument: u32,
+    restricted: bool,
     mode: Mode,
+    count: u64,
+    names: string[],
+    values: u32[],
     revised: bool
 }
 
 export default function (in: Input): Output {
-    const [kind, type_kind, count, previous] = in
+    const { kind, types, restricted, previous } = in
+
+    const known = kind == Kind.Known
+    const row = integers.widen(in.argument)
+    const type_kind = known ? types.kinds[row] : 0
+    const type_argument = known ? types.first[row] : 0
 
     const mode = match kind {
         Kind.Unknown => Mode.Unknown,
@@ -34,11 +63,32 @@ export default function (in: Input): Output {
         _ => Mode.Invalid
     }
 
+    const first = mode == Mode.Declared ? integers.widen(type_argument) : 0
+
+    const count = match mode {
+        Mode.Declared => integers.widen(types.second[row]),
+        Mode.Inferred => in.inferred_count,
+        _ => 0
+    }
+
     const revised = previous != null &&
         (kind != previous.kind || count != previous.count)
 
     return {
+        kind,
+        type_kind,
+        type_argument,
+        restricted,
         mode,
+        count,
+        names: match mode {
+            Mode.Declared => memory.borrowStringRange(types.field_names, first, count),
+            _ => []
+        },
+        values: match mode {
+            Mode.Declared => memory.borrowU32Range(types.field_types, first, count),
+            _ => []
+        },
         revised
     }
 }

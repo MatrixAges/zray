@@ -10,10 +10,18 @@ const Fields = @import("../fields/root.zig");
 const Mode = @import("../../iteration.zig").Mode;
 const state_scope = @import("../../state_value/root.zig").Scope;
 const Represented = @typeInfo(@TypeOf(@import("../../state_value/root.zig").enter)).@"fn".return_type.?;
-const Initial = @import("../../iteration_layout.zig").SelectionPlan.Initial;
-const Selection = @import("../../iteration_layout.zig").SelectionPlan.Selection;
 const Step = @import("../step_seed.zig");
 const generated = @import("genz_options").generated_analysis;
+pub const Representation = enum { plain, stack, state, deep, dereference, reject };
+
+pub const SeedSelection = struct {
+    representation: Representation,
+    forwarded: ?ir.ExprId = null,
+    pure: bool = false,
+    direct_initial: bool = false,
+};
+
+pub const Initial = if (generated) @import("../../iteration.zig").Initial else @import("../initial_seed.zig").Plan;
 pub const UpdateScope = enum { None, Projected, Ordinary };
 const Self = @This();
 
@@ -33,7 +41,7 @@ loop: if (generated) void else Context.Statements = if (generated) {} else .empt
 projected_body: if (generated) void else Context.Statements = if (generated) {} else .empty,
 name: []const u8 = undefined,
 state: node.ExpressionId = undefined,
-selection: Selection = undefined,
+selection: if (generated) void else SeedSelection = undefined,
 type_id: ir.TypeId = undefined,
 initial: Initial = std.mem.zeroes(Initial),
 context: Context = undefined,
@@ -156,29 +164,21 @@ fn restoreParameterContext(self: *Self) void {
 pub const Preparation = struct {
     const Frame = Owner;
     const aggregate = @import("../../aggregate.zig");
-    const selection = @import("../../iteration_layout.zig").SelectionPlan;
     const seed_parameters = @import("../parameters_seed.zig");
     const initial = @import("../initial_seed.zig");
     const scope = @import("../../state_value/root.zig").Scope;
     const step = @import("../step_seed.zig");
-    const Admission = if (generated) @FieldType(std.meta.Child(@import("generated_lower_loop").Input), "admission") else enum { Proceed, Dereference, Reject };
+    const Admission = enum { Proceed, Dereference, Reject };
     const Error = Lower.Error;
 
-    pub fn beginLoweredLoop(frame: *Frame) Error!Admission {
+    pub fn beginSeedLoop(frame: *Frame) Error!Admission {
         const self = frame.lowering;
-        const projected = !generated and if (frame.consumer) |selected| try @import("../../iteration_value/result.zig").candidate(self.allocator, self.program, selected) else false;
+        const projected = if (frame.consumer) |selected| try @import("../../iteration_value/result_seed.zig").candidate(self.allocator, self.program, selected) else false;
+        frame.name = try self.fresh("state");
+        frame.state = try self.builder.identifier(frame.name);
+        frame.selection = try @import("../../iteration_layout/select_seed.zig").choose(self, frame.id, frame.iteration, frame.mode, frame.consumer, projected);
 
-        if (!generated) {
-            frame.name = try self.fresh("state");
-            frame.state = try self.builder.identifier(frame.name);
-        }
-
-        frame.selection = try selection.choose(self, frame.id, frame.iteration, frame.mode, frame.consumer, projected);
-
-        const admission: Admission = if (generated)
-            @fromBackingInt(@intCast(@backingInt(frame.selection.admission)))
-
-        else switch (frame.selection.representation) {
+        const admission: Admission = switch (frame.selection.representation) {
             .dereference => .Dereference,
             .reject => .Reject,
             else => .Proceed,
@@ -187,7 +187,7 @@ pub const Preparation = struct {
         if (admission == .Proceed) {
             frame.type_id = @fromBackingInt(self.program.expressions.types[@backingInt(frame.id)]);
 
-            frame.initial = if (generated) frame.selection.plan else initial.plan(.{
+            frame.initial = initial.plan(.{
                 .representation = frame.selection.representation,
                 .mode = frame.mode,
                 .state_active = self.state_active,
@@ -196,7 +196,7 @@ pub const Preparation = struct {
                 .forwarded = frame.selection.forwarded != null,
             });
 
-            frame.context = .{ .lowering = self, .declarations = &frame.body, .inline_lists = generated and frame.initial.buffered };
+            frame.context = .{ .lowering = self, .declarations = &frame.body };
         }
 
         return admission;

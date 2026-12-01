@@ -1,0 +1,44 @@
+<Module>
+    <Type from="model" as="Delivery" />
+    <Type from="effect" as="Effect" />
+
+    <Args in={Delivery.FileDelivery} out={u64?} />
+
+    <Store from="delivery" as="delivery" />
+
+    <Call fn="../../target/file/scoped" in={$in.file} />
+
+    <If on={$ctx.scoped.issue != null}>
+        <Call
+            fn="stage"
+            in={{
+                step: Effect.Step.Reject,
+                diagnostic: {
+                    code: "module",
+                    location: Effect.Location.Import,
+                    message: $ctx.scoped.issue
+                }
+            }}
+            setter={[$store.delivery.effect]}
+        />
+
+        <Return value={null} />
+    </If>
+
+    <Call
+        module="source"
+        in={{
+            ...$in.pick([
+                "signature",
+                "function_import",
+                "exported",
+                "depth",
+                "sources"
+            ]),
+            path: $ctx.scoped.path,
+            row: $ctx.scoped.row
+        }}
+    />
+
+    <Return value={$ctx.source} />
+</Module>

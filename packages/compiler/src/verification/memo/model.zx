@@ -1,0 +1,22 @@
+import type { Index } from "core/integer/index/model"
+import type { Value } from "../execution/expression/effect/model"
+
+export type Entry = {
+    scalar?: string,
+    fields: u8[],
+    condition: string
+}
+
+export type Memo = {
+    index: Index,
+    values: Entry[]
+}
+
+export type Lookup = {
+    memo: Memo,
+    id: u64
+}
+
+export type Save = Lookup & {
+    result: Value
+}

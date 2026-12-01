@@ -114,13 +114,27 @@
 
     <If on={$in.consumer != null}>
         <Call
+            fn="projection_resources"
+            in={$in.pick([
+                "frame",
+                "writer",
+                "expressions",
+                "ownership_facts",
+                "state_active",
+                "initial_plan",
+                "result_queries",
+                "result_element_storage"
+            ])}
+        />
+
+        <Call
             module="project"
-            in={[
-                $in.consumer,
-                $ctx.operand.root,
-                false,
-                null
-            ]}
+            in={{
+                resources: $ctx.projection_resources,
+                consumer: $in.consumer,
+                state: $ctx.operand.root,
+                buffered: false
+            }}
         />
 
         <Call

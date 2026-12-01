@@ -1,4 +1,5 @@
-import type { LoadedReceipt, ReceiptFile, Tree, TreeEntry } from "package_receipt_host"
+import type { LoadedReceipt, ReceiptFile } from "package_receipt_host"
+import type { ResourceEntry } from "publication_host"
 import type { Index } from "../../core/bytes/index/model"
 
 export enum Status {
@@ -49,7 +50,8 @@ export type ScanInput = {
 }
 
 export type Walk = ScanInput & {
-    tree: Tree,
+    tree: ResourceEntry[],
+    inode: u64,
     files: u64,
     bytes: u64,
     visited: u64,
@@ -63,5 +65,5 @@ export type Admission = {
 }
 
 export type Candidate = Walk.Pick("paths", "visited", "bytes") & {
-    entry: TreeEntry
+    entry: ResourceEntry
 }

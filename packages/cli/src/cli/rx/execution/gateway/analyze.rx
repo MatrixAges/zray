@@ -7,7 +7,8 @@
         <If on={$in.has_library}>
             <Return
                 value={{
-                    outcome: Gateway.AnalysisOutcome.SourceRequired
+                    outcome: Gateway.AnalysisOutcome.Rejected,
+                    failure: Gateway.Failure.GatewaySourceRequired
                 }}
             />
         </If>
@@ -28,7 +29,8 @@
         <If on={$ctx.escape_diagnostic != null}>
             <Return
                 value={{
-                    outcome: Gateway.AnalysisOutcome.OutsideProject
+                    outcome: Gateway.AnalysisOutcome.Rejected,
+                    failure: Gateway.Failure.RxEntryOutsideProject
                 }}
             />
         </If>
@@ -41,37 +43,21 @@
         />
     </If>
 
-    <If on={$in.phase == Gateway.AnalysisPhase.Documents}>
-        <If on={$in.routes != null}>
-            <Call fn="exports" in={$in.routes} />
+    <If on={$in.routes != null}>
+        <Call fn="exports" in={$in.routes} />
 
-            <If on={$ctx.exports.length == 0}>
-                <Return
-                    value={{
-                        outcome: Gateway.AnalysisOutcome.Valid
-                    }}
-                />
-            </If>
-
+        <If on={$ctx.exports.length == 0}>
             <Return
                 value={{
-                    outcome: Gateway.AnalysisOutcome.AnalyzeServices,
-                    services: $ctx.exports
+                    outcome: Gateway.AnalysisOutcome.Valid
                 }}
             />
         </If>
 
         <Return
             value={{
-                outcome: Gateway.AnalysisOutcome.Invalid
-            }}
-        />
-    </If>
-
-    <If on={$in.valid}>
-        <Return
-            value={{
-                outcome: Gateway.AnalysisOutcome.Valid
+                outcome: Gateway.AnalysisOutcome.AnalyzeServices,
+                services: $ctx.exports
             }}
         />
     </If>

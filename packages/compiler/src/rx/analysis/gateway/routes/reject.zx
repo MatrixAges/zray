@@ -1,18 +1,24 @@
+import locationOf from "./location"
+
+import type { Layout } from "../../../syntax/tree/layout"
 import type { Gateway as Output } from "./model"
 
-export type Input = [u8[], string, string?, string?]
+export type Input = [u8[], string, string?, string, Layout]
 
 export default function (in: Input): Output {
-    const [node, message, key, owner] = in
+    const [node, message, key, owner, layout] = in
 
     return {
         owner,
         routes: [],
         service_routes: [],
         failure: {
-            node,
-            message,
-            key
+            location: locationOf([
+                node,
+                key,
+                layout
+            ]),
+            message
         }
     }
 }

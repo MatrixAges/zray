@@ -276,15 +276,80 @@
         />
     </If>
 
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.ListUpdate}>
+        <Call
+            module="../../../collections/update/run"
+            in={{
+                id: $in.id,
+                ast: {
+                    lower: $in.frame,
+                    writer: $in.writer,
+                    elements: {
+                        types: $in.types,
+                        active: $in.store.active,
+                        selected: $in.projection.selected,
+                        element_storage: $in.projection.element_storage
+                    }
+                },
+                buffer: {
+                    ...$in.update.omit([
+                        "may_grow",
+                        "shared"
+                    ]),
+                    cache: $in.splice.regular,
+                    table: $in.expressions.pick([
+                        "kinds",
+                        "types",
+                        "payloads",
+                        "sequence_first",
+                        "sequence_count",
+                        "sequence_items",
+                        "projection_targets",
+                        "projection_indices",
+                        "object_first",
+                        "object_count",
+                        "object_field_indices",
+                        "object_field_values",
+                        "update_targets",
+                        "update_indices",
+                        "update_values",
+                        "collection_kinds",
+                        "collection_targets",
+                        "collection_arguments",
+                        "collection_first"
+                    ])
+                },
+                flags: $in.projection.flags,
+                may_grow: $in.update.may_grow,
+                shared: $in.update.shared
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.run,
+                uses_context: false,
+                uses_io: false
+            }}
+        />
+    </If>
+
     <Call
         fn="../../../expressions/evaluate/regular"
         in={{
-            ...$in.omit(["expressions"]),
+            ...$in.omit([
+                "expressions",
+                "update"
+            ]),
             expressions: $in.expressions.omit([
                 "parallel_first",
                 "parallel_count",
                 "parallel_tasks",
-                "parallel_fields"
+                "parallel_fields",
+                "object_first",
+                "object_count",
+                "object_field_indices",
+                "object_field_values"
             ]),
             ...$ctx.header,
             result_type: $ctx.type_expression

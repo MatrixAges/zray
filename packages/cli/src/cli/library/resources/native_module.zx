@@ -1,5 +1,3 @@
-import memory from "memory"
-
 import type { NativeModules } from "../../command/scope/model"
 
 export type Input = {
@@ -17,18 +15,16 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { modules, index } = in
+    const module = in.modules[in.index]
 
-    const path = memory.readTextColumn(modules.paths, index, true)
-    const header = memory.readTextColumn(modules.headers, index, true)
-    const bundle = (memory.readTextListColumn(modules.bundles, index, false) ?? [])
+    const { path, header, bundle_files } = module
 
     return {
-        name: (memory.readTextColumn(modules.names, index, false) ?? ""),
-        includes: memory.readTextListColumn(modules.includes, index, true),
-        has_bundle: path != null || bundle.length != 0,
+        name: module.name,
+        includes: module.include_paths,
+        has_bundle: path != null || bundle_files.length != 0,
         header,
         path,
-        bundle_files: bundle
+        bundle_files
     }
 }

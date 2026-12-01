@@ -6,7 +6,6 @@ const Disk = @import("../cache.zig");
 const Libraries = @import("../library/inputs.zig");
 const sources = @import("../sources.zig");
 const toolchain = @import("toolchain_cache");
-const Export = @import("../../package/manifest/model.zig").Export;
 const layouts = @import("cli_abi").layouts.@"zig:compilation_host";
 const Dependencies = layouts.CompilationDependencies;
 const rules = @import("cli_source");
@@ -236,7 +235,6 @@ fn runLibraryBuild(self: *State, manifest: bool) !Status {
 }
 
 pub const LibraryResources = struct {
-    fallback: [1]Export = undefined,
     analyzed: ?@import("../library/analyze.zig").Result = null,
     library: ?compiler.library.Result = null,
     sources: std.ArrayList(compiler.project.Source) = .empty,
@@ -301,10 +299,7 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
             .Analyze => {
                 var configured = self.loaded;
 
-                if (step.fallback) |fallback| {
-                    build.fallback = .{.{ .path = fallback.path, .source = fallback.source }};
-                    configured.config.exports = &build.fallback;
-                }
+                configured.config.exports = step.exports orelse configured.config.exports;
 
                 build.analyzed = try @import("../library/analyze.zig").run(context.allocator, .{
                     .io = context.io,

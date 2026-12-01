@@ -5,8 +5,7 @@ const Loaded = @import("../project.zig").Loaded;
 const Inputs = @import("watch_inputs").Inputs;
 const memory = @import("zx").memory;
 const workflow = @import("cli_source").library_analyze;
-const Export = @import("../../package/manifest/model.zig").Export;
-const Text = @import("../sources/text.zig");
+const Sources = @import("../sources.zig");
 const Libraries = @import("inputs.zig");
 const abi = @import("cli_abi").layouts.@"zig:library_workflow_host";
 const CompiledLoad = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(workflow.Output), "compiled")));
@@ -101,15 +100,12 @@ pub const Options = struct {
 pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
     var analysis: State = .{ .allocator = allocator, .options = &options };
     const exports = options.loaded.config.exports;
-    const names = memory.borrowTextColumn("path", exports);
-    const modules = memory.borrowReadColumn(?[]const u8, "module", exports);
-    const sources = memory.borrowTextColumn("source", exports);
     var invocation = std.heap.ArenaAllocator.init(options.backing);
 
     defer invocation.deinit();
     defer analysis.deinit();
 
-    var input = (try rules.initial_library_analysis.executeIn(invocation.allocator(), &.{ .export_count = exports.len, .root = options.loaded.project.root_dir, .names = @ptrCast(&names), .sources = @ptrCast(&sources), .modules = @ptrCast(&modules), .library = options.loaded.config.library, .preserve_legacy = options.preserve_zig_entry })).*;
+    var input = (try rules.initial_library_analysis.executeIn(invocation.allocator(), &.{ .exports = exports, .root = options.loaded.project.root_dir, .library = options.loaded.config.library, .preserve_legacy = options.preserve_zig_entry })).*;
 
     while (true) {
         const step = try workflow.executeIn(invocation.allocator(), &input);
@@ -148,11 +144,11 @@ const State = struct {
     count: usize = 0,
     cache: *compiler.project.ParseCache = undefined,
     libraries: ?Libraries = null,
-    texts: ?Text.Cache = null,
+    texts: ?Sources.RetainedTexts = null,
     active: ?compiler.project.Options = null,
     detected: []const compiler.project.Source = &.{},
     fn deinit(self: *State) void {
-        if (self.texts) |*texts| texts.deinit();
+        if (self.texts) |*texts| texts.store.deinit();
         if (self.libraries) |*libraries| libraries.deinit();
 
         if (self.result) |*result| {
@@ -172,10 +168,6 @@ const State = struct {
     fn memory(self: *State) std.mem.Allocator {
         return self.result.?.arena.allocator();
     }
-
-    fn exports(self: *const State) []const Export {
-        return self.options.loaded.config.exports;
-    }
 };
 
 fn beginLibraryAnalysis(self: *State) anyerror!void {
@@ -186,7 +178,7 @@ fn beginLibraryAnalysis(self: *State) anyerror!void {
 
     const owned = arena.allocator();
 
-    self.result.?.modules = try owned.alloc(Module, self.exports().len);
+    self.result.?.modules = try owned.alloc(Module, self.options.loaded.config.exports.len);
 
     self.cache = self.options.parse_cache orelse local: {
         const cache = try owned.create(compiler.project.ParseCache);
@@ -197,7 +189,9 @@ fn beginLibraryAnalysis(self: *State) anyerror!void {
     };
 
     self.libraries = .{ .allocator = owned };
-    self.texts = .{ .allocator = owned };
+    self.texts = .{ .store = .{ .arena = arena } };
+
+    try self.texts.?.store.initialize();
 }
 
 fn readLibraryDependencies(self: *State, path: []const u8) anyerror!bool {
@@ -205,7 +199,7 @@ fn readLibraryDependencies(self: *State, path: []const u8) anyerror!bool {
     project.entry = try self.memory().dupe(u8, path);
 
     const options = self.options;
-    const stored = try @import("../sources.zig").readLibrary(options.io, self.memory(), project, self.cache, options.inputs, &self.libraries.?, &self.texts.?);
+    const stored = try Sources.readLibrary(options.io, self.memory(), project, self.cache, options.inputs, &self.libraries.?, &self.texts.?);
 
     project.compiled_libraries = self.libraries.?.libraries.items;
     self.active = project;

@@ -9,7 +9,8 @@ export type Jobs = {
     entries: u64,
     types: bool,
     functions: View,
-    selected?: u64[]
+    selected?: u64[],
+    force_regular: bool
 }
 
 export type Input = {
@@ -50,7 +51,7 @@ export default function (in: Input): Output {
 
     const index = selected == null ? row : selected[row]
 
-    const regular = readBool({
+    const regular = jobs.force_regular || readBool({
         column: jobs.functions.regular,
         row: index
     })

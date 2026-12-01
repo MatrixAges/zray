@@ -1,0 +1,68 @@
+import type { Output as Request } from "../../analyzer/declarations/request"
+import type { Input as Host } from "./publication_model"
+
+export type Input = Host
+
+export type Output = Request
+
+export default function (in: Input): Output {
+    return {
+        request: {
+            context: {
+                base: in.base,
+                resolved: in.resolved,
+                visiting: in.visiting,
+                native_interface: in.native_interface,
+                source: {
+                    native: in.native,
+                    indexed: in.indexed ?? {
+                        bytes: [],
+                        types: {
+                            nodes: [],
+                            fields: [],
+                            items: []
+                        },
+                        order: [],
+                        declarations: [],
+                        members: []
+                    }
+                },
+                aliases: {
+                    rows: in.alias_rows.count == 0 ? null : in.alias_rows,
+                    row_count: in.alias_rows.count,
+                    names: [],
+                    ids: []
+                }
+            },
+            delta: {
+                kinds: [],
+                first: [],
+                second: [],
+                labels: [],
+                children: [],
+                field_types: [],
+                field_names: [],
+                names: []
+            },
+            cache: {
+                names: [],
+                ids: []
+            },
+            initialize: in.initialize,
+            named: in.name != null,
+            name: in.name ?? {
+                text: "",
+                start: 0,
+                end: 0
+            },
+            reference: in.reference
+        },
+        shared: in.origin != null,
+        origins: in.origins,
+        origin: in.origin ?? {
+            kind: 0,
+            owner: "",
+            member: ""
+        }
+    }
+}

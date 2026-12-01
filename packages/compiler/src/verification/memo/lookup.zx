@@ -1,0 +1,26 @@
+import integers from "std:integer"
+import get from "core/integer/index/get"
+
+import type { Value } from "../execution/expression/effect/model"
+import type { Lookup as Input } from "./model"
+
+export type Output = Value?
+
+export default function (in: Input): Output {
+    const row = get({
+        index: in.memo.index,
+        key: integers.narrow(in.id)
+    })
+
+    if (row == null) {
+        return null
+    }
+
+    const found = in.memo.values[row]
+
+    return {
+        text: found.scalar,
+        fields: found.fields,
+        safe: found.condition
+    }
+}

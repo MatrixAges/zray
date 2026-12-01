@@ -1,12 +1,36 @@
 const std = @import("std");
 const Inputs = @import("watch_inputs").Inputs;
 const compiler = @import("compiler");
-const model = @import("../package/manifest/model.zig");
-pub const NativeModule = model.NativeModule;
-pub const NativeInterface = model.NativeInterface;
-pub const Config = model.Manifest;
+const scope_result = std.meta.Child(@import("cli_source").native_scope_finish.Output);
+pub const Config = std.meta.Child(@FieldType(scope_result, "config"));
+const StageTurn = std.meta.Child(@import("cli_source").advance_library_stage.Input);
+const StageInput = std.meta.Child(@FieldType(StageTurn, "stage"));
+pub const AbiInput = std.meta.Child(@FieldType(StageInput, "abi"));
 pub const NativeSettings = @import("project/scopes.zig").NativeSettings;
-pub const Loaded = struct { project: compiler.project.Options, config: Config = .{ .name = "", .version = "" }, native_settings: []const NativeSettings = &.{}, diagnostic: ?[]const u8 = null };
+
+pub const Loaded = struct {
+    project: compiler.project.Options,
+    config: Config = .{
+        .name = "",
+        .version = "",
+        .entry = null,
+        .library = null,
+        .exports = &.{},
+        .private = false,
+        .dependencies = &.{},
+        .dev_dependencies = &.{},
+        .workspace = null,
+        .native_interfaces = &.{},
+        .externals = &.{},
+        .native_modules = &.{},
+        .libraries = &.{},
+        .include_paths = &.{},
+        .library_paths = &.{},
+    },
+    native_settings: NativeSettings = &.{},
+    abi_scope: @FieldType(AbiInput, "scope") = null,
+    diagnostic: ?[]const u8 = null,
+};
 
 pub fn load(io: std.Io, allocator: std.mem.Allocator, entry: []const u8, config_path: ?[]const u8) !Loaded {
     return loadWithInputs(io, allocator, entry, config_path, null);
@@ -30,11 +54,12 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, entry: []const u
             .entry = loaded.project.entry,
             .root_dir = root_dir,
             .package_scopes = packages.scopes,
-            .externals = resolved.config.externals,
+            .externals = resolved.externals,
             .native_interfaces = resolved.interfaces,
         },
         .config = resolved.config,
         .native_settings = resolved.settings,
+        .abi_scope = resolved.abi_scope,
     };
 }
 
@@ -44,7 +69,6 @@ pub fn includeStandard(allocator: std.mem.Allocator, loaded: Loaded, required: [
     const configured = loaded.config.native_modules;
     const catalog_names = memory.borrowTextColumn("module", standard);
     const catalog_paths = memory.borrowTextColumn("implementation_path", standard);
-    const configured_names = memory.borrowTextColumn("name", configured);
     const generated_names = memory.borrowTextColumn("name", generated);
 
     const input: std.meta.Child(linkage.Input) = .{
@@ -53,7 +77,7 @@ pub fn includeStandard(allocator: std.mem.Allocator, loaded: Loaded, required: [
             .paths = @ptrCast(&catalog_paths),
             .count = standard.len,
         },
-        .configured = &.{ .names = @ptrCast(&configured_names), .count = configured.len },
+        .configured = configured,
         .generated = &.{ .names = @ptrCast(&generated_names), .count = generated.len },
         .required = required,
         .standard_root = standard_root,
@@ -67,55 +91,11 @@ pub fn includeStandard(allocator: std.mem.Allocator, loaded: Loaded, required: [
         .ConflictingModuleName => return error.ConflictingModuleName,
     }
 
-    if (plan.additions.len == 0) return loaded;
-
-    const modules = try allocator.alloc(NativeModule, configured.len + plan.additions.len);
-
-    @memcpy(modules[0..configured.len], configured);
-
-    for (modules[configured.len..], plan.additions) |*module, addition| {
-        module.* = try @import("zx").columns.bridge(NativeModule, allocator, addition);
-    }
-
     var result = loaded;
 
-    result.config.native_modules = modules;
+    result.config.native_modules = plan.modules;
 
     return result;
 }
 
 const memory = @import("zx").memory;
-const Backend = std.meta.Child(@import("cli_source").build_native_application.Input);
-const Native = std.meta.Child(@FieldType(Backend, "native"));
-const Setup = std.meta.Child(@FieldType(Native, "setup"));
-const Modules = std.meta.Child(@FieldType(Native, "modules"));
-const settings_fields = .{ .names = "name", .roots = "root", .includes = "include_paths" };
-
-const module_fields = .{
-    .names = "name",
-    .includes = "include_paths",
-    .paths = "path",
-    .headers = "header",
-    .bundles = "bundle_files",
-};
-
-pub const NativeInput = struct {
-    settings_columns: memory.ReadFields(settings_fields),
-    module_columns: memory.ReadFields(module_fields),
-    settings: std.meta.Child(@FieldType(Setup, "settings")),
-    setup: Setup,
-    modules: Modules,
-    pub fn init(self: *NativeInput, loaded: *const Loaded) void {
-        self.settings_columns = memory.borrowReadFields(settings_fields, loaded.native_settings);
-        self.module_columns = memory.borrowReadFields(module_fields, loaded.config.native_modules);
-        self.settings = self.settings_columns.bind(@TypeOf(self.settings));
-        self.modules = self.module_columns.bind(Modules);
-
-        self.setup = .{
-            .root = loaded.project.root_dir,
-            .includes = loaded.config.include_paths,
-            .libraries = loaded.config.library_paths,
-            .settings = &self.settings,
-        };
-    }
-};

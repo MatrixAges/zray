@@ -16,7 +16,7 @@ pub fn lower(self: *Lower, id: ir.ExprId, value: ir.Transform) Lower.Error!node.
 
     const list_type = self.program.expression(value.target).type_id;
     const child = try @import("../state_value/element_emission.zig").Elements.typeExpr(self, list_type);
-    const errors = try @import("../error_effects.zig").expression(self, id);
+    const errors = try @import("zx").error_effects.expressionWith(self.allocator, self.program.types, self.program.functions, self.program.expressions, id, self.function_errors);
     const worker = try @import("worker_seed.zig").build(self, value, child, errors);
     const less = try functions.less(self, child);
     const sort = try functions.sort(self, child, errors);

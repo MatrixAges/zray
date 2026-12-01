@@ -1,5 +1,9 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
+import type {
+    Buffer,
+    Expressions as Updates
+} from "../../../collections/update/workflow"
 import type { Expressions } from "../../../expressions/evaluate/model"
 import type { Input as RegularInput } from "../../../expressions/evaluate/regular"
 import type { Sequence } from "../../../node_headers/block/sequence/model"
@@ -28,7 +32,17 @@ export type Evaluation = RegularInput.Omit(
     "result_type",
     "expressions"
 ) & {
-    expressions: Expressions & ParallelColumns
+    expressions: Expressions & ParallelColumns & Updates,
+    update: Buffer.Pick(
+        "first",
+        "transfers",
+        "store_backed",
+        "deferred_lists",
+        "iteration"
+    ) & {
+        may_grow: bool,
+        shared: bool
+    }
 }
 
 export type Input = Source & {

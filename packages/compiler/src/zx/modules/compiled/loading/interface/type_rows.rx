@@ -1,9 +1,8 @@
 <Module>
     <Type from="publication" as="Publication" />
+    <Type from="rows" as="Rows" />
 
-    <Args in={Publication.Types} out={void} />
-
-    <Store from="rows" as="rows" />
+    <Args in={Publication.Types} out={Rows.Type[]} />
 
     <Call
         fn="list_count"
@@ -14,24 +13,12 @@
     />
 
     <Call
-        fn="stage"
+        fn="types"
         in={{
-            kind: Publication.Kind.AllocateTypes,
-            row: $in.output,
-            text: "",
+            ...$in,
             count: $ctx.list_count
         }}
-        setter={[$store.rows.pending]}
     />
 
-    <Loop on={$in.index < $in.count}>
-        <Call
-            module="next_type"
-            in={{
-                ...$in.omit(["output"]),
-                count: $ctx.list_count,
-                index: 0
-            }}
-        />
-    </Loop>
+    <Return value={$ctx.types} />
 </Module>

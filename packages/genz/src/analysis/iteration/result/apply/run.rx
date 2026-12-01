@@ -29,7 +29,15 @@
     <If on={!$ctx.analyze.primitive}>
         <Call
             fn="set_projections"
-            in={$ctx.analyze.projections}
+            in={[
+                $store.history.record.pick([
+                    "types",
+                    "owners",
+                    "values",
+                    "ready"
+                ]),
+                $ctx.analyze.projections
+            ]}
             setter={[$store.history.record]}
         />
     </If>
@@ -44,6 +52,22 @@
             plan: $ctx.analyze
         }}
     />
+
+    <If on={!$ctx.analyze.primitive}>
+        <Call
+            fn="set_projections"
+            in={[
+                $store.history.record.pick([
+                    "types",
+                    "owners",
+                    "values",
+                    "ready"
+                ]),
+                []
+            ]}
+            setter={[$store.history.record]}
+        />
+    </If>
 
     <Return value={$ctx.apply_plan} />
 </Module>

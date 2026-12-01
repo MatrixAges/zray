@@ -11,25 +11,31 @@ const generated = @import("genz_options").generated_analysis;
 const entry = if (generated) @import("generated_lower_loop") else struct {};
 const Input = if (generated) std.meta.Child(entry.Input) else void;
 const RenewalSource = if (generated) std.meta.Child(std.meta.Child(@FieldType(Input, "renewal_source"))) else void;
+const Representation = if (generated) std.meta.Child(Store("store_0")) else void;
+pub const Initial = if (generated) std.meta.Child(std.meta.Child(@FieldType(Representation, "initial_plan"))) else void;
 
 fn Store(comptime field: []const u8) type {
     return std.meta.Child(@FieldType(entry.zx_pending, field));
 }
 
 const StoreHost = if (generated) struct {
-    const State = std.meta.Child(Store("store_1"));
+    const State = std.meta.Child(Store("store_2"));
     const Cache = std.meta.Child(@typeInfo(@FieldType(State, "fields_cache")).optional.child);
 
     frame: *Frame,
-    store_1: *Store("store_1"),
+    store_2: *Store("store_2"),
+    store_3: *Store("store_3"),
     drained_parts: std.ArrayList(u64) = .empty,
     span_state: State = undefined,
-    projection_state: std.meta.Child(Store("store_1")) = undefined,
+    cache_state: State = undefined,
     fields_cache: Cache = undefined,
+    projection_keys: []const u32 = &.{},
+    resources: @import("iteration_value/root.zig").Resources = undefined,
+    resources_open: bool = false,
     pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
         const frame = self.frame;
 
-        if (pending.store_0) |next| {
+        if (pending.store_1) |next| {
             if (next.guard_name) |name| {
                 const slot = &frame.lowering.names[@backingInt(frame.iteration.condition_parameter)];
 
@@ -42,22 +48,27 @@ const StoreHost = if (generated) struct {
             }
         }
 
-        if (pending.store_2 != null) {
-            try prepare.enterLoopRepresentation(frame);
+        if (pending.store_0) |next| {
+            if (next.initial_plan) |plan| {
+                frame.initial = plan.*;
+                frame.type_id = @fromBackingInt(frame.lowering.program.expressions.types[@backingInt(frame.id)]);
+                frame.context = .{ .lowering = frame.lowering, .declarations = &frame.body, .inline_lists = plan.buffered };
+
+                self.resources.push(&frame.context);
+
+                self.resources_open = true;
+            } else if (next.active) {
+                try prepare.enterLoopRepresentation(frame);
+            }
         }
 
-        if (pending.store_1) |next| {
-            if (next.projection) |request| {
-                self.projection_state = next.*;
-                self.projection_state.projection = null;
-                self.projection_state.projected = try @import("iteration_value/result.zig").applyProjection(frame.lowering, request);
-                self.store_1.* = &self.projection_state;
-            } else if (next.prepare_fields orelse false) {
+        if (pending.store_2) |next| {
+            if (next.prepare_fields orelse false) {
                 self.fields_cache = frame.lowering.cache.view(Cache);
-                self.projection_state = next.*;
-                self.projection_state.prepare_fields = null;
-                self.projection_state.fields_cache = &self.fields_cache;
-                self.store_1.* = &self.projection_state;
+                self.cache_state = next.*;
+                self.cache_state.prepare_fields = null;
+                self.cache_state.fields_cache = &self.fields_cache;
+                self.store_2.* = &self.cache_state;
             } else if (next.publication) |publication| {
                 const target = &frame.body;
                 self.span_state = next.*;
@@ -77,7 +88,7 @@ const StoreHost = if (generated) struct {
                     if (publication.last) |span| try target.append(unpackSpan(span));
                 }
 
-                self.store_1.* = &self.span_state;
+                self.store_2.* = &self.span_state;
             } else {
                 if (next.fields) |fields| frame.fields = .{
                     .states = fields.states,
@@ -89,11 +100,25 @@ const StoreHost = if (generated) struct {
                     .capacity = if (fields.capacity) |capacity| .{ .operation = @fromBackingInt(capacity.operation), .source = capacity.source } else null,
                 };
 
-                self.store_1.* = next;
+                self.store_2.* = next;
             }
         }
 
         if (pending.store_3) |next| {
+            if (next.projections) |keys| {
+                if (keys.len == 0) frame.lowering.cache.removeKeys(self.projection_keys);
+
+                self.projection_keys = keys;
+            }
+
+            self.store_3.* = next;
+        }
+
+        if (pending.store_4) |next| {
+            try frame.lowering.cache.put(frame.lowering.allocator, @fromBackingInt(next.id), @fromBackingInt(next.value));
+        }
+
+        if (pending.store_5) |next| {
             frame.parameters.flags = .{
                 next.active,
                 next.remove_state_condition,
@@ -113,11 +138,11 @@ const StoreHost = if (generated) struct {
             if (frame.initial.parameters == .Deep) prepare.openLoopParameterContext(frame);
         }
 
-        if (pending.store_4) |next| {
+        if (pending.store_6) |next| {
             if (next.name) |name| self.rename(name);
         }
 
-        if (pending.store_5) |next| {
+        if (pending.store_7) |next| {
             if (next.projected) |projected| {
                 frame.openUpdate(if (projected) .Projected else .Ordinary, next.delayed);
             } else {
@@ -183,13 +208,6 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
     const Views = std.meta.Child(@FieldType(Input, "parameters"));
     const Index = std.meta.Child(@FieldType(Views, "state"));
     const self = frame.lowering;
-    const admission = try prepare.beginLoweredLoop(frame);
-    var resources: @import("iteration_value/root.zig").Resources = undefined;
-
-    if (admission == .Proceed) resources.push(&frame.context);
-
-    defer if (admission == .Proceed) resources.pop();
-
     const state_view = self.state_symbols.view(Index);
     const stack_view = self.stack_symbols.view(Index);
 
@@ -203,10 +221,13 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
 
     comptime std.debug.assert(@typeInfo(node.ExpressionId).@"enum".tag_type == u32);
 
-    var state: Store("store_1") = &std.mem.zeroes(std.meta.Child(Store("store_1")));
-    var host: StoreHost = .{ .frame = frame, .store_1 = &state };
+    var state: Store("store_2") = &std.mem.zeroes(std.meta.Child(Store("store_2")));
+    var history: Store("store_3") = &std.mem.zeroes(std.meta.Child(Store("store_3")));
+    var host: StoreHost = .{ .frame = frame, .store_2 = &state, .store_3 = &history };
 
     defer host.drained_parts.deinit(self.workspace);
+    defer if (host.resources_open) host.resources.pop();
+    defer self.cache.removeKeys(host.projection_keys);
 
     const Ownership = std.meta.Child(@FieldType(Input, "ownership_facts"));
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Ownership, "types")), self.program.types);
@@ -228,7 +249,6 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
     const conversion_source = conversion.borrowSource(self, &writer, &conversion_types, &conversion_tables);
 
     const input: Input = .{
-        .admission = admission,
         .frame = @ptrCast(self),
         .writer = @ptrCast(&writer),
         .conversion = &.{
@@ -242,14 +262,14 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
             .layout = consumer.layout,
         } else null,
         .ownership_facts = &ownership,
+        .result_queries = zx.columns.slice(@FieldType(Input, "result_queries"), self.state_plan.queries),
+        .result_element_storage = self.state_plan.element_storage,
         .state_active = self.state_active,
         .scratch = std.mem.indexOfScalar(u32, self.placement.scratch_loops, @backingInt(frame.id)) != null,
-        .forwarded = if (frame.selection.forwarded) |call| @backingInt(call) else null,
         .id = @backingInt(frame.id),
         .type_id = self.program.expressions.types[@backingInt(frame.id)],
         .initial = @backingInt(frame.iteration.initial),
         .parameters = &parameters,
-        .initial_plan = &frame.initial,
         .condition = @backingInt(frame.iteration.condition),
         .body = @backingInt(frame.iteration.body),
         .postcondition = frame.iteration.postcondition,
@@ -263,6 +283,18 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
         .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), @as(*const ir.ExpressionTable, &self.program.expressions)),
         .symbol_types = self.program.symbols.types,
         .flags = std.mem.sliceAsBytes(self.plan.flags),
+        .layout_source = &.{
+            .state_queries = zx.columns.slice(@FieldType(std.meta.Child(@FieldType(Input, "layout_source")), "state_queries"), self.state_plan.queries),
+            .function_inputs = self.program.functions.input_types,
+            .function_outputs = self.program.functions.output_types,
+            .pure_functions = self.pure_functions,
+            .local_functions = self.local_functions,
+            .value_functions = self.value_functions,
+            .identity_free_functions = self.identity_free_functions,
+            .symbol_count = self.program.symbols.count(),
+            .mode = @fromBackingInt(@intCast(@backingInt(frame.mode))),
+            .fields_allowed = self.loop_fields == null and self.iteration_value == null and self.capture == null,
+        },
     };
 
     const output = entry.executeIn(temporary, &input, &host) catch |err| return @import("construction/publication.zig").failure(err);

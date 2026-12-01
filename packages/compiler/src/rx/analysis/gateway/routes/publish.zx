@@ -1,5 +1,7 @@
+import locationOf from "./location"
 import { Issue } from "./model"
 
+import type { Layout as Tree } from "../../../syntax/tree/layout"
 import type { Conflict, Layout, Prepared as Output, Route, Rows } from "./model"
 
 export type Input = {
@@ -7,10 +9,11 @@ export type Input = {
     layout: Layout,
     conflicts: Conflict,
     services: string?[]
+    tree: Tree
 }
 
 export default function (in: Input): Output {
-    const { rows, layout, conflicts, services } = in
+    const { rows, layout, conflicts, services, tree } = in
 
     if (conflicts.issue != Issue.None) {
         const overlap = conflicts.issue == Issue.Overlap
@@ -19,8 +22,11 @@ export default function (in: Input): Output {
             routes: [],
             service_routes: [],
             failure: {
-                node: rows.nodes[conflicts.row],
-                key: overlap ? "path" : "service",
+                location: locationOf([
+                    rows.nodes[conflicts.row],
+                    overlap ? "path" : "service",
+                    tree
+                ]),
                 message: match {
                     overlap => "Gateway routes overlap after Group prefix expansion",
                     _ =>
@@ -37,8 +43,11 @@ export default function (in: Input): Output {
             routes: [],
             service_routes: [],
             failure: {
-                node: rows.nodes[count],
-                key: rows.groups[count] ? "prefix" : "path",
+                location: locationOf([
+                    rows.nodes[count],
+                    rows.groups[count] ? "prefix" : "path",
+                    tree
+                ]),
                 message:
                     "Gateway paths must be absolute literal paths without query, fragment, parameters or wildcards"
             }
@@ -57,7 +66,11 @@ export default function (in: Input): Output {
 
             if (!rows.groups[row]) {
                 state.routes = state.routes.push({
-                    node: rows.nodes[row],
+                    location: locationOf([
+                        rows.nodes[row],
+                        null,
+                        tree
+                    ]),
                     path: layout.paths[row],
                     method: rows.methods[row],
                     service: services[row] ?? "",

@@ -1,0 +1,52 @@
+<Module>
+    <Type from="declaration_model" as="Native" />
+    <Type from="prototype_model" as="Prototype" />
+
+    <Args in={Native.Source} out={Prototype.Output} />
+
+    <Call
+        fn="signature_source"
+        in={$in.pick([
+            "signatures",
+            "id"
+        ])}
+    />
+
+    <Call
+        fn="../functions/body/execute/resolve_types"
+        in={{
+            frame: $in.frame,
+            input_id: $ctx.signature_source.input,
+            output_id: $ctx.signature_source.output,
+            value: false,
+            public_value: false
+        }}
+    />
+
+    <Call fn="../../ast/rows/origin" in={$in.writer} />
+
+    <Call
+        module="prototype"
+        in={{
+            ...$ctx.signature_source.omit([
+                "input",
+                "output"
+            ]),
+            index: $in.id,
+            ...$ctx.resolve_types,
+            bases: $ctx.origin
+        }}
+    />
+
+    <Call fn="publish_prototype" />
+
+    <Call
+        fn="model.publishAstRows"
+        in={[
+            $in.writer,
+            $ctx.publish_prototype
+        ]}
+    />
+
+    <Return value={$ctx.prototype} />
+</Module>

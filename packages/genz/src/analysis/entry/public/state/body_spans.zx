@@ -1,4 +1,4 @@
-import append from "../../../node_headers/block/sequence/record"
+import append from "../../../node_headers/block/sequence/append"
 
 import type { StateConversion } from "ast_rows"
 import type { Sequence as Output } from "../../../node_headers/block/sequence/model"
@@ -8,57 +8,49 @@ export type Input = [StateConversion, u64, StateConversion]
 export default function (in: Input): Output {
     const [argument, binding, result] = in
 
-    const conversions = [
-        argument,
-        result
+    const groups = [
+        argument.parts,
+        [
+            argument.last,
+            binding
+        ],
+        result.parts,
+        [result.last]
     ]
 
-    const sequence: Output = {
-        parts: [],
-        last: 0
-    }
+    const parts: u64[] = []
+    const last: u64 = 0
 
     return loop({
-        sequence,
+        parts,
+        last,
+        group: 0,
         index: 0
     }, {
-        while: state => state.index < conversions.length,
+        while: state => state.group < groups.length,
         next: state => {
-            const conversion = conversions[state.index]
-            const parts = conversion.parts
+            const spans = groups[state.group]
 
-            const collected = loop({
-                sequence: state.sequence,
-                index: 0
-            }, {
-                while: part => part.index < parts.length,
-                next: part => {
-                    part.sequence = append([
-                        part.sequence.parts,
-                        part.sequence.last,
-                        parts[part.index]
-                    ])
-                    part.index += 1
-                },
-                return: part => part.sequence
-            })
+            if (state.index == spans.length) {
+                state.group += 1
+                state.index = 0
+            } else {
+                const next = append({
+                    last: state.last,
+                    span: spans[state.index]
+                })
 
-            state.sequence = append([
-                collected.parts,
-                collected.last,
-                conversion.last
-            ])
+                if (next.emit != null) {
+                    state.parts = state.parts.push(next.emit)[0]
+                }
 
-            if (state.index == 0) {
-                state.sequence = append([
-                    state.sequence.parts,
-                    state.sequence.last,
-                    binding
-                ])
+                state.last = next.last
+                state.index += 1
             }
-
-            state.index += 1
         },
-        return: state => state.sequence
+        return: state => ({
+            parts: state.parts,
+            last: state.last
+        })
     })
 }

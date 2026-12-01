@@ -1,12 +1,11 @@
 import { request_text_fields } from "../const"
+import readIdentity from "./read_identity"
 
-import type { Cursor as Output } from "./fields"
-
-export type Input = u8[]
+import type { Cursor as Output, Operation as Input } from "./fields"
 
 export default function (in: Input): Output {
     return {
-        identity: in,
+        identity: readIdentity(in.bytes),
         fields: [],
         count: request_text_fields
     }

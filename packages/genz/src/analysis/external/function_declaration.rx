@@ -1,0 +1,63 @@
+<Module>
+    <Type from="declaration_model" as="Native" />
+
+    <Args in={Native.Declaration} out={Native.Published} />
+
+    <Call fn="call_source" in={$in} />
+
+    <Call
+        module="build"
+        in={{
+            ...$ctx.call_source,
+            writer: $in.writer
+        }}
+    />
+
+    <Call
+        module="function_signature"
+        in={$in.pick([
+            "frame",
+            "writer",
+            "signatures",
+            "id"
+        ])}
+    />
+
+    <Call fn="../../ast/rows/origin" in={$in.writer} />
+    <Call fn="../../ast/rows/count/declarations" in={$in.writer} />
+
+    <Call
+        fn="function_rows"
+        in={{
+            writer: $in.writer,
+            signature: $ctx.function_signature,
+            span: $ctx.build.span,
+            declaration_base: $ctx.declarations,
+            field_base: $ctx.origin.field_base,
+            exported: $in.exported
+        }}
+    />
+
+    <Call
+        fn="model.publishAstRows"
+        in={[
+            $in.writer,
+            $ctx.function_rows
+        ]}
+    />
+
+    <Call
+        fn="../node_headers/block/span"
+        in={[
+            $ctx.declarations,
+            1
+        ]}
+    />
+
+    <Return
+        value={{
+            span: $ctx.span,
+            uses_allocator: $ctx.build.uses_allocator
+        }}
+    />
+</Module>

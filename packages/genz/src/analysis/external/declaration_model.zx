@@ -1,0 +1,38 @@
+import type { AstWriter } from "ast_rows"
+import type { Table as Signatures } from "core/signature_table/model"
+import type { Table } from "core/type_table/model"
+import type { Lowering } from "lowering_host"
+import type { Input as Body } from "./model"
+
+export type Rows = Signatures.Pick(
+    "input_types",
+    "output_types",
+    "native_allocators",
+    "native_io",
+    "native_process",
+    "native_modules",
+    "native_members",
+    "native_tuples",
+    "native_fallible",
+    "native_errors"
+)
+
+export type Source = {
+    frame: Lowering,
+    writer: AstWriter,
+    signatures: Rows,
+    id: u32
+}
+
+export type Declaration = Source & {
+    types: Table,
+    aliases: u8[][],
+    exported: bool
+}
+
+export type Published = {
+    span: u64,
+    uses_allocator: bool
+}
+
+export type Call = Body.Omit("bases")

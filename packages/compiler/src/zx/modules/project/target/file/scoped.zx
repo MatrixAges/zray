@@ -1,3 +1,4 @@
+import { missing_owner } from "../const"
 import resolve from "../file"
 import select from "./select"
 
@@ -8,6 +9,13 @@ export type Input = FileRequest & FileProbe.Omit("path")
 export type Output = FileSelection
 
 export default function (in: Input): Output {
+    if (in.roots.length != 0 && in.owner == null) {
+        return {
+            path: "",
+            issue: missing_owner
+        }
+    }
+
     const target = resolve(in.pick([
         "path",
         "allow_rx",

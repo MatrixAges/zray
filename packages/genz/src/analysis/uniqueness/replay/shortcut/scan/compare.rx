@@ -6,9 +6,14 @@
 
     <If on={$in.cursor.phase == Trace.Phase.Settled}>
         <Call
+            fn="integer.widen"
+            in={$in.tables.settled.index.order[$in.cursor.visit]}
+        />
+
+        <Call
             fn="../../ordered/settled"
             in={{
-                previous: $in.cursor.visit,
+                previous: $ctx.widen,
                 current: $in.row,
                 left: $in.tables.settled.trace,
                 right: $in.tables.settled.memo
@@ -19,9 +24,14 @@
     </If>
 
     <Call
+        fn="integer.widen"
+        in={$in.tables.demanded.index.order[$in.cursor.visit]}
+    />
+
+    <Call
         fn="../../ordered/demanded"
         in={{
-            previous: $in.cursor.visit,
+            previous: $ctx.widen,
             current: $in.row,
             left: $in.tables.demanded.trace,
             right: $in.tables.demanded.memo

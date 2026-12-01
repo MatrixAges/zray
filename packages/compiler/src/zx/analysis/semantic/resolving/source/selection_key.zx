@@ -1,11 +1,12 @@
 import item from "./item"
 import node from "./node"
 
-import type { Name, Source } from "./model"
+import type { Name, Reference, Source } from "./model"
 
 export type Input = {
     source: Source
     position: u64
+    reference: Reference
 }
 
 export type Output = {
@@ -20,12 +21,15 @@ export default function (in: Input): Output {
 
     if (native != null) {
         return {
-            name: native.keys[position],
+            name: native.nodes[in.reference.index].names[position],
             next: position + 1
         }
     }
 
-    const edge = item(in)
+    const edge = item({
+        source,
+        position
+    })
 
     const value = node({
         source,

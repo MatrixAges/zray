@@ -1,36 +1,11 @@
 <Module>
     <Type from="workflow" as="Access" />
     <Type from="model" as="Fields" />
-    <Type from="view" as="FieldView" />
     <Type from="../object_closure/effect" as="ObjectEffect" />
 
     <Args in={Access.Read} out={u32} />
 
     <Store from="../object_closure/object" as="object" />
-
-    <Call
-        fn="view"
-        in={[
-            $in.site.receiver.kind,
-            $in.site.receiver.type_kind,
-            0,
-            null
-        ]}
-    />
-
-    <If
-        on={$ctx.view.mode == FieldView.Mode.Inferred ||
-            $ctx.view.mode == FieldView.Mode.Declared}
-    >
-        <Call
-            fn="../object_closure/stage"
-            in={{
-                object_step: ObjectEffect.Step.BindFieldMembers,
-                mode: $ctx.view.mode
-            }}
-            setter={[$store.object.effect]}
-        />
-    </If>
 
     <Call fn="plan" in={$in} />
 

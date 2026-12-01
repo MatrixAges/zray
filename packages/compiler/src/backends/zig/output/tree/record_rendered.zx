@@ -1,0 +1,21 @@
+import type { File } from "../../partition/emission/render_model"
+import type { Output } from "./render_range"
+
+export type Input = [Output, File[]?]
+
+export default function (in: Input): Output {
+    const [range, files] = in
+
+    if (files == null) {
+        return {
+            ...range,
+            valid: false
+        }
+    }
+
+    return {
+        ...range,
+        row: range.row + 1,
+        files: range.files.concat(files)[0]
+    }
+}

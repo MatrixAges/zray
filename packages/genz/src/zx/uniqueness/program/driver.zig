@@ -338,12 +338,13 @@ const Replay = struct {
             const replay = ctx.replay;
             const plans = ctx.memo.planned.values.items;
             const allocator = ctx.allocator;
-            const recorded = Reads.init(&.{"value"}, trace.planned.entries);
+            const recorded = Reads.init(&.{"value"}, trace.planned.entries.items);
             const replacement = Reads.init(&.{}, plans);
             const View = std.meta.Child(@FieldType(Input, "recorded"));
 
             const input: Input = .{
                 .planned = trace.planned.starts,
+                .order = trace.planned.order,
                 .changed = replay.changed,
                 .recorded = &recorded.view(View),
                 .replacements = &replacement.view(View),
@@ -360,7 +361,7 @@ const Replay = struct {
             for (functions, result.functions) |*target, plan| target.* = Function.Plan.fromColumns(plan);
 
             for (replacements.visits, replacements.rows) |visit, row| {
-                trace.planned.entries[visit].value = plans[row];
+                trace.planned.entries.items[visit].value = plans[row];
             }
 
             @memcpy(trace.identities, replay.identities);
@@ -386,13 +387,13 @@ const Replay = struct {
             var demanded: BoundIndex = undefined;
             var planned: BoundIndex = undefined;
 
-            settled.init(&ctx.memo.settled, trace.settled.entries);
-            demanded.init(&ctx.memo.demanded, trace.demanded.entries);
-            planned.init(&ctx.memo.planned, trace.planned.entries);
+            settled.init(&ctx.memo.settled, trace.settled);
+            demanded.init(&ctx.memo.demanded, trace.demanded);
+            planned.init(&ctx.memo.planned, trace.planned);
 
-            const previous_settled = Views.Settled.init(&.{"value"}, trace.settled.entries);
+            const previous_settled = Views.Settled.init(&.{"value"}, trace.settled.entries.items);
             const current_settled = Views.Settled.init(&.{}, ctx.memo.settled.values.items);
-            const previous_demanded = Views.Demanded.init(&.{"value"}, trace.demanded.entries);
+            const previous_demanded = Views.Demanded.init(&.{"value"}, trace.demanded.entries.items);
             const current_demanded = Views.Demanded.init(&.{}, ctx.memo.demanded.values.items);
             var previous_binding: DemandBinding = undefined;
             var current_binding: DemandBinding = undefined;
@@ -466,12 +467,14 @@ const Replay = struct {
         const BoundIndex = struct {
             states: zx.memory.ListColumn,
             probe: Probe,
-            fn init(self: *@This(), table: anytype, entries: anytype) void {
-                self.states = zx.memory.borrowSliceColumn(&.{"state"}, entries);
+            order: []const u32,
+            fn init(self: *@This(), table: anytype, visits: anytype) void {
+                self.states = zx.memory.borrowSliceColumn(&.{"state"}, visits.entries.items);
                 self.probe = table.probe(Probe);
+                self.order = visits.order;
             }
             fn view(self: *const @This()) Index {
-                return .{ .table = &self.probe, .states = @ptrCast(&self.states) };
+                return .{ .table = &self.probe, .states = @ptrCast(&self.states), .order = self.order };
             }
         };
     };

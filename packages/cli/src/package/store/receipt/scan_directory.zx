@@ -1,0 +1,17 @@
+import { maximum_entries, package_directory } from "../const"
+
+import type { DirectorySource } from "publication_host"
+
+export type Input = string
+
+export type Output = DirectorySource
+
+export default function (in: Input): Output {
+    return {
+        parent: in,
+        path: package_directory,
+        follow_symlinks: false,
+        identify: true,
+        maximum_entries: maximum_entries + 1
+    }
+}

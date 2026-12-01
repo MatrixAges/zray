@@ -1,5 +1,6 @@
 const std = @import("std");
-const ir = @import("zx").ir;
+const zx = @import("zx");
+const ir = zx.ir;
 const program_link = @import("program.zig");
 const Origins = @import("../nominal_origins.zig");
 const Nodes = @import("../artifact/nodes.zig");
@@ -113,7 +114,7 @@ fn finish(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTable, type_
     const functions = body.destination.functions;
 
     if (comptime generated) {
-        try @import("source/surface/host.zig").publish(body, nodes, tail, type_prefix, values);
+        try publishSurface(body, nodes, tail, type_prefix, values);
     } else {
         if (values.len != 0) return error.InvalidModule;
 
@@ -137,6 +138,58 @@ fn finish(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTable, type_
             result.output_type = try nodes.types.include(program.output_type);
         }
     }
+}
+
+fn publishSurface(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTable, type_prefix: usize, values: []const Initializer) program_link.Error!void {
+    const rule = @import("generated_source_surface");
+    const InputShape = std.meta.Child(rule.Input);
+    const Declarations = std.meta.Child(std.meta.Child(@FieldType(InputShape, "declarations")));
+    const InitializerInput = std.meta.Child(@FieldType(InputShape, "initializers"));
+    const program = &body.input.program;
+    const storage = body.destination.functions;
+    const allocator = nodes.allocator;
+    const Surfaces = @import("../artifact/surface.zig");
+    const MemberSource = std.meta.Child(@FieldType(std.meta.Child(@FieldType(InputShape, "members")), "source"));
+    var surface: Surfaces.Publication(std.meta.Child(@FieldType(Declarations, "rows"))) = undefined;
+    var entry_view: Surfaces.RetainedEntry(std.meta.Child(@FieldType(InputShape, "entry"))) = undefined;
+    var initializer_rows: @import("../compiled/initializer_registry.zig").SourceRows(InitializerInput) = undefined;
+    const declarations = surface.declarations(Declarations, program.exports, program.constant_exports, nodes.types, if (body.input.owned_declarations) type_prefix else 0);
+
+    errdefer surface.release(allocator);
+
+    const functions = Nodes.idMapping(std.meta.Child(@FieldType(InitializerInput, "functions")), nodes.functions);
+    const entry = entry_view.bind(program, tail, body.prefix, storage.count(), &functions);
+    const range_prefix = if (nodes.functions == .range) nodes.functions.range.prefix else null;
+    const initializers_input = initializer_rows.bind(values, body.shared_initializers, &functions, range_prefix);
+    const bindings = zx.memory.borrowReadFields(.{ .names = "name", .intrinsics = "intrinsic", .ids = "id", .inputs = "input_type", .outputs = "output_type" }, body.input.members);
+
+    const input: InputShape = .{
+        .entry = &entry,
+        .declarations = &declarations,
+        .initializers = &initializers_input,
+        .members = &.{ .anonymous = .Entry, .selection = null, .source = &bindings.bind(MemberSource), .type_ids = if (body.input.members.len != 0) @ptrCast(nodes.types.mapped) else &.{}, .functions = &functions },
+        .ports = &.{ .declared = &.{ .input_type = @backingInt(program.input_type), .output_type = @backingInt(program.output_type) }, .inputs = storage.input_types.items, .outputs = storage.output_types.items, .types = &surface.mapping },
+    };
+
+    var host = surface.host(allocator, storage, allocator);
+    const published = (rule.executeIn(allocator, &input, &host) catch |err| return @import("../artifact.zig").publicationError(err)) orelse return error.InvalidModule;
+
+    if (published.append) try nodes.appendProgram(storage, program, body.destination.temporary);
+
+    const exported = try @import("../function_import.zig").takePublished(allocator, published.rows);
+
+    errdefer allocator.free(exported);
+
+    body.output.surface.* = .{
+        .exports = if (surface.exports().len == 0) program.exports else surface.exports(),
+        .constant_exports = if (surface.constants().len == 0) program.constant_exports else surface.constants(),
+        .input_type = @fromBackingInt(published.input_type),
+        .output_type = @fromBackingInt(published.output_type),
+        .store_initializers = try @import("../compiled/initializer_registry.zig").materializeSuffix(allocator, body.shared_initializers, published.initializers),
+        .members = exported,
+    };
+
+    body.output.function.* = published.entry;
 }
 
 fn publishSeedEntry(program: *const ir.Program, storage: *ir.FunctionStorage, nodes: *Nodes, own: ?ir.FunctionId) program_link.Error!?ir.FunctionId {

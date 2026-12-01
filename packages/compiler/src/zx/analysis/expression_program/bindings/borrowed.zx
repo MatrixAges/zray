@@ -1,0 +1,46 @@
+import readU32 from "core/column_view/u32"
+import memory from "memory"
+
+import type { BindingColumns, HostInput } from "../input"
+
+export type Input = HostInput.Pick("binding_names", "binding_types", "binding_rows")
+
+export type Output = BindingColumns
+
+export default function (in: Input): Output {
+    const rows = in.binding_rows
+
+    if (rows == null) {
+        return {
+            binding_names: in.binding_names,
+            binding_types: in.binding_types
+        }
+    }
+
+    const names: string[] = []
+    const types: u32[] = []
+
+    return loop({
+        row: 0,
+        names,
+        types
+    }, {
+        while: state => state.row < rows.count,
+        next: state => {
+            const row = state.row
+            const name = memory.readTextColumn(rows.names, row, false) ?? ""
+            const type_id = readU32({
+                ...rows.types,
+                row
+            })
+
+            state.names = state.names.push(name)[0]
+            state.types = state.types.push(type_id)[0]
+            state.row += 1
+        },
+        return: state => ({
+            binding_names: state.names,
+            binding_types: state.types
+        })
+    })
+}

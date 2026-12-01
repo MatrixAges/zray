@@ -50,7 +50,6 @@ task_functions: []const bool,
 value_functions: []const bool = &.{},
 /// The errors each function raises, joined at calls instead of visiting the callee; null visits callees.
 function_errors: ?[]const ?[]const []const u8 = null,
-error_cache: ?@import("error_effects.zig").Cache = null,
 pure_functions: []const bool = &.{},
 /// The pure functions that compare no represented aggregates by identity, themselves or through their callees.
 identity_free_functions: []const bool = &.{},
@@ -67,7 +66,7 @@ loop: ?*@import("iteration/execution/frame.zig") = null,
 iteration_resources: ?*const @import("iteration_value/root.zig").Resources = null,
 iteration_value: ?*@import("iteration_value/root.zig") = null,
 loop_fields: ?*const @import("iteration/fields/root.zig") = null,
-layout_types: []const @import("iteration_layout.zig").Generated.Type = &.{},
+layout_types: []const @import("function_analysis.zig").LayoutType = &.{},
 slot_counts: []const u32 = &.{},
 growth_functions: []const bool = &.{},
 may_grow: bool = true,
@@ -89,18 +88,15 @@ pub fn recordEffects(self: *Self, effects: anytype) void {
 }
 
 pub fn refreshEntry(self: *Self) Error!void {
-    self.error_cache = null;
     self.entry_flags = try @import("function_analysis.zig").Entry.analyze(self.workspace, self.program, .{ .local = self.local_functions, .pure = self.pure_functions, .io = self.io_functions, .process = self.process_functions, .tasks = self.task_functions, .self_function = self.self_function });
 }
 
 /// Select a function body while retaining the program's shared type and function tables.
 pub fn selectFunction(self: *Self, id: ir.FunctionId) Error!void {
     @import("functions/scope.zig").installFunction(&self.program, @backingInt(id), .Function);
-
     self.self_function = id;
 
     try self.refreshEntry();
-    try @import("error_effects.zig").forFunction(self, id);
 }
 
 const ModuleDeclarations = @import("../node/stored.zig").Declarations;
@@ -122,7 +118,7 @@ pub fn function(self: *Self, name: []const u8, exported: bool) Error!node.Declar
 
     if (generated) return @import("functions/body.zig").lower(self, name, exported);
 
-    const errors = try @import("error_effects.zig").program(self);
+    const errors = try zx.error_effects.programWith(self.allocator, self.program, self.function_errors);
     const needs_io = self.entry_flags.io;
     const needs_process = self.entry_flags.process;
 
@@ -136,7 +132,7 @@ pub fn function(self: *Self, name: []const u8, exported: bool) Error!node.Declar
     const pending = if (has_stores) try stores.initialBlock(self) else node.Block{};
     const references = try self.referenceBlock();
     const commit = if (has_stores) try stores.finish(self) else node.Block{};
-    var declaration = try self.prototypeWithErrors(name, exported, errors);
+    var declaration = try @import("signature/seed.zig").build(self, name, exported, errors);
 
     declaration.body = try blocks.join(
         self.allocator,
@@ -159,13 +155,7 @@ pub fn referenceBlock(self: *const Self) Error!node.Block {
 }
 
 pub fn prototype(self: *Self, name: []const u8, exported: bool) Error!node.Function {
-    const errors = try @import("error_effects.zig").program(self);
-
-    return self.prototypeWithErrors(name, exported, errors);
-}
-
-fn prototypeWithErrors(self: *Self, name: []const u8, exported: bool, errors: ?[]const []const u8) Error!node.Function {
-    return @import("functions/body.zig").prototype(self, name, exported, errors);
+    return @import("functions/body.zig").prototype(self, name, exported);
 }
 
 const Probe = @import("expression_map.zig").Probe;

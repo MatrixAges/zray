@@ -202,9 +202,7 @@ pub fn store(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.buil
         },
     });
 
-    cli_source.addImport("package_command_host", module);
     cli_source.addImport("package_extract_host", module);
-    cli_source.addImport("package_receipt_host", module);
     cli_source.addImport("package_cache_host", module);
     cli_source.addImport("package_download_host", module);
 

@@ -242,77 +242,17 @@ fn prefetchInto(self: *Self, requests: Registered, output: []*const Entry) std.m
     @memset(results, null);
     @memset(staging, .init(std.heap.smp_allocator));
 
-    if (comptime generated) {
-        const memory = zx.memory;
-        const paths = memory.borrowTextSlice(requests.paths);
-        const texts = memory.borrowTextColumn("source", requests.sources);
-
-        var work: ParseWork = .{
-            .cache = self,
-            .paths = &paths,
-            .texts = &texts,
-            .results = results,
-            .output = output,
-            .staging = staging,
-        };
-
-        parallel.spread(ParseWork, &work, ParseWork.run, workers);
-
-        return self.publishPrefetched(requests, &work);
-    }
-
-    const Seed = struct {
-        cache: *const Self,
-        requests: Registered,
-        results: []?*Entry,
-        output: []*const Entry,
-        staging: []std.heap.ArenaAllocator,
-        batch_size: usize,
-        next: std.atomic.Value(usize) = .init(0),
-        failed: std.atomic.Value(bool) = .init(false),
-        fn run(work: *@This(), participant: usize) void {
-            var scratch = zx.Arena.init(std.heap.page_allocator);
-
-            defer scratch.deinit();
-
-            const staged = work.staging[participant].allocator();
-
-            while (!work.failed.load(.monotonic)) {
-                const first = work.next.fetchAdd(work.batch_size, .monotonic);
-
-                if (first >= work.results.len) return;
-
-                const end = first + @min(work.batch_size, work.results.len - first);
-
-                for (first..end) |index| {
-                    const request = work.requests.at(index);
-                    const existing = work.cache.entries.get(request.path);
-                    var digest: Digest = undefined;
-
-                    if (lookup(existing, request.source, false, &digest) == .Reuse) {
-                        work.output[index] = existing.?;
-                    } else work.results[index] = stageResult(staged, &scratch, request, digest) catch {
-                        work.failed.store(true, .monotonic);
-
-                        return;
-                    };
-                }
-            }
-        }
-    };
-
-    const batch_size = @min(max_parse_batch, @max(1, count / workers));
-
-    var work: Seed = .{
+    var work: ParseWork = .{
         .cache = self,
         .requests = requests,
         .results = results,
         .output = output,
         .staging = staging,
-        .batch_size = batch_size,
     };
 
-    parallel.spread(Seed, &work, Seed.run, workers);
+    parallel.spread(ParseWork, &work, ParseWork.run, workers);
+
+    if (comptime generated) return self.publishPrefetched(requests, &work);
 
     var kept: usize = 0;
 
@@ -333,8 +273,7 @@ fn prefetchInto(self: *Self, requests: Registered, output: []*const Entry) std.m
 
 const ParseWork = struct {
     cache: *const Self,
-    paths: *const zx.memory.TextColumn,
-    texts: *const zx.memory.TextColumn,
+    requests: Registered,
     results: []?*Entry,
     output: []*const Entry,
     staging: []std.heap.ArenaAllocator,
@@ -342,77 +281,98 @@ const ParseWork = struct {
     failed: std.atomic.Value(bool) = .init(false),
     const rule = @import("generated_parse_cache_worker");
     fn run(work: *ParseWork, participant: usize) void {
-        const memory = zx.memory;
         var scratch = zx.Arena.init(std.heap.page_allocator);
 
         defer scratch.deinit();
 
         const staged = work.staging[participant].allocator();
-        const entries = &work.cache.entries;
-        const input_type = std.meta.Child(rule.Input);
-        const Cache = std.meta.Child(@FieldType(input_type, "cache"));
-        const Column = std.meta.Child(@FieldType(Cache, "texts"));
-        const cached_text = memory.borrowReferenceColumnAs(Column, "text", entries.values.items);
-        const cached_digest = memory.borrowReferenceColumnAs(Column, "digest", entries.values.items);
+        const width = @min(max_parse_batch, @max(1, work.results.len / work.staging.len));
+        var batch_view: if (generated) BatchView else void = undefined;
         var batch_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
+        if (comptime generated) batch_view.bind(work);
+
         defer batch_arena.deinit();
-
-        const width = @min(max_parse_batch, @max(1, work.results.len / work.staging.len));
-
-        const cache_view: Cache = .{
-            .keys = entries.keys.items,
-            .buckets = @ptrCast(&entries.buckets),
-            .capacity = entries.buckets.len,
-            .texts = &cached_text,
-            .digests = &cached_digest,
-        };
-
-        const sources_view: std.meta.Child(@FieldType(input_type, "sources")) = .{
-            .paths = @ptrCast(work.paths),
-            .texts = @ptrCast(work.texts),
-        };
 
         while (!work.failed.load(.monotonic)) {
             const first = work.next.fetchAdd(width, .monotonic);
 
             if (first >= work.results.len) return;
 
-            const range_view: std.meta.Child(@FieldType(input_type, "range")) = .{ .first = first, .count = @min(width, work.results.len - first) };
+            const parsed = if (comptime generated) plan: {
+                const input: BatchView.Input = .{ .cache = &batch_view.cache, .sources = &batch_view.sources, .range = &.{ .first = first, .width = width, .limit = work.results.len } };
+                var buffer: [4096]u8 = undefined;
+                var temporary = std.heap.BufferFirstAllocator.init(&buffer, batch_arena.allocator());
+                defer _ = batch_arena.reset(.retain_capacity);
 
-            const input: input_type = .{
-                .cache = &cache_view,
-                .sources = &sources_view,
-                .range = &range_view,
-            };
+                break :plan work.parseBatch(staged, &scratch, temporary.allocator(), &input);
+            } else work.parseSeed(staged, &scratch, first, @min(width, work.results.len - first));
 
-            defer _ = batch_arena.reset(.retain_capacity);
-            var batch_buf: [4096]u8 = undefined;
-            var batch_fallback = std.heap.BufferFirstAllocator.init(&batch_buf, batch_arena.allocator());
-
-            work.parseBatch(staged, &scratch, batch_fallback.allocator(), &input) catch {
+            parsed catch {
                 work.failed.store(true, .monotonic);
 
                 return;
             };
         }
     }
+    fn parseSeed(work: *ParseWork, staged: std.mem.Allocator, scratch: *zx.Arena, first: usize, count: usize) std.mem.Allocator.Error!void {
+        for (first..first + count) |index| {
+            const request = work.requests.at(index);
+            const existing = work.cache.entries.get(request.path);
+            var digest: Digest = undefined;
+
+            if (lookup(existing, request.source, false, &digest) == .Reuse) {
+                work.output[index] = existing.?;
+            } else work.results[index] = try stageResult(staged, scratch, request, digest);
+        }
+    }
+    const BatchView = struct {
+        const Input = std.meta.Child(rule.Input);
+        const Cache = std.meta.Child(@FieldType(Input, "cache"));
+        const Sources = std.meta.Child(@FieldType(Input, "sources"));
+        const Column = std.meta.Child(@FieldType(Cache, "texts"));
+
+        sources: Sources,
+        cache: Cache,
+        paths: zx.memory.TextColumn,
+        texts: zx.memory.TextColumn,
+        cached_text: Column,
+        cached_digest: Column,
+        fn bind(batch: *BatchView, work: *const ParseWork) void {
+            const entries = &work.cache.entries;
+            const memory = zx.memory;
+            batch.paths = memory.borrowTextSlice(work.requests.paths);
+            batch.texts = memory.borrowTextColumn("source", work.requests.sources);
+            batch.cached_text = memory.borrowReferenceColumnAs(Column, "text", entries.values.items);
+            batch.cached_digest = memory.borrowReferenceColumnAs(Column, "digest", entries.values.items);
+            batch.sources = .{ .paths = @ptrCast(&batch.paths), .texts = @ptrCast(&batch.texts) };
+
+            batch.cache = .{
+                .keys = entries.keys.items,
+                .buckets = @ptrCast(&entries.buckets),
+                .capacity = entries.buckets.len,
+                .texts = &batch.cached_text,
+                .digests = &batch.cached_digest,
+            };
+        }
+    };
+
     fn parseBatch(work: *ParseWork, staged: std.mem.Allocator, scratch: *zx.Arena, temporary: std.mem.Allocator, input: rule.Input) std.mem.Allocator.Error!void {
-        const items = rule.executeIn(temporary, input) catch |err| switch (@as(anyerror, err)) {
+        const plan = rule.executeIn(temporary, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };
 
         const entries = work.cache.entries.values.items;
 
-        for (items) |item| {
-            const row: usize = @intCast(item.row);
+        for (plan.hits) |hit| {
+            work.output[@intCast(hit.row)] = entries[@intCast(hit.entry)];
+        }
 
-            if (item.miss) |miss| {
-                work.results[row] = try stageResult(staged, scratch, .{ .path = miss.path, .source = miss.source }, miss.digest[0..@sizeOf(Digest)].*);
-            } else {
-                work.output[row] = entries[@intCast(item.hit.?)];
-            }
+        for (plan.misses) |miss| {
+            const request: Request = .{ .path = miss.path, .source = miss.source };
+
+            work.results[@intCast(miss.row)] = try stageResult(staged, scratch, request, miss.digest[0..@sizeOf(Digest)].*);
         }
     }
 };

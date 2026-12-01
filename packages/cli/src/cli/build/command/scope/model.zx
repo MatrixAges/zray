@@ -1,16 +1,11 @@
-import type { ReadColumn, TextColumn } from "memory"
-import type { Input as Locator } from "./locate"
-
-export type Columns = Locator.Omit("last", "name") & {
-    roots: TextColumn,
-    includes: ReadColumn
-}
+import type { YamlNativeModule } from "package_workspace_host"
+import type { Settings } from "../../scopes/own_module"
 
 export type Setup = {
     root: string,
     includes: string[],
     libraries: string[],
-    settings: Columns
+    settings: Settings[]
 }
 
 export type Selection = {
@@ -19,10 +14,4 @@ export type Selection = {
     explicit?: string[]
 }
 
-export type NativeModules = {
-    names: TextColumn,
-    includes: ReadColumn,
-    paths: ReadColumn,
-    headers: ReadColumn,
-    bundles: ReadColumn
-}
+export type NativeModules = YamlNativeModule[]

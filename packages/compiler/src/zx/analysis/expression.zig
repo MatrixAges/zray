@@ -233,37 +233,56 @@ const Generated = struct {
 
         defer scratch.deinit();
 
-        var reporter: zx.Reporter = .{};
+        const output = execute(mode, &scratch, parsed, options) catch |err| {
+            if (err == error.IntegerOverflow) return error.OutOfMemory;
 
-        const output = execute(mode, &scratch, arena.allocator(), parsed, options, &reporter) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
+            const issue = try diagnostic.generatedFailure(arena.allocator(), "expression analysis", err);
 
-            return .{ .arena = arena, .value = .{ .diagnostic = reporter.diagnostic.? } };
+            return .{ .arena = arena, .value = .{ .diagnostic = issue } };
         };
 
-        if (mode == .Expression) {
-            const value = try publishExpression(arena.allocator(), output, options);
+        if (output.diagnostic) |issue| return .{ .arena = arena, .value = .{
+            .diagnostic = try diagnostic.publish(arena.allocator(), issue),
+        } };
 
-            return .{ .arena = arena, .value = .{ .expression = value } };
-        }
+        const published = try body_publication.body(arena.allocator(), output.body, .{
+            .values_only = mode == .Expression,
+            .file_name = parsed.file_name,
+            .native_modules = options.native_modules,
+            .borrow_native_modules = options.borrow_native_modules,
+        });
 
-        const value = try publishProgram(arena.allocator(), output, options, parsed.file_name);
+        const body = published.body;
+        const types = try extended(arena.allocator(), output, options);
 
-        return .{ .arena = arena, .value = .{ .ir = value } };
+        if (mode == .Expression) return .{ .arena = arena, .value = .{ .expression = .{
+            .types = types,
+            .symbols = body.symbols,
+            .expressions = body.expressions,
+            .value = @fromBackingInt(output.value),
+        } } };
+
+        return .{ .arena = arena, .value = .{ .ir = .{
+            .file_name = published.file_name,
+            .types = types,
+            .native_modules = published.native_modules orelse options.native_modules,
+            .input_type = @fromBackingInt(output.input_type),
+            .output_type = @fromBackingInt(output.output_type),
+            .output_ownership = @fromBackingInt(@backingInt(output.output_ownership)),
+            .symbols = body.symbols,
+            .expressions = body.expressions,
+            .body = body.control,
+            .stores = body.stores,
+        } } };
     }
-    fn execute(comptime mode: Mode, scratch: *std.heap.ArenaAllocator, allocator: std.mem.Allocator, parsed: anytype, options: Options, reporter: *zx.Reporter) zx.Error!generated.Output {
-        const temporary = scratch.allocator();
-        const bindings = options.binding_columns orelse try marshal(temporary, options.bindings);
-        const rows = zx.ir.Export.borrowNames(options.aliases);
-        const Aliases = std.meta.Child(@FieldType(Input, "aliases"));
 
-        const aliases: Aliases = if (options.alias_columns) |columns|
-            .{ .group = null, .rows = null, .row_count = 0, .names = columns.names, .ids = @ptrCast(columns.types) }
-
-        else
-            @import("types/resolve.zig").Batch.viewAliasRows(Aliases, &rows);
-
-        const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "type_base")), options.types);
+    fn execute(comptime mode: Mode, scratch: *std.heap.ArenaAllocator, parsed: anytype, options: Options) @typeInfo(@TypeOf(generated.execute)).@"fn".return_type.? {
+        const bindings = options.binding_columns orelse BindingColumns{};
+        const binding_rows = zx.memory.borrowReadFields(.{ .names = "name", .types = "type_id" }, options.bindings);
+        const BindingRows = std.meta.Child(@typeInfo(@FieldType(Input, "binding_rows")).optional.child);
+        const row_view = binding_rows.bind(BindingRows);
+        const aliases = options.alias_columns orelse BindingColumns{};
+        const rows = zx.ir.Export.borrowNames(if (options.alias_columns == null) options.aliases else &.{});
         const Syntax = @typeInfo(@FieldType(Input, "syntax")).optional.child;
 
         const syntax = if (@TypeOf(parsed) == Parsed)
@@ -272,78 +291,27 @@ const Generated = struct {
             borrow.pointer(Syntax, parsed.output);
 
         const literal = if (comptime @TypeOf(parsed) == Parsed) parsed.analysis == .literal else false;
-        const ConstantTable = std.meta.Child(@FieldType(Input, "constant_rows"));
-        const constant_rows = @import("constants/input.zig").Rows.borrow(options.constants);
-        const constants = constant_rows.view(ConstantTable);
+        const constants = @import("constants/input.zig").Rows.borrow(options.constants);
 
         const input = Input{
             .bytes = if (literal) parsed.analysis.literal else parsed.source,
             .syntax = syntax,
             .literal_end = if (literal) parsed.source.len else 0,
-            .type_base = &types,
-            .constant_rows = &constants,
+            .type_base = &ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "type_base")), options.types),
+            .constant_rows = &constants.view(std.meta.Child(@FieldType(Input, "constant_rows"))),
             .binding_names = bindings.names,
             .binding_types = @ptrCast(bindings.types),
-            .aliases = &aliases,
+            .binding_rows = if (options.binding_columns == null) &row_view else null,
+            .alias_rows = borrow.pointer(@FieldType(Input, "alias_rows"), &rows),
+            .alias_names = aliases.names,
+            .alias_ids = @ptrCast(aliases.types),
             .unit_bindings = options.unit_bindings,
             .nonnull_bindings = options.nonnull_bindings,
             .expected = if (options.expected) |expected| @backingInt(expected) else null,
             .mode = mode,
-            .scalar_count = std.enums.values(zx.ir.Scalar).len,
-            .maximum_type_count = std.math.maxInt(u32),
         };
 
-        const output = generated.execute(scratch, &input) catch |err| switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => return reporter.fail(.contract, .{ .start = 0, .end = 0 }, try std.fmt.allocPrint(allocator, "internal compiler error: generated expression analysis failed with {s}", .{@errorName(err)})),
-        };
-
-        if (output.diagnostic) |issue| return diagnostic.report(allocator, reporter, issue);
-
-        return output;
-    }
-    fn marshal(allocator: std.mem.Allocator, bindings: anytype) std.mem.Allocator.Error!BindingColumns {
-        const names = try allocator.alloc([]const u8, bindings.len);
-        const types = try allocator.alloc(zx.ir.TypeId, bindings.len);
-
-        for (bindings, names, types) |binding, *name, *type_id| {
-            name.* = binding.name;
-            type_id.* = binding.type_id;
-        }
-
-        return .{ .names = names, .types = types };
-    }
-    fn publishProgram(allocator: std.mem.Allocator, output: *const Output, options: Options, file_name: []const u8) std.mem.Allocator.Error!ir.Program {
-        const body = try body_publication.body(allocator, output.body, false);
-
-        return .{
-            .file_name = try allocator.dupe(u8, file_name),
-            .types = try extended(allocator, output, options),
-            .native_modules = if (options.borrow_native_modules) options.native_modules else try @import("../modules/native.zig").Context.copy(allocator, options.native_modules),
-            .input_type = @fromBackingInt(output.input_type),
-            .output_type = @fromBackingInt(output.output_type),
-            .output_ownership = switch (output.output_ownership) {
-                .Copy => .copy,
-                .Borrowed => .borrowed,
-                .Owned => .owned,
-            },
-            .symbols = body.symbols,
-            .expressions = body.expressions,
-            .body = body.control,
-            .stores = body.stores,
-        };
-    }
-
-    fn publishExpression(allocator: std.mem.Allocator, output: *const Output, options: Options) std.mem.Allocator.Error!Expression {
-        const types = try extended(allocator, output, options);
-        const values = try body_publication.body(allocator, output.body, true);
-
-        return .{
-            .types = types,
-            .symbols = values.symbols,
-            .expressions = values.expressions,
-            .value = @fromBackingInt(output.value),
-        };
+        return generated.execute(scratch, &input);
     }
 
     /// The table of `options` with the types the expression added: in the storage the caller lends, or in a copy.

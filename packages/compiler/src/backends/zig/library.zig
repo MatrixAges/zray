@@ -279,7 +279,12 @@ const EntryPublication = struct {
 
         switch (operation.step) {
             .Analyze => try analyzeEntry(self.entries, index, first, end),
-            .Publish => try publishEntry(self.entries, index, first, end, operation.constant_only),
+            .Publish => {
+                const selected = operation.publication.?;
+                const identity = try InitializerPublication.Identity.pack(self.entries.owned, selected.identity, selected.prefix, selected.digest);
+
+                try publishEntry(self.entries, index, first, end, operation.constant_only, identity);
+            },
         }
 
         self.store_0.* = operation;
@@ -303,10 +308,18 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
     };
 
     if (comptime @import("parser_options").generated_parser) {
-        var operation: EntryPublication.Store = &.{ .step = .Analyze, .index = 0, .first = 0, .end = 0, .constant_only = false };
+        var operation: EntryPublication.Store = &.{ .step = .Analyze, .index = 0, .first = 0, .end = 0, .constant_only = false, .publication = null };
         var effects: EntryPublication = .{ .entries = &frame, .store_0 = &operation };
+        const names = memory.borrowTextColumn("name", library.exports);
+        const Input = std.meta.Child(EntryPublication.rule.Input);
 
-        EntryPublication.rule.executeIn(workspace, &.{ .ends = plan.ends, .constant_only = plan.constant_only }, &effects) catch |err| switch (@as(anyerror, err)) {
+        const input: Input = .{
+            .ends = plan.ends,
+            .constant_only = plan.constant_only,
+            .names = zx.columns.pointer(@FieldType(Input, "names"), &names),
+        };
+
+        EntryPublication.rule.executeIn(workspace, &input, &effects) catch |err| switch (@as(anyerror, err)) {
             error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => return @errorCast(err),
         };
@@ -317,7 +330,10 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
             const constant_only = library.program.type_only and exported.function == null and exported.constants.len != 0 and exported.types.len == 0 and exported.members.len == 0;
 
             try analyzeEntry(&frame, index, first, @intCast(end));
-            try publishEntry(&frame, index, first, @intCast(end), constant_only);
+
+            const identity = try InitializerPublication.Identity.create(owned, .Public, exported.name);
+
+            try publishEntry(&frame, index, first, @intCast(end), constant_only, identity);
 
             first = @intCast(end);
         }
@@ -340,11 +356,10 @@ fn analyzeEntry(frame: *const Entries, index: usize, first: usize, end: usize) E
     try batch.analysis.value.reentry(frame.owned, batch.backing, view);
 }
 
-fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize, constant_only: bool) std.mem.Allocator.Error!void {
+fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize, constant_only: bool, identity: InitializerPublication.Identity) std.mem.Allocator.Error!void {
     const batch = &frame.published.batches[index];
     const program = &batch.program;
     const imports = try references.imports(frame.owned, batch.backing, program.expressions, program.contracts, batch.names.functions, frame.plan.member_ids[first..end]);
-    const identity = try InitializerPublication.Identity.create(frame.owned, .Public, frame.library.exports[index].name);
     const analysis = &batch.analysis.value;
 
     frame.published.modules[index] = .{
@@ -540,7 +555,7 @@ pub const Gateway = struct {
 
     /// Gateway analysis and library linking both publish services in input order.
     pub fn bindRoutes(allocator: std.mem.Allocator, definition: anytype, exports: []const Export) RouteError![]const Route {
-        const rule = @import("generated_gateway_route_publish");
+        const route_rule = @import("generated_gateway_route_publish");
         const rows = definition.routes;
         const Method = @typeInfo(@FieldType(std.meta.Child(@TypeOf(rows)), "method")).optional.child;
 
@@ -561,7 +576,7 @@ pub const Gateway = struct {
         const methods = memory.borrowOptionalU8Column("method", rows);
         const route_names = memory.borrowTextColumn("service", rows);
         const export_names = memory.borrowTextColumn("name", exports);
-        const Input = std.meta.Child(rule.Input);
+        const Input = std.meta.Child(route_rule.Input);
         var data: std.meta.Child(@FieldType(Input, "routes")) = undefined;
 
         columns.fill(&data);
@@ -579,7 +594,7 @@ pub const Gateway = struct {
             .routes = &data,
         };
 
-        const published = (rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const published = (route_rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         }) orelse return error.MissingGatewayService;
@@ -587,24 +602,7 @@ pub const Gateway = struct {
         return zx.columns.bridge([]const Route, allocator, published);
     }
     pub fn create(result: *const Library, bundle: *Bundle, options: Gateway.Options) !modules.Bundle {
-        var frame: Workflow = .{
-            .allocator = bundle.arena.allocator(),
-            .options = options,
-            .library = result,
-            .bundle = bundle,
-        };
-
-        try frame.build();
-
-        const generated = modules.Bundle{
-            .arena = bundle.arena,
-            .entry = frame.entry,
-            .types = bundle.types,
-            .modules = frame.files.items,
-            .type_names = bundle.type_names,
-            .native_modules = bundle.native_modules,
-            .store_initializers = bundle.store_initializers,
-        };
+        const generated = try assemble(&bundle.arena, bundle, result, options);
 
         bundle.* = undefined;
 
@@ -615,152 +613,89 @@ pub const Gateway = struct {
 
         errdefer arena.deinit();
 
-        var frame: Workflow = .{ .allocator = arena.allocator(), .options = options };
-
-        try frame.build();
-
-        return .{ .arena = arena, .entry = frame.entry, .types = "", .modules = frame.files.items };
+        return assemble(&arena, null, null, options);
     }
-    const Workflow = struct {
-        const Self = @This();
-        allocator: std.mem.Allocator,
-        options: Gateway.Options,
-        library: ?*const Library = null,
-        bundle: ?*const Bundle = null,
-        mapped: BindingResult = .{},
-        files: std.ArrayList(File) = .empty,
-        publication: imports.Output = undefined,
-        entry: File = undefined,
-        pub fn build(self: *Self) !void {
-            const bundle = self.bundle;
 
-            const input: std.meta.Child(entrypoint.Input) = .{
-                .has_library = bundle != null,
-                .modules = if (bundle) |value| value.modules.len else 0,
-                .public_modules = if (bundle) |value| value.public_modules.len else 0,
-                .exports = if (self.library) |value| value.exports.len else 0,
-            };
-
-            var scratch = std.heap.ArenaAllocator.init(self.allocator);
-
-            defer scratch.deinit();
-
-            var operation: Store = &.{ .step = .ReserveFiles, .capacity = null };
-            var host_context: Host = .{ .workflow = self, .store_0 = &operation };
-
-            const valid = entrypoint.executeIn(scratch.allocator(), &input, &host_context) catch |err| switch (@as(anyerror, err)) {
-                error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-                else => return err,
-            };
-
-            if (!valid) return error.InvalidModule;
-        }
-
-        const entrypoint = @import("generated_gateway_bundle");
-        const imports = @import("generated_gateway_publication_imports");
-        const Store = std.meta.Child(@FieldType(entrypoint.zx_pending, "store_0"));
-
-        const Host = struct {
-            workflow: *Workflow,
-            store_0: *Store,
-            pub fn commit(self: *Host, pending: entrypoint.zx_pending) anyerror!void {
-                const operation = pending.store_0 orelse return;
-                const workflow = self.workflow;
-                const bundle = workflow.bundle;
-
-                switch (operation.step) {
-                    .BindState => workflow.mapped = try bindState(workflow.allocator, workflow.library.?, bundle.?.*),
-                    .ReserveFiles => try workflow.reserveFiles(operation.capacity.?),
-                    .AppendModules => workflow.files.appendSliceAssumeCapacity(bundle.?.modules),
-                    .AppendFacades => for (bundle.?.public_modules) |module| workflow.files.appendAssumeCapacity(module.file),
-                    .PublishContract => try workflow.publishContract(),
-                    .PublishState => try workflow.publishState(),
-                    .PublishApplication => try workflow.publishApplication(),
-                }
-
-                self.store_0.* = operation;
-            }
-        };
-        fn reserveFiles(self: *Self, count: u64) std.mem.Allocator.Error!void {
-            const capacity = std.math.cast(usize, count) orelse return error.OutOfMemory;
-
-            try self.files.ensureTotalCapacityPrecise(self.allocator, capacity);
-        }
-        fn publishContract(self: *Self) std.mem.Allocator.Error!void {
-            const Input = std.meta.Child(imports.Input);
-            const names = zx.memory.borrowTextColumn("name", @as([]const File, self.files.items));
-            const bundle = self.bundle;
-
-            self.publication = imports.executeIn(self.allocator, &Input{
-                .store_modules = self.mapped.modules,
-                .files = zx.columns.pointer(@FieldType(Input, "files"), &names),
-                .first_service = if (bundle) |value| value.modules.len else 0,
-                .service_count = if (bundle) |value| value.public_modules.len else 0,
-            }) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-                else => unreachable,
-            };
-
-            const initializers = self.publication.state_imports[1..];
-            const source = try generating.gateway.storage.render(self.allocator, initializers);
-
-            self.files.appendAssumeCapacity(.{ .name = self.publication.storage, .source = source, .imports = initializers });
-        }
-        fn publishState(self: *Self) std.mem.Allocator.Error!void {
-            const state = generating.zx.state;
-
-            const source = if (state.generated and self.mapped.object_columns != null)
-                try state.renderColumns(self.allocator, self.mapped.object_columns.?, .{}, false)
-            else
-                try state.renderStorage(self.allocator, self.mapped.objects);
-
-            self.files.appendAssumeCapacity(.{ .name = self.publication.state, .source = source, .imports = self.publication.state_imports });
-        }
-        fn publishApplication(self: *Self) std.mem.Allocator.Error!void {
-            const renderer = generating.gateway.entry;
-
-            const input: renderer.Options = .{
-                .services = &.{},
-                .service_modules = self.publication.application_imports[1..],
-                .routes = self.options.routes,
-                .listen = self.options.listen,
-                .max_header_bytes = self.options.max_header_bytes,
-                .max_body_bytes = self.options.max_body_bytes,
-            };
-
-            const source = if (self.mapped.bound) |bound|
-                try renderer.renderBound(self.allocator, input, bound)
-            else
-                try renderer.render(self.allocator, input);
-
-            self.entry = .{ .name = self.publication.application, .imports = self.publication.application_imports, .source = source };
-        }
-    };
-    const BindingResult = struct {
-        objects: []const generating.zx.state.Object = &.{},
-        object_columns: ?generating.zx.state.ObjectColumns = null,
-        modules: []const []const u8 = &.{},
-        bound: ?generating.gateway.entry.ServiceColumns = null,
-    };
-
+    const rule = @import("generated_gateway_bundle");
+    const Request = std.meta.Child(rule.Input);
+    const Bindings = std.meta.Child(@typeInfo(@FieldType(Request, "library")).optional.child);
     const BindingError = name_generator.Error || error{ UnsupportedHostReference, InvalidModule, ConflictingStore, MissingInitializer, InvalidInitializer };
+    fn assemble(arena: *std.heap.ArenaAllocator, bundle: ?*const Bundle, library: ?*const Library, options: Gateway.Options) BindingError!modules.Bundle {
+        var scratch = std.heap.ArenaAllocator.init(arena.child_allocator);
 
-    fn bindState(allocator: std.mem.Allocator, library: *const Library, bundle: Bundle) BindingError!BindingResult {
-        const independent = try @import("frontend").storesOwnValues(bundle.arena.child_allocator, library.program);
-        const identities = try name_generator.create(allocator, bundle.arena.child_allocator, library.program, library.nominal_types);
-        const entry = @import("generated_gateway_bindings");
-        const Input = std.meta.Child(entry.Input);
-        const Members = std.meta.Child(@FieldType(Input, "members"));
-        const Types = std.meta.Child(@FieldType(Input, "types"));
-        const Functions = std.meta.Child(@FieldType(Input, "functions"));
-        const Initializers = std.meta.Child(@FieldType(Input, "initializers"));
+        defer scratch.deinit();
+
+        const temporary = scratch.allocator();
+        const owned = arena.allocator();
+        const existing = if (bundle) |value| value.modules else &.{};
+        const facades = if (bundle) |value| value.public_modules else &.{};
+
+        var input: Request = .{
+            .library = null,
+            .facade_count = facades.len,
+            .routes = try zx.columns.pointers(@FieldType(Request, "routes"), temporary, options.routes),
+            .listen = options.listen,
+            .max_header_bytes = options.max_header_bytes,
+            .max_body_bytes = options.max_body_bytes,
+        };
+
+        const emitted = if (library) |value|
+            try bindAndRender(temporary, owned, arena.child_allocator, bundle.?, value, &input)
+        else
+            try render(temporary, &input);
+
+        switch (emitted.status) {
+            .Valid => {},
+            inline else => |status| return @field(BindingError, @tagName(status)),
+        }
+
+        if (emitted.invalid_route) @panic("invalid Gateway method group");
+
+        const layout = emitted.files orelse return error.OutOfMemory;
+        const files = try owned.alloc(File, existing.len + facades.len + 2);
+
+        @memcpy(files[0..existing.len], existing);
+
+        for (facades, files[existing.len..][0..facades.len]) |facade, *out| out.* = facade.file;
+
+        files[files.len - 2] = try publishFile(owned, layout.contract);
+        files[files.len - 1] = try publishFile(owned, layout.state);
+        const entry = try publishFile(owned, layout.application);
+
+        return .{
+            .arena = arena.*,
+            .entry = entry,
+            .modules = files,
+            .types = if (bundle) |value| value.types else "",
+            .type_names = if (bundle) |value| value.type_names else &.{},
+            .native_modules = if (bundle) |value| value.native_modules else .{},
+            .store_initializers = if (bundle) |value| value.store_initializers else &.{},
+        };
+    }
+
+    fn publishFile(allocator: std.mem.Allocator, file: anytype) std.mem.Allocator.Error!File {
+        return .{
+            .name = file.name,
+            .source = try std.mem.concat(allocator, u8, file.chunks),
+            .imports = try allocator.dupe([]const u8, file.imports),
+        };
+    }
+    fn bindAndRender(temporary: std.mem.Allocator, owned: std.mem.Allocator, backing: std.mem.Allocator, bundle: *const Bundle, library: *const Library, input: *Request) BindingError!rule.Output {
+        if (library.exports.len != bundle.public_modules.len) return error.InvalidModule;
+
+        const independent = try frontend.storesOwnValues(backing, library.program);
+        const identities = try name_generator.create(owned, backing, library.program, library.nominal_types);
+        const Members = std.meta.Child(@FieldType(Bindings, "members"));
+        const Types = std.meta.Child(@FieldType(Bindings, "types"));
+        const Functions = std.meta.Child(@FieldType(Bindings, "functions"));
+        const Initializers = std.meta.Child(@FieldType(Bindings, "initializers"));
         const initializers = modules.borrowInitializers(bundle.store_initializers);
         const types = zx.ir.TypeTable.borrow(Types, library.program.types);
         const functions = zx.columns.borrow(Functions, &library.program.functions);
         const export_names = memory.borrowTextColumn("name", library.exports);
         const facade_names = memory.borrowTextColumn("name", bundle.public_modules);
         const facade_functions = memory.borrowOptionalU32Column("function", library.exports);
-        const facade_io = memory.borrowReadColumn(@FieldType(@TypeOf(bundle.public_modules[0]), "io_requirement"), "io_requirement", bundle.public_modules);
+        const facade_io = memory.borrowReadColumn(IoRequirement, "io_requirement", bundle.public_modules);
         const facade_process = memory.borrowReadColumn(bool, "requires_process", bundle.public_modules);
 
         const members: Members = .{
@@ -772,7 +707,7 @@ pub const Gateway = struct {
             .count = library.exports.len,
         };
 
-        const input: Input = .{
+        const binding: Bindings = .{
             .types = &types,
             .type_names = identities.types,
             .functions = &functions,
@@ -781,35 +716,57 @@ pub const Gateway = struct {
             .independent = independent,
         };
 
-        const output = entry.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            else => unreachable,
-        };
+        input.library = &binding;
 
-        switch (output.status) {
-            .Valid => {},
-            inline else => |status| return @field(BindingError, @tagName(status)),
-        }
+        return render(temporary, input);
+    }
+    fn render(temporary: std.mem.Allocator, input: *const Request) std.mem.Allocator.Error!rule.Output {
+        var exchange: Views.Store = &.{ .requested = null, .views = null };
+        var views: Views = .{ .temporary = temporary, .store_0 = &exchange };
 
-        const object_columns = if (generating.zx.state.generated)
-            generating.zx.state.ObjectColumns.fromBindings(output.modules, output.writable, independent)
-
-        else
-            null;
-
-        const objects = if (comptime generating.zx.state.generated)
-            &.{}
-
-        else
-            try modules.state.createObjects(allocator, output.modules, output.writable, independent);
-
-        return .{
-            .objects = objects,
-            .object_columns = object_columns,
-            .modules = output.modules,
-            .bound = zx.columns.view(generating.gateway.entry.ServiceColumns, output.bound),
+        return rule.executeIn(temporary, input, &views) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            else => @panic("invalid Gateway entry AST"),
         };
     }
+    const Views = struct {
+        const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+        const Exchange = std.meta.Child(Store);
+        const Reply = std.meta.Child(@typeInfo(@FieldType(Exchange, "views")).optional.child);
+        const Objects = std.meta.Child(@FieldType(Reply, "objects"));
+        const Slots = std.meta.Child(@FieldType(Reply, "slots"));
+        const state = generating.zx.state;
+        temporary: std.mem.Allocator,
+        store_0: *Store,
+        exchange: Exchange = undefined,
+        reply: Reply = undefined,
+        objects: state.ObjectColumns = undefined,
+        view: Objects = undefined,
+        slots: Slots = undefined,
+        indices: memory.ReadColumn = undefined,
+        access: memory.ReadColumn = undefined,
+        pub fn commit(self: *Views, pending: rule.zx_pending) std.mem.Allocator.Error!void {
+            const columns = (pending.store_0 orelse return).requested.?;
+
+            self.objects = state.ObjectColumns.fromBindings(columns.modules, columns.writable, columns.independent);
+            self.view = self.objects.bind(Objects);
+            self.indices = .{ .bytes = std.mem.sliceAsBytes(columns.indices), .count = columns.indices.len, .stride = @sizeOf(u64), .offset = 0 };
+            self.access = .{ .bytes = std.mem.sliceAsBytes(columns.access), .count = columns.access.len, .stride = @sizeOf(bool), .offset = 0 };
+
+            self.slots = .{
+                .indices = zx.columns.pointer(@FieldType(Slots, "indices"), @as(*const memory.ReadColumn, &self.indices)),
+                .writable = zx.columns.pointer(@FieldType(Slots, "writable"), @as(*const memory.ReadColumn, &self.access)),
+                .first = 0,
+                .count = columns.indices.len,
+            };
+
+            const fallback = if (comptime state.generated) null else try state.renderStorage(self.temporary, try modules.state.createObjects(self.temporary, columns.modules, columns.writable, columns.independent));
+
+            self.reply = .{ .objects = &self.view, .slots = &self.slots, .state = fallback };
+            self.exchange = .{ .requested = null, .views = &self.reply };
+            self.store_0.* = &self.exchange;
+        }
+    };
 };
 
 pub const store_initializers = struct {

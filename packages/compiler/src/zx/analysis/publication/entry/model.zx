@@ -1,28 +1,42 @@
-import type { Symbols } from "core/symbol_table/model"
+import type { Contracts } from "core/contract_table/model"
+import type { Complete, StoreMode } from "core/function_table/complete"
+import type { Body } from "core/ir/body"
+import type { Modules } from "core/native_module_table/model"
+import type { Ownership } from "core/symbol_table/model"
 import type { ReadColumn } from "memory"
 import type { Forwarded } from "../../../modules/entry_body/publication/model"
 import type { Diagnostic } from "../../semantic/resolving/model"
 
-export type Body = Forwarded
-
-export type Input = {
-    symbols: Symbols,
+export type Source = {
+    file_name: string,
     input_type: u32,
     output_type: u32,
+    ownership: Ownership,
+    store_mode: StoreMode,
+    body: Body,
+    contracts?: Contracts
+}
+
+export type Input = {
+    source: Source,
     calls: u32[],
     base_count: u64,
     declared: bool,
     type_only: bool,
     resolved: bool,
-    native_count: u64,
+    native_modules: Modules,
     initializers: ReadColumn,
-    initializer_count: u64
+}
+
+export type Registration = {
+    functions: Complete,
+    split: bool
 }
 
 export type Output = {
     entry?: u32,
-    split?: bool,
-    own_natives: bool,
+    registration?: Registration,
+    native_modules?: Modules,
     diagnostic?: Diagnostic,
-    forwarded?: Body
+    forwarded?: Forwarded
 }

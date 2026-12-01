@@ -1,0 +1,31 @@
+import type { Input as Restore } from "./restore_input"
+import type { Input as Validation } from "./validation"
+
+export type Input = Restore
+
+export type Output = Validation
+
+export default function (in: Input): Output {
+    return {
+        ...in.pick([
+            "types",
+            "scalar_count",
+            "maximum_count"
+        ]),
+        request: in.pick([
+            "path",
+            "has_function",
+            "dependency_count",
+            "type_import_count",
+            "constant_export_count",
+            "constant_import_count",
+            "store_count",
+            "signatures",
+            "modules",
+            "exports",
+            "origins",
+            "import_count",
+            "declaration"
+        ])
+    }
+}

@@ -28,18 +28,34 @@ pub fn copyPublishedFile(io: std.Io, source: []const u8, destination: []const u8
     return root.copyFile(source, .cwd(), destination, io, .{ .make_path = true });
 }
 
-pub fn listPublicationDirectory(allocator: std.mem.Allocator, io: std.Io, source: *const DirectorySource) ![]const Resource {
-    const directory = if (source.handle) |handle|
-        fromHandle(handle)
+pub fn inspectDirectory(allocator: std.mem.Allocator, io: std.Io, source: *const DirectorySource) !*const abi.layouts.@"zig:publication_host".DirectoryListing {
+    const probe = source.probe;
 
-    else
-        try std.Io.Dir.cwd().openDir(io, source.path.?, .{
-            .iterate = true,
-            .follow_symlinks = source.follow_symlinks,
-        });
+    const directory = if (source.handle) |handle| fromHandle(handle) else openDirectory(io, source) catch |err| {
+        if (probe != null and (probe.?.file != null or err == error.FileNotFound)) {
+            return &.{ .entries = &.{}, .opened = false, .inode = null, .file_size = null };
+        }
+
+        return err;
+    };
 
     defer if (source.handle == null) directory.close(io);
 
+    if (probe) |query| {
+        const path = query.file orelse return &.{ .entries = &.{}, .opened = true, .inode = null, .file_size = null };
+        const file = directory.openFile(io, path, .{}) catch return &.{ .entries = &.{}, .opened = true, .inode = null, .file_size = null };
+
+        defer file.close(io);
+
+        const info = try file.stat(io);
+        const result = try allocator.create(abi.layouts.@"zig:publication_host".DirectoryListing);
+        result.* = .{ .entries = &.{}, .opened = true, .inode = null, .file_size = if (info.kind == .file) info.size else null };
+
+        return result;
+    }
+
+    const inode: ?u64 = if (source.identify == true) @intCast((try directory.stat(io)).inode) else null;
+    const maximum = source.maximum_entries orelse std.math.maxInt(u64);
     var walker = try directory.walk(allocator);
 
     defer walker.deinit();
@@ -47,7 +63,8 @@ pub fn listPublicationDirectory(allocator: std.mem.Allocator, io: std.Io, source
 
     var rows: std.ArrayList(Resource) = .empty;
 
-    while (try nextWalkEntry(&walker, io)) |item| {
+    while (rows.items.len < maximum) {
+        const item = (try nextWalkEntry(&walker, io)) orelse break;
         const row = try allocator.create(ResourceEntry);
 
         row.* = .{ .kind = resourceKind(item.kind), .path = try allocator.dupe(u8, item.path) };
@@ -55,7 +72,21 @@ pub fn listPublicationDirectory(allocator: std.mem.Allocator, io: std.Io, source
         try rows.append(allocator, row);
     }
 
-    return rows.toOwnedSlice(allocator);
+    const listing = try allocator.create(abi.layouts.@"zig:publication_host".DirectoryListing);
+    listing.* = .{ .entries = try rows.toOwnedSlice(allocator), .inode = inode, .opened = true, .file_size = null };
+
+    return listing;
+}
+
+fn openDirectory(io: std.Io, source: *const DirectorySource) !std.Io.Dir {
+    const options: std.Io.Dir.OpenOptions = .{ .iterate = source.probe == null, .follow_symlinks = source.follow_symlinks };
+    const cwd: std.Io.Dir = .cwd();
+    const parent_path = source.parent orelse return cwd.openDir(io, source.path.?, options);
+    const parent = try cwd.openDir(io, parent_path, .{ .follow_symlinks = source.follow_symlinks });
+
+    defer parent.close(io);
+
+    return parent.openDir(io, source.path.?, options);
 }
 
 fn resourceKind(kind: std.Io.File.Kind) Kind {

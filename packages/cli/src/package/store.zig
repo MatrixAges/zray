@@ -64,22 +64,6 @@ fn prepareArchive(io: std.Io, allocator: std.mem.Allocator, request: *const arch
     };
 }
 
-pub fn createManifestExclusive(io: std.Io, path: []const u8, text: []const u8) ?[]const u8 {
-    const dir = std.Io.Dir.cwd();
-    const file = dir.createFile(io, path, .{ .exclusive = true }) catch |err| return @errorName(err);
-    const written = file.writeStreamingAll(io, text);
-
-    file.close(io);
-
-    written catch |err| {
-        dir.deleteFile(io, path) catch {};
-
-        return @errorName(err);
-    };
-
-    return null;
-}
-
 pub fn fetchArchive(allocator: std.mem.Allocator, io: std.Io, source: []const u8) !*const ArchiveTransfer {
     const uri = try std.Uri.parse(source);
     var client: std.http.Client = .{ .io = io, .allocator = allocator };
@@ -145,142 +129,17 @@ pub fn renameStaging(io: std.Io, staging: []const u8, destination: []const u8) !
     return .Moved;
 }
 
-const receipt_abi = abi.@"zig:package_receipt_host";
-
-pub fn readReceiptContent(allocator: std.mem.Allocator, io: std.Io, root: []const u8, allow_missing: bool) !*const receipt_abi.ReceiptContent {
-    const directory = std.Io.Dir.cwd().openDir(io, root, .{ .follow_symlinks = false }) catch |err| {
-        if (allow_missing and err == error.FileNotFound) return &.{ .state = .Missing, .bytes = null };
-
-        return err;
-    };
-
-    defer directory.close(io);
-
-    const stat = try directory.statFile(io, constants.receipt_file, .{ .follow_symlinks = false });
-
-    if (stat.kind != .file) return &.{ .state = .Invalid, .bytes = null };
-
-    const file = try directory.openFile(io, constants.receipt_file, .{ .follow_symlinks = false });
-
-    defer file.close(io);
-
-    var buffer: [4096]u8 = undefined;
-    var reader = file.reader(io, &buffer);
-    const bytes = try reader.interface.allocRemaining(allocator, .limited(constants.maximum_unpacked));
-    const result = try allocator.create(receipt_abi.ReceiptContent);
-
-    result.* = .{ .state = .Ready, .bytes = bytes };
-
-    return result;
-}
-
-pub fn listReceiptTree(allocator: std.mem.Allocator, io: std.Io, root: []const u8) !*const receipt_abi.Tree {
-    const package = try openPackage(io, root, true);
-
-    defer package.close(io);
-
-    const stat = try package.stat(io);
-    var walker = try package.walk(allocator);
-
-    defer walker.deinit();
-    defer while (walker.inner.stack.items.len != 0) walker.leave(io);
-
-    var entries: std.ArrayList(*const receipt_abi.TreeEntry) = .empty;
-
-    while (entries.items.len <= constants.maximum_entries) {
-        const next = (try walker.next(io)) orelse break;
-        const item = try allocator.create(receipt_abi.TreeEntry);
-
-        item.* = .{
-            .kind = switch (next.kind) {
-                .directory => .Directory,
-                .file => .File,
-                else => .Other,
-            },
-            .path = try allocator.dupe(u8, next.path),
-        };
-
-        try entries.append(allocator, item);
-    }
-
-    const view = try allocator.create(receipt_abi.Tree);
-
-    view.* = .{ .inode = @intCast(stat.inode), .entries = try entries.toOwnedSlice(allocator) };
-
-    return view;
-}
-
-fn openPackage(io: std.Io, root: []const u8, iterate: bool) !std.Io.Dir {
-    const directory = try std.Io.Dir.cwd().openDir(io, root, .{ .follow_symlinks = false });
-
-    defer directory.close(io);
-
-    return directory.openDir(io, constants.package_directory, .{ .iterate = iterate, .follow_symlinks = false });
-}
-
-fn openFile(io: std.Io, root: []const u8, inode: u64, path: []const u8) !std.Io.File {
-    const package = try openPackage(io, root, false);
-
-    defer package.close(io);
-
-    const stat = try package.stat(io);
-
-    if (stat.inode != inode) return error.CorruptPackageStore;
-
-    return package.openFile(io, path, .{ .follow_symlinks = false });
-}
-
-fn executable(stat: std.Io.File.Stat) ?bool {
-    if (comptime !std.Io.File.Permissions.has_executable_bit) return null;
-
-    return stat.permissions.toMode() & 0o100 != 0;
-}
-
-pub fn hashTreeFile(allocator: std.mem.Allocator, io: std.Io, root: []const u8, inode: u64, path: []const u8, remaining: u64, expected_mode: bool) !?*const receipt_abi.HashedFile {
-    const file = try openFile(io, root, inode, path);
-
-    defer file.close(io);
-
-    const stat = try file.stat(io);
-
-    if (stat.kind != .file) return null;
-    if (executable(stat)) |mode| if (mode != expected_mode) return null;
-
-    var buffer: [65536]u8 = undefined;
-    var reader_buffer: [65536]u8 = undefined;
-    var reader = file.reader(io, &reader_buffer);
-    var hash = std.crypto.hash.sha2.Sha256.init(.{});
-    var length: u64 = 0;
-
-    while (true) {
-        const size = try reader.interface.readSliceShort(&buffer);
-
-        if (size == 0) break;
-        if (size > remaining - length) return null;
-
-        length += size;
-
-        hash.update(buffer[0..size]);
-    }
-
-    const digest = hash.finalResult();
-    const view = try allocator.create(receipt_abi.HashedFile);
-    view.* = .{ .length = length, .digest = try allocator.dupe(u8, &digest) };
-
-    return view;
-}
-
 const WriteError = std.Io.Dir.CreateDirPathError || std.Io.File.OpenError || std.Io.File.Writer.Error;
 
-pub fn writeTarEntry(io: std.Io, handle: u64, path: []const u8, content: ?[]const u8, executable_entry: bool) WriteError!void {
-    const directory: std.Io.Dir = .{ .handle = switch (@typeInfo(std.Io.Dir.Handle)) {
-        .pointer => @ptrFromInt(@as(usize, @intCast(handle))),
+pub fn writeExclusiveEntry(io: std.Io, handle: ?u64, path: []const u8, content: ?[]const u8, executable_entry: bool) WriteError!void {
+    const directory: std.Io.Dir = if (handle) |value| .{ .handle = switch (@typeInfo(std.Io.Dir.Handle)) {
+        .pointer => @ptrFromInt(@as(usize, @intCast(value))),
         .int => |number| if (number.signedness == .signed)
-            @intCast(@as(i64, @bitCast(handle)))
+            @intCast(@as(i64, @bitCast(value)))
         else
-            @intCast(handle),
+            @intCast(value),
         else => unreachable,
-    } };
+    } } else .cwd();
 
     const bytes = content orelse return directory.createDirPath(io, path);
 
@@ -288,6 +147,10 @@ pub fn writeTarEntry(io: std.Io, handle: u64, path: []const u8, content: ?[]cons
         .exclusive = true,
         .permissions = if (executable_entry) .executable_file else .default_file,
     });
+
+    errdefer if (handle == null) {
+        directory.deleteFile(io, path) catch {};
+    };
 
     defer file.close(io);
 

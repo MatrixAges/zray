@@ -1,0 +1,31 @@
+import { application, state_module, storage_contract } from "./publication/const"
+
+import type { Files as Output } from "./model"
+import type { Output as Rendering } from "./render_inputs"
+
+export type Input = {
+    rendering: Rendering,
+    contract: u8[][],
+    state: u8[][],
+    application: u8[][]
+}
+
+export default function (in: Input): Output {
+    return {
+        contract: {
+            name: storage_contract,
+            chunks: in.contract,
+            imports: in.rendering.storage_modules
+        },
+        state: {
+            name: state_module,
+            chunks: in.state,
+            imports: in.rendering.state_imports
+        },
+        application: {
+            name: application,
+            chunks: in.application,
+            imports: in.rendering.application_imports
+        }
+    }
+}

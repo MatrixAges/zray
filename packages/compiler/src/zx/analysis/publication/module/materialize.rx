@@ -1,0 +1,51 @@
+<Module>
+    <Type from="model" as="Publication" />
+
+    <Args in={Publication.Input.Omit("entry")} out={Publication.Materialized} />
+
+    <If on={$in.borrow_body}>
+        <Return
+            value={{
+                body: $in.analysis.body,
+                contracts: $in.analysis.contracts,
+                file_name: $in.file_name,
+                exports: [],
+                constants: null
+            }}
+        />
+    </If>
+
+    <Call
+        module="../own_body"
+        in={$in.analysis.body}
+    />
+
+    <Call
+        fn="../exports"
+        in={{
+            names: $in.analysis.export_names,
+            ids: $in.analysis.export_types
+        }}
+    />
+
+    <Call fn="description" in={$in.file_name} />
+    <Call fn="contract_rows" in={$in.analysis.contracts} />
+
+    <Call
+        fn="../constants/write"
+        in={[
+            $in.analysis.constant_scope,
+            $in.analysis.constant_first
+        ]}
+    />
+
+    <Return
+        value={{
+            body: $ctx.own_body,
+            contracts: $ctx.contract_rows,
+            file_name: $ctx.description,
+            exports: $ctx.exports,
+            constants: $ctx.write
+        }}
+    />
+</Module>

@@ -9,13 +9,13 @@ import type { Input } from "./model"
 export type Output = Diagnostic?
 
 export default function (in: Input): Output {
-    const { initializer_count, initializers, base_count } = in
+    const { initializers, base_count } = in
 
     const valid = loop({
         row: 0,
         valid: true
     }, {
-        while: state => state.valid && state.row < initializer_count,
+        while: state => state.valid && state.row < initializers.count,
         next: state => {
             const target = readU32({
                 ...initializers,

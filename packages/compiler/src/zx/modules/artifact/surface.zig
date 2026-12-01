@@ -3,20 +3,10 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Binding = @import("../function_import.zig");
 const Nodes = @import("nodes.zig");
-const remap = @import("nodes/remap.zig");
 const names = ir.Export;
 const memory = zx.memory;
 const constant_value = @import("../../analysis/constants/input.zig");
 const ConstantRows = @import("../../analysis/constants/input.zig").Rows;
-
-pub const Surface = struct {
-    exports: []const ir.Export = &.{},
-    constant_exports: []const ir.Constant = &.{},
-    constant_imports: []const ir.Constant = &.{},
-    type_imports: []const ir.Export = &.{},
-    function_imports: []const Binding = &.{},
-    members: []const Binding = &.{},
-};
 
 pub fn ownConstants(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]ir.Constant {
     const result = try allocator.alloc(ir.Constant, rows.len);
@@ -67,6 +57,7 @@ pub fn Publication(comptime Input: type) type {
         constant_source: Constants,
         constant_target: []const ir.Constant,
         mapping: std.meta.Child(@FieldType(Input, "types")),
+        declaration_ids: memory.ReadColumn = undefined,
         input: Input,
         pub fn init(self: *Self, export_rows: []const ir.Export, constant_rows: []const ir.Constant, types: Nodes.TypeMap) void {
             self.export_rows = names.borrowNames(export_rows);
@@ -77,12 +68,24 @@ pub fn Publication(comptime Input: type) type {
             self.constant_rows = ConstantRows.borrow(constant_rows);
             self.constant_source = self.constant_rows.view(Constants);
             self.constant_target = &.{};
-            self.mapping = remap.typeMapping(@TypeOf(self.mapping), types);
+            self.mapping = Nodes.typeMapping(@TypeOf(self.mapping), types);
 
             self.input = .{
                 .types = &self.mapping,
                 .exports = &self.export_source,
                 .constants = &self.constant_source,
+            };
+        }
+
+        pub fn declarations(self: *Self, comptime Shape: type, exported: []const ir.Export, constant_rows: []const ir.Constant, types: Nodes.TypeMap, prefix: usize) Shape {
+            self.init(exported, constant_rows, types);
+
+            self.declaration_ids = memory.borrowReadColumn(ir.TypeId, "type_id", exported);
+
+            return .{
+                .rows = &self.input,
+                .export_types = @ptrCast(&self.declaration_ids),
+                .prefix = prefix,
             };
         }
         pub fn publishExport(self: *Self, allocator: std.mem.Allocator, entry: anytype) std.mem.Allocator.Error!void {
@@ -149,6 +152,30 @@ pub fn BindingPublication(comptime Source: type) type {
         pub fn init(self: *@This(), source: []const Binding) void {
             self.columns = Binding.borrowColumns(source);
             self.input = self.columns.bind(Source);
+        }
+    };
+}
+
+pub fn RetainedEntry(comptime Entry: type) type {
+    const Candidate = std.meta.Child(std.meta.Child(@FieldType(Entry, "candidate")));
+    const Body = std.meta.Child(@FieldType(Candidate, "source"));
+    const identity = @import("../artifact.zig").FunctionPublication.Descriptors.identity;
+
+    return struct {
+        current: Body,
+        last: Body,
+        candidate: Candidate,
+        pub fn bind(self: *@This(), program: *const ir.Program, tail: *const ir.FunctionTable, prefix: usize, next: usize, mapping: @FieldType(Entry, "functions")) Entry {
+            const count = tail.count();
+
+            if (count != 0) {
+                const row = count - 1;
+                self.current = identity(Body, ir.FunctionView.borrow(program));
+                self.last = identity(Body, ir.FunctionView.at(tail, row));
+                self.candidate = .{ .source = &self.current, .last = &self.last, .calls = program.expressions.call_functions, .function = @intCast(prefix + row), .native = tail.native_modules[row] != null };
+            }
+
+            return .{ .candidate = if (count != 0) &self.candidate else null, .type_only = program.type_only, .next = next, .functions = mapping };
         }
     };
 }

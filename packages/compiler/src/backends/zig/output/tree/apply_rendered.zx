@@ -1,0 +1,37 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import type { File as Patch } from "../../partition/emission/render_model"
+import type { File } from "./model"
+
+export type Input = [File[], Patch[]]
+
+export type Output = File[]
+
+export default function (in: Input): Output {
+    const [files, patches] = in
+
+    return loop({
+        row: 0,
+        files
+    }, {
+        while: state => state.row < patches.length,
+        next: state => {
+            const patch = patches[state.row]
+            const source = encoding.decodeUtf8(
+                bytes.join(
+                    bytes.fromText(""),
+                    patch.chunks
+                )
+            )
+            const file = state.files[patch.destination]
+
+            state.files[patch.destination] = {
+                path: file.path,
+                source
+            }
+            state.row += 1
+        },
+        return: state => state.files
+    })
+}

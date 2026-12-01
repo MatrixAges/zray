@@ -17,17 +17,20 @@ settled: Visits(Memo.Settled),
 demanded: Visits(Memo.Demanded),
 planned: Visits(Memo.Planned),
 pub fn deinit(self: *Self) void {
+    const backing = self.arena.child_allocator;
+
+    inline for (.{ &self.settled.entries, &self.demanded.entries, &self.planned.entries }) |entries| entries.deinit(backing);
     self.arena.deinit();
 
     self.* = undefined;
 }
 
-/// Each body's results and the states it met them in, in visit order: those of body `index` are at
-/// `starts[index]..starts[index + 1]`.
+/// Each body's visits are indexed by `order[starts[index]..starts[index + 1]]`.
 fn Visits(comptime Result: type) type {
     return struct {
         starts: []const u32,
-        entries: []Recording.Log(Result).Entry,
+        order: []const u32,
+        entries: std.ArrayList(Recording.Log(Result).Entry),
     };
 }
 
@@ -52,18 +55,23 @@ pub const Replay = struct {
 
         return .{ .allocator = allocator, .recording = .init(backing), .trace = if (control.active) previous else null, .changed = control.changes, .control = control, .key = key, .identities = identities, .callees = callees };
     }
-
     pub fn deinit(self: *Replay) void {
-        if (self.recording) |*arena| arena.deinit();
+        if (self.recording) |*arena| {
+            const backing = arena.child_allocator;
+
+            inline for (.{ &self.settled.entries, &self.demanded.entries, &self.planned.entries }) |entries| entries.deinit(backing);
+            arena.deinit();
+        }
     }
+
     /// Records the state consumed by this visit, along with its result.
     pub fn met(self: *Replay, comptime kind: Kind, index: usize, value: Memo.Result(kind), state: []const u8) std.mem.Allocator.Error!void {
-        const recording = self.recording.?.allocator();
+        const recording = &self.recording.?;
         const history = if (self.trace) |previous| @field(previous, @tagName(kind)) else null;
 
         const old = if (history) |visits| &Recording.Log(Memo.Result(kind)).History{
-            .selection = self.control.visit(Recording.RecordedVisit, kind, index, visits.starts, true),
-            .entries = visits.entries,
+            .selection = self.control.visit(Recording.RecordedVisit, kind, index, visits, true),
+            .entries = visits.entries.items,
         } else null;
 
         const log = &@field(self, @tagName(kind));
@@ -232,14 +240,9 @@ const Publication = struct {
 
         inline for (kinds) |kind| {
             const log = &@field(replay, kind);
-            const Row = @TypeOf(log.*).Entry;
-            const src_entries = log.entries.items;
             const group = @field(built, kind);
-            const entries = try allocator.alloc(Row, group.order.len);
 
-            for (group.order, 0..) |src_idx, dst_idx| entries[dst_idx] = src_entries[src_idx];
-
-            @field(trace, kind) = .{ .starts = group.starts, .entries = entries };
+            @field(trace, kind) = .{ .starts = group.starts, .order = group.order, .entries = log.entries };
         }
     }
 };
@@ -260,7 +263,7 @@ const Recording = struct {
             pub const Entry = struct { value: Value, state: []const u8 };
             pub const History = struct { selection: RecordedVisit, entries: []const Entry };
 
-            pub fn append(self: *@This(), comptime kind: Memo.Kind, allocator: std.mem.Allocator, recording: std.mem.Allocator, owner: u32, value: Value, state: []const u8, history: ?*const History) std.mem.Allocator.Error!bool {
+            pub fn append(self: *@This(), comptime kind: Memo.Kind, allocator: std.mem.Allocator, recording: *std.heap.ArenaAllocator, owner: u32, value: Value, state: []const u8, history: ?*const History) std.mem.Allocator.Error!bool {
                 const active = if (history) |previous| previous.selection.changed else false;
                 var comparison: CompareRows(kind) = undefined;
                 const before = if (active) &comparison.bind(history.?.entries, &value) else null;
@@ -282,11 +285,11 @@ const Recording = struct {
                 };
 
                 try self.owners.ensureUnusedCapacity(allocator, 1);
-                try self.entries.ensureUnusedCapacity(allocator, 1);
+                try self.entries.ensureUnusedCapacity(recording.child_allocator, 1);
 
-                const retained = try recording.dupe(u8, state);
+                const retained = try recording.allocator().dupe(u8, state);
 
-                errdefer recording.free(retained);
+                errdefer recording.allocator().free(retained);
 
                 if (history) |previous| try previous.selection.advance(allocator, result.next);
 
@@ -366,11 +369,12 @@ pub const ReplayControl = struct {
 
         return .{ .active = state.following, .changes = state.changed };
     }
-    pub fn visit(self: *ReplayControl, comptime View: type, comptime kind: anytype, index: usize, starts: []const u32, verify: bool) View {
+    pub fn visit(self: *ReplayControl, comptime View: type, comptime kind: anytype, index: usize, visits: anytype, verify: bool) View {
         return .{
             .positions = &self.cursors[@backingInt(kind)],
             .index = index,
-            .starts = starts,
+            .starts = visits.starts,
+            .order = visits.order,
             .changed = self.changes[index],
             .verify = verify,
         };
@@ -379,6 +383,7 @@ pub const ReplayControl = struct {
         positions: *[]u32,
         index: usize,
         starts: []const u32,
+        order: []const u32,
         changed: bool,
         verify: bool,
         pub fn input(self: Visit, comptime View: type) View {
@@ -386,6 +391,7 @@ pub const ReplayControl = struct {
                 .positions = self.positions.*,
                 .index = self.index,
                 .starts = self.starts,
+                .order = self.order,
                 .changed = self.changed,
                 .verify = self.verify,
             };

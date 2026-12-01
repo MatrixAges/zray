@@ -48,17 +48,13 @@ fn generateGraph(comptime Graph: type, allocator: std.mem.Allocator, program: zx
 
     var conditions = Conditions{ .allocator = scratch, .scratch = &evaluation_scratch, .program = program, .reporter = &reporter };
 
-    const model = conditions.model(arena.allocator()) catch |err| {
+    const result = conditions.constructGraph(scratch) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
 
         return .{ .arena = arena, .value = .{ .diagnostic = reporter.diagnostic orelse diagnostic("unsupported hardware symbolic model") } };
     };
 
-    const module = build(Graph, arena.allocator(), scratch, program, model) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-
-        return .{ .arena = arena, .value = .{ .diagnostic = diagnostic("invalid or oversized typed hardware expression") } };
-    };
+    const module = try publish(Graph, arena.allocator(), result.graph.?);
 
     return .{ .arena = arena, .value = .{ .module = module } };
 }
@@ -67,31 +63,8 @@ fn diagnostic(message: []const u8) zx.Diagnostic {
     return .{ .code = .unsupported, .span = .{ .start = 0, .end = 0 }, .message = message };
 }
 
-fn build(comptime Graph: type, allocator: std.mem.Allocator, scratch: std.mem.Allocator, program: zx.ir.Program, model: Conditions.Model) (std.mem.Allocator.Error || error{InvalidHardwareTerm})!Graph {
-    const Value = @import("../../verification/root.zig").Expression.Value;
-    const source = @import("generated_build_hardware_graph");
+fn publish(comptime Graph: type, allocator: std.mem.Allocator, graph: anytype) std.mem.Allocator.Error!Graph {
     const node = GraphView.GraphNode;
-    const Input = std.meta.Child(source.Input);
-    const Table = std.meta.Child(@FieldType(Input, "types"));
-    const program_types: *const zx.ir.TypeTable = &program.types;
-    const types = zx.columns.borrow(Table, program_types);
-
-    const input: Input = .{
-        .types = &types,
-        .inputs = model.inputs,
-        .rows = model.definitions,
-        .output_type = @backingInt(program.output_type),
-        .output = std.mem.asBytes(&model.output.value),
-        .value_layout = &Value.layout(std.meta.Child(@FieldType(Input, "value_layout"))),
-        .safety = model.output.safe,
-    };
-
-    const graph = (source.executeIn(scratch, &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.IndexOutOfBounds, error.IntegerOverflow, error.Overflow => return error.InvalidHardwareTerm,
-        else => unreachable,
-    }) orelse return error.InvalidHardwareTerm;
-
     const Node = if (Graph == Circuit) node.Row else ir.Node;
     const nodes = try allocator.alloc(Node, graph.nodes.len);
     var previous_file: []const u8 = &.{};
@@ -117,19 +90,19 @@ fn build(comptime Graph: type, allocator: std.mem.Allocator, scratch: std.mem.Al
 
     return .{
         .nodes = nodes,
-        .inputs = try ports(allocator, graph.inputs, false),
-        .outputs = try ports(allocator, graph.outputs, true),
+        .inputs = try ports(allocator, graph.inputs),
+        .outputs = try ports(allocator, graph.outputs),
         .safe = @fromBackingInt(graph.safe),
     };
 }
 
-fn ports(allocator: std.mem.Allocator, rows: anytype, comptime copy_text: bool) std.mem.Allocator.Error![]const ir.Port {
+fn ports(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]const ir.Port {
     const result = try allocator.alloc(ir.Port, rows.len);
 
     for (rows, result) |row, *port| {
         port.* = .{
-            .name = if (copy_text) try allocator.dupe(u8, row.name) else row.name,
-            .path = if (copy_text) try allocator.dupe(u8, row.path) else row.path,
+            .name = try allocator.dupe(u8, row.name),
+            .path = try allocator.dupe(u8, row.path),
             .sort = zx.columns.view(ir.Sort, row.sort),
             .signed = row.signed,
             .node = @fromBackingInt(row.node),

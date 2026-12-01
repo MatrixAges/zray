@@ -5,7 +5,9 @@ import type { Table } from "core/type_table/model"
 import type { DefinitionFailure, Input as Definition } from "../../graph/workflow/model"
 import type { Layout } from "../../terms/layout"
 import type { Functions } from "../call/model"
-import type { Value } from "./effect/model"
+import type { AggregateField, Value } from "./effect/model"
+
+export type { AggregateField } from "./effect/model"
 
 export { ExpressionKind } from "core/expression_table/kinds"
 
@@ -55,6 +57,7 @@ export type Columns = Expressions.Pick(
 export type Input = {
     columns: Columns,
     types: Types,
+    merge_types: Table,
     functions: Functions,
     id: u64,
     file: string,
@@ -71,10 +74,21 @@ export type Compute = [Input, Definition.Omit("expression")]
 export type Payload = {
     columns: Columns,
     payload: u64,
-    definition: Definition.Omit("expression")
+    definition: Definition.Omit("expression"),
+    merge: Merge
 }
 
-export type Selection = {
+export type Merge = {
+    types: Table,
+    layout: Layout,
+    type_id: u32,
+    file: string,
+    start: u64,
+    end: u64
+}
+
+export type Select = {
+    merge: Merge,
     condition: string,
     yes: Value,
     no: Value
@@ -101,10 +115,4 @@ export type Outcome = {
 
 export type Evaluation = Outcome.Omit("scalar", "value") & {
     value: Value
-}
-
-export type AggregateField = {
-    index: u32,
-    text?: string,
-    fields: u8[]
 }

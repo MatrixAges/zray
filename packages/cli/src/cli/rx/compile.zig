@@ -6,7 +6,8 @@ const analyze = @import("preparation/project.zig");
 const generation = @import("../compilation/emit.zig");
 const toolchain = @import("toolchain_cache");
 const native = @import("../build/native.zig");
-const gateway_analysis = @import("gateway/analyze.zig");
+const collection = @import("collection.zig");
+const library = @import("../library/analyze.zig");
 const layouts = @import("cli_abi").layouts.@"zig:rx_execution_host";
 const Text = layouts.ApplicationText;
 const ApplicationLoad = layouts.ApplicationLoad;
@@ -153,7 +154,28 @@ fn execute(self: *State, allocator: std.mem.Allocator) !Outcome {
             .CollectInitializers => try collectRxInitializers(self),
             .EmitInitializers => try emitRxInitializers(self),
             .EmitState => try emitRxState(self),
-            .GatewayLoad => input.valid = try loadGatewayBuild(self),
+            .GatewayLoad => {
+                self.gateway = .{};
+                const analysis = step.gateway_analysis.?;
+
+                if (analysis.failure) |failure| return switch (failure) {
+                    inline else => |tag| @field(anyerror, @tagName(tag)),
+                };
+
+                input.gateway_routes = try collectGateway(self, analysis.paths.?);
+            },
+            .GatewayAnalyzeServices => {
+                var configured = self.loaded;
+
+                configured.config.exports = step.gateway_analysis.?.services.?;
+
+                self.gateway.?.analyzed = try library.run(context.allocator, .{
+                    .io = context.io, .backing = context.allocator, .loaded = configured, .writer = context.stderr,
+                    .inputs = self.inputs(), .parse_cache = if (context.watch) |attempt| attempt.parse_cache else null,
+                });
+
+                input.valid = self.gateway.?.analyzed != null;
+            },
             .GatewayLink => input.linked = try linkGatewayBuild(self),
             .GatewayBind => try bindGatewayBuildRoutes(self),
             .GatewaySources => try collectGatewayBuildSources(self),
@@ -177,14 +199,14 @@ fn loadRxApplication(self: *State) !ApplicationLoad {
     self.loaded = project.loadWithInputs(context.io, context.allocator, context.options.input, context.options.project, self.inputs()) catch |err| {
         if (err == error.OutOfMemory or err == error.Canceled) return err;
 
-        return .{ .entry = null, .root = "", .diagnostic = null, .error_name = @errorName(err) };
+        return .{ .entry = null, .root = "", .diagnostic = null, .error_name = @errorName(err), .has_library = null };
     };
 
     if (self.loaded.diagnostic) |message| {
-        return .{ .entry = null, .root = "", .diagnostic = message, .error_name = null };
+        return .{ .entry = null, .root = "", .diagnostic = message, .error_name = null, .has_library = null };
     }
 
-    return .{ .entry = self.loaded.project.entry, .root = self.loaded.project.root_dir, .diagnostic = null, .error_name = null };
+    return .{ .entry = self.loaded.project.entry, .root = self.loaded.project.root_dir, .diagnostic = null, .error_name = null, .has_library = self.loaded.config.library != null };
 }
 
 fn analyzeRxApplication(self: *State) !?u64 {
@@ -290,7 +312,8 @@ fn resolveRxNativeProject(self: *State) !void {
 }
 
 const GatewayBuild = struct {
-    analyzed: ?gateway_analysis.Result = null,
+    documents: ?collection.Result = null,
+    analyzed: ?library.Result = null,
     linked: ?compiler.library.Result = null,
     configuration: compiler.zig.gateway.Options = undefined,
     sources: std.ArrayList(compiler.project.Source) = .empty,
@@ -302,38 +325,35 @@ const GatewayBuild = struct {
 
         if (self.linked) |*linked| linked.deinit();
         if (self.analyzed) |*analyzed| analyzed.deinit();
+        if (self.documents) |*documents| documents.deinit();
     }
 };
 
-fn loadGatewayBuild(self: *State) !bool {
+fn collectGateway(self: *State, paths: anytype) !?*const @import("cli_abi").layouts.@"zig:rx_collection_host".GatewayRoutes {
     const context = self.context;
-
-    self.gateway = .{};
     const build = &self.gateway.?;
 
-    build.analyzed = try gateway_analysis.run(context.allocator, .{
-        .io = context.io,
-        .loaded = self.loaded,
-        .writer = context.stderr,
-        .inputs = if (context.watch) |attempt| attempt.inputs else null,
-        .parse_cache = if (context.watch) |attempt| attempt.parse_cache else null,
+    build.documents = try collection.load(context.allocator, .{
+        .io = context.io, .root = paths.root, .entry = paths.owner, .writer = context.stderr,
+        .project = self.loaded.project, .inputs = self.inputs(),
+        .parse_cache = if (context.watch) |attempt| attempt.parse_cache else null, .gateway_execution = true,
     });
 
-    return build.analyzed != null;
+    return if (build.documents) |*documents| documents.gateway_routes orelse error.ExpectedGateway else null;
 }
 
 fn linkGatewayBuild(self: *State) !bool {
     const build = &self.gateway.?;
 
-    build.linked = try build.analyzed.?.link(self.context.allocator);
+    if (build.analyzed) |*analyzed| build.linked = try analyzed.link(self.context.allocator);
 
     return build.linked != null;
 }
 
 fn bindGatewayBuildRoutes(self: *State) !void {
     const build = &self.gateway.?;
-    const definition = &build.analyzed.?.gateway.value.definition;
-    const routes = try compiler.zig.gateway.bindRoutes(self.context.allocator, definition, if (build.linked) |*library| library.exports else &.{});
+    const definition = &build.documents.?.gateway_analysis.?.value.definition;
+    const routes = try compiler.zig.gateway.bindRoutes(self.context.allocator, definition, if (build.linked) |*linked| linked.exports else &.{});
 
     build.configuration = .{
         .routes = routes,
@@ -346,7 +366,7 @@ fn bindGatewayBuildRoutes(self: *State) !void {
 fn collectGatewayBuildSources(self: *State) !void {
     const build = &self.gateway.?;
 
-    build.sources = try build.analyzed.?.services.?.collectSources(self.context.allocator);
+    build.sources = try build.analyzed.?.collectSources(self.context.allocator);
 }
 
 fn emitGatewayBuildServices(self: *State) !bool {

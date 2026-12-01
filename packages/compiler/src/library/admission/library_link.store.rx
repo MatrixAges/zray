@@ -1,14 +1,16 @@
 <Store name="library_link_operation" version={1}>
     <Type from="link_model" as="Link" />
+    <Type from="initializer_position" as="Initializers" />
     <Type from="../entry/plan" as="Entry" />
 
     <Object name="operation">
         <Field name="step" type={Link.Step} value={Link.Step.Bind} />
         <Field name="source" type={u64} value={0} />
-        <Field name="initializer" type={u64?} value={null} />
+        <Field name="initializer" type={Initializers.Output?} value={null} />
         <Field name="append_body" type={bool} value={false} />
         <Field name="function_id" type={u32?} value={null} />
         <Field name="count" type={u64} value={0} />
+        <Field name="owned" type={u64} value={0} />
 
         <Field
             name="entry"

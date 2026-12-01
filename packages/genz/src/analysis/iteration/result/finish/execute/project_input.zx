@@ -1,6 +1,6 @@
 import { Preparation } from "../model"
 
-import type { Input as Projection } from "../../projection"
+import type { Source as Projection } from "../../../workflow/execute/project_input"
 import type { Output as Plan } from "../model"
 import type { Input as Request } from "./model"
 
@@ -26,10 +26,11 @@ export default function (in: Input): Output {
     const buffered = preparation == Preparation.BufferedConsumer
     const planned = buffered || preparation == Preparation.DeepConsumer
 
-    return [
+    return {
+        resources: request.result,
         consumer,
-        request.state,
+        state: request.state,
         buffered,
-        planned ? null : consumer.result
-    ]
+        row: planned ? null : consumer.result
+    }
 }

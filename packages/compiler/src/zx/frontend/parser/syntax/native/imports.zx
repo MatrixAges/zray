@@ -1,0 +1,48 @@
+import encoding from "std:encoding"
+
+import namesIn from "./names"
+
+import type { Span } from "../../../lexer/token_model"
+import type { ImportKind } from "../../imports/model"
+import type { Program } from "../model"
+import type { Name } from "./names"
+
+export type Input = Program.Pick("imports", "import_names", "import_sources") & {
+    source: string
+}
+
+export type Import = {
+    kind: ImportKind,
+    names: Name[],
+    source_names: Name[],
+    exported: bool,
+    wildcard: bool,
+    path: string,
+    span: Span
+}
+
+export type Output = Import[]
+
+export default function (in: Input): Output {
+    const { source, import_names, import_sources } = in
+
+    return in.imports.map(row => ({
+        kind: row.kind,
+        names: namesIn({
+            source,
+            spans: import_names,
+            first: row.first,
+            count: row.count
+        }),
+        source_names: namesIn({
+            source,
+            spans: import_sources,
+            first: row.first,
+            count: row.count
+        }),
+        exported: row.exported,
+        wildcard: row.wildcard,
+        path: encoding.sliceBytes(source, row.path.start + 1, row.path.end - 1),
+        span: row.span
+    }))[0]
+}

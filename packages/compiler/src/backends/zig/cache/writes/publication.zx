@@ -5,29 +5,35 @@ import type { ReadColumn } from "memory"
 export type Input = {
     flags: ReadColumn,
     first: u64,
-    count: u64
+    count: u64,
+    capacity: u64
 }
 
-export type Output = u64?
+export type Output = {
+    next: u64,
+    retired: u64[]
+}
 
 export default function (in: Input): Output {
-    const none: u64? = null
+    const retired: u64[] = []
 
     return loop({
-        row: in.first,
-        retired: none
+        next: in.first,
+        retired,
+        left: in.capacity
     }, {
-        while: state => state.row < in.count && state.retired == null,
+        while: state => state.next < in.count && state.left != 0,
         next: state => {
             if (readBool({
                 column: in.flags,
-                row: state.row
+                row: state.next
             })) {
-                state.retired = state.row
+                state.retired = state.retired.push(state.next)[0]
+                state.left -= 1
             }
 
-            state.row += 1
+            state.next += 1
         },
-        return: state => state.retired
+        return: state => state.omit(["left"])
     })
 }

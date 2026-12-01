@@ -6,12 +6,20 @@
     <Store from="library_link" as="library" />
 
     <Call
+        fn="initializer_position"
+        in={{
+            position: $in.position,
+            owned: $in.owned
+        }}
+    />
+
+    <Call
         fn="submit"
         in={{
             step: Link.Step.Initializer,
             source: $in.source,
             append_body: false,
-            initializer: $in.position
+            initializer: $ctx.initializer_position
         }}
         setter={[$store.library.operation]}
     />

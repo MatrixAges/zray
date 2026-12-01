@@ -16,6 +16,16 @@
 
     <If on={$in.sort != null}>
         <Call
+            fn="inputs/sort_errors"
+            in={[
+                $in,
+                $in.sort
+            ]}
+        />
+
+        <Call fn="../../functions/errors/query" />
+
+        <Call
             fn="list_selection"
             in={[
                 $in.ast.elements,
@@ -31,7 +41,8 @@
                 $in,
                 $in.sort,
                 $ctx.type_ids.source,
-                $ctx.selected
+                $ctx.selected,
+                $ctx.query
             ]}
         />
 

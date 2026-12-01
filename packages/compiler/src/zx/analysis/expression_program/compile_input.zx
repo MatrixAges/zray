@@ -1,18 +1,38 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { scalar_string } from "core/type_table/const"
+
 import type { Values } from "core/constant/model"
 import type { Expression } from "../../frontend/parser/syntax/model"
-import type { CompileInput as Output, HostInput } from "./input"
+import type { BindingColumns, CompileInput as Output, HostInput } from "./input"
 
-export type Input = [HostInput, Expression, Values?]
+export type Input = [HostInput, Expression, Values?, BindingColumns]
 
 export default function (in: Input): Output {
-    const [host, syntax, constant_values] = in
+    const [host, syntax, constant_values, bindings] = in
+    const { alias_rows, alias_names, alias_ids } = host
 
     return {
         ...host.omit([
+            "alias_rows",
+            "alias_names",
+            "alias_ids",
             "constant_rows",
+            "binding_rows",
+            "binding_names",
+            "binding_types",
             "syntax",
             "literal_end"
         ]),
+        ...bindings,
+        aliases: {
+            rows: alias_rows.count == 0 ? null : alias_rows,
+            row_count: alias_rows.count,
+            names: alias_names,
+            ids: alias_ids
+        },
+        scalar_count: integers.widen(scalar_string) + 1,
+        maximum_type_count: integers.widen(max_u32),
         syntax,
         constant_values
     }

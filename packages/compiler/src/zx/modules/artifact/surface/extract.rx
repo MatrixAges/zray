@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Surface" />
 
-    <Args in={Surface.Extraction} out={void} />
+    <Args in={Surface.Extraction} out={Surface.Extracted} />
 
     <Call module="own" in={$in.exported} />
 
@@ -23,31 +23,16 @@
         }}
     />
 
-    <Task name="imports">
-        <Call
-            fn="binding_cursor"
-            in={[
-                $in.function_imports,
-                false
-            ]}
-        />
-
-        <Loop on={$in.row < $in.source.count}>
-            <Call module="next_binding" />
-        </Loop>
+    <Task name="imports" out={$ctx.bindings}>
+        <Call fn="bindings" in={$in.function_imports} />
     </Task>
 
-    <Task name="members">
-        <Call
-            fn="binding_cursor"
-            in={[
-                $in.members,
-                true
-            ]}
-        />
+    <Call fn="bindings" in={$in.members} />
 
-        <Loop on={$in.row < $in.source.count}>
-            <Call module="next_binding" />
-        </Loop>
-    </Task>
+    <Return
+        value={{
+            function_imports: $ctx.task.imports,
+            members: $ctx.bindings
+        }}
+    />
 </Module>

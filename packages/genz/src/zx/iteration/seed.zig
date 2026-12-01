@@ -8,7 +8,7 @@ const aggregate = @import("../aggregate.zig");
 const step = @import("step_seed.zig");
 const result_seed = @import("result_seed.zig");
 const renew_seed = @import("renewal_seed.zig");
-const Initial = @import("../iteration_layout.zig").SelectionPlan.Initial;
+const Initial = Frame.Initial;
 const Layout = @FieldType(Initial, "parameters");
 const Error = Lower.Error;
 
@@ -16,7 +16,7 @@ pub fn run(frame: *Frame) Lower.Error!?node.ExpressionId {
     const self = frame.lowering;
     const operand = frame.iteration.initial;
 
-    switch (try prepare.beginLoweredLoop(frame)) {
+    switch (try prepare.beginSeedLoop(frame)) {
         .Reject => return null,
         .Dereference => return try self.builder.expression(.{ .dereference = try @import("../iteration.zig").lower(self, frame.id, frame.iteration) }),
         .Proceed => {},

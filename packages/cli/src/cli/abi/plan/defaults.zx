@@ -1,6 +1,4 @@
-import bytes from "std:bytes"
 import contains from "compiler_rules/source_abi/contains"
-import memory from "memory"
 
 import append from "./append"
 
@@ -40,81 +38,48 @@ export default function (
         }
     })
 
+    const scope = in.scope
+
+    if (scope == null) {
+        return defaults.state
+    }
+
     return loop({
-        source: in,
         state: defaults.state,
-        index: 0,
-        count: in.scopes.count
+        index: 0
     }, {
-        while: current => current.index < current.count,
-        next: current => {
-            const { scopes } = current.source
-            const root =
-                (memory.readTextColumn(scopes.roots, current.index, false) ?? "")
+        while: entry => entry.index < scope.native.length + scope.externals.length,
+        next: entry => {
+            const native = entry.index < scope.native.length
+            const row = native ? entry.index : entry.index - scope.native.length
 
-            if (
-                bytes.equals(
-                    bytes.fromText(root),
-                    bytes.fromText(current.source.root)
-                )
-            ) {
-                const first =
-                    memory.listLength(scopes.interfaces.specifiers, current.index)
-                const last =
-                    memory.listLength(scopes.externals.specifiers, current.index)
-                const entries = loop({
-                    scopes,
-                    scope: current.index,
-                    first,
-                    modules: current.source.modules,
-                    state: current.state,
-                    index: 0,
-                    count: first + last
-                }, {
-                    while: entry => entry.index < entry.count,
-                    next: entry => {
-                        const { first } = entry
-                        const external = entry.index >= first
-                        const source = match {
-                            external => entry.scopes.externals,
-                            _ => entry.scopes.interfaces
-                        }
-                        const index = external ? entry.index - first : entry.index
-                        const name =
-                            memory.readListText(
-                                source.specifiers,
-                                entry.scope,
-                                index
-                            )
-                        const identity =
-                            memory.readListOptionalText(
-                                source.identities,
-                                entry.scope,
-                                index
-                            ) ?? name
-
-                        if (contains({
-                            modules: entry.modules,
-                            identity
-                        })) {
-                            entry.state = append({
-                                state: entry.state,
-                                alias: {
-                                    name,
-                                    identity
-                                }
-                            })
-                        }
-
-                        entry.index += 1
-                    }
-                })
-
-                current.state = entries.state
+            const name = match native {
+                true => scope.native[row].specifier,
+                _ => scope.externals[row].specifier
             }
 
-            current.index += 1
+            const configured: string? = match native {
+                true => scope.native[row].identity,
+                _ => scope.externals[row].identity
+            }
+
+            const identity = configured ?? name
+
+            if (contains({
+                modules: in.modules,
+                identity
+            })) {
+                entry.state = append({
+                    state: entry.state,
+                    alias: {
+                        name,
+                        identity
+                    }
+                })
+            }
+
+            entry.index += 1
         },
-        return: state => state.state
+        return: entry => entry.state
     })
 }

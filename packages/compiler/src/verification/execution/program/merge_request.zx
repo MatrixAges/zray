@@ -1,0 +1,31 @@
+import type { Input as Request, Returned } from "../merge/model"
+import type { Entry } from "./model"
+
+export type Input = {
+    entry: Entry,
+    violations: string[],
+    returns: Returned[]
+}
+
+export type Output = Request?
+
+export default function (in: Input): Output {
+    const { entry, violations, returns } = in
+
+    if (returns.length == 0) {
+        return null
+    }
+
+    return {
+        returns,
+        violations,
+        initial: returns[0].value,
+        types: entry.merge_types,
+        layout: entry.layout,
+        type_id: entry.output,
+        check_paths: true,
+        file: entry.file,
+        start: 0,
+        end: 0
+    }
+}

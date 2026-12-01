@@ -109,6 +109,58 @@ fn commit(self: *Self, allocator: std.mem.Allocator, result: anytype, own: bool)
     self.rows.items.len += written;
 }
 
+pub fn SourceRows(comptime Shape: type) type {
+    const View = std.meta.Child(@FieldType(Shape, "source"));
+
+    return struct {
+        incoming: memory.ReadFields(fields),
+        retained: memory.ReadFields(fields),
+        source: View,
+        previous: View,
+        pub fn bind(self: *@This(), values: []const Entry, shared: []const Entry, functions: @FieldType(Shape, "functions"), function_prefix: ?u32) Shape {
+            self.incoming = readRows(values);
+            self.retained = readRows(shared);
+            self.source = self.incoming.bind(View);
+            self.previous = self.retained.bind(View);
+
+            return .{
+                .source = &self.source,
+                .previous = &self.previous,
+                .end = values.len,
+                .retained = shared.len,
+                .same_storage = values.ptr == shared.ptr,
+                .functions = functions,
+                .function_prefix = function_prefix,
+            };
+        }
+    };
+}
+
+pub fn materializeSuffix(allocator: std.mem.Allocator, shared: []const Entry, plan: anytype) std.mem.Allocator.Error![]const Entry {
+    const prefix: usize = @intCast(plan.prefix);
+
+    if (plan.rows.len == 0) return shared[0..prefix];
+
+    const output = try allocator.alloc(Entry, prefix + plan.rows.len);
+
+    @memcpy(output[0..prefix], shared[0..prefix]);
+
+    var committed = prefix;
+
+    errdefer {
+        for (output[prefix..committed]) |row| allocator.free(row.identity);
+
+        allocator.free(output);
+    }
+
+    for (output[prefix..], plan.rows) |*slot, row| {
+        slot.* = .{ .identity = try allocator.dupe(u8, row.identity), .schema_version = row.schema_version, .function = @fromBackingInt(row.function) };
+        committed += 1;
+    }
+
+    return output;
+}
+
 pub fn readRows(values: []const Entry) memory.ReadFields(fields) {
     return memory.borrowReadFields(fields, values);
 }

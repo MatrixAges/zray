@@ -1,0 +1,39 @@
+import encoding from "std:encoding"
+
+import type { Span } from "../../../lexer/token_model"
+
+export type Name = {
+    text: string,
+    span: Span
+}
+
+export type Input = {
+    source: string,
+    spans: Span[],
+    first: u64,
+    count: u64
+}
+
+export type Output = Name[]
+
+export default function (in: Input): Output {
+    const names: Name[] = []
+
+    return loop({
+        index: 0,
+        names
+    }, {
+        while: state => state.index < in.count,
+        next: state => {
+            const span = in.spans[in.first + state.index]
+
+            state.names = state.names.push({
+                span,
+                text: encoding.sliceBytes(in.source, span.start, span.end)
+            })[0]
+
+            state.index += 1
+        },
+        return: state => state.names
+    })
+}

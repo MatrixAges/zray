@@ -126,7 +126,18 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         input.functions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "functions")), @as(*const ir.FunctionTable, &self.program.functions));
         input.native_names = self.program.native_modules.import_names;
 
+        input.update = &.{
+            .first = self.plan.slot_first,
+            .transfers = self.plan.transfers,
+            .store_backed = self.placement.store_backed,
+            .deferred_lists = self.deferred_lists,
+            .iteration = self.iteration_value != null or self.loop_fields != null,
+            .may_grow = self.may_grow,
+            .shared = self.shared_types,
+        };
+
         const output = try @import("../tasks/worker.zig").launchIn(entry, self, allocator, &input);
+
         self.uses_context = self.uses_context or output.uses_context;
         self.uses_io = self.uses_io or output.uses_io;
 
@@ -253,7 +264,6 @@ pub const Native = struct {
             .CollectionLayout => try collections.run(self, expression, try self.layoutExpr(row.type_id), false),
             .BufferedCollection => try collections.run(self, expression, try mode_types.get(self.iteration_value.?, row.type_id), false),
             .RemovedCollection => try collections.run(self, expression, null, true),
-            .Update => try @import("../collections/branch.zig").lowerUpdate(self, expression),
             .Transform => try @import("../transform.zig").lower(self, expression, row.value.transform),
             .Scope => try scope.lower(self, row.value.scope),
             .ValueScope => try scope.lowerValue(self, row.value.scope),

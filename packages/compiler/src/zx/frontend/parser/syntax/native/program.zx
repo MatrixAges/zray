@@ -1,0 +1,83 @@
+import encoding from "std:encoding"
+
+import readImports from "./imports"
+import namesIn from "./names"
+
+import type { Span } from "../../../lexer/token_model"
+import type { Program } from "../model"
+import type { Input as Imports, Import } from "./imports"
+import type { Name } from "./names"
+
+export type Input = Imports & Program.Pick(
+    "declarations",
+    "members",
+    "function_name"
+)
+
+export type Declaration = {
+    name: Name,
+    span: Span,
+    enumeration?: Name[],
+    value: u64
+}
+
+export type Output = {
+    imports: Import[],
+    declarations: Declaration[],
+    function_name?: Name
+}
+
+export default function (in: Input): Output {
+    const { source, members, function_name } = in
+
+    const declarations: Declaration[] = in.declarations.map(row => {
+        const { name, first, count, enumeration } = row
+
+        const names: Name[]? = match {
+            enumeration => namesIn({
+                source,
+                spans: members,
+                first,
+                count
+            }),
+            _ => null
+        }
+
+        return {
+            name: {
+                span: name,
+                text: encoding.sliceBytes(source, name.start, name.end)
+            },
+            span: row.span,
+            enumeration: names,
+            value: row.value
+        }
+    })[0]
+
+    const imports = readImports(in.pick([
+        "source",
+        "imports",
+        "import_names",
+        "import_sources"
+    ]))
+
+    if (function_name == null) {
+        return {
+            imports,
+            declarations
+        }
+    }
+
+    return {
+        imports,
+        declarations,
+        function_name: {
+            span: function_name,
+            text: encoding.sliceBytes(
+                source,
+                function_name.start,
+                function_name.end
+            )
+        }
+    }
+}

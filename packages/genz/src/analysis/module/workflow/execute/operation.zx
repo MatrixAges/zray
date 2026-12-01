@@ -24,10 +24,8 @@ export enum Step {
     Auxiliary,
     OpenFunction,
     OpenNative,
-    NativeBody,
     RegularBody,
     ValueBody,
-    RequestedNative,
     RequestedOpen,
     RequestedStore,
     RequestedRegular,
@@ -50,7 +48,6 @@ export enum Request {
 export type DeclarationBatch = {
     rows: Columns,
     borrow_text: bool,
-    native_aliases?: u8[][]
 }
 
 export type Wrapper = {
@@ -86,6 +83,7 @@ export type State = {
     wrapper?: Wrapper,
     references?: u64[],
     span?: Span,
+    uses_allocator?: bool,
     signature?: Signature,
     pending?: PendingStore
 }

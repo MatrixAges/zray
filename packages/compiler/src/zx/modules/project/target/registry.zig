@@ -45,36 +45,6 @@ pub fn select(rows: anytype, comptime field: []const u8, name: []const u8, check
 }
 
 pub fn native(scoped: []const Native, name: []const u8, check_duplicates: bool) NativeSelection {
-    if (comptime !enabled) return seedNative(scoped, name, check_duplicates);
-
-    const generated = @import("generated_project_interface_lookup");
-    const Input = std.meta.Child(generated.Input);
-    const memory = @import("zx").memory;
-    const standard = memory.borrowTextColumn("specifier", @as([]const Native, &interface.standard));
-    const local = memory.borrowTextColumn("specifier", scoped);
-    var buffer: [512]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-    const input: Input = .{
-        .standard = &.{ .items = @ptrCast(&standard), .length = standard.count },
-        .scoped = &.{ .items = @ptrCast(&local), .length = local.count },
-        .name = name,
-        .check_duplicates = check_duplicates,
-    };
-
-    const result = generated.executeIn(scratch.allocator(), &input) catch unreachable;
-
-    if (result.duplicate) return .duplicate;
-
-    const matched = result.selected orelse return .missing;
-
-    return .{ .found = switch (matched.source) {
-        .Standard => &interface.standard[@intCast(matched.index)],
-        .Scoped => &scoped[@intCast(matched.index)],
-    } };
-}
-
-fn seedNative(scoped: []const Native, name: []const u8, check_duplicates: bool) NativeSelection {
     const standard = select(&interface.standard, "specifier", name, check_duplicates);
 
     if (standard.duplicate) return .duplicate;

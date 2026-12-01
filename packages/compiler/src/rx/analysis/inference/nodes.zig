@@ -4,7 +4,7 @@ const Graph = @import("types.zig");
 const enabled = @import("rx_options").generated_graph;
 const generated = if (enabled) @import("generated_rx_object_view") else void;
 
-pub const Kind = if (enabled) @FieldType(std.meta.Child(generated.Input), "0") else enum {
+pub const Kind = if (enabled) @FieldType(std.meta.Child(generated.Input), "kind") else enum {
     Unknown,
     Sequence,
     Known,

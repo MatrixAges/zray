@@ -12,29 +12,23 @@ export type Output = u32
 export default function (in: Input): Output {
     const [writer, output] = in
 
-    const published_expressions = publishAstRows(
+    const published = publishAstRows(
         writer,
         {
             expression: {
                 source: output.expressions,
                 forms: output.forms,
                 ownership: AstPayloadOwnership.Owned
-            }
-        }
-    )
-
-    const published_statements = publishAstRows(
-        writer,
-        {
-            effects: effects([
-                output.serial,
-                false
-            ]),
+            },
             statement: {
                 source: output.statements,
                 variables: output.variables,
                 ownership: AstPayloadOwnership.Owned
-            }
+            },
+            effects: effects([
+                output.serial,
+                false
+            ])
         }
     )
 

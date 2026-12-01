@@ -9,21 +9,35 @@
 
     <Call
         fn="submit"
-        in={[
-            $ctx.range,
-            $in.index,
-            Entries.Step.Analyze
-        ]}
+        in={{
+            ...$ctx.range,
+            index: $in.index,
+            step: Entries.Step.Analyze
+        }}
         setter={[$store.entry.operation]}
     />
 
     <Call
+        fn="identity"
+        in={$in.pick([
+            "index",
+            "names"
+        ])}
+    />
+
+    <Call module="../publication/name" />
+
+    <Call
         fn="submit"
-        in={[
-            $ctx.range,
-            $in.index,
-            Entries.Step.Publish
-        ]}
+        in={{
+            ...$ctx.range,
+            index: $in.index,
+            step: Entries.Step.Publish,
+            publication: {
+                ...$ctx.name,
+                identity: $ctx.identity.identity
+            }
+        }}
         setter={[$store.entry.operation]}
     />
 

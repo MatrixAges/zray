@@ -13,7 +13,22 @@ export type ResourceEntry = {
 export type DirectorySource = {
     path?: string,
     handle?: u64,
-    follow_symlinks: bool
+    follow_symlinks: bool,
+    parent?: string,
+    maximum_entries?: u64,
+    identify?: bool,
+    probe?: DirectoryProbe
+}
+
+export type DirectoryProbe = {
+    file?: string
+}
+
+export type DirectoryListing = {
+    inode?: u64,
+    opened: bool,
+    file_size?: u64,
+    entries: ResourceEntry[]
 }
 
 export enum PublicationFileKind {
@@ -39,14 +54,14 @@ export declare function copyPublishedFile(
     Unexpected, WouldBlock
 }
 
-export declare function listPublicationDirectory(
+export declare function inspectDirectory(
     allocator,
     io,
     source: DirectorySource
-): ResourceEntry[]
+): DirectoryListing
     throws {
         AccessDenied, AntivirusInterference, BadPathName, Canceled, DeviceBusy, FileBusy,
         FileNotFound, FileSystem, InputOutput, IsDir, NameTooLong, NetworkNotFound, NoDevice,
         NotDir, OperationUnsupported, OutOfMemory, PermissionDenied, PipeBusy, ProcessFdQuotaExceeded,
-        ReadOnlyFileSystem, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Unexpected
+        ReadOnlyFileSystem, Streaming, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Unexpected
     }

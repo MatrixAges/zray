@@ -1,29 +1,39 @@
 import integers from "std:integer"
 import memory from "memory"
 
-import { Kind } from "./publication"
+import type { Row } from "../../../link/source/members/model"
+import type { MemberStep as Input } from "./publication"
 
-import type { MemberStep, Pending as Output } from "./publication"
-
-export type Input = MemberStep.Omit("count")
+export type Output = Row[]
 
 export default function (in: Input): Output {
-    const { source, row, index, first, mapping } = in
+    const { source, row, first, mapping } = in
 
-    const id = memory.readListOptionalU32(source.ids, row, index)
-    const input = memory.readListOptionalU32(source.inputs, row, index)
-    const output = memory.readListOptionalU32(source.outputs, row, index)
+    const rows: Row[] = []
 
-    return {
-        kind: Kind.Member,
-        row: index,
-        text: memory.readListText(source.names, row, index),
-        id: match {
-            id == null => null,
-            _ => integers.narrow(first + integers.widen(id))
+    return loop({
+        index: 0,
+        rows
+    }, {
+        while: state => state.index < in.count,
+        next: state => {
+            const index = state.index
+            const id = memory.readListOptionalU32(source.ids, row, index)
+            const input = memory.readListOptionalU32(source.inputs, row, index)
+            const output = memory.readListOptionalU32(source.outputs, row, index)
+
+            state.rows = state.rows.push({
+                name: memory.readListText(source.names, row, index),
+                id: match {
+                    id == null => null,
+                    _ => integers.narrow(first + integers.widen(id))
+                },
+                input_type: input == null ? null : mapping[integers.widen(input)],
+                output_type: output == null ? null : mapping[integers.widen(output)],
+                intrinsic: memory.readColumnOptionalU8(in.intrinsics, index)
+            })[0]
+            state.index += 1
         },
-        input: input == null ? null : mapping[integers.widen(input)],
-        output: output == null ? null : mapping[integers.widen(output)],
-        intrinsic: memory.readColumnOptionalU8(in.intrinsics, index)
-    }
+        return: state => state.rows
+    })
 }

@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import memory from "memory"
 
 import { Kind } from "../../../memo/encoding/model"
@@ -21,7 +22,8 @@ export default function (in: Input): Output {
         _ => Kind.Planned
     }
 
-    const state = memory.borrowListBytes(index.states, cursor.visit)
+    const row = integers.widen(index.order[cursor.visit])
+    const state = memory.borrowListBytes(index.states, row)
 
     const result = probe({
         kind,

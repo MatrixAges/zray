@@ -2,9 +2,27 @@
     <Type from="model" as="Delivery" />
     <Type from="effect" as="Effect" />
 
-    <Args in={Delivery.Input} out={u64?} />
+    <Args in={Delivery.TargetRequest} out={u64?} />
 
     <Store from="delivery" as="delivery" />
+
+    <If on={$in.file && $in.delivery.file != null}>
+        <Call
+            module="file"
+            in={{
+                ...$in.delivery.pick([
+                    "signature",
+                    "function_import",
+                    "exported",
+                    "depth",
+                    "sources"
+                ]),
+                file: $in.delivery.file
+            }}
+        />
+
+        <Return value={$ctx.file} />
+    </If>
 
     <Call
         fn="stage"
@@ -17,7 +35,7 @@
     <Call
         fn="read_source"
         in={[
-            $in,
+            $in.delivery,
             $store.delivery.effect
         ]}
     />
@@ -39,7 +57,7 @@
     <Call
         module="bind"
         in={{
-            ...$in.pick([
+            ...$in.delivery.pick([
                 "signature",
                 "exported"
             ]),

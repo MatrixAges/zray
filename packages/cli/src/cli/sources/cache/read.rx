@@ -1,0 +1,47 @@
+<Module>
+    <Type from="model" as="Sources" />
+
+    <Args in={Sources.ReadInput} out={Sources.Read} />
+
+    <Store from="texts" as="texts" />
+
+    <Call
+        fn="lookup"
+        in={{
+            cache: $store.texts.files.content,
+            path: $in.path
+        }}
+    />
+
+    <If on={$ctx.lookup != null}>
+        <Return value={$ctx.lookup} />
+    </If>
+
+    <If on={$in.bytes != null}>
+        <Call
+            fn="retain"
+            in={{
+                cache: $store.texts.files.content,
+                path: $in.path,
+                source: $in.bytes
+            }}
+            setter={[$store.texts.files]}
+        />
+
+        <Return value={$ctx.retain} />
+    </If>
+
+    <Call fn="read_source" in={$in.path} />
+
+    <Call
+        fn="retain"
+        in={{
+            cache: $store.texts.files.content,
+            path: $in.path,
+            source: $ctx.read_source
+        }}
+        setter={[$store.texts.files]}
+    />
+
+    <Return value={$ctx.retain} />
+</Module>

@@ -1,0 +1,66 @@
+import integers from "std:integer"
+
+import builtinName from "./name"
+import { Kind } from "./name"
+import arguments from "./zig_ast/arguments"
+import literal from "./zig_ast/literal"
+import tokenName from "./zig_ast/name"
+
+import type { Input, Output } from "./zig_ast/model"
+
+export default function (in: Input): Output {
+    const { tags } = in
+
+    const rows: Output = []
+
+    return loop({
+        row: 0,
+        rows
+    }, {
+        while: state => state.row < in.node_tags.length,
+        next: state => {
+            const row = state.row
+            const tag = in.node_tags[row]
+            const short = tag == tags.pair || tag == tags.pair_comma
+            const ranged = tag == tags.range || tag == tags.range_comma
+
+            if (short || ranged) {
+                const token = integers.widen(in.main_tokens[row])
+                const builtin = tokenName({
+                    source: in.source,
+                    start: integers.widen(in.starts[token])
+                })
+
+                if (builtinName(builtin) != Kind.Other) {
+                    const info = arguments([
+                        in,
+                        row
+                    ])
+                    const argument = integers.widen(info.first ?? 0)
+                    const literal_argument = info.count == 1 &&
+                        in.node_tags[argument] == tags.string_literal
+
+                    state.rows = state.rows.push({
+                        name: builtin,
+                        arguments: info.count,
+                        literal: match {
+                            literal_argument => literal({
+                                source: in.source,
+                                start: integers.widen(
+                                    in
+                                        .starts[integers.widen(
+                                            in.main_tokens[argument]
+                                        )]
+                                )
+                            }),
+                            _ => null
+                        }
+                    })[0]
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.rows
+    })
+}

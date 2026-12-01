@@ -8,28 +8,77 @@ import {
 } from "../publication/const"
 import { Phase } from "./model"
 
+import type { Bindings } from "compiler_rules/source_abi/model"
+import type { TextColumn } from "memory"
+import type { Output as Manifest } from "../../package/manifest/decode/materialization"
+import type { Settings } from "../../scopes/own_module"
+import type { AbiScope } from "../../scopes/publication_result"
+import type { Modules as ModuleRows } from "../publication/layout/model"
 import type { Input as Stage, StageFiles } from "./model"
 
-export type Input = Stage.Pick(
-    "abi",
-    "layout",
-    "resources",
-    "build",
-    "private",
-    "aliases",
-    "ir_version",
-    "initializers"
-) & {
-    files: StageFiles.Pick("generated", "public")
+export type Input = Stage.Pick("ir_version", "initializers") & {
+    config: Manifest,
+    directory: string,
+    root: string,
+    settings: Settings[],
+    scope?: AbiScope,
+    exports: TextColumn,
+    generated: ModuleRows,
+    public: ModuleRows,
+    files: StageFiles.Pick("generated", "public"),
+    abi_names: string[],
+    abi_source: string,
+    bindings: Bindings
 }
 
 export type Output = Stage
 
 export default function (in: Input): Output {
+    const { config, files, generated, settings, root } = in
+
     return {
-        ...in.omit(["files"]),
+        ir_version: in.ir_version,
+        initializers: in.initializers,
+        layout: {
+            package: config.pick([
+                "name",
+                "version"
+            ]),
+            legacy: config.exports.length == 0,
+            exports: {
+                names: in.exports,
+                count: in.exports.count
+            },
+            generated,
+            public: in.public
+        },
+        abi: {
+            names: in.abi_names,
+            source: in.abi_source,
+            modules: in.bindings,
+            scope: in.scope,
+            natives: config.native_modules,
+            settings,
+            files: generated.names,
+            root
+        },
+        resources: {
+            directory: in.directory,
+            setup: {
+                root,
+                includes: config.include_paths,
+                libraries: config.library_paths,
+                settings
+            },
+            modules: config.native_modules
+        },
+        build: {
+            native: config.native_modules,
+            libraries: config.libraries
+        },
+        private: config.private,
         files: {
-            ...in.files,
+            ...files,
             abi_path: abi_file,
             build_path: build_file,
             library_path: library_file,

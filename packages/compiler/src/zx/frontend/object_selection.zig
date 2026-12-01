@@ -5,6 +5,8 @@ pub const arity_message = "object selection requires one static field array";
 pub const array_message = "object selection fields must be a string literal array";
 pub const literal_message = "object selection fields must be string literals";
 
+const duplicate_message = "duplicate object selection field";
+
 pub fn name(value: []const u8) bool {
     return std.mem.eql(u8, value, "pick") or std.mem.eql(u8, value, "omit");
 }
@@ -24,6 +26,10 @@ pub fn validate(expression: anytype) ?zx.Diagnostic {
 }
 
 pub fn validateAt(expression: anytype, offset: usize) ?zx.Diagnostic {
+    if (comptime @typeInfo(@TypeOf(expression)) == .@"struct" and @hasDecl(@TypeOf(expression), "selection")) {
+        return (expression.selection(.failing, offset, false) catch unreachable).issue;
+    }
+
     const call = syntax.value(expression).call;
 
     if (call.type_argument != null or call.arguments.len != offset + 1) return issue(expression.span, arity_message);
@@ -47,8 +53,12 @@ pub fn keys(allocator: std.mem.Allocator, expression: anytype, reporter: *zx.Rep
 }
 
 pub fn keysAt(allocator: std.mem.Allocator, expression: anytype, reporter: *zx.Reporter, offset: usize) zx.Error![]const []const u8 {
-    if (comptime @typeInfo(@TypeOf(expression)) == .@"struct" and @hasDecl(@TypeOf(expression), "selectionKeys")) {
-        if (offset == 0) return expression.selectionKeys(allocator, reporter);
+    if (comptime @typeInfo(@TypeOf(expression)) == .@"struct" and @hasDecl(@TypeOf(expression), "selection")) {
+        const result = try expression.selection(allocator, offset, true);
+
+        if (result.issue) |diagnostic| return reporter.fail(diagnostic.code, diagnostic.span, diagnostic.message);
+
+        return result.names;
     }
 
     if (validateAt(expression, offset)) |diagnostic| return reporter.fail(diagnostic.code, diagnostic.span, diagnostic.message);
@@ -62,7 +72,7 @@ pub fn keysAt(allocator: std.mem.Allocator, expression: anytype, reporter: *zx.R
         key.* = try @import("parser.zig").StringLiteral.decode(allocator, text[1 .. text.len - 1]);
 
         for (result[0..index]) |previous| {
-            if (std.mem.eql(u8, previous, key.*)) return reporter.fail(.name, source.span, "duplicate object selection field");
+            if (std.mem.eql(u8, previous, key.*)) return reporter.fail(.name, source.span, duplicate_message);
         }
     }
 

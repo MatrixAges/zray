@@ -1,0 +1,50 @@
+import text from "std:bytes"
+import integers from "std:integer"
+
+import analyze from "../../../../core/error_effects/analyze"
+import empty from "../../../../core/type_table/empty"
+
+import type { Request } from "core/error_effects/model"
+import type { Table } from "core/function_table/model"
+import type { Table as Types } from "core/type_table/model"
+
+export type Source = Request.Pick("contracts", "known") & {
+    functions: Table
+}
+
+export type Input = Request.Omit("context") & {
+    types: Types,
+    functions: Table,
+    selected?: u32
+}
+
+export type Output = u8[][]?
+
+export default function (in: Input): Output {
+    const known = in.known
+    const selected = in.selected
+
+    const errors = match {
+        known != null && selected != null => known[integers.widen(selected)],
+        _ => analyze({
+            ...in.omit([
+                "types",
+                "functions",
+                "selected"
+            ]),
+            context: {
+                types: {
+                    base: in.types,
+                    delta: empty({})
+                },
+                functions: in.functions
+            }
+        })
+    }
+
+    if (errors == null) {
+        return null
+    }
+
+    return errors.map(error => text.fromText(error))[0]
+}

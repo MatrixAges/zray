@@ -4,7 +4,7 @@ const layout = @import("types_seed.zig");
 const analysis = @import("seed.zig");
 const consumers = @import("../iteration_consumer.zig");
 const Mode = @import("../iteration.zig").Mode;
-const Selection = @import("../iteration_layout.zig").SelectionPlan.Selection;
+const Selection = @import("../iteration/execution/frame.zig").SeedSelection;
 
 pub fn choose(self: *Lower, id: ir.ExprId, iteration: ir.Iteration, mode: Mode, consumer: ?consumers.Consumer, projected_output: bool) Lower.Error!Selection {
     const roots = &.{ iteration.condition, iteration.body };

@@ -412,11 +412,8 @@ pub const Project = struct {
     }
     pub fn loadCachedNative(self: *Project, entry: *const NativeInterface, module: ir.NativeModuleId, span: zx.Span) zx.Error!@import("native.zig").Result {
         const current: @import("semantic_cache/native.zig").Current = .{
-            .module = module,
-            .types = &self.types,
+            .target = .{ .allocator = self.allocator, .module = module, .types = &self.types, .functions = &self.functions, .modules = &self.native_modules },
             .origins = &self.nominal_origins,
-            .functions = &self.functions,
-            .modules = &self.native_modules,
             .backing = self.arena.child_allocator,
         };
 

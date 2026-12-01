@@ -1,9 +1,8 @@
-import locate from "cli/native_module_lookup"
-
-import type { Addition, Names } from "./model"
+import type { YamlNativeModule } from "package_workspace_host"
+import type { Addition } from "./model"
 
 export type Input = {
-    configured: Names,
+    configured: YamlNativeModule[],
     additions: Addition[],
     name: string
 }
@@ -25,9 +24,15 @@ export default function (in: Input): Output {
         return: state => state.found
     })
 
-    return added || locate({
-        ...configured,
-        name,
-        last: false
-    }) != null
+    return added || loop({
+        index: 0,
+        found: false
+    }, {
+        while: state => state.index < configured.length && !state.found,
+        next: state => {
+            state.found = configured[state.index].name == name
+            state.index += 1
+        },
+        return: state => state.found
+    })
 }

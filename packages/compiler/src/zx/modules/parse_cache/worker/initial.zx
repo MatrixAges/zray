@@ -1,10 +1,18 @@
 import type { Batch as Input, Scan as Output } from "./model"
 
 export default function (in: Input): Output {
+    const { first, width, limit } = in.range
+
+    const remaining = limit - first
+    const count = width < remaining ? width : remaining
+
     return {
         ...in,
-        row: in.range.first,
-        end: in.range.first + in.range.count,
-        work: []
+        row: first,
+        end: first + count,
+        work: {
+            hits: [],
+            misses: []
+        }
     }
 }

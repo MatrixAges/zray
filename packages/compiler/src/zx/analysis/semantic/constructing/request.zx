@@ -1,0 +1,49 @@
+import { Kind } from "core/type_table/model"
+
+import type { HostInput as Input, UpdateInput as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { base, kind, types, names } = in
+
+    const child = kind == Kind.Optional || kind == Kind.List || kind == Kind.Task
+
+    return {
+        tables: {
+            base,
+            delta: {
+                kinds: [],
+                first: [],
+                second: [],
+                labels: [],
+                children: [],
+                field_types: [],
+                field_names: [],
+                names: []
+            }
+        },
+        candidate: {
+            kind,
+            first: child ? types[0] : 0,
+            second: kind == Kind.Task ? types[1] : 0,
+            label: "",
+            children: match {
+                kind == Kind.Tuple => types,
+                _ => []
+            },
+            fields: {
+                names: match {
+                    kind == Kind.Object => names,
+                    _ => []
+                },
+                types: match {
+                    kind == Kind.Object => types,
+                    _ => []
+                }
+            },
+            names: match {
+                kind == Kind.ErrorSet => names,
+                _ => []
+            }
+        }
+    }
+}

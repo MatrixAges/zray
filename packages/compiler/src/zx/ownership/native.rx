@@ -1,0 +1,36 @@
+<Module>
+    <Type from="ir/input_model" as="Ownership" />
+    <Type from="result" as="Result" />
+
+    <Args in={Ownership.NativeInput} out={Result.Output} />
+
+    <Call
+        module="check"
+        in={{
+            ...$in.omit([
+                "base",
+                "prefix",
+                "suffix"
+            ]),
+            types: {
+                base: $in.base,
+                delta: {
+                    kinds: [],
+                    first: [],
+                    second: [],
+                    labels: [],
+                    children: [],
+                    field_types: [],
+                    field_names: [],
+                    names: []
+                }
+            },
+            functions: {
+                base: $in.prefix,
+                suffix: $in.suffix
+            }
+        }}
+    />
+
+    <Return value={$ctx.check} />
+</Module>

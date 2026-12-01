@@ -1,76 +1,48 @@
 <Module>
     <Type from="model" as="Gateway" />
+    <Type from="../bindings/model" as="Bindings" />
 
-    <Args in={Gateway.Input} out={bool} />
+    <Args in={Gateway.Input} out={Gateway.Output} />
 
-    <Store from="operation" as="operation" />
+    <If on={$in.library != null}>
+        <If on={$in.library.members.count != $in.facade_count}>
+            <Return
+                value={{
+                    status: Bindings.Status.InvalidModule,
+                    invalid_route: false
+                }}
+            />
+        </If>
 
-    <Call fn="reserve" in={$in} />
+        <Call module="../bindings/build" in={$in.library} />
 
-    <If on={$ctx.reserve == null}>
-        <Return value={false} />
-    </If>
-
-    <If on={$in.has_library}>
-        <Call
-            fn="submit"
-            in={{
-                step: Gateway.Step.BindState
-            }}
-            setter={[$store.operation.current]}
-        />
-    </If>
-
-    <Call
-        fn="submit"
-        in={{
-            step: Gateway.Step.ReserveFiles,
-            capacity: $ctx.reserve
-        }}
-        setter={[$store.operation.current]}
-    />
-
-    <If on={$in.has_library}>
-        <Call
-            fn="submit"
-            in={{
-                step: Gateway.Step.AppendModules
-            }}
-            setter={[$store.operation.current]}
-        />
+        <If on={$ctx.build.status != Bindings.Status.Valid}>
+            <Return
+                value={{
+                    status: $ctx.build.status,
+                    invalid_route: false
+                }}
+            />
+        </If>
 
         <Call
-            fn="submit"
-            in={{
-                step: Gateway.Step.AppendFacades
-            }}
-            setter={[$store.operation.current]}
+            module="publish"
+            in={[
+                $in,
+                $ctx.build
+            ]}
         />
+
+        <Return value={$ctx.publish} />
     </If>
 
     <Call
-        fn="submit"
-        in={{
-            step: Gateway.Step.PublishContract
-        }}
-        setter={[$store.operation.current]}
+        module="publish"
+        in={[
+            $in,
+            null
+        ]}
     />
 
-    <Call
-        fn="submit"
-        in={{
-            step: Gateway.Step.PublishState
-        }}
-        setter={[$store.operation.current]}
-    />
-
-    <Call
-        fn="submit"
-        in={{
-            step: Gateway.Step.PublishApplication
-        }}
-        setter={[$store.operation.current]}
-    />
-
-    <Return value={true} />
+    <Return value={$ctx.publish} />
 </Module>

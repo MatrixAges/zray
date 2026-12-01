@@ -7,8 +7,8 @@ pub fn failure(tag: u32) anyerror {
     return @errorFromInt(@as(ErrorNumber, @intCast(tag)));
 }
 
-fn classify(allocator: std.mem.Allocator, io: std.Io, path: []const u8, started: ?*const layouts.Timestamp, follow_symlinks: bool) !layouts.ObservationResult {
-    var info = empty_result;
+fn classify(allocator: std.mem.Allocator, io: std.Io, path: []const u8, started: ?*const layouts.Timestamp, follow_symlinks: bool) !*const layouts.ObservationResult {
+    const info = try newObservation(allocator);
 
     const stat = std.Io.Dir.cwd().statFile(io, path, .{ .follow_symlinks = follow_symlinks }) catch |err| {
         if (err == error.FileNotFound or (follow_symlinks and err == error.NotDir)) return info;
@@ -57,17 +57,20 @@ const empty_result: layouts.ObservationResult = .{
     .missing_target = false,
     .missing_parent = false,
     .digest = &.{},
+    .length = null,
+    .text = null,
 };
+
+fn newObservation(allocator: std.mem.Allocator) std.mem.Allocator.Error!*layouts.ObservationResult {
+    const result = try allocator.create(layouts.ObservationResult);
+    result.* = empty_result;
+
+    return result;
+}
 
 pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts.ObservationRequest) anyerror!*const layouts.ObservationResult {
     switch (request.operation) {
-        .Classify => {
-            const result = try allocator.create(layouts.ObservationResult);
-
-            result.* = try classify(allocator, io, request.path.?, request.started, request.follow_symlinks orelse true);
-
-            return result;
-        },
+        .Classify => return classify(allocator, io, request.path.?, request.started, request.follow_symlinks orelse true),
         .Clock => {
             const Clock = struct {
                 result: layouts.ObservationResult,
@@ -83,8 +86,7 @@ pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts
         },
         .Read => return readObservationContent(allocator, io, request),
         .Resolve => {
-            const result = try allocator.create(layouts.ObservationResult);
-            result.* = empty_result;
+            const result = try newObservation(allocator);
 
             result.physical_path = physicalPath(io, allocator, request.path.?) catch |err| missing: {
                 result.failure = @intFromError(err);
@@ -97,8 +99,7 @@ pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts
             return result;
         },
         .List => {
-            const result = try allocator.create(layouts.ObservationResult);
-            result.* = empty_result;
+            const result = try newObservation(allocator);
 
             result.entries = listDirectory(allocator, io, request.path.?) catch |err| failed: {
                 result.failure = @intFromError(err);
@@ -113,17 +114,13 @@ pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts
 
             defer file.close(io);
 
-            const value = try allocator.create(struct { result: layouts.ObservationResult, bytes: [32]u8 });
-            value.bytes = try digestFile(io, file);
-            value.result = empty_result;
-            value.result.digest = &value.bytes;
-
-            return &value.result;
+            return digestObservation(allocator, io, file, std.math.maxInt(u64));
         },
+        .BoundedDigest, .BoundedText => return scopedRead(allocator, io, request),
         .Access => {
             std.Io.Dir.cwd().access(io, request.path.?, .{}) catch |err| {
-                const result = try allocator.create(layouts.ObservationResult);
-                result.* = empty_result;
+                const result = try newObservation(allocator);
+
                 result.failure = @intFromError(err);
                 result.missing_target = err == error.FileNotFound;
 
@@ -166,7 +163,7 @@ fn readContent(io: std.Io, allocator: std.mem.Allocator, request: *const layouts
 
     const before = if (request.started != null) try file.stat(io) else undefined;
 
-    result.digest = digestFile(io, file) catch return error.ReadFailed;
+    result.digest = ((digestStream(io, file, std.math.maxInt(u64)) catch return error.ReadFailed).?).bytes;
 
     const physical = try physicalPath(io, allocator, path);
 
@@ -258,16 +255,82 @@ pub fn physicalPath(io: std.Io, allocator: std.mem.Allocator, path: []const u8) 
     return if (std.mem.eql(u8, resolved, path)) path else allocator.dupe(u8, resolved);
 }
 
-pub fn digestFile(io: std.Io, file: std.Io.File) std.Io.File.Reader.Error![32]u8 {
+fn scopedRead(allocator: std.mem.Allocator, io: std.Io, request: *const layouts.ObservationRequest) !*const layouts.ObservationResult {
+    const scope = request.file_scope.?;
+    const path = request.path.?;
+
+    const root = std.Io.Dir.cwd().openDir(io, scope.root, .{ .follow_symlinks = false }) catch |err| {
+        if (scope.allow_missing == true and err == error.FileNotFound) return &empty_result;
+
+        return err;
+    };
+
+    defer root.close(io);
+
+    const directory = if (scope.directory) |subdir| try root.openDir(io, subdir, .{ .follow_symlinks = false }) else root;
+
+    defer if (scope.directory != null) directory.close(io);
+
+    if (scope.inode) |inode| {
+        if ((try directory.stat(io)).inode != inode) return error.CorruptPackageStore;
+    } else if ((try directory.statFile(io, path, .{ .follow_symlinks = false })).kind != .file) return &non_file;
+
+    const file = try directory.openFile(io, path, .{ .follow_symlinks = false });
+
+    defer file.close(io);
+
+    if (request.operation == .BoundedText) {
+        var buffer: [4096]u8 = undefined;
+        var reader = file.reader(io, &buffer);
+        const result = try newObservation(allocator);
+
+        result.text = try reader.interface.allocRemaining(allocator, .limited64(scope.remaining));
+        result.kind = .File;
+
+        return result;
+    }
+
+    const stat = try file.stat(io);
+    const mode = if (comptime std.Io.File.Permissions.has_executable_bit) stat.permissions.toMode() & 0o100 != 0 else scope.executable.?;
+
+    if (stat.kind != .file or mode != scope.executable.?) return &empty_result;
+
+    return digestObservation(allocator, io, file, scope.remaining);
+}
+
+const non_file = invalid: {
+    var result = empty_result;
+    result.kind = .Other;
+
+    break :invalid result;
+};
+
+fn digestObservation(allocator: std.mem.Allocator, io: std.Io, file: std.Io.File, maximum: u64) !*const layouts.ObservationResult {
+    const digest = (try digestStream(io, file, maximum)) orelse return &empty_result;
+    const value = try allocator.create(ReadResult);
+
+    value.* = .{ .result = empty_result, .digest = digest.bytes };
+    value.result.digest = &value.digest;
+    value.result.length = digest.length;
+
+    return &value.result;
+}
+
+fn digestStream(io: std.Io, file: std.Io.File, maximum: u64) std.Io.File.Reader.Error!?struct { bytes: [32]u8, length: u64 } {
     var buffer: [8192]u8 = undefined;
     var reader = file.reader(io, &buffer);
     var hash = std.crypto.hash.sha2.Sha256.init(.{});
+    var length: u64 = 0;
 
     while (true) {
         const chunk = reader.interface.peekGreedy(1) catch |err| switch (err) {
-            error.EndOfStream => return hash.finalResult(),
+            error.EndOfStream => return .{ .bytes = hash.finalResult(), .length = length },
             error.ReadFailed => return reader.err.?,
         };
+
+        if (chunk.len > maximum - length) return null;
+
+        length += chunk.len;
 
         hash.update(chunk);
         reader.interface.tossBuffered();

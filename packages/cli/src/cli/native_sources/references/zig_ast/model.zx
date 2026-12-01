@@ -1,0 +1,36 @@
+import type { Builtin } from "native_resource_host"
+
+export type Tags = {
+    pair: u8,
+    pair_comma: u8,
+    range: u8,
+    range_comma: u8,
+    string_literal: u8
+}
+
+export type Layout = {
+    stride: u64,
+    pair_first: u64,
+    pair_second: u64,
+    range_start: u64,
+    range_end: u64,
+    missing: u32
+}
+
+export type Input = {
+    source: string,
+    tags: Tags,
+    layout: Layout,
+    node_tags: u8[],
+    main_tokens: u32[],
+    starts: u32[],
+    data: u32[],
+    extra: u32[]
+}
+
+export type Output = Builtin[]
+
+export type Arguments = {
+    count: u64,
+    first?: u32
+}

@@ -1,9 +1,12 @@
-import type { Operation as Input } from "./model"
+import type { Columns as Input } from "./model"
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
-    $store.operation.current = in
+    $store.operation.current = {
+        requested: in,
+        views: null
+    }
 }

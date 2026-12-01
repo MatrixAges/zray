@@ -1,0 +1,20 @@
+import type { Input as Output } from "../../../functions/errors/query"
+import type { Input as Request, SortSource } from "../model"
+
+export type Input = [Request, SortSource]
+
+export default function (in: Input): Output {
+    const [source, sort] = in
+
+    return {
+        ...sort.error_source,
+        types: source.ast.elements.types,
+        expressions: source.expressions,
+        control: sort.control,
+        root: sort.root,
+        stores: sort.stores,
+        expression: source.id,
+        program: false,
+        selected: null
+    }
+}

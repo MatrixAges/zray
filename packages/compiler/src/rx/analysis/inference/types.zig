@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const Types = @import("frontend").types;
-const Known = @import("known.zig");
 const Nodes = @import("nodes.zig");
 const generated = @import("rx_options").generated_graph;
 const Self = @This();
@@ -41,7 +40,8 @@ const Constraints = struct {
     selections: std.MultiArrayList(@import("objects.zig").Projection.Selection) = .empty,
     sequences: std.MultiArrayList(@import("sequences.zig").Sequence) = .empty,
     nonnull: std.MultiArrayList(NonNullProjection) = .empty,
-    known_types: Known = .{},
+    known_types: if (generated) KnownTable else std.AutoHashMapUnmanaged(zx.ir.TypeId, Id) =
+        if (generated) &.{ .count = 0, .metadata = &.{}, .keys = &.{}, .values = &.{} } else .empty,
 };
 
 pub const Memory = struct {
@@ -68,7 +68,88 @@ pub fn mutableFields(self: *const Self, column: []const u32) Fields {
 }
 
 pub const add = Nodes.append;
-pub const known = Known.intern;
+const known_rule = @import("generated_rx_register_known_types");
+const KnownTable = std.meta.Child(@FieldType(known_rule.zx_pending, "store_0"));
+
+const KnownHost = struct {
+    store_0: *KnownTable,
+    pub fn commit(host: *KnownHost, pending: anytype) error{}!void {
+        if (pending.store_0) |table| host.store_0.* = table;
+    }
+};
+
+pub fn knownView(self: *const Self, comptime Table: type) Table {
+    return zx.columns.view(Table, self.pending.known_types.*);
+}
+
+pub fn known(self: *Self, type_id: zx.ir.TypeId, span: zx.Span) zx.Error!Id {
+    if (comptime generated) {
+        const lookup = @import("generated_rx_known_lookup");
+        const Lookup = std.meta.Child(lookup.Input);
+        const table = self.knownView(std.meta.Child(@FieldType(Lookup, "known")));
+        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+
+        const existing = zx.columns.invoke(lookup.executeValue, scratch.allocator(), &Lookup{
+            .known = &table,
+            .type_id = @backingInt(type_id),
+            .type_count = self.types.items.count(),
+        }) catch unreachable;
+
+        if (existing.invalid) return self.invalidType(span);
+        if (existing.value) |id| return @fromBackingInt(id);
+
+        return @fromBackingInt((try self.registerKnown(&.{@backingInt(type_id)}, null, span)).value);
+    }
+
+    if (@backingInt(type_id) >= self.types.items.count()) return self.invalidType(span);
+    if (self.pending.known_types.get(type_id)) |id| return id;
+
+    const id = try self.add(.{ .known = type_id }, span);
+
+    errdefer self.nodes.len -= 1;
+
+    try self.pending.known_types.put(self.pending.allocator, type_id, id);
+
+    return id;
+}
+
+const Registration = std.meta.Child(known_rule.Output);
+
+pub fn registerKnown(self: *Self, members: []const u32, remaining: ?u64, span: zx.Span) zx.Error!Registration {
+    var table = self.pending.known_types;
+    var host: KnownHost = .{ .store_0 = &table };
+
+    const result = known_rule.executeIn(self.pending.allocator, &.{
+        .types = &.{ .kinds = self.types.items.kinds.items, .children = self.types.items.first.items },
+        .members = members,
+        .remaining = remaining,
+        .end = self.nodes.len,
+    }, &host) catch |err| return registrationError(err);
+
+    try self.publishKnown(result.created, span);
+
+    self.pending.known_types = table;
+
+    if (result.failure) |failure| return if (failure == .Invalid) self.invalidType(span) else error.OutOfMemory;
+
+    return result.*;
+}
+
+fn publishKnown(self: *Self, created: []const u32, span: zx.Span) zx.Error!void {
+    try self.nodes.ensureUnusedCapacity(self.allocator, created.len);
+    for (created) |type_id| _ = try self.add(.{ .known = @fromBackingInt(type_id) }, span);
+}
+
+fn invalidType(self: *Self, span: zx.Span) zx.Error {
+    return self.reporter.fail(.contract, span, "inference type is outside the shared table");
+}
+
+fn registrationError(err: anyerror) zx.Error {
+    return switch (err) {
+        error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        else => @import("frontend").project.executionError(err),
+    };
+}
 
 pub fn scalar(self: *Self, value: zx.ir.Scalar, span: zx.Span) zx.Error!Id {
     return self.known(Types.scalarId(value), span);
@@ -162,21 +243,17 @@ pub fn expectMany(self: *Self, values: []const Id, spans: []const zx.Span, targe
 
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-    var table = self.pending.known_types.state;
-    var host: Known.Host = .{ .store_0 = &table };
+    var table = self.pending.known_types;
+    var host: KnownHost = .{ .store_0 = &table };
     const allocator = if (targets == .declared) self.pending.allocator else scratch.allocator();
-
-    const result = rule.executeIn(allocator, &input, &host) catch |err| return switch (@as(anyerror, err)) {
-        error.Overflow, error.IntegerOverflow => error.OutOfMemory,
-        else => @import("frontend").project.executionError(err),
-    };
+    const result = rule.executeIn(allocator, &input, &host) catch |err| return registrationError(err);
 
     try self.nodes.ensureUnusedCapacity(self.allocator, result.declared.len);
     for (result.declared) |row| _ = try self.add(.{ .known = @fromBackingInt(row.type_id) }, spans[@intCast(row.span_index)]);
 
-    self.pending.known_types.state = table;
+    self.pending.known_types = table;
 
-    if (result.failure) |failure| return if (failure.action == .Invalid) Known.invalid(self, spans[@intCast(failure.span_index)]) else error.OutOfMemory;
+    if (result.failure) |failure| return if (failure.action == .Invalid) self.invalidType(spans[@intCast(failure.span_index)]) else error.OutOfMemory;
     if (result.overflow) return error.OutOfMemory;
 
     const pending = &self.pending;
@@ -258,7 +335,7 @@ pub fn OptionalTopology(comptime Request: type) type {
                 .types = &self.types,
             };
 
-            self.known = graph.pending.known_types.borrow(@TypeOf(self.known));
+            self.known = graph.knownView(@TypeOf(self.known));
             self.parents = graph.parents();
         }
 
@@ -320,7 +397,7 @@ pub const Fields = struct {
         return fields;
     }
 
-    pub fn layout(fields: Storage) Layout {
+    pub fn layout(fields: anytype) Layout {
         const header_value = if (fields.len == 0) Header{ .capacity = 0, .published = 0 } else fields.header().*;
 
         return .{
@@ -443,7 +520,7 @@ const Unification = struct {
         const rows = graph.nodes.slice();
         const parent_rows = graph.parents();
 
-        self.known_types = graph.pending.known_types.borrow(KnownTypes);
+        self.known_types = graph.knownView(KnownTypes);
         self.forest = .{ .parents = parent_rows, .known = &self.known_types };
 
         const kinds: []const Nodes.Kind = rows.items(.kind);
@@ -705,50 +782,33 @@ pub const FieldAccess = struct {
         site: Site = undefined,
         receiver: Receiver = undefined,
         members: Members = undefined,
-        inferred: Graph.Fields = .{},
-        pub fn prepare(self: *Frame) View.Descriptor {
-            const graph = self.graph;
-            const node_shape = View.describe(graph, self.root_id);
-            const types = &graph.types.items;
-            const argument = if (node_shape.kind == .Known) types.first.items[node_shape.argument] else 0;
+        fn prepare(self: *Frame, previous: ?*const View.Extent) View.Summary {
+            const summary = View.describe(self.graph, self.root_id, previous);
+            const view = View.columns(self.graph, self.root_id, summary);
+            self.receiver = zx.columns.view(Receiver, summary);
+            self.members = zx.columns.view(Members, view);
 
-            self.receiver = .{
-                .kind = zx.columns.view(@FieldType(Receiver, "kind"), node_shape.kind),
-                .type_kind = node_shape.type_kind,
-                .type_argument = argument,
-                .restricted = node_shape.restricted,
+            const layout: Graph.Fields.Layout = if (summary.mode == .Inferred)
+                Graph.Fields.layout(Graph.Fields.viewFromValues(@ptrCast(view.values)))
+
+            else
+                .{ .prefix = 0, .capacity = 0, .published = 0 };
+
+            self.site = .{
+                .receiver = &self.receiver,
+                .members = &self.members,
+                .prefix = layout.prefix,
+                .capacity = layout.capacity,
+                .published = layout.published,
             };
 
-            self.members = .{ .names = &.{}, .values = &.{} };
-            self.site = .{ .receiver = &self.receiver, .members = &self.members, .prefix = 0, .capacity = 0, .published = 0 };
-
-            return node_shape;
-        }
-        fn bindMembers(self: *Frame, mode: View.Mode) void {
-            const graph = self.graph;
-
-            switch (mode) {
-                .Inferred => {
-                    const members = graph.nodes.items(.members)[@backingInt(self.root_id)];
-
-                    self.inferred = graph.mutableFields(members);
-                    self.members = .{ .names = self.inferred.names(), .values = members };
-
-                    const layout = Graph.Fields.layout(self.inferred);
-
-                    self.site.prefix = layout.prefix;
-                    self.site.capacity = layout.capacity;
-                    self.site.published = layout.published;
-                },
-                .Declared => self.members = zx.columns.view(Members, View.readMode(graph, self.root_id, mode)),
-                else => {},
-            }
+            return summary;
         }
     };
 
     fn read(graph: *Graph, target: Graph.Id, root_id: Graph.Id, name: []const u8, span: zx.Span, allow_open: bool) zx.Error!Graph.Id {
         var frame: Frame = .{ .graph = graph, .target = target, .root_id = root_id, .span = span };
-        _ = frame.prepare();
+        _ = frame.prepare(null);
 
         const input: Input = .{ .site = &frame.site, .name = name, .open = allow_open };
         const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
@@ -784,7 +844,6 @@ pub const FieldAccess = struct {
 
     pub fn apply(frame: *Frame, effect: anytype, reply: anytype) zx.Error!void {
         switch (effect.object_step) {
-            .BindFieldMembers => frame.bindMembers(@fromBackingInt(@intCast(@backingInt(effect.mode.?)))),
             .AddNode => reply.id = @backingInt(try frame.graph.add(.unknown, frame.span)),
             .AppendMember => reply.id = try appendFieldMember(frame, effect.name.?, effect.capacity, effect.revise.?),
             .RegisterType => reply.id = @backingInt(try frame.graph.known(@fromBackingInt(effect.type_id.?), frame.span)),
@@ -799,7 +858,7 @@ pub const FieldAccess = struct {
         const graph = frame.graph;
         const value = try graph.add(.unknown, frame.span);
         const owned_name = try graph.types.allocator.dupe(u8, name);
-        const existing = frame.inferred;
+        const existing = graph.mutableFields(frame.members.values);
         const count = existing.len + 1;
         const next = try Graph.Fields.grow(&graph.field_buffers, graph.allocator, existing, count, if (capacity) |size| std.math.cast(usize, size) orelse return error.OutOfMemory else null);
 
@@ -840,66 +899,47 @@ pub const FieldAccess = struct {
         const entry = @import("generated_rx_object_view");
         const ViewSelf = @This();
         const ViewInput = std.meta.Child(entry.Input);
-        const ViewOutput = std.meta.Child(entry.Output);
-        pub const Mode = @FieldType(ViewOutput, "mode");
-        const Extent = std.meta.Child(@typeInfo(@FieldType(ViewInput, "3")).optional.child);
+        const TypeRows = std.meta.Child(@FieldType(ViewInput, "types"));
+        const Summary = @typeInfo(@TypeOf(entry.executeValue(undefined, undefined))).error_union.payload;
+        pub const Mode = @FieldType(Summary, "mode");
+        const Extent = std.meta.Child(std.meta.Child(@FieldType(ViewInput, "previous")));
 
-        pub const Descriptor = struct {
-            kind: Nodes.Kind,
-            type_kind: u8,
-            argument: u32,
-            restricted: bool,
-        };
         mode: Mode,
         names: []const []const u8 = &.{},
         values: []const u32 = &.{},
-        pub fn describe(graph: *const Graph, root_id: Graph.Id) Descriptor {
+        pub fn describe(graph: *const Graph, root_id: Graph.Id, previous: ?*const Extent) Summary {
             const index = @backingInt(root_id);
             const rows = graph.nodes.slice();
-            const kind = rows.items(.kind)[index];
-            const argument = rows.items(.argument)[index];
+            const types = zx.columns.view(TypeRows, graph.types.items.view());
 
-            return .{
-                .kind = kind,
-                .type_kind = if (kind == .Known) graph.types.items.kinds.items[argument] else 0,
-                .argument = argument,
+            const input: ViewInput = .{
+                .kind = rows.items(.kind)[index],
+                .argument = rows.items(.argument)[index],
                 .restricted = rows.items(.allowed)[index] != null,
+                .inferred_count = rows.items(.members)[index].len,
+                .types = &types,
+                .previous = previous,
             };
+
+            var scratch = std.heap.FixedBufferAllocator.init(&.{});
+
+            return entry.executeValue(scratch.allocator(), &input) catch unreachable;
         }
         pub fn read(graph: *const Graph, root_id: Graph.Id) ViewSelf {
-            return readMode(graph, root_id, classify(describe(graph, root_id), 0, null).mode);
+            return columns(graph, root_id, describe(graph, root_id, null));
         }
-        fn classify(node_shape: Descriptor, count: usize, previous: ?*const Extent) ViewOutput {
-            const input: ViewInput = .{
-                node_shape.kind,
-                node_shape.type_kind,
-                count,
-                previous,
+        fn columns(graph: *const Graph, root_id: Graph.Id, summary: Summary) ViewSelf {
+            return if (summary.mode == .Inferred) inferred(graph, root_id) else .{
+                .mode = summary.mode,
+                .names = summary.names,
+                .values = summary.values,
             };
-
-            var buffer: [64]u8 = undefined;
-            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-            return (entry.executeIn(scratch.allocator(), &input) catch unreachable).*;
         }
-        pub fn readMode(graph: *const Graph, root_id: Graph.Id, mode: Mode) ViewSelf {
-            switch (mode) {
-                .Inferred => {
-                    const members = graph.nodes.items(.members)[@backingInt(root_id)];
-                    const fields = Graph.Fields.viewFromValues(@ptrCast(members));
+        pub fn inferred(graph: *const Graph, root_id: Graph.Id) ViewSelf {
+            const members = graph.nodes.items(.members)[@backingInt(root_id)];
+            const fields = Graph.Fields.viewFromValues(@ptrCast(members));
 
-                    return .{ .mode = mode, .names = fields.names(), .values = members };
-                },
-                .Declared => {
-                    const types = &graph.types.items;
-                    const type_id = graph.nodes.items(.argument)[@backingInt(root_id)];
-                    const first = types.first.items[type_id];
-                    const count = types.second.items[type_id];
-
-                    return .{ .mode = mode, .names = types.field_names.items[first..][0..count], .values = types.field_types.items[first..][0..count] };
-                },
-                else => return .{ .mode = mode },
-            }
+            return .{ .mode = .Inferred, .names = fields.names(), .values = members };
         }
     };
 
@@ -930,20 +970,16 @@ pub const FieldAccess = struct {
                 .span = self.span,
             };
 
-            const node_shape = self.access.prepare();
-
-            self.access.bindMembers(View.classify(node_shape, 0, null).mode);
-
-            const classification = View.classify(node_shape, self.access.members.values.len, if (self.bound) &previous else null);
+            const classification = self.access.prepare(if (self.bound) &previous else null);
 
             self.object = .{
                 .mode = @fromBackingInt(@backingInt(classification.mode)),
-                .restricted = node_shape.restricted,
+                .restricted = classification.restricted,
                 .names = self.access.members.names,
                 .values = self.access.members.values,
             };
 
-            self.known = self.graph.pending.known_types.borrow(ReplayKnown);
+            self.known = self.graph.knownView(ReplayKnown);
             self.view = .{ .object = &self.object, .parents = self.graph.parents(), .known = &self.known, .site = &self.access.site };
             self.bound = true;
 
@@ -955,7 +991,9 @@ pub const FieldAccess = struct {
         switch (effect.object_step) {
             .RefreshFields => frame.refresh(),
             .ExpectField => try frame.graph.expect(@fromBackingInt(effect.source.?), @fromBackingInt(effect.target.?), frame.span),
-            .RegisterFields => try @import("known.zig").registerMembers(frame.graph, effect.members.?, frame.span),
+            .RegisterFields => if (effect.members.?.len != 0) {
+                _ = try frame.graph.registerKnown(effect.members.?, null, frame.span);
+            },
             .UnifyFields => try frame.graph.unify(@fromBackingInt(effect.target.?), @fromBackingInt(effect.source.?), frame.span),
             .RejectField => return frame.graph.reporter.fail(if (effect.name_error.?) .name else .type_mismatch, frame.span, effect.message.?),
             else => try apply(&frame.access, effect, reply),
@@ -1129,24 +1167,20 @@ fn queryOptional(graph: *Self, source: Id, mode: @FieldType(QueryInput, "mode"),
         .value = @backingInt(source),
     };
 
-    var table = graph.pending.known_types.state;
-    var host: Known.Host = .{ .store_0 = &table };
-
-    const result = query_rule.executeIn(graph.pending.allocator, &input, &host) catch |err| return switch (err) {
-        error.Overflow, error.IntegerOverflow => error.OutOfMemory,
-        else => @import("frontend").project.executionError(err),
-    };
+    var table = graph.pending.known_types;
+    var host: KnownHost = .{ .store_0 = &table };
+    const result = query_rule.executeIn(graph.pending.allocator, &input, &host) catch |err| return registrationError(err);
 
     for (result.published) |batch| {
         const origin = span orelse graph.nodes.items(.span)[batch.root];
 
-        for (batch.types) |type_id| _ = try graph.add(.{ .known = @fromBackingInt(type_id) }, origin);
+        try graph.publishKnown(batch.types, origin);
     }
 
-    graph.pending.known_types.state = table;
+    graph.pending.known_types = table;
 
     if (result.failure) |failure| return if (failure.action == .Invalid)
-        Known.invalid(graph, span orelse graph.nodes.items(.span)[failure.root])
+        graph.invalidType(span orelse graph.nodes.items(.span)[failure.root])
     else
         error.OutOfMemory;
 

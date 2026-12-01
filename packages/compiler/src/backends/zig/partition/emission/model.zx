@@ -1,13 +1,10 @@
-import type { Scan as ScanWork } from "../../output/parallel/model"
 import type { Input as Layout } from "../layout/model"
 import type { State, Output as Placement } from "../placement/model"
-import type { Batch, Row, Status } from "../scanning/model"
+import type { Batch, Status } from "../scanning/model"
 
 export { Status } from "../scanning/model"
 
 export type Scan = Layout.Pick("callees", "variants", "inline_names")
-
-export type Batches = Row[][]
 
 export type Support = Batch.Pick("sources", "first", "end")
 
@@ -16,17 +13,7 @@ export type Input = Layout.Pick("sizes", "count") & {
     support: Support
 }
 
-export type ScanRequest = {
-    scan: ScanWork,
-    batches: u64
-}
-
 export type Output = {
     status: Status,
     placement?: Placement
-}
-
-export type Operation = {
-    request?: ScanRequest,
-    scan_result: Batches
 }

@@ -3,32 +3,39 @@
 
     <Args in={Receipt.ScanInput} out={Receipt.Output} />
 
-    <Call fn="index.listReceiptTree" in={$in.root} />
+    <Call fn="scan_directory" in={$in.root} />
 
-    <Loop
-        on={$in.visited < $in.tree.entries.length &&
-            $in.status == Receipt.Status.Valid}
-    >
-        <Call
-            module="step"
-            in={{
-                ...$in,
-                files: 0,
-                bytes: 0,
-                visited: 0,
-                tree: $ctx.listReceiptTree,
-                status: Receipt.Status.Valid
-            }}
-        />
-    </Loop>
+    <Call fn="index.inspectDirectory" />
 
-    <If on={$ctx.step.status != Receipt.Status.Valid}>
-        <Return value={$ctx.step.status} />
+    <If on={$ctx.inspectDirectory.inode != null}>
+        <Loop
+            on={$in.visited < $in.tree.length &&
+                $in.status == Receipt.Status.Valid}
+        >
+            <Call
+                module="step"
+                in={{
+                    ...$in,
+                    files: 0,
+                    bytes: 0,
+                    visited: 0,
+                    tree: $ctx.inspectDirectory.entries,
+                    inode: $ctx.inspectDirectory.inode,
+                    status: Receipt.Status.Valid
+                }}
+            />
+        </Loop>
+
+        <If on={$ctx.step.status != Receipt.Status.Valid}>
+            <Return value={$ctx.step.status} />
+        </If>
+
+        <If on={$ctx.step.files != $in.entries.length}>
+            <Return value={Receipt.Status.CorruptPackageStore} />
+        </If>
+
+        <Return value={Receipt.Status.Valid} />
     </If>
 
-    <If on={$ctx.step.files != $in.entries.length}>
-        <Return value={Receipt.Status.CorruptPackageStore} />
-    </If>
-
-    <Return value={Receipt.Status.Valid} />
+    <Return value={Receipt.Status.CorruptPackageStore} />
 </Module>

@@ -1,18 +1,15 @@
 import integers from "std:integer"
 
-import { Kind } from "../unification/model"
-import classify from "./view"
-import { Mode } from "./view"
+import view from "./view"
 
 import type { Kind as NodeKind } from "../unification/model"
-import type { Mode as ObjectMode } from "./view"
+import type { Mode as ObjectMode, TypeRows } from "./view"
 
 export type Columns = {
     kinds: NodeKind[],
     arguments: u32[],
     members: u32[][],
-    type_kinds: u8[],
-    type_sizes: u32[]
+    types: TypeRows
 }
 
 export type Input = {
@@ -22,31 +19,28 @@ export type Input = {
 
 export type Output = {
     mode: ObjectMode,
-    empty: bool
+    empty: bool,
+    names: string[],
+    values: u32[]
 }
 
 export default function (in: Input): Output {
     const { columns, root } = in
 
     const index = integers.widen(root)
-    const argument = integers.widen(columns.arguments[index])
-    const kind = columns.kinds[index]
 
-    const mode = classify([
-        kind,
-        kind == Kind.Known ? columns.type_kinds[argument] : 0,
-        0,
-        null
-    ]).mode
-
-    const empty = match mode {
-        Mode.Inferred => columns.members[index].length == 0,
-        Mode.Declared => columns.type_sizes[argument] == 0,
-        _ => true
-    }
+    const shape = view({
+        kind: columns.kinds[index],
+        argument: columns.arguments[index],
+        restricted: false,
+        inferred_count: columns.members[index].length,
+        types: columns.types
+    })
 
     return {
-        mode,
-        empty
+        mode: shape.mode,
+        empty: shape.count == 0,
+        names: shape.names,
+        values: shape.values
     }
 }

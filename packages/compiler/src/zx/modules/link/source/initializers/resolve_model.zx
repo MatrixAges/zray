@@ -1,19 +1,26 @@
+import type { Mapping } from "../../../artifact/remapping/model"
 import type { Initializer } from "../../../compiled/model"
-import type { Prefix } from "../initializer_rows"
-import type { Input as Publish } from "./model"
+import type { Input as Publish, Source } from "./model"
 
-export type Input = Publish.Omit("row") & {
-    prefix?: Prefix,
+export type Prefix = {
+    source: Source,
+    previous: Source,
+    end: u64,
+    retained: u64,
+    same_storage: bool,
+    function_prefix?: u32
+}
+
+export type Input = Prefix & {
+    functions: Mapping
+}
+
+export type Scan = Publish.Omit("row") & {
+    first: u64,
     end: u64
 }
 
-export type Step = Input.Omit("prefix") & {
-    first: u64,
-    row: u64
-}
-
-export type Commit = Initializer & {
-    first: u64,
-    row: u64,
-    end: u64
+export type Output = {
+    prefix: u64,
+    rows: Initializer[]
 }

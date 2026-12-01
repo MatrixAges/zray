@@ -1,8 +1,8 @@
 import bytes from "std:bytes"
 
-import writeText from "../write_text"
+import type { Identity } from "../model"
 
-import type { Identity as Input } from "../model"
+export type Input = Identity.Omit("path")
 
 export type Output = u8[]
 
@@ -10,7 +10,6 @@ export default function (in: Input): Output {
     return bytes.join(bytes.fromText(""), [
         bytes.encodeU64Le(in.size),
         bytes.encodeU64Le(in.mtime_low),
-        bytes.encodeU64Le(in.mtime_high),
-        writeText(in.path)
+        bytes.encodeU64Le(in.mtime_high)
     ])
 }

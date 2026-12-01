@@ -6,9 +6,16 @@
     <Store from="staging" as="staging" />
 
     <If on={$in.phase == Toolchain.CachePhase.Start}>
-        <Call fn="index.openCache" in={$in.cache.paths.root} />
+        <Call
+            fn="index.inspectDirectory"
+            in={{
+                path: $in.cache.paths.root,
+                follow_symlinks: true,
+                probe: {}
+            }}
+        />
 
-        <If on={$ctx.openCache}>
+        <If on={$ctx.inspectDirectory.opened}>
             <Call
                 module="begin_probe"
                 in={{

@@ -1,13 +1,27 @@
-import type { Flowed as Input } from "../replay/ordered/model"
+import type { Rows } from "../flow/solve/model"
+import type { Flowed } from "../replay/ordered/model"
+
+export type Input = Flowed & {
+    tables?: Rows
+}
 
 export type Output = Input
 
 export default function (in: Input): Output {
     const flags: bool[] = []
+    const tables = in.tables
 
     return {
         held: flags.concat(in.held)[0],
         text_held: flags.concat(in.text_held)[0],
-        written: flags.concat(in.written)[0]
+        written: flags.concat(in.written)[0],
+        tables: match {
+            tables == null => null,
+            _ => {
+                held: tables.held.map(row => flags.concat(row)[0])[0],
+                text_held: tables.text_held.map(row => flags.concat(row)[0])[0],
+                written: tables.written.map(row => flags.concat(row)[0])[0]
+            }
+        }
     }
 }

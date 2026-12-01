@@ -1,0 +1,53 @@
+<Module>
+    <Type from="prepare" as="Prelude" />
+    <Type from="../../../exports/source" as="Ast" />
+
+    <Args in={Prelude.Source} out={u8[][]} />
+
+    <Store from="../emission" as="emission" />
+
+    <If on={!$in.local}>
+        <Return value={[]} />
+    </If>
+
+    <Call fn="prepare" in={$in.omit(["local"])} />
+
+    <Call module="../../../../imports/build" />
+
+    <Call fn="../../../exports/source.requireAllocation" in={$ctx.build.valid} />
+
+    <Call
+        fn="../../../exports/source.publishAstRows"
+        in={[
+            $in.writer,
+            {
+                expression: {
+                    source: $ctx.build.expressions,
+                    forms: $ctx.build.forms,
+                    ownership: Ast.AstPayloadOwnership.Owned
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="../../../../imports/retain_aliases"
+        in={{
+            writer: $in.writer,
+            prelude_names: $in.standard.declarations.constant_name,
+            declarations: $ctx.build.declarations,
+            offsets: $ctx.build.alias_offsets
+        }}
+    />
+
+    <Call
+        fn="../publish_declarations"
+        in={{
+            rows: $ctx.retain_aliases.declarations,
+            borrow_text: true
+        }}
+        setter={[$store.emission.operation]}
+    />
+
+    <Return value={$ctx.retain_aliases.aliases} />
+</Module>

@@ -274,15 +274,22 @@ fn publishWrites(self: *Self) void {
     const Input = std.meta.Child(rule.Input);
     const records = self.writing.queue.records.items;
     const flags = memory.borrowReadColumn(bool, "retired", records);
-    var input: Input = .{ .flags = @ptrCast(&flags), .first = 0, .count = records.len };
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    var input: Input = .{ .flags = @ptrCast(&flags), .first = 0, .count = records.len, .capacity = 32 };
+    var buffer: [4096]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&buffer);
 
-    while (rule.executeIn(fixed.allocator(), &input) catch unreachable) |row| {
-        const item = records[@intCast(row)];
+    while (input.first < input.count) {
+        fixed.reset();
 
-        self.sourceAllocator(item.owner).free(item.source);
+        const batch = rule.executeIn(fixed.allocator(), &input) catch unreachable;
 
-        input.first = row + 1;
+        for (batch.retired) |row| {
+            const item = records[@intCast(row)];
+
+            self.sourceAllocator(item.owner).free(item.source);
+        }
+
+        input.first = batch.next;
     }
 }
 
@@ -716,7 +723,8 @@ pub const Fingerprint = struct {
     const Uniqueness = @import("genz").zx.function_analysis.Uniqueness;
     const generated_plans = generated and @typeInfo(@FieldType(Uniqueness.Plan, "renewals")) == .@"struct";
     pub const Unit = @import("genz").zx.modules.Unit;
-
+    const CacheName = struct { first: []const u8, second: ?[]const u8 };
+    const Identity = struct { name: ?CacheName = null, digest: [32]u8 };
     hash: Hash,
     program: ir.Program,
     current_function: ?ir.FunctionId = null,
@@ -724,6 +732,9 @@ pub const Fingerprint = struct {
     facts: *const @import("genz").zx.modules.Analysis,
     public_members: []const @import("genz").zx.modules.PublicMember,
     pub fn createAnalyzed(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember) std.mem.Allocator.Error![32]u8 {
+        return (try identify(scratch, program, names, unit, facts, public_members)).digest;
+    }
+    pub fn identify(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember) std.mem.Allocator.Error!Identity {
         var self = Fingerprint{
             .hash = Hash.init(.{}),
             .program = program,
@@ -734,7 +745,7 @@ pub const Fingerprint = struct {
 
         return self.finish(scratch, unit);
     }
-    fn finish(self: *Fingerprint, scratch: std.mem.Allocator, unit: Unit) std.mem.Allocator.Error![32]u8 {
+    fn finish(self: *Fingerprint, scratch: std.mem.Allocator, unit: Unit) std.mem.Allocator.Error!Identity {
         var pending: [8192]u8 = undefined;
         var arena = std.heap.ArenaAllocator.init(scratch);
 
@@ -745,7 +756,7 @@ pub const Fingerprint = struct {
         const program = &self.program;
         const value_functions = self.facts.value.values;
 
-        if (comptime generated) return Source.digest(allocator, self, unit);
+        if (comptime generated) return Source.identify(allocator, self, unit);
 
         self.bytes("zxc.zig.input.v93");
         self.bytes(@tagName(unit));
@@ -787,7 +798,7 @@ pub const Fingerprint = struct {
 
         self.hash.final(&result);
 
-        return result;
+        return .{ .digest = result };
     }
     fn typesSeed(self: *Fingerprint) void {
         const program = &self.program;
@@ -976,7 +987,7 @@ pub const Fingerprint = struct {
 
             return result;
         }
-        fn digest(allocator: std.mem.Allocator, state: *const Fingerprint, unit: Unit) std.mem.Allocator.Error![32]u8 {
+        fn identify(allocator: std.mem.Allocator, state: *const Fingerprint, unit: Unit) std.mem.Allocator.Error!Identity {
             const rule = @import("generated_generation_fingerprint");
             const Input = std.meta.Child(rule.Input);
             const EntryData = std.meta.Child(@typeInfo(@FieldType(Input, "entry")).optional.child);
@@ -1000,6 +1011,7 @@ pub const Fingerprint = struct {
 
             const input: Input = .{
                 .unit = @fromBackingInt(@backingInt(std.meta.activeTag(unit))),
+                .file = program.file_name,
                 .version = program.version,
                 .index = switch (unit) {
                     .function, .regular => |id| @backingInt(id),
@@ -1038,7 +1050,7 @@ pub const Fingerprint = struct {
                 } else null,
             };
 
-            const bytes_out = (switch (unit) {
+            const identity = (switch (unit) {
                 .entry, .types => zx.columns.invoke(rule.executeValue, allocator, &input),
                 .function, .regular => zx.columns.invoke(@import("generated_generation_key_function").executeValue, allocator, &input),
             }) catch |err| return switch (@as(anyerror, err)) {
@@ -1046,7 +1058,7 @@ pub const Fingerprint = struct {
                 else => std.debug.panic("generation fingerprint failed: {s}", .{@errorName(err)}),
             };
 
-            return bytes_out[0..32].*;
+            return .{ .name = zx.columns.view(CacheName, identity.name), .digest = identity.digest[0..32].* };
         }
     };
 };

@@ -1,12 +1,20 @@
 <Module>
     <Type from="core/ir/body" as="IR" />
+    <Type from="core/native_module_table/model" as="Native" />
 
     <Args
         in={{
             body: IR.Body,
-            values_only: bool
+            values_only: bool,
+            file_name: string,
+            native_modules: Native.Modules,
+            borrow_native_modules: bool
         }}
-        out={IR.Body}
+        out={{
+            body: IR.Body,
+            file_name: string,
+            native_modules: Native.Modules?
+        }}
     />
 
     <If on={$in.values_only}>
@@ -20,42 +28,33 @@
 
         <Return
             value={{
-                symbols: $ctx.values.symbols,
-                expressions: $ctx.values.expressions,
-                stores: $in.body.stores,
-                control: $in.body.control,
-                root: $in.body.root
+                body: {
+                    ...$in.body,
+                    symbols: $ctx.values.symbols,
+                    expressions: $ctx.values.expressions
+                },
+                file_name: $in.file_name
             }}
         />
     </If>
 
-    <Call
-        fn="../../modules/artifact/materializing/columns.control"
-        in={$in.body.control}
-    />
+    <Call module="own_body" in={$in.body} />
+
+    <Call fn="module/description" in={$in.file_name} />
 
     <Call
-        module="values"
+        module="native_modules"
         in={{
-            symbols: $in.body.symbols,
-            expressions: $in.body.expressions
-        }}
-    />
-
-    <Call
-        fn="../../modules/artifact/materializing/stores/own"
-        in={{
-            source: $in.body.stores
+            modules: $in.native_modules,
+            borrow: $in.borrow_native_modules
         }}
     />
 
     <Return
         value={{
-            stores: $ctx.own,
-            symbols: $ctx.values.symbols,
-            expressions: $ctx.values.expressions,
-            control: $ctx.control,
-            root: $in.body.root
+            body: $ctx.own_body,
+            file_name: $ctx.description,
+            native_modules: $ctx.native_modules
         }}
     />
 </Module>

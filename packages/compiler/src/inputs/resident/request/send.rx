@@ -1,36 +1,33 @@
 <Module>
     <Type from="../model" as="Protocol" />
 
-    <Args in={Protocol.Request} out={u8[]} />
+    <Args in={Protocol.Request} out={u8[][]} />
 
     <Call
         fn="write_identity"
         in={$in.pick([
             "size",
             "mtime_low",
-            "mtime_high",
-            "path"
+            "mtime_high"
         ])}
     />
 
-    <Call
-        fn="write_paths"
-        in={$in.pick([
-            "cwd",
-            "manifest",
-            "output",
-            "cache",
-            "partitions"
-        ])}
-    />
+    <Call fn="write_fields" in={$in} />
 
-    <Call
-        fn="../join"
-        in={{
-            head: $ctx.write_identity,
-            tail: $ctx.write_paths
-        }}
+    <Return
+        value={[
+            $ctx.write_identity,
+            $ctx.write_fields.path.length,
+            $ctx.write_fields.path.text,
+            $ctx.write_fields.cwd.length,
+            $ctx.write_fields.cwd.text,
+            $ctx.write_fields.manifest.length,
+            $ctx.write_fields.manifest.text,
+            $ctx.write_fields.output.length,
+            $ctx.write_fields.output.text,
+            $ctx.write_fields.cache.length,
+            $ctx.write_fields.cache.text,
+            $ctx.write_fields.partitions
+        ]}
     />
-
-    <Return value={$ctx.join} />
 </Module>

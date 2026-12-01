@@ -1,0 +1,30 @@
+import borrowText from "core/bytes/borrow_text"
+
+import type { Literal } from "native_resource_host"
+
+export type Input = {
+    source: string,
+    start: u64
+}
+
+export type Output = Literal
+
+export default function (in: Input): Output {
+    const { source, start } = in
+
+    const end = loop(start + 1, {
+        while: at => at < source.length && source[at] != 34,
+        next: at => {
+            at += source[at] == 92 ? 2 : 1
+        }
+    })
+
+    return {
+        raw: borrowText({
+            source,
+            first: start,
+            count: end + 1 - start
+        }),
+        invalid: false
+    }
+}

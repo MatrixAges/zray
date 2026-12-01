@@ -8,13 +8,11 @@ export type AnalysisInput = {
     has_library: bool,
     phase: AnalysisPhase,
     routes?: GatewayRoutes,
-    valid: bool
 }
 
 export enum AnalysisPhase {
     Start,
-    Documents,
-    Services
+    Documents
 }
 
 export enum AnalysisOutcome {
@@ -22,12 +20,17 @@ export enum AnalysisOutcome {
     AnalyzeServices,
     Valid,
     Invalid,
-    SourceRequired,
-    OutsideProject
+    Rejected
+}
+
+export enum Failure {
+    GatewaySourceRequired,
+    RxEntryOutsideProject
 }
 
 export type AnalysisStep = {
     outcome: AnalysisOutcome,
     paths?: ProjectPaths,
+    failure?: Failure,
     services?: Export[]
 }

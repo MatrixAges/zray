@@ -7,18 +7,16 @@
 
     <Call module="recorded" in={$in.previous} />
 
-    <Call fn="hash_work" in={$in.sections} />
-
     <Call
         fn="submit"
         in={{
-            step: Mirror.Step.Hash,
-            work: $ctx.hash_work
+            step: Mirror.Step.Remove,
+            paths: [$in.manifest_path]
         }}
         setter={[$store.mirror.operation]}
     />
 
-    <Call fn="listed_paths" in={$store.mirror.operation} />
+    <Call fn="hash" in={$in.sections} />
 
     <Call
         fn="../../../../genz/analysis/host/manifest/write"
@@ -27,7 +25,7 @@
     <Call
         fn="compare"
         in={{
-            ...$ctx.listed_paths,
+            ...$ctx.hash,
             previous: $ctx.recorded
         }}
     />
@@ -38,7 +36,7 @@
         <Call
             fn="../parents"
             in={{
-                paths: $ctx.listed_paths.paths,
+                paths: $ctx.hash.paths,
                 changed: $ctx.plan.changed
             }}
         />
@@ -83,7 +81,7 @@
             module="trim"
             in={{
                 ...$ctx.inventory,
-                paths: $ctx.listed_paths.paths
+                paths: $ctx.hash.paths
             }}
         />
 
@@ -101,7 +99,10 @@
         fn="submit"
         in={{
             step: Mirror.Step.Commit,
-            manifest: $ctx.write
+            manifest: {
+                path: $in.manifest_path,
+                text: $ctx.write
+            }
         }}
         setter={[$store.mirror.operation]}
     />

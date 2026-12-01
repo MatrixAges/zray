@@ -2,25 +2,35 @@ import integers from "std:integer"
 import readListU32 from "core/column_view/list/u32"
 import memory from "memory"
 
-import { Kind } from "./publication"
+import type { TypeStep as Input } from "./publication"
+import type { Type } from "./rows"
 
-import type { Pending as Output, TypeStep } from "./publication"
-
-export type Input = TypeStep.Omit("count")
+export type Output = Type[]
 
 export default function (in: Input): Output {
-    const { names, ids, row, index, mapping } = in
+    const { names, ids, row, mapping } = in
 
-    const id = readListU32({
-        column: ids,
-        row,
-        member: index
+    const rows: Type[] = []
+
+    return loop({
+        index: 0,
+        rows
+    }, {
+        while: state => state.index < in.count,
+        next: state => {
+            const index = state.index
+            const id = readListU32({
+                column: ids,
+                row,
+                member: index
+            })
+
+            state.rows = state.rows.push({
+                name: memory.readListText(names, row, index),
+                type_id: mapping[integers.widen(id)]
+            })[0]
+            state.index += 1
+        },
+        return: state => state.rows
     })
-
-    return {
-        kind: Kind.Type,
-        row: index,
-        text: memory.readListText(names, row, index),
-        id: mapping[integers.widen(id)]
-    }
 }

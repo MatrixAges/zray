@@ -1,0 +1,38 @@
+<Module>
+    <Type from="types" as="Types" />
+    <Type from="patterns" as="Patterns" />
+
+    <Args
+        in={Types.Input & Patterns.Input}
+        out={{
+            types: Types.Output,
+            patterns: Patterns.Output
+        }}
+    />
+
+    <Call
+        fn="types"
+        in={$in.pick([
+            "source",
+            "types",
+            "type_order"
+        ])}
+    />
+
+    <Call
+        fn="patterns"
+        in={$in.pick([
+            "source",
+            "patterns",
+            "starts",
+            "edges"
+        ])}
+    />
+
+    <Return
+        value={{
+            types: $ctx.types,
+            patterns: $ctx.patterns
+        }}
+    />
+</Module>

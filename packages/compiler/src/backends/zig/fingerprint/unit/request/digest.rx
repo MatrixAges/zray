@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Request" />
 
-    <Args in={Request.Input} out={u8[]} />
+    <Args in={Request.Input} out={Request.Identity} />
 
     <If on={$in.entry != null}>
         <Call fn="context" in={$in} />
@@ -18,7 +18,20 @@
 
         <Call module="../entry" />
 
-        <Return value={$ctx.entry} />
+        <Call
+            fn="identity"
+            in={{
+                ...$in.pick([
+                    "file",
+                    "index",
+                    "names",
+                    "unit"
+                ]),
+                digest: $ctx.entry
+            }}
+        />
+
+        <Return value={$ctx.identity} />
     </If>
 
     <Call
@@ -35,5 +48,18 @@
         }}
     />
 
-    <Return value={$ctx.build} />
+    <Call
+        fn="identity"
+        in={{
+            ...$in.pick([
+                "file",
+                "index",
+                "names",
+                "unit"
+            ]),
+            digest: $ctx.build
+        }}
+    />
+
+    <Return value={$ctx.identity} />
 </Module>

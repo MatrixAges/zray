@@ -61,7 +61,7 @@
             <Switch on={$ctx.classify_entry.action}>
                 <Case value={Extract.Action.Directory}>
                     <Call
-                        fn="index.writeTarEntry"
+                        fn="index.writeExclusiveEntry"
                         in={[
                             $in.directory,
                             $ctx.classify_entry.path,
@@ -76,7 +76,7 @@
 
                     <If on={$ctx.parent != null}>
                         <Call
-                            fn="index.writeTarEntry"
+                            fn="index.writeExclusiveEntry"
                             in={[
                                 $in.directory,
                                 $ctx.parent,
@@ -87,7 +87,7 @@
                     </If>
 
                     <Call
-                        fn="index.writeTarEntry"
+                        fn="index.writeExclusiveEntry"
                         in={[
                             $in.directory,
                             $ctx.classify_entry.path,

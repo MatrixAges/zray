@@ -1,21 +1,13 @@
-import memory from "memory"
-
-import type { ReadColumn } from "memory"
-
-export type Input = {
-    headers: ReadColumn,
-    count: u64
-}
+import type { NativeModules as Input } from "../../../../command/scope/model"
 
 export type Output = bool
 
 export default function (in: Input): Output {
     return loop(0, {
-        while: row =>
-            row < in.count && memory.readTextColumn(in.headers, row, true) == null,
+        while: row => row < in.length && in[row].header == null,
         next: row => {
             row += 1
         },
-        return: row => row < in.count
+        return: row => row < in.length
     })
 }

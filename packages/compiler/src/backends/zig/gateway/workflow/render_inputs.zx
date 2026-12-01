@@ -1,0 +1,55 @@
+import prefixImports from "../imports"
+import { state_module, storage_binding } from "./publication/const"
+
+import type { Output as Binding } from "../bindings/model"
+import type { Input as Gateway, Columns } from "./model"
+
+export type Input = [Gateway, Binding?]
+
+export type Output = {
+    application_imports: string[],
+    state_imports: string[],
+    storage_modules: string[],
+    columns: Columns
+}
+
+export default function (in: Input): Output {
+    const [input, binding] = in
+
+    const library = input.library
+
+    const columns: Columns = match {
+        binding == null => {
+            modules: [],
+            writable: [],
+            indices: [],
+            access: [],
+            independent: false
+        },
+        _ => {
+            modules: binding.modules,
+            writable: binding.writable,
+            indices: binding.bound.indices,
+            access: binding.bound.writable,
+            independent: library != null && library.independent
+        }
+    }
+
+    const prefix: string[] = [storage_binding]
+
+    const application_imports = match {
+        library == null => [state_module],
+        _ => prefixImports({
+            prefix: state_module,
+            modules: library.members.names,
+            count: input.facade_count
+        })
+    }
+
+    return {
+        application_imports,
+        state_imports: prefix.concat(columns.modules)[0],
+        storage_modules: columns.modules,
+        columns
+    }
+}

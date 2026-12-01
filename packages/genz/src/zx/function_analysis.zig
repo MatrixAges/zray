@@ -4,6 +4,7 @@ const ir = zx.ir;
 pub const Uniqueness = @import("uniqueness/root.zig");
 const Self = @This();
 const generated_analysis = @import("genz_options").generated_analysis;
+pub const LayoutType = if (generated_analysis) std.meta.Elem(@FieldType(std.meta.Child(@import("generated_execute_loop_layout").Input), "layouts")) else u8;
 
 pub const Entry = struct {
     pub const Flags = if (generated_analysis)
@@ -63,7 +64,7 @@ tasks: []const bool,
 /// The errors each function raises, null where unknown.
 errors: []const ?[]const []const u8 = &.{},
 return_allocations: []const bool,
-layout_types: []const @import("iteration_layout.zig").Generated.Type = &.{},
+layout_types: []const LayoutType = &.{},
 /// The pure functions that compare no represented aggregates by identity, themselves or through their callees.
 identity_free: []const bool = &.{},
 /// The functions whose output holds no part of their input.

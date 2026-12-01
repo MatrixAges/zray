@@ -1,34 +1,8 @@
-import type { Index } from "core/bytes/index/model"
-import type { BatchOutput } from "../../partition/scanning/model"
 import type { File as SourceFile } from "../inventory/model"
 
 export type Sections = {
     head: SourceFile[],
     functions: SourceFile[]
-}
-
-export type Scan = {
-    sources: SourceFile[],
-    index: Index,
-    length: u64
-}
-
-export type Scanned = BatchOutput
-
-export type Hash = {
-    sections: Sections,
-    head_blocks: u64
-}
-
-export type Marked = {
-    offset: u64,
-    paths: string[],
-    hashes: u64[]
-}
-
-export type Write = {
-    sections: Sections,
-    changed: u32[]
 }
 
 export type File = {
@@ -37,8 +11,6 @@ export type File = {
 }
 
 export type Work = {
-    count: u64,
-    scan?: Scan,
-    hash?: Hash,
-    write?: Write
+    sections: Sections,
+    changed: u32[]
 }

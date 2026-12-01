@@ -106,7 +106,7 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, scratch: *zx
         }
 
         const tree = try NativeTree.convert(arena.allocator(), scratch.allocator(), owned_source, output);
-        const tokens = try NativeTree.lexed(arena.allocator(), output);
+        const tokens = try NativeTree.materialize(.{ .allocator = arena.allocator() }, zx.syntax.Lexed, output);
         const retained = try Retention.copyInto(@import("generated_program_retention"), arena.allocator(), output, false);
 
         return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{
@@ -170,47 +170,31 @@ pub const NativeTree = struct {
     pub fn convert(allocator: std.mem.Allocator, scratch: std.mem.Allocator, source: []const u8, output: anytype) !zx.ast.Program {
         const program = output;
         const context = try convertTables(allocator, scratch, source, program);
-        const header = @import("module_result.zig").HeaderView(@TypeOf(program)){ .source = source, .storage = program };
-        const imports = try allocator.alloc(zx.ast.Import, program.imports.len);
+        const entry = @import("generated_native_program_header");
+        const Input = std.meta.Child(entry.Input);
 
-        for (imports, 0..) |*value, index| {
-            const item = header.importAt(index);
-            const count = header.importNameCount(index);
-            const names = try allocator.alloc(zx.ast.Name, count);
-            const sources = try allocator.alloc(zx.ast.Name, count);
+        const header = entry.executeIn(scratch, &.{
+            .source = source,
+            .imports = zx.columns.slice(@FieldType(Input, "imports"), program.imports),
+            .import_names = zx.columns.slice(@FieldType(Input, "import_names"), program.import_names),
+            .import_sources = zx.columns.slice(@FieldType(Input, "import_sources"), program.import_sources),
+            .declarations = zx.columns.slice(@FieldType(Input, "declarations"), program.declarations),
+            .members = zx.columns.slice(@FieldType(Input, "members"), program.members),
+            .function_name = if (program.function_name) |name| zx.columns.pointer(@typeInfo(@FieldType(Input, "function_name")).optional.child, name) else null,
+        }) catch |err| return Retention.retentionError(err);
 
-            for (names, sources, 0..) |*name, *original, row| {
-                name.* = header.importNameAt(index, row);
-                original.* = header.importSourceAt(index, row);
-            }
+        const declarations = try allocator.alloc(zx.ast.Declaration, header.declarations.len);
 
-            value.* = .{
-                .exported = item.exported,
-                .wildcard = item.wildcard,
-                .source_names = sources,
-                .kind = item.kind,
-                .names = names,
-                .path = item.path,
-                .span = item.span,
-            };
-        }
-
-        const declarations = try allocator.alloc(zx.ast.Declaration, program.declarations.len);
-
-        for (program.declarations, declarations) |item, *value| {
-            const declared_type = if (item.enumeration) blk: {
-                const names = try allocator.alloc(zx.ast.Name, @intCast(item.count));
-
-                for (names, program.members[@intCast(item.first)..][0..names.len]) |*name, position| name.* = context.name(position);
-
+        for (header.declarations, declarations) |row, *value| {
+            const declared_type = if (row.enumeration) |names| blk: {
                 const enumeration = try allocator.create(zx.ast.Type);
 
-                enumeration.* = .{ .enumeration = names };
+                enumeration.* = .{ .enumeration = try materialize(context, []const zx.ast.Name, names) };
 
                 break :blk enumeration;
-            } else context.typeValue(item.value);
+            } else context.typeValue(row.value);
 
-            value.* = .{ .name = context.name(item.name), .span = Context.span(item.span), .value = declared_type };
+            value.* = .{ .name = try materialize(context, zx.ast.Name, row.name), .span = Context.span(row.span), .value = declared_type };
         }
 
         const contracts = try allocator.alloc(zx.ast.Contract, program.contracts.len);
@@ -234,131 +218,92 @@ pub const NativeTree = struct {
         };
 
         return .{
-            .imports = imports,
+            .imports = try materialize(context, []const zx.ast.Import, header.imports),
             .declarations = declarations,
             .constants = constants,
             .contracts = contracts,
             .has_store = program.has_store,
-            .function_name = header.functionName(),
+            .function_name = try materialize(context, ?zx.ast.Name, header.function_name),
             .function_start = @intCast(program.function_start),
             .body = if (program.body) |index| context.block(index) else null,
         };
-    }
-    pub fn lexed(allocator: std.mem.Allocator, input: anytype) !zx.syntax.Lexed {
-        const tokens = try allocator.alloc(zx.syntax.Token, input.tokens.len);
-        const comments = try allocator.alloc(zx.Span, input.comments.len);
-
-        for (input.tokens, tokens) |token, *item| item.* = .{
-            .kind = switch (token.kind) {
-                .Identifier => .identifier,
-                .Keyword => .keyword,
-                .Number => .number,
-                .String => .string,
-                .Template => .template,
-                .Punctuation => .punctuation,
-                .Eof => .eof,
-            },
-            .span = Context.span(token.span),
-        };
-
-        for (input.comments, comments) |span, *item| item.* = Context.span(span);
-
-        return .{ .tokens = tokens, .comments = comments };
     }
     pub fn expression(allocator: std.mem.Allocator, scratch: std.mem.Allocator, source: []const u8, output: anytype) !*const zx.ast.Expression {
         const context = try convertTables(allocator, scratch, source, output);
 
         return context.expression(output.result);
     }
-    pub const Context = struct {
-        fn init(allocator: std.mem.Allocator, source: []const u8, tables: anytype) !Tables(@TypeOf(tables)) {
-            return .{
-                .allocator = allocator,
-                .source = source,
-                .tables = tables,
-                .types = try allocator.alloc(zx.ast.Type, tables.types.nodes.len),
-                .expressions = try allocator.alloc(zx.ast.Expression, tables.expressions.nodes.len),
-                .blocks = try allocator.alloc(zx.ast.Block, tables.blocks.blocks.len),
-                .patterns = try allocator.alloc(zx.ast.BindingPattern, tables.blocks.names.len),
-            };
+    const Context = struct {
+        allocator: std.mem.Allocator,
+        source: []const u8,
+        types: []zx.ast.Type,
+        expressions: []zx.ast.Expression,
+        blocks: []zx.ast.Block,
+        patterns: []zx.ast.BindingPattern,
+        fn name(self: Context, value: anytype) zx.ast.Name {
+            const position = span(value);
+
+            return .{ .text = self.source[position.start..position.end], .span = position };
         }
-        fn Tables(comptime Storage: type) type {
-            return struct {
-                allocator: std.mem.Allocator,
-                source: []const u8,
-                tables: Storage,
-                types: []zx.ast.Type,
-                expressions: []zx.ast.Expression,
-                blocks: []zx.ast.Block,
-                patterns: []zx.ast.BindingPattern,
-                pub fn text(self: @This(), value: anytype) []const u8 {
-                    return self.source[@intCast(value.start)..@intCast(value.end)];
-                }
-                pub fn name(self: @This(), value: anytype) zx.ast.Name {
-                    return .{ .text = self.text(value), .span = span(value) };
-                }
-                pub fn expression(self: @This(), index: u64) *const zx.ast.Expression {
-                    return &self.expressions[@intCast(index)];
-                }
-                pub fn typeValue(self: @This(), index: u64) *const zx.ast.Type {
-                    return &self.types[@intCast(index)];
-                }
-                pub fn block(self: @This(), index: u64) zx.ast.Block {
-                    return self.blocks[@intCast(index)];
-                }
-            };
+        fn expression(self: Context, index: u64) *const zx.ast.Expression {
+            return &self.expressions[@intCast(index)];
         }
-        pub fn span(value: anytype) zx.Span {
-            return .{ .start = @intCast(value.start), .end = @intCast(value.end) };
+        fn typeValue(self: Context, index: u64) *const zx.ast.Type {
+            return &self.types[@intCast(index)];
+        }
+        fn block(self: Context, index: u64) zx.ast.Block {
+            return self.blocks[@intCast(index)];
+        }
+        fn span(value: anytype) zx.Span {
+            return zx.syntax.header.span(value);
         }
     };
-    fn fillTypes(context: anytype, view: anytype) !void {
-        for (context.types, 0..) |*value, index| {
-            const ref: @TypeOf(view).Ref = .{ .node = index };
+    fn convertTables(allocator: std.mem.Allocator, scratch: std.mem.Allocator, source: []const u8, tables: anytype) !Context {
+        const view = try @import("module_result.zig").IndexedSyntax.View(@TypeOf(tables)).init(scratch, source, tables);
+        const entry = @import("generated_native_syntax_tables");
+        const Input = std.meta.Child(entry.Input);
 
-            value.* = switch (view.kind(ref)) {
-                .named => .{ .named = view.name(ref) },
-                .optional => .{ .optional = &context.types[view.child(ref).node] },
-                .list => .{ .list = &context.types[view.child(ref).node] },
-                .application => .{ .application = .{ .name = view.name(ref), .argument = &context.types[view.child(ref).node] } },
-                .intersection => .{ .intersection = .{ .left = &context.types[view.child(ref).node], .right = &context.types[view.right(ref).node], .span = view.name(ref).span } },
-                .selection => selection: {
-                    var terms = view.keys(ref).iterator();
-                    const keys = try context.allocator.alloc(zx.ast.Name, terms.count());
+        const publication = entry.executeIn(scratch, &.{
+            .source = source,
+            .types = zx.columns.pointer(@FieldType(Input, "types"), tables.types),
+            .type_order = tables.type_order,
+            .patterns = zx.columns.slice(@FieldType(Input, "patterns"), tables.blocks.names),
+            .starts = view.order.patterns,
+            .edges = view.order.edges,
+        }) catch |err| return Retention.retentionError(err);
 
-                    for (keys) |*key| key.* = terms.next().?;
+        const context: Context = .{
+            .allocator = allocator,
+            .source = source,
+            .types = try allocator.alloc(zx.ast.Type, publication.types.len),
+            .expressions = try allocator.alloc(zx.ast.Expression, tables.expressions.nodes.len),
+            .blocks = try allocator.alloc(zx.ast.Block, tables.blocks.blocks.len),
+            .patterns = try allocator.alloc(zx.ast.BindingPattern, publication.patterns.len),
+        };
 
-                    break :selection .{ .selection = .{ .name = view.name(ref), .base = &context.types[view.child(ref).node], .keys = keys } };
-                },
-                .object => object: {
-                    var terms = view.fields(ref).iterator();
-                    const fields = try context.allocator.alloc(zx.ast.TypeField, terms.count());
-
-                    for (fields) |*field| {
-                        const term = terms.next().?;
-                        field.* = .{ .name = term.name, .value = &context.types[term.value.node] };
-                    }
-
-                    break :object .{ .object = fields };
-                },
-                .tuple => tuple: {
-                    var terms = view.children(ref).iterator();
-                    const items = try context.allocator.alloc(*const zx.ast.Type, terms.count());
-
-                    for (items) |*item| item.* = &context.types[terms.next().?.node];
-
-                    break :tuple .{ .tuple = items };
-                },
-                .enumeration => unreachable,
+        for (context.types, publication.types) |*target, row| {
+            target.* = switch (row.kind) {
+                .Named => .{ .named = try materialize(context, zx.ast.Name, row.name) },
+                .Optional => .{ .optional = context.typeValue(row.child) },
+                .List => .{ .list = context.typeValue(row.child) },
+                .Application => .{ .application = .{ .name = try materialize(context, zx.ast.Name, row.name), .argument = context.typeValue(row.child) } },
+                .Intersection => .{ .intersection = .{ .left = context.typeValue(row.child), .right = context.typeValue(row.right), .span = Context.span(row.name.span) } },
+                .Selection => .{ .selection = .{ .name = try materialize(context, zx.ast.Name, row.name), .base = context.typeValue(row.child), .keys = try materialize(context, []const zx.ast.Name, row.keys) } },
+                .Object => .{ .object = try materialize(context, []const zx.ast.TypeField, row.fields) },
+                .Tuple => .{ .tuple = try materialize(context, []const *const zx.ast.Type, row.items) },
+                .Group => unreachable,
             };
         }
-    }
-    fn convertTables(allocator: std.mem.Allocator, scratch: std.mem.Allocator, source: []const u8, tables: anytype) !Context.Tables(@TypeOf(tables)) {
-        const context = try Context.init(allocator, source, tables);
-        const view = try @import("module_result.zig").IndexedSyntax.View(@TypeOf(tables)).init(scratch, source, tables);
 
-        try fillTypes(context, view.types);
-        try fillPatterns(context, &view);
+        for (context.patterns, publication.patterns) |*target, row| {
+            const span = Context.span(row.span);
+
+            target.* = .{ .span = span, .value = switch (row.kind) {
+                .Name, .Hole => .{ .name = .{ .text = row.name, .span = span } },
+                .Object => .{ .object = try materialize(context, []const zx.ast.BindingField, row.fields) },
+                .Sequence => .{ .sequence = try materialize(context, []const ?*const zx.ast.BindingPattern, row.items) },
+            } };
+        }
 
         for (context.blocks, 0..) |*target, index| {
             const block = view.block(index);
@@ -383,11 +328,40 @@ pub const NativeTree = struct {
 
         return context;
     }
-    fn materialize(context: anytype, comptime Target: type, input: anytype) std.mem.Allocator.Error!Target {
+    pub fn materialize(context: anytype, comptime Target: type, input: anytype) std.mem.Allocator.Error!Target {
         if (Target == @TypeOf(input)) return input;
+        if (Target == zx.Span) return Context.span(input);
+
+        if (Target == @FieldType(zx.syntax.Token, "kind")) return switch (input) {
+            .Identifier => .identifier,
+            .Keyword => .keyword,
+            .Number => .number,
+            .String => .string,
+            .Template => .template,
+            .Punctuation => .punctuation,
+            .Eof => .eof,
+        };
+
+        if (Target == @FieldType(zx.ast.Import, "kind")) return switch (input) {
+            .Function => .function,
+            .Enumeration => .enumeration,
+            .TypeOnly => .type_only,
+        };
+
         if (Target == *const zx.ast.Expression) return &context.expressions[input.index];
-        if (Target == *const zx.ast.Type) return &context.types[input.ref.node];
-        if (Target == *const zx.ast.BindingPattern) return &context.patterns[input.index];
+
+        if (Target == *const zx.ast.Type) {
+            const index: u64 = if (@TypeOf(input) == u64) input else input.ref.node;
+
+            return context.typeValue(index);
+        }
+
+        if (Target == *const zx.ast.BindingPattern) {
+            const index = if (@TypeOf(input) == u64) input else input.index;
+
+            return &context.patterns[@intCast(index)];
+        }
+
         if (Target == zx.ast.Block) return context.blocks[input.index];
 
         return switch (@typeInfo(Target)) {
@@ -395,10 +369,11 @@ pub const NativeTree = struct {
             .@"enum" => switch (input) { inline else => |value| @field(Target, @tagName(value)) },
             .@"union" => switch (input) { inline else => |value, tag| @unionInit(Target, @tagName(tag), try materialize(context, @FieldType(Target, @tagName(tag)), value)) },
             .@"struct" => value: {
+                const values = if (@typeInfo(@TypeOf(input)) == .pointer) input.* else input;
                 var result: Target = undefined;
 
                 inline for (@typeInfo(Target).@"struct".field_names) |field| {
-                    @field(result, field) = try materialize(context, @FieldType(Target, field), @field(input, field));
+                    @field(result, field) = try materialize(context, @FieldType(Target, field), @field(values, field));
                 }
 
                 break :value result;
@@ -406,47 +381,16 @@ pub const NativeTree = struct {
             .pointer => |info| values: {
                 const items = try context.allocator.alloc(info.child, input.len);
 
-                for (items, 0..) |*slot, index| slot.* = try materialize(context, info.child, input.at(index));
+                if (comptime @typeInfo(@TypeOf(input)) == .pointer) {
+                    for (items, input) |*slot, item| slot.* = try materialize(context, info.child, item);
+                } else {
+                    for (items, 0..) |*slot, index| slot.* = try materialize(context, info.child, input.at(index));
+                }
 
                 break :values items;
             },
             else => unreachable,
         };
-    }
-
-    fn fillPatterns(context: anytype, view: anytype) !void {
-        const nodes = context.tables.blocks.names;
-
-        for (nodes, context.patterns, 0..) |node, *target, index| {
-            const span = Context.span(node.span);
-            const count: usize = @intCast(node.count);
-            const rows: []const u64 = if (count == 0) &.{} else view.order.edges[@intCast(view.order.patterns[index])..][0..count];
-
-            target.* = .{ .span = span, .value = switch (node.kind) {
-                .Name => .{ .name = context.name(node.span) },
-                .Hole => .{ .name = .{ .text = "_", .span = span } },
-                .Object => object: {
-                    const fields = try context.allocator.alloc(zx.ast.BindingField, count);
-
-                    for (fields, rows) |*field, row| {
-                        const child: usize = @intCast(row);
-                        field.* = .{ .key = context.name(nodes[child].key), .pattern = &context.patterns[child] };
-                    }
-
-                    break :object .{ .object = fields };
-                },
-                .Sequence => sequence: {
-                    const items = try context.allocator.alloc(?*const zx.ast.BindingPattern, count);
-
-                    for (items, rows) |*item, row| {
-                        const child: usize = @intCast(row);
-                        item.* = if (nodes[child].kind == .Hole) null else &context.patterns[child];
-                    }
-
-                    break :sequence .{ .sequence = items };
-                },
-            } };
-        }
     }
 };
 
@@ -501,85 +445,69 @@ pub const Retention = struct {
             var result: Layout = undefined;
 
             inline for (@typeInfo(Layout).@"struct".field_names) |name| {
+                const Field = @FieldType(Layout, name);
+
                 @field(result, name) = if (comptime std.mem.eql(u8, name, "base"))
                     allocation(Syntax) + if (@hasField(Syntax, "function_name"))
-                        2 * allocation(std.meta.Child(std.meta.Child(@FieldType(Syntax, "function_name"))))
+                        2 * allocation(std.meta.Child(@typeInfo(@FieldType(Syntax, "function_name")).optional.child))
                     else
                         0
 
                 else if (comptime std.mem.eql(u8, name, "tables"))
-                    &tables(std.meta.Child(@FieldType(Layout, name)), Syntax)
-                else if (comptime std.mem.eql(u8, name, "constants"))
-                    &constantIndex(std.meta.Child(@FieldType(Layout, name)), @FieldType(Syntax, name))
+                    &tables(std.meta.Child(Field), Syntax)
                 else
-                    &index(std.meta.Child(@FieldType(Layout, name)), @FieldType(Syntax, name));
+                    &index(std.meta.Child(Field), @FieldType(Syntax, name), std.mem.eql(u8, name, "constants"));
             }
 
             return result;
         }
         fn tables(comptime Layout: type, comptime Syntax: type) Layout {
-            var result: Layout = undefined;
-            var base: u64 = 0;
-
-            result.order = &index(std.meta.Child(@FieldType(Layout, "order")), @FieldType(Syntax, "type_order"));
+            var result: Layout = .{
+                .base = 0,
+                .order = &index(std.meta.Child(@FieldType(Layout, "order")), @FieldType(Syntax, "type_order"), false),
+                .types = undefined,
+                .expressions = undefined,
+                .blocks = undefined,
+            };
 
             inline for (.{ "types", "expressions", "blocks" }) |name| {
                 const Table = std.meta.Child(@FieldType(Syntax, name));
+                var columns: std.meta.Child(@FieldType(Layout, name)) = undefined;
 
-                @field(result, name) = &columns(std.meta.Child(@FieldType(Layout, name)), Table);
+                inline for (@typeInfo(@TypeOf(columns)).@"struct".field_names) |field| {
+                    @field(columns, field) = &index(std.meta.Child(@FieldType(@TypeOf(columns), field)), @FieldType(Table, field), false);
+                }
 
-                base += allocation(Table);
-            }
+                const layout = columns;
 
-            result.base = base;
+                @field(result, name) = &layout;
 
-            return result;
-        }
-        fn columns(comptime Layout: type, comptime Table: type) Layout {
-            var result: Layout = undefined;
-
-            inline for (@typeInfo(Layout).@"struct".field_names) |name| {
-                const Item = std.meta.Child(@FieldType(Layout, name));
-                const Slice = @FieldType(Table, name);
-
-                @field(result, name) = &index(Item, Slice);
+                result.base += allocation(Table);
             }
 
             return result;
         }
-        fn constantIndex(comptime Layout: type, comptime Slice: type) Layout {
-            const Element = std.meta.Child(Slice);
-            const Constant = std.meta.Child(Element);
-            const Span = std.meta.Child(@FieldType(Constant, "span"));
-
-            return .{
-                .stride = @sizeOf(Element) + @sizeOf(Constant) + 2 * allocation(Span),
-                .padding = (@alignOf(Element) - 1) + (@alignOf(Constant) - 1),
-            };
-        }
-        fn index(comptime Layout: type, comptime Slice: type) Layout {
-            const Element = std.meta.Child(Slice);
-            var stride: u64 = @sizeOf(Element);
-            var padding: u64 = @alignOf(Element) - 1;
+        fn index(comptime Layout: type, comptime Slice: type, comptime constant: bool) Layout {
+            const Element = std.meta.Elem(Slice);
+            var result: Layout = .{ .stride = @sizeOf(Element), .padding = @alignOf(Element) - 1 };
 
             if (comptime @typeInfo(Element) == .pointer) {
                 const Row = std.meta.Child(Element);
+                result.stride += @sizeOf(Row);
+                result.padding += @alignOf(Row) - 1;
 
-                stride += @sizeOf(Row);
-                padding += @alignOf(Row) - 1;
+                inline for (@typeInfo(Row).@"struct".field_names) |name| {
+                    const Field = @FieldType(Row, name);
 
-                inline for (@typeInfo(Row).@"struct".field_names) |field_name| {
-                    const Field = @FieldType(Row, field_name);
-
-                    if (comptime @typeInfo(Field) == .pointer) {
-                        const Sub = std.meta.Child(Field);
-                        stride += @sizeOf(Sub);
-                        padding += @alignOf(Sub) - 1;
+                    if (comptime @typeInfo(Field) == .pointer and @typeInfo(Field).pointer.size == .one and
+                        (!constant or std.mem.eql(u8, name, "span") or std.mem.eql(u8, name, "name")))
+                    {
+                        result.stride += allocation(std.meta.Child(Field));
                     }
                 }
             }
 
-            return .{ .stride = stride, .padding = padding };
+            return result;
         }
         fn allocation(comptime Value: type) u64 {
             return @sizeOf(Value) + @alignOf(Value) - 1;

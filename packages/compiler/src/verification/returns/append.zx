@@ -1,0 +1,18 @@
+import type { Returned } from "../execution/merge/model"
+
+export type Input = {
+    items: Returned[],
+    returned: Returned
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const { items, returned } = in
+
+    $store.returns.entries = {
+        items: items.push(returned)[0]
+    }
+}

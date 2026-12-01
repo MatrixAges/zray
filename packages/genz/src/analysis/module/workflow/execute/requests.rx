@@ -15,8 +15,32 @@
 
     <If on={$ctx.receipt.request == Workflow.Request.Native}>
         <Call
-            fn="submit"
-            in={Workflow.Step.RequestedNative}
+            fn="../../../expressions/require_row"
+            in={$ctx.receipt.request_id}
+        />
+
+        <Call
+            module="../../../external/function_declaration"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer",
+                    "aliases"
+                ]),
+                id: $ctx.require_row,
+                signatures: $in.native_signatures,
+                types: $in.native_types,
+                exported: false
+            }}
+        />
+
+        <Call
+            fn="publish_output_span"
+            in={[
+                $store.emission.operation,
+                $ctx.function_declaration.span,
+                $ctx.function_declaration.uses_allocator
+            ]}
             setter={[$store.emission.operation]}
         />
 
@@ -88,8 +112,7 @@
 
     <Return
         value={{
-            writer: $in.writer,
-            frame: $in.frame,
+            ...$in,
             running: $ctx.receipt.running
         }}
     />

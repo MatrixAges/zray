@@ -1,19 +1,35 @@
 import type { Contracts } from "core/contract_table/model"
 import type { Body } from "core/ir/body"
+import type { Modules } from "core/native_module_table/model"
+import type { ReadColumn } from "memory"
 import type { ModuleOutput } from "../../analyzer/output"
 import type { Output as ConstantRows } from "../constants/write"
+import type { Output as EntryOutput } from "../entry/model"
 import type { Row as ExportRow } from "../exports"
+
+export type Entry = {
+    base_count: u64,
+    declared: bool,
+    resolved: bool,
+    native_modules: Modules,
+    initializers: ReadColumn,
+}
 
 export type Input = {
     analysis: ModuleOutput,
     borrow_body: bool,
     file_name: string,
+    entry?: Entry
 }
 
-export type Output = {
+export type Materialized = {
     body: Body,
     contracts?: Contracts,
     file_name: string,
     exports: ExportRow[],
     constants?: ConstantRows
+}
+
+export type Output = Materialized & {
+    entry?: EntryOutput
 }

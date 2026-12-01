@@ -1,22 +1,25 @@
 <Module>
-    <Type from="../../result/projection" as="Projection" />
+    <Type from="project_input" as="Projection" />
 
-    <Args in={Projection.Input} out={u32} />
+    <Args in={Projection.Source} out={u32} />
 
     <Store from="state" as="loop_state" />
 
-    <Call fn="../../result/projection" in={$in} />
-
     <Call
-        fn="request_projection"
-        in={[
-            $store.loop_state.state,
-            $ctx.projection
-        ]}
+        fn="request_fields"
+        in={$store.loop_state.state}
         setter={[$store.loop_state.state]}
     />
 
-    <Call fn="projection_result" in={$store.loop_state.state} />
+    <Call
+        fn="project_input"
+        in={[
+            $in,
+            $store.loop_state.state.fields_cache
+        ]}
+    />
 
-    <Return value={$ctx.projection_result} />
+    <Call module="../../result/apply/run" />
+
+    <Return value={$ctx.run} />
 </Module>

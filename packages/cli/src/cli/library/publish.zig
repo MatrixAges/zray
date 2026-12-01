@@ -1,7 +1,6 @@
 const std = @import("std");
 const compiler = @import("compiler");
 const rule = @import("cli_source").advance_library_stage;
-const bundle_abi = @import("../abi/input.zig");
 const project = @import("../project.zig");
 const native_sources = @import("native_resource_host");
 const zx = @import("zx");
@@ -48,11 +47,6 @@ pub fn write(request: Request) ![]const []const u8 {
 
     defer directory.close(request.io);
 
-    const modules = request.loaded.config.native_modules;
-    var native_input: @import("../project.zig").NativeInput = undefined;
-
-    native_input.init(request.loaded);
-
     var initialization = std.heap.ArenaAllocator.init(request.backing);
     var inventory: @import("cli_source").@"advance_library_stage.State" = .{ .arena = &initialization };
 
@@ -61,57 +55,28 @@ pub fn write(request: Request) ![]const []const u8 {
 
     try inventory.initialize();
 
-    const config = &request.loaded.config;
     const bundle = request.bundle;
     const exported = memory.borrowTextColumn("name", request.library.exports);
     const generated = ModuleColumns.init(&.{"name"}, &.{"imports"}, bundle.modules);
     const public = ModuleColumns.init(&.{ "file", "name" }, &.{ "file", "imports" }, bundle.public_modules);
-
-    const layout_input: LayoutInput = .{
-        .package = &.{ .name = config.name, .version = config.version },
-        .legacy = config.exports.len == 0,
-        .exports = &.{ .names = @ptrCast(&exported), .count = exported.count },
-        .generated = &generated.input(),
-        .public = &public.input(),
-    };
-
-    var abi_columns: bundle_abi.Borrowed = undefined;
-    const abi_plan = abi_columns.init(bundle.native_modules, bundle.modules, request.loaded);
-
-    const abi: bundle_abi.Input = .{
-        .names = bundle.type_names,
-        .source = bundle.types,
-        .identities = bundle.native_modules.identities,
-        .plan = &abi_plan,
-    };
-
     const generated_sources = memory.borrowTextColumn("source", bundle.modules);
     const public_sources = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, bundle.public_modules);
-    const native_columns = memory.borrowReadFields(.{ .names = "name", .headers = "header", .dependencies = "dependencies" }, modules);
-    const alias_names = memory.borrowOptionalListColumn("abi_aliases", "name", modules);
-    const specifiers = memory.borrowOptionalListColumn("abi_aliases", "specifier", modules);
-    const Build = std.meta.Child(@FieldType(Input, "build"));
-    const build_native = native_columns.bind(std.meta.Child(@FieldType(Build, "native")));
-    const AliasColumns = std.meta.Child(@FieldType(Input, "aliases"));
 
     const initial = try @import("cli_source").initial_library_stage.executeIn(request.allocator, &.{
-        .abi = &abi,
-        .layout = &layout_input,
+        .config = &request.loaded.config,
+        .root = request.loaded.project.root_dir,
+        .settings = request.loaded.native_settings,
+        .scope = request.loaded.abi_scope,
+        .directory = request.directory,
+        .exports = @ptrCast(&exported),
+        .generated = &generated.input(),
+        .public = &public.input(),
+        .abi_names = bundle.type_names,
+        .abi_source = bundle.types,
+        .bindings = &.{ .specifiers = bundle.native_modules.specifiers, .identities = bundle.native_modules.identities },
         .files = &.{
             .generated = @ptrCast(&generated_sources),
             .public = @ptrCast(&public_sources),
-        },
-        .resources = &.{
-            .directory = request.directory,
-            .setup = &native_input.setup,
-            .modules = &native_input.modules,
-            .count = modules.len,
-        },
-        .build = &.{ .native = &build_native, .libraries = config.libraries },
-        .private = config.private,
-        .aliases = &.{
-            .name = zx.columns.pointer(@FieldType(AliasColumns, "name"), &alias_names),
-            .specifier = zx.columns.pointer(@FieldType(AliasColumns, "specifier"), &specifiers),
         },
         .ir_version = zx.ir_version,
         .initializers = try zx.columns.bridge(@FieldType(Input, "initializers"), request.allocator, bundle.store_initializers),

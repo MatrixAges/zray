@@ -1,0 +1,37 @@
+import borrowText from "core/bytes/borrow_text"
+
+export type Input = {
+    source: string,
+    start: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { source, start } = in
+
+    const end = loop(start + 1, {
+        while: at => {
+            const byte = match {
+                at < source.length => source[at],
+                _ => 0
+            }
+            const lower = byte >= 97 && byte <= 122
+            const upper = byte >= 65 && byte <= 90
+            const digit = byte >= 48 && byte <= 57
+
+            const letter = lower || upper
+
+            return letter || digit || byte == 95
+        },
+        next: at => {
+            at += 1
+        }
+    })
+
+    return borrowText({
+        source,
+        first: start,
+        count: end - start
+    })
+}

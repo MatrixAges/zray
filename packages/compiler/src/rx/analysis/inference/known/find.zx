@@ -1,23 +1,28 @@
-import lookup from "core/integer/map/lookup"
+import integers from "std:integer"
 
-import type { State as KnownTypes } from "core/integer/map/model"
+import lookup from "./lookup"
 
-export type Input = {
-    known: KnownTypes,
-    type_id: u32
+import type { Input as Query } from "./lookup"
+
+export type Input = Query & {
+    type_count: u64
 }
 
-export type Output = u32?
+export type Output = {
+    value?: u32,
+    invalid: bool
+}
 
 export default function (in: Input): Output {
-    const known = in.known
+    const invalid = integers.widen(in.type_id) >= in.type_count
 
-    const slot = lookup({
-        count: known.count,
-        metadata: known.metadata,
-        keys: known.keys,
-        key: in.type_id
-    })
+    const value = match {
+        invalid || in.known.count == 0 => null,
+        _ => lookup(in.omit(["type_count"]))
+    }
 
-    return slot == null ? null : known.values[slot]
+    return {
+        invalid,
+        value
+    }
 }

@@ -4,9 +4,7 @@ const ir = zx.ir;
 const Error = @import("../artifact.zig").Error;
 const Self = @This();
 const own = zx.columns.own;
-const remap = @import("nodes/remap.zig");
 const generated = @import("parser_options").generated_parser;
-pub const typeMapping = remap.typeMapping;
 
 pub const TypeMap = union(enum) {
     mapped: []const ir.TypeId,
@@ -18,6 +16,41 @@ pub const TypeMap = union(enum) {
         };
     }
 };
+
+const mapping_rule = @import("generated_artifact_node_mapping");
+const MappingInput = std.meta.Child(mapping_rule.Input);
+
+pub fn typeMapping(comptime Target: type, value: TypeMap) Target {
+    const input: MappingInput = .{
+        .dense = if (value == .mapped) @as([]const u32, @ptrCast(value.mapped)) else null,
+        .sparse = null,
+        .first = 0,
+        .prefix = 0,
+        .count = if (value == .identity) value.identity else 0,
+    };
+
+    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+    const selected = mapping_rule.executeValue(scratch.allocator(), &input) catch unreachable;
+
+    return zx.columns.view(Target, selected);
+}
+
+pub fn idMapping(comptime Target: type, value: anytype) Target {
+    const range: @FieldType(@TypeOf(value), "range") = if (value == .range) value.range else .{ .first = 0, .prefix = 0, .count = 0 };
+
+    const input: MappingInput = .{
+        .dense = null,
+        .sparse = if (value == .indexed) @as([]const ?u32, @ptrCast(value.indexed)) else null,
+        .first = range.first,
+        .prefix = range.prefix,
+        .count = range.count,
+    };
+
+    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+    const selected = mapping_rule.executeValue(scratch.allocator(), &input) catch unreachable;
+
+    return zx.columns.view(Target, selected);
+}
 
 allocator: std.mem.Allocator,
 types: TypeMap,

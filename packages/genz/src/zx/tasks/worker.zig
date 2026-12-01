@@ -144,18 +144,27 @@ pub fn lowerComparator(self: *Lower, id: u32, child: u32, errors: ?[]const []con
 
 pub fn launchIn(comptime workflow: type, lowering: *Lower, allocator: std.mem.Allocator, input: workflow.Input) Lower.Error!workflow.Output {
     const Slot = Store(workflow, "store_0");
+    const has_spans = @hasField(workflow.zx_pending, "store_1");
+    const Spans = if (has_spans) Store(workflow, "store_1") else void;
 
     const Host = struct {
         lowering: *Lower,
         launch: Launch(Slot) = .{},
         store_0: *Slot,
+        store_1: *Spans,
         pub fn commit(self: *@This(), pending: workflow.zx_pending) Lower.Error!void {
             if (pending.store_0) |request| self.store_0.* = try self.launch.commit(self.lowering, request);
+
+            if (has_spans) {
+                if (pending.store_1) |spans| self.store_1.* = spans;
+            }
         }
     };
 
     var slot: Slot = undefined;
-    var host: Host = .{ .lowering = lowering, .store_0 = &slot };
+    const empty: if (has_spans) std.meta.Child(Spans) else void = if (has_spans) .{ .last = 0, .parts = &.{} } else {};
+    var spans: Spans = if (has_spans) &empty else {};
+    var host: Host = .{ .lowering = lowering, .store_0 = &slot, .store_1 = &spans };
     slot = &host.launch.state;
 
     return workflow.executeIn(allocator, input, &host) catch |err| return rows.failure(err);

@@ -3,7 +3,6 @@ const compiler = @import("compiler");
 const analysis = @import("rx_analysis");
 const rx = @import("rx");
 const Inputs = @import("watch_inputs").Inputs;
-const Text = @import("../../sources/text.zig");
 const collection = @import("../collection.zig");
 const Sources = @import("../../sources.zig");
 const Libraries = @import("../../library/inputs.zig");
@@ -29,7 +28,7 @@ pub const Options = struct {
     parse_cache: *compiler.project.ParseCache,
     inputs: ?*Inputs = null,
     exports: []const analysis.project.Export = &.{},
-    texts: ?*Text.Cache = null,
+    texts: ?*Sources.RetainedTexts = null,
 };
 
 const State = struct {

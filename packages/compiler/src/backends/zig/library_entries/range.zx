@@ -1,6 +1,10 @@
+import type { TextColumn } from "memory"
+import type { Output as Name } from "../publication/model"
+
 export type Faces = {
     ends: u64[],
-    constant_only: bool[]
+    constant_only: bool[],
+    names: TextColumn
 }
 
 export type Input = Faces & {
@@ -20,7 +24,12 @@ export enum Step {
 
 export type Operation = Output & {
     step: Step,
-    index: u64
+    index: u64,
+    publication?: Publication
+}
+
+export type Publication = Name & {
+    identity: string
 }
 
 export default function (in: Input): Output {

@@ -1,0 +1,19 @@
+<Module>
+    <Type from="core/native_module_table/model" as="Native" />
+
+    <Args
+        in={{
+            modules: Native.Modules,
+            borrow: bool
+        }}
+        out={Native.Modules?}
+    />
+
+    <If on={$in.borrow}>
+        <Return value={null} />
+    </If>
+
+    <Call fn="../../modules/native_context/copy" in={$in.modules} />
+
+    <Return value={$ctx.copy} />
+</Module>

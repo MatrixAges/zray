@@ -214,6 +214,7 @@ pub fn link(allocator: std.mem.Allocator, inputs: []const Input) Error!Result {
             .append_body = false,
             .function_id = null,
             .count = 0,
+            .owned = 0,
             .entry = &.{ .count = 0, .first = 0, .next = 0, .requested = null, .type_only = false },
         },
         .store_0 = undefined,
@@ -297,15 +298,13 @@ const Link = struct {
                 };
 
                 self.prepared = operation.*;
-                self.prepared.count = input.initializers.len + input.borrowed_initializers.len;
+                self.prepared.owned = input.initializers.len;
+                self.prepared.count = self.prepared.owned + input.borrowed_initializers.len;
                 self.prepared.entry = &self.entry;
                 self.store_0.* = &self.prepared;
             },
             .Initializer => {
-                const position = @import("generated_library_initializer_position");
-                const request: std.meta.Child(position.Input) = .{ .position = operation.initializer.?, .owned = input.initializers.len };
-                var scratch = std.heap.FixedBufferAllocator.init(&.{});
-                const row = zx.columns.invoke(position.executeValue, scratch.allocator(), &request) catch unreachable;
+                const row = operation.initializer.?;
 
                 const initializer = if (row.borrowed)
                     input.borrowed_initializers[@intCast(row.row)]

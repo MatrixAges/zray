@@ -1,9 +1,7 @@
 const std = @import("std");
 const collection = @import("../rx/collection.zig");
-const gateway = @import("../rx/gateway/analyze.zig");
 const Compile = @import("../compilation/state.zig");
 const project_loader = @import("../project.zig");
-const manifest = @import("../../package/manifest/model.zig");
 const library = @import("../library/analyze.zig");
 const lint_source = @import("source.zig");
 const rule = @import("cli_source").lint_semantics;
@@ -16,13 +14,11 @@ const Resources = struct {
     syntax: lint_source.Syntax = .{},
     loaded: project_loader.Loaded = undefined,
     collection: ?collection.Result = null,
-    gateway: ?gateway.Result = null,
     analyzed: ?library.Result = null,
     fn deinit(self: *Resources) void {
         self.syntax.deinit();
 
         if (self.analyzed) |*analyzed| analyzed.deinit();
-        if (self.gateway) |*analyzed| analyzed.deinit();
         if (self.collection) |*loaded| loaded.deinit();
     }
 };
@@ -77,17 +73,29 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
                     break :loaded &project;
                 } else null;
             },
-            .AnalyzeLibrary => {
-                input.items = try analyzeLibrary(&resources, context, step.entry);
+            .AnalyzeLibrary, .AnalyzeGateway => {
+                input.items = try analyzeLibrary(&resources, context, step.exports);
                 input.valid = input.items != null;
             },
             .CollectStore => input.valid = try collectStore(&resources, context, step.root.?, step.path.?, step.entry.?),
             .CheckTypes => input.valid = try @import("../rx/store_types.zig").validate(context.io, context.allocator, resources.collection.?.data, resources.loaded.project, context.stderr),
-            .AnalyzeGateway => {
-                const result = try analyzeGateway(&resources, context, step.path.?);
+            .GatewayStart => {},
+            .GatewayCollect => {
+                const planned = step.gateway_analysis.?;
 
-                input.items = result.services;
-                input.valid = result.valid;
+                if (planned.failure) |failure| return switch (failure) {
+                    inline else => |tag| @field(anyerror, @tagName(tag)),
+                };
+
+                const paths = planned.paths.?;
+                resources.loaded.project.entry = input.gateway_entry.?;
+
+                resources.collection = try collection.load(context.allocator, .{
+                    .io = context.io, .root = paths.root, .entry = paths.owner, .project = resources.loaded.project,
+                    .writer = context.stderr, .gateway_execution = true,
+                });
+
+                input.gateway_routes = if (resources.collection) |*documents| documents.gateway_routes orelse return error.ExpectedGateway else null;
             },
             .CheckSource, .CheckSpecial => {
                 const syntax = step.syntax.?;
@@ -99,13 +107,11 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
                 input.source_result = &pending;
             },
             .Link => {
-                var linked = if (step.gateway.?)
-                    try resources.gateway.?.link(context.allocator)
+                if (resources.analyzed) |*analyzed| {
+                    var linked = try analyzed.link(context.allocator);
 
-                else
-                    try resources.analyzed.?.link(context.allocator);
-
-                if (linked) |*result| result.deinit();
+                    linked.deinit();
+                }
             },
             .Done => return report(context, step),
         }
@@ -142,14 +148,16 @@ fn loadProject(resources: *Resources, context: Compile.Context, is_manifest: boo
         .root = resources.loaded.project.root_dir,
         .entry = if (is_manifest) resources.loaded.config.entry else resources.loaded.project.entry,
         .has_exports = resources.loaded.config.exports.len != 0,
+        .has_library = resources.loaded.config.library != null,
     };
 }
 
-fn analyzeLibrary(resources: *Resources, context: Compile.Context, entry: ?[]const u8) !?[]const *const LintItem {
-    var loaded = resources.loaded;
-    const fallback: [1]manifest.Export = if (entry) |path| .{.{ .path = ".", .source = path }} else undefined;
+const ExportRows = @FieldType(project_loader.Config, "exports");
 
-    if (entry != null) loaded.config.exports = &fallback;
+fn analyzeLibrary(resources: *Resources, context: Compile.Context, exports: ?ExportRows) !?[]const *const LintItem {
+    var loaded = resources.loaded;
+
+    loaded.config.exports = exports orelse loaded.config.exports;
 
     resources.analyzed = try library.run(context.allocator, .{
         .io = context.io,
@@ -190,31 +198,6 @@ fn collectStore(resources: *Resources, context: Compile.Context, root: []const u
     });
 
     return resources.collection != null;
-}
-
-const GatewayResult = struct {
-    valid: bool,
-    services: ?[]const *const LintItem,
-};
-
-fn analyzeGateway(resources: *Resources, context: Compile.Context, path: []const u8) !GatewayResult {
-    var loaded = resources.loaded;
-    loaded.project.entry = path;
-
-    resources.gateway = try gateway.run(context.allocator, .{
-        .io = context.io,
-        .loaded = loaded,
-        .writer = context.stderr,
-    });
-
-    const analyzed = &(resources.gateway orelse return .{ .valid = false, .services = null });
-
-    const services = if (analyzed.services) |*result|
-        try collectItems(context.allocator, result.modules, resources.loaded.project.root_dir)
-    else
-        null;
-
-    return .{ .valid = true, .services = services };
 }
 
 pub fn runWorkspace(context: Compile.Context) !Compile.Status {

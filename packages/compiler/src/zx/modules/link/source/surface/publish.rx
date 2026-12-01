@@ -3,17 +3,7 @@
 
     <Args in={Surface.Input} out={Surface.Output?} />
 
-    <Store from="../entry/publication" as="entry_publication" />
-
     <Call module="../entry/entry" in={$in.entry} />
-
-    <If on={$ctx.entry.append}>
-        <Call
-            fn="../entry/stage_publication"
-            in={$ctx.entry}
-            setter={[$store.entry_publication.pending]}
-        />
-    </If>
 
     <If on={$in.declarations != null}>
         <Call module="../declarations/publish" in={$in.declarations} />

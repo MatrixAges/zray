@@ -175,6 +175,42 @@ pub const FunctionPublication = struct {
                 .parameters = if (value.input) |native| native.names else null,
             };
         }
+
+        pub fn identity(comptime Shape: type, value: ir.FunctionView) Shape {
+            return .{
+                .file = value.signature.file_name,
+                .input_type = @backingInt(value.signature.input_type),
+                .output_type = @backingInt(value.signature.output_type),
+                .ownership = @backingInt(value.signature.output_ownership),
+                .store_mode = @backingInt(value.store_mode),
+                .root = if (value.body.root) |id| @backingInt(id) else null,
+                .control = std.mem.asBytes(value.body.control),
+                .stores = sliceDescriptors(value.stores),
+                .symbols = sliceDescriptors(value.symbols),
+                .expressions = sliceDescriptors(value.expressions),
+                .contracts = sliceDescriptors(value.contracts),
+            };
+        }
+        fn sliceDescriptors(table: anytype) []const []const u8 {
+            const Table = std.meta.Child(@TypeOf(table));
+            const fields = @typeInfo(Table).@"struct".field_names;
+
+            comptime {
+                if (@sizeOf(Table) != fields.len * @sizeOf([]const u8)) @compileError("Expected contiguous slice descriptors");
+
+                for (fields) |name| {
+                    const Slice = @FieldType(Table, name);
+
+                    if (@typeInfo(Slice).pointer.size != .slice or @alignOf(Slice) != @alignOf([]const u8)) {
+                        @compileError("Expected a table of slice descriptors");
+                    }
+                }
+            }
+
+            const descriptors: *const [fields.len][]const u8 = @ptrCast(table);
+
+            return descriptors;
+        }
         pub fn emptyBody(comptime Body: type) Body {
             return .{
                 .symbols = zx.columns.pointer(@FieldType(Body, "symbols"), &ir.FunctionStorage.empty_symbols),

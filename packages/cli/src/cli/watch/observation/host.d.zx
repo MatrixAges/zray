@@ -80,8 +80,19 @@ export enum Operation {
     Resolve,
     List,
     Digest,
+    BoundedDigest,
+    BoundedText,
     Access,
     ReportFailure
+}
+
+export type FileReadScope = {
+    root: string,
+    directory?: string,
+    inode?: u64,
+    remaining: u64,
+    executable?: bool,
+    allow_missing?: bool
 }
 
 export type ObservationRequest = {
@@ -90,7 +101,8 @@ export type ObservationRequest = {
     started?: Timestamp,
     failure?: u32,
     preload?: bool,
-    follow_symlinks?: bool
+    follow_symlinks?: bool,
+    file_scope?: FileReadScope
 }
 
 export type DirectoryRows = {
@@ -110,7 +122,9 @@ export type ObservationResult = {
     physical_path?: string,
     missing_target: bool,
     missing_parent: bool,
-    digest: u8[]
+    digest: u8[],
+    length?: u64,
+    text?: string
 }
 
 export type Observation = {

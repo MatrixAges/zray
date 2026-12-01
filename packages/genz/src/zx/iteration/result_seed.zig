@@ -113,7 +113,7 @@ const Publication = struct {
     fn deep(self: *const Publication) Lower.Error!node.ExpressionId {
         const consumer = self.config.consumer.?;
 
-        return @import("../iteration_value/result.zig").lower(self.lowering, consumer, self.state);
+        return @import("../iteration_value/result_seed.zig").lower(self.lowering, consumer, self.state);
     }
     fn project(self: *const Publication, converted: bool) Lower.Error!node.ExpressionId {
         return readProjection(self.lowering, self.body, self.config.consumer.?, self.state, converted);

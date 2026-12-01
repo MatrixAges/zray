@@ -23,6 +23,10 @@
     <Return
         value={{
             config: $ctx.materialize,
+            abi_scope: $in.published[$in.owner].declarations.pick([
+                "native",
+                "externals"
+            ]),
             interfaces: $ctx.collect_publication.interfaces,
             settings: $ctx.collect_publication.settings
         }}

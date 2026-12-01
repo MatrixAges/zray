@@ -7,6 +7,7 @@ pub const Input = std.meta.Child(Rule.Input);
 pub const Target = std.meta.Child(@FieldType(std.meta.Child(@import("generated_type_merge").Input), "publication"));
 pub const Offsets = std.meta.Child(@typeInfo(@FieldType(Target, "offsets")).optional.child);
 const TextMode = @FieldType(Target, "text_mode");
+const text_columns = .{ "labels", "field_names", "names" };
 
 pub const Options = struct {
     allocator: std.mem.Allocator,
@@ -80,18 +81,18 @@ pub const Pending = struct {
         const payload = options.payload;
         const types = &self.types;
 
-        if (self.own_labels) {
-            freeText(payload, types.labels.items[options.types.labels.items.len..]);
-            freeText(payload, types.field_names.items[options.types.field_names.items.len..]);
+        inline for (text_columns) |name| {
+            if (if (comptime std.mem.eql(u8, name, "names")) self.own_names else self.own_labels)
+                freeText(payload, @field(types, name).items[@field(options.types, name).items.len..]);
         }
 
-        if (self.own_names) freeText(payload, types.names.items[options.types.names.items.len..]);
-
         if (options.origins) |storage| {
-            const first = storage.owners.items.len;
+            inline for (.{ "owners", "members" }) |name| {
+                const tail = @field(self.nominal, name).items[@field(storage, name).items.len..];
 
-            freeText(payload, self.nominal.owners.items[first..][0..self.owned_origins]);
-            freeText(payload, self.nominal.members.items[first..][0..self.owned_origins]);
+                freeText(payload, tail[0..@min(tail.len, self.owned_origins)]);
+            }
+
             discard(&self.nominal, storage, options.allocator);
         }
 
@@ -119,48 +120,40 @@ pub fn stage(self: *const Self, plan: anytype) std.mem.Allocator.Error!Pending {
     const payload = options.payload;
     const delta = zx.columns.view(ir.TypeTable, plan.delta);
     const origin_rows = zx.columns.view(Origins.Table, plan.origins);
-    var types = try reserve(ir.TypeStorage, options.types, delta, allocator, options.precise, !options.precise);
+    const text = plan.text;
 
-    errdefer discard(&types, options.types, allocator);
+    var pending: Pending = .{
+        .options = options,
+        .types = try reserve(ir.TypeStorage, options.types, delta, allocator, options.precise, !options.precise),
+        .nominal = if (options.origins) |storage| storage.* else .{},
+        .own_labels = text.own_labels,
+        .own_names = text.own_names,
+        .owned_origins = @intCast(text.owned_origins),
+    };
 
-    var nominal: Origins.Storage = .{};
-    const original = options.origins;
+    errdefer pending.release();
 
-    if (original) |storage| nominal = try reserve(Origins.Storage, storage, origin_rows, allocator, false, false);
-
-    errdefer if (original) |storage| discard(&nominal, storage, allocator);
+    if (options.origins) |storage| pending.nominal = try reserve(Origins.Storage, storage, origin_rows, allocator, false, false);
 
     inline for (.{ "kinds", "first", "second", "children", "field_types" }) |name| {
-        @field(types, name).appendSliceAssumeCapacity(@field(delta, name));
+        @field(pending.types, name).appendSliceAssumeCapacity(@field(delta, name));
     }
 
-    const text = plan.text;
-    const owned_origins: usize = @intCast(text.owned_origins);
+    inline for (text_columns) |name| {
+        const own = if (comptime std.mem.eql(u8, name, "names")) text.own_names else text.own_labels;
 
-    try appendText(&types.labels, delta.labels, payload, text.own_labels);
+        try appendText(&@field(pending.types, name), @field(delta, name), payload, own);
+    }
 
-    errdefer if (text.own_labels) freeText(payload, types.labels.items[options.types.labels.items.len..]);
-
-    try appendText(&types.field_names, delta.field_names, payload, text.own_labels);
-
-    errdefer if (text.own_labels) freeText(payload, types.field_names.items[options.types.field_names.items.len..]);
-
-    try appendText(&types.names, delta.names, payload, text.own_names);
-
-    errdefer if (text.own_names) freeText(payload, types.names.items[options.types.names.items.len..]);
-
-    if (original) |storage| {
-        const first = storage.owners.items.len;
-        const labels = types.labels.items[options.types.labels.items.len..];
+    if (options.origins != null) {
+        const nominal = &pending.nominal;
+        const labels = pending.types.labels.items[options.types.labels.items.len..];
 
         nominal.ids.appendSliceAssumeCapacity(origin_rows.ids);
         nominal.kinds.appendSliceAssumeCapacity(origin_rows.kinds);
 
-        try appendOriginText(&nominal.owners, origin_rows.owners, payload, owned_origins != 0, text.owner);
-
-        errdefer freeText(payload, nominal.owners.items[first..][0..owned_origins]);
-
-        try appendOriginText(&nominal.members, origin_rows.members, payload, owned_origins != 0, text.member);
+        try appendOriginText(&nominal.owners, origin_rows.owners, payload, pending.owned_origins != 0, text.owner);
+        try appendOriginText(&nominal.members, origin_rows.members, payload, pending.owned_origins != 0, text.member);
 
         if (plan.label_rows.len == 0) {
             nominal.names.appendSliceAssumeCapacity(origin_rows.names);
@@ -171,14 +164,7 @@ pub fn stage(self: *const Self, plan: anytype) std.mem.Allocator.Error!Pending {
         }
     }
 
-    return .{
-        .options = options,
-        .types = types,
-        .nominal = nominal,
-        .own_labels = text.own_labels,
-        .own_names = text.own_names,
-        .owned_origins = owned_origins,
-    };
+    return pending;
 }
 
 // Keep the original allocation available until every column and string is ready.
@@ -226,10 +212,6 @@ fn appendText(column: *std.ArrayList([]const u8), source: []const []const u8, al
 
         return;
     }
-
-    const first = column.items.len;
-
-    errdefer freeText(allocator, column.items[first..]);
 
     for (source) |text| column.appendAssumeCapacity(try allocator.dupe(u8, text));
 }

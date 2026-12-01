@@ -3,14 +3,16 @@
 
     <Args in={Resolution.Input} out={Resolution.Output} />
 
-    <Call module="../resolve" in={$in} />
+    <Call fn="host_request" in={$in} />
+
+    <Call module="../resolve" />
 
     <If on={$ctx.resolve.publish}>
         <Call
             fn="publication_target"
             in={{
-                base: $in.request.context.base,
-                shared: $in.shared,
+                base: $in.base,
+                shared: $ctx.host_request.shared,
                 origin_count: $ctx.resolve.origins.ids.length
             }}
         />

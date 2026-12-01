@@ -1,15 +1,19 @@
 import type { ManifestData } from "package_workspace_host"
 import type { Output as Config } from "../package/manifest/decode/materialization"
-import type { NativeDeclaration } from "./own_declarations"
+import type { NativeDeclaration, Output as Declarations } from "./own_declarations"
 import type { Output as Owned, Settings } from "./own_module"
 
 export type Input = {
     manifest: ManifestData,
-    published: Owned[]
+    published: Owned[],
+    owner: u64
 }
+
+export type AbiScope = Declarations.Pick("native", "externals")
 
 export type Output = {
     config: Config,
+    abi_scope: AbiScope,
     interfaces: NativeDeclaration[],
     settings: Settings[]
 }

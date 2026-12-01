@@ -1,20 +1,18 @@
 import { Kind as MappingKind } from "../../../artifact/remapping/model"
 import publish from "../../../artifact/surface/constants"
-import { Kind } from "./publication"
 
 import type { Rows } from "core/constant/rows"
-import type { Pending as Output } from "./publication"
+import type { Output } from "../../../artifact/surface/constants"
 
 export type Input = {
     source: Rows,
-    output: u64,
     mapping: u32[]
 }
 
 export default function (in: Input): Output {
-    const { source, output, mapping } = in
+    const { source, mapping } = in
 
-    const constants = publish({
+    return publish({
         source,
         own_text: false,
         types: {
@@ -27,11 +25,4 @@ export default function (in: Input): Output {
             count: mapping.length
         }
     })
-
-    return {
-        kind: Kind.Constants,
-        row: output,
-        text: "",
-        constants
-    }
 }

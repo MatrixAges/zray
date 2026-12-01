@@ -2,7 +2,7 @@
     <Type from="model" as="Tree" />
     <Type from="../../partition/emission/model" as="Partition" />
 
-    <Args in={Tree.Prepared} out={Tree.Output} />
+    <Args in={Tree.Prepared} out={Tree.Output?} />
 
     <If on={$in.partition != null}>
         <Call
@@ -16,16 +16,49 @@
 
         <Call module="../../partition/emission/run" />
 
-        <Call
-            fn="partition_result"
-            in={[
-                $in.head,
-                $in.partition,
-                $ctx.run
-            ]}
-        />
+        <If on={$ctx.run.placement != null}>
+            <If on={$ctx.run.placement.jobs.length == 0}>
+                <Return
+                    value={{
+                        head: $in.head,
+                        functions: $ctx.run.placement.files,
+                        status: $ctx.run.status
+                    }}
+                />
+            </If>
 
-        <Return value={$ctx.partition_result} />
+            <Call
+                module="render_partitions"
+                in={[
+                    $ctx.run.placement.files,
+                    {
+                        paths: $in.partition.paths,
+                        names: $in.partition.names,
+                        jobs: $ctx.run.placement.jobs
+                    }
+                ]}
+            />
+
+            <If on={$ctx.render_partitions != null}>
+                <Return
+                    value={{
+                        head: $in.head,
+                        functions: $ctx.render_partitions,
+                        status: $ctx.run.status
+                    }}
+                />
+            </If>
+
+            <Return value={null} />
+        </If>
+
+        <Return
+            value={{
+                head: $in.head,
+                functions: [],
+                status: $ctx.run.status
+            }}
+        />
     </If>
 
     <Return

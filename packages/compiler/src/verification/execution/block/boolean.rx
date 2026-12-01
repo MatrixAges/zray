@@ -1,15 +1,27 @@
 <Module>
-    <Type from="effect/model" as="Operation" />
-
     <Args in={string} out={string} />
 
+    <Store from="effect/operation" as="operation" />
+
     <Call
-        module="effect/run"
-        in={{
-            step: Operation.Step.Boolean,
-            term: $in
-        }}
+        fn="boolean_input"
+        in={[
+            $in,
+            $store.operation.exchange
+        ]}
     />
+
+    <Task name="registered" out={$ctx.run}>
+        <Call module="../../graph/workflow/run" in={$ctx.boolean_input} />
+    </Task>
+
+    <If on={$ctx.task.registered.name != null}>
+        <Return value={$ctx.task.registered.name} />
+    </If>
+
+    <Call fn="reject" in={$ctx.task.registered} />
+
+    <Call module="effect/run" />
 
     <Return value={$ctx.run.term} />
 </Module>

@@ -45,31 +45,8 @@ pub fn HeaderView(comptime Storage: type) type {
 
             return self.named(self.storage.import_sources[first + name]);
         }
-        pub fn declarationCount(self: Self) usize {
-            return self.storage.declarations.len;
-        }
-        pub fn declarationAt(self: Self, index: usize) Header.Declaration {
-            const item = self.storage.declarations[index];
-
-            return .{ .name = self.named(item.name), .span = Header.span(item.span) };
-        }
-        pub fn constantCount(self: Self) usize {
-            return self.storage.constants.len;
-        }
-        pub fn constantAt(self: Self, index: usize) Header.Declaration {
-            const item = self.storage.constants[index];
-
-            return .{ .name = self.named(item.name), .span = Header.span(item.span) };
-        }
-        pub fn functionStart(self: Self) usize {
-            return @intCast(self.storage.function_start);
-        }
         pub fn functionName(self: Self) ?zx.ast.Name {
             return if (self.storage.function_name) |position| self.named(position) else null;
-        }
-
-        pub fn hasBody(self: Self) bool {
-            return self.storage.body != null;
         }
         fn named(self: Self, position: anytype) zx.ast.Name {
             const span = Header.span(position);
@@ -328,18 +305,29 @@ pub const IndexedSyntax = struct {
                     match_expr: struct { subject: ?Expression, arms: Sequence(.arms), fallback: Expression },
                     object: Sequence(.fields),
                 };
-                pub fn selectionKeys(self: Expression, allocator: std.mem.Allocator, reporter: *zx.Reporter) zx.Error![]const []const u8 {
+                pub fn selection(self: Expression, allocator: std.mem.Allocator, offset: usize, decode: bool) std.mem.Allocator.Error!struct { names: []const []const u8, issue: ?zx.Diagnostic } {
                     const rule = @import("generated_syntax_selection");
                     const Input = std.meta.Child(rule.Input);
 
-                    const result = rule.executeValue(allocator, &.{
+                    const input: Input = .{
                         .source = self.context.source,
                         .node = self.index,
+                        .offset = offset,
+                        .decode = decode,
                         .order = zx.columns.pointer(@FieldType(Input, "order"), &self.context.order),
                         .tree = zx.columns.pointer(@FieldType(Input, "tree"), self.context.storage.expressions),
-                    }) catch |err| return generationError(err);
+                    };
 
-                    return if (result.issue) |issue| parser.Diagnostics.report(allocator, reporter, issue) else result.names;
+                    const result = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| return generationError(err);
+
+                    return .{
+                        .names = result.names,
+                        .issue = if (result.message.len == 0) null else .{
+                            .code = if (result.duplicate) .name else .type_mismatch,
+                            .span = Header.span(result),
+                            .message = result.message,
+                        },
+                    };
                 }
                 pub fn read(self: Expression) Value {
                     return readExpression(self);

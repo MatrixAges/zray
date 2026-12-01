@@ -1,7 +1,30 @@
-import type { Operation as Input } from "./model"
+import type { Change, Operation, Rendered as Output } from "./model"
 
-export type Output = string[]
+export type Input = [Change[], Operation]
 
 export default function (in: Input): Output {
-    return in.generated
+    const [changes, operation] = in
+    const { ready, generated } = operation
+
+    const published = loop({
+        row: 0,
+        changes
+    }, {
+        while: state => state.row < ready.length,
+        next: state => {
+            const row = state.row
+
+            state.changes = state.changes.push({
+                position: ready[row],
+                source: generated[row]
+            })[0]
+            state.row += 1
+        },
+        return: state => state.changes
+    })
+
+    return {
+        sources: generated,
+        changes: published
+    }
 }

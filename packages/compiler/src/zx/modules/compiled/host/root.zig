@@ -215,26 +215,16 @@ const InterfacePublication = struct {
 
     exports: []model.Export,
     initializers: []model.StoreInitializer,
-    types: []ir.Export,
-    members: []@import("../../function_import.zig"),
     request: Request,
     borrowed_initializers: bool,
     initializers_written: usize,
     exports_written: usize,
-    active_export: ?usize,
-    types_written: usize,
-    members_written: usize,
     fn init(self: *InterfacePublication, input: *const Input, instance: []const u8, first: usize, initializer_tail: ?[]model.StoreInitializer) void {
         self.exports = &.{};
         self.initializers = initializer_tail orelse &.{};
-        self.types = &.{};
-        self.members = &.{};
         self.borrowed_initializers = initializer_tail != null;
         self.initializers_written = 0;
         self.exports_written = 0;
-        self.active_export = null;
-        self.types_written = 0;
-        self.members_written = 0;
 
         self.request = .{
             .exports = zx.columns.pointer(@FieldType(Request, "exports"), &input.graph.exports.input),
@@ -249,54 +239,32 @@ const InterfacePublication = struct {
 
         switch (entry.kind) {
             .AllocateExports => self.exports = try allocator.alloc(model.Export, @intCast(entry.count.?)),
-            .AllocateTypes => {
-                self.types = try allocator.alloc(ir.Export, @intCast(entry.count.?));
-                self.exports[row].types = self.types;
-            },
-            .AllocateMembers => {
-                self.members = try allocator.alloc(@import("../../function_import.zig"), @intCast(entry.count.?));
-                self.exports[row].members = self.members;
-            },
             .AllocateInitializers => self.initializers = try allocator.alloc(model.StoreInitializer, @intCast(entry.count.?)),
-            .Alias => self.exports[row] = self.exports[@intCast(entry.source.?)],
-            .Name => {
-                self.exports[row].name = try allocator.dupe(u8, entry.text);
+            .Alias => {
+                const name = try allocator.dupe(u8, entry.text);
+
+                self.exports[row] = self.exports[@intCast(entry.source.?)];
+                self.exports[row].name = name;
                 self.exports_written = row + 1;
-                self.active_export = null;
             },
-            .Header => {
-                self.exports[row] = .{
+            .Export => {
+                const payload = entry.exported.?;
+
+                var target: model.Export = .{
                     .name = &.{},
-                    .path = entry.text,
-                    .function = if (entry.id) |id| @fromBackingInt(id) else null,
+                    .path = payload.path,
+                    .function = if (payload.function) |id| @fromBackingInt(id) else null,
                     .types = &.{},
                 };
 
-                self.active_export = row;
-                self.types_written = 0;
-                self.members_written = 0;
-            },
-            .Type => {
-                self.types[row] = .{
-                    .name = try allocator.dupe(u8, entry.text),
-                    .type_id = @fromBackingInt(entry.id.?),
-                };
+                errdefer releaseExport(allocator, target);
 
-                self.types_written = row + 1;
-            },
-            .Member => {
-                self.members[row] = .{
-                    .name = try allocator.dupe(u8, entry.text),
-                    .id = if (entry.id) |id| @fromBackingInt(id) else null,
-                    .input_type = if (entry.input) |id| @fromBackingInt(id) else null,
-                    .output_type = if (entry.output) |id| @fromBackingInt(id) else null,
-                    .intrinsic = if (entry.intrinsic) |id| @fromBackingInt(id) else null,
-                };
-
-                self.members_written = row + 1;
-            },
-            .Constants => {
-                self.exports[row].constants = try @import("../../artifact/surface.zig").ownConstants(allocator, entry.constants.?);
+                target.name = try allocator.dupe(u8, entry.text);
+                target.types = try ownRows(ir.Export, allocator, payload.types);
+                target.members = try ownRows(@import("../../function_import.zig"), allocator, payload.members);
+                target.constants = try @import("../../artifact/surface.zig").ownConstants(allocator, payload.constants);
+                self.exports[row] = target;
+                self.exports_written = row + 1;
             },
             .Initializer => {
                 self.initializers[row] = .{
@@ -314,17 +282,15 @@ const InterfacePublication = struct {
         const initializers = self.initializers;
 
         for (published[0..self.exports_written], 0..) |row, index| {
-            allocator.free(row.name);
-
             if (selection) |selected| {
-                if (selected.first[@intCast(selected.aliases[index])] != index) continue;
+                if (selected.first[@intCast(selected.aliases[index])] != index) {
+                    allocator.free(row.name);
+
+                    continue;
+                }
             }
 
-            releaseExport(allocator, row, row.types.len, row.members.len, row.constants.len);
-        }
-
-        if (self.active_export) |index| {
-            releaseExport(allocator, published[index], self.types_written, self.members_written, published[index].constants.len);
+            releaseExport(allocator, row);
         }
 
         allocator.free(published);
@@ -334,13 +300,44 @@ const InterfacePublication = struct {
     }
 };
 
-fn releaseExport(allocator: std.mem.Allocator, row: model.Export, types: usize, members: usize, constants: usize) void {
+fn ownRows(comptime Row: type, allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]Row {
+    const target = try allocator.alloc(Row, rows.len);
+    var written: usize = 0;
+
+    errdefer {
+        for (target[0..written]) |row| allocator.free(row.name);
+
+        allocator.free(target);
+    }
+
+    for (rows, target) |row, *slot| {
+        const name = try allocator.dupe(u8, row.name);
+
+        slot.* = if (comptime Row == zx.ir.Export) .{
+            .name = name,
+            .type_id = @fromBackingInt(row.type_id),
+        } else .{
+            .name = name,
+            .id = if (row.id) |id| @fromBackingInt(id) else null,
+            .input_type = if (row.input_type) |id| @fromBackingInt(id) else null,
+            .output_type = if (row.output_type) |id| @fromBackingInt(id) else null,
+            .intrinsic = if (row.intrinsic) |id| @fromBackingInt(id) else null,
+        };
+
+        written += 1;
+    }
+
+    return target;
+}
+
+fn releaseExport(allocator: std.mem.Allocator, row: model.Export) void {
+    allocator.free(row.name);
     allocator.free(row.path);
 
-    for (row.types[0..types]) |value| allocator.free(value.name);
-    for (row.members[0..members]) |value| allocator.free(value.name);
+    for (row.types) |value| allocator.free(value.name);
+    for (row.members) |value| allocator.free(value.name);
 
-    for (row.constants[0..constants]) |value| {
+    for (row.constants) |value| {
         allocator.free(value.name);
 
         if (value.value == .string) allocator.free(value.value.string);

@@ -3,6 +3,16 @@
 
     <Args in={Document.Input} out={Document.Output} />
 
+    <If on={$in.prepared != null}>
+        <Call module="../../../rx/syntax/format/run" in={$in.prepared} />
+
+        <Return
+            value={{
+                formatted: $ctx.run
+            }}
+        />
+    </If>
+
     <If on={$in.schema != null}>
         <Call
             module="../../../rx/syntax/format/prepare"

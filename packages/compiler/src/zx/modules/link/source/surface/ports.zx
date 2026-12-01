@@ -3,6 +3,7 @@ import integers from "std:integer"
 import remap from "../../../artifact/remapping/id"
 
 import type { Mapping } from "../../../artifact/remapping/model"
+import type { Output as Initializers } from "../initializers/resolve_model"
 import type { Result } from "../members/model"
 
 export type Ports = {
@@ -17,24 +18,26 @@ export type Source = {
     types: Mapping
 }
 
-export type Input = [Source, Result, bool, u64]
+export type Input = [Source, Result, bool, Initializers]
 
 export type Output = Result & Ports & {
-    initializer_prefix: u64
+    initializers: Initializers,
+    append: bool
 }
 
 export default function (in: Input): Output {
-    const [source, members, appended, initializer_prefix] = in
+    const [source, members, append, initializers] = in
     const { declared, types } = source
 
-    const linked = appended ? null : members.entry
+    const linked = append ? null : members.entry
 
     if (linked != null) {
         const row = integers.widen(linked)
 
         return {
             ...members,
-            initializer_prefix,
+            initializers,
+            append,
             input_type: source.inputs[row],
             output_type: source.outputs[row]
         }
@@ -42,7 +45,8 @@ export default function (in: Input): Output {
 
     return {
         ...members,
-        initializer_prefix,
+        initializers,
+        append,
         input_type: remap({
             id: declared.input_type,
             mapping: types

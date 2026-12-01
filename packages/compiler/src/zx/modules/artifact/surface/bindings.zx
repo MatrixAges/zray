@@ -23,40 +23,48 @@ export type Rows = {
     functions: Mapping
 }
 
-export type Input = Rows & {
-    row: u64,
-    member: bool
-}
-
-export type Output = Binding & {
-    row: u64,
-    member: bool,
+export type Published = Binding & {
     intrinsic?: u8
 }
 
+export type Input = Rows
+
+export type Output = Published[]
+
 export default function (in: Input): Output {
-    const { source, row, types, functions } = in
+    const { source, types, functions } = in
 
-    const intrinsic = memory.readColumnOptionalU8(source.intrinsic, row)
+    const rows: Published[] = []
 
-    const value = remap({
-        name: (memory.readTextColumn(source.name, row, false) ?? ""),
-        namespace: memory.readTextColumn(source.namespace, row, true),
-        id: memory.readColumnOptionalU32(source.id, row),
-        input_type: memory.readColumnOptionalU32(source.input_type, row),
-        output_type: memory.readColumnOptionalU32(source.output_type, row),
-        types,
-        functions
+    return loop({
+        row: 0,
+        rows
+    }, {
+        while: state => state.row < source.count,
+        next: state => {
+            const row = state.row
+            const intrinsic = memory.readColumnOptionalU8(source.intrinsic, row)
+
+            const value = remap({
+                name: (memory.readTextColumn(source.name, row, false) ?? ""),
+                namespace: memory.readTextColumn(source.namespace, row, true),
+                id: memory.readColumnOptionalU32(source.id, row),
+                input_type: memory.readColumnOptionalU32(source.input_type, row),
+                output_type: memory.readColumnOptionalU32(source.output_type, row),
+                types,
+                functions
+            })
+
+            const namespace = value.namespace
+
+            state.rows = state.rows.push({
+                ...value,
+                name: strings.copy(value.name),
+                namespace: namespace == null ? null : strings.copy(namespace),
+                intrinsic
+            })[0]
+            state.row += 1
+        },
+        return: state => state.rows
     })
-
-    const namespace = value.namespace
-
-    return {
-        ...value,
-        name: strings.copy(value.name),
-        namespace: namespace == null ? null : strings.copy(namespace),
-        intrinsic,
-        row,
-        member: in.member
-    }
 }

@@ -1,5 +1,5 @@
 const std = @import("std");
-const ast = @import("native_sources/references/ast.zig");
+const scan = @import("cli_source").native_zig_builtins;
 const rule = @import("cli_source").native_bundle;
 const watch = @import("watch_inputs");
 const Inputs = watch.Inputs;
@@ -45,21 +45,12 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
         if (outcome.status != .ReadSource) break raw;
 
         continuation = outcome.continuation.?.*;
+
         const pending = continuation.request.?;
         const temporary = arena.allocator();
         const content = pending.cached orelse try std.Io.Dir.cwd().readFileAllocOptions(io, pending.item.path, temporary, .unlimited, .of(u8), 0);
-        var parse_failed = false;
-
-        const builtins = if (pending.action == .ReadAsset) &.{} else ast.scanBuiltins(temporary, content) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.InvalidNativeSource => invalid: {
-                parse_failed = true;
-
-                break :invalid &.{};
-            },
-        };
-
-        loaded = .{ .request = pending, .content = content, .builtins = builtins, .parse_failed = parse_failed };
+        const builtins: ?scan.Output = if (pending.action == .ReadAsset) &.{} else try readBuiltins(temporary, content);
+        loaded = .{ .request = pending, .content = content, .builtins = builtins orelse &.{}, .parse_failed = builtins == null };
         continuation.loaded = &loaded;
         input.continuation = &continuation;
     };
@@ -71,4 +62,58 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
     }
 
     return owned.executeIn(allocator, @import("zx").columns.pointer(owned.Input, result));
+}
+
+fn readBuiltins(allocator: std.mem.Allocator, bytes: []const u8) !?scan.Output {
+    var tree = try std.zig.Ast.parse(allocator, bytes.ptr[0..bytes.len :0], .{});
+
+    defer tree.deinit(allocator);
+
+    if (tree.errors.len != 0) return null;
+
+    const Node = std.zig.Ast.Node;
+    const Pair = @FieldType(Node.Data, "opt_node_and_opt_node");
+
+    comptime std.debug.assert(@sizeOf(Node.Tag) == 1 and @sizeOf(Node.Data) % @sizeOf(u32) == 0);
+
+    const nodes = tree.nodes;
+
+    const rows = try scan.executeIn(allocator, &.{
+        .source = bytes,
+        .node_tags = std.mem.sliceAsBytes(nodes.items(.tag)),
+        .main_tokens = nodes.items(.main_token),
+        .starts = tree.tokens.items(.start),
+        .data = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(nodes.items(.data))),
+        .extra = tree.extra_data,
+        .tags = &.{ .pair = @backingInt(Node.Tag.builtin_call_two), .pair_comma = @backingInt(Node.Tag.builtin_call_two_comma), .range = @backingInt(Node.Tag.builtin_call), .range_comma = @backingInt(Node.Tag.builtin_call_comma), .string_literal = @backingInt(Node.Tag.string_literal) },
+        .layout = &.{ .stride = @sizeOf(Node.Data) / 4, .pair_first = @offsetOf(Pair, "0") / 4, .pair_second = @offsetOf(Pair, "1") / 4, .range_start = @offsetOf(Node.SubRange, "start") / 4, .range_end = @offsetOf(Node.SubRange, "end") / 4, .missing = @backingInt(Node.OptionalIndex.none) },
+    });
+
+    var replacements: ?[]std.meta.Elem(scan.Output) = null;
+
+    for (rows, 0..) |row, index| {
+        const literal = row.literal orelse continue;
+
+        if (std.mem.indexOfScalar(u8, literal.raw, 92) == null) continue;
+        if (replacements == null) replacements = try allocator.dupe(std.meta.Elem(scan.Output), rows);
+
+        const decoded = try allocator.create(std.meta.Child(@TypeOf(literal)));
+
+        decoded.* = literal.*;
+
+        decoded.decoded = std.zig.string_literal.parseAlloc(allocator, literal.raw) catch |err| switch (err) {
+            error.InvalidLiteral => null,
+            error.OutOfMemory => return error.OutOfMemory,
+        };
+
+        decoded.invalid = decoded.decoded == null;
+
+        const item = try allocator.create(std.meta.Child(@TypeOf(row)));
+
+        item.* = row.*;
+        item.literal = decoded;
+        replacements.?[index] = item;
+    }
+
+    return if (replacements) |decoded| decoded else rows;
 }

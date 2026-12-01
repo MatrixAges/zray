@@ -25,8 +25,7 @@ resolved: Target.Resolved = undefined,
 imported: owner.Imported = undefined,
 externals: []const External = &.{},
 legacy_namespace: ?[]const u8 = null,
-path_buffer: [512]u8 = undefined,
-path_memory: std.heap.BufferFirstAllocator = undefined,
+allocator: std.mem.Allocator = undefined,
 store_0: *State,
 snapshot: *Effect,
 pub fn commit(frame: *Self, pending: anytype) zx.Error!void {
@@ -39,6 +38,7 @@ pub fn commit(frame: *Self, pending: anytype) zx.Error!void {
             const route = try frame.selectRoute();
             frame.snapshot.route = zx.columns.view(std.meta.Child(@FieldType(Effect, "route")), route);
             frame.snapshot.row = frame.route.legacy;
+            frame.snapshot.flag = frame.route.target == .File;
         },
         .Reject => return frame.reject(effect.diagnostic.?),
         .ReuseNative => {
@@ -63,7 +63,7 @@ pub fn commit(frame: *Self, pending: anytype) zx.Error!void {
         .Resolve => {
             frame.snapshot.* = effect.*;
 
-            try frame.resolvePath();
+            try frame.resolvePackage();
         },
         .LoadLibrary => return binding.loadLibrary(frame),
         .Bind => return binding.bind(frame, effect.target.?, effect.signature.?, effect.exported.?),
@@ -91,13 +91,10 @@ fn selectRoute(self: *Self) std.mem.Allocator.Error!Loading.DeliveryRoute {
     return self.route.route;
 }
 
-fn resolvePath(self: *Self) zx.Error!void {
+fn resolvePackage(self: *Self) zx.Error!void {
     const project = self.walk.project;
     const path = project.units[self.active.index].path;
-    self.path_memory = .init(&self.path_buffer, self.walk.paths.allocator());
-
-    const scratch = self.path_memory.allocator();
-    const memory: Target.Memory = .{ .source = scratch, .compiled = scratch };
+    const memory: Target.Memory = .{ .source = self.allocator, .compiled = self.allocator };
 
     self.resolved = switch (self.item) {
         inline else => |item| try Target.resolveIndexed(memory, path, item.path, self.route.target, project.options, self.scope, null, project.reporter, item.span),
@@ -184,6 +181,27 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
     }
 
     const index = project.options.source_index.?;
+    const File = std.meta.Child(std.meta.Child(@FieldType(Input, "file")));
+    var file: Target.FileView(File) = undefined;
+
+    if (completed == null) {
+        const options = &project.options;
+        const from = project.units[frame.active.index].path;
+
+        const path = switch (frame.item) {
+            inline else => |item| item.path,
+        };
+
+        file.bind(.{
+            .from = from,
+            .path = path,
+            .root = frame.scope.root(options.root_dir),
+            .table = index,
+            .scope = frame.scope,
+            .allow_rx = std.mem.endsWith(u8, from, ".rx"),
+            .check_direction = true,
+        });
+    }
 
     const request: Input = .{
         .signature = walk.phase == .signature,
@@ -193,6 +211,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         .completed = completed,
         .cached = project.semantic_cache != null,
         .legacy = if (has_legacy) &legacy else null,
+        .file = if (completed == null) &file.input else null,
         .depth = walk.cursor.depth,
         .function_import = switch (frame.item) {
             inline else => |item| item.kind == .function,
@@ -204,10 +223,12 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         },
     };
 
-    var buffer: [256]u8 = undefined;
+    var buffer: [768]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, walk.paths.allocator());
 
-    return entry.executeIn(scratch.allocator(), &request, &frame) catch |err| switch (@as(anyerror, err)) {
+    frame.allocator = scratch.allocator();
+
+    return entry.executeIn(frame.allocator, &request, &frame) catch |err| switch (@as(anyerror, err)) {
         error.IntegerOverflow, error.Overflow => error.OutOfMemory,
         else => @import("../../../project.zig").executionError(err),
     };
@@ -257,22 +278,13 @@ pub const Delivery = struct {
     }
     pub fn registerNative(frame: *Frame) zx.Error!u32 {
         const native = frame.route.native.?;
-
-        const span = switch (frame.item) {
-            inline else => |item| item.span,
-        };
-
-        const id = try register(frame.walk.project, native.specifier, native.identity, native.module, span);
+        const id = try register(frame.walk.project, native.specifier, native.identity, native.module, frame.itemSpan());
 
         return @backingInt(id);
     }
     pub fn loadNative(frame: *Frame, row: u32) zx.Error!void {
-        const span = switch (frame.item) {
-            inline else => |item| item.span,
-        };
-
         const loader = @import("../../../native.zig");
-        const loaded = try loader.deliver(frame.walk.project, frame.route.native.?, @fromBackingInt(row), span);
+        const loaded = try loader.deliver(frame.walk.project, frame.route.native.?, @fromBackingInt(row), frame.itemSpan());
 
         frame.imported = .{ .exports = loaded.exports, .members = loaded.members };
     }
@@ -361,14 +373,9 @@ pub const Delivery = struct {
     }
     pub fn loadLibrary(frame: *Frame) zx.Error!void {
         const target = frame.resolved.target.compiled;
-
-        const span = switch (frame.item) {
-            inline else => |item| item.span,
-        };
-
         const project = frame.walk.project;
 
-        frame.imported = try project.loadCompiled(project.units[frame.active.index].path, target, span);
+        frame.imported = try project.loadCompiled(project.units[frame.active.index].path, target, frame.itemSpan());
     }
     pub fn bind(frame: *Frame, target: anytype, signature: bool, exported: bool) zx.Error!void {
         const project = frame.walk.project;
@@ -378,7 +385,7 @@ pub const Delivery = struct {
         const imported: Imported = switch (target.kind) {
             .Source => Project.importedSource(frame.sourceUnit(target.row.?), frame.walk.phase),
             .Deferred => result: {
-                const path = try project.allocator.dupe(u8, frame.resolved.target.source);
+                const path = try project.allocator.dupe(u8, target.path.?);
 
                 deferred[0] = .{ .name = "", .kind = .deferred, .source = path };
 

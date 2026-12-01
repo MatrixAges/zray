@@ -57,11 +57,8 @@ const Host = struct {
                     switch (next.command.?) {
                         .Prepare => {
                             body.placement = .{ .scratch_sites = next.scratch_sites, .scratch_loops = next.scratch_loops, .store_backed = next.store_backed, .ephemeral_getters = next.ephemeral_getters };
-                            const errors = try @import("../error_effects.zig").program(body);
 
-                            try @import("context.zig").prepare(body, errors);
-
-                            receipt.errors = errors;
+                            try @import("context.zig").prepare(body, next.errors);
                         },
                         .Statements => receipt.span = publication.packSpan(try body.statements(body.program.body.block())),
                         .Prelude => {
@@ -125,6 +122,7 @@ fn build(self: *Lower, name: []const u8, exported: bool, prototype_only: bool, e
     const ast_writer = publication.Writer.init(self);
     const writer = ast_writer.bind();
     const Placement = std.meta.Child(@FieldType(Input, "placement"));
+    const ErrorSource = std.meta.Child(@FieldType(Input, "error_source"));
 
     const contracts: Contracts = .{
         .predicate = @ptrCast(&predicate),
@@ -166,6 +164,12 @@ fn build(self: *Lower, name: []const u8, exported: bool, prototype_only: bool, e
         },
         .contracts = &contracts,
         .transaction = &transaction,
+        .error_source = &.{
+            .functions = &zx.columns.borrow(std.meta.Child(@FieldType(ErrorSource, "functions")), @as(*const zx.ir.FunctionTable, &self.program.functions)),
+            .contracts = zx.columns.pointer(@FieldType(ErrorSource, "contracts"), @as(*const zx.ir.ContractTable, &self.program.contracts)),
+            .known = self.function_errors,
+        },
+        .selected_function = if (self.self_function) |id| @backingInt(id) else null,
         .prototype_only = prototype_only,
         .prototype_errors = errors,
         .adapter = adapter,
@@ -197,10 +201,14 @@ fn build(self: *Lower, name: []const u8, exported: bool, prototype_only: bool, e
     } };
 }
 
-pub fn prototype(self: *Lower, name: []const u8, exported: bool, errors: ?[]const []const u8) Lower.Error!node.Function {
-    if (!@import("genz_options").generated_analysis) return @import("../signature/seed.zig").build(self, name, exported, errors);
+pub fn prototype(self: *Lower, name: []const u8, exported: bool) Lower.Error!node.Function {
+    if (!@import("genz_options").generated_analysis) {
+        const errors = try zx.error_effects.programWith(self.allocator, self.program, self.function_errors);
 
-    return (try build(self, name, exported, true, errors, null)).function;
+        return @import("../signature/seed.zig").build(self, name, exported, errors);
+    }
+
+    return (try build(self, name, exported, true, null, null)).function;
 }
 
 pub const Prelude = struct {

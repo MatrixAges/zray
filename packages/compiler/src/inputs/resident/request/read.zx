@@ -1,4 +1,7 @@
-import type { Part as Input } from "./fields"
+import { request_identity_width, request_options_width } from "../const"
+import { Part } from "./fields"
+
+export type Input = Part
 
 export type Output = void
 
@@ -6,8 +9,12 @@ export default function (in: Input, {
     $store
 }): Output {
     $store.frame.operation = {
-        part: in,
+        width: match in {
+            Part.Identity => request_identity_width,
+            Part.Options => request_options_width,
+            _ => 0
+        },
         text: "",
-        options: []
+        bytes: []
     }
 }

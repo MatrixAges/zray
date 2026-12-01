@@ -2,6 +2,7 @@ import readReferencedBytes from "core/column_view/referenced_bytes"
 
 import groupView from "../referenced/group_view"
 import rows from "../referenced/rows"
+import mappedTypes from "./mapped_types"
 
 import type { BodyRow as Input } from "./model"
 
@@ -30,11 +31,26 @@ export default function (in: Input): Output {
                 index: row
             })
 
-            state.equal = rows({
-                left,
-                right: right[index],
-                columns: group.columns
-            })
+            const rhs = right[index]
+            const offset = group.mapped_offset
+
+            if (offset != null) {
+                state.equal = mappedTypes({
+                    left,
+                    right: rhs,
+                    offset,
+                    width: group.width,
+                    mapping: body.mapping
+                })
+            }
+
+            if (state.equal) {
+                state.equal = rows({
+                    left,
+                    right: rhs,
+                    columns: group.columns
+                })
+            }
             state.index += 1
         },
         return: state => state.equal

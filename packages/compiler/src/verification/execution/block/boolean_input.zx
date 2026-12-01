@@ -1,0 +1,15 @@
+import type { Input as Output } from "../../graph/workflow/model"
+import type { Exchange } from "./effect/model"
+
+export type Input = [string, Exchange]
+
+export default function (in: Input): Output {
+    const [expression, exchange] = in
+
+    return {
+        expression,
+        file: exchange.file,
+        start: 0,
+        end: 0
+    }
+}

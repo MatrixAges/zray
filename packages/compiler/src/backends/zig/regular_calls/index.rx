@@ -1,11 +1,13 @@
 <Module>
     <Type from="model" as="Calls" />
 
-    <Args in={Calls.Request} out={void} />
+    <Args in={Calls.Request} out={Calls.Change[]} />
 
     <Call fn="build" in={$in} />
 
     <Loop on={$in.pending.length != 0}>
         <Call module="advance" />
     </Loop>
+
+    <Return value={$ctx.advance.changes} />
 </Module>

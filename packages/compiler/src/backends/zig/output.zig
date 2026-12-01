@@ -49,13 +49,14 @@ pub const tree = struct {
         defer scratch.deinit();
 
         const files = if (comptime available)
-            try generated(io, allocator, scratch.allocator(), &bundle, partitions)
+            try generated(scratch.allocator(), &bundle, partitions)
         else
             try seed(io, allocator, workspace, scratch.allocator(), &bundle, partitions);
         try Mirror.write(io, allocator, workspace, output, files);
     }
-    fn generated(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem.Allocator, bundle: *const Bundle, partitions: u32) !Mirror.Sections {
-        const entry = Partition.Publication.entry;
+
+    fn generated(scratch: std.mem.Allocator, bundle: *const Bundle, partitions: u32) !Mirror.Sections {
+        const entry = @import("generated_bootstrap_tree");
         const TreeInput = std.meta.Child(entry.Input);
         const AssemblyInput = std.meta.Child(@FieldType(TreeInput, "assembly"));
         const modules = zx.memory.borrowReadFields(.{ .names = "name", .bodies = "source" }, bundle.modules);
@@ -90,20 +91,13 @@ pub const tree = struct {
             .public = &public.bind(std.meta.Child(@FieldType(TreeInput, "public"))),
         };
 
-        var operation: Partition.Publication.Store = &.{ .request = null, .scan_result = &.{} };
-        var partition: Partition.Publication = .{ .io = io, .temporary = scratch, .store_0 = &operation };
-
-        defer if (partition.arenas) |arenas| arenas.deinit();
-
-        const published = (entry.executeIn(scratch, &input, &partition) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
+        const published = (entry.executeIn(scratch, &input) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
 
         try Partition.Scanning.valid(published.status);
 
-        const functions = zx.columns.slice(Mirror.FileRows, published.functions);
-
         return .{
             .head = zx.columns.slice(Mirror.FileRows, published.head),
-            .functions = if (published.render) |plan| try partition.render(allocator, functions, plan) else functions,
+            .functions = zx.columns.slice(Mirror.FileRows, published.functions),
         };
     }
     fn seed(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocator, scratch: std.mem.Allocator, bundle: *const Bundle, partitions: u32) !Mirror.Files {
@@ -260,7 +254,7 @@ const Mirror = struct {
         const previous = if (text) |source| try seed.readManifest(allocator, source) else null;
 
         try remove(io, directory, manifest_name);
-        try frame.hash({});
+        try frame.hash();
 
         var scratch = std.heap.ArenaAllocator.init(workspace);
 
@@ -294,14 +288,13 @@ const Mirror = struct {
 
             const allocator = scratch.allocator();
             const entry = Publication.entry;
-            const input: std.meta.Child(entry.Input) = .{ .sections = &self.files, .previous = previous };
+            const input: std.meta.Child(entry.Input) = .{ .sections = &self.files, .previous = previous, .manifest_path = manifest_name };
 
             var operation: Publication.Store = &.{
-                .step = .Hash,
+                .step = .Write,
                 .folders = null,
                 .work = null,
                 .paths = &.{},
-                .hashes = &.{},
                 .manifest = null,
             };
 
@@ -324,20 +317,23 @@ const Mirror = struct {
                 self.reply = operation.*;
 
                 switch (operation.step) {
-                    .Hash => {
-                        try remove(frame.io, frame.directory, manifest_name);
-                        try frame.hash(operation.work.?.*);
-
-                        self.reply.paths = frame.hashing.paths;
-                        self.reply.hashes = frame.hashing.hashes;
-                    },
                     .Write => {
                         for (operation.folders.?) |folder| try frame.directory.createDirPath(frame.io, folder);
-                        try parallel.eachWrite(frame.arenas.?, operation.work.?.*, frame.directory);
+
+                        const work = operation.work.?.*;
+                        const arenas = try parallel.Arenas.init(frame.io, self.allocator, work.changed.len);
+
+                        defer arenas.deinit();
+
+                        try parallel.eachWrite(arenas, work, frame.directory);
                     },
                     .List => self.reply.paths = try frame.listFiles(self.allocator),
                     .Remove => for (operation.paths) |path| try remove(frame.io, frame.directory, path),
-                    .Commit => try frame.commit(operation.manifest.?),
+                    .Commit => {
+                        const manifest = operation.manifest.?;
+
+                        try frame.directory.writeFile(frame.io, .{ .sub_path = manifest.path, .data = manifest.text });
+                    },
                 }
 
                 self.store_0.* = &self.reply;
@@ -364,7 +360,7 @@ const Mirror = struct {
         fn deinit(self: *Frame) void {
             if (self.arenas) |arenas| arenas.deinit();
         }
-        fn hash(self: *Frame, request: parallel.Request) !void {
+        fn hash(self: *Frame) !void {
             const count = self.files.head.len + self.files.functions.len;
             const arenas = try parallel.Arenas.init(self.io, self.allocator, count);
 
@@ -375,11 +371,6 @@ const Mirror = struct {
                 .paths = try self.allocator.alloc([]const u8, count),
                 .hashes = try self.allocator.alloc(u64, count),
             };
-
-            if (comptime Ledger.available) return parallel.eachHash(arenas, request, .{
-                .paths = self.hashing.paths,
-                .hashes = self.hashing.hashes,
-            });
 
             try parallel.each(arenas, blocks(self.files.head) + blocks(self.files.functions), &self.hashing);
         }
@@ -522,8 +513,6 @@ pub const Workers = struct {
     const generated = @import("parser_options").generated_parser;
     const worker = if (generated) @import("generated_bootstrap_output_worker") else void;
     const WorkerInput = if (generated) std.meta.Child(worker.Input) else void;
-    const Jobs = if (generated) @FieldType(Partition.Publication.Render, "jobs") else void;
-    const ScanBatch = if (generated) std.meta.Elem(@FieldType(Partition.Publication.Operation, "scan_result")) else void;
     pub const Request = if (generated) std.meta.Child(@FieldType(WorkerInput, "jobs")) else void;
 
     /// One arena per worker, so steps running at once never share an allocator; the workers are `io`'s pooled threads.
@@ -542,76 +531,18 @@ pub const Workers = struct {
             for (self.items) |*arena| arena.deinit();
         }
     };
-    pub const HashOutput = struct { paths: [][]const u8, hashes: []u64 };
-
-    pub const Rendering = struct {
-        owner: std.mem.Allocator,
-        paths: []const []const u8,
-        names: []const []const u8,
-        jobs: Jobs,
-        files: []std.meta.Elem(Mirror.FileRows),
-        rendered: []std.meta.Child(std.meta.Elem(Mirror.FileRows)),
-        pub fn step(self: *const Rendering, _: std.mem.Allocator, row: usize) !void {
-            var arena = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
-
-            defer arena.deinit();
-
-            const outputs = (zx.columns.invoke(@import("generated_partition_render_job").executeValue, arena.allocator(), &.{
-                .job = self.jobs[row],
-                .paths = self.paths,
-                .names = self.names,
-            }) catch |err| return renderFailure(err)) orelse return error.OutOfMemory;
-
-            for (outputs) |file| {
-                const updated = &self.rendered[file.destination];
-
-                updated.* = self.files[file.destination].*;
-                updated.source = try std.mem.concat(self.owner, u8, file.chunks);
-                self.files[file.destination] = updated;
-            }
-        }
-    };
     pub fn eachWrite(arenas: Arenas, request: Request, directory: std.Io.Dir) !void {
-        var work: Work = .{ .request = request, .write = .{ .io = arenas.io, .directory = directory } };
-
-        return each(arenas, @intCast(work.request.count), &work);
+        return each(arenas, request.changed.len, &Writing{ .request = request, .io = arenas.io, .directory = directory });
     }
-    pub fn eachHash(arenas: Arenas, request: Request, hash_output: HashOutput) !void {
-        var work: Work = .{ .request = request, .hash_output = hash_output };
 
-        return each(arenas, @intCast(work.request.count), &work);
-    }
-    const Work = struct {
+    const Writing = struct {
         request: Request,
-        hash_output: ?HashOutput = null,
-        scan_output: ?[]ScanBatch = null,
-        write: ?struct { io: std.Io, directory: std.Io.Dir } = null,
-        fn step(self: *const Work, allocator: std.mem.Allocator, row: usize) !void {
-            const input: WorkerInput = .{
-                .jobs = &self.request,
-                .row = row,
-            };
+        io: std.Io,
+        directory: std.Io.Dir,
+        fn step(self: *const Writing, allocator: std.mem.Allocator, row: usize) !void {
+            const file = worker.executeIn(allocator, &.{ .jobs = &self.request, .row = row }) catch |err| return Scanning.failure(err);
 
-            const outcome = worker.executeIn(allocator, &input) catch |err| return Scanning.failure(err);
-
-            if (outcome.file) |file| {
-                const target = self.write.?;
-
-                try target.directory.writeFile(target.io, .{ .sub_path = file.path, .data = file.body });
-            }
-
-            if (self.hash_output) |output| if (outcome.marked) |marked| {
-                const start: usize = @intCast(marked.offset);
-
-                @memcpy(output.paths[start..][0..marked.paths.len], marked.paths);
-                @memcpy(output.hashes[start..][0..marked.hashes.len], marked.hashes);
-            };
-
-            if (outcome.scanned) |scanned| {
-                try Scanning.valid(scanned.status);
-
-                self.scan_output.?[row] = zx.columns.slice(ScanBatch, scanned.rows);
-            }
+            try self.directory.writeFile(self.io, .{ .sub_path = file.path, .data = file.body });
         }
     };
     pub fn each(arenas: Arenas, count: usize, context: anytype) !void {
@@ -745,58 +676,6 @@ pub const Partition = struct {
         name: []const u8,
         pub fn jsonStringify(self: @This(), writer: anytype) !void {
             try writer.write(.{ .name = self.name, .file = self.file });
-        }
-    };
-    const Publication = struct {
-        const entry = @import("generated_bootstrap_tree");
-        const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
-        const Operation = std.meta.Child(Store);
-        const Render = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(@typeInfo(entry.Output).optional.child), "render")).optional.child);
-
-        io: std.Io,
-        temporary: std.mem.Allocator,
-        arenas: ?Workers.Arenas = null,
-        store_0: *Store,
-        reply: Operation = undefined,
-        pub fn commit(self: *Publication, pending: entry.zx_pending) anyerror!void {
-            const operation = pending.store_0 orelse return;
-            const request = operation.request.?;
-            const arenas = try Workers.Arenas.init(self.io, self.temporary, @intCast(request.scan.length));
-            self.arenas = arenas;
-
-            const batches: usize = @intCast(request.batches);
-            const scanned = try self.temporary.alloc(Workers.ScanBatch, batches);
-
-            try Workers.each(arenas, batches, &Workers.Work{
-                .request = .{
-                    .count = request.batches,
-                    .hash = null,
-                    .write = null,
-                    .scan = request.scan,
-                },
-                .scan_output = scanned,
-            });
-
-            self.reply = .{ .request = null, .scan_result = scanned };
-            self.store_0.* = &self.reply;
-        }
-        fn render(self: *const Publication, allocator: std.mem.Allocator, functions: Mirror.FileRows, plan: *const Render) !Mirror.FileRows {
-            if (plan.jobs.len == 0) return functions;
-
-            const FileRow = std.meta.Elem(Mirror.FileRows);
-            const files = try self.temporary.dupe(FileRow, functions);
-            const rendered = try self.temporary.alloc(std.meta.Child(FileRow), files.len);
-
-            try Workers.each(self.arenas.?, plan.jobs.len, &Workers.Rendering{
-                .owner = allocator,
-                .paths = plan.paths,
-                .names = plan.names,
-                .jobs = plan.jobs,
-                .files = files,
-                .rendered = rendered,
-            });
-
-            return files;
         }
     };
 };

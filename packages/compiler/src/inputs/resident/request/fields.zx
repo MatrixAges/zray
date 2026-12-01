@@ -1,16 +1,19 @@
+import type { Identity } from "../model"
+
 export enum Part {
+    Identity,
     Text,
     Options
 }
 
 export type Operation = {
-    part: Part,
+    width: u64,
     text: string,
-    options: u8[]
+    bytes: u8[]
 }
 
 export type Cursor = {
-    identity: u8[],
+    identity: Identity.Omit("path"),
     fields: string[],
     count: u64
 }

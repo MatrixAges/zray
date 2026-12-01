@@ -9,7 +9,7 @@ pub fn check(allocator: std.mem.Allocator, program: ir.Program, reporter: *zx.Re
 }
 
 pub fn analyze(allocator: std.mem.Allocator, program: ir.Program, reporter: *zx.Reporter) zx.Error!ir.Ownership {
-    return (try facts(allocator, program, reporter)).output;
+    return analyzeWithSuffix(allocator, program, .{}, reporter);
 }
 
 pub fn analyzeWithSuffix(allocator: std.mem.Allocator, program: ir.Program, suffix: ir.FunctionTable, reporter: *zx.Reporter) zx.Error!ir.Ownership {
@@ -80,55 +80,30 @@ fn independent(allocator: std.mem.Allocator, program: ir.Program) std.mem.Alloca
 }
 
 const Generated = struct {
-    const generated = @import("generated_ownership");
-    const borrow = zx.columns;
+    const generated = @import("generated_ownership_native");
     const Input = std.meta.Child(generated.Input);
-    const Types = std.meta.Child(@FieldType(Input, "types"));
-    const Table = std.meta.Child(@FieldType(Types, "base"));
-    const Symbols = std.meta.Child(@FieldType(Input, "symbols"));
-    const Expressions = std.meta.Child(@FieldType(Input, "expressions"));
-    const Control = std.meta.Child(@FieldType(Input, "control"));
-    const Functions = std.meta.Child(@FieldType(Input, "functions"));
-    const FunctionColumns = std.meta.Child(@FieldType(Functions, "base"));
-
-    fn execute(allocator: std.mem.Allocator, program: ir.Program, suffix: ir.FunctionTable) !generated.Output {
-        const base = ir.TypeTable.borrow(Table, program.types);
-        const delta = ir.TypeTable.borrow(Table, .{});
-        const types: Types = .{ .base = &base, .delta = &delta };
-        const symbols = borrow.pointer(*const Symbols, &program.symbols);
-        const expressions = borrow.pointer(*const Expressions, &program.expressions);
-        const control = borrow.pointer(*const Control, program.body.control);
-        const prefix_columns = functions(program.functions);
-        const suffix_columns = if (suffix.count() != 0) functions(suffix) else null;
-        const tables: Functions = .{ .base = &prefix_columns, .suffix = if (suffix_columns) |*columns| columns else null };
-
-        const input: Input = .{
-            .types = &types,
-            .symbols = symbols,
-            .expressions = expressions,
-            .control = control,
-            .body = if (program.body.root) |root| @backingInt(root) else null,
-            .functions = &tables,
-            .type_only = program.type_only,
-        };
-
-        return generated.executeIn(allocator, &input);
-    }
-
-    fn functions(table: ir.FunctionTable) FunctionColumns {
-        return .{
-            .ownership = borrow.slice(@FieldType(FunctionColumns, "ownership"), table.ownership),
-            .stores = borrow.slice(@FieldType(FunctionColumns, "stores"), table.stores),
-        };
-    }
-    fn facts(allocator: std.mem.Allocator, program: ir.Program, suffix: zx.ir.FunctionTable, reporter: *zx.Reporter) zx.Error!Facts {
+    const FunctionColumns = std.meta.Child(@FieldType(Input, "prefix"));
+    const borrow = zx.columns;
+    fn facts(allocator: std.mem.Allocator, program: ir.Program, suffix: ir.FunctionTable, reporter: *zx.Reporter) zx.Error!Facts {
         var arena = zx.Arena.init(allocator);
 
         defer arena.deinit();
 
-        const outcome = execute(arena.allocator(), program, suffix) catch |err| switch (err) {
-            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
-            else => return reporter.fail(.contract, .{ .start = 0, .end = 0 }, try std.fmt.allocPrint(allocator, "internal compiler error: generated ownership check failed with {s}", .{@errorName(err)})),
+        const input: Input = .{
+            .base = &ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "base")), program.types),
+            .symbols = borrow.pointer(@FieldType(Input, "symbols"), &program.symbols),
+            .expressions = borrow.pointer(@FieldType(Input, "expressions"), &program.expressions),
+            .control = borrow.pointer(@FieldType(Input, "control"), program.body.control),
+            .body = if (program.body.root) |root| @backingInt(root) else null,
+            .prefix = &borrow.view(FunctionColumns, program.functions),
+            .suffix = if (suffix.count() == 0) null else &borrow.view(FunctionColumns, suffix),
+            .type_only = program.type_only,
+        };
+
+        const outcome = generated.executeIn(arena.allocator(), &input) catch |err| {
+            const issue = try @import("../frontend/parse.zig").Diagnostics.generatedFailure(allocator, "ownership check", err);
+
+            return reporter.fail(issue.code, issue.span, issue.message);
         };
 
         if (outcome.message.len != 0) return reporter.fail(

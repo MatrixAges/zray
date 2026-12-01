@@ -51,18 +51,25 @@
         setter={[$store.calls.operation]}
     />
 
-    <Call fn="rendered_sources" in={$store.calls.operation} />
+    <Call
+        fn="rendered_sources"
+        in={[
+            $in.changes,
+            $store.calls.operation
+        ]}
+    />
 
     <Return
         value={{
             ...$in,
             sources: {
                 ...$in.sources,
-                functions: $ctx.rendered_sources
+                functions: $ctx.rendered_sources.sources
             },
             pending: $ctx.select.pending,
             first: false,
-            wanted: $ctx.scan_sources
+            wanted: $ctx.scan_sources,
+            changes: $ctx.rendered_sources.changes
         }}
     />
 </Module>

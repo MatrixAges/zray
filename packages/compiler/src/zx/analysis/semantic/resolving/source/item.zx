@@ -1,17 +1,22 @@
-import type { Source, Item } from "./model"
+import type { Reference, Source, Item } from "./model"
 
 export type Input = {
     source: Source,
-    position: u64
+    position: u64,
+    reference?: Reference
 }
 
 export type Output = Item
 
 export default function (in: Input): Output {
     const native = in.source.native
+    const reference = in.reference
 
-    if (native != null) {
-        return native.items[in.position - 1]
+    if (native != null && reference != null) {
+        return {
+            value: native.nodes[reference.index].items[in.position],
+            next: in.position + 1
+        }
     }
 
     const { types, order } = in.source.indexed

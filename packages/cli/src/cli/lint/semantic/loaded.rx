@@ -46,10 +46,21 @@
         />
     </If>
 
+    <If on={$ctx.export_override.entry != null}>
+        <Return
+            value={{
+                stage: Semantic.Stage.AnalyzeLibrary,
+                exports: [{
+                    path: ".",
+                    source: $ctx.export_override.entry
+                }]
+            }}
+        />
+    </If>
+
     <Return
         value={{
-            stage: Semantic.Stage.AnalyzeLibrary,
-            entry: $ctx.export_override.entry
+            stage: Semantic.Stage.AnalyzeLibrary
         }}
     />
 </Module>

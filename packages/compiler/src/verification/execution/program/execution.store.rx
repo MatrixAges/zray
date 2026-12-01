@@ -1,12 +1,25 @@
 <Store name="symbolic_program_execution" version={1}>
     <Type from="model" as="Program" />
     <Type from="../parameter/model" as="Parameter" />
-    <Type from="../../query/model" as="Query" />
+    <Type from="../block/effect/model" as="Block" />
+    <Type from="../merge/model" as="Merge" />
+    <Type from="../../graph/workflow/model" as="Graph" />
 
     <Object name="operation">
-        <Field name="step" type={Program.Step} value={Program.Step.EnsureGraph} />
+        <Field name="step" type={Program.Step} value={Program.Step.RunBody} />
         <Field name="parameters" type={Parameter.Plan?} value={null} />
-        <Field name="returned" type={u64} value={0} />
-        <Field name="definitions" type={Query.Definitions?} value={null} />
+
+        <Field
+            name="flow"
+            type={Block.Path}
+            value={{
+                path: "true",
+                violations: []
+            }}
+        />
+
+        <Field name="merged" type={Merge.Output?} value={null} />
+        <Field name="evaluation" type={Program.Evaluation?} value={null} />
+        <Field name="definitions" type={Graph.Table?} value={null} />
     </Object>
 </Store>

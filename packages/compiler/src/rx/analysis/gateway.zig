@@ -2,6 +2,7 @@ const std = @import("std");
 const dsl = @import("dsl");
 const rx = @import("rx");
 const target = @import("call/target.zig");
+const Flow = @import("project/flow.zig");
 pub const Options = struct { owner: []const u8, node: rx.ast.Node, validated_attributes: ?Attributes = null };
 
 pub const Definition = struct {
@@ -69,13 +70,15 @@ fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: 
         .layout = &comptime rx.astLayout(Layout),
     }) catch |err| return generatedError(err);
 
-    const owner = plan.owner orelse options.owner;
-
     if (plan.failure) |issue| {
-        const node = borrowNode(issue.node).*;
-        const location = if (issue.key) |key| target.attribute(node, key).value_location else node.location;
+        const diagnostic = try target.failure(allocator, .{
+            .path = plan.owner,
+            .location = Flow.borrow(rx.ast.Location, issue.location).*,
+            .code = "context",
+            .message = issue.message,
+        });
 
-        return failure(allocator, owner, .{ .code = .context, .location = location, .element = node.name, .message = issue.message });
+        return .{ .diagnostic = diagnostic.diagnostic };
     }
 
     const routes = try allocator.alloc(Route, plan.routes.len);
@@ -88,12 +91,12 @@ fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: 
             .method = if (row.method) |method| @fromBackingInt(@intCast(method)) else null,
             .service = if (first == index) try allocator.dupe(u8, row.service) else routes[first].service,
             .service_index = row.service_index,
-            .location = borrowNode(row.node).location,
+            .location = Flow.borrow(rx.ast.Location, row.location).*,
         };
     }
 
     return .{ .definition = .{
-        .source_path = try allocator.dupe(u8, owner),
+        .source_path = try allocator.dupe(u8, plan.owner),
         .name = try allocator.dupe(u8, attributes.name),
         .protocol = attributes.protocol,
         .listen = if (attributes.listen) |listen| try allocator.dupe(u8, listen) else null,
@@ -117,12 +120,6 @@ pub const Route = struct {
     service_index: u32 = 0,
     location: rx.ast.Location,
 };
-
-fn borrowNode(bytes: []const u8) *const rx.ast.Node {
-    const data: *align(@alignOf(rx.ast.Node)) const [@sizeOf(rx.ast.Node)]u8 = @alignCast(bytes[0..@sizeOf(rx.ast.Node)]);
-
-    return std.mem.bytesAsValue(rx.ast.Node, data);
-}
 
 fn generatedError(err: anyerror) std.mem.Allocator.Error {
     return switch (err) {

@@ -35,7 +35,13 @@
     <Call fn="read_route" in={$store.delivery.effect} />
 
     <If on={$ctx.read_route.route == Delivery.ProjectImportRoute.Resolve}>
-        <Call module="target" in={$in} />
+        <Call
+            module="target"
+            in={{
+                delivery: $in,
+                file: $ctx.read_route.file
+            }}
+        />
 
         <Return value={$ctx.target} />
     </If>

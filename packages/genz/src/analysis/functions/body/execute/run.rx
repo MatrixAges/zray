@@ -45,12 +45,16 @@
         <Return value={$ctx.function_result} />
     </If>
 
+    <Call fn="error_request" in={$in} />
+
+    <Call fn="../../errors/query" />
+
     <If on={$in.prototype_only}>
         <Call
             module="signature"
             in={{
                 source: $in,
-                errors: $in.prototype_errors
+                errors: $ctx.query
             }}
         />
 
@@ -73,12 +77,11 @@
         fn="submit"
         in={[
             Phase.Command.Prepare,
-            $ctx.placement
+            $ctx.placement,
+            $ctx.query
         ]}
         setter={[$store.body.phase]}
     />
-
-    <Call fn="receipt" in={$store.body.phase} />
 
     <Call module="sections" in={$in} />
 
@@ -86,7 +89,7 @@
         module="signature"
         in={{
             source: $in,
-            errors: $ctx.receipt.errors
+            errors: $ctx.query
         }}
     />
 

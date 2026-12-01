@@ -1,9 +1,13 @@
 <Module>
     <Type from="model" as="Loop" />
 
-    <Args in={Loop.Input} out={Loop.Output} />
+    <Args in={Loop.PlanInput} out={Loop.Output} />
 
     <Store from="state" as="loop_state" />
+
+    <Call fn="layout_request" in={$in} />
+
+    <Call module="../../layout/execute" />
 
     <Call
         fn="../../parameters/membership"
@@ -18,7 +22,7 @@
         }}
     />
 
-    <If on={$in.admission == Loop.Admission.Reject}>
+    <If on={$ctx.execute.admission == Loop.Admission.Reject}>
         <Return
             value={{
                 expression: null
@@ -26,8 +30,15 @@
         />
     </If>
 
-    <If on={$in.admission == Loop.Admission.Dereference}>
-        <Call fn="dereference" in={$in} />
+    <If on={$ctx.execute.admission == Loop.Admission.Dereference}>
+        <Call
+            fn="dereference"
+            in={$in.pick([
+                "frame",
+                "writer",
+                "id"
+            ])}
+        />
 
         <Return
             value={{
@@ -37,134 +48,31 @@
     </If>
 
     <Call
-        module="initial_value"
+        fn="set_representation"
         in={{
-            ...$in,
-            name: $ctx.create_identifier.name
+            active: false,
+            initial_plan: $ctx.execute.omit([
+                "admission",
+                "forwarded"
+            ])
         }}
+        setter={[$store.loop_state.representation]}
     />
 
     <Call
-        module="parameters"
+        module="body"
         in={{
-            ...$in.pick([
-                "frame",
-                "writer",
-                "parameters",
-                "initial_plan",
-                "initial",
-                "condition",
-                "body",
-                "type_id",
-                "ownership_facts",
-                "postcondition",
-                "expressions",
-                "symbol_types",
-                "flags"
+            ...$in.omit(["layout_source"]),
+            initial_plan: $ctx.execute.omit([
+                "admission",
+                "forwarded"
             ]),
-            name: $ctx.initial_value.name,
+            forwarded: $ctx.execute.forwarded,
+            name: $ctx.create_identifier.name,
+            state: $ctx.create_identifier.expression,
             membership: $ctx.membership
         }}
     />
 
-    <Call
-        module="storage"
-        in={{
-            ...$in.pick([
-                "frame",
-                "writer",
-                "conversion",
-                "type_id",
-                "initial",
-                "initial_plan"
-            ]),
-            initial_value: $ctx.initial_value.value
-        }}
-    />
-
-    <Call
-        module="../../step/plan"
-        in={{
-            ...$in.pick([
-                "condition",
-                "body",
-                "postcondition",
-                "discard"
-            ]),
-            ...$in.initial_plan.pick([
-                "selected_state",
-                "layout",
-                "buffered"
-            ]),
-            forwarded: $in.forwarded,
-            projected: $ctx.parameters.fields != null
-        }}
-    />
-
-    <Call
-        module="renewals"
-        in={{
-            renewal_source: $in.renewal_source,
-            owner: $in.id,
-            schedule: $ctx.plan
-        }}
-    />
-
-    <Call
-        module="evaluate"
-        in={{
-            ...$in.pick([
-                "frame",
-                "writer",
-                "type_id",
-                "initial_plan"
-            ]),
-            schedule: $ctx.plan,
-            renewals: $ctx.renewals,
-            name: $ctx.initial_value.name,
-            seed_name: $ctx.parameters.seed_name,
-            initial_state: $ctx.storage
-        }}
-    />
-
-    <Call
-        module="emit"
-        in={{
-            ...$in.pick([
-                "frame",
-                "writer",
-                "conversion",
-                "consumer",
-                "scratch",
-                "discard",
-                "body",
-                "initial_plan",
-                "type_id",
-                "ownership_facts",
-                "renewal_source",
-                "growth_facts"
-            ]),
-            assignment_facts: $in.ownership_facts.pick([
-                "types",
-                "selected"
-            ]),
-            schedule: $ctx.plan,
-            renewals: $ctx.renewals,
-            state_active: $in.state_active || $in.initial_plan.state_scope,
-            projected: $ctx.parameters.fields != null,
-            fields: $ctx.parameters.fields,
-            name: $ctx.initial_value.name,
-            seed: $store.loop_state.state.seed,
-            state: $ctx.create_identifier.expression,
-            initial_value: $ctx.initial_value.value,
-            guard_info: $ctx.initial_value.guard_info,
-            update: $ctx.evaluate
-        }}
-    />
-
-    <Return
-        value={{
-            expression: $ctx.emit
-        }}
-    />
+    <Return value={$ctx.body} />
 </Module>

@@ -14,23 +14,29 @@
         setter={[$store.operation.current]}
     />
 
-    <Call
-        fn="submit"
-        in={{
-            step: Sources.Step.Publish,
-            plan: $in
-        }}
-        setter={[$store.operation.current]}
-    />
+    <Call fn="fetched" in={$store.operation.current} />
 
-    <If on={$in != null}>
+    <If on={$ctx.fetched.publication != null}>
+        <Call module="../publication/plan" in={$ctx.fetched.publication} />
+
         <Call
             fn="submit"
             in={{
-                step: Sources.Step.Commit,
-                plan: $in
+                step: Sources.Step.Copy,
+                packing: $ctx.plan
             }}
             setter={[$store.operation.current]}
         />
+
+        <If on={$in != null}>
+            <Call
+                fn="submit"
+                in={{
+                    step: Sources.Step.Commit,
+                    plan: $in
+                }}
+                setter={[$store.operation.current]}
+            />
+        </If>
     </If>
 </Module>

@@ -83,8 +83,7 @@
                 <Call module="../surface/extract" />
 
                 <Call fn="../path" in={$in.views.path} />
-
-                <Call module="../dependencies/materialize" in={$in.views.dependencies} />
+                <Call fn="../dependencies/publish" in={$in.views.dependencies} />
 
                 <Return
                     value={{
@@ -94,7 +93,9 @@
                         signatures: $ctx.signatures,
                         function: $ctx.content.function,
                         stores: $ctx.content.stores,
-                        path: $ctx.path
+                        path: $ctx.path,
+                        surface: $ctx.extract,
+                        dependencies: $ctx.publish
                     }}
                 />
             </If>

@@ -17,17 +17,16 @@
         }}
     />
 
-    <If on={$in.local}>
-        <Call
-            module="native_imports/run"
-            in={{
-                writer: $in.writer,
-                origin: $ctx.origin,
-                standard: $ctx.standard,
-                modules: $in.native_modules
-            }}
-        />
-    </If>
+    <Call
+        module="native_imports/import_modules"
+        in={{
+            writer: $in.writer,
+            origin: $ctx.origin,
+            standard: $ctx.standard,
+            modules: $in.native_modules,
+            local: $in.local
+        }}
+    />
 
     <Task name="types">
         <Call
@@ -91,6 +90,9 @@
                     in={{
                         writer: $in.writer,
                         frame: $in.frame,
+                        native_signatures: $in.native_signatures,
+                        native_types: $in.shape.types,
+                        aliases: $ctx.import_modules,
                         running: true
                     }}
                 />

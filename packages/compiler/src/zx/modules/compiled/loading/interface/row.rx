@@ -1,22 +1,8 @@
 <Module>
     <Type from="model" as="Interface" />
+    <Type from="rows" as="Rows" />
 
-    <Args in={Interface.Row} out={void} />
-
-    <Store from="rows" as="rows" />
-
-    <Call
-        fn="write_header"
-        in={$in.pick([
-            "exports",
-            "first",
-            "instance",
-            "row",
-            "output"
-        ])}
-    />
-
-    <Call fn="stage" setter={[$store.rows.pending]} />
+    <Args in={Interface.Row} out={Rows.Export} />
 
     <Call
         module="type_rows"
@@ -25,7 +11,6 @@
                 "row",
                 "mapping"
             ]),
-            output: $ctx.stage,
             names: $in.exports.type_names,
             ids: $in.exports.type_ids
         }}
@@ -39,7 +24,6 @@
                 "mapping",
                 "first"
             ]),
-            output: $ctx.stage,
             source: $in.exports.members
         }}
     />
@@ -51,8 +35,26 @@
                 "row",
                 "mapping"
             ]),
-            output: $ctx.stage,
             source: $in.exports.constants
+        }}
+    />
+
+    <Call
+        fn="write_header"
+        in={$in.pick([
+            "exports",
+            "first",
+            "instance",
+            "row"
+        ])}
+    />
+
+    <Return
+        value={{
+            ...$ctx.write_header,
+            types: $ctx.type_rows,
+            members: $ctx.member_rows,
+            constants: $ctx.constant_rows
         }}
     />
 </Module>

@@ -1,0 +1,37 @@
+import bytes from "std:bytes"
+
+import type { Sections as Input } from "../parallel/model"
+import type { Manifest as Output } from "./model"
+
+export default function (in: Input): Output {
+    const paths: string[] = []
+    const hashes: u64[] = []
+
+    const { head, functions } = in
+
+    const count = head.length + functions.length
+
+    return loop({
+        row: 0,
+        paths,
+        hashes
+    }, {
+        while: state => state.row < count,
+        next: state => {
+            const row = state.row
+            const file = match {
+                row < head.length => head[row],
+                _ => functions[row - head.length]
+            }
+
+            state.paths = state.paths.push(file.path)[0]
+            state.hashes =
+                state.hashes.push(bytes.hash(bytes.fromText(file.source)))[0]
+            state.row += 1
+        },
+        return: state => state.pick([
+            "paths",
+            "hashes"
+        ])
+    })
+}

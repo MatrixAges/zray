@@ -1,0 +1,33 @@
+import { Kind } from "./model"
+
+import type { Mapping } from "./model"
+
+export type Input = {
+    dense?: u32[],
+    sparse?: u32?[],
+    first: u64,
+    prefix: u64,
+    count: u64
+}
+
+export type Output = Mapping
+
+export default function (in: Input): Output {
+    const { dense, sparse, first, prefix, count } = in
+
+    const kind = match {
+        dense != null => Kind.Dense,
+        sparse != null => Kind.Sparse,
+        _ => Kind.Range
+    }
+
+    return {
+        kind,
+        dense: dense ?? [],
+        sparse: sparse ?? [],
+        planned: [],
+        first,
+        prefix,
+        count
+    }
+}

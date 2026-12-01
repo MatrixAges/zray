@@ -1,3 +1,5 @@
+import attributes from "./root_attributes"
+
 import type { RootRequest as Input, Row as Output } from "./source_model"
 
 export default function (in: Input): Output {
@@ -26,7 +28,7 @@ export default function (in: Input): Output {
             file: source.file,
             external: source.external
         },
-        attributes: source.attributes,
+        attributes: attributes(source.attributes),
         control: source.control
     }
 }

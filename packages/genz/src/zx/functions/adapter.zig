@@ -9,7 +9,12 @@ const generated = @import("genz_options").generated_analysis;
 pub fn build(self: *Lower, id: ir.FunctionId) Lower.Error!?node.Declaration {
     if (!plan.eligible(self, id)) return null;
 
-    const errors = try @import("../error_effects.zig").program(self);
+    const errors = if (generated)
+        if (self.function_errors) |known| known[@backingInt(id)] else null
+
+    else
+        try @import("zx").error_effects.programWith(self.allocator, self.program, self.function_errors);
+
     const argument = plan.argument(self, errors orelse &.{}) orelse return null;
     const saved = scope.activate(self, .Adapter, .{ .cache = .empty, .plan = .{ .flags = &.{} } });
 

@@ -18,7 +18,8 @@ export type CollectionPath = {
 export type FileRead = {
     problem: string,
     source: u8[],
-    fresh: bool
+    fresh: bool,
+    cache_row?: u64
 }
 
 export type CollectionDocument = {
@@ -27,6 +28,7 @@ export type CollectionDocument = {
     relative: string,
     source: u8[],
     fresh: bool,
+    cache_row?: u64,
     retained: bool
 }
 
@@ -54,6 +56,13 @@ export enum ReferenceKind {
     Qualified,
     Import,
     Diagnostic
+}
+
+export enum ReferenceRole {
+    Dependency,
+    Call,
+    TypeImport,
+    Store
 }
 
 export type ReferenceEvent = {

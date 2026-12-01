@@ -169,9 +169,9 @@ const Indexed = struct {
     const locator = @import("generated_resource_locate");
     const Remapped = @typeInfo(@typeInfo(@TypeOf(locator.executeValue)).@"fn".return_type.?).error_union.payload;
 
-    fn remap(allocator: std.mem.Allocator, rows: []const Origin, offset: usize, issue: ?zx.Diagnostic) std.mem.Allocator.Error!Remapped {
+    fn remap(allocator: std.mem.Allocator, source: project.Source, offset: usize, issue: ?zx.Diagnostic) std.mem.Allocator.Error!Remapped {
         const Input = std.meta.Child(locator.Input);
-        const Report = std.meta.Child(@typeInfo(@FieldType(Input, "report")).optional.child);
+        const rows = source.template_origins;
         const starts = zx.memory.borrowNestedColumn(usize, &.{ "expanded", "start" }, rows);
         const ends = zx.memory.borrowNestedColumn(usize, &.{ "expanded", "end" }, rows);
         const references_ends = zx.memory.borrowNestedColumn(usize, &.{ "reference", "end" }, rows);
@@ -179,20 +179,25 @@ const Indexed = struct {
         const paths = zx.memory.borrowTextColumn("path", rows);
         const contents = zx.memory.borrowTextColumn("source", rows);
 
-        return locator.executeValue(allocator, &.{
+        const input: Input = .{
             .count = rows.len,
             .offset = offset,
+            .path = source.path,
+            .source = source.source,
+            .original = source.original,
+            .paths = zx.columns.pointer(@FieldType(Input, "paths"), &paths),
+            .contents = zx.columns.pointer(@FieldType(Input, "contents"), &contents),
+            .reference_starts = zx.columns.pointer(@FieldType(Input, "reference_starts"), &references_starts),
             .starts = zx.columns.pointer(@FieldType(Input, "starts"), &starts),
             .ends = zx.columns.pointer(@FieldType(Input, "ends"), &ends),
             .reference_ends = zx.columns.pointer(@FieldType(Input, "reference_ends"), &references_ends),
             .report = if (issue) |finding| &.{
                 .end = finding.span.end,
                 .message = finding.message,
-                .paths = zx.columns.pointer(@FieldType(Report, "paths"), &paths),
-                .contents = zx.columns.pointer(@FieldType(Report, "contents"), &contents),
-                .reference_starts = zx.columns.pointer(@FieldType(Report, "reference_starts"), &references_starts),
             } else null,
-        }) catch |err| expansionError(err);
+        };
+
+        return zx.columns.invoke(locator.executeValue, allocator, &input) catch |err| expansionError(err);
     }
 };
 
@@ -294,14 +299,14 @@ fn expandSeed(allocator: std.mem.Allocator, source: project.Source, refs: []cons
 
 pub fn locate(source: project.Source, offset: usize) Location {
     if (comptime indexed) {
-        const rows = source.template_origins;
-        const picked = Indexed.remap(.failing, rows, offset, null) catch unreachable;
+        const picked = Indexed.remap(.failing, source, offset, null) catch unreachable;
 
-        return if (picked.row) |index| selected: {
-            const origin = rows[@intCast(index)];
-
-            break :selected .{ .path = origin.path, .source = origin.source, .offset = @intCast(picked.offset), .reference = origin.reference };
-        } else .{ .path = source.path, .source = source.original orelse source.source, .offset = @intCast(picked.offset) };
+        return .{
+            .path = picked.path,
+            .source = picked.source,
+            .offset = @intCast(picked.offset),
+            .reference = if (picked.reference_start) |start| .{ .start = @intCast(start), .end = @intCast(picked.reference_end.?) } else null,
+        };
     }
 
     var expanded_end: usize = 0;
@@ -326,7 +331,7 @@ pub fn diagnostic(allocator: std.mem.Allocator, source: project.Source, issue: z
 
         defer scratch.deinit();
 
-        const mapped = (try Indexed.remap(scratch.allocator(), source.template_origins, issue.span.start, issue)).diagnostic.?;
+        const mapped = (try Indexed.remap(scratch.allocator(), source, issue.span.start, issue)).diagnostic.?;
 
         result.span = zx.syntax.header.span(mapped);
 

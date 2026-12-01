@@ -1,0 +1,28 @@
+import { StoreMode } from "core/function_table/complete"
+
+import type { Attributes, Flags } from "./model"
+
+export type Input = Attributes.Pick("ownership", "store_mode", "root") & {
+    initializer: bool,
+    native?: Flags.Omit("ownership")
+}
+
+export type Output = Attributes
+
+export default function (in: Input): Output {
+    const { ownership, root, native } = in
+
+    const store_mode = in.initializer ? StoreMode.transaction : in.store_mode
+
+    return {
+        ownership,
+        store_mode,
+        root,
+        allocator_argument: native != null && native.allocator_argument,
+        io_argument: native != null && native.io_argument,
+        process_argument: native != null && native.process_argument,
+        expand_tuple: native != null && native.expand_tuple,
+        fallible: native != null && native.fallible,
+        concurrent: native != null && native.concurrent
+    }
+}

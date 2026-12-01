@@ -1,7 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
 const Parsed = @import("../frontend/parse.zig").Parsed;
-const HostContext = @import("analyzer/host/root.zig").Context;
+const host = @import("analyzer/host/root.zig");
+const HostContext = host.Context;
 const ModuleResult = @import("../frontend/module_result.zig");
 const Origins = @import("../modules/nominal_origins.zig");
 const function_body = @import("../modules/function_body.zig");
@@ -39,9 +40,7 @@ pub const StoreBinding = struct { handle: []const u8, path: []const u8, type_nam
 pub const Context = struct { types: zx.ir.TypeTable = .{}, nominal_types: Origins.Table = .{}, native_modules: zx.ir.NativeModuleTable = .{}, stores: []const StoreBinding = &.{} };
 
 pub fn analyzeBody(input: anytype, context: *HostContext, file_name: []const u8) zx.Error!zx.ir.Program {
-    const host = @import("analyzer/host/root.zig");
-
-    if (comptime ModuleResult.indexed_enabled) return host.analyze(context, input.source, input.output, file_name);
+    if (comptime ModuleResult.indexed_enabled) return (try host.analyze(context, input.source, input.output, file_name, null)).program;
 
     const parsed: Parsed = input;
 
@@ -168,34 +167,37 @@ fn analyzeInputIn(allocator: std.mem.Allocator, input: anytype, file_name: []con
         .origin = .{ .source = file_name },
     };
 
-    var program = analyzeBody(input, &analyzer, file_name) catch |err| {
+    const initializers = if (resolved) |bindings| bindings.store_initializers else &.{};
+
+    const outcome: zx.Error!host.Analysis = if (comptime ModuleResult.indexed_enabled)
+            host.analyze(&analyzer, input.source, input.output, file_name, .{
+                .initializers = initializers,
+                .verified = if (resolved) |bindings| bindings.verified_functions else null,
+            })
+        else result: {
+            const program = analyzeBody(input, &analyzer, file_name) catch |err| break :result err;
+
+            break :result .{ .program = program };
+        };
+
+    const analyzed = outcome catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
 
         return .{ .value = .{ .diagnostic = reporter.diagnostic.? } };
     };
 
-    const declared = input.header().functionName() != null;
+    if (comptime ModuleResult.indexed_enabled) return .{
+        .value = .{ .ir = analyzed.program },
+        .nominal_types = origins.items.view(),
+        .store_initializers = initializers,
+        .entry_function = analyzed.entry,
+        .function_suffix = analyzed.suffix,
+        .type_suffix = if (scratch != null) copied_types.view() else null,
+    };
 
-    if (comptime ModuleResult.indexed_enabled) {
-        program.functions = functions;
-        program.native_modules = context.native_modules;
+    var program = analyzed.program;
 
-        const initializers = if (resolved) |bindings| bindings.store_initializers else &.{};
-        const entry = try EntryPublication.finish(allocator, &program, if (resolved) |*bindings| bindings else null, declared, initializers);
-
-        if (entry.issue) |issue| return .{ .value = .{ .diagnostic = issue } };
-
-        return .{
-            .value = .{ .ir = program },
-            .nominal_types = origins.items.view(),
-            .store_initializers = initializers,
-            .entry_function = entry.entry,
-            .function_suffix = entry.suffix,
-            .type_suffix = if (scratch != null) copied_types.view() else null,
-        };
-    }
-
-    return finishSeed(allocator, &program, declared, context, if (resolved) |*bindings| bindings else null, origins.items.view(), &reporter);
+    return finishSeed(allocator, &program, input.header().functionName() != null, context, if (resolved) |*bindings| bindings else null, origins.items.view(), &reporter);
 }
 
 fn finishSeed(allocator: std.mem.Allocator, program: *zx.ir.Program, declared: bool, context: Context, resolved: ?*const Resolved.Input, origins: Origins.Table, reporter: *zx.Reporter) std.mem.Allocator.Error!ResolvedResult {
@@ -251,89 +253,3 @@ fn finishSeed(allocator: std.mem.Allocator, program: *zx.ir.Program, declared: b
 
     return .{ .value = .{ .ir = program.* }, .nominal_types = origins, .store_initializers = initializers, .entry_function = entry_function, .function_suffix = function_suffix };
 }
-
-const EntryPublication = struct {
-    const ir = zx.ir;
-    const native_context = @import("../modules/native.zig").Context;
-    const checks = @import("../ir/validate.zig");
-    const Initializer = @import("../modules/compiled.zig").StoreInitializer;
-    const rule = @import("generated_analysis_finish_entry");
-
-    const Output = struct {
-        entry: ?ir.FunctionId = null,
-        issue: ?zx.Diagnostic = null,
-        suffix: ?*const ir.FunctionTable = null,
-    };
-    pub fn finish(allocator: std.mem.Allocator, program: *ir.Program, resolved: ?*const Resolved.Input, declared: bool, initializers: []const Initializer) std.mem.Allocator.Error!Output {
-        const column = zx.memory.borrowReadColumn(ir.FunctionId, "function", initializers);
-        const EntryInput = std.meta.Child(rule.Input);
-        const symbols = zx.columns.borrow(std.meta.Child(@FieldType(EntryInput, "symbols")), @as(*const ir.SymbolTable, &program.symbols));
-
-        const input: EntryInput = .{
-            .symbols = &symbols,
-            .input_type = @backingInt(program.input_type),
-            .output_type = @backingInt(program.output_type),
-            .calls = program.expressions.call_functions,
-            .base_count = program.functions.count(),
-            .declared = declared,
-            .type_only = program.type_only,
-            .resolved = resolved != null,
-            .native_count = program.native_modules.count(),
-            .initializers = @ptrCast(&column),
-            .initializer_count = initializers.len,
-        };
-
-        const plan = rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        const suffix = if (plan.split) |split| try register(allocator, program, split) else null;
-
-        if (plan.own_natives) program.native_modules = try native_context.copy(allocator, program.native_modules);
-
-        if (checks.internal) {
-            if (resolved) |bindings| {
-                if (try validatePrefix(allocator, program.*, suffix, bindings.verified_functions)) |issue|
-                    return .{ .issue = issue, .suffix = suffix };
-            }
-        }
-
-        if (plan.diagnostic) |issue| {
-            return .{ .issue = try @import("../frontend/parse.zig").Diagnostics.publish(allocator, issue), .suffix = suffix };
-        }
-
-        if (plan.forwarded) |body| try function_body.applyForward(allocator, program, body);
-
-        return .{
-            .entry = if (plan.entry) |id| @fromBackingInt(id) else null,
-            .suffix = suffix,
-        };
-    }
-    fn register(allocator: std.mem.Allocator, program: *ir.Program, split: bool) std.mem.Allocator.Error!?*const ir.FunctionTable {
-        const row = try function_body.single(allocator, program.*);
-
-        if (split) {
-            const tail = try allocator.create(ir.FunctionTable);
-
-            tail.* = row;
-
-            return tail;
-        }
-
-        program.functions = row;
-
-        return null;
-    }
-    fn validatePrefix(allocator: std.mem.Allocator, program: ir.Program, suffix: ?*const ir.FunctionTable, verified: ir.FunctionTable) std.mem.Allocator.Error!?zx.Diagnostic {
-        var temporary = std.heap.ArenaAllocator.init(allocator);
-
-        defer temporary.deinit();
-
-        var checked = program;
-
-        if (suffix) |rows| checked.functions = try @import("../modules/link/function_table.zig").join(temporary.allocator(), program.functions, rows.*);
-
-        return checks.validateExtending(temporary.allocator(), checked, verified);
-    }
-};

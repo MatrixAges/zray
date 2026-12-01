@@ -1,50 +1,23 @@
-import bytes from "std:bytes"
-import memory from "memory"
-
 import type { ViewInput as Input } from "./model"
 
 export type Output = bool
 
 export default function (in: Input): Output {
+    const { settings, root } = in.source
+
     return loop({
-        settings: in.source.settings,
-        name: bytes.fromText(in.module),
-        root: bytes.fromText(in.source.root),
-        count: in.source.settings.count,
-        selected: false,
-        index: 0
+        index: 0,
+        selected: false
     }, {
-        while: current => current.index < current.count,
-        next: current => {
-            if (
-                bytes.equals(
-                    bytes.fromText(
-                        (
-                            memory.readTextColumn(
-                                current.settings.names,
-                                current.index,
-                                false
-                            ) ?? ""
-                        )
-                    ),
-                    current.name
-                )
-            ) {
-                current.selected = bytes.equals(
-                    bytes.fromText(
-                        (
-                            memory.readTextColumn(
-                                current.settings.roots,
-                                current.index,
-                                false
-                            ) ?? ""
-                        )
-                    ),
-                    current.root
-                )
+        while: state => state.index < settings.length,
+        next: state => {
+            const setting = settings[state.index]
+
+            if (setting.name == in.module) {
+                state.selected = setting.root == root
             }
 
-            current.index += 1
+            state.index += 1
         },
         return: state => state.selected
     })

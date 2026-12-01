@@ -1,14 +1,15 @@
 import integers from "std:integer"
 
+import type { Members } from "../../fields/model"
 import type { Spread } from "../model"
-import type { Cursor, Members } from "./model"
+import type { Cursor } from "./model"
 
-export type Input = [Cursor, bool]
+export type Input = [Cursor, bool, Members]
 
 export type Output = Spread[]
 
 export default function (in: Input): Output {
-    const [cursor, open] = in
+    const [cursor, open, source] = in
 
     const aliases = cursor.root == cursor.request.scan.result
 
@@ -17,7 +18,7 @@ export default function (in: Input): Output {
             names: [],
             values: []
         },
-        _ => cursor.request.members
+        _ => source
     }
 
     return cursor.spreads.push({

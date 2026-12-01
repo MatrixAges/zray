@@ -3,7 +3,7 @@ const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const analysis = @import("../iteration_layout.zig");
+const layouts = @import("../iteration_layout/types_seed.zig");
 const generated = @import("genz_options").generated_analysis;
 const Self = @This();
 
@@ -35,11 +35,10 @@ types: @import("../expression_map.zig").Map(ir.TypeId) = .empty,
 symbols: @import("../members.zig") = .empty,
 cache: @import("../expression_map.zig").Map(ir.ExprId) = .empty,
 reads: @import("../expression_map.zig").ReadCounter = .empty,
-transfers: TransferHistory = .empty,
 argument: ?struct { id: ir.ExprId, value: node.ExpressionId } = null,
 argument_binding: ?@import("../expression_map.zig").Map(ir.ExprId).Binding = null,
 pub fn represented(self: *const Self, id: ir.TypeId) bool {
-    return analysis.represented(self.lowering, id) or self.buffered(id);
+    return layouts.represented(self.lowering.program, id) or self.buffered(id);
 }
 
 pub fn buffered(self: *const Self, id: ir.TypeId) bool {
@@ -111,44 +110,5 @@ pub const Literals = struct {
         const result = entry.executeIn(scratch.allocator(), &input, &publisher) catch |err| return @import("../construction/publication.zig").failure(err);
 
         return @fromBackingInt(result);
-    }
-};
-
-const TransferHistory = struct {
-    const zx = @import("zx");
-    const writing = @import("generated_transfer_append");
-    const State = if (generated) @typeInfo(@typeInfo(@TypeOf(writing.executeState)).@"fn".return_type.?).error_union.payload else void;
-    const History = @This();
-
-    state: State = if (generated) .{
-        .types = .{ .items = &.{}, .storage = .plain },
-        .owners = .{ .items = &.{}, .storage = .plain },
-        .values = .{ .items = &.{}, .storage = .plain },
-        .ready = .{ .items = &.{}, .storage = .plain },
-    } else {},
-    pub const empty: History = .{};
-
-    pub fn retain(self: *History, allocator: std.mem.Allocator, type_id: u32, owner: u32, value: u32, ready: u32) std.mem.Allocator.Error!void {
-        const Input = @typeInfo(@TypeOf(writing.executeState)).@"fn".param_types[1].?;
-        const Target = std.meta.Child(@FieldType(Input, "record"));
-
-        const record: Target = .{
-            .type_id = type_id,
-            .owner = owner,
-            .value = value,
-            .ready = ready,
-        };
-
-        self.state = writing.executeState(allocator, .{
-            .state = self.state,
-            .record = &record,
-        }) catch |err| switch (err) {
-            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        };
-    }
-
-    pub fn view(self: *const History, comptime Target: type) Target {
-        return std.mem.zeroInit(Target, .{ .types = self.state.types.items, .owners = self.state.owners.items, .values = self.state.values.items, .ready = self.state.ready.items });
     }
 };

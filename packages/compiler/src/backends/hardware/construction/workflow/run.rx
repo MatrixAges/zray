@@ -1,80 +1,50 @@
 <Module>
     <Type from="model" as="Hardware" />
 
-    <Args in={Hardware.Input} out={Hardware.Output?} />
+    <Args in={Hardware.Program} out={Hardware.Result} />
 
-    <Call fn="reserve" in={$in} />
-    <Call fn="open_inputs" in={$in} />
+    <Call
+        module="../../../../verification/execution/program/hardware"
+        in={$in}
+    />
 
-    <Loop on={$in.valid && $in.row < $in.inputs.length}>
-        <Call module="next_input" />
-    </Loop>
-
-    <If on={!$ctx.next_input.valid}>
-        <Return value={null} />
+    <If on={$ctx.hardware.diagnostic != null}>
+        <Return
+            value={{
+                diagnostic: $ctx.hardware.diagnostic
+            }}
+        />
     </If>
 
-    <Call
-        fn="../inputs"
-        in={[
-            $ctx.reserve.symbol_capacity,
-            $in.inputs
-        ]}
-    />
-
-    <Call
-        fn="definition_request"
-        in={[
-            $ctx.reserve.graph,
-            $ctx.next_input.nodes,
-            $ctx.inputs,
-            $in.rows
-        ]}
-    />
-
-    <Call module="definitions" />
-
-    <If on={$ctx.definitions != null}>
+    <If on={$ctx.hardware.evaluation != null && $ctx.hardware.definitions != null}>
         <Call
-            module="outputs"
+            module="construct"
             in={{
-                ...$ctx.definitions.pick([
-                    "graph",
-                    "variables"
-                ]),
                 types: $in.types,
-                type_id: $in.output_type,
-                value: $in.output,
-                value_layout: $in.value_layout
+                inputs: $ctx.hardware.inputs,
+                rows: $ctx.hardware.definitions,
+                output_type: $in.output,
+                output: $ctx.hardware.evaluation.value,
+                value_layout: $in.layout,
+                safety: $ctx.hardware.evaluation.safe
             }}
         />
 
-        <If on={$ctx.outputs != null}>
-            <Call
-                module="safety"
-                in={{
-                    graph: $ctx.outputs.graph,
-                    variables: $ctx.definitions.variables,
-                    expression: $in.safety
+        <If on={$ctx.construct != null}>
+            <Return
+                value={{
+                    graph: $ctx.construct
                 }}
             />
-
-            <If on={$ctx.safety != null}>
-                <Return
-                    value={{
-                        nodes: $ctx.safety.graph.nodes,
-                        safe: $ctx.safety.node,
-                        inputs: $ctx.next_input.ports,
-                        outputs: $ctx.outputs.ports
-                    }}
-                />
-            </If>
-
-            <Return value={null} />
         </If>
-
-        <Return value={null} />
     </If>
 
-    <Return value={null} />
+    <Return
+        value={{
+            diagnostic: {
+                message: "invalid or oversized typed hardware expression",
+                unsupported: true
+            }
+        }}
+    />
 </Module>

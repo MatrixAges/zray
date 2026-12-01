@@ -1,0 +1,27 @@
+import memory from "memory"
+
+import attribute from "../../../schema/tree/attribute_row"
+
+import type { Layout } from "../../../syntax/tree/layout"
+
+export type Input = [u8[], string?, Layout]
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const [node, key, layout] = in
+
+    const width = layout.location_width
+
+    if (key != null) {
+        const row = attribute({
+            node,
+            key,
+            layout
+        }) ?? []
+
+        return memory.borrowU8Range(row, layout.attribute_value_location, width)
+    }
+
+    return memory.borrowU8Range(node, layout.node_location, width)
+}

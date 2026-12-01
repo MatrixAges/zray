@@ -1,9 +1,11 @@
 <Module>
     <Type from="model" as="Construction" />
 
-    <Args in={Construction.UpdateInput} out={Construction.HostPublication} />
+    <Args in={Construction.HostInput} out={Construction.HostPublication} />
 
-    <Call module="../construct_type" in={$in} />
+    <Call fn="request" in={$in} />
+
+    <Call module="../construct_type" />
 
     <If on={$ctx.construct_type.row != null}>
         <Call fn="publication" in={$ctx.construct_type.row} />

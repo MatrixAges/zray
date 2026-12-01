@@ -1,0 +1,29 @@
+import type { Request as Output } from "../../layout/execute_model"
+import type { PlanInput as Input } from "./model"
+
+export default function (in: Input): Output {
+    const consumer = in.consumer
+
+    return {
+        ...in.layout_source,
+        types: in.ownership_facts.types,
+        expressions: in.expressions,
+        layouts: in.conversion.layouts,
+        flags: in.flags,
+        condition: in.condition,
+        body: in.body,
+        initial: in.initial,
+        parameter: in.parameters.step,
+        condition_parameter: in.parameters.condition,
+        subject: in.id,
+        state_active: in.state_active,
+        consumer: match {
+            consumer == null => null,
+            _ => consumer.pick([
+                "symbol",
+                "result"
+            ])
+        },
+        postcondition: in.postcondition
+    }
+}

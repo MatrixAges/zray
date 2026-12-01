@@ -69,12 +69,14 @@ pub const Retain = struct {
     }
     pub fn flow(owner: std.mem.Allocator, held: []const bool, text_held: []const bool, written: []const bool) Error!Memo.Flowed {
         const entry = @import("generated_uniqueness_retain_flow");
-        const result = try retain(entry, owner, .{ .held = held, .text_held = text_held, .written = written });
+        const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
+        const input: Input = .{ .held = held, .text_held = text_held, .written = written, .tables = null };
+        const result = try retain(entry, owner, input);
 
         return .{ .held = result.held, .text_held = result.text_held, .written = result.written, .used = true };
     }
 
-    fn retain(comptime entry: type, owner: std.mem.Allocator, source: anytype) Error!@typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload {
+    pub fn retain(comptime entry: type, owner: std.mem.Allocator, source: anytype) Error!@typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload {
         const Parameter = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
         const indirect = @typeInfo(Parameter) == .pointer and @typeInfo(Parameter).pointer.size == .one;
         const Input = if (indirect) std.meta.Child(Parameter) else Parameter;

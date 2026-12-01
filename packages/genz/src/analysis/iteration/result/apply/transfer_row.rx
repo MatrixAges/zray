@@ -43,12 +43,6 @@
     </If>
 
     <Call
-        fn="../../transfer/history/publish"
-        in={null}
-        setter={[$store.history.record]}
-    />
-
-    <Call
         fn="transfer_request"
         in={[
             $in,
@@ -64,6 +58,20 @@
     />
 
     <Call module="../../transfer/execute" />
+
+    <Call
+        fn="../../transfer/history/publish"
+        in={{
+            state: $store.history.record.pick([
+                "types",
+                "owners",
+                "values",
+                "ready"
+            ]),
+            record: $ctx.execute.record
+        }}
+        setter={[$store.history.record]}
+    />
 
     <Call
         fn="../../../expressions/cache/publish"

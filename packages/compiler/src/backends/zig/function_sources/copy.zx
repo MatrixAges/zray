@@ -1,39 +1,55 @@
 import memory from "memory"
 
-import type { Copy as Input, CopyEntry, CopyOutput as Output } from "./model"
+import type { Copy as Input, Output as Packed, Source } from "./publication/model"
+
+export type Output = Packed?
 
 export default function (in: Input): Output {
-    const { positions } = in
+    const { count, limit, items, positions, source_rows } = in
 
-    const empty: CopyEntry[] = []
+    const chunks: string[] = []
+    const sources: Source[] = []
 
-    return loop({
-        index: in.first,
+    const packed = loop({
+        row: 0,
+        size: 0,
         valid: true,
-        entries: empty
+        chunks,
+        sources
     }, {
-        while: current => current.valid && current.index < in.end,
-        next: current => {
-            const { index } = current
-            const position = positions == null ? index : positions[index]
-            const row = in.contiguous ? index : position
-            const source = memory.readTextColumn(in.items, row, true)
+        while: state => state.valid && state.row < count,
+        next: state => {
+            const { row, size } = state
+            const index = source_rows == null ? row : source_rows[row]
+            const chunk = memory.readTextColumn(items, index, true)
 
-            if (source == null) {
-                current.valid = false
+            if (chunk == null) {
+                state.valid = false
             } else {
-                current.entries = current.entries.push({
+                memory.requireAllocation(chunk.length <= limit - size)
+
+                const end = size + chunk.length
+                const position = positions == null ? row : positions[row]
+
+                state.sources = state.sources.push({
                     position,
-                    offset: in.offsets[index],
-                    source
+                    start: size,
+                    end
                 })[0]
+                state.chunks = state.chunks.push(chunk)[0]
+                state.size = end
             }
 
-            current.index += 1
-        },
-        return: current => current.pick([
-            "valid",
-            "entries"
-        ])
+            state.row += 1
+        }
     })
+
+    if (!packed.valid) {
+        return null
+    }
+
+    return packed.pick([
+        "chunks",
+        "sources"
+    ])
 }

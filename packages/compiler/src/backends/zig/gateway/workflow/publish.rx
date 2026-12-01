@@ -1,0 +1,79 @@
+<Module>
+    <Type from="model" as="Gateway" />
+    <Type from="render_inputs" as="Rendering" />
+    <Type from="../bindings/model" as="Bindings" />
+
+    <Args in={Rendering.Input} out={Gateway.Output} />
+
+    <Store from="operation" as="operation" />
+
+    <Call fn="render_inputs" in={$in} />
+
+    <Call
+        fn="submit"
+        in={$ctx.render_inputs.columns}
+        setter={[$store.operation.current]}
+    />
+
+    <Call
+        fn="open"
+        in={[
+            $in[0],
+            $in[1],
+            $ctx.render_inputs,
+            $store.operation.current
+        ]}
+    />
+
+    <Call
+        module="../../../../genz/analysis/gateway/storage/build"
+        in={{
+            modules: $ctx.render_inputs.storage_modules
+        }}
+    />
+
+    <If on={$ctx.build != null}>
+        <Call module="state" in={$ctx.open.views.views} />
+
+        <If on={$ctx.state != null}>
+            <Call
+                module="../../../../genz/analysis/gateway/output/render"
+                in={$ctx.open.entry}
+            />
+
+            <If on={$ctx.render.batch != null}>
+                <Call
+                    fn="files"
+                    in={{
+                        rendering: $ctx.render_inputs,
+                        contract: $ctx.build,
+                        state: $ctx.state,
+                        application: $ctx.render.batch.chunks
+                    }}
+                />
+
+                <Return
+                    value={{
+                        status: Bindings.Status.Valid,
+                        invalid_route: false,
+                        files: $ctx.files
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    status: Bindings.Status.Valid,
+                    invalid_route: $ctx.render.invalid_route
+                }}
+            />
+        </If>
+    </If>
+
+    <Return
+        value={{
+            status: Bindings.Status.Valid,
+            invalid_route: false
+        }}
+    />
+</Module>

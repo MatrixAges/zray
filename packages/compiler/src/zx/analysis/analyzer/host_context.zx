@@ -30,6 +30,21 @@ export default function (in: Input): Output {
             locals: [],
             count: import_columns.count
         },
+        functions: in.complete_functions.pick([
+            "input_types",
+            "output_types",
+            "ownership",
+            "stores",
+            "expressions",
+            "control",
+            "roots",
+            "contracts",
+            "native_modules",
+            "native_tuples",
+            "native_concurrent",
+            "native_fallible",
+            "native_errors"
+        ]),
         maximum_count: integers.widen(max_u32),
         scalar_count: integers.widen(scalar_string) + 1,
         shared: true

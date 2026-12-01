@@ -12,7 +12,7 @@ export {
     ExpressionAccess
 } from "lowering_host"
 
-export type Projection = {
+export type Resources = {
     lower: Lowering,
     writer: AstWriter,
     types: Table,
@@ -22,6 +22,9 @@ export type Projection = {
     element_storage: bool[],
     active: bool,
     inline_lists: bool,
+}
+
+export type Projection = Resources & {
     consumer: LoopConsumer,
     state: u32,
     buffered: bool

@@ -2,15 +2,19 @@
     <Type from="effect/model" as="Operation" />
     <Type from="model" as="Expression" />
 
-    <Args in={Expression.Selection} out={Operation.Value} />
+    <Args in={Expression.Select} out={Operation.Value} />
+
+    <Task name="selection" out={$ctx.run}>
+        <Call fn="selection_request" in={$in} />
+
+        <Call module="../merge/run" />
+    </Task>
 
     <Call
         module="effect/run"
         in={{
-            step: Operation.Step.Select,
-            text: $in.condition,
-            yes: $in.yes,
-            no: $in.no
+            step: Operation.Step.Merged,
+            merged: $ctx.task.selection
         }}
     />
 

@@ -10,6 +10,7 @@ const Input = std.meta.Child(entry.Input);
 const Ast = std.meta.Child(@FieldType(Input, "ast"));
 const Elements = std.meta.Child(@FieldType(Ast, "elements"));
 const Sort = std.meta.Child(std.meta.Child(@FieldType(Input, "sort")));
+const SortErrors = std.meta.Child(@FieldType(Sort, "error_source"));
 const Facts = std.meta.Child(@FieldType(Input, "facts"));
 const Index = std.meta.Child(@FieldType(Input, "index"));
 const RenewalSource = std.meta.Child(std.meta.Child(@FieldType(Input, "renewal_source")));
@@ -121,7 +122,14 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
             .auxiliary_base = self.task_declarations.count(),
             .environment = @backingInt(transform.initial.?),
             .reusable = self.plan.get(context.id).in_place,
-            .errors = try @import("../error_effects.zig").expression(self, context.id),
+            .error_source = &.{
+                .functions = &zx.columns.borrow(std.meta.Child(@FieldType(SortErrors, "functions")), &program.functions),
+                .contracts = zx.columns.pointer(@FieldType(SortErrors, "contracts"), &program.contracts),
+                .known = self.function_errors,
+            },
+            .control = zx.columns.pointer(@FieldType(Sort, "control"), program.body.control),
+            .root = if (program.body.root) |root| @backingInt(root) else null,
+            .stores = program.stores.count() != 0,
         }) else null,
         .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &program.expressions),
         .facts = &.{

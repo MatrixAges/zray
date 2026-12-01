@@ -1,7 +1,7 @@
 <Module>
     <Type from="function_import" as="Import" />
 
-    <Args in={Import.Source} out={void} />
+    <Args in={Import.Source} out={u8[][]} />
 
     <Store from="../emission" as="emission" />
 
@@ -34,9 +34,10 @@
         fn="../publish_declarations"
         in={{
             rows: $ctx.function_import.rows.declarations,
-            borrow_text: true,
-            native_aliases: $ctx.function_import.aliases
+            borrow_text: true
         }}
         setter={[$store.emission.operation]}
     />
+
+    <Return value={$ctx.function_import.aliases} />
 </Module>

@@ -1,0 +1,39 @@
+import integers from "std:integer"
+
+import type { Input as Ast, Arguments } from "./model"
+
+export type Input = [Ast, u64]
+
+export type Output = Arguments
+
+export default function (in: Input): Output {
+    const [ast, row] = in
+    const { layout, tags, data } = ast
+
+    const at = row * layout.stride
+    const tag = ast.node_tags[row]
+
+    if (tag == tags.pair || tag == tags.pair_comma) {
+        const first = data[at + layout.pair_first]
+        const second = data[at + layout.pair_second]
+
+        if (first == layout.missing) {
+            return {
+                count: 0
+            }
+        }
+
+        return {
+            count: second == layout.missing ? 1 : 2,
+            first
+        }
+    }
+
+    const start = integers.widen(data[at + layout.range_start])
+    const end = integers.widen(data[at + layout.range_end])
+
+    return {
+        count: end - start,
+        first: start < end ? ast.extra[start] : null
+    }
+}

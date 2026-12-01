@@ -1,0 +1,37 @@
+import type { Row as Constant } from "../../../artifact/surface/constants"
+import type { Row as Member } from "../../../link/source/members/model"
+
+export enum Kind {
+    AllocateExports,
+    Export,
+    Alias,
+    AllocateInitializers,
+    Initializer
+}
+
+export type Type = {
+    name: string,
+    type_id: u32
+}
+
+export type Header = {
+    path: string,
+    function?: u32
+}
+
+export type Export = Header & {
+    types: Type[],
+    members: Member[],
+    constants: Constant[]
+}
+
+export type Pending = {
+    kind: Kind,
+    row: u64,
+    text: string,
+    id?: u32,
+    version?: u32,
+    count?: u64,
+    source?: u64,
+    exported?: Export
+}

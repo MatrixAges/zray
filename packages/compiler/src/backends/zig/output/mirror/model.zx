@@ -8,7 +8,8 @@ export enum Prune {
 
 export type Input = {
     sections: Sections,
-    previous?: string
+    previous?: string,
+    manifest_path: string
 }
 
 export type Manifest = {
@@ -29,8 +30,12 @@ export type Trimming = Inventory & {
     paths: string[]
 }
 
+export type ManifestWrite = {
+    path: string,
+    text: string
+}
+
 export enum Step {
-    Hash,
     Write,
     List,
     Remove,
@@ -42,6 +47,5 @@ export type Operation = {
     folders?: u8[][],
     work?: Work,
     paths: string[],
-    hashes: u64[],
-    manifest?: string
+    manifest?: ManifestWrite
 }

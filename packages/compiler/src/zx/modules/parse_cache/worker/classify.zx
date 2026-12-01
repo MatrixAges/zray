@@ -7,7 +7,7 @@ import columns from "memory/columns"
 import content from "../content"
 
 import type { Cached } from "../model"
-import type { Scan, Work } from "./model"
+import type { Hit, Miss, Scan } from "./model"
 
 export type Input = Scan
 
@@ -62,30 +62,34 @@ export default function (in: Input): Output {
     })
 
     if (digest != null) {
-        const miss: Work = {
+        const miss: Miss = {
             row,
-            miss: {
-                path,
-                source,
-                digest
-            }
+            path,
+            source,
+            digest
         }
 
         return {
             ...in,
             row: row + 1,
-            work: in.work.push(miss)[0]
+            work: {
+                ...in.work,
+                misses: in.work.misses.push(miss)[0]
+            }
         }
     }
 
-    const hit: Work = {
+    const hit: Hit = {
         row,
-        hit: entry - 1
+        entry: entry - 1
     }
 
     return {
         ...in,
         row: row + 1,
-        work: in.work.push(hit)[0]
+        work: {
+            ...in.work,
+            hits: in.work.hits.push(hit)[0]
+        }
     }
 }

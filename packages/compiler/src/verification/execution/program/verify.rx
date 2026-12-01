@@ -5,14 +5,6 @@
 
     <Store from="execution" as="program" />
 
-    <Call
-        fn="operation"
-        in={{
-            step: Program.Step.EnsureGraph
-        }}
-        setter={[$store.program.operation]}
-    />
-
     <If on={$in.type_only || $in.stores != 0}>
         <Return
             value={{
@@ -62,40 +54,27 @@
         setter={[$store.program.operation]}
     />
 
-    <Call
-        fn="operation"
-        in={{
-            step: Program.Step.RunBody
-        }}
-        setter={[$store.program.operation]}
-    />
+    <Call fn="progress" in={$store.program.operation} />
 
     <Call
-        fn="returns_unit"
+        module="body"
         in={{
-            kinds: $in.types.kinds,
-            first: $in.types.first,
-            type_id: $in.output
+            entry: $in,
+            flow: $ctx.progress.pick([
+                "path",
+                "violations"
+            ])
         }}
     />
 
-    <If on={$ctx.returns_unit}>
-        <Call
-            fn="operation"
-            in={{
-                step: Program.Step.CheckUnit
-            }}
-            setter={[$store.program.operation]}
-        />
-    </If>
-
-    <Call fn="definitions" in={$store.program.operation} />
-
-    <If on={$ctx.definitions != null}>
+    <If on={$ctx.progress.definitions != null && $ctx.body.definitions != null}>
         <Call
             module="../../query/build"
             in={{
-                ...$ctx.definitions,
+                precondition: $ctx.progress.path,
+                precondition_count: $ctx.progress.definition_count,
+                table: $ctx.body.definitions,
+                violations: $ctx.body.violations,
                 declarations: $ctx.root.plan.declarations
             }}
         />

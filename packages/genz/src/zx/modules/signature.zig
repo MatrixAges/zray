@@ -14,6 +14,7 @@ fn prepare(function: node.Function, columns: *borrow.ReadFields(parameter_fields
 
     result.* = .{
         .parameters = parameters,
+        .columns = null,
         .return_type = @backingInt(function.return_type),
         .abi_export = function.abi_export,
         .calling_convention = if (function.calling_convention) |id| @backingInt(id) else null,
@@ -27,24 +28,18 @@ pub fn Buffers(comptime Result: type) type {
 
     return struct {
         columns: [2]borrow.ReadFields(parameter_fields),
-        parameters: [2]std.meta.Child(@FieldType(Prototype, "parameters")),
+        parameters: [2]std.meta.Child(std.meta.Child(@FieldType(Prototype, "parameters"))),
         prototypes: [2]Prototype,
         result: Result,
         pub fn read(self: *@This(), lower: *Lower, row: anytype) Lower.Error!*const Result {
             var selected = @import("../functions/scope.zig").inherit(lower, .Signature);
 
-            if (row.native) {
-                const signature = ir.SignatureTable.read(&selected.program.functions, row.id);
-                const regular = try @import("../external.zig").prototype(&selected, &signature, row.id);
-                self.result = .{ .regular = self.bind(0, regular), .value = null };
-            } else {
-                try selected.selectFunction(@fromBackingInt(row.id));
+            try selected.selectFunction(@fromBackingInt(row.id));
 
-                self.result = .{
-                    .regular = if (row.regular) self.bind(0, try selected.prototype("signature", false)) else null,
-                    .value = if (row.value) self.bind(1, try selected.valuePrototype("signature")) else null,
-                };
-            }
+            self.result = .{
+                .regular = if (row.regular) self.bind(0, try selected.prototype("signature", false)) else null,
+                .value = if (row.value) self.bind(1, try selected.valuePrototype("signature")) else null,
+            };
 
             return &self.result;
         }
@@ -56,6 +51,7 @@ pub fn Buffers(comptime Result: type) type {
 
 pub fn lowerUnits(self: *Lower, names: []const []const u8, units: []const Module.FunctionUnit) Module.Error!@import("../../node/stored.zig").Declarations {
     const entry = @import("generated_lower_module_signatures");
+    const Input = std.meta.Child(entry.Input);
     const columns = borrow.borrowReadFields(.{ .ids = "id", .regular = "regular" }, units);
     const storage = ast.Writer.init(self);
     const writer = storage.bind();
@@ -66,9 +62,11 @@ pub fn lowerUnits(self: *Lower, names: []const []const u8, units: []const Module
 
     if (!try frame.run(entry, &.{
         .writer = @ptrCast(&writer),
-        .units = &columns.bind(std.meta.Child(@FieldType(std.meta.Child(entry.Input), "units"))),
+        .frame = @ptrCast(self),
+        .units = &columns.bind(std.meta.Child(@FieldType(Input, "units"))),
         .names = names,
         .native_modules = self.program.functions.native_modules,
+        .native_signatures = &ir.SignatureTable.borrow(std.meta.Child(@FieldType(Input, "native_signatures")), &self.program.functions),
         .value_functions = self.value_functions,
     })) return error.InvalidFunction;
 

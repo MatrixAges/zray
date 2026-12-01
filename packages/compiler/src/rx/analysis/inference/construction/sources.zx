@@ -4,6 +4,7 @@ import representative from "../forest/borrowed_root"
 import spread from "./spread"
 import { Action } from "./spread"
 
+import type { Members } from "../fields/model"
 import type { Columns } from "../fields/shape"
 import type { Mode as ObjectMode } from "../fields/view"
 import type { Action as SpreadAction } from "./spread"
@@ -28,6 +29,7 @@ export type Output = {
     row: u64,
     root: u32,
     mode: ObjectMode,
+    declared?: Members,
     action: SpreadAction
 }
 
@@ -52,22 +54,29 @@ export default function (in: Input): Output {
         value: in.values[row]
     })
 
-    const { mode, empty } = shape({
+    const fields = shape({
         columns: in.columns,
         root
     })
 
     const action = spread({
-        mode,
+        mode: fields.mode,
         final: in.final,
         aliases: root == in.result,
-        empty
+        empty: fields.empty
     })
 
     return {
         row,
         root,
-        mode,
+        mode: fields.mode,
+        declared: match fields.mode {
+            Mode.Declared => fields.pick([
+                "names",
+                "values"
+            ]),
+            _ => null
+        },
         action
     }
 }

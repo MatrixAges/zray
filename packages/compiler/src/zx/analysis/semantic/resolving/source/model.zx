@@ -49,19 +49,21 @@ export type Entry = {
     value: Reference
 }
 
-export type Enumeration = {
-    first: u64,
-    count: u64
+export type NativeField = Field.Omit("next")
+
+export type NativeNode = {
+    kind: NodeKind,
+    name?: Name,
+    child?: Reference,
+    right?: Reference,
+    fields: NativeField[],
+    items: Reference[],
+    names: Name[]
 }
 
 export type Native = {
-    nodes: Node[],
-    fields: Field[],
-    items: Item[],
-    keys: Name[],
-    declarations: Entry[],
-    enumerations: Enumeration[],
-    members: Name[]
+    nodes: NativeNode[],
+    declarations: Entry[]
 }
 
 export type Indexed = {

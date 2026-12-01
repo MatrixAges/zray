@@ -1,28 +1,27 @@
 import readU64 from "core/bytes/read_u64"
 
-import type { Identity as Output, RequestFrame } from "../model"
+import type { Identity } from "../model"
 
-export type Input = RequestFrame.Pick("identity", "path")
+export type Input = u8[]
+
+export type Output = Identity.Omit("path")
 
 export default function (in: Input): Output {
-    const { identity, path } = in
-
     return {
         size: readU64({
-            source: identity,
+            source: in,
             offset: 0,
             little_endian: true
         }),
         mtime_low: readU64({
-            source: identity,
+            source: in,
             offset: 8,
             little_endian: true
         }),
         mtime_high: readU64({
-            source: identity,
+            source: in,
             offset: 16,
             little_endian: true
-        }),
-        path
+        })
     }
 }

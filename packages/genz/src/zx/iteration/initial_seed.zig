@@ -1,4 +1,4 @@
-const Representation = @import("../iteration_layout.zig").SelectionPlan.Representation;
+const Representation = @import("execution/frame.zig").Representation;
 const Mode = @import("../iteration.zig").Mode;
 const ParameterLayout = @import("parameters_seed.zig").Layout;
 

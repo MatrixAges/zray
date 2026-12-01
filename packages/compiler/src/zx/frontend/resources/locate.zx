@@ -6,14 +6,17 @@ import templateMessage from "./expansion/template_message"
 import type { ReadColumn, TextColumn } from "memory"
 
 export type Report = {
-    paths: TextColumn,
-    contents: TextColumn,
-    reference_starts: ReadColumn,
     end: u64,
     message: string
 }
 
 export type Input = {
+    path: string,
+    source: string,
+    original?: string,
+    paths: TextColumn,
+    contents: TextColumn,
+    reference_starts: ReadColumn,
     starts: ReadColumn,
     ends: ReadColumn,
     reference_ends: ReadColumn,
@@ -23,16 +26,21 @@ export type Input = {
 }
 
 export type Location = {
-    row?: u64,
+    path: string,
+    source: string,
+    reference_start?: u64,
+    reference_end?: u64,
     offset: u64
 }
 
+export type Diagnostic = {
+    start: u64,
+    end: u64,
+    message?: string
+}
+
 export type Output = Location & {
-    diagnostic?: {
-        start: u64,
-        end: u64,
-        message?: string
-    }
+    diagnostic?: Diagnostic
 }
 
 export default function (in: Input): Output {
@@ -75,41 +83,47 @@ export default function (in: Input): Output {
     }
 
     const origin = located.row
-
-    const location: Location = {
-        row: origin,
-        offset: mapped
-    }
-
     const report = in.report
 
-    if (report == null) {
-        return {
-            ...location,
-            diagnostic: null
-        }
-    }
-
     if (origin == null) {
-        return {
-            ...location,
-            diagnostic: {
+        const diagnostic: Diagnostic? = match {
+            report == null => null,
+            _ => {
                 start: mapped,
                 end: mapped + report.end - offset
             }
         }
+
+        return {
+            path: in.path,
+            source: in.original ?? in.source,
+            offset: mapped,
+            diagnostic
+        }
+    }
+
+    const path = memory.readTextColumn(in.paths, origin, false) ?? ""
+    const source = memory.readTextColumn(in.contents, origin, false) ?? ""
+    const start = memory.readColumnIndex(in.reference_starts, origin)
+    const end = memory.readColumnIndex(reference_ends, origin)
+
+    const location: Location = {
+        path,
+        source,
+        reference_start: start,
+        reference_end: end,
+        offset: mapped
+    }
+
+    if (report == null) {
+        return {
+            ...location
+        }
     }
 
     const message = templateMessage({
-        path: memory.readTextColumn(report.paths, origin, false) ?? "",
-        content:
-            bytes.fromText(
-                memory.readTextColumn(
-                    report.contents,
-                    origin,
-                    false
-                ) ?? ""
-            ),
+        path,
+        content: bytes.fromText(source),
         offset: mapped,
         message: report.message
     })
@@ -117,8 +131,8 @@ export default function (in: Input): Output {
     return {
         ...location,
         diagnostic: {
-            start: memory.readColumnIndex(report.reference_starts, origin),
-            end: memory.readColumnIndex(reference_ends, origin),
+            start,
+            end,
             message
         }
     }

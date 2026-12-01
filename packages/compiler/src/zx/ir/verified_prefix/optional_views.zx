@@ -1,20 +1,20 @@
 import strings from "std:string"
+import { readBorrowedRowText } from "memory/columns"
 
+import type { Column, Pair } from "./model"
 import type { Window } from "./window"
 
-export type Pair = {
-    left: string?[],
-    right: string?[]
-}
-
-export type Input = Window & {
-    pair: Pair
+export type Input = Window & Pair & {
+    column: Column,
+    nullable: bool
 }
 
 export type Output = u64
 
 export default function (in: Input): Output {
-    const { left, right } = in.pair
+    const { left, right } = in
+    const { width } = in.column
+    const { nullable } = in
 
     return loop({
         index: in.first,
@@ -22,8 +22,9 @@ export default function (in: Input): Output {
     }, {
         while: state => state.equal && state.index < in.end,
         next: state => {
-            const a = left[state.index]
-            const b = right[state.index]
+            const offset = state.index * width
+            const a = readBorrowedRowText(left, offset, nullable)
+            const b = readBorrowedRowText(right, offset, nullable)
 
             if (a == null || b == null) {
                 state.equal = a == null && b == null

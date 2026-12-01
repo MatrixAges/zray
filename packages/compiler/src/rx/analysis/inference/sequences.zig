@@ -333,7 +333,7 @@ pub const Projection = struct {
             const types = &graph.types.items;
             const kinds: []const Nodes.Kind = nodes.items(.kind);
 
-            self.known = graph.pending.known_types.borrow(KnownLengths);
+            self.known = graph.knownView(KnownLengths);
 
             self.length_types = .{
                 .kinds = types.kinds.items,
@@ -358,7 +358,7 @@ pub const Projection = struct {
         pub fn bindIndexes(self: *ProjectionFrame, graph: *Graph) void {
             const rows = graph.pending.indexes.slice();
 
-            self.known = graph.pending.known_types.borrow(KnownLengths);
+            self.known = graph.knownView(KnownLengths);
             self.sequence_view = Target.borrow(@TypeOf(self.sequence_view), graph);
 
             self.indexes = .{

@@ -2,7 +2,8 @@ const std = @import("std");
 const compiler = @import("compiler");
 const Inputs = @import("watch_inputs").Inputs;
 const Libraries = @import("library/inputs.zig");
-const Text = @import("sources/text.zig");
+const rx = @import("rx");
+const rules = @import("cli_source");
 const zx = @import("zx");
 
 pub const Detected = struct { sources: []const compiler.project.Source, has_rx: bool };
@@ -13,11 +14,61 @@ pub fn readDetectingRx(io: std.Io, allocator: std.mem.Allocator, source: []const
     return readInternal(&traversal, source, false);
 }
 
-pub fn readLibrary(io: std.Io, allocator: std.mem.Allocator, project: compiler.project.Options, cache: *compiler.project.ParseCache, inputs: ?*Inputs, libraries: *Libraries, texts: *Text.Cache) !Detected {
-    const source = try Text.read(io, allocator, project.entry, texts);
+pub fn readLibrary(io: std.Io, allocator: std.mem.Allocator, project: compiler.project.Options, cache: *compiler.project.ParseCache, inputs: ?*Inputs, libraries: *Libraries, texts: *RetainedTexts) !Detected {
+    const source = try readText(io, allocator, project.entry, texts);
     var traversal: Traversal = .{ .io = io, .allocator = allocator, .project = project, .cache = cache, .inputs = inputs, .libraries = libraries, .texts = texts };
 
-    return readInternal(&traversal, source.bytes, !source.fresh);
+    return readInternal(&traversal, source.source, !source.fresh);
+}
+
+const cached_source = rules.read_cached_source;
+const Read = std.meta.Child(cached_source.Output);
+
+pub const RetainedTexts = struct {
+    store: rules.@"read_cached_source.State",
+    documents: std.ArrayList(?*const rx.IndexedXml) = .empty,
+    pub fn parse(self: *RetainedTexts, row: usize, source: []const u8) !rx.IndexedXml {
+        const allocator = self.store.arena.allocator();
+
+        if (row >= self.documents.items.len) {
+            const slots = try self.documents.addManyAsSlice(allocator, row + 1 - self.documents.items.len);
+
+            @memset(slots, null);
+        }
+
+        const slot = &self.documents.items[row];
+
+        if (slot.*) |document| return document.*;
+
+        const document = try allocator.create(rx.IndexedXml);
+        document.* = try rx.parseBorrowedIndexedXml(allocator, source);
+        slot.* = document;
+
+        return document.*;
+    }
+};
+
+pub fn readText(io: std.Io, allocator: std.mem.Allocator, path: []const u8, cache: ?*RetainedTexts) anyerror!Read {
+    if (cache) |texts| {
+        const owned = texts.store.arena.allocator();
+
+        const result = cached_source.executeIn(owned, &.{ .path = path, .bytes = null }, &texts.store, io) catch |err| fallback: {
+            if (err != error.InvalidUtf8) return err;
+
+            break :fallback try cached_source.executeIn(owned, &.{ .path = path, .bytes = (try readText(io, owned, path, null)).source }, &texts.store, io);
+        };
+
+        return result.*;
+    }
+
+    const limit = rules.source_read_limits.@"zx.constants".maximum_source_bytes;
+
+    const source = rules.read_source_text.executeIn(allocator, path, io) catch |err| switch (err) {
+        error.InvalidUtf8 => try std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited64(limit)),
+        else => return err,
+    };
+
+    return .{ .source = source, .fresh = true, .cache_row = null };
 }
 
 pub const Traversal = struct {
@@ -27,7 +78,7 @@ pub const Traversal = struct {
     cache: *compiler.project.ParseCache,
     inputs: ?*Inputs,
     libraries: ?*Libraries,
-    texts: ?*Text.Cache = null,
+    texts: ?*RetainedTexts = null,
     sources: std.ArrayList(compiler.project.Source) = .empty,
     seen_arena: ?std.heap.ArenaAllocator = null,
     seen_paths: []const []const u8 = &.{},
@@ -215,17 +266,17 @@ fn loadImportText(self: *Discovery, path: []const u8, known: ?[]const u8) !bool 
         else => return err,
     };
 
-    const text: Text.Read = if (known) |bytes|
-        .{ .bytes = bytes, .fresh = false }
+    const text: Read = if (known) |bytes|
+        .{ .source = bytes, .fresh = false, .cache_row = null }
 
     else
-        Text.read(io, allocator, path, traversal.texts) catch |err| switch (err) {
+        readText(io, allocator, path, traversal.texts) catch |err| switch (err) {
             error.FileNotFound => return false,
             else => return err,
         };
 
-    if (text.fresh) if (inputs) |observed| try observed.record(io, path, text.bytes);
-    try traversal.sources.append(traversal.allocator, .{ .path = path, .source = text.bytes });
+    if (text.fresh) if (inputs) |observed| try observed.record(io, path, text.source);
+    try traversal.sources.append(traversal.allocator, .{ .path = path, .source = text.source });
 
     return true;
 }

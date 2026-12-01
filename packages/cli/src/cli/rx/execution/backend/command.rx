@@ -3,13 +3,7 @@
 
     <Args in={Backend.CommandInvocation} out={string[]?} />
 
-    <Call
-        fn="modules/requires_libc"
-        in={{
-            headers: $in.native.modules.headers,
-            count: $in.native.count
-        }}
-    />
+    <Call fn="modules/requires_libc" in={$in.native.modules} />
 
     <Call
         fn="../../../command/scope/paths"
@@ -50,13 +44,7 @@
         }}
     />
 
-    <Call
-        fn="modules/native_names"
-        in={{
-            names: $in.native.modules.names,
-            count: $in.native.count
-        }}
-    />
+    <Call fn="modules/native_names" in={$in.native.modules} />
 
     <Task name="entry" out={$ctx.build}>
         <Call
@@ -90,7 +78,7 @@
         />
     </Loop>
 
-    <Loop on={$in.running && $in.index < $in.count}>
+    <Loop on={$in.running && $in.index < $in.modules.length}>
         <Call
             module="modules/native"
             in={{

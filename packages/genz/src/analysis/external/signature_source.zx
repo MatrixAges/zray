@@ -1,0 +1,35 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import type { Source } from "./declaration_model"
+
+export type Input = Source.Pick("signatures", "id")
+
+export type Output = {
+    input: u32,
+    output: u32,
+    io_argument: bool,
+    process_argument: bool,
+    fallible: bool,
+    errors?: u8[][]
+}
+
+export default function (in: Input): Output {
+    const index = integers.widen(in.id)
+
+    const { signatures } = in
+
+    const errors = signatures.native_errors[index]
+
+    return {
+        input: signatures.input_types[index],
+        output: signatures.output_types[index],
+        io_argument: signatures.native_io[index],
+        process_argument: signatures.native_process[index],
+        fallible: signatures.native_fallible[index],
+        errors: match {
+            errors == null => null,
+            _ => errors.map(error => bytes.fromText(error))[0]
+        }
+    }
+}

@@ -589,7 +589,7 @@ const Collection = struct {
                     .right = @ptrCast(edges.items(.expected)),
                 };
 
-                frame.known = graph.pending.known_types.borrow(@TypeOf(frame.known));
+                frame.known = graph.knownView(@TypeOf(frame.known));
 
                 frame.columns = .{
                     .inputs = @ptrCast(state.states.items(.input)),
@@ -646,7 +646,6 @@ pub const Solver = struct {
         }
     };
 
-    const Known = @import("../inference/known.zig");
     const Objects = @import("../inference/object_closure/replay.zig");
     const SequenceProjection = @import("../inference/sequences.zig").Projection;
     const Contracts = @import("contracts.zig");
@@ -1028,12 +1027,12 @@ pub const Solver = struct {
                 .RefreshAssignmentTypes => self.assignments.topology.bindTypes(graph),
                 .RegisterAssignmentPayload => {
                     const span = graph.nodes.items(.span)[effect.left.?];
-                    const result = try Known.registerPayload(graph, effect.right.?, effect.budget.?, span);
+                    const result = try graph.registerKnown(&.{effect.right.?}, effect.budget.?, span);
 
                     self.assignments.refresh();
 
-                    reply.id = @backingInt(result.node);
-                    reply.remaining = result.remaining;
+                    reply.id = result.value;
+                    reply.remaining = result.remaining orelse 0;
                 },
                 .ReserveAssignmentOptional => {
                     const span = graph.nodes.items(.span)[effect.left.?];

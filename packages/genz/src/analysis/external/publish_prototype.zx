@@ -1,0 +1,31 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import emptyExtensions from "../../ast/expressions/empty_extensions"
+import emptyForms from "../../ast/expressions/forms/empty"
+
+import type { AstPublication as Output } from "ast_rows"
+import type { Output as Signature } from "./prototype_model"
+
+export type Input = Signature
+
+export default function (in: Input): Output {
+    requireAllocation(in.valid)
+
+    return {
+        expression: {
+            source: in.expressions,
+            forms: {
+                ...emptyForms({}),
+                ...in.forms
+            },
+            details: {
+                extensions: {
+                    ...emptyExtensions({}),
+                    ...in.extra
+                }
+            },
+            ownership: AstPayloadOwnership.BorrowingText
+        }
+    }
+}

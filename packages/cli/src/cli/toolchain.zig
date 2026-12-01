@@ -99,31 +99,6 @@ pub fn clearToolchainStaging(io: std.Io, path: []const u8) anyerror!void {
     try std.Io.Dir.cwd().deleteTree(io, path);
 }
 
-pub fn openCache(io: std.Io, path: []const u8) anyerror!bool {
-    const directory = std.Io.Dir.cwd().openDir(io, path, .{}) catch |err| switch (err) {
-        error.FileNotFound => return false,
-        else => return err,
-    };
-
-    directory.close(io);
-
-    return true;
-}
-
-pub fn regularFile(io: std.Io, probe: *const layouts.FileProbe) anyerror!bool {
-    const dir = std.Io.Dir.cwd().openDir(io, probe.directory, .{}) catch return error.IncompleteToolchainCache;
-
-    defer dir.close(io);
-
-    const file = dir.openFile(io, probe.path, .{}) catch return error.IncompleteToolchainCache;
-
-    defer file.close(io);
-
-    const info = try file.stat(io);
-
-    return info.kind == .file and info.size != 0;
-}
-
 fn cacheInput(comptime Input: type, environment: *const std.process.Environ.Map) Input {
     return .{
         .configured = environment.get(constants.cache_override),

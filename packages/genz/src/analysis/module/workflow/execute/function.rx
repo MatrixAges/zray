@@ -50,8 +50,27 @@
         />
 
         <Call
-            fn="submit"
-            in={Workflow.Step.NativeBody}
+            module="../../../external/function_declaration"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer",
+                    "id"
+                ]),
+                signatures: $in.native_signatures,
+                types: $in.native_types,
+                aliases: $ctx.function_module,
+                exported: true
+            }}
+        />
+
+        <Call
+            fn="publish_output_span"
+            in={[
+                $store.emission.operation,
+                $ctx.function_declaration.span,
+                $ctx.function_declaration.uses_allocator
+            ]}
             setter={[$store.emission.operation]}
         />
 

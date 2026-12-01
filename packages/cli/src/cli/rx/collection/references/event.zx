@@ -1,0 +1,32 @@
+import strings from "std:string"
+import { ReferenceRole } from "rx_collection_host"
+
+import type { ReferenceEvent, ReferenceKind } from "rx_collection_host"
+
+export type Input = {
+    kind: ReferenceKind,
+    path: string,
+    member?: string,
+    line: u64,
+    column: u64,
+    offset: u64,
+    role: ReferenceRole,
+    selected: bool,
+    first?: u64,
+    duplicate: bool
+}
+
+export type Output = ReferenceEvent
+
+export default function (in: Input): Output {
+    return {
+        ...in.omit(["role"]),
+        path: strings.copy(in.path),
+        member: match {
+            in.member != null => strings.copy(in.member),
+            _ => null
+        },
+        type_import: in.role == ReferenceRole.TypeImport,
+        module_call: in.role == ReferenceRole.Call
+    }
+}

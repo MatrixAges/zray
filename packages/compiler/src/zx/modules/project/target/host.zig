@@ -125,8 +125,7 @@ pub fn resolveScoped(memory: Memory, from: []const u8, path: []const u8, route: 
 
 pub fn resolveIndexed(memory: Memory, from: []const u8, path: []const u8, route: Route, options: anytype, scope: Scope, matched_package: ?registry.Match, reporter: *zx.Reporter, span: zx.Span) zx.Error!Resolved {
     if (route == .Invalid) return reporter.fail(.module, span, "invalid or unknown import specifier");
-
-    try scope.checkOwner(reporter, span);
+    if (!enabled or route != .File) try scope.checkOwner(reporter, span);
 
     const allow_rx = std.mem.endsWith(u8, from, ".rx");
 
@@ -187,24 +186,12 @@ pub fn checkImportDirection(allow_rx: bool, target: []const u8, reporter: *zx.Re
 }
 
 fn resolveFile(allocator: std.mem.Allocator, from: []const u8, path: []const u8, root: []const u8, index: ?*const source_index.Map, scope: Scope, allow_rx: bool, check_direction: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!Resolved {
-    const table = index orelse &source_index.Map.empty;
-    const roots = zx.memory.borrowTextColumn("root", scope.scopes);
     const rule = @import("generated_project_file_resolution");
+    var view: FileView(std.meta.Child(rule.Input)) = undefined;
 
-    const input: std.meta.Child(rule.Input) = .{
-        .path = path,
-        .from = from,
-        .root = root,
-        .windows_basename = if (builtin.os.tag == .windows) std.fs.path.basename(path) else null,
-        .allow_rx = allow_rx,
-        .check_direction = check_direction,
-        .roots = &.{ .items = @ptrCast(&roots), .length = roots.count },
-        .owner = scope.owner,
-        .windows = builtin.os.tag == .windows,
-        .index = &.{ .keys = table.keys, .buckets = @ptrCast(&table.buckets), .capacity = table.buckets.len },
-    };
+    view.bind(.{ .from = from, .path = path, .root = root, .table = index orelse &source_index.Map.empty, .scope = scope, .allow_rx = allow_rx, .check_direction = check_direction });
 
-    const selected = rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
+    const selected = rule.executeIn(allocator, &view.input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
         else => unreachable,
     };
@@ -216,6 +203,46 @@ fn resolveFile(allocator: std.mem.Allocator, from: []const u8, path: []const u8,
     if (selected.issue) |issue| return reporter.fail(.module, span, issue);
 
     return .{ .target = .{ .source = selected.path }, .source_row = if (selected.row) |value| @intCast(value) else null };
+}
+
+pub fn FileView(comptime Input: type) type {
+    return struct {
+        const Fields = struct {
+            from: []const u8,
+            path: []const u8,
+            root: []const u8,
+            table: *const source_index.Map,
+            scope: Scope,
+            allow_rx: bool,
+            check_direction: bool,
+        };
+
+        const Roots = std.meta.Child(@FieldType(Input, "roots"));
+        const Index = std.meta.Child(@FieldType(Input, "index"));
+
+        input: Input,
+        roots: Roots,
+        paths: zx.memory.TextColumn,
+        index: Index,
+        pub fn bind(view: *@This(), fields: Fields) void {
+            view.paths = zx.memory.borrowTextColumn("root", fields.scope.scopes);
+            view.roots = .{ .items = @ptrCast(&view.paths), .length = view.paths.count };
+            view.index = .{ .keys = fields.table.keys, .buckets = @ptrCast(&fields.table.buckets), .capacity = fields.table.buckets.len };
+
+            view.input = .{
+                .path = fields.path,
+                .from = fields.from,
+                .root = fields.root,
+                .windows_basename = if (builtin.os.tag == .windows) std.fs.path.basename(fields.path) else null,
+                .allow_rx = fields.allow_rx,
+                .check_direction = fields.check_direction,
+                .roots = &view.roots,
+                .owner = fields.scope.owner,
+                .windows = builtin.os.tag == .windows,
+                .index = &view.index,
+            };
+        }
+    };
 }
 
 fn dependency(memory: Memory, root: []const u8, packages: []const scopes.Package, selected: registry.Match, allow_rx: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!Target {

@@ -2,7 +2,7 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const analysis = @import("../iteration_layout.zig");
+const analysis = @import("../iteration_layout/types_seed.zig");
 const Context = @import("root.zig");
 const unpack = @import("root.zig").Evaluation.unpack;
 
@@ -41,7 +41,7 @@ pub fn lower(self: *Context, id: ir.ExprId) Lower.Error!?node.ExpressionId {
         },
         .scope => |scope| return try @import("scope_seed.zig").lower(self, scope),
         .call => |call| {
-            if (analysis.represented(lowering, lowering.program.expression(call.argument).type_id)) return try @import("invocation.zig").lower(self, id, value, lowering.value_functions[@backingInt(call.function)]);
+            if (analysis.represented(lowering.program, lowering.program.expression(call.argument).type_id)) return try @import("invocation.zig").lower(self, id, value, lowering.value_functions[@backingInt(call.function)]);
         },
         else => {},
     }

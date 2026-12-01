@@ -1,7 +1,10 @@
+import type { YamlExport } from "package_workspace_host"
+import type { GatewayRoutes } from "rx_collection_host"
 import type {
     Input as ConfigurationInput,
     Report as ConfigurationReport
 } from "../../configuration/model"
+import type { AnalysisStep as GatewayAnalysis } from "../../rx/execution/gateway/model"
 import type { LintItem, SemanticProject } from "../data"
 import type {
     ReachableFailure,
@@ -19,6 +22,8 @@ export enum Stage {
     AnalyzeLibrary,
     CollectStore,
     CheckTypes,
+    GatewayStart,
+    GatewayCollect,
     AnalyzeGateway,
     CheckSource,
     CheckSpecial,
@@ -33,6 +38,8 @@ export type Deferred = {
 export type Input = SourceOptions & {
     stage: Stage,
     gateway: bool,
+    gateway_entry?: string,
+    gateway_routes?: GatewayRoutes,
     configuration: ConfigurationInput,
     manifest: bool,
     valid: bool,
@@ -53,6 +60,8 @@ export type Step = {
     root?: string,
     entry?: string,
     gateway?: bool,
+    gateway_analysis?: GatewayAnalysis,
+    exports?: YamlExport[],
     special?: Special,
     continuation?: Walk
 }

@@ -1,12 +1,81 @@
 <Module>
     <Type from="../expression/model" as="Expression" />
+    <Type from="../expression/effect/model" as="Operation" />
     <Type from="expression" as="Delivery" />
 
-    <Args in={Expression.Input} out={Delivery.Output} />
+    <Args in={Expression.Input} out={Delivery.Result} />
+
+    <Store from="../../memo/values" as="memo" />
+
+    <Call
+        fn="../../memo/lookup"
+        in={{
+            memo: $store.memo.memo,
+            id: $in.id
+        }}
+    />
+
+    <If on={$ctx.lookup != null}>
+        <Return
+            value={{
+                value: $ctx.lookup
+            }}
+        />
+    </If>
 
     <Call module="../expression/walk" in={$in} />
 
     <Call fn="expression" />
 
-    <Return value={$ctx.expression} />
+    <If on={$ctx.expression.issue != null}>
+        <Return
+            value={{
+                issue: $ctx.expression.issue,
+                value: $ctx.expression.value
+            }}
+        />
+    </If>
+
+    <If on={$ctx.expression.fields != null}>
+        <Call
+            module="../expression/effect/run"
+            in={{
+                step: Operation.Step.Materialize,
+                fields: $ctx.expression.fields,
+                text: $ctx.expression.safe
+            }}
+        />
+
+        <Call
+            fn="../../memo/save"
+            in={{
+                id: $in.id,
+                memo: $store.memo.memo,
+                result: $ctx.run.value
+            }}
+            setter={[$store.memo.memo]}
+        />
+
+        <Return
+            value={{
+                value: $ctx.run.value
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../memo/save"
+        in={{
+            id: $in.id,
+            memo: $store.memo.memo,
+            result: $ctx.expression.value
+        }}
+        setter={[$store.memo.memo]}
+    />
+
+    <Return
+        value={{
+            value: $ctx.expression.value
+        }}
+    />
 </Module>

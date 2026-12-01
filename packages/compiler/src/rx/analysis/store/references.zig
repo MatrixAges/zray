@@ -92,7 +92,7 @@ const Work = struct {
         const columns: Bindings.Columns = .{ .names = zx.memory.borrowTextColumn("name", objects), .types = zx.memory.borrowNestedColumn(zx.ir.TypeId, &.{ "initial", "output_type" }, objects), .count = objects.len };
         const Publication = std.meta.Child(std.meta.Child(@FieldType(ScopeInput, "publication")));
         const publication = zx.columns.view(Publication, .{ .scope = namespace, .identities = &identities });
-        const result = try executeScope(self.temporary, &.{ .first = 0, .getters = &columns.view(std.meta.Child(@FieldType(ScopeInput, "getters"))), .known = null, .publication = &publication });
+        const result = try executeScope(self.temporary, &.{ .getters = &columns.view(std.meta.Child(@FieldType(ScopeInput, "getters"))), .known = null, .publication = &publication });
         const published = result.publication.?;
 
         if (!published.valid) return self.fail(from.value_location, "Store Object names must be identifiers");
@@ -170,24 +170,11 @@ pub const Bindings = struct {
 
         rows.len = first + getters.len;
 
-        const names = rows.items(.name)[first..];
-        const values: []u32 = @ptrCast(rows.items(.value)[first..]);
-        const spans = rows.items(.span)[first..];
-        const columns = Columns.init(getters);
-        var next: usize = 0;
+        try write(allocator, &Columns.init(getters), .{ .graph = graph, .span = span }, rows.items(.name)[first..], @ptrCast(rows.items(.value)[first..]));
 
-        while (next < getters.len) {
-            const end = try write(allocator, &columns, graph, next, names, values);
+        @memset(rows.items(.span)[first..], .{ .start = 0, .end = 0 });
 
-            @memset(spans[next..end], .{ .start = 0, .end = 0 });
-
-            scope.len = first + end;
-
-            if (end == getters.len) return;
-            try @import("../inference/known.zig").registerMembers(graph, &.{@backingInt(getters[end].type_id)}, span);
-
-            next = end;
-        }
+        scope.len = rows.len;
     }
     pub fn typed(scope: *Typed, allocator: std.mem.Allocator, getters: []const Binding) std.mem.Allocator.Error!void {
         if (getters.len == 0) return;
@@ -203,15 +190,14 @@ pub const Bindings = struct {
         try scope.ensureUnusedCapacity(allocator, getters.len);
 
         var rows = scope.slice();
+
         rows.len = first + getters.len;
 
-        const written = try write(allocator, &Columns.init(getters), null, 0, rows.items(.name)[first..], @ptrCast(rows.items(.type_id)[first..]));
-
-        std.debug.assert(written == getters.len);
+        try write(allocator, &Columns.init(getters), null, rows.items(.name)[first..], @ptrCast(rows.items(.type_id)[first..]));
 
         scope.len = rows.len;
     }
-    fn write(allocator: std.mem.Allocator, columns: *const Columns, graph: ?*InferenceGraph, first: usize, names: [][]const u8, values: []u32) std.mem.Allocator.Error!usize {
+    fn write(allocator: std.mem.Allocator, columns: *const Columns, inference: anytype, names: [][]const u8, values: []u32) !void {
         var buffer: [1024]u8 align(@alignOf(u64)) = undefined;
         var backing = std.heap.BufferFirstAllocator.init(&buffer, allocator);
         var arena = std.heap.ArenaAllocator.init(backing.allocator());
@@ -219,23 +205,27 @@ pub const Bindings = struct {
         defer arena.deinit();
 
         const Known = std.meta.Child(@typeInfo(@FieldType(ScopeInput, "known")).optional.child);
-        const known = if (graph) |g| g.pending.known_types.borrow(Known) else undefined;
+        const infer_types = @TypeOf(inference) != @TypeOf(null);
+        var known = if (infer_types) inference.graph.knownView(Known) else {};
 
         const input: ScopeInput = .{
             .getters = &columns.view(std.meta.Child(@FieldType(ScopeInput, "getters"))),
-            .known = if (graph != null) &known else null,
-            .first = first,
+            .known = if (infer_types) &known else null,
             .publication = null,
         };
 
-        const result = try executeScope(arena.allocator(), &input);
+        var result = try executeScope(arena.allocator(), &input);
 
-        for (result.rows, 0..) |row, offset| {
-            names[first + offset] = row.name;
-            values[first + offset] = row.value;
+        if (infer_types and result.missing.len != 0) {
+            _ = try inference.graph.registerKnown(result.missing, null, inference.span);
+            known = inference.graph.knownView(Known);
+            result = try executeScope(arena.allocator(), &input);
         }
 
-        return @intCast(result.next);
+        for (result.rows, names, values) |row, *name, *value| {
+            name.* = row.name;
+            value.* = row.value;
+        }
     }
 };
 

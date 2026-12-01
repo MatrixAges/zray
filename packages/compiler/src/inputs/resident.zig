@@ -39,24 +39,24 @@ const Receiver = struct {
     observed: Operation = undefined,
     fields: [settings.request_text_fields][]const u8 = undefined,
     count: usize = 0,
-    options: [@sizeOf(u32)]u8 = undefined,
+    fixed: [settings.request_identity_width]u8 = undefined,
     pub fn commit(self: *Receiver, pending: rule.zx_pending) !void {
         const operation = pending.store_0 orelse return;
+
         self.observed = operation.*;
 
-        switch (operation.part) {
-            .Text => {
-                const field = try readText(self.allocator, self.reader);
+        if (operation.width == 0) {
+            const field = try readText(self.allocator, self.reader);
 
-                self.fields[self.count] = field;
-                self.count += 1;
-                self.observed.text = field;
-            },
-            .Options => {
-                try self.reader.readSliceAll(&self.options);
+            self.fields[self.count] = field;
+            self.count += 1;
+            self.observed.text = field;
+        } else {
+            const bytes = self.fixed[0..@intCast(operation.width)];
 
-                self.observed.options = &self.options;
-            },
+            try self.reader.readSliceAll(bytes);
+
+            self.observed.bytes = bytes;
         }
 
         self.store_0.* = &self.observed;
@@ -83,11 +83,7 @@ pub fn command(arguments: []const [:0]const u8) Command {
 pub fn receive(allocator: std.mem.Allocator, reader: *std.Io.Reader) !Envelope {
     if (comptime !generated) return seed.receive(allocator, reader);
 
-    var identity: [3 * @sizeOf(u64)]u8 = undefined;
-
-    try reader.readSliceAll(&identity);
-
-    var operation: Receiver.Store = &.{ .part = .Text, .text = "", .options = &.{} };
+    var operation: Receiver.Store = &.{ .width = 0, .text = "", .bytes = &.{} };
     var receiver: Receiver = .{ .allocator = allocator, .reader = reader, .store_0 = &operation };
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, allocator);
@@ -96,7 +92,7 @@ pub fn receive(allocator: std.mem.Allocator, reader: *std.Io.Reader) !Envelope {
     defer arena.deinit();
     errdefer for (receiver.fields[0..receiver.count]) |field| allocator.free(field);
 
-    const message = try Receiver.rule.executeIn(arena.allocator(), &identity, &receiver);
+    const message = try Receiver.rule.executeIn(arena.allocator(), {}, &receiver);
 
     return .{
         .caller = .{ .size = message.size, .mtime_low = message.mtime_low, .mtime_high = message.mtime_high, .path = message.path },
@@ -129,8 +125,11 @@ pub fn send(allocator: std.mem.Allocator, writer: *std.Io.Writer, identity: Iden
     defer arena.deinit();
 
     const payload = try rule.executeIn(arena.allocator(), &input);
+    var chunks: [settings.request_write_chunks][]const u8 = undefined;
 
-    try writer.writeAll(payload);
+    @memcpy(&chunks, payload);
+
+    try writer.writeVecAll(&chunks);
 }
 
 pub fn admit(own: *const Identity, message: *const Envelope, here: []const u8) Status {
@@ -160,8 +159,11 @@ pub fn reply(allocator: std.mem.Allocator, writer: *std.Io.Writer, status: Statu
     defer arena.deinit();
 
     const payload = try rule.executeIn(arena.allocator(), &input);
+    var chunks: [settings.reply_write_chunks][]const u8 = undefined;
 
-    try writer.writeAll(payload);
+    @memcpy(&chunks, payload);
+
+    try writer.writeVecAll(&chunks);
 }
 
 pub fn readSummary(allocator: std.mem.Allocator, reader: *std.Io.Reader) !?[]const u8 {

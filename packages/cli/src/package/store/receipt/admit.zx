@@ -1,4 +1,4 @@
-import { TreeKind } from "package_receipt_host"
+import { ResourceKind } from "publication_host"
 
 import { maximum_entries, maximum_unpacked } from "../const"
 import lookup from "./lookup"
@@ -16,7 +16,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.entry.kind == TreeKind.Directory) {
+    if (in.entry.kind == ResourceKind.Directory) {
         return {
             status: Status.Valid,
             remaining
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
     }
 
     const row = match in.entry.kind {
-        TreeKind.File => lookup({
+        ResourceKind.Regular => lookup({
             paths: in.paths,
             path: in.entry.path
         }),

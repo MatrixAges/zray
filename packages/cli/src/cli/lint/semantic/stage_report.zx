@@ -1,3 +1,5 @@
+import { Stage } from "./model"
+
 import type {
     Report as Output,
     SyntaxRequest,
@@ -30,6 +32,10 @@ export default function (in: Input): Output {
             stage: step.stage,
             manifest: step.manifest ?? previous.manifest,
             gateway: step.gateway ?? previous.gateway,
+            gateway_entry: match step.stage {
+                Stage.GatewayStart => step.path,
+                _ => previous.gateway_entry
+            },
             continuation: step.continuation,
             special,
             source_result: null

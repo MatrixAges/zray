@@ -1,0 +1,24 @@
+<Module>
+    <Type from="render_range" as="Range" />
+
+    <Args in={Range.Output} out={Range.Output} />
+
+    <Call
+        module="../../partition/emission/render"
+        in={{
+            job: $in.jobs[$in.row],
+            paths: $in.paths,
+            names: $in.names
+        }}
+    />
+
+    <Call
+        fn="record_rendered"
+        in={[
+            $in,
+            $ctx.render
+        ]}
+    />
+
+    <Return value={$ctx.record_rendered} />
+</Module>

@@ -5,12 +5,14 @@
 
     <Args in={Restore.Input} out={Publication.Output} />
 
-    <If on={$in.preparation.admission != null}>
+    <Call fn="prepare_validation" in={$in} />
+
+    <If on={$in.admission != null}>
         <Call
             module="admit"
             in={{
-                request: $in.preparation.validation.request,
-                imports: $in.preparation.admission
+                request: $ctx.prepare_validation.request,
+                imports: $in.admission
             }}
         />
 
@@ -22,7 +24,7 @@
             />
         </If>
 
-        <Call module="validate" in={$in.preparation.validation} />
+        <Call module="validate" in={$ctx.prepare_validation} />
 
         <If on={!$ctx.validate}>
             <Return
@@ -33,17 +35,27 @@
         </If>
     </If>
 
-    <Call module="merge" in={$in.preparation} />
+    <Call
+        module="merge"
+        in={{
+            ...$in.pick([
+                "base",
+                "base_origins",
+                "origin_names"
+            ]),
+            validation: $ctx.prepare_validation
+        }}
+    />
 
     <If on={$ctx.merge.value != null}>
         <Call
             module="publish"
             in={{
                 ...$ctx.merge.value,
-                ...$in.target,
-                signatures: $in.preparation.validation.request.signatures,
-                exported: $in.preparation.validation.request.exports,
-                namespace: $in.preparation.validation.request.declaration.namespace
+                ...$in.destination,
+                signatures: $ctx.prepare_validation.request.signatures,
+                exported: $ctx.prepare_validation.request.exports,
+                namespace: $ctx.prepare_validation.request.declaration.namespace
             }}
         />
 

@@ -1,18 +1,16 @@
 <Module>
     <Type from="../model" as="Protocol" />
 
-    <Args in={Protocol.Reply} out={u8[]} />
+    <Args in={Protocol.Reply} out={u8[][]} />
 
     <Call fn="write_status" in={$in.status} />
     <Call fn="../write_text" in={$in.summary} />
 
-    <Call
-        fn="../join"
-        in={{
-            head: $ctx.write_status,
-            tail: $ctx.write_text
-        }}
+    <Return
+        value={[
+            $ctx.write_status,
+            $ctx.write_text.length,
+            $ctx.write_text.text
+        ]}
     />
-
-    <Return value={$ctx.join} />
 </Module>

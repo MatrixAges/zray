@@ -10,11 +10,8 @@ const entries = @import("entries.zig");
 const Self = @This();
 
 pub const Current = struct {
-    module: ir.NativeModuleId,
-    types: *ir.TypeStorage,
+    target: Loaded.Installation,
     origins: *Origins,
-    functions: *ir.FunctionStorage,
-    modules: *ir.NativeModuleStorage,
     backing: std.mem.Allocator,
 };
 
@@ -126,7 +123,7 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
 fn restoreEntry(request: *Request, cached: *const entries.Entry) std.mem.Allocator.Error!bool {
     const entry = request.native.*;
 
-    request.result = @import("host/native.zig").restore(request.allocator, &cached.result.value, entry, request.current, cached.native_admitted) catch |err| switch (err) {
+    request.result = request.current.target.restore(request.current.origins, &cached.result.value, entry, cached.native_admitted) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return false,
     };
@@ -197,7 +194,7 @@ fn buildNativeCacheEntry(request: *Request, fingerprint: [32]u8) zx.Error!void {
 fn validateNativeCacheEntry(request: *Request) zx.Error!void {
     const artifact = &request.slot.value.?.result.value;
 
-    request.result = @import("host/native.zig").restore(request.allocator, artifact, request.native.*, request.current, false) catch |err| switch (err) {
+    request.result = request.current.target.restore(request.current.origins, artifact, request.native.*, false) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.InvalidIr => return request.reporter.fail(.module, request.span, "native declarations produced invalid interface IR"),
         else => return request.reporter.fail(.module, request.span, "native interface artifact could not be mapped into the project"),

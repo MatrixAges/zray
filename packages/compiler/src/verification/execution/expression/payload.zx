@@ -9,6 +9,14 @@ export default function (in: Input): Output {
     return {
         columns: input.columns,
         payload,
-        definition
+        definition,
+        merge: {
+            types: input.merge_types,
+            layout: input.layout,
+            type_id: input.columns.types[input.id],
+            file: definition.file,
+            start: definition.start,
+            end: definition.end
+        }
     }
 }

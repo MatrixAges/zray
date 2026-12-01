@@ -3,45 +3,31 @@
 
     <Args in={Publication.Input} out={Publication.Output?} />
 
-    <If on={$in.reuse != null}>
+    <If on={$in.reused != null}>
         <Call
-            fn="layout"
+            fn="../copy"
             in={{
+                count: $in.reused.length,
                 items: $in.items,
-                positions: $in.reuse.positions,
-                offsets: $in.reuse.offsets,
-                size: $in.reuse.size,
-                contiguous: false
+                limit: $in.limit,
+                positions: $in.reused,
+                source_rows: $in.reused
             }}
         />
 
-        <Return value={$ctx.layout} />
+        <Return value={$ctx.copy} />
     </If>
 
     <Call
-        module="../plan"
-        in={{
-            count: $in.count,
-            limit: $in.limit,
-            sources: $in.items,
-            collect_lookup: false
-        }}
-    />
-
-    <If on={$ctx.plan.pending_count != 0}>
-        <Return value={null} />
-    </If>
-
-    <Call
-        fn="layout"
+        fn="../copy"
         in={{
             items: $in.items,
+            count: $in.count,
+            limit: $in.limit,
             positions: $in.positions,
-            offsets: $ctx.plan.offsets,
-            size: $ctx.plan.size,
-            contiguous: true
+            source_rows: null
         }}
     />
 
-    <Return value={$ctx.layout} />
+    <Return value={$ctx.copy} />
 </Module>

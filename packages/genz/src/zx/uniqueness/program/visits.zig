@@ -276,8 +276,8 @@ const Intake = struct {
         const temporary = ctx.replay.allocator;
         const previous: ?*const Trace = if (persistent) ctx.replay.trace else null;
         const history: ?@FieldType(Trace, @tagName(kind)) = if (previous) |trace| @field(trace, @tagName(kind)) else null;
-        const visit = if (history) |rows| ctx.replay.control.visit(RecordedVisit, kind, index, rows.starts, false) else undefined;
-        const states = if (history) |rows| zx.memory.borrowSliceColumn(&.{"state"}, rows.entries) else undefined;
+        const visit = if (history) |rows| ctx.replay.control.visit(RecordedVisit, kind, index, rows, false) else undefined;
+        const states = if (history) |rows| zx.memory.borrowSliceColumn(&.{"state"}, rows.entries.items) else undefined;
         const Body = target(Probe, "rows");
         var views: BodyRows.Views(Body) = undefined;
 
@@ -317,7 +317,7 @@ const Intake = struct {
         if (!result.following) ctx.replay.trace = null;
 
         const cached = if (history) |rows|
-            (if (result.trace_row) |row| rows.entries[row].value else if (result.memo_row) |row| table.values.items[row] else null)
+            (if (result.trace_row) |row| rows.entries.items[row].value else if (result.memo_row) |row| table.values.items[row] else null)
 
         else if (result.memo_row) |row|
             table.values.items[row]

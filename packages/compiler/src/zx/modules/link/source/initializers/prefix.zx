@@ -1,0 +1,33 @@
+import equal from "./row_equal"
+
+import type { Prefix } from "./resolve_model"
+
+export type Input = Prefix
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    if (in.function_prefix == null) {
+        return 0
+    }
+
+    const end = in.end < in.retained ? in.end : in.retained
+
+    return loop({
+        row: 0,
+        shared: true
+    }, {
+        while: state => state.shared && state.row < end,
+        next: state => {
+            if (equal({
+                pair: in,
+                row: state.row
+            })) {
+                state.row += 1
+            } else {
+                state.shared = false
+            }
+        },
+        return: state => state.row
+    })
+}

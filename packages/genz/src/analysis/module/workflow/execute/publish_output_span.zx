@@ -3,7 +3,7 @@ import { Step } from "./operation"
 
 import type { State } from "./operation"
 
-export type Input = [State, u64]
+export type Input = [State, u64, bool?]
 
 export type Output = void
 
@@ -15,6 +15,7 @@ export default function (in: Input, {
         step: Step.OutputSpan,
         wrapper: null,
         references: null,
-        span: unpackSpan(in[1])
+        span: unpackSpan(in[1]),
+        uses_allocator: in[2]
     }
 }

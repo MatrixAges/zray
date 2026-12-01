@@ -1,17 +1,11 @@
-import type { Output as Range, Step } from "./range"
+import type { Operation as Input } from "./range"
 
-export type Input = [Range, u64, Step]
+export type { Operation as Input } from "./range"
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
-    const [range, index, step] = in
-
-    $store.entry.operation = {
-        ...range,
-        index,
-        step
-    }
+    $store.entry.operation = in
 }

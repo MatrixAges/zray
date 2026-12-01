@@ -1,11 +1,11 @@
 <Module>
     <Type from="model" as="Block" />
-    <Type from="effect/model" as="Operation" />
     <Type from="../../contracts/apply" as="Contracts" />
 
     <Args in={Block.Result} out={string[]} />
 
     <Store from="effect/operation" as="operation" />
+    <Store from="../../returns/ledger" as="returns" />
 
     <Call module="evaluate" in={$in.expression} />
 
@@ -30,16 +30,19 @@
     />
 
     <Call
-        fn="effect/submit"
+        fn="../../returns/append"
         in={{
-            request: {
-                step: Operation.Step.Return,
-                path: $ctx.guard,
-                value: $ctx.evaluate
-            },
-            previous: $store.operation.exchange
+            items: $store.returns.entries.items,
+            returned: {
+                path: $ctx.guard.path,
+                value: {
+                    text: $ctx.evaluate.text,
+                    fields: $ctx.evaluate.fields,
+                    safe: $ctx.evaluate.safe
+                }
+            }
         }}
-        setter={[$store.operation.exchange]}
+        setter={[$store.returns.entries]}
     />
 
     <Return value={$ctx.run.violations} />

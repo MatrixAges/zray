@@ -1,5 +1,5 @@
 <Module>
-    <Type from="signature/model" as="Signature" />
+    <Type from="signature/workflow" as="Signature" />
     <Type from="operation" as="Operation" />
 
     <Args in={Signature.Input} out={bool} />
@@ -8,7 +8,11 @@
 
     <Call
         fn="../../../functions/signature/execute/run"
-        in={$in.omit(["writer"])}
+        in={$in.omit([
+            "writer",
+            "frame",
+            "native_signatures"
+        ])}
     />
 
     <If on={$ctx.run != null}>
@@ -24,6 +28,8 @@
             fn="signature/open"
             in={{
                 writer: $in.writer,
+                frame: $in.frame,
+                native_signatures: $in.native_signatures,
                 rows: $ctx.run
             }}
         />

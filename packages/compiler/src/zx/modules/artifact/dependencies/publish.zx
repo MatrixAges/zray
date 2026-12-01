@@ -12,13 +12,9 @@ export type Source = {
     path: TextColumn
 }
 
-export type Input = {
-    source: Source,
-    row: u64
-}
+export type Input = Source
 
-export type Output = {
-    row: u64,
+export type Dependency = {
     specifier: string,
     identity?: string,
     names: string[],
@@ -26,52 +22,79 @@ export type Output = {
     path?: string
 }
 
+export type Output = Dependency[]
+
 export default function (in: Input): Output {
-    const { source, row } = in
+    const source = in
+
     const { header } = source
 
-    const kind = readByte({
-        column: header.target_kind,
-        row
+    const rows: Dependency[] = []
+
+    return loop({
+        row: 0,
+        rows
+    }, {
+        while: state => state.row < header.count,
+        next: state => {
+            const row = state.row
+            const kind = readByte({
+                column: header.target_kind,
+                row
+            })
+
+            const path: string? = match {
+                kind == header.source_kind =>
+                    strings.copy(
+                        (
+                            memory.readTextColumn(
+                                source.path,
+                                row,
+                                false
+                            ) ?? ""
+                        )
+                    ),
+                _ => null
+            }
+
+            const identity = memory.readTextColumn(header.identity, row, true)
+
+            state.rows = state.rows.push({
+                specifier:
+                    strings.copy(
+                        (
+                            memory.readTextColumn(
+                                header.specifier,
+                                row,
+                                false
+                            ) ?? ""
+                        )
+                    ),
+                identity: identity == null ? null : strings.copy(identity),
+                names:
+                    strings.copyList(
+                        (
+                            memory.readTextListColumn(
+                                source.names,
+                                row,
+                                false
+                            ) ?? []
+                        )
+                    ),
+                source_names:
+                    strings.copyList(
+                        (
+                            memory.readTextListColumn(
+                                source.source_names,
+                                row,
+                                false
+                            ) ?? []
+                        )
+                    ),
+                path
+            })[0]
+            state.row += 1
+        },
+        return: state => state.rows
     })
-
-    const path: string? = match {
-        kind == header.source_kind =>
-            strings.copy((memory.readTextColumn(source.path, row, false) ?? "")),
-        _ => null
-    }
-
-    const identity = memory.readTextColumn(header.identity, row, true)
-
-    return {
-        row,
-        specifier:
-            strings.copy(
-                (
-                    memory.readTextColumn(header.specifier, row, false) ?? ""
-                )
-            ),
-        identity: identity == null ? null : strings.copy(identity),
-        names:
-            strings.copyList(
-                (
-                    memory.readTextListColumn(
-                        source.names,
-                        row,
-                        false
-                    ) ?? []
-                )
-            ),
-        source_names:
-            strings.copyList(
-                (
-                    memory.readTextListColumn(
-                        source.source_names,
-                        row,
-                        false
-                    ) ?? []
-                )
-            ),
-        path
-    }
 }

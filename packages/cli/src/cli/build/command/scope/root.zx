@@ -1,5 +1,3 @@
-import memory from "memory"
-
 import type { Selection } from "./model"
 
 export type Input = Selection.Pick("setup", "index")
@@ -10,8 +8,7 @@ export default function (in: Input): Output {
     const { setup, index } = in
 
     return match {
-        index != null =>
-            (memory.readTextColumn(setup.settings.roots, index, false) ?? ""),
+        index != null => setup.settings[index].root,
         _ => setup.root
     }
 }

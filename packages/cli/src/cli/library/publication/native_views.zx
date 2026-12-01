@@ -1,11 +1,8 @@
-import memory from "memory"
-
 import type { StageAbiFile } from "library_stage_host"
-import type { TextColumn } from "memory"
+import type { NativeModules } from "../../command/scope/model"
 
 export type Input = {
-    names: TextColumn,
-    count: u64,
+    modules: NativeModules,
     views: StageAbiFile[]
 }
 
@@ -18,9 +15,9 @@ export default function (in: Input): Output {
         index: 0,
         bindings
     }, {
-        while: state => state.index < in.count,
+        while: state => state.index < in.modules.length,
         next: state => {
-            const name = (memory.readTextColumn(in.names, state.index, false) ?? "")
+            const name = in.modules[state.index].name
             const absent: string? = null
 
             const view = loop({

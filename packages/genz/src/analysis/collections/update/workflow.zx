@@ -1,4 +1,4 @@
-import type { Expressions } from "core/expression_table/model"
+import type { Expressions as TableExpressions } from "core/expression_table/model"
 import type { State as Cache } from "core/integer/map/model"
 import type { Table } from "core/type_table/model"
 import type { Ast } from "../workflow/model"
@@ -13,6 +13,28 @@ export type Evaluation = {
     index: u32,
     value: u32
 }
+
+export type Expressions = TableExpressions.Pick(
+    "kinds",
+    "types",
+    "payloads",
+    "sequence_first",
+    "sequence_count",
+    "sequence_items",
+    "projection_targets",
+    "projection_indices",
+    "object_first",
+    "object_count",
+    "object_field_indices",
+    "object_field_values",
+    "update_targets",
+    "update_indices",
+    "update_values",
+    "collection_kinds",
+    "collection_targets",
+    "collection_arguments",
+    "collection_first"
+)
 
 export type Buffer = {
     types: Table,

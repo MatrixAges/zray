@@ -21,19 +21,11 @@ export default function (in: Input): Output {
         index: 0,
         conflict: false
     }, {
-        while: current => !current.conflict && current.index < current.source.count,
+        while: current => !current.conflict && current.index < current.source.length,
         next: current => {
             current.conflict =
                 bytes.equals(
-                    bytes.fromText(
-                        (
-                            memory.readTextColumn(
-                                current.source.names,
-                                current.index,
-                                false
-                            ) ?? ""
-                        )
-                    ),
+                    bytes.fromText(current.source[current.index].name),
                     current.name
                 )
             current.index += 1
@@ -45,7 +37,7 @@ export default function (in: Input): Output {
         name: bytes.fromText(name),
         module: bytes.fromText(in.module),
         index: 0,
-        count: in.source.file_count,
+        count: in.source.files.count,
         conflict: natives.conflict
     }, {
         while: current => !current.conflict && current.index < current.count,

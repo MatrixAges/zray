@@ -1,8 +1,15 @@
 import type { Input as Lookup } from "../model"
+import type { Input as Publication } from "../publication/model"
 import type { Operation as Input } from "./model"
 
-export type Output = Lookup?
+export type Output = {
+    lookup?: Lookup,
+    publication?: Publication
+}
 
 export default function (in: Input): Output {
-    return in.lookup
+    return in.pick([
+        "lookup",
+        "publication"
+    ])
 }
