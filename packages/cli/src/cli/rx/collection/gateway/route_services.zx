@@ -1,0 +1,18 @@
+import columnValues from "../../../standard/column_values"
+
+import type { TextColumn } from "memory"
+import type { GatewayRoutes } from "rx_collection_host"
+
+export type Input = {
+    services: TextColumn,
+    service_routes: u32[]
+}
+
+export type Output = GatewayRoutes
+
+export default function (in: Input): Output {
+    return {
+        route_services: columnValues(in.services),
+        service_routes: in.service_routes
+    }
+}

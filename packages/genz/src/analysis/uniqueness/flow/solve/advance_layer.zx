@@ -12,9 +12,8 @@ export default function (in: Input): Output {
 
     const next = layer.layer + 1
 
-    const memo = loop({
+    const updates = loop({
         ...layer.pick([
-            "additions",
             "keep",
             "publish"
         ]),
@@ -29,20 +28,14 @@ export default function (in: Input): Output {
                 if (update.keep) {
                     state.keep = state.keep.push(update.key)[0]
                 } else {
-                    const record = {
+                    state.publish = state.publish.push({
                         key: update.key,
                         rows: visit.rows.pick([
                             "held",
                             "text_held",
                             "written"
                         ])
-                    }
-
-                    state.publish = state.publish.push(record)[0]
-                    state.additions = addMemo({
-                        memo: state.additions,
-                        record
-                    })
+                    })[0]
                 }
             }
 
@@ -53,7 +46,12 @@ export default function (in: Input): Output {
 
     return {
         ...layer,
-        ...memo,
+        ...updates,
+        additions: addMemo({
+            memo: layer.additions,
+            records: updates.publish,
+            first: layer.publish.length
+        }),
         layer: next,
         first: layer.ends[layer.layer],
         running: next < layer.ends.length

@@ -2,21 +2,17 @@ import { Request } from "./operation"
 
 import type { Step } from "./operation"
 
-export type Input = [Step, u64]
+export type Input = Step
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
-    const [step, span] = in
-
     $store.emission.operation = {
-        step,
-        span,
+        step: in,
         request: Request.Done,
         uses_parallel: false,
-        allocator_value: 0,
         comparisons: [],
         scalars: [],
         named: false

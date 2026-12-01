@@ -208,6 +208,9 @@ const Traversal = struct {
             state: *host_api.State,
             reply: *std.meta.Child(Store),
             store_0: *Store,
+            pub fn zxScratchBacking(_: @This()) ?std.mem.Allocator {
+                return std.heap.page_allocator;
+            }
             pub fn commit(host: *@This(), pending: rule.zx_pending) Statements.Error!void {
                 const effect = pending.store_0 orelse return;
 
@@ -229,8 +232,14 @@ const Traversal = struct {
 
         var store: Store = &reply;
         var host: Host = .{ .state = &state, .reply = &reply, .store_0 = &store };
+        var traversal = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
-        return @fromBackingInt(try execute(allocator, &input, &host));
+        defer traversal.deinit();
+
+        var buffer: [std.heap.page_size_min]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, traversal.allocator());
+
+        return @fromBackingInt(try execute(scratch.allocator(), &input, &host));
     }
     fn execute(allocator: std.mem.Allocator, input: *const Input, host: anytype) Statements.Error!Output {
         return rule.executeIn(allocator, input, host) catch |err| switch (@as(anyerror, err)) {

@@ -205,7 +205,7 @@ pub fn exprWithCache(self: *Self, id: ir.ExprId, probe: Probe) Error!node.Expres
 
 inline fn evaluate(self: *Self, id: ir.ExprId, prior: ?Probe) Error!node.ExpressionId {
     if (self.iteration_value) |context| {
-        if (generated) return @import("iteration_value/root.zig").Evaluation.lower(context, id, prior orelse .{});
+        if (generated) return @import("expressions/evaluate.zig").lower(self, id, context, prior orelse .{});
         if (try @import("iteration_value/evaluation_seed.zig").lower(context, id)) |value| return value;
     }
 
@@ -213,25 +213,17 @@ inline fn evaluate(self: *Self, id: ir.ExprId, prior: ?Probe) Error!node.Express
 }
 
 pub fn regular(self: *Self, id: ir.ExprId) Error!node.ExpressionId {
-    if (self.cache.read(id, self.cache_reads)) |cached| return cached;
-
-    return lowerUncached(self, id);
+    return self.regularWithCache(id, .{});
 }
 
 pub fn regularWithCache(self: *Self, id: ir.ExprId, probe: Probe) Error!node.ExpressionId {
-    if (!probe.checked) return self.regular(id);
-
-    if (probe.value) |value| {
-        @TypeOf(self.cache).countRead(id, self.cache_reads);
-
-        return @fromBackingInt(value);
-    }
+    if (self.cache.read(id, self.cache_reads, probe)) |value| return value;
 
     return lowerUncached(self, id);
 }
 
 fn lowerUncached(self: *Self, id: ir.ExprId) Error!node.ExpressionId {
-    if (generated) return @import("expressions/evaluate.zig").regular(self, id);
+    if (generated) return @import("expressions/evaluate.zig").lower(self, id, null, .{});
 
     const value = self.program.expression(id);
     const value_type = try self.typeExpr(value.type_id);
@@ -289,8 +281,6 @@ pub fn requestFunction(self: *Self, id: ir.FunctionId, variant: @import("functio
 }
 
 pub fn binary(self: *Self, value: @FieldType(@FieldType(ir.ExpressionRow, "value"), "binary")) Error!node.ExpressionId {
-    if (generated) return @import("expressions/evaluate.zig").binary(self, value);
-
     return @import("operators/seed.zig").binary(self, value);
 }
 
@@ -377,11 +367,6 @@ fn publishExpression(self: *Self, comptime entry: type, input: entry.Input) Erro
     const output = zx.columns.invoke(entry.executeValue, memory.allocator(), input) catch |err| return @import("construction/publication.zig").failure(err);
     const Output = std.meta.Child(entry.Output);
     const composite = @hasField(Output, "nodes");
-
-    if (comptime composite) {
-        if (!output.valid) return error.OutOfMemory;
-    }
-
     const Rows = if (composite) std.meta.Child(@FieldType(Output, "nodes")) else Output;
     const rows = zx.columns.view(Rows, if (composite) output.nodes else output);
     const table = &self.builder.nodes.expressions;

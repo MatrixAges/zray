@@ -4,10 +4,15 @@
     <Args in={Flow.Argument} out={u32} />
 
     <Call
-        module="apply_work"
-        in={{
-            target: $in.origin
-        }}
+        fn="model.lowerExpression"
+        in={[
+            $in.ast.lower,
+            $in.origin,
+            false,
+            null,
+            null,
+            null
+        ]}
     />
 
     <Call
@@ -15,7 +20,7 @@
         in={{
             frame: $in.ast.lower,
             writer: $in.ast.writer,
-            value: $ctx.apply_work
+            value: $ctx.lowerExpression
         }}
     />
 

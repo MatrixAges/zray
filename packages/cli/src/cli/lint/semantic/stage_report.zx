@@ -1,0 +1,39 @@
+import type {
+    Report as Output,
+    SyntaxRequest,
+    Transition as Input
+} from "./model"
+
+export default function (in: Input): Output {
+    const { previous, step } = in
+    const { special } = step
+
+    const continuation = special == null ? step.continuation : special.continuation
+
+    const syntax: SyntaxRequest? = match {
+        continuation == null => null,
+        continuation.pending == null || continuation.effect == null => null,
+        _ => {
+            source: continuation.pending,
+            effect: continuation.effect
+        }
+    }
+
+    return {
+        ...step.omit([
+            "failure",
+            "special",
+            "continuation"
+        ]),
+        next: {
+            ...previous,
+            stage: step.stage,
+            manifest: step.manifest ?? previous.manifest,
+            gateway: step.gateway ?? previous.gateway,
+            continuation: step.continuation,
+            special,
+            source_result: null
+        },
+        syntax
+    }
+}

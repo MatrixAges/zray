@@ -1,5 +1,5 @@
-import type { BuildStatus } from "compilation_host"
 import type { StageExport } from "library_stage_host"
+import type { CommandStatus } from "../../model"
 
 export enum Stage {
     Start,
@@ -34,5 +34,11 @@ export type Step = {
     fallback?: StageExport,
     generation_path?: string,
     staging?: string,
-    status?: BuildStatus
+    completed?: CommandStatus,
+    failure?: Failure
+}
+
+export enum Failure {
+    LibraryInputsChanged,
+    MissingLibraryEntry
 }

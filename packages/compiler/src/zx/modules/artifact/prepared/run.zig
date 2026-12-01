@@ -231,14 +231,7 @@ const Rows = struct {
             rows.* = try allocator.alloc(Binding, if (entry.member) record.reexports.functions.len else record.function_imports.len);
         }
 
-        rows.*[@intCast(entry.row)] = .{
-            .name = entry.name,
-            .namespace = entry.namespace,
-            .id = if (entry.id) |id| @fromBackingInt(id) else null,
-            .input_type = if (entry.input_type) |id| @fromBackingInt(id) else null,
-            .output_type = if (entry.output_type) |id| @fromBackingInt(id) else null,
-            .intrinsic = if (entry.intrinsic) |id| @fromBackingInt(id) else null,
-        };
+        rows.*[@intCast(entry.row)] = try zx.columns.bridge(Binding, allocator, entry);
     }
 
     fn dependency(self: *Rows, allocator: std.mem.Allocator, source: []const Record.Import, entry: anytype) std.mem.Allocator.Error!void {

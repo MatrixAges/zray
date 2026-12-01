@@ -1,8 +1,7 @@
 import bytes from "std:bytes"
 import { Status } from "compilation_host"
 
-import { Layout } from "../lint/index"
-import { ConfigKind } from "../options"
+import explicitLayout from "../configuration/explicit_layout"
 import settings from "./settings"
 
 import type { Options } from "../options"
@@ -22,20 +21,13 @@ export type Output = Request
 export default function (in: Input): Output {
     const { options } = in
 
-    const kind = match {
-        options.config_kind == ConfigKind.manifest => Layout.Manifest,
-        options.config_kind == ConfigKind.index => Layout.Index,
-        options.config_kind == ConfigKind.lock => Layout.Lock,
-        _ => Layout.Unknown
-    }
-
     return {
         ...in.omit(["options"]),
         settings: settings(options),
         lint: match {
             options.linting => {
                 input_path: bytes.fromText(options.input),
-                explicit_kind: kind,
+                explicit_kind: explicitLayout(options.config_kind),
                 workspace: options.workspace_lint,
                 semantic: options.semantic_lint
             },

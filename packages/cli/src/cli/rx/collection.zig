@@ -45,16 +45,8 @@ pub const Result = struct {
     }
 };
 
-pub fn gatewayRoutes(allocator: std.mem.Allocator, definition: *const gateway.Definition) std.mem.Allocator.Error!*const GatewayRoutes {
-    const route_services = try allocator.alloc([]const u8, definition.routes.len);
-
-    for (definition.routes, route_services) |route, *service| service.* = route.service;
-
-    const routes = try allocator.create(GatewayRoutes);
-
-    routes.* = .{ .route_services = route_services, .service_routes = definition.service_routes };
-
-    return routes;
+pub fn gatewayRoutes(allocator: std.mem.Allocator, definition: *const gateway.Definition) !*const GatewayRoutes {
+    return @import("cli_source").gateway_route_services.executeIn(allocator, &.{ .services = @ptrCast(&@import("zx").memory.borrowTextColumn("service", definition.routes)), .service_routes = definition.service_routes });
 }
 
 pub fn load(allocator: std.mem.Allocator, options: Options) !?Result {
@@ -79,10 +71,7 @@ const Collector = @import("references/collector.zig");
 const PhysicalResolution = @import("cli_abi").layouts.@"zig:rx_collection_host".PhysicalResolution;
 const FileRead = @import("cli_abi").layouts.@"zig:rx_collection_host".FileRead;
 const rule = @import("cli_source").collect_rx_sources;
-const WorkState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 const RecordState = std.meta.Child(@FieldType(rule.zx_pending, "store_1"));
-const PhysicalState = std.meta.Child(@FieldType(rule.zx_pending, "store_2"));
-const StoreHost = Inputs.StoreHost(rule, null);
 
 pub const State = struct {
     result: *Result,
@@ -125,13 +114,11 @@ pub const State = struct {
         defer store_arena.deinit();
         defer state.deinit();
 
-        var seen: PhysicalState = &.{ .real_paths = &.{}, .logical_paths = &.{} };
-        var records: RecordState = &.{ .functions = &.{}, .modules = &.{}, .stores = &.{}, .gateway = null };
-        var work: WorkState = &.{ .paths = &.{}, .seen = &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} } };
-        var host: StoreHost = undefined;
-        host.store_0 = &work;
-        host.store_1 = &records;
-        host.store_2 = &seen;
+        var stores: @import("cli_source").@"collect_rx_sources.State" = .{ .arena = &store_arena };
+
+        defer stores.deinit();
+
+        try stores.initialize();
 
         var input = (try @import("cli_source").initial_rx_collection.executeIn(allocator, &.{
             .entry = options.entry,
@@ -143,7 +130,7 @@ pub const State = struct {
         var file: FileRead = undefined;
 
         while (true) {
-            const step = try rule.execute(&store_arena, &input, &host);
+            const step = try rule.execute(&store_arena, &input, &stores);
 
             input = step.*;
             input.waiting = false;
@@ -233,7 +220,6 @@ pub const State = struct {
         if (err == error.OutOfMemory) return err;
 
         return .{
-            .availability = if (err == error.FileNotFound) .Missing else .Failed,
             .problem = @errorName(err),
             .source = &.{},
             .fresh = false,
@@ -268,14 +254,12 @@ fn resolveCollectionPhysicalPath(self: *State, absolute: []const u8) !PhysicalRe
         const problem = try self.fileUnavailable(err);
 
         return .{
-            .availability = problem.availability,
             .real = "",
             .problem = problem.problem,
         };
     };
 
     return .{
-        .availability = .Ready,
         .real = real,
         .problem = "",
     };
@@ -293,7 +277,6 @@ fn readCollectionFile(self: *State, absolute: []const u8, retained: bool) !FileR
     if (text.fresh) if (options.inputs) |inputs| try inputs.record(options.io, absolute, text.bytes);
 
     return .{
-        .availability = .Ready,
         .problem = "",
         .source = text.bytes,
         .fresh = text.fresh,

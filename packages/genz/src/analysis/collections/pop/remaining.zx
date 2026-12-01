@@ -1,4 +1,6 @@
 import slice from "../../../ast/context/slice"
+import choose from "../../state/list/choose"
+import { Storage } from "../../state/list/const"
 import construct from "../../state/list/construct"
 import proven from "../../state/list/proven"
 
@@ -23,12 +25,21 @@ export default function (in: Input): Output {
         }
     }
 
-    const storage = proven({
-        state: shortened.state,
-        ast: in.source.ast,
-        header: in.source.header,
-        unique: in.writable
-    })
+    const known = in.source.header_literal
+
+    const storage = match {
+        known != null => choose({
+            state: shortened.state,
+            condition: in.writable,
+            yes: known ? Storage.Exclusive : Storage.Owned,
+            no: known ? Storage.Shared : Storage.Plain
+        }),
+        _ => proven({
+            state: shortened.state,
+            header: in.source.header,
+            unique: in.writable
+        })
+    }
 
     const value = construct({
         context: storage.state,

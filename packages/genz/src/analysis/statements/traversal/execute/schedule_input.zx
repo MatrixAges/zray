@@ -1,0 +1,23 @@
+import integers from "std:integer"
+
+import type { Input as Output } from "../model"
+import type { Input } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        rows: in.context.control.pick([
+            "statement_kinds",
+            "statement_payloads",
+            "block_first",
+            "block_count",
+            "branch_yes",
+            "branch_no",
+            "selection_first",
+            "selection_count",
+            "case_bodies",
+            "case_values"
+        ]),
+        first: integers.widen(in.first),
+        count: integers.widen(in.count)
+    }
+}

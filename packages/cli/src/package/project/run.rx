@@ -33,7 +33,6 @@
             <If on={$ctx.bindings.diagnostic != null}>
                 <Return
                     value={{
-                        outside_package: false,
                         diagnostic: $ctx.bindings.diagnostic
                     }}
                 />
@@ -62,22 +61,20 @@
                         owner: $ctx.owning.index,
                         entry: $ctx.resolvePublicationPath,
                         bindings: $ctx.bindings,
-                        manifests: $ctx.resolve_graph.graph.manifests,
-                        outside_package: false
+                        manifests: $ctx.resolve_graph.graph.manifests
                     }}
                 />
             </If>
 
             <Return
                 value={{
-                    outside_package: true
+                    diagnostic: "entry file is outside the configured package"
                 }}
             />
         </If>
 
         <Return
             value={{
-                outside_package: false,
                 diagnostic: $ctx.resolve_graph.diagnostic
             }}
         />
@@ -85,7 +82,6 @@
 
     <Return
         value={{
-            outside_package: false,
             diagnostic: $ctx.run.diagnostic
         }}
     />

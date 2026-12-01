@@ -1,0 +1,25 @@
+import memory from "memory"
+
+import type { TextColumn } from "memory"
+
+export type Input = TextColumn
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const empty: string[] = []
+
+    return loop({
+        row: 0,
+        values: empty
+    }, {
+        while: state => state.row < in.count,
+        next: state => {
+            const value = memory.readTextColumn(in, state.row, false) ?? ""
+
+            state.values = state.values.push(value)[0]
+            state.row += 1
+        },
+        return: state => state.values
+    })
+}

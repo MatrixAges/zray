@@ -1,59 +1,17 @@
 <Module>
-    <Type from="index" as="IO" />
     <Type from="turn" as="Backend" />
 
-    <Args in={Backend.Invocation} out={Backend.Step} />
+    <Args in={Backend.Invocation} out={Backend.Turn} />
 
-    <Switch on={$in.phase}>
-        <Case value={Backend.Phase.Start}>
-            <Call module="start" in={$in} />
-
-            <Return value={$ctx.start} />
-        </Case>
-
-        <Case value={Backend.Phase.Prepare}>
-            <Call module="prepare" in={$in} />
-
-            <Return value={$ctx.prepare} />
-        </Case>
-
-        <Case value={Backend.Phase.WorkspaceReady}>
-            <If on={$in.target != null && $in.workspace != null}>
-                <Call
-                    module="active"
-                    in={{
-                        ...$in,
-                        target: $in.target,
-                        workspace: $in.workspace
-                    }}
-                />
-
-                <Return value={$ctx.active} />
-            </If>
-
-            <Return
-                value={{
-                    phase: Backend.Phase.Done,
-                    status: IO.Status.Failed
-                }}
-            />
-        </Case>
-
-        <Case value={Backend.Phase.ObservedReady}>
-            <Call module="observed_ready" in={$in} />
-
-            <Return value={$ctx.observed_ready} />
-        </Case>
-    </Switch>
+    <Call module="step" in={$in} />
 
     <Call
-        fn="publication_decision"
-        in={$in.pick([
-            "phase",
-            "observation",
-            "observed_published"
-        ])}
+        fn="handoff"
+        in={{
+            previous: $in,
+            step: $ctx.step
+        }}
     />
 
-    <Return value={$ctx.publication_decision} />
+    <Return value={$ctx.handoff} />
 </Module>

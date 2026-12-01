@@ -7,16 +7,11 @@ import type { Lowering, StatementCases } from "lowering_host"
 import type {
     Environment as References
 } from "../../../functions/requests/reference/model"
-import type {
-    Expressions as SelectionExpressions
-} from "../../../selection/labels/model"
-import type { Values as StoreValues } from "../../../store/begin/model"
+import type { Effects } from "../../emit/set_effects"
 import type { Write } from "../commit"
-import type { Action, Schedule } from "../model"
+import type { Action, Rows, Schedule } from "../model"
 
-export type Control = ControlTable.Pick(
-    "statement_kinds",
-    "statement_payloads",
+export type Control = Rows & ControlTable.Pick(
     "evaluations",
     "constant_symbols",
     "constant_values",
@@ -29,10 +24,7 @@ export type Control = ControlTable.Pick(
     "destructure_count",
     "destructure_symbols",
     "selection_subjects",
-    "selection_first",
-    "selection_count",
     "selection_exhaustive",
-    "case_values",
     "parallel_first",
     "parallel_count",
     "parallel_values",
@@ -73,16 +65,12 @@ export type Context = {
     frame: Lowering,
     writer: AstWriter,
     control: Control,
-    expressions: SelectionExpressions,
-    consumer_expressions: Expressions,
-    captures: u32[],
+    expressions: Expressions,
     types: TypeTable,
-    store_values: StoreValues,
     function_modes: StoreMode[],
     function_inputs: u32[],
     function_outputs: u32[],
     references: References,
-    call_arguments: u32[],
     output_type: u32,
     store_mode: StoreMode,
     store_count: u64,
@@ -96,12 +84,19 @@ export type Context = {
 
 export type Input = {
     context: Context,
-    plan: Schedule,
     first: u32,
     count: u32
 }
 
-export type Run = Input.Pick("context", "plan")
+export type Planned = Input & {
+    plan: Schedule
+}
+
+export type Published = Effects & {
+    span?: u64
+}
+
+export type Run = Planned.Pick("context", "plan")
 
 export type Step = Input.Pick("context") & {
     state: State,

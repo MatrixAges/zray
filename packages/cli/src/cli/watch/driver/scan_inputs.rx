@@ -3,13 +3,17 @@
 
     <Args in={Driver.Exchange} out={Driver.Exchange} />
 
-    <If on={$in.response.snapshot != null}>
+    <If on={$in.response.snapshot != null && $in.poll != null}>
         <Call module="../observation/poll" in={$in.response.snapshot} />
 
         <Return
             value={{
                 ...$in,
                 phase: Driver.Phase.PollScan,
+                poll: {
+                    ...$in.poll,
+                    changed: !$ctx.poll.same
+                },
                 request: {
                     operation: Driver.Operation.ApplyScan,
                     scan: $ctx.poll

@@ -1,0 +1,21 @@
+import { Admission } from "native_scope_host"
+
+import { Phase } from "./workflow"
+
+import type { Input as Request } from "./workflow"
+
+export type Input = Request.Pick("count", "workspace")
+
+export type Output = Request
+
+export default function (in: Input): Output {
+    return {
+        ...in,
+        phase: Phase.Next,
+        waiting: false,
+        row: 0,
+        status: Admission.Valid,
+        interface_row: 0,
+        interfaces: []
+    }
+}

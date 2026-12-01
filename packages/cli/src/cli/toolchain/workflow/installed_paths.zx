@@ -1,3 +1,5 @@
+import os from "std:os"
+
 import join from "../../standard/path/join"
 import {
     official_lib,
@@ -11,7 +13,6 @@ import type { Output } from "./model"
 
 export type Input = {
     root: string,
-    windows: bool,
     executable?: string,
     library?: string
 }
@@ -29,7 +30,7 @@ export default function (in: Input): Output {
 
     const executable = in.executable ?? join([
         zig,
-        in.windows ? windows_zig_executable : zig_directory
+        os.platform() == "win32" ? windows_zig_executable : zig_directory
     ])
 
     const library = in.library ?? join([

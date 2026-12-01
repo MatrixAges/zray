@@ -3,10 +3,8 @@ const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const Sequence = @import("../../node/blocks.zig").Sequence;
 const lists = @import("../state_value/list.zig");
 const elements = @import("../state_value/element_emission.zig").Elements;
-const evaluation = @import("../expressions/evaluate.zig");
 const publication = @import("../construction/publication.zig");
 const entry = @import("generated_run_collection_operation");
 const Input = std.meta.Child(entry.Input);
@@ -37,10 +35,10 @@ const Host = struct {
     owner: *Comparisons,
     work: *Work,
     allocator: std.mem.Allocator,
-    store_0: *const Work.View,
+    store_0: *Work.View,
     store_1: *const ComparisonRows,
     pub fn commit(self: Host, pending: anytype) Error!void {
-        try self.work.runCollectionWork(pending.store_0);
+        try self.work.runCollectionWork(self.store_0, pending.store_0);
 
         const rows = pending.store_1 orelse return;
 
@@ -59,10 +57,6 @@ pub fn run(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only
     defer scratch.deinit();
 
     const source_type: ir.TypeId = @fromBackingInt(self.program.expressions.types[@backingInt(operation.target)]);
-    var body = self.builder.statementSequence(self.workspace);
-
-    defer body.deinit();
-
     var types: std.meta.Child(@FieldType(Elements, "types")) = undefined;
     const element_source = element_emission.borrowSource(Elements, self, &types);
     const context = if (operation.kind == .push or operation.kind == .concat) self.loop_fields else null;
@@ -132,8 +126,8 @@ pub fn run(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only
 
     const comparisons = self.comparisons;
     const comparison_view: ComparisonRows = &comparisons.view;
-    var work: Work = .{ .lowering = self, .sequence = &body };
-    const work_view: Work.View = &work.state;
+    var work: Work = .{ .lowering = self };
+    var work_view: Work.View = &work.state;
 
     const host: Host = .{
         .owner = comparisons,

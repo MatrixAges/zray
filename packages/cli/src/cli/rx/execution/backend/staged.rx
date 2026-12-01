@@ -57,9 +57,19 @@
             />
         </If>
 
+        <Call
+            module="../../../publication/staged/publish"
+            in={{
+                binary_source: $in.files.binary,
+                binary_target: $in.output
+            }}
+        />
+
         <Return
             value={{
-                phase: Backend.Phase.PublishStaged
+                phase: Backend.Phase.Done,
+                status:
+                    $ctx.publish ? IO.Status.Success : IO.Status.UnsupportedBuildArtifact
             }}
         />
     </If>

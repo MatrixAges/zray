@@ -1,3 +1,5 @@
+import { load_denominator, load_numerator } from "core/integer/map/const"
+import lookup from "core/integer/map/lookup"
 import put from "core/integer/map/put"
 
 import read from "./read"
@@ -19,11 +21,32 @@ export default function (in: Input): Output {
         "sparse"
     ]))
 
-    const state = put(in.pick([
+    const operand = in.pick([
         "state",
         "key",
         "value"
-    ]))
+    ])
+
+    const limit = in.state.metadata.length * load_numerator / load_denominator
+
+    if (in.state.count + 1 > limit) {
+        const slot = lookup({
+            ...in.state.omit(["values"]),
+            key: in.key
+        })
+
+        if (slot != null) {
+            return {
+                state: {
+                    ...in.state,
+                    values: in.state.values.with(slot, in.value)
+                },
+                prior
+            }
+        }
+    }
+
+    const state = put(operand)
 
     return {
         state,

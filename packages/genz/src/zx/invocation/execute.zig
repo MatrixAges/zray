@@ -44,7 +44,6 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, source_call: anytype, bor
         .queries = zx.columns.slice(@FieldType(PlanInput, "queries"), self.state_plan.queries),
         .active = self.state_active,
         .allows_allocation = self.allows_allocation,
-        .function = index,
         .value_functions = self.value_functions,
         .constructed_outputs = self.constructed_outputs,
         .pure_functions = self.pure_functions,

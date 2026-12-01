@@ -50,6 +50,7 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
 
         var store: Store = &.{
             .request = null,
+            .reply = false,
             .available = false,
             .body = null,
             .grew = false,
@@ -82,12 +83,7 @@ const Host = struct {
         const effect = exchange.request.?;
         const frame = host.frame;
         const ctx = frame.ctx;
-
-        const reply = switch (effect.step) {
-            .PrepareReplay, .ClaimBody, .ScanReplay, .RecoverVisit => try host.temporary.create(Exchange),
-            else => null,
-        };
-
+        const reply = if (exchange.reply) try host.temporary.create(Exchange) else null;
         var next = exchange.*;
 
         switch (effect.step) {

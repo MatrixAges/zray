@@ -4,13 +4,16 @@
 
     <Args in={Compile.Request} out={Compile.Outcome} />
 
-    <If on={$in.text != null}>
+    <If on={$in.text != null && $in.text.source != null && $in.source != null}>
         <Call
             module="output"
             in={{
                 settings: $in.settings,
                 formatting_notice: $in.formatting_notice,
-                text: $in.text.omit(["issue"])
+                input: $in.input,
+                original: $in.source,
+                source: $in.text.source,
+                abi: $in.text.abi
             }}
         />
 

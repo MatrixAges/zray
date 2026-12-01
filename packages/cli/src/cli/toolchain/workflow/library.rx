@@ -1,18 +1,10 @@
 <Module>
-    <Type from="model" as="Toolchain" />
+    <Args in={string} out={string?} />
 
-    <Args in={Toolchain.Probe} out={string?} />
-
-    <Call fn="index.pathParent" in={$in.executable} />
+    <Call fn="index.pathParent" in={$in} />
 
     <If on={$ctx.pathParent != null}>
-        <Call
-            fn="find_library"
-            in={{
-                parent: $ctx.pathParent,
-                suffixes: $in.suffixes
-            }}
-        />
+        <Call fn="find_library" in={$ctx.pathParent} />
 
         <Return value={$ctx.find_library} />
     </If>

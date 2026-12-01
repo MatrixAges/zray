@@ -17,7 +17,6 @@ const Invocation = std.meta.Child(application_entry.Input);
 const Workspace = std.meta.Child(std.meta.Child(@FieldType(Invocation, "workspace")));
 const NodeSources = std.meta.Child(std.meta.Child(@FieldType(Invocation, "node_sources")));
 const ObservedBuild = std.meta.Child(std.meta.Child(@FieldType(Invocation, "observed_result")));
-pub const RxStatus = @import("cli_abi").native.@"zig:rx_execution_host".Status;
 const application_entry = source.build_native_application;
 
 fn emptyHistory(comptime State: type) std.meta.Child(State) {
@@ -49,48 +48,9 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     else
         std.Target.Query{};
 
-    const backend_target: layouts.BackendTarget = if (target_query) |query| .{
-        .arch = if (query.cpu_arch) |arch| @tagName(arch) else null,
-        .os = if (query.os_tag) |os| @tagName(os) else null,
-        .host_arch = @tagName(builtin.cpu.arch),
-        .host_os = @tagName(builtin.os.tag),
-        .node_library = options.node_library,
-    } else |_| undefined;
-
-    const host = @tagName(builtin.cpu.arch) ++ "-" ++ @tagName(builtin.os.tag);
-
-    const configured_target: ?[]const u8 = if (options.target) |explicit| explicit else target: {
-        const use_host_target = try @import("cli_source").native_build_host_target.executeValue(scratch, &.{
-            .host = host,
-            .bundled = @import("bundle").zig_host,
-        });
-
-        break :target if (use_host_target) try builtin.target.zigTriple(scratch) else null;
-    };
-
-    const Settings = std.meta.Child(@FieldType(std.meta.Child(application_entry.Input), "command"));
-
-    const settings: Settings = .{
-        .tool = toolchain.executable,
-        .library = toolchain.library,
-        .optimize = @tagName(options.optimize),
-        .target = configured_target,
-        .cpu = options.cpu,
-        .libraries = project.config.libraries,
-        .state = bundle.state_module,
-        .imports = bundle.entry.imports,
-    };
-
-    const environment = try source.backend_environment.executeIn(scratch, &.{ .names = context.environment.keys(), .values = context.environment.values() });
+    const configured_target = if (options.target == null and try source.native_build_host_target.executeValue(scratch, &.{ .host = @tagName(builtin.cpu.arch) ++ "-" ++ @tagName(builtin.os.tag), .bundled = @import("bundle").zig_host })) try builtin.target.zigTriple(scratch) else null;
     const configured_global = context.environment.get("ZIG_GLOBAL_CACHE_DIR");
     const toolchain_root = if (configured_global == null) try @import("toolchain_cache").root(scratch, context.environment) else null;
-
-    const protocol: layouts.ProtocolConfig = .{
-        .version = backend.protocol.version,
-        .config_size = backend.protocol.config_size,
-        .digest_size = backend.protocol.digest_size,
-    };
-
     const observation_context = if (tracking) |inputs| inputs.context() else undefined;
     var random: [16]u8 = undefined;
 
@@ -99,14 +59,6 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     var borrowed_abi: abi_input.Borrowed = undefined;
     const abi = borrowed_abi.init(bundle.native_modules, bundle.modules, project);
     const module_sources = memory.borrowTextColumn("source", bundle.modules);
-
-    const workspace_modules: std.meta.Child(@FieldType(Workspace, "modules")) = .{
-        .count = bundle.modules.len,
-        .paths = @ptrCast(&generated_names),
-        .sources = @ptrCast(&module_sources),
-    };
-
-    var identity: std.meta.Child(@FieldType(Workspace, "identity")) = undefined;
     var workspace: Workspace = undefined;
     var node_sources: NodeSources = undefined;
     var observed_build: ObservedBuild = undefined;
@@ -122,27 +74,34 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
             .identities = bundle.native_modules.identities,
             .plan = &abi,
         },
-        .environment = environment,
-        .protocol = &protocol,
+        .environment = &.{
+            .names = context.environment.keys(),
+            .values = context.environment.values(),
+        },
+        .version = builtin.zig_version_string,
         .configured_global = configured_global,
         .toolchain_root = toolchain_root,
-        .separator = &.{std.fs.path.sep},
         .bundled_runner = bundle.runner,
         .has_signature = bundle.signature != null,
         .native_ports = try hasNativePorts(scratch, bundle),
-        .target = if (target_query) |_| &backend_target else |_| null,
-        .command = &settings,
+        .target = if (target_query) |query| &.{ .arch = if (query.cpu_arch) |arch| @tagName(arch) else null, .os = if (query.os_tag) |os| @tagName(os) else null, .host_arch = @tagName(builtin.cpu.arch), .host_os = @tagName(builtin.os.tag) } else |_| null,
+        .command = &.{
+            .tool = toolchain.executable,
+            .library = toolchain.library,
+            .target = configured_target,
+            .libraries = project.config.libraries,
+            .state = bundle.state_module,
+            .imports = bundle.entry.imports,
+        },
         .previous_backend = previous_backend,
         .observed_paths = observed_paths,
         .generated = &.{
             .count = bundle.modules.len,
             .names = @ptrCast(&generated_names),
+            .sources = @ptrCast(&module_sources),
             .imports = @ptrCast(&generated_imports),
         },
         .native = &.{
-            .environment = environment,
-            .protocol = &protocol,
-            .observed = context.watch != null,
             .count = native_modules.len,
             .imports = @ptrCast(&native_imports),
             .modules = &native_input.modules,
@@ -167,13 +126,11 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
             return err;
         };
 
+        invocation = step.next.*;
+
         switch (step.phase) {
-            .Done => break step.status.?,
-            .Prepare => {
-                invocation.phase = .Prepare;
-                invocation.files = step.files;
-                invocation.bindings = step.bindings;
-            },
+            .Done => break step,
+            .Prepare => {},
             .RenderBindings => {
                 const signature = bundle.signature.?;
 
@@ -200,9 +157,9 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
                 const result_source = try compiler.zig.host.result(scratch, options.result == .json);
                 const runner = try runnerSource(scratch, bundle, step.runner);
 
-                identity = .{
+                workspace = .{
                     .entry = bundle.entry.source,
-                    .abi = rendered.source,
+                    .abi = rendered,
                     .runner = runner,
                     .result = result_source,
                     .configuration = configuration,
@@ -214,26 +171,17 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
                     }, .{}),
                 };
 
-                workspace = .{
-                    .separator = invocation.separator,
-                    .identity = &identity,
-                    .views = rendered.views,
-                    .modules = &workspace_modules,
-                };
-                invocation.resources = resources;
                 invocation.workspace = &workspace;
-                invocation.phase = .WorkspaceReady;
             },
             .ResolveArtifact => {
                 observed_build = step.observed_result.?.*;
                 observed_build.executable = try observed.artifactName(context.io, scratch, options);
                 invocation.observed_result = &observed_build;
-                invocation.phase = .ObservedReady;
             },
             .ReportTranslation => {
                 if (step.response) |response| try reportTranslationFailure(context.io, response);
 
-                break .Failed;
+                return .failed;
             },
             .ReportObserved => {
                 const observation = step.observation.?;
@@ -242,52 +190,21 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
                 watch.backend_paths = try retainBackendPaths(watch.backend_owner.allocator(), observation.dependencies.paths);
 
                 try backend.report(observation.response, context.stderr);
-
-                invocation.observation = observation;
-                invocation.bindings = step.bindings;
-                invocation.phase = .AuthorizePublication;
             },
             .PublishObserved => {
                 invocation.observed_published = try observed.publish(context.io, scratch, context.watch.?.inputs, options, invocation.observation.?, invocation.bindings);
-                invocation.phase = .ObservedPublished;
             },
-            .PublishStaged => {
-                const files = invocation.files.?;
-
-                try publishStaged(context.io, scratch, files.binary, invocation.output);
-
-                invocation.phase = .StagedPublished;
-            },
-            .Start, .WorkspaceReady, .ObservedReady, .AuthorizePublication, .ObservedPublished, .StagedPublished => unreachable,
+            .Start, .WorkspaceReady, .ObservedReady, .AuthorizePublication, .ObservedPublished => unreachable,
         }
     };
 
-    return switch (result) {
-        .Success => .success,
-        .Failed => .failed,
-        .BackendFailed => .backend_failed,
-        .Retry => .retry,
+    if (result.completed) |status| return status;
+
+    return switch (result.status.?) {
+        .Success, .Failed, .BackendFailed, .Retry => unreachable,
         .InvalidTarget => if (target_query) |_| unreachable else |err| err,
         .IncompleteInputs => error.IncompleteBackendInputs,
         inline else => |failure| @field(anyerror, @tagName(failure)),
-    };
-}
-
-pub fn status(result: anytype) Compile.Status {
-    return switch (result) {
-        .Success => .success,
-        .Failed => .failed,
-        .BackendFailed => .backend_failed,
-        .Retry => .retry,
-    };
-}
-
-pub fn sourceStatusAs(comptime Target: type, result: Compile.Status) Target {
-    return switch (result) {
-        .success => .Success,
-        .failed => .Failed,
-        .backend_failed => .BackendFailed,
-        .retry => .Retry,
     };
 }
 
@@ -324,20 +241,6 @@ fn reportTranslationFailure(io: std.Io, result: *const layouts.ReceivedResponse)
 
     try backend.report(result, &stderr.interface);
     try stderr.interface.flush();
-}
-
-fn publishStaged(io: std.Io, allocator: std.mem.Allocator, binary: []const u8, output: []const u8) !void {
-    const directory = try std.Io.Dir.cwd().openDir(io, std.fs.path.dirname(binary).?, .{ .iterate = true });
-
-    defer directory.close(io);
-
-    const published = try source.publish_staged.executeIn(allocator, &.{
-        .binary_source = binary,
-        .binary_target = output,
-        .directory = @import("publication_host").handleValue(directory),
-    }, io);
-
-    if (!published) return error.UnsupportedBuildArtifact;
 }
 
 fn hasNativePorts(allocator: std.mem.Allocator, bundle: *const compiler.zig.ModuleBundle) !bool {

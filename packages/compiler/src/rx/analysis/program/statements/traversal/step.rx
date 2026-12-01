@@ -6,34 +6,39 @@
 
     <Store from="publication" as="publication" />
 
-    <Call
-        fn="stage"
-        in={{
-            step: Publication.Step.SelectWriter,
-            block: $in.events[$in.row].block
-        }}
-        setter={[$store.publication.effect]}
-    />
+    <If on={$in.selected != $in.events[$in.row].block}>
+        <Call
+            fn="stage"
+            in={{
+                step: Publication.Step.SelectWriter,
+                block: $in.events[$in.row].block
+            }}
+            setter={[$store.publication.effect]}
+        />
+    </If>
 
     <Call
         module="apply"
         in={{
             control: $in.control,
-            scopes: $in.scopes,
+            active: $in.active,
+            saved: $in.saved,
             event: $in.events[$in.row],
             call_ids: $in.call_ids,
             offset: $in.offset
         }}
     />
 
-    <Call
-        fn="stage"
-        in={{
-            step: Publication.Step.Publish,
-            write: $ctx.apply.effect.omit(["scope"])
-        }}
-        setter={[$store.publication.effect]}
-    />
+    <If on={$ctx.apply.effect.scope == null}>
+        <Call
+            fn="stage"
+            in={{
+                step: Publication.Step.Publish,
+                write: $ctx.apply.effect.omit(["scope"])
+            }}
+            setter={[$store.publication.effect]}
+        />
+    </If>
 
     <Call
         fn="advance"

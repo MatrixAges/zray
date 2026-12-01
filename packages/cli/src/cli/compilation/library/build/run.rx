@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="Library" />
-    <Type from="../../index" as="Compile" />
+    <Type from="../../model" as="Compile" />
 
     <Args in={Library.Input} out={Library.Step} />
 
@@ -10,7 +10,7 @@
                 <Return
                     value={{
                         stage: Library.Stage.Done,
-                        status: Compile.BuildStatus.MissingEntry
+                        failure: Library.Failure.MissingLibraryEntry
                     }}
                 />
             </If>
@@ -143,7 +143,7 @@
             <Return
                 value={{
                     stage: Library.Stage.Done,
-                    status: $ctx.publication_status
+                    ...$ctx.publication_status
                 }}
             />
         </Case>
@@ -152,7 +152,7 @@
     <Return
         value={{
             stage: Library.Stage.Done,
-            status: Compile.BuildStatus.Failed
+            completed: Compile.CommandStatus.failed
         }}
     />
 </Module>

@@ -1,14 +1,23 @@
 import { SourceAction as Action } from "../../load/model"
-import { missing_source, rx_source } from "./const"
+import { dependency_cycle, dependency_depth, missing_source, rx_source } from "./const"
+import { Location } from "./effect"
+
+import type { Diagnostic as Output } from "./effect"
 
 export type Input = Action
 
-export type Output = string
-
 export default function (in: Input): Output {
-    return match in {
-        Action.RejectRx => rx_source,
-        Action.Missing => missing_source,
-        _ => ""
+    const whole_module = in == Action.Cycle || in == Action.Depth
+
+    return {
+        code: "module",
+        location: whole_module ? Location.Module : Location.Import,
+        message: match in {
+            Action.RejectRx => rx_source,
+            Action.Missing => missing_source,
+            Action.Cycle => dependency_cycle,
+            Action.Depth => dependency_depth,
+            _ => ""
+        }
     }
 }

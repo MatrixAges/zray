@@ -5,13 +5,12 @@
     <Args in={Collection.Input} out={Collection.Input} />
 
     <If on={$in.file != null && $in.selected != null && $in.kind != null}>
-        <If on={$in.file.availability != IO.Availability.Ready}>
+        <If on={$in.file.problem != ""}>
             <Call
                 module="files/unavailable"
                 in={{
                     kind: $in.kind,
                     first: $in.index == 0,
-                    availability: $in.file.availability,
                     problem: $in.file.problem
                 }}
             />

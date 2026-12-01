@@ -14,20 +14,32 @@
     </If>
 
     <If on={$in.entries[$in.index].kind == IO.ResourceKind.Regular}>
-        <Call
-            fn="../../standard/path/join"
-            in={[
-                $in.destination,
-                $in.entries[$in.index].path
-            ]}
-        />
+        <Task name="source" out={$ctx.join}>
+            <Call
+                fn="../../standard/path/join"
+                in={[
+                    $in.source,
+                    $in.entries[$in.index].path
+                ]}
+            />
+        </Task>
+
+        <Task name="target" out={$ctx.join}>
+            <Call
+                fn="../../standard/path/join"
+                in={[
+                    $in.destination,
+                    $in.entries[$in.index].path
+                ]}
+            />
+        </Task>
 
         <Call
             fn="../index.copyPublishedFile"
             in={[
-                $in.entries[$in.index].path,
-                $ctx.join,
-                $in.directory
+                $ctx.task.source,
+                $ctx.task.target,
+                null
             ]}
         />
 

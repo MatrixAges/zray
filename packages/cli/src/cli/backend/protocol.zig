@@ -1,13 +1,5 @@
 const std = @import("std");
-const builtin = @import("builtin");
 const Message = std.zig.Server.Message;
-
-pub const protocol = .{
-    .version = builtin.zig_version_string,
-    .config_size = @sizeOf(Message.Config),
-    .digest_size = std.Build.Cache.bin_digest_len,
-};
-
 const source = @import("cli_source");
 const constants = source.process_constants.@"zx.constants";
 const frame_constants = source.frame_constants.@"zx.constants";
@@ -20,6 +12,10 @@ comptime {
     checkLayout(std.zig.ErrorBundle.ReferenceTrace, &.{ "decl_name", "src_loc" }, diagnostic_constants.trace_words);
 
     if (@sizeOf(Message.Header) != frame_constants.frame_header_size or
+        @sizeOf(Message.Config) != frame_constants.config_size or
+
+        std.Build.Cache.bin_digest_len != frame_constants.digest_size or
+
         @sizeOf(Message.ErrorBundle) != frame_constants.error_bundle_header_size or
         @sizeOf(u32) != frame_constants.word_size or
         @backingInt(Message.Tag.zig_version) != frame_constants.version_tag or

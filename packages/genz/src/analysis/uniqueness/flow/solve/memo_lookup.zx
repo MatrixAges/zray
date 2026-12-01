@@ -1,10 +1,10 @@
 import bytes from "std:bytes"
+import crypto from "std:crypto"
 import integers from "std:integer"
 import { sha256_digest_width } from "core/const"
 import memory from "memory"
 
 import touch from "../../memo/table/touch"
-import assemble from "../key/assemble"
 import { identity_domain } from "../key/const"
 import word from "../key/word"
 import flags from "./memo_flag_bytes"
@@ -28,7 +28,16 @@ export default function (in: Input): Output {
 
     const calls = in.source.expressions.call_functions
     const offset = integers.widen(in.index) * sha256_digest_width
-    const parts: u8[][] = []
+
+    const parts: u8[][] = [
+        bytes.fromText(identity_domain),
+        memo.types,
+        memory.borrowU8Range(
+            memo.contents,
+            offset,
+            sha256_digest_width
+        )
+    ]
 
     const encoded = loop({
         cursor: 0,
@@ -71,18 +80,7 @@ export default function (in: Input): Output {
         return: state => state.parts
     })
 
-    const key = assemble({
-        seed: bytes.join(bytes.fromText(""), [
-            bytes.fromText(identity_domain),
-            memo.types,
-            memory.borrowU8Range(
-                memo.contents,
-                offset,
-                sha256_digest_width
-            )
-        ]),
-        callees: bytes.join(bytes.fromText(""), encoded)
-    })
+    const key = crypto.sha256Parts(encoded)
 
     const added = touch({
         keys: in.additions.keys,

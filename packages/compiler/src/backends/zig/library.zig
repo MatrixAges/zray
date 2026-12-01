@@ -806,11 +806,7 @@ pub const Gateway = struct {
 
         switch (output.status) {
             .Valid => {},
-            .InvalidModule => return error.InvalidModule,
-            .UnsupportedHostReference => return error.UnsupportedHostReference,
-            .ConflictingStore => return error.ConflictingStore,
-            .MissingInitializer => return error.MissingInitializer,
-            .InvalidInitializer => return error.InvalidInitializer,
+            inline else => |status| return @field(BindingError, @tagName(status)),
         }
 
         const object_columns = if (generating.zx.state.generated)
@@ -828,16 +824,7 @@ pub const Gateway = struct {
         return .{
             .objects = objects,
             .object_columns = object_columns,
-            .bound = .{
-                .indices = output.indices,
-                .writable = output.access,
-                .ends = output.ends,
-                .requires_io = output.requires_io,
-                .requires_process = output.requires_process,
-                .types = library.program.types,
-                .input_types = output.input_types,
-                .output_types = output.output_types,
-            },
+            .bound = zx.columns.view(generating.gateway.entry.ServiceColumns, output.bound),
         };
     }
 };

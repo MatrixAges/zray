@@ -1,12 +1,19 @@
-export type Input = {
+export type Effects = {
     uses_context: bool,
     uses_parallel: bool
 }
+
+export type Input = [Effects, Effects]
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
-    $store.traversal.effects = in
+    const [before, observed] = in
+
+    $store.traversal.effects = {
+        uses_context: before.uses_context || observed.uses_context,
+        uses_parallel: before.uses_parallel || observed.uses_parallel
+    }
 }

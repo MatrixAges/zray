@@ -1,0 +1,17 @@
+import { Issue } from "../path/model"
+import { Status } from "./model"
+
+export type Input = Issue
+
+export type Output = Status
+
+export default function (in: Input): Output {
+    return match in {
+        Issue.InvalidPath => Status.InvalidNativeResourcePath,
+        Issue.OutsideModule => Status.NativeResourceOutsideModule,
+        Issue.InvalidSource => Status.InvalidNativeSource,
+        Issue.InvalidImport => Status.InvalidNativeImport,
+        Issue.InvalidLiteral => Status.InvalidLiteral,
+        _ => Status.UnsupportedNativeResource
+    }
+}

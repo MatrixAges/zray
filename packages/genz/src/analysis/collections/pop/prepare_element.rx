@@ -1,0 +1,75 @@
+<Module>
+    <Type from="element_input" as="Element" />
+
+    <Args in={Element.Input} out={Element.Output} />
+
+    <If on={$in.choice.passthrough}>
+        <Return value={null} />
+    </If>
+
+    <If on={$in.choice.stored}>
+        <Call
+            fn="element_input.materializeType"
+            in={[
+                $in.source.ast.lower,
+                $in.choice.type_id,
+                Element.StoredType.StateType
+            ]}
+        />
+
+        <Call fn="../../../ast/rows/origin" in={$in.source.ast.writer} />
+
+        <Call
+            fn="prepare_input"
+            in={[
+                $in.choice,
+                null,
+                $ctx.materializeType,
+                $ctx.origin
+            ]}
+        />
+
+        <Return value={$ctx.prepare_input} />
+    </If>
+
+    <Task name="before" out={$ctx.origin}>
+        <Call fn="../../../ast/rows/origin" in={$in.source.ast.writer} />
+    </Task>
+
+    <Call
+        module="../../state/conversion/prepare/run"
+        in={{
+            view: {
+                frame: $in.source.ast.lower,
+                source: {
+                    source: {
+                        ...$in.source.conversion.source,
+                        root: $in.choice.type_id,
+                        mode: $in.choice.mode
+                    },
+                    states: $in.source.conversion.resources.types.state_types,
+                    views: $in.source.conversion.resources.types.views
+                }
+            },
+            resources: $in.source.conversion.resources,
+            check_view: false,
+            value: 0,
+            shared: $in.source.shared,
+            capture: $ctx.task.before.capture
+        }}
+    />
+
+    <Call fn="../../../ast/rows/origin" in={$in.source.ast.writer} />
+
+    <Call
+        fn="prepare_input"
+        in={[
+            $in.choice,
+            $ctx.run,
+            0,
+            $ctx.origin
+        ]}
+    />
+
+    <Return value={$ctx.prepare_input} />
+</Module>

@@ -10,7 +10,6 @@ const memory = zx.memory;
 const Input = std.meta.Child(rule.Input);
 const LayoutInput = std.meta.Child(@FieldType(Input, "layout"));
 const Modules = std.meta.Child(@FieldType(LayoutInput, "generated"));
-const InventoryState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 
 pub const Request = struct {
     io: std.Io,
@@ -44,13 +43,6 @@ const ModuleColumns = struct {
     }
 };
 
-const InventoryHost = struct {
-    store_0: *InventoryState,
-    pub fn commit(self: *InventoryHost, pending: anytype) error{}!void {
-        if (pending.store_0) |next| self.store_0.* = next;
-    }
-};
-
 pub fn write(request: Request) ![]const []const u8 {
     const directory = try std.Io.Dir.cwd().openDir(request.io, request.directory, .{});
 
@@ -61,8 +53,14 @@ pub fn write(request: Request) ![]const []const u8 {
 
     native_input.init(request.loaded);
 
-    var collected: InventoryState = &.{ .paths = &.{}, .digests = &.{} };
-    var inventory_host: InventoryHost = .{ .store_0 = &collected };
+    var initialization = std.heap.ArenaAllocator.init(request.backing);
+    var inventory: @import("cli_source").@"library_stage_write.State" = .{ .arena = &initialization };
+
+    defer initialization.deinit();
+    defer inventory.deinit();
+
+    try inventory.initialize();
+
     const config = &request.loaded.config;
     const bundle = request.bundle;
     const exported = memory.borrowTextColumn("name", request.library.exports);
@@ -121,7 +119,7 @@ pub fn write(request: Request) ![]const []const u8 {
     })).*;
 
     while (true) {
-        const step = try rule.executeIn(request.allocator, &input, &inventory_host, request.io);
+        const step = try rule.executeIn(request.allocator, &input, &inventory, request.io);
 
         input = step.*;
 

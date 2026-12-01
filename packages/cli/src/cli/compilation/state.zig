@@ -14,19 +14,7 @@ const rules = @import("cli_source");
 const Entry = rules.compile_command;
 pub const Options = std.meta.Child(std.meta.Child(rules.arguments.Output));
 const SemanticWalk = rules.walk_semantic_cache;
-const Store0 = std.meta.Child(@FieldType(SemanticWalk.zx_pending, "store_0"));
-const Store1 = std.meta.Child(@FieldType(SemanticWalk.zx_pending, "store_1"));
-const WalkInput = std.meta.Child(SemanticWalk.Input);
-const Event = std.meta.Child(std.meta.Child(@FieldType(WalkInput, "event")));
-const StoreHost = Inputs.StoreHost(SemanticWalk, null);
-
-fn initialCacheStore(comptime Pointer: type) Pointer {
-    if (@hasField(std.meta.Child(Pointer), "keys")) return &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} };
-
-    return &.{ .loaded = 0, .discarded = 0, .written = 0, .native_loaded = 0, .native_written = 0 };
-}
-
-pub const Status = enum { success, failed, retry, backend_failed };
+pub const Status = std.meta.Child(@FieldType(std.meta.Child(Entry.Output), "completed"));
 
 pub const Context = struct {
     io: std.Io,
@@ -106,11 +94,11 @@ pub fn run(context: Context) !Status {
     })).*;
 
     const settings = request.settings;
-    var store_0 = initialCacheStore(Store0);
-    var store_1 = initialCacheStore(Store1);
-    var cache_host: StoreHost = undefined;
-    cache_host.store_0 = &store_0;
-    cache_host.store_1 = &store_1;
+    var cache_state: rules.@"walk_semantic_cache.State" = .{ .arena = &arena };
+
+    defer cache_state.deinit();
+
+    try cache_state.initialize();
 
     const result = while (true) {
         const step = try Entry.executeIn(allocator, &request, context.io);
@@ -127,7 +115,7 @@ pub fn run(context: Context) !Status {
                 request.source = step.source;
                 request.dependencies = try readDependencies(allocator, &state, step.source.?, settings.cache);
             },
-            .LoadCache => request.cache_error = (try walkCache(&arena, &state, &cache_host, step.source_count.?)).error_name,
+            .LoadCache => request.cache_error = (try walkCache(&arena, &state, &cache_state, step.source_count.?)).error_name,
             .Analyze => request.analysis_diagnostic = try emit.analyzeCompilation(&state, settings.cache),
             .Verify => request.accepted = try emit.verifyCompilationProgram(&state),
             .Fpga => request.accepted = try emit.generateCompilationFpga(&state),
@@ -139,7 +127,7 @@ pub fn run(context: Context) !Status {
             .EmitText => request.text = try emit.emitCompilationText(allocator, &state, request.source.?),
             .EmitModules => request.module_issue = try emit.emitCompilationModules(allocator, &state, request.source.?, step.generation_path),
             .SaveCache => {
-                const cache = try walkCache(&arena, &state, &cache_host, null);
+                const cache = try walkCache(&arena, &state, &cache_state, null);
 
                 request.cache_error = cache.error_name;
                 request.cache_stats = cache.stats;
@@ -159,12 +147,9 @@ pub fn run(context: Context) !Status {
 
     if (result.flush_diagnostics orelse false) try context.stderr.flush();
     if (result.stdout) |source| try context.stdout.writeAll(source);
+    if (result.completed) |status| return status;
 
     return switch (result.status) {
-        .Success => .success,
-        .Failed => .failed,
-        .BackendFailed => .backend_failed,
-        .Retry => .retry,
         .LintWorkspace => @import("../lint/semantic.zig").runWorkspace(context),
         .LintSemantic => @import("../lint/semantic.zig").run(context),
         .LintSource => @import("../lint/source.zig").run(context),
@@ -277,20 +262,7 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
     }
 
     const cache_digest = @import("cache_identity").digest();
-
-    var input: std.meta.Child(rule.Input) = .{
-        .stage = .Start,
-        .has_exports = self.loaded.config.exports.len != 0,
-        .fallback_entry = if (manifest) self.loaded.config.entry else self.loaded.project.entry,
-        .watching = context.watch != null,
-        .accepted = false,
-        .project_root = self.loaded.project.root_dir,
-        .cache_digest = &cache_digest,
-        .cwd = self.inputs().?.cwd,
-        .random = null,
-        .windows = @import("builtin").os.tag == .windows,
-    };
-
+    var input = (try rules.initial_library_build.executeIn(context.allocator, &.{ .has_exports = self.loaded.config.exports.len != 0, .fallback_entry = if (manifest) self.loaded.config.entry else self.loaded.project.entry, .watching = context.watch != null, .project_root = self.loaded.project.root_dir, .cache_digest = &cache_digest, .cwd = self.inputs().?.cwd })).*;
     const emit = @import("emit.zig");
     var random: [16]u8 = undefined;
     const build = &self.library_build.?;
@@ -356,12 +328,8 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
                 });
             },
             .Publish => input.accepted = try emit.publishLibrary(self),
-            .Done => return switch (step.status.?) {
-                .Success => .success,
-                .Failed => .failed,
-                .Retry => .retry,
-                .Changed => error.LibraryInputsChanged,
-                .MissingEntry => error.MissingLibraryEntry,
+            .Done => return step.completed orelse switch (step.failure.?) {
+                inline else => |failure| @field(anyerror, @tagName(failure)),
             },
         }
     }
@@ -490,40 +458,34 @@ const CacheResult = struct {
     stats: ?*const layouts.SemanticCacheStats,
 };
 
-fn walkCache(arena: *std.heap.ArenaAllocator, state: *State, host: *StoreHost, read_count: ?u64) !CacheResult {
+fn walkCache(arena: *std.heap.ArenaAllocator, state: *State, host: *rules.@"walk_semantic_cache.State", read_count: ?u64) !CacheResult {
     const allocator = arena.allocator();
-    const show_stats = state.context.options.cache_stats;
     const dirty = if (read_count == null) try Disk.dirtyDiskSemanticEntries(allocator, state) else null;
-    var input = (try rules.initial_semantic_cache_walk.executeIn(allocator, &.{ .read_count = read_count, .dirty = dirty })).*;
-    var event: Event = undefined;
+
+    var input = (try rules.initial_semantic_cache_walk.executeIn(allocator, &.{
+        .read_count = read_count,
+        .dirty = dirty,
+        .show_stats = state.context.options.cache_stats,
+    })).*;
+
+    var response: layouts.SemanticCacheRead = undefined;
 
     while (true) {
         const step = try SemanticWalk.execute(arena, &input, host);
-
-        input.read = step.read;
-        input.write = step.write;
-        input.keys = null;
-
         const effect = step.effect;
 
-        const access: Disk.AccessResult = switch (effect.operation) {
-            .Source => read: {
-                const row = try Disk.loadDiskSemanticSource(allocator, state, effect.index.?);
+        input = step.next.*;
 
-                input.keys = row.native_keys;
-
-                break :read .{ .access = row.access, .error_name = row.error_name };
-            },
+        response = switch (effect.operation) {
+            .Source => (try Disk.loadDiskSemanticSource(allocator, state, effect.index.?)).*,
             .Native => try Disk.loadDiskSemanticNative(state, effect.key.?),
             .Save => try Disk.saveDiskSemanticEntry(state, effect.is_native.?, effect.index.?),
             .Done => return .{
-                .error_name = input.error_name,
-                .stats = if (show_stats and read_count == null) try Disk.semanticDiskCacheStats(allocator, state, step.counts.?) else null,
+                .error_name = step.error_name,
+                .stats = if (step.counts) |counts| try Disk.semanticDiskCacheStats(allocator, state, counts) else null,
             },
         };
 
-        input.error_name = access.error_name;
-        event = .{ .access = access.access, .native = effect.operation == .Native or (effect.is_native orelse false) };
-        input.event = if (show_stats and event.access != null) &event else null;
+        input.response = &response;
     }
 }

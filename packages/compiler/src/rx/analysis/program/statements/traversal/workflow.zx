@@ -3,11 +3,6 @@ import type { Row as ParallelMember } from "../../control/write/parallel_member"
 import type { Control, Statement } from "../../control/write/publication"
 import type { Config, Event, Scope } from "./model"
 
-export type Scopes = {
-    active: u64,
-    saved: Scope[]
-}
-
 export type Request = Config & {
     control: Control,
     active: u64,
@@ -16,19 +11,20 @@ export type Request = Config & {
     implicit_return: bool
 }
 
-export type Scan = Request.Pick("control") & {
-    scopes: Scopes,
+export type Scan = Request.Pick("control", "active") & {
+    saved: Scope[],
     events: Event[],
     call_ids: u32[],
+    selected?: u32,
     row: u64,
     offset: u32
 }
 
-export type Write = Scan.Pick("control", "scopes", "call_ids", "offset") & {
+export type Write = Scan.Pick("control", "active", "saved", "call_ids", "offset") & {
     event: Event
 }
 
-export type Task = Write.Pick("control", "scopes", "event")
+export type Task = Write.Pick("control", "saved", "event")
 
 export type CallResult = Write.Pick("control") & {
     value: u32

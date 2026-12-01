@@ -1,0 +1,36 @@
+import type { Input } from "./model"
+
+export type Output = Input
+
+export default function (in: Input): Output {
+    const { source_result, continuation, special } = in
+
+    if (source_result == null) {
+        return in
+    }
+
+    if (special != null && special.continuation != null) {
+        return {
+            ...in,
+            special: {
+                ...special,
+                continuation: {
+                    ...special.continuation,
+                    pending: source_result
+                }
+            }
+        }
+    }
+
+    if (continuation != null) {
+        return {
+            ...in,
+            continuation: {
+                ...continuation,
+                pending: source_result
+            }
+        }
+    }
+
+    return in
+}

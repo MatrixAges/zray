@@ -8,7 +8,7 @@
     <If on={$in.header_absolute}>
         <Return
             value={{
-                status: Bundle.Status.AbsoluteHeader,
+                status: Bundle.Status.AbsoluteNativeHeaderCannotBeBundled,
                 dynamic_resources: false,
                 c_imports: false,
                 files: []
@@ -47,10 +47,11 @@
         />
 
         <If on={$ctx.check_output.issue != null}>
+            <Call fn="resource_status" in={$ctx.check_output.issue} />
+
             <Return
                 value={{
-                    status: Bundle.Status.InvalidResource,
-                    issue: $ctx.check_output.issue,
+                    status: $ctx.resource_status,
                     dynamic_resources: false,
                     c_imports: false,
                     files: []
@@ -61,7 +62,7 @@
         <If on={!$ctx.check_output.valid}>
             <Return
                 value={{
-                    status: Bundle.Status.OutputOverlap,
+                    status: Bundle.Status.NativeBundleContainsOutput,
                     dynamic_resources: false,
                     c_imports: false,
                     files: []
@@ -96,10 +97,11 @@
     </If>
 
     <If on={$ctx.discover.flags.issue != null}>
+        <Call fn="resource_status" in={$ctx.discover.flags.issue} />
+
         <Return
             value={{
-                status: Bundle.Status.InvalidResource,
-                issue: $ctx.discover.flags.issue,
+                status: $ctx.resource_status,
                 dynamic_resources: false,
                 c_imports: false,
                 files: []
@@ -110,7 +112,7 @@
     <If on={!$ctx.discover.flags.valid}>
         <Return
             value={{
-                status: Bundle.Status.MissingBundle,
+                status: Bundle.Status.NativeBundleRequiresFiles,
                 dynamic_resources: false,
                 c_imports: false,
                 files: []
@@ -133,10 +135,11 @@
     />
 
     <If on={$ctx.relocate.issue != null}>
+        <Call fn="resource_status" in={$ctx.relocate.issue} />
+
         <Return
             value={{
-                status: Bundle.Status.InvalidResource,
-                issue: $ctx.relocate.issue,
+                status: $ctx.resource_status,
                 dynamic_resources: false,
                 c_imports: false,
                 files: []
@@ -147,7 +150,7 @@
     <If on={!$ctx.relocate.valid}>
         <Return
             value={{
-                status: Bundle.Status.IncompleteInclude,
+                status: Bundle.Status.IncompleteNativeIncludeBundle,
                 dynamic_resources: false,
                 c_imports: false,
                 files: []

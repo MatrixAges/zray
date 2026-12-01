@@ -5,13 +5,22 @@
 
     <If on={$in.clip}>
         <Call
-            module="apply_work"
-            in={{
-                clip: {
-                    target: $in.target,
-                    value: $in.evaluated
-                }
-            }}
+            fn="../../../ast/rows/project_ownership"
+            in={[
+                $in.ast.writer,
+                $in.target,
+                $in.evaluated,
+                null,
+                null
+            ]}
+        />
+
+        <Call
+            module="record_spans"
+            in={[
+                $ctx.project_ownership.binding,
+                $ctx.project_ownership.body
+            ]}
         />
 
         <Call
@@ -19,7 +28,7 @@
             in={{
                 frame: $in.ast.lower,
                 writer: $in.ast.writer,
-                value: $ctx.apply_work
+                value: $ctx.project_ownership.root
             }}
         />
 

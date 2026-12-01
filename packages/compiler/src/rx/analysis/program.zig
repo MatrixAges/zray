@@ -308,7 +308,6 @@ pub const StoreBindings = struct {
         const slots = expressions.stores.unusedCapacitySlice()[0..count];
 
         try expressions.reserveHeaders(builder.allocator, count);
-        try zx.columns.storage.reserve(symbols, builder.allocator, count);
         try builder.bindings.ensureUnusedCapacity(builder.allocator, count);
 
         var arena = std.heap.ArenaAllocator.init(builder.allocator);
@@ -324,6 +323,7 @@ pub const StoreBindings = struct {
             .first_symbol = @intCast(symbols.count()),
             .first_expression = @intCast(expressions.count()),
             .first_constant = cursor.counts.constants,
+            .copy_tag = @backingInt(ir.SymbolTable.Ownership.Copy),
         };
 
         const paths = zx.memory.borrowTextColumn("path", getters);
@@ -332,15 +332,7 @@ pub const StoreBindings = struct {
         const empty = zx.columns.view(Slots, @as(ir.StoreTable, .{}));
         const result = (try bind(builder, fallback.allocator(), &.{ .slots = &empty, .getters = &incoming }, slots, &input)).?;
 
-        try Linker.writeText(builder.allocator, symbols.names.unusedCapacitySlice()[0..count], .{ .borrowed = false, .values = result.symbols.names });
-
-        symbols.names.items.len += count;
-
-        inline for (.{ "types", "span_start", "span_end", "ownership" }) |name| {
-            const column = &@field(symbols, name);
-
-            column.appendSliceAssumeCapacity(zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(result.symbols, name)));
-        }
+        try Linker.publishSymbols(builder, result.symbols);
 
         inline for (@typeInfo(std.meta.Child(@TypeOf(result.expressions))).@"struct".field_names) |name| {
             const column = &@field(expressions, name);

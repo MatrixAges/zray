@@ -1,12 +1,22 @@
-import { SnapshotSlot, Status } from "watch_host"
+import { SnapshotSlot } from "watch_host"
 
-import type { CompilationTurn, ScanResult } from "watch_host"
+import type { ScanResult } from "watch_host"
+import type { CommandStatus } from "../compilation/model"
 import type { Captured, ScanResult as SnapshotScan } from "../observation/model"
 import type { Entry as ObservedEntry } from "./observation"
 
-export { SnapshotSlot, Status } from "watch_host"
+export { SnapshotSlot } from "watch_host"
 
-export type { CompilationTurn, ScanResult } from "watch_host"
+export { CommandStatus as Status } from "../compilation/model"
+
+export type { ScanResult } from "watch_host"
+
+export type CompilationTurn = {
+    status: CommandStatus,
+    diagnostic: string,
+    backend_paths?: string[],
+    has_published_snapshot: bool
+}
 
 export enum Phase {
     Start,
@@ -91,7 +101,6 @@ export type Response = {
     message?: string,
     compilation?: CompilationTurn,
     observed?: ObservedEntry[],
-    scan?: ScanResult,
     snapshot?: Captured,
     nonce?: u8[]
 }
@@ -99,7 +108,7 @@ export type Response = {
 export type Exchange = {
     settings: Settings,
     phase: Phase,
-    status: Status,
+    status: CommandStatus,
     canceled: bool,
     request?: Request,
     response: Response,

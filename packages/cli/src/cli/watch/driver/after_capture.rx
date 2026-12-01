@@ -9,12 +9,12 @@
         fn="record_snapshot"
         in={{
             snapshots: $store.watch_state.snapshots,
-            observed: $in.response.observed
+            observed: $in.status == Driver.Status.success ? $in.response.observed : null
         }}
         setter={[$store.watch_state.snapshots]}
     />
 
-    <If on={$in.status == Driver.Status.Success}>
+    <If on={$in.status == Driver.Status.success}>
         <Call
             fn="notice"
             in={{

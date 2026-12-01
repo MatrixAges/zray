@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Workflow" />
 
-    <Args in={Workflow.Finish} out={void} />
+    <Args in={Workflow.Finish} out={u64} />
 
     <Store from="emission" as="emission" />
 
@@ -10,31 +10,10 @@
     <Task name="auxiliary">
         <Call
             fn="submit"
-            in={[
-                Workflow.Step.Auxiliary,
-                0
-            ]}
+            in={Workflow.Step.Auxiliary}
             setter={[$store.emission.operation]}
         />
     </Task>
 
-    <Task name="append_suffix">
-        <Call
-            fn="submit"
-            in={[
-                Workflow.Step.AppendSuffix,
-                $ctx.suffix
-            ]}
-            setter={[$store.emission.operation]}
-        />
-    </Task>
-
-    <Call
-        fn="submit"
-        in={[
-            Workflow.Step.Finish,
-            0
-        ]}
-        setter={[$store.emission.operation]}
-    />
+    <Return value={$ctx.suffix} />
 </Module>

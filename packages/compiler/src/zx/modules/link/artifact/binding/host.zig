@@ -6,11 +6,10 @@ const memory = zx.memory;
 const native = @import("../../../native.zig").Publication;
 const function_destination = @import("../../../artifact.zig").FunctionPublication.Descriptors;
 const function_rows = @import("../../../artifact.zig").FunctionPublication;
-const Input = std.meta.Child(@typeInfo(@FieldType(Binding, "signatures")).optional.child);
+const Input = std.meta.Child(@FieldType(Binding, "signatures"));
 const SignatureBody = std.meta.Child(@FieldType(Binding, "empty"));
 const signature_body = function_destination.emptyBody(SignatureBody);
 const Providers = std.meta.Child(@FieldType(Input, "providers"));
-const Modules = std.meta.Child(@FieldType(Input, "modules"));
 const Linked = std.meta.Child(@FieldType(Input, "linked"));
 const Source = std.meta.Child(@typeInfo(@FieldType(Binding, "source")).optional.child);
 const binding_entry = @import("generated_artifact_binding");
@@ -106,7 +105,10 @@ const View = struct {
     admission_view: Admission,
     native_base: NativeBase,
     dependency_view: DependencyView,
-    signatures: SignatureView,
+    signatures: Input,
+    providers: Providers,
+    linked: Linked,
+    registry: std.meta.Child(@FieldType(Input, "registry")),
     source: Source,
     fn borrow(self: *View, builder: *Builder, index: usize, providers: *const DependencyTables) void {
         const module = &builder.modules[index];
@@ -133,7 +135,10 @@ const View = struct {
             };
         }
 
-        if (module.functions.count() != 0) self.signatures.init(builder, providers);
+        self.providers = providers.signature(builder.plan.paths);
+        self.linked = zx.columns.view(Linked, builder.functions.view());
+        self.registry = .{ .keys = builder.plan.paths, .buckets = builder.plan.buckets, .values = &.{} };
+        self.signatures = .{ .providers = &self.providers, .linked = &self.linked, .registry = &self.registry };
 
         self.dependency_view.init(builder, index, providers);
 
@@ -146,40 +151,10 @@ const View = struct {
             .entry = index == builder.plan.entry,
             .stores = module.stores.count(),
             .max_offset = std.math.maxInt(usize),
-            .signatures = if (module.functions.count() != 0) &self.signatures.input else null,
+            .signatures = &self.signatures,
             .dependencies = &self.dependency_view.input,
             .source = if (module.function != null) &self.source else null,
         };
-    }
-};
-
-const SignatureView = struct {
-    input: Input,
-    providers: Providers,
-    modules: Modules,
-    linked: Linked,
-    registry: std.meta.Child(@FieldType(Input, "registry")),
-    fn init(self: *SignatureView, builder: *Builder, providers: *const DependencyTables) void {
-        self.providers = providers.signature(builder.plan.paths);
-
-        self.refreshModules(&builder.native_modules);
-        self.refreshLinked(&builder.functions);
-
-        self.registry = .{ .keys = builder.plan.paths, .buckets = builder.plan.buckets, .values = &.{} };
-
-        self.input = .{
-            .registry = &self.registry,
-            .modules = &self.modules,
-            .linked = &self.linked,
-            .providers = &self.providers,
-            .functions = @ptrCast(builder.module_functions),
-        };
-    }
-    fn refreshModules(self: *SignatureView, modules: *const ir.NativeModuleStorage) void {
-        self.modules = zx.columns.columns(Modules, modules.view());
-    }
-    fn refreshLinked(self: *SignatureView, functions: *const ir.FunctionStorage) void {
-        self.linked = zx.columns.view(Linked, functions.view());
     }
 };
 
@@ -197,12 +172,14 @@ const Host = struct {
                     try function_rows.commit(&self.builder.functions, self.builder.allocator, publication);
                 } else if (comptime @hasField(std.meta.Child(@TypeOf(publication)), "function_row")) {
                     self.builder.functions.publishColumns(publication.function_row.?, null);
-                    self.view.signatures.refreshLinked(&self.builder.functions);
+
+                    self.view.linked = zx.columns.view(Linked, self.builder.functions.view());
+
                     self.view.dependency_view.refreshLinked(&self.builder.functions);
                 } else {
                     try native.publish(self.builder.allocator, &self.builder.native_modules, publication);
 
-                    self.view.signatures.refreshModules(&self.builder.native_modules);
+                    self.view.native_base = zx.columns.columns(NativeBase, self.builder.native_modules.view());
                 }
             }
         }

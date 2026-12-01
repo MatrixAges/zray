@@ -4,14 +4,7 @@ const rule = @import("cli_source").native_bundle;
 const watch = @import("watch_inputs");
 const Inputs = watch.Inputs;
 const owned = @import("cli_source").native_bundle_output;
-
-pub const Options = struct {
-    name: []const u8,
-    path: ?[]const u8,
-    header: ?[]const u8,
-    bundle_files: []const []const u8,
-    include_paths: []const []const u8,
-};
+pub const Options = std.meta.Child(@FieldType(std.meta.Child(@import("cli_source").initial_native_bundle.Input), "options"));
 
 fn initEmptyStore(comptime Pointer: type) std.meta.Child(Pointer) {
     const T = std.meta.Child(Pointer);
@@ -43,21 +36,7 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
     const LoadedItem = std.meta.Child(std.meta.Child(@FieldType(Step, "loaded")));
     var continuation: Step = undefined;
     var loaded: LoadedItem = undefined;
-
-    var input: Input = .{
-        .continuation = null,
-        .registration = if (inputs != null) &observation else null,
-        .directory = directory,
-        .project_root = project_root,
-        .name = options.name,
-        .entry_path = options.path,
-        .bundle_files = options.bundle_files,
-        .header = options.header != null,
-        .header_absolute = if (options.header) |header| std.fs.path.isAbsolute(header) else false,
-        .include_paths = options.include_paths,
-        .separator = std.fs.path.sep,
-        .windows = @import("builtin").os.tag == .windows,
-    };
+    var input = (try @import("cli_source").initial_native_bundle.executeIn(arena.allocator(), &.{ .registration = if (inputs != null) &observation else null, .directory = directory, .project_root = project_root, .header_absolute = if (options.header) |header| std.fs.path.isAbsolute(header) else false, .options = &options })).*;
 
     const result = while (true) {
         const raw = try rule.executeIn(execution, &input, &host, io);
@@ -88,18 +67,7 @@ pub fn write(io: std.Io, allocator: std.mem.Allocator, directory: []const u8, pr
     switch (result.status) {
         .Published => {},
         .ReadSource => unreachable,
-        .AbsoluteHeader => return error.AbsoluteNativeHeaderCannotBeBundled,
-        .OutputOverlap => return error.NativeBundleContainsOutput,
-        .MissingBundle => return error.NativeBundleRequiresFiles,
-        .IncompleteInclude => return error.IncompleteNativeIncludeBundle,
-        .InvalidResource => return switch (result.issue.?) {
-            .InvalidPath => error.InvalidNativeResourcePath,
-            .OutsideModule => error.NativeResourceOutsideModule,
-            .InvalidSource => error.InvalidNativeSource,
-            .InvalidImport => error.InvalidNativeImport,
-            .InvalidLiteral => error.InvalidLiteral,
-            .UnsupportedResource => error.UnsupportedNativeResource,
-        },
+        inline else => |failure| return @field(anyerror, @tagName(failure)),
     }
 
     return owned.executeIn(allocator, @import("zx").columns.pointer(owned.Input, result));

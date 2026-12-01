@@ -4,13 +4,24 @@
 
     <Args in={Prelude.Request} out={Prelude.Published} />
 
+    <Call
+        module="task_type"
+        in={$in.pick([
+            "writer",
+            "exported",
+            "uses_allocator",
+            "tasks"
+        ])}
+    />
+
     <Call fn="../../../ast/rows/uncaptured_origin" in={$in.writer} />
 
     <Call
         fn="safety"
         in={{
             ...$in.omit(["writer"]),
-            bases: $ctx.uncaptured_origin
+            bases: $ctx.uncaptured_origin,
+            task_type: $ctx.task_type
         }}
     />
 

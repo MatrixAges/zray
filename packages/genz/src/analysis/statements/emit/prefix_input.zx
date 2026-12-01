@@ -12,7 +12,15 @@ export default function (in: Input): Output {
             "evaluations",
             "constant_values"
         ]),
-        values: context.store_values,
+        values: context.expressions.pick([
+            "kinds",
+            "payloads",
+            "stores",
+            "call_functions",
+            "call_store_first",
+            "call_store_count",
+            "call_stores"
+        ]),
         function_modes: context.function_modes,
         first: in.scope_first,
         count: in.scope_count,

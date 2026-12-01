@@ -3,7 +3,13 @@
 
     <Args in={Manifest.Input} out={Manifest.Result} />
 
-    <Call fn="mapping" in={$in.omit(["version_limit"])} />
+    <Call
+        fn="mapping"
+        in={{
+            document: $in.document,
+            node: $in.document[0]
+        }}
+    />
 
     <If on={$ctx.mapping.problem != null}>
         <Call fn="own_issue" in={$ctx.mapping.problem} />
@@ -50,7 +56,7 @@
         <Call
             fn="issue"
             in={[
-                $in.node,
+                $in.document[0],
                 $ctx.check
             ]}
         />

@@ -43,7 +43,16 @@ export default function (in: Input): Output {
     })
 
     const source: SelectionInput = {
-        expressions: context.expressions,
+        expressions: context.expressions.pick([
+            "kinds",
+            "types",
+            "payloads",
+            "integers",
+            "negative_integers",
+            "booleans",
+            "enumerations",
+            "errors"
+        ]),
         types: context.types,
         subject: subject_ir,
         conditions

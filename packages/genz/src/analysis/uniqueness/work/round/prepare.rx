@@ -3,7 +3,19 @@
 
     <Args in={Round.Input} out={Round.Prepared} />
 
-    <Call module="prepare_summaries" in={$in.omit(["queue"])} />
+    <Call
+        module="prepare_summaries"
+        in={{
+            ...$in.pick([
+                "phase",
+                "exhausted"
+            ]),
+            facts: {
+                ...$in.facts,
+                active: $in.queue.active
+            }
+        }}
+    />
 
     <Call fn="../fill" in={$in.queue} />
 

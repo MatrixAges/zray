@@ -13,20 +13,9 @@ pub fn check(context: Compile.Context, source: []const u8) !Compile.Status {
 
     defer arena.deinit();
 
-    const path = context.options.input;
     const rule = @import("cli_source").lint_source;
     const allocator = arena.allocator();
-
-    var input: std.meta.Child(rule.Input) = .{
-        .input_path = path,
-        .source = source,
-        .maximum_lines = context.options.max_lines,
-        .formatting_notice = lint.source.formatting_required,
-        .stage = .Start,
-        .issue = null,
-        .formatted = null,
-    };
-
+    var input = (try @import("cli_source").initial_lint_source.executeIn(allocator, &.{ .options = &context.options, .source = source, .formatting_notice = lint.source.formatting_required })).*;
     var syntax: Syntax = .{};
 
     defer syntax.deinit();

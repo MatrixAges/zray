@@ -1,25 +1,17 @@
 <Module>
     <Type from="model" as="Build" />
 
-    <Args in={Build.Input} out={Build.Lowered} />
+    <Args in={Build.Input} out={Build.Output} />
 
     <If on={$in.request.mode == Build.Mode.Abi}>
         <Call module="../abi/build" in={$in.abi} />
 
-        <Return
-            value={{
-                abi: $ctx.build
-            }}
-        />
+        <Return value={$ctx.build} />
     </If>
 
     <Call fn="plan" in={$in} />
 
     <Call fn="construct" />
 
-    <Return
-        value={{
-            state: $ctx.construct
-        }}
-    />
+    <Return value={$ctx.construct} />
 </Module>

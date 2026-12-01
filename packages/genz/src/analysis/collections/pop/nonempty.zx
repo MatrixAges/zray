@@ -1,6 +1,6 @@
 import block from "../../../ast/body/block"
+import nullValue from "../../../ast/context/null_value"
 import tuple from "../../../ast/context/tuple"
-import origin from "../../construction/origin/tuple"
 
 import type { Body } from "../../../ast/body/model"
 import type { State as Input, State as Output } from "./model"
@@ -14,13 +14,24 @@ export default function (in: Input): Output {
         ]
     })
 
-    const values = origin({
-        context: pair.state,
-        table: in.source.origin_ast,
-        value: pair.id,
-        enabled: in.source.origin,
-        arity: in.source.arity
-    })
+    const with_origin = in.source.origin && in.source.arity == 2
+
+    const origin = match {
+        with_origin => nullValue(pair.state),
+        _ => pair
+    }
+
+    const values = match {
+        with_origin => tuple({
+            state: origin.state,
+            values: [
+                in.remaining,
+                in.root,
+                origin.id
+            ]
+        }),
+        _ => pair
+    }
 
     const body = {
         tags: in.state.borrow_storage.tags.concat(in.state.body.tags)[0],

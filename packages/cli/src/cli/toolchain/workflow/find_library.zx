@@ -2,24 +2,17 @@ import { stat } from "std:fs"
 
 import join from "../../standard/path/join"
 import resolve from "../../standard/path/resolve"
-import { library_probe } from "../const"
+import { library_probe, official_lib, sibling_lib, system_lib } from "../const"
 
-import type { LibrarySuffixes } from "./model"
-
-export type Input = {
-    parent: string,
-    suffixes: LibrarySuffixes
-}
+export type Input = string
 
 export type Output = string?
 
 export default function (in: Input): Output {
-    const { parent, suffixes } = in
-
     const candidates = [
-        suffixes.official,
-        suffixes.system,
-        suffixes.sibling
+        official_lib,
+        system_lib,
+        sibling_lib
     ]
 
     const absent: string? = null
@@ -31,7 +24,7 @@ export default function (in: Input): Output {
         while: state => state.found == null && state.index < candidates.length,
         next: state => {
             const candidate = resolve([
-                parent,
+                in,
                 candidates[state.index]
             ])
 

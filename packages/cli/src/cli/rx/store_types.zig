@@ -7,15 +7,8 @@ const graph = analysis.project.source_graph;
 const Collection = @import("collection.zig").Data;
 const Libraries = @import("../library/inputs.zig");
 const rule = @import("cli_source").check_store_types;
+const Paths = std.meta.Child(@FieldType(std.meta.Child(rule.Input), "paths"));
 const StoreImport = @import("cli_abi").native.@"zig:rx_checking_host".StoreImport;
-const StoreState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-
-const StoreHost = struct {
-    store_0: *StoreState,
-    pub fn commit(self: *StoreHost, pending: anytype) error{}!void {
-        if (pending.store_0) |next| self.store_0.* = next;
-    }
-};
 
 const State = struct {
     io: std.Io,
@@ -28,7 +21,7 @@ const State = struct {
     libraries: Libraries,
     sources: []const compiler.project.Source = &.{},
     batches: [][]const compiler.project.Source,
-    import_paths: [][]const u8 = &.{},
+    import_paths: zx.memory.TextColumn = undefined,
     paths: compiler.project.source_index.Map = .empty,
     prefetched: compiler.project.ParseCache.Prefetched = .{},
     graph_result: ?graph.Result = null,
@@ -41,7 +34,6 @@ const State = struct {
         if (self.graph_result) |*result| result.deinit();
 
         self.paths.deinit(self.allocator);
-        self.allocator.free(self.import_paths);
         for (self.batches) |batch| self.allocator.free(batch);
 
         self.allocator.free(self.batches);
@@ -76,13 +68,16 @@ pub fn validate(io: std.Io, allocator: std.mem.Allocator, collection: Collection
 
     defer arena.deinit();
 
-    var visited_value: std.meta.Child(StoreState) = .{ .paths = &.{}, .imports = &.{} };
-    var visited: StoreState = &visited_value;
-    var host: StoreHost = .{ .store_0 = &visited };
+    var stores: @import("cli_source").@"check_store_types.State" = .{ .arena = &arena };
+
+    defer stores.deinit();
+
+    try stores.initialize();
+
     var input = (try @import("cli_source").initial_store_type_check.executeIn(arena.allocator(), functions.len)).*;
 
     while (true) {
-        const step = try rule.execute(&arena, &input, &host);
+        const step = try rule.execute(&arena, &input, &stores);
 
         input.phase = step.phase;
 
@@ -100,30 +95,19 @@ pub fn validate(io: std.Io, allocator: std.mem.Allocator, collection: Collection
     }
 }
 
-fn loadStoreCheckRoot(self: *State, index: u64) ![]const []const u8 {
+fn loadStoreCheckRoot(self: *State, index: u64) !Paths {
     const allocator = self.allocator;
     const function = self.functions[@intCast(index)];
     var options = self.project;
-
     options.entry = try std.fs.path.resolve(allocator, &.{ options.root_dir, function.path });
-
-    allocator.free(self.import_paths);
-
-    self.import_paths = &.{};
 
     const sources = try @import("../sources.zig").readWithLibraries(self.io, allocator, function.source, options, &self.cache, null, &self.libraries);
 
     self.batches[@intCast(index)] = sources;
 
-    const paths = try allocator.alloc([]const u8, sources.len);
+    self.import_paths = zx.memory.borrowTextColumn("path", sources);
 
-    for (sources, 0..) |source, row| {
-        paths[row] = source.path;
-    }
-
-    self.import_paths = paths;
-
-    return paths;
+    return zx.columns.pointer(Paths, @as(*const zx.memory.TextColumn, &self.import_paths));
 }
 
 fn buildStoreCheckGraph(self: *State, imports: []const StoreImport) !bool {

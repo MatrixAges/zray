@@ -12,6 +12,7 @@ import {
     arena_type_name
 } from "../../../functions/signature/const"
 import { allocator_method } from "../const"
+import fieldColumns from "../field_columns"
 
 import type { Input, State as Output } from "./model"
 
@@ -47,6 +48,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
+    const parameters = fieldColumns(in.parameters)
     const arguments: u32[] = [allocator.id]
 
     const remaining = loop({
@@ -54,11 +56,11 @@ export default function (in: Input): Output {
         arguments,
         index: 1
     }, {
-        while: current => current.index < in.parameters.name.length,
+        while: current => current.index < parameters.name.length,
         next: current => {
             const value = identifier({
                 state: current.context,
-                name: in.parameters.name[current.index]
+                name: parameters.name[current.index]
             })
 
             current.context = value.state
@@ -71,11 +73,11 @@ export default function (in: Input): Output {
         source: in,
         context: remaining.context,
         parameters: {
-            ...in.parameters,
-            name: in.parameters.name.with(0, bytes.fromText(arena_name)),
-            value: in.parameters.value.with(0, address.id),
-            default_value: in.parameters.default_value.with(0, null),
-            comptime_parameter: in.parameters.comptime_parameter.with(0, false)
+            ...parameters,
+            name: parameters.name.with(0, bytes.fromText(arena_name)),
+            value: parameters.value.with(0, address.id),
+            default_value: parameters.default_value.with(0, null),
+            comptime_parameter: parameters.comptime_parameter.with(0, false)
         },
         arguments: remaining.arguments
     }

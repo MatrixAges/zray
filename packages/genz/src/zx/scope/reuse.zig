@@ -3,7 +3,6 @@ const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const view = @import("../../node/view.zig");
 const Self = @This();
 const generated = @import("genz_options").generated_analysis;
 const Seed = @import("reuse/seed.zig");
@@ -90,25 +89,6 @@ pub const Names = struct {
         restoreNames(lowering, self);
     }
 };
-
-pub fn saveNames(lowering: *const Lower, symbols: []const ir.SymbolId, allocator: std.mem.Allocator) Lower.Error!Names {
-    const ids = view.slice([]const u32, symbols);
-
-    if (ids.len == 0) return .{ .symbols = ids, .saved = &.{} };
-
-    const input: NamesInput = .{
-        .symbols = ids,
-        .sources = &.{},
-        .replacements = &.{},
-        .names = lowering.names,
-        .saved = &.{},
-        .action = .Save,
-    };
-
-    const output = names_entry.executeIn(allocator, &input) catch |err| return @import("../construction/publication.zig").failure(err);
-
-    return .{ .symbols = ids, .saved = output.saved };
-}
 
 pub fn setNames(lowering: *Lower, symbols: []const u32, replacements: []const []const u8) void {
     applyNames(lowering, symbols, &.{}, replacements, .Replace);

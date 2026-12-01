@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Workflow" />
 
-    <Args in={Workflow.Entry} out={void} />
+    <Args in={Workflow.Entry} out={u64} />
 
     <Store from="emission" as="emission" />
 
@@ -32,10 +32,7 @@
     <Task name="types">
         <Call
             fn="submit"
-            in={[
-                Workflow.Step.Types,
-                0
-            ]}
+            in={Workflow.Step.Types}
             setter={[$store.emission.operation]}
         />
     </Task>
@@ -69,14 +66,7 @@
     />
 
     <If on={$in.type_only}>
-        <Call
-            fn="submit"
-            in={[
-                Workflow.Step.Finish,
-                0
-            ]}
-            setter={[$store.emission.operation]}
-        />
+        <Return value={0} />
 
         <Else>
             <Call
@@ -103,10 +93,7 @@
             <Task name="entry_store">
                 <Call
                     fn="submit"
-                    in={[
-                        Workflow.Step.Store,
-                        0
-                    ]}
+                    in={Workflow.Step.Store}
                     setter={[$store.emission.operation]}
                 />
             </Task>
@@ -114,20 +101,14 @@
             <Task name="entry_body">
                 <Call
                     fn="submit"
-                    in={[
-                        Workflow.Step.Entry,
-                        0
-                    ]}
+                    in={Workflow.Step.Entry}
                     setter={[$store.emission.operation]}
                 />
             </Task>
 
             <Call
                 fn="submit"
-                in={[
-                    Workflow.Step.ValueEntry,
-                    0
-                ]}
+                in={Workflow.Step.ValueEntry}
                 setter={[$store.emission.operation]}
             />
 
@@ -145,6 +126,8 @@
                     function_file: false
                 }}
             />
+
+            <Return value={$ctx.finish} />
         </Else>
     </If>
 </Module>

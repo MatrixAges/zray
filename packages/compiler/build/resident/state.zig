@@ -88,7 +88,8 @@ pub fn generationCache(self: *Self, io: std.Io, path: []const u8) !*compiler.zig
         },
     }
 
-    var cache = try Cache.initPersistent(self.gpa, io, path, self.digest);
+    const allocator = if (self.request == null and @import("builtin").link_libc) std.heap.c_allocator else self.gpa;
+    var cache = try Cache.initPersistent(allocator, io, path, self.digest);
 
     errdefer cache.deinit();
 

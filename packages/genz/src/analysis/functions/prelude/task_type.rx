@@ -1,0 +1,21 @@
+<Module>
+    <Type from="model" as="Prelude" />
+
+    <Args in={Prelude.TaskRequest} out={u32?} />
+
+    <Call fn="task_required" in={$in.omit(["writer"])} />
+
+    <If on={$ctx.task_required}>
+        <Call
+            module="../../allocator/emit"
+            in={{
+                writer: $in.writer,
+                with_io: true
+            }}
+        />
+
+        <Return value={$ctx.emit} />
+    </If>
+
+    <Return value={null} />
+</Module>

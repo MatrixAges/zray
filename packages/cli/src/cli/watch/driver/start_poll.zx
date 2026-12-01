@@ -4,13 +4,13 @@ import type { Status as Input, Poll as Output } from "./model"
 
 export default function (in: Input): Output {
     const snapshot = match in {
-        Status.Success => SnapshotSlot.Success,
+        Status.success => SnapshotSlot.Success,
         _ => SnapshotSlot.Failure
     }
 
     return {
         snapshot,
-        retry_backend: in == Status.BackendFailed,
+        retry_backend: in == Status.backend_failed,
         running: true,
         scans: 0,
         changed: false,

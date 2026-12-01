@@ -1,5 +1,6 @@
 import type { LoopProjection } from "lowering_host"
 import type { Facts as OwnershipFacts } from "../../../state/ownership/model"
+import type { Facts as AssignmentFacts } from "../../assignment/model"
 import type { Output as RenewalPlan } from "../../deferred/model"
 import type { Mode } from "../../fields/projection/model"
 import type { Assignment as AssignmentKind, Output as StepPlan } from "../../step/model"
@@ -16,13 +17,13 @@ export type Emit =
         "body",
         "initial_plan",
         "type_id",
-        "assignment_facts",
         "ownership_facts",
         "renewal_source",
         "growth_facts",
         "scratch",
         "state_active"
     ) & {
+        assignment_facts: AssignmentFacts,
         guard_info?: GuardInfo,
         schedule: StepPlan,
         renewals: RenewalPlan,

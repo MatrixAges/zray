@@ -111,7 +111,7 @@ pub fn run(context: Compile.Context) !Compile.Status {
     if (outcome.diagnostic) |message| try context.stderr.print("{s}\n", .{message});
     if (outcome.stdout) |source| try context.stdout.writeAll(source);
 
-    return native.status(outcome.status);
+    return outcome.status;
 }
 
 const entry = @import("cli_source").run_rx_application;
@@ -120,13 +120,12 @@ const Outcome = std.meta.Child(@FieldType(std.meta.Child(entry.Output), "outcome
 fn execute(self: *State, allocator: std.mem.Allocator) !Outcome {
     const context = self.context;
     const cache_digest = @import("cache_identity").digest();
-    const settings = try @import("cli_source").compile_settings.executeIn(context.allocator, &context.options);
     var loaded: ApplicationLoad = undefined;
 
     var input = (try @import("cli_source").initial_rx_application.executeIn(allocator, &.{
         .input_path = context.options.input,
         .cache_digest = &cache_digest,
-        .settings = settings,
+        .options = &context.options,
     })).*;
 
     while (true) {
@@ -159,7 +158,7 @@ fn execute(self: *State, allocator: std.mem.Allocator) !Outcome {
             .ReportCache => try reportRxApplicationCache(self),
             .Toolchain => input.valid = try resolveRxToolchain(self),
             .ResolveNative => try resolveRxNativeProject(self),
-            .Backend => input.backend_status = try runRxBackend(self),
+            .Backend => input.backend_status = try native.run(context, &self.bundle.?, &self.native_project, self.paths),
             .Done => return step.outcome.?,
             .Start, .GatewayStart => {},
         }
@@ -282,12 +281,6 @@ fn resolveRxNativeProject(self: *State) !void {
     const bundle = &self.bundle.?;
 
     self.native_project = try @import("../project.zig").includeStandard(self.context.allocator, self.loaded, bundle.native_modules.import_names, self.paths.standard, bundle.modules);
-}
-
-fn runRxBackend(self: *State) !native.RxStatus {
-    const result = try native.run(self.context, &self.bundle.?, &self.native_project, self.paths);
-
-    return native.sourceStatusAs(native.RxStatus, result);
 }
 
 const GatewayBuild = struct {

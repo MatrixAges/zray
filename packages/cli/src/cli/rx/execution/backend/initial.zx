@@ -1,6 +1,13 @@
-import { Host } from "../../../options"
+import os from "std:os"
+
+import { config_size, digest_size } from "../../../backend/frames/const"
+import { Host, Optimize } from "../../../options"
+import environmentRows from "./environment_rows"
 import { Phase } from "./turn"
 
+import type { BackendTarget, ProtocolConfig } from "native_build_host"
+import type { Input as Environment } from "./environment_rows"
+import type { CommandSettings, NativeWalk } from "./model"
 import type { Invocation } from "./turn"
 
 export type Input = Invocation.Omit(
@@ -15,16 +22,80 @@ export type Input = Invocation.Omit(
     "observation",
     "observed_published",
     "node",
-    "assembly"
-)
+    "assembly",
+    "environment",
+    "protocol",
+    "separator",
+    "target",
+    "command",
+    "native"
+) & {
+    environment: Environment,
+    version: string,
+    target?: BackendTarget.Omit("node_library"),
+    command: CommandSettings.Omit("optimize", "cpu"),
+    native: NativeWalk.Omit("environment", "protocol", "observed", "abi_views")
+}
 
 export type Output = Invocation
 
 export default function (in: Input): Output {
     const { cli_options } = in
 
+    const environment = environmentRows(in.environment)
+
+    const protocol: ProtocolConfig = {
+        version: in.version,
+        config_size,
+        digest_size
+    }
+
+    const platform = in.target
+
+    const target: BackendTarget? = match {
+        platform != null => {
+            ...platform,
+            node_library: cli_options.node_library
+        },
+        _ => null
+    }
+
+    const optimize = match cli_options.optimize {
+        Optimize.debug => "debug",
+        Optimize.safe => "safe",
+        Optimize.fast => "fast",
+        _ => "small"
+    }
+
+    const command_target: string? = match {
+        cli_options.target != null => cli_options.target,
+        _ => in.command.target
+    }
+
     return {
-        ...in,
+        ...in.omit([
+            "environment",
+            "version",
+            "target",
+            "command",
+            "native"
+        ]),
+        environment,
+        separator: os.platform() == "win32" ? "\\" : "/",
+        protocol,
+        target,
+        command: {
+            ...in.command,
+            optimize,
+            cpu: cli_options.cpu,
+            target: command_target
+        },
+        native: {
+            ...in.native,
+            environment,
+            protocol,
+            observed: in.registration != null
+        },
         phase: Phase.Start,
         node: cli_options.host == Host.node,
         assembly: cli_options.assembly,

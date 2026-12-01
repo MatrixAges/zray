@@ -3,38 +3,38 @@
 
     <Args in={History.Link} out={bool} />
 
-    <Call fn="ports" in={$in.ports} />
+    <Call fn="ports" in={$in} />
 
     <If on={!$ctx.ports}>
         <Return value={false} />
     </If>
 
-    <Call fn="exports" in={$in.exports} />
+    <Call fn="exports" in={$in} />
 
     <If on={!$ctx.exports}>
         <Return value={false} />
     </If>
 
-    <Call fn="initializer" in={$in.initializers} />
+    <Call fn="initializer" in={$in} />
 
     <If on={!$ctx.initializer}>
         <Return value={false} />
     </If>
 
     <If
-        on={$in.members.left.count != $in.members.right.count ||
-            $in.constants.left.count != $in.constants.right.count}
+        on={$in.left.members.count != $in.right.members.count ||
+            $in.left.constants.count != $in.right.constants.count}
     >
         <Return value={false} />
     </If>
 
-    <Call fn="members" in={$in.members} />
+    <Call fn="members" in={$in} />
 
     <If on={!$ctx.members}>
         <Return value={false} />
     </If>
 
-    <Call fn="constants" in={$in.constants} />
+    <Call fn="constants" in={$in} />
 
     <Return value={$ctx.constants} />
 </Module>

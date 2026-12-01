@@ -1,11 +1,9 @@
-import integers from "std:integer"
-
 import type { Visited } from "../body/model"
 import type { Rows } from "./model"
 
 export type Input = {
     rows: Rows,
-    index: u32,
+    index: u64,
     visited: Visited
 }
 
@@ -14,12 +12,10 @@ export type Output = void
 export default function (in: Input, {
     $store
 }): Output {
-    const index = integers.widen(in.index)
-
     $store.flow.rows = {
         ...in.rows,
-        held: in.rows.held.with(index, in.visited.held),
-        text_held: in.rows.text_held.with(index, in.visited.text_held),
-        written: in.rows.written.with(index, in.visited.written)
+        held: in.rows.held.with(in.index, in.visited.held),
+        text_held: in.rows.text_held.with(in.index, in.visited.text_held),
+        written: in.rows.written.with(in.index, in.visited.written)
     }
 }

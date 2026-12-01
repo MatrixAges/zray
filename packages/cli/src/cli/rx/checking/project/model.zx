@@ -52,6 +52,7 @@ export enum Phase {
 
 export type Exchange = {
     phase: Phase,
+    load_issue?: string,
     check?: CheckRows,
     buckets: CallBucket[],
     index: u64,
@@ -86,4 +87,8 @@ export type ModuleStep = {
 export type FunctionWalk = {
     index: u64,
     buckets: CallBucket[]
+}
+
+export type Turn = Step & {
+    next: Exchange
 }

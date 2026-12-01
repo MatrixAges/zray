@@ -4,14 +4,7 @@
     <Args in={Toolchain.Input} out={Toolchain.Output} />
 
     <If on={$in.completed != null}>
-        <Call
-            module="installed"
-            in={{
-                ...$in.completed,
-                windows: $in.windows,
-                library_suffixes: $in.library_suffixes
-            }}
-        />
+        <Call module="installed" in={$in.completed} />
 
         <Return value={$ctx.installed} />
     </If>

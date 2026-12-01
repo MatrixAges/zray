@@ -59,18 +59,8 @@ pub fn Map(comptime Key: type) type {
                 .sparse = if (sparse != null) &counter else null,
             };
 
-            const result = entry.executeState(allocator, if (@typeInfo(Parameter) == .pointer) &input else input) catch |err| {
-                if (err == error.OutOfMemory and self.overwrite(key, value)) {
-                    if (dense) |reads| return reads[@backingInt(key)];
-
-                    return sparse.?.get(@fromBackingInt(@backingInt(key))) orelse 0;
-                }
-
-                return switch (err) {
-                    error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-                    else => unreachable,
-                };
-            };
+            const result = entry.executeState(allocator, if (@typeInfo(Parameter) == .pointer) &input else input) catch |err|
+                return @import("construction/publication.zig").failure(err);
 
             self.state = zx.columns.view(State, result.state);
 
@@ -165,21 +155,22 @@ pub fn Map(comptime Key: type) type {
 
             return if (value) |id| @fromBackingInt(id) else null;
         }
-        pub fn read(self: *const Self, key: Key, reads: []u64) ?node.ExpressionId {
+        pub fn read(self: *const Self, key: Key, reads: []u64, probe: Probe) ?node.ExpressionId {
             if (!generated) {
-                const value = self.state.get(key) orelse return null;
+                const value = if (probe.checked) probe.value orelse return null else @backingInt(self.state.get(key) orelse return null);
 
                 reads[@backingInt(key)] += 1;
 
-                return value;
+                return @fromBackingInt(value);
             }
 
-            if (self.state.count == 0) return null;
+            if (probe.checked and probe.value == null) return null;
+            if (!probe.checked and self.state.count == 0) return null;
 
             const entry = @import("generated_expression_cache_read");
             const Input = std.meta.Child(entry.Input);
             const state = self.view(std.meta.Child(@FieldType(Input, "state")));
-            const input: Input = .{ .state = &state, .key = @backingInt(key), .reads = reads };
+            const input: Input = .{ .state = &state, .key = @backingInt(key), .reads = reads, .probe = &probe.view(std.meta.Child(@FieldType(Input, "probe"))) };
             var fixed = std.heap.FixedBufferAllocator.init(&.{});
             const result = zx.columns.invoke(entry.executeValue, fixed.allocator(), &input) catch unreachable;
 
@@ -189,37 +180,15 @@ pub fn Map(comptime Key: type) type {
 
             return if (result.value) |id| @fromBackingInt(id) else null;
         }
-        pub fn countRead(key: Key, reads_arg: []u64) void {
-            var reads = reads_arg;
-
-            if (!generated) {
-                reads[@backingInt(key)] += 1;
-
-                return;
-            }
-
-            const entry = @import("generated_expression_cache_count");
-            const input: std.meta.Child(entry.Input) = .{ .key = @backingInt(key), .reads = reads };
-            var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-            reads[@backingInt(key)] = zx.columns.invoke(entry.executeValue, fixed.allocator(), &input) catch unreachable;
-        }
 
         pub fn contains(self: *const Self, key: Key) bool {
             if (!generated) return self.state.contains(key);
 
-            return self.lookup(key) != null;
+            return self.get(key) != null;
         }
 
         pub fn remove(self: *Self, key: Key) bool {
-            if (!generated) return self.state.remove(key);
-
-            var fixed = std.heap.FixedBufferAllocator.init(&.{});
-            const result = @import("generated_cache_remove").executeState(fixed.allocator(), .{ .state = self.state, .key = @backingInt(key) }) catch unreachable;
-
-            self.state = result.state;
-
-            return result.removed;
+            return self.state.remove(key);
         }
         pub fn removeKeys(self: *Self, keys: []const u32) void {
             if (keys.len == 0) return;
@@ -283,22 +252,6 @@ pub fn Map(comptime Key: type) type {
                 .values = self.state.values.items,
             };
         }
-        fn lookup(self: *const Self, key: Key) ?usize {
-            const querying = @import("generated_cache_lookup");
-            const Input = std.meta.Child(querying.Input);
-
-            const input: Input = .{
-                .count = self.state.count,
-                .metadata = self.state.metadata.items,
-                .keys = self.state.keys.items,
-                .key = @backingInt(key),
-            };
-
-            var fixed = std.heap.FixedBufferAllocator.init(&.{});
-            const result = zx.columns.invoke(querying.executeValue, fixed.allocator(), &input) catch unreachable;
-
-            return if (result) |slot| @intCast(slot) else null;
-        }
     };
 }
 
@@ -344,19 +297,7 @@ pub const ReadCounter = struct {
     }
 
     pub fn get(self: *const Self, key: ir.ExprId) ?usize {
-        if (!generated) return self.state.get(key);
-
-        const querying = @import("generated_counter_get");
-        const Input = std.meta.Child(querying.Input);
-        const View = std.meta.Child(@FieldType(Input, "state"));
-        const Index = std.meta.Child(@FieldType(View, "index"));
-        const index = self.indexView(Index);
-        const state: View = .{ .index = &index, .values = self.state.values.items };
-        const input: Input = .{ .state = &state, .key = @backingInt(key) };
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
-        const result = zx.columns.invoke(querying.executeValue, fixed.allocator(), &input) catch unreachable;
-
-        return if (result) |value| @intCast(value) else null;
+        return self.state.get(key);
     }
 };
 

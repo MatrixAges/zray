@@ -40,7 +40,7 @@ pub fn commit(frame: *Self, pending: anytype) zx.Error!void {
             frame.snapshot.route = zx.columns.view(std.meta.Child(@FieldType(Effect, "route")), route);
             frame.snapshot.row = frame.route.legacy;
         },
-        .RejectRoute => return frame.rejectRoute(effect.route.?, effect.message.?),
+        .Reject => return frame.reject(effect.diagnostic.?),
         .ReuseNative => {
             frame.snapshot.* = effect.*;
             frame.snapshot.flag = binding.reuseNative(frame);
@@ -67,7 +67,6 @@ pub fn commit(frame: *Self, pending: anytype) zx.Error!void {
         },
         .LoadLibrary => return binding.loadLibrary(frame),
         .Bind => return binding.bind(frame, effect.target.?, effect.signature.?, effect.exported.?),
-        .RejectSource => return frame.rejectSource(effect.action.?, effect.message.?),
         .Record => return binding.record(frame, effect.target.?),
     }
 
@@ -92,14 +91,6 @@ fn selectRoute(self: *Self) std.mem.Allocator.Error!Loading.DeliveryRoute {
     return self.route.route;
 }
 
-fn rejectRoute(self: *Self, route: anytype, message: []const u8) error{InvalidSource}!void {
-    const reporter = self.walk.project.reporter;
-
-    if (route == .DuplicateBinding) return @errorCast(reporter.fail(.name, self.route.duplicate.?.span, message));
-
-    return @errorCast(reporter.fail(if (route == .MissingLegacy) .capability else .module, self.itemSpan(), message));
-}
-
 fn resolvePath(self: *Self) zx.Error!void {
     const project = self.walk.project;
     const path = project.units[self.active.index].path;
@@ -116,15 +107,16 @@ fn resolvePath(self: *Self) zx.Error!void {
     self.snapshot.row = self.resolved.source_row;
 }
 
-fn rejectSource(self: *Self, action: anytype, message: []const u8) error{InvalidSource}!void {
-    const project = self.walk.project;
+fn reject(self: *Self, issue: anytype) error{InvalidSource}!void {
+    const code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code).?;
 
-    return @errorCast(switch (action) {
-        .RejectRx, .Missing => project.reporter.fail(.module, self.itemSpan(), message),
-        .Cycle => project.dependencyCycle(),
-        .Depth => project.dependencyDepth(),
-        else => unreachable,
-    });
+    const span: zx.Span = switch (issue.location) {
+        .Import => self.itemSpan(),
+        .Duplicate => self.route.duplicate.?.span,
+        .Module => .{ .start = 0, .end = 0 },
+    };
+
+    return @errorCast(self.walk.project.reporter.fail(code, span, issue.message));
 }
 
 pub fn sourceUnit(self: *const Self, row: u64) *const owner.Unit {
@@ -140,27 +132,14 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
     const Input = std.meta.Child(entry.Input);
     const Legacy = std.meta.Child(@typeInfo(@FieldType(Input, "legacy")).optional.child);
     const Rows = std.meta.Child(@FieldType(Legacy, "specifiers"));
+    var state: entry.State = .{ .arena = &walk.paths };
 
-    var snapshot: Effect = .{
-        .step = .Route,
-        .route = null,
-        .action = null,
-        .path = null,
-        .row = null,
-        .native_row = null,
-        .flag = null,
-        .target = null,
-        .signature = null,
-        .exported = null,
-        .message = null,
-        .name = null,
-        .namespace = null,
-    };
+    state.initialize() catch |err| return owner.executionError(err);
 
-    var store: State = &snapshot;
+    var snapshot: Effect = undefined;
 
     var frame: Self = .{
-        .store_0 = &store,
+        .store_0 = state.store_0,
         .snapshot = &snapshot,
         .walk = walk,
         .active = walk.active(),

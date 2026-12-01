@@ -5,6 +5,7 @@ import type { Input as Header } from "core/expression_table/header"
 import type { Policy, Request, Source } from "./model"
 
 export type Input = Source & Request.Pick("store", "operand") & {
+    function: u32,
     expressions: Header.Omit("id")
 }
 
@@ -15,7 +16,7 @@ export type Output = {
 
 export default function (in: Input): Output {
     const signatures = in.signatures
-    const index = in.function
+    const index = integers.widen(in.function)
     const input = signatures.input_types[index]
     const output = signatures.output_types[index]
 
@@ -33,8 +34,10 @@ export default function (in: Input): Output {
                 "expressions",
                 "operand",
                 "store",
-                "cache"
+                "cache",
+                "function"
             ]),
+            function: index,
             cache: {
                 ...in.cache.pick([
                     "count",

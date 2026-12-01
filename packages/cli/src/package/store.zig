@@ -10,7 +10,7 @@ const Staged = std.meta.Child(@FieldType(CacheInput, "staged"));
 const RenameStatus = abi.@"zig:package_cache_host".RenameStatus;
 const ExtractRule = @import("cli_source").unpack;
 const ArchiveInput = std.meta.Child(ExtractRule.Input);
-const Gzip = std.meta.Child(@FieldType(ArchiveInput, "gzip"));
+const Unpacked = std.meta.Child(@FieldType(ArchiveInput, "payload"));
 
 fn ArchiveHost(comptime Rule: type) type {
     return struct {
@@ -42,18 +42,7 @@ pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Rel
 
     io.random(&nonce);
 
-    var input: CacheInput = .{
-        .offline = offline,
-        .cache = cache_root,
-        .expected = release.sha256,
-        .source = release.archive,
-        .base = source_base,
-        .nonce = &nonce,
-        .download = null,
-        .staged = null,
-        .renamed = null,
-    };
-
+    var input = (try @import("cli_source").initial_package_cache.executeIn(temporary, &.{ .offline = offline, .cache = cache_root, .expected = release.sha256, .source = release.archive, .base = source_base, .nonce = &nonce })).*;
     const initial = try prepare_cache.executeIn(temporary, &input, &host, io);
 
     var result = if (initial.remote) |target| remote: {
@@ -331,8 +320,7 @@ pub const archive = struct {
         const Host = ArchiveHost(ExtractRule);
         var claimed: Host.Slot = &.{ .paths = &.{} };
         var host: Host = .{ .store_0 = &claimed };
-        var gzip: Gzip = undefined;
-        const input = archiveInput(&unpacked, directory, &gzip);
+        const input = archiveInput(&unpacked, directory);
         const result = try ExtractRule.execute(&store_arena, &input, &host, io);
 
         try checkExtraction(result);
@@ -393,20 +381,11 @@ fn extractToStage(io: std.Io, staged: Staged) !void {
     const Host = ArchiveHost(stage);
     var claimed: Host.Slot = &.{ .paths = &.{} };
     var host: Host = .{ .store_0 = &claimed };
-    var gzip: Gzip = undefined;
-    const archive_input = archiveInput(&unpacked, package, &gzip);
+    const archive_input = archiveInput(&unpacked, package);
     const result = try stage.execute(&temporary, &.{ .archive = &archive_input, .staged = staged }, &host, io);
 
     try checkExtraction(result);
 }
-
-const Unpacked = struct {
-    bytes: []u8,
-    expected_crc: u32,
-    expected_size: u32,
-    consumed: usize,
-    compressed_size: usize,
-};
 
 fn decompress(allocator: std.mem.Allocator, bytes: []const u8) !Unpacked {
     var input: std.Io.Reader = .fixed(bytes);
@@ -420,6 +399,8 @@ fn decompress(allocator: std.mem.Allocator, bytes: []const u8) !Unpacked {
 
     return .{
         .bytes = unpacked,
+        .names = unpacked,
+        .actual_crc = std.hash.Crc32.hash(unpacked),
         .expected_crc = metadata.crc,
         .expected_size = metadata.count,
         .consumed = input.seek,
@@ -427,15 +408,7 @@ fn decompress(allocator: std.mem.Allocator, bytes: []const u8) !Unpacked {
     };
 }
 
-fn archiveInput(unpacked: *const Unpacked, directory: std.Io.Dir, gzip: *Gzip) ArchiveInput {
-    gzip.* = .{
-        .expected_crc = unpacked.expected_crc,
-        .actual_crc = std.hash.Crc32.hash(unpacked.bytes),
-        .expected_size = unpacked.expected_size,
-        .consumed = unpacked.consumed,
-        .compressed_size = unpacked.compressed_size,
-    };
-
+fn archiveInput(unpacked: *const Unpacked, directory: std.Io.Dir) ArchiveInput {
     return .{
         .directory = switch (@typeInfo(std.Io.Dir.Handle)) {
             .pointer => @intFromPtr(directory.handle),
@@ -445,10 +418,8 @@ fn archiveInput(unpacked: *const Unpacked, directory: std.Io.Dir, gzip: *Gzip) A
                 @intCast(directory.handle),
             else => unreachable,
         },
-        .source = unpacked.bytes,
-        .names = unpacked.bytes,
         .maximum_name = std.fs.max_path_bytes,
-        .gzip = gzip,
+        .payload = unpacked,
     };
 }
 

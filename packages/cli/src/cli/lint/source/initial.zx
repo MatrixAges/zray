@@ -1,0 +1,22 @@
+import { SourceStage } from "../model"
+
+import type { Options } from "../../options"
+import type { SourceInput } from "../model"
+
+export type Input = {
+    options: Options,
+    source: u8[],
+    formatting_notice: string
+}
+
+export type Output = SourceInput
+
+export default function (in: Input): Output {
+    return {
+        input_path: in.options.input,
+        source: in.source,
+        maximum_lines: in.options.max_lines,
+        formatting_notice: in.formatting_notice,
+        stage: SourceStage.Start
+    }
+}

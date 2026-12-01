@@ -3,13 +3,12 @@
 
     <Args in={Staged.Sidecars} out={bool} />
 
-    <Call fn="../../standard/path/basename" in={$in.binary_source} />
-    <Call fn="../../standard/path/parent" in={$in.binary_target} />
+    <Call fn="paths" in={$in} />
 
     <Call
         fn="../index.listPublicationDirectory"
         in={{
-            handle: $in.directory,
+            path: $ctx.paths.source,
             follow_symlinks: true
         }}
     />
@@ -18,9 +17,9 @@
         <Call
             module="next_sidecar"
             in={{
-                directory: $in.directory,
-                primary: $ctx.basename,
-                destination: $ctx.parent ?? ".",
+                source: $ctx.paths.source,
+                primary: $ctx.paths.primary,
+                destination: $ctx.paths.destination,
                 entries: $ctx.listPublicationDirectory,
                 index: 0,
                 valid: true

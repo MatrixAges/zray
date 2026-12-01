@@ -1,0 +1,56 @@
+import integers from "std:integer"
+
+import type { Input as Bases } from "../../../ast/context/model"
+import type { Input as Element } from "../../state/elements/model"
+import type { Operation } from "../workflow/model"
+import type { Input as Pop } from "./model"
+
+export { Operation as ElementOperation } from "../../state/elements/model"
+export { Mode as ConversionMode } from "../../state/conversion/model"
+
+export type Source =
+    Operation.Pick(
+        "ast",
+        "conversion",
+        "source_type",
+        "result_type",
+        "represented",
+        "result_selected",
+        "items",
+        "value",
+        "retract",
+        "shared",
+        "detached",
+        "frontier"
+    ) & Pop.Pick("header", "element_type", "length")
+
+export type Input = [Source, u32, Element?, Bases]
+
+export type Output = Pop
+
+export default function (in: Input): Output {
+    const [source, layout, element, bases] = in
+
+    const result_type = integers.widen(source.result_type)
+    const arity = source.ast.elements.types.second[result_type]
+    const known_header = !source.represented || source.detached
+
+    return {
+        ...source.pick([
+            "items",
+            "value",
+            "header",
+            "element_type",
+            "length",
+            "retract",
+            "shared"
+        ]),
+        header_literal: known_header ? source.frontier : null,
+        dynamic: source.represented,
+        origin: source.result_selected,
+        arity: integers.widen(arity),
+        layout,
+        element,
+        bases
+    }
+}

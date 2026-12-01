@@ -58,14 +58,7 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
     defer arena.deinit();
     defer state.deinit();
 
-    var input: std.meta.Child(rule.Input) = .{
-        .has_library = options.loaded.config.library != null,
-        .root = options.loaded.project.root_dir,
-        .entry = options.loaded.project.entry,
-        .phase = .Start,
-        .routes = null,
-        .valid = false,
-    };
+    var input = (try @import("cli_source").initial_gateway_analysis.executeIn(arena.allocator(), &.{ .has_library = options.loaded.config.library != null, .root = options.loaded.project.root_dir, .entry = options.loaded.project.entry })).*;
 
     while (true) {
         const step = try rule.executeIn(arena.allocator(), &input);

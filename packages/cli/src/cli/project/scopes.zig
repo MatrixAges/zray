@@ -59,22 +59,7 @@ pub fn load(io: std.Io, allocator: std.mem.Allocator, scopes: []compiler.project
     var publication: State.Publication = &.{ .paths = &.{}, .settings = &.{}, .modules = &.{} };
     var registry: Registry = &.{ .index = &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} } };
     var host: StoreHost = .{ .state = &state, .store_0 = &registry, .store_1 = &publication };
-
-    var input: std.meta.Child(rule.Input) = .{
-        .phase = .Next,
-        .waiting = false,
-        .count = scopes.len,
-        .row = 0,
-        .status = .Valid,
-        .workspace = &state.workspace,
-        .window = null,
-        .interface_row = 0,
-        .interfaces = &.{},
-        .source = null,
-        .path = null,
-        .declarations = null,
-        .binding = null,
-    };
+    var input = (try @import("cli_source").initial_native_scope.executeIn(active.allocator(), &.{ .count = scopes.len, .workspace = &state.workspace })).*;
 
     const status = run: while (true) {
         const step = rule.executeIn(active.allocator(), &input, &host) catch |err| {
@@ -90,11 +75,7 @@ pub fn load(io: std.Io, allocator: std.mem.Allocator, scopes: []compiler.project
             .Open => input.window = state.openNativeScope(input.row),
             .Artifact => try state.openNativeScopeArtifact(input.path.?),
             .Read => input.source = try state.readNativeScopeInterface(active.allocator(), input.interface_row, input.path.?),
-            .FinishDeclarations => {
-                const plan = input.declarations.?;
-
-                try state.finishNativeScopeDeclarations(plan.declarations, plan.externals, plan.bindings, plan.names);
-            },
+            .FinishDeclarations => try state.finishNativeScopeDeclarations(input.declarations.?),
             .Done => break :run input.status,
             .Next, .Interfaces, .Bind => unreachable,
         }
@@ -102,14 +83,6 @@ pub fn load(io: std.Io, allocator: std.mem.Allocator, scopes: []compiler.project
 
     switch (status) {
         .Valid => return state.take(manifests[owner]),
-        .InvalidSpecifier => return error.InvalidSpecifier,
-        .InvalidExternalSpecifier => return error.InvalidExternalSpecifier,
-        .InvalidNativeInterfacePath => return error.InvalidNativeInterfacePath,
-        .InvalidNativeModule => return error.InvalidNativeModule,
-        .ReservedNativeModule => return error.ReservedNativeModule,
-        .DuplicateNativeModule => return error.DuplicateNativeModule,
-        .UnknownNativeDependency => return error.UnknownNativeDependency,
-        .ConflictingNativeAbiAlias => return error.ConflictingNativeAbiAlias,
-        .UnknownNativeAbiAlias => return error.UnknownNativeAbiAlias,
+        inline else => |failure| return @field(anyerror, @tagName(failure)),
     }
 }

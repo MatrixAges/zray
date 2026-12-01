@@ -21,7 +21,7 @@
 
         <Return
             value={{
-                status: Publication.StatusCode.Retirement,
+                published: false,
                 retain: false,
                 retirement: $ctx.read
             }}
@@ -38,7 +38,7 @@
 
         <Return
             value={{
-                status: $ctx.publish.status,
+                published: false,
                 inventory_path: $ctx.inventory_source,
                 retain: false,
                 scan: $ctx.publish.scan
@@ -46,9 +46,11 @@
         />
     </If>
 
+    <Call fn="finish_publication" in={$ctx.publish.status} />
+
     <Return
         value={{
-            status: $ctx.publish.status,
+            ...$ctx.finish_publication,
             retain:
                 $ctx.publish.status == Publication.StatusCode.Published &&
                 $in.publication.versioned,

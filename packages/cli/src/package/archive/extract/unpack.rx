@@ -8,9 +8,12 @@
     <Call
         module="../verify"
         in={{
-            gzip: $in.gzip,
+            gzip: $in.payload.omit([
+                "bytes",
+                "names"
+            ]),
             tar: {
-                source: $in.source,
+                source: $in.payload.bytes,
                 maximum_name: $in.maximum_name
             }
         }}
@@ -29,7 +32,9 @@
         <Call
             module="step"
             in={{
-                ...$in.omit(["gzip"]),
+                ...$in.omit(["payload"]),
+                source: $in.payload.bytes,
+                names: $in.payload.names,
                 offset: 0,
                 files: [],
                 status: Extract.Status.Valid,

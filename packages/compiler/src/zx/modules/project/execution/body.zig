@@ -68,7 +68,6 @@ const StoreHost = struct {
                 host.publishPlan(effect);
             },
             .Materialize => try body.installation.ownFunction(body.project.allocator, &body.program),
-            .CheckOwnership => try checkOwnership(body, effect.count.?, effect.id),
             .BindExports => body.exports.bind(&body.program, body.frame, if (effect.id) |id| @fromBackingInt(id) else null),
             .ReserveCache => try body.project.cache_records.ensureTotalCapacityPrecise(body.project.arena.child_allocator, @intCast(effect.count.?)),
             .ReserveRecord => try body.project.modules.ensureTotalCapacityPrecise(body.project.allocator, @intCast(effect.count.?)),
@@ -145,7 +144,6 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
             .options = &.{
                 .entry = body.entry,
                 .declared = body.declared,
-                .check_ownership = body.check_ownership,
                 .cache = cache != null,
             },
             .exports = &body.exports.input,

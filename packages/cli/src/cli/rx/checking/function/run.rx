@@ -31,17 +31,6 @@
     </If>
 
     <If on={$in.signatures != null}>
-        <If on={!$in.signatures.valid}>
-            <Return
-                value={{
-                    phase: Check.Phase.Done,
-                    result: {
-                        valid: false
-                    }
-                }}
-            />
-        </If>
-
         <If on={$in.signatures.rejected != null}>
             <Call
                 fn="rejected_member"
@@ -112,11 +101,20 @@
                 />
             </If>
         </If>
+
+        <Return
+            value={{
+                phase: Check.Phase.FunctionAnalyze
+            }}
+        />
     </If>
 
     <Return
         value={{
-            phase: Check.Phase.FunctionAnalyze
+            phase: Check.Phase.Done,
+            result: {
+                valid: false
+            }
         }}
     />
 </Module>

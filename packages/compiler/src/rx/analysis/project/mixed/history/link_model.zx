@@ -1,7 +1,10 @@
 import type { Rows as ConstantRows } from "core/constant/rows"
 import type { NamedRows } from "memory"
 import type { BindingColumns } from "../../../../../zx/modules/binding/model"
-import type { Prefix } from "../../../../../zx/modules/link/source/initializer_rows"
+import type {
+    Prefix,
+    Rows
+} from "../../../../../zx/modules/link/source/initializer_rows"
 
 export type Port = {
     function?: u32,
@@ -9,37 +12,29 @@ export type Port = {
     output_type: u32
 }
 
-export type PortPair = {
-    left: Port,
-    right: Port
+export type Side = {
+    port: Port,
+    exports: NamedRows,
+    initializers: Rows,
+    members: BindingColumns,
+    constants: ConstantRows
 }
 
-export type ExportPair = {
-    left: NamedRows,
-    right: NamedRows,
-    left_count: u64,
-    right_count: u64,
-    shared: bool
-}
-
-export type InitializerPair = Prefix
+export type Layout = Prefix.Pick(
+    "stride",
+    "identity_offset",
+    "function_id",
+    "schema_version",
+    "little_endian"
+)
 
 export type Link = {
-    ports: PortPair,
-    exports: ExportPair,
-    initializers: InitializerPair,
-    members: Members,
-    constants: Constants
+    left: Side,
+    right: Side,
+    layout: Layout
 }
 
 export type Members = {
     left: BindingColumns,
-    right: BindingColumns,
-    shared: bool
-}
-
-export type Constants = {
-    left: ConstantRows,
-    right: ConstantRows,
-    shared: bool
+    right: BindingColumns
 }

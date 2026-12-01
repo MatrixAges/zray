@@ -2,11 +2,13 @@ import type { GenerationStats } from "compilation_host"
 
 export type Counts = GenerationStats.Omit(
     "enabled",
-    "show_stats"
+    "show_stats",
+    "error_name"
 )
 
 export type Input = {
     active?: Counts,
+    error_name?: string,
     enabled: bool,
     show_stats: bool
 }
@@ -32,12 +34,13 @@ export default function (in: Input): Output {
         }
     }
 
-    if (!show_stats && active.error_name == null) {
+    if (!show_stats && in.error_name == null) {
         return null
     }
 
     return {
         ...active,
+        error_name: in.error_name,
         enabled: in.enabled,
         show_stats
     }

@@ -7,39 +7,20 @@
     <Call module="../../../node_headers/payload/validated" in={$in.ast} />
 
     <If on={$ctx.validated.check == Headers.Check.Valid}>
-        <If on={$in.abi != null}>
-            <Call
-                fn="../publish_abi"
-                in={{
-                    nodes: $in.abi,
-                    columns: $in.columns
-                }}
-            />
+        <Call
+            fn="../publish_shared"
+            in={$in.pick([
+                "entries",
+                "columns"
+            ])}
+        />
 
-            <Return
-                value={{
-                    ast: $ctx.validated,
-                    touched: $ctx.publish_abi
-                }}
-            />
-        </If>
-
-        <If on={$in.state != null}>
-            <Call
-                fn="../publish_shared"
-                in={{
-                    entries: $in.state,
-                    columns: $in.columns
-                }}
-            />
-
-            <Return
-                value={{
-                    ast: $ctx.validated,
-                    touched: $ctx.publish_shared
-                }}
-            />
-        </If>
+        <Return
+            value={{
+                ast: $ctx.validated,
+                touched: $ctx.publish_shared
+            }}
+        />
     </If>
 
     <Return

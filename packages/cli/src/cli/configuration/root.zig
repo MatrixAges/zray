@@ -1,14 +1,5 @@
 const std = @import("std");
 const Compile = @import("../compilation/state.zig");
-const Layout = @FieldType(std.meta.Child(@import("cli_source").configuration_workflow.Input), "explicit_kind");
-
-pub fn toLayout(kind: @FieldType(Compile.Options, "config_kind")) Layout {
-    return switch (kind orelse return .Unknown) {
-        .manifest => .Manifest,
-        .index => .Index,
-        .lock => .Lock,
-    };
-}
 
 pub fn run(context: Compile.Context) !Compile.Status {
     return execute(context) catch |err| {
@@ -24,14 +15,7 @@ fn execute(context: Compile.Context) !Compile.Status {
 
     defer arena.deinit();
 
-    const result = try @import("cli_source").configuration_workflow.executeIn(arena.allocator(), &.{
-        .path = context.options.input,
-        .input_path = context.options.input,
-        .explicit_kind = toLayout(context.options.config_kind),
-        .linting = context.options.linting,
-        .check = context.options.check,
-        .write = context.options.write,
-    }, context.io);
+    const result = try @import("cli_source").configuration_workflow.executeIn(arena.allocator(), &context.options, context.io);
 
     return report(context, result);
 }

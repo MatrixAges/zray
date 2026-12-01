@@ -1,19 +1,25 @@
-import { standard_probe, windows_zig_probe, zig_library_probe, zig_probe } from "../const"
+import os from "std:os"
 
-export type Input = {
-    system_zig: bool,
-    windows: bool
-}
+import {
+    standard_probe,
+    windows_zig_probe,
+    zig_library_probe,
+    zig_probe
+} from "../const"
+
+export type Input = bool
 
 export type Output = string[]
 
 export default function (in: Input): Output {
-    if (in.system_zig) {
+    if (in) {
         return [standard_probe]
     }
 
+    const windows = os.platform() == "win32"
+
     return [
-        in.windows ? windows_zig_probe : zig_probe,
+        windows ? windows_zig_probe : zig_probe,
         zig_library_probe,
         standard_probe
     ]

@@ -1,0 +1,21 @@
+import configuration from "../../configuration/request"
+
+import type { Options } from "../../options"
+import type { WorkspacePlan } from "../data"
+import type { Input as Workspace } from "./model"
+
+export type Input = {
+    options: Options,
+    plan: WorkspacePlan
+}
+
+export type Output = Workspace
+
+export default function (in: Input): Output {
+    return {
+        configuration: configuration(in.options),
+        plan: in.plan,
+        index: 0,
+        valid: true
+    }
+}

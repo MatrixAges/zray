@@ -12,18 +12,7 @@ const rule = @import("cli_source").lint_semantics;
 const Input = std.meta.Child(rule.Input);
 const SemanticProject = std.meta.Child(std.meta.Child(@FieldType(Input, "project")));
 const LintItem = std.meta.Child(std.meta.Elem(std.meta.Child(@FieldType(Input, "items"))));
-const Special = std.meta.Child(std.meta.Child(@FieldType(Input, "special")));
-const Reachable = std.meta.Child(std.meta.Child(@FieldType(Input, "continuation")));
-const SourceInput = std.meta.Child(std.meta.Child(@FieldType(Reachable, "pending")));
-const Store0 = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-const Store1 = std.meta.Child(@FieldType(rule.zx_pending, "store_1"));
-const StoreHost = @import("watch_inputs").Inputs.StoreHost(rule, null);
-
-fn initialStore(comptime Pointer: type) Pointer {
-    if (@hasField(std.meta.Child(Pointer), "paths")) return &.{ .paths = &.{} };
-
-    return &.{ .result = null };
-}
+const SourceInput = std.meta.Child(std.meta.Child(@FieldType(Input, "source_result")));
 
 const Resources = struct {
     syntax: lint_source.Syntax = .{},
@@ -63,39 +52,28 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
 
     defer resources.deinit();
 
-    var store_0 = initialStore(Store0);
-    var store_1 = initialStore(Store1);
-    var host: StoreHost = undefined;
-    host.store_0 = &store_0;
-    host.store_1 = &store_1;
+    var stores: @import("cli_source").@"lint_semantics.State" = .{ .arena = arena };
+
+    defer stores.deinit();
+
+    try stores.initialize();
+
     var project: SemanticProject = undefined;
-    var continuation: Reachable = undefined;
-    var special: Special = undefined;
     var pending: SourceInput = undefined;
 
     var input = (try @import("cli_source").initial_lint_semantics.executeIn(arena.allocator(), &.{
-        .maximum_lines = context.options.max_lines,
+        .options = &context.options,
         .formatting_notice = @import("lint").source.formatting_required,
-        .configuration = &.{
-            .path = context.options.input,
-            .input_path = context.options.input,
-            .explicit_kind = configuration.toLayout(context.options.config_kind),
-            .linting = context.options.linting,
-            .check = context.options.check,
-            .write = context.options.write,
-        },
     })).*;
 
     while (true) {
-        const step = try rule.execute(arena, &input, &host, context.io);
+        const step = try rule.execute(arena, &input, &stores, context.io);
 
-        input.stage = step.stage;
+        input = step.next.*;
 
         switch (step.stage) {
             .Start => unreachable,
             .Load => {
-                input.manifest = step.manifest.?;
-
                 input.project = if (try loadProject(&resources, context, input.manifest)) |view| loaded: {
                     project = view;
 
@@ -116,21 +94,13 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
                 input.valid = result.valid;
             },
             .CheckSource, .CheckSpecial => {
-                continuation = if (step.special) |request| request.continuation.?.* else step.continuation.?.*;
-                pending = continuation.pending.?.*;
+                const syntax = step.syntax.?;
 
-                try resources.syntax.apply(context.allocator, &pending, continuation.effect.?);
+                pending = syntax.source.*;
 
-                continuation.pending = &pending;
-                input.continuation = &continuation;
+                try resources.syntax.apply(context.allocator, &pending, syntax.effect);
 
-                if (step.special) |request| {
-                    special = request.*;
-                    special.continuation = &continuation;
-                    input.special = &special;
-                } else {
-                    input.gateway = step.gateway.?;
-                }
+                input.source_result = &pending;
             },
             .Link => {
                 var linked = if (step.gateway.?)
@@ -297,20 +267,7 @@ fn executeWorkspace(context: Compile.Context) !Compile.Status {
     if (prepared.manifest_required) return error.WorkspaceManifestRequired;
     if (prepared.diagnostic) |message| try context.stderr.print("{s}\n", .{message});
 
-    var input: std.meta.Child(rules.lint_workspace.Input) = .{
-        .configuration = &.{
-            .path = context.options.input,
-            .input_path = context.options.input,
-            .explicit_kind = configuration.toLayout(context.options.config_kind),
-            .linting = context.options.linting,
-            .check = context.options.check,
-            .write = context.options.write,
-        },
-        .plan = prepared.plan orelse return .failed,
-        .index = 0,
-        .valid = true,
-        .member_valid = null,
-    };
+    var input = (try rules.initial_lint_workspace.executeIn(allocator, &.{ .options = &context.options, .plan = prepared.plan orelse return .failed })).*;
 
     while (true) {
         const step = try rules.lint_workspace.executeIn(allocator, &input, context.io);

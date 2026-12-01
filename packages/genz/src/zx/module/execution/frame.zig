@@ -25,7 +25,6 @@ tasks: Auxiliary,
 requests: ?*RequestsFrame = null,
 
 function: ?ir.FunctionId = null,
-result: Stored = undefined,
 pub fn init(lowering: *Lower) Self {
     return .{
         .lowering = lowering,
@@ -47,7 +46,6 @@ pub fn install(self: *Self) void {
 pub fn deinit(self: *Self) void {
     if (generated) {
         self.output.deinit();
-        self.suffix.deinit();
     }
 }
 
@@ -69,9 +67,13 @@ pub fn execute(self: *Self, comptime entry: type, input: entry.Input) Lower.Erro
     var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
     defer scratch.deinit();
-    entry.executeIn(memory.allocator(), input, &host) catch |err| return @import("../../construction/publication.zig").failure(err);
 
-    return self.result;
+    const suffix = entry.executeIn(memory.allocator(), input, &host) catch |err| return @import("../../construction/publication.zig").failure(err);
+    const span = @import("../../construction/publication.zig").unpackSpan(suffix);
+
+    try self.output.spans.append(.{ .start = span.start, .len = span.len });
+
+    return self.output.spans.finish(self.lowering.allocator);
 }
 
 fn Delivery(comptime State: type) type {
@@ -113,13 +115,6 @@ fn Delivery(comptime State: type) type {
                     receipt.named = frame.lowering.type_names != null;
                 },
                 .Auxiliary => try frame.output.spans.append(try frame.tasks.store(frame.lowering.allocator, frame.lowering.builder.nodes)),
-                .AppendSuffix => {
-                    const rows = @import("../../construction/publication.zig").unpackSpan(operation.span);
-
-                    try frame.suffix.spans.append(.{ .start = rows.start, .len = rows.len });
-                    try frame.output.spans.extend(&frame.suffix.spans);
-                },
-                .Finish => frame.result = try frame.output.spans.finish(frame.lowering.allocator),
                 .OpenFunction => try openFunctionModule(frame),
                 .OpenNative => openNativeFunctionModule(frame),
                 .NativeBody => try emitFunctionModuleBody(frame, .Native),
@@ -132,7 +127,6 @@ fn Delivery(comptime State: type) type {
                 .RequestedRegular => try requests.emitRequestedBody(frame, false),
                 .RequestedValue => try requests.emitRequestedBody(frame, true),
                 .RequestedPublish => requests.publishRequestedFunction(frame),
-                .ParallelAllocator => receipt.allocator_value = @backingInt(try @import("../../construction/publication.zig").appendAllocator(frame.lowering, false)),
             }
 
             host.receipt.* = receipt;

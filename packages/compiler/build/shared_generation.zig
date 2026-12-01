@@ -229,13 +229,14 @@ fn emit(target: Target, library: *const compiler.library.Result, counts: Counts,
     const cache = try resident.generationCache(io, target.cache_path);
     const generated = cache.generated;
     const reused = cache.reused;
-    const bundle = try compiler.zig.emitLibraryFilesCachedConcurrentWith(resident.gpa, resident.emissionAllocator(), library, cache, .{ .signatures = target.partitions != 0 and !compiler.zig.partition.groups.available });
+    const workspace = cache.allocator;
+    const bundle = try compiler.zig.emitLibraryFilesCachedConcurrentWith(workspace, resident.emissionAllocator(), library, cache, .{ .signatures = target.partitions != 0 and !compiler.zig.partition.groups.available });
 
     defer resident.discard(bundle.arena);
 
     const emitted = std.Io.Timestamp.now(io, .awake);
 
-    if (target.output) |path| try compiler.zig.file_ledger.tree.write(io, target.allocator, resident.gpa, path, bundle, target.partitions);
+    if (target.output) |path| try compiler.zig.file_ledger.tree.write(io, target.allocator, workspace, path, bundle, target.partitions);
 
     const written = std.Io.Timestamp.now(io, .awake);
 

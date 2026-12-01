@@ -217,12 +217,6 @@ pub const Prelude = struct {
             return self.builder.statements(body.items);
         }
 
-        const required = @import("generated_function_task_allocator");
-        const Request = std.meta.Child(required.Input);
-        const request: Request = .{ .exported = flags.exported, .uses_allocator = self.uses_allocator, .tasks = self.entry_flags.tasks };
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
-        const needs_task = zx.columns.invoke(required.executeValue, fixed.allocator(), &request) catch unreachable;
-        const task_type = if (needs_task) try publication.appendAllocator(self, true) else null;
         const prelude_entry = @import("generated_function_prelude");
         const Input = std.meta.Child(prelude_entry.Input);
         const ast_writer = publication.Writer.init(self);
@@ -242,7 +236,6 @@ pub const Prelude = struct {
             .used_input = self.used[0],
             .store_count = self.program.stores.count(),
             .store_mode = @fromBackingInt(@backingInt(self.program.store_mode)),
-            .task_type = if (task_type) |id| @backingInt(id) else null,
             .auxiliary_base = @intCast(self.task_declarations.count()),
             .writer = @ptrCast(&writer),
         };
@@ -266,7 +259,6 @@ pub const Value = struct {
     const Scope = state.Scope;
     const Representation = @typeInfo(@typeInfo(@TypeOf(state.enter)).@"fn".return_type.?).error_union.payload;
     const execute = @import("generated_lower_value_function");
-    const Phase = std.meta.Child(@FieldType(execute.zx_pending, "store_0"));
     const argument: zx.ir.SymbolId = @fromBackingInt(0);
 
     const Frame = struct {
@@ -301,7 +293,6 @@ pub const Value = struct {
     };
     const ValueHost = struct {
         frame: *Frame,
-        store_0: *Phase,
         pub fn commit(self: ValueHost, pending: anytype) Error!void {
             const phase = pending.store_0 orelse return;
             const frame = self.frame;
@@ -315,8 +306,6 @@ pub const Value = struct {
                 .Prototype => try frame.emit(true),
                 .Body => try frame.emit(false),
             }
-
-            self.store_0.* = phase;
         }
     };
     pub fn lower(self: *Lower, name: []const u8, signature: bool) Error!node.Declaration {
@@ -353,8 +342,7 @@ pub const Value = struct {
         };
 
         const input: Input = .{ .signature = signature, .mode = &request };
-        var phase: Phase = &.{ .step = null };
-        const host: ValueHost = .{ .frame = &frame, .store_0 = &phase };
+        const host: ValueHost = .{ .frame = &frame };
         var scratch = std.heap.ArenaAllocator.init(self.workspace);
         var buffer: [256]u8 = undefined;
         var allocator = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());

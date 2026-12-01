@@ -122,19 +122,38 @@ Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return f
 ## Canonical Wave Loop (Low-Token Batch Mode, Up to 4 Concurrent Sessions)
 
 1. **Pre-flight**: inspect `--list-sessions -C <workdir>` and `--list-active`.
-2. **Dispatch wave via `run_codex_batch.py` (preferred — 1 wakeup, local watchdog, compact output)**:
-   Launch 1–4 independent tasks inside a **single** background `run_command` using
-   [run_codex_batch.py](./scripts/run_codex_batch.py). The local watchdog polls every
-   30s at zero LLM token cost (checking `events.jsonl` growth + active `zig`/`zxc`/CPU
-   descendants), kills genuinely stalled workers automatically, waits until all jobs
-   finish, and prints a compact summary. Set `WaitMsBeforeAsync: 5000` and
+2. **Dispatch wave via `run_codex_batch.py` (preferred — dynamic 4-slot queue, 1 wakeup, local watchdog, compact output)**:
+   Launch 1–16 queued tasks (keeping up to `--concurrency 4` active simultaneously,
+   automatically backfilling freed slots as soon as any worker finishes without
+   waiting for stragglers, while respecting topic and `--owns` disjointness) inside a
+   **single** background `run_command` using [run_codex_batch.py](./scripts/run_codex_batch.py).
+   Target **1 queued batch of 4–6 balanced tasks (~15–25m coding, at most 1 follow-up
+   fix pass)** before solo closeout so waves stay fast (~45–60m) and avoid 300-file
+   blind-edit conflict pileups. Set `WaitMsBeforeAsync: 5000` and
    `NotificationTimeoutSeconds` to the batch ceiling (`2700` for parallel waves,
-   `5400` for solo full closeout) — **do NOT set 10–15m `schedule` LLM polls** while
-   the local watchdog is supervising the batch:
+   `5400` for solo full closeout) — **do NOT set 10–15m `schedule` LLM polls**:
     ```bash
-    # Parallel coding wave (2-4 workers, 1 wakeup when all finish)
+    # Option A: Event-driven append-only status.md queue (real-time delta notice, zero prefix break)
+    python3 skills/codex-executor/scripts/run_codex_batch.py start \
+      -C /path/to/repo --concurrency 4 --stall-sec 900 --max-sec 2700 \
+      --status-md /tmp/wave137_queue.md \
+      --job 'topic=worker-a,prompt=/tmp/brief_a.md,owns=src/auth:src/session' \
+      --job 'topic=worker-b,prompt=/tmp/brief_b.md,owns=src/billing' \
+      --job 'topic=worker-c,prompt=/tmp/brief_c.md,owns=src/cli' \
+      --job 'topic=worker-d,prompt=/tmp/brief_d.md,owns=src/cache'
+
+    # Background waiter (exits with 4-line tail notice + READ_LINES=L1-L2 on state change)
+    # Use --on change (each completion/fail, coalesced 15s) or --on fail-or-done (min wakeups)
+    python3 skills/codex-executor/scripts/run_codex_batch.py wait \
+      --queue-dir /tmp/codex-q-... --after-seq 2 --on change --coalesce-sec 15
+
+    # Dynamically append a follow-up/fix job while other slots keep running:
+    python3 skills/codex-executor/scripts/run_codex_batch.py enqueue \
+      --queue-dir /tmp/codex-q-... --job 'topic=worker-e,prompt=/tmp/brief_e.md,owns=src/lint'
+
+    # Option B: Direct one-shot dynamic 4-slot queue (1 wakeup when all finish)
     python3 skills/codex-executor/scripts/run_codex_batch.py \
-      -C /path/to/repo --stall-sec 900 --max-sec 2700 \
+      -C /path/to/repo --concurrency 4 --stall-sec 900 --max-sec 2700 \
       --job 'topic=worker-a,prompt=/tmp/brief_a.md,owns=src/auth:src/session' \
       --job 'topic=worker-b,prompt=/tmp/brief_b.md,owns=src/billing'
 
@@ -149,23 +168,24 @@ Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return f
    and `--inspect <slot|RUN_DIR>` before deciding to retry or resume. Never launch a
    duplicate editor on the same files while a slot is active.
 4. **Self-Hosting Compliance Audit & Prompt Correction**: run the persistent compact
-   auditor instead of pasting inline `python3 -c` snippets:
+   auditor instead of pasting inline `python3 -c` snippets (enforces `RATIO <= 0.25`,
+   `MAX_SINGLE <= +50`, `SEED_NET <= 0`, governance escapes, protected dirs, and
+   `git diff --check`):
     ```bash
     python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --check-serve
     ```
-    Sample `.zig`/`.rx`/`.zx` diffs if needed; if any hard gate fails
-    (`MAX_SINGLE_ZIG > +50`, `SEED_NET > 0`, governance escape, or protected dir),
-    send a concrete **corrected prompt** back to the owning `-t <topic>` until `AUDIT=PASS`.
-5. **Fixed 2-Wave `/goal` Session Relay**: after committing and pushing **2 waves**
-   in a single `/goal` orchestrator session (clean git working tree, 0 unpushed
-   commits, 0 active Codex slots, 0 `--serve` processes), launch a fresh `/goal`
-   relay session and immediately stop the current session:
+    If any hard gate fails or compile errors appear, **never let the Orchestrator
+    hand-debug via dozens of `edit_file`/`zig build` turns** — dispatch a focused
+    Codex fix worker via `run_codex_batch.py` until `AUDIT=PASS`.
+5. **Fixed 1-Wave `/goal` Session Relay (`HANDOFF.md`)**: after committing and pushing
+   the wave (overwriting `docs/自举执行计划/HANDOFF.md`, clean git working tree, 0
+   unpushed commits, 0 active Codex slots, 0 `--serve` processes), launch a fresh
+   `/goal` relay session and immediately stop the current session:
     ```bash
-    python3 skills/codex-executor/scripts/relay_goal_session.py \
-      --waves "<short 2-wave summary>" --next-hint "<next focus>"
+    python3 skills/codex-executor/scripts/relay_goal_session.py
     ```
     Once `RELAY_STATUS=ok` prints the verified `NEW_CONVERSATION_ID`, end the current
-    session without dispatching a 3rd wave or scheduling timers.
+    session without dispatching a 2nd wave or scheduling timers.
 
 ## Quick Command Reference
 

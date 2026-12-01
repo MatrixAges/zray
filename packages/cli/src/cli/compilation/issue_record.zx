@@ -1,0 +1,20 @@
+import strings from "std:string"
+
+import type { OutputIssue } from "compilation_host"
+
+export type Input = OutputIssue & {
+    original?: u8[],
+    copy_message: bool
+}
+
+export type Output = OutputIssue
+
+export default function (in: Input): Output {
+    return {
+        path: in.path,
+        source: in.original ?? in.source,
+        offset: in.offset,
+        code: in.code,
+        message: in.copy_message ? strings.copy(in.message) : in.message
+    }
+}

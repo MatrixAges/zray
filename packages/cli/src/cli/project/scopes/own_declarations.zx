@@ -1,0 +1,83 @@
+import strings from "std:string"
+
+import type { DeclarationsPlan as Input } from "./workflow"
+
+export type Declaration = {
+    specifier: string,
+    path: string,
+    module: string,
+    namespace: string[]
+}
+
+export type NativeDeclaration = Declaration & {
+    identity?: string,
+    source: u8[]
+}
+
+export type ExternalBinding = {
+    identity: string,
+    module: string
+}
+
+export type Output = {
+    names: string[],
+    native: NativeDeclaration[],
+    declarations: Declaration[],
+    externals: ExternalBinding[]
+}
+
+export default function (in: Input): Output {
+    const names = strings.copyList(in.names)
+
+    const empty: string[] = []
+
+    const modules = loop({
+        row: 0,
+        values: empty
+    }, {
+        while: state => state.row < in.bindings.length,
+        next: state => {
+            const binding = in.bindings[state.row]
+            const { local_module, module } = binding
+
+            const value = match {
+                local_module != null => names[local_module],
+                _ => strings.copy(module)
+            }
+
+            state.values = state.values.push(value)[0]
+            state.row += 1
+        },
+        return: state => state.values
+    })
+
+    const declarations = in.declarations.map((entry, row) => ({
+        specifier: strings.copy(entry.identity),
+        path: entry.source.path,
+        module: modules[row],
+        namespace: entry.source.namespace
+    }))[0]
+
+    const native = declarations.map((entry, row) => {
+        const identity: string? = entry.specifier
+
+        return {
+            ...entry.omit(["specifier"]),
+            specifier: in.declarations[row].source.specifier,
+            identity,
+            source: in.declarations[row].source.source
+        }
+    })[0]
+
+    const externals = in.externals.map((identity, row) => ({
+        identity: strings.copy(identity),
+        module: modules[in.declarations.length + row]
+    }))[0]
+
+    return {
+        names,
+        native,
+        declarations,
+        externals
+    }
+}

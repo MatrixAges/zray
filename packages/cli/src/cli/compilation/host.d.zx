@@ -78,7 +78,7 @@ export enum CacheAccess {
 }
 
 export type SemanticCacheRead = {
-    native_keys: string[],
+    native_keys?: string[],
     access?: CacheAccess,
     error_name?: string
 }
@@ -86,13 +86,6 @@ export type SemanticCacheRead = {
 export type SemanticCacheDirty = {
     source: bool[],
     native: bool[]
-}
-
-export type CompilationText = {
-    source: string,
-    abi: string,
-    input_path: string,
-    original: u8[]
 }
 
 export type OutputIssue = {
@@ -103,7 +96,9 @@ export type OutputIssue = {
     message: string
 }
 
-export type TextEmission = CompilationText & {
+export type TextEmission = {
+    source?: string,
+    abi: string,
     issue?: OutputIssue
 }
 

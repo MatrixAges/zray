@@ -4,21 +4,24 @@
 
     <Args in={Update.Evaluation} out={Update.Evaluated} />
 
-    <Task name="target" out={$ctx.apply_work}>
-        <Call
-            module="../workflow/apply_work"
-            in={{
-                target: $in.target
-            }}
-        />
-    </Task>
+    <Call
+        fn="workflow.lowerExpression"
+        in={[
+            $in.ast.lower,
+            $in.target,
+            false,
+            null,
+            null,
+            null
+        ]}
+    />
 
     <Call
         module="../workflow/bind_target"
         in={{
             ast: $in.ast,
             target: $in.target,
-            evaluated: $ctx.task.target,
+            evaluated: $ctx.lowerExpression,
             represented: $in.represented,
             clip: false
         }}
@@ -63,14 +66,7 @@
         }}
     />
 
-    <Task name="bounds" out={$ctx.apply_work}>
-        <Call
-            module="../workflow/apply_work"
-            in={{
-                spans: [$ctx.publish_span]
-            }}
-        />
-    </Task>
+    <Call module="../workflow/record_spans" in={[$ctx.publish_span]} />
 
     <Call
         module="../workflow/bind_argument"
@@ -80,17 +76,14 @@
         }}
     />
 
-    <Task name="write" out={$ctx.apply_work}>
-        <Call
-            module="../workflow/apply_work"
-            in={{
-                write: {
-                    value: $ctx.bind_argument,
-                    source_type: $in.source_type
-                }
-            }}
-        />
-    </Task>
+    <Call
+        module="../workflow/write_element"
+        in={{
+            writer: $in.ast.writer,
+            value: $ctx.bind_argument,
+            source_type: $in.source_type
+        }}
+    />
 
     <Call
         fn="../../state/elements/materialize_type"
@@ -106,7 +99,7 @@
             items: $ctx.bind_target.items,
             target: $ctx.bind_target.value,
             index: $ctx.task.index,
-            value: $ctx.task.write,
+            value: $ctx.write_element,
             element: $ctx.materialize_type
         }}
     />

@@ -6,16 +6,9 @@ export type { CachePaths, CacheInput } from "toolchain_host"
 
 import type { Input as CacheConfig } from "../cache/model"
 
-export type LibrarySuffixes = {
-    official: string,
-    system: string,
-    sibling: string
-}
-
 export type Input = {
     cache_config: CacheConfig,
     override?: string,
-    windows: bool,
     expected_marker: string,
     zip: bool,
     zig_source_directory: string,
@@ -25,7 +18,6 @@ export type Input = {
     zig_archive?: u8[],
     zig_archive_base: string,
     zig_archive_path: string,
-    library_suffixes: LibrarySuffixes,
     completed?: Completed
 }
 
@@ -38,22 +30,12 @@ export type Output = {
     cache?: CacheInput
 }
 
-export type Probe = {
-    executable: string,
-    suffixes: LibrarySuffixes
-}
-
 export type CacheOutput = Output.Pick("status", "cache")
 
 export type Completed = {
     status: Status,
     root: string,
     executable?: string
-}
-
-export type Installation = Completed & {
-    windows: bool,
-    library_suffixes: LibrarySuffixes
 }
 
 export type Readiness = Input.Pick("expected_marker") & {

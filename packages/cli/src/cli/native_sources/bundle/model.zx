@@ -14,16 +14,20 @@ export type Input = Discovery.Omit("root") & {
 export enum Status {
     Published,
     ReadSource,
-    AbsoluteHeader,
-    OutputOverlap,
-    MissingBundle,
-    IncompleteInclude,
-    InvalidResource
+    AbsoluteNativeHeaderCannotBeBundled,
+    NativeBundleContainsOutput,
+    NativeBundleRequiresFiles,
+    IncompleteNativeIncludeBundle,
+    InvalidNativeResourcePath,
+    NativeResourceOutsideModule,
+    InvalidNativeSource,
+    InvalidNativeImport,
+    InvalidLiteral,
+    UnsupportedNativeResource
 }
 
 export type Output = Flags & {
     status: Status,
-    issue?: Issue,
     files: File[],
     entry?: string,
     includes?: IncludeOutput,

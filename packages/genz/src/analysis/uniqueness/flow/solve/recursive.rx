@@ -8,6 +8,29 @@
     <Call fn="../fixpoint/run" in={$in.queue} />
 
     <If on={$ctx.run.index != null}>
+        <Call fn="read" in={$store.flow.rows} />
+
+        <Call
+            fn="saturated"
+            in={{
+                rows: $ctx.read,
+                index: $ctx.run.index
+            }}
+        />
+
+        <If on={$ctx.saturated}>
+            <Call
+                fn="next_visit"
+                in={{
+                    cursor: $in,
+                    visit: $ctx.run,
+                    changed: false
+                }}
+            />
+
+            <Return value={$ctx.next_visit} />
+        </If>
+
         <Call
             fn="body_source"
             in={{
@@ -26,8 +49,6 @@
             }}
         />
 
-        <Call fn="read" in={$store.flow.rows} />
-
         <Call
             fn="visit_input"
             in={{
@@ -45,11 +66,13 @@
         <Call module="../body/visit" />
 
         <If on={$ctx.visit.changed}>
+            <Call fn="row_index" in={$ctx.run.index} />
+
             <Call
                 fn="publish_row"
                 in={{
                     rows: $store.flow.rows,
-                    index: $ctx.run.index,
+                    index: $ctx.row_index,
                     visited: $ctx.visit
                 }}
                 setter={[$store.flow.rows]}

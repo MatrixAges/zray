@@ -61,8 +61,13 @@ export type Output = {
     files: File[]
 }
 
-export type Archive = Input & {
-    gzip: Gzip
+export type Payload = Gzip & {
+    bytes: u8[],
+    names: string
+}
+
+export type Archive = Input.Pick("directory", "maximum_name") & {
+    payload: Payload
 }
 
 export type Step = Input & Output & {

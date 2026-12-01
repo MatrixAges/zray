@@ -1,15 +1,15 @@
-import type { PortPair } from "./link_model"
+import type { Link } from "./link_model"
 
-export type Input = PortPair
+export type Input = Link
 
 export type Output = bool
 
 export default function (in: Input): Output {
     const { left, right } = in
 
-    const input = left.input_type == right.input_type
-    const output = left.output_type == right.output_type
-    const callable = left.function == right.function
+    const input = left.port.input_type == right.port.input_type
+    const output = left.port.output_type == right.port.output_type
+    const callable = left.port.function == right.port.function
 
     return input && output && callable
 }

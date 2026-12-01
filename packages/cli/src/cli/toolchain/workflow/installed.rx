@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Toolchain" />
 
-    <Args in={Toolchain.Installation} out={Toolchain.Output} />
+    <Args in={Toolchain.Completed} out={Toolchain.Output} />
 
     <If on={$in.status != Toolchain.Status.Ready}>
         <Return
@@ -12,13 +12,7 @@
     </If>
 
     <If on={$in.executable != null}>
-        <Call
-            module="library"
-            in={{
-                executable: $in.executable,
-                suffixes: $in.library_suffixes
-            }}
-        />
+        <Call module="library" in={$in.executable} />
 
         <If on={$ctx.library == null}>
             <Return
@@ -33,7 +27,6 @@
                 fn="installed_paths"
                 in={{
                     root: $in.root,
-                    windows: $in.windows,
                     executable: $in.executable,
                     library: $ctx.library
                 }}
@@ -46,8 +39,7 @@
     <Call
         fn="installed_paths"
         in={{
-            root: $in.root,
-            windows: $in.windows
+            root: $in.root
         }}
     />
 

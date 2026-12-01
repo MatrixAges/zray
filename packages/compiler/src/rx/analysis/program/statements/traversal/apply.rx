@@ -10,12 +10,18 @@
     <Switch on={$in.event.action}>
         <Case value={Plan.Action.Calls}>
             <Call
+                fn="calls/target"
+                in={{
+                    indices: $in.call_ids,
+                    row: $in.event.first + $in.offset
+                }}
+            />
+
+            <Call
                 module="calls/step"
                 in={{
                     control: $in.control,
-                    indices: $in.call_ids,
-                    first: $in.event.first,
-                    offset: $in.offset
+                    item: $ctx.target
                 }}
             />
 
@@ -35,10 +41,8 @@
                     module="calls/step"
                     in={{
                         control: $in.control,
-                        indices: $in.call_ids,
-                        first: $in.event.first,
-                        offset: $in.offset,
-                        parallel_first: $ctx.parallel_start
+                        item: $in.event.first + $in.offset,
+                        parallel_position: $ctx.parallel_start + $in.offset
                     }}
                 />
 
@@ -138,7 +142,7 @@
                 value={{
                     effect: {
                         scope: {
-                            bindings: $in.scopes.active,
+                            bindings: $in.active,
                             value: null
                         }
                     }
@@ -165,7 +169,7 @@
                 value={{
                     effect: {
                         scope: {
-                            bindings: $in.scopes.active,
+                            bindings: $in.active,
                             value: $ctx.task.evaluate_body_value
                         }
                     }
@@ -199,7 +203,7 @@
                 value={{
                     effect: {
                         scope: {
-                            bindings: $in.scopes.active,
+                            bindings: $in.active,
                             value: $ctx.task.evaluate_body_case_label
                         }
                     }
@@ -208,7 +212,7 @@
         </Case>
 
         <Case value={Plan.Action.CloseTask}>
-            <Call fn="scope_restore" in={$in.scopes} />
+            <Call fn="scope_restore" in={$in.saved} />
 
             <Return
                 value={{
@@ -224,7 +228,7 @@
                 module="finish_task"
                 in={$in.pick([
                     "control",
-                    "scopes",
+                    "saved",
                     "event"
                 ])}
             />
@@ -241,7 +245,7 @@
                 module="finish_task"
                 in={$in.pick([
                     "control",
-                    "scopes",
+                    "saved",
                     "event"
                 ])}
             />
@@ -254,7 +258,7 @@
         </Case>
 
         <Case value={Plan.Action.CloseSelection}>
-            <Call fn="scope_restore" in={$in.scopes} />
+            <Call fn="scope_restore" in={$in.saved} />
 
             <If on={$ctx.scope_restore.value != null}>
                 <Call
@@ -294,7 +298,7 @@
         </Case>
 
         <Case value={Plan.Action.CloseCase}>
-            <Call fn="scope_restore" in={$in.scopes} />
+            <Call fn="scope_restore" in={$in.saved} />
 
             <Call
                 module="../../control/write/publish_case"

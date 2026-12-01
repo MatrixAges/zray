@@ -6,7 +6,9 @@ import type { LintItem, SemanticProject } from "../data"
 import type {
     ReachableFailure,
     SemanticOutcome,
-    SourceOptions
+    SourceInput,
+    SourceOptions,
+    SourceStage
 } from "../model"
 import type { Walk } from "../reachable/model"
 import type { Input as Special } from "../special/model"
@@ -38,7 +40,8 @@ export type Input = SourceOptions & {
     project?: SemanticProject,
     special?: Special,
     items?: LintItem[],
-    continuation?: Walk
+    continuation?: Walk,
+    source_result?: SourceInput
 }
 
 export type Step = {
@@ -55,8 +58,20 @@ export type Step = {
     continuation?: Walk
 }
 
-export type Report = Step.Omit("failure") & {
-    diagnostic?: string
+export type SyntaxRequest = {
+    source: SourceInput,
+    effect: SourceStage
+}
+
+export type Report = Step.Omit("failure", "special", "continuation") & {
+    diagnostic?: string,
+    next: Input,
+    syntax?: SyntaxRequest
+}
+
+export type Transition = {
+    previous: Input,
+    step: Step
 }
 
 export type Analysis = SourceOptions & {

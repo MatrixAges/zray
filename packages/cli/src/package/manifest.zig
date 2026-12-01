@@ -65,7 +65,6 @@ fn parseDocument(allocator: std.mem.Allocator, source: []const u8) !Parsed(*cons
 
         break :decoded try rule.executeIn(allocator, &.{
             .document = nodes,
-            .node = nodes[0],
             .version_limit = std.math.maxInt(usize),
         });
     };

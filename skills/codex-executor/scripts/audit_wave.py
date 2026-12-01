@@ -92,6 +92,7 @@ def main() -> int:
     ap.add_argument("-C", "--workdir", default=os.getcwd(), help="Repository directory")
     ap.add_argument("--base", default="HEAD", help="Git baseline ref/SHA (default: HEAD)")
     ap.add_argument("--cap", type=int, default=50, help="Max allowed net add per prod .zig file (default: 50)")
+    ap.add_argument("--max-ratio", type=float, default=0.25, help="Max allowed prod Zig add/del ratio (default: 0.25; 0 disables)")
     ap.add_argument("--verbose", action="store_true", help="Print every modified prod .zig file")
     ap.add_argument("--check-serve", action="store_true", help="Also report zxc-bootstrap --serve process count")
     ap.add_argument("--json", action="store_true", help="Emit JSON report")
@@ -200,6 +201,11 @@ def main() -> int:
         hard_fails.append(f"single_zig_cap(>{args.cap}): {', '.join(cap_violations[:5])}")
     if seed_net > 0 or seed_violations:
         hard_fails.append(f"seed_net({seed_net:+d}): {', '.join(seed_violations[:5])}")
+    if args.max_ratio > 0:
+        if z_a > 0 and z_d == 0:
+            hard_fails.append(f"prod_zig_ratio(inf>{args.max_ratio:.2f}, +{z_a}/-0)")
+        elif z_d > 0 and (z_a / z_d) > args.max_ratio:
+            hard_fails.append(f"prod_zig_ratio({z_a / z_d:.4f}>{args.max_ratio:.2f}, +{z_a}/-{z_d})")
     if bad_mem:
         hard_fails.append(f"bad_mem({len(bad_mem)})")
     if bad_zig_imp:

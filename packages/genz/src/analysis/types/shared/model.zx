@@ -1,10 +1,9 @@
-import type { Input as AbiInput, Output as AbiOutput, Expressions } from "../abi/model"
+import type { Input as AbiInput, Expressions } from "../abi/model"
+import type { Entry, Request } from "./entry"
 
-export enum Mode {
-    Abi,
-    State,
-    View
-}
+export { Mode } from "./entry"
+
+export type { Entry, Request } from "./entry"
 
 export enum Action {
     Alias,
@@ -13,11 +12,6 @@ export enum Action {
     Slice,
     StateName,
     ViewName
-}
-
-export type Request = {
-    id: u32,
-    mode: Mode
 }
 
 export type Input = {
@@ -30,12 +24,6 @@ export type Input = {
     views: u32[],
     abi_layouts: u32[],
     request: Request
-}
-
-export type Entry = {
-    request: Request,
-    value: u32,
-    layout: u32
 }
 
 export type Lookup = {
@@ -76,9 +64,4 @@ export type Output = {
     expressions: Expressions,
     entries: Entry[],
     valid: bool
-}
-
-export type Lowered = {
-    abi?: AbiOutput,
-    state?: Output
 }

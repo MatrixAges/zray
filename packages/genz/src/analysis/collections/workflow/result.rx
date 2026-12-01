@@ -18,15 +18,38 @@
 
     <Call module="convert" in={$in} />
 
-    <Call
-        module="apply_work"
-        in={{
-            construct: {
+    <If on={$in.layout != null}>
+        <Call
+            module="apply_work"
+            in={{
                 type_id: $in.result_type,
                 value: $ctx.convert,
                 layout: $in.layout
-            }
-        }}
+            }}
+        />
+
+        <Call
+            module="finish_block"
+            in={{
+                frame: $in.ast.lower,
+                writer: $in.ast.writer,
+                value: $ctx.apply_work
+            }}
+        />
+
+        <Return value={$ctx.finish_block} />
+    </If>
+
+    <Call
+        fn="model.convertStateValue"
+        in={[
+            $in.ast.writer,
+            $in.result_type,
+            $ctx.convert,
+            Flow.StateValueMode.Construct,
+            false,
+            null
+        ]}
     />
 
     <Call
@@ -34,7 +57,7 @@
         in={{
             frame: $in.ast.lower,
             writer: $in.ast.writer,
-            value: $ctx.apply_work
+            value: $ctx.convertStateValue.root
         }}
     />
 

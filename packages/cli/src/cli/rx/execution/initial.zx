@@ -1,19 +1,23 @@
-import { Status } from "rx_execution_host"
-
+import { CommandStatus } from "../../compilation/model"
+import compileSettings from "../../compilation/settings"
 import { Phase } from "./model"
 
+import type { Options } from "../../options"
 import type { Exchange } from "./model"
 
-export type Input = Exchange.Pick("settings", "input_path", "cache_digest")
+export type Input = Exchange.Pick("input_path", "cache_digest") & {
+    options: Options
+}
 
 export type Output = Exchange
 
 export default function (in: Input): Output {
     return {
-        ...in,
+        ...in.omit(["options"]),
+        settings: compileSettings(in.options),
         phase: Phase.Start,
         valid: false,
         linked: false,
-        backend_status: Status.Failed
+        backend_status: CommandStatus.failed
     }
 }

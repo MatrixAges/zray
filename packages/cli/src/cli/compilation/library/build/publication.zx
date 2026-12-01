@@ -1,9 +1,6 @@
 import type { Request, Result as Retirement } from "../../../library/retirement/model"
 import type { ScanResult } from "../../../observation/model"
-import type {
-    Input as Publication,
-    StatusCode
-} from "../../../publication/library/model"
+import type { Input as Publication } from "../../../publication/library/model"
 
 export type Input = {
     publication: Publication,
@@ -11,9 +8,16 @@ export type Input = {
 }
 
 export type Output = {
-    status: StatusCode,
+    published: bool,
+    failure?: Failure,
     inventory_path?: string,
     retain: bool,
     scan?: ScanResult,
     retirement?: Retirement
+}
+
+export enum Failure {
+    OutputOverlapsInput,
+    MissingLibraryInventory,
+    FileNotFound
 }

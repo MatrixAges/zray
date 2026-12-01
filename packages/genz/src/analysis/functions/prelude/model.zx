@@ -17,6 +17,10 @@ export type TaskInput = {
     tasks: bool
 }
 
+export type TaskRequest = TaskInput & {
+    writer: AstWriter
+}
+
 export type Input = {
     exported: bool,
     uses_allocator: bool,
@@ -98,7 +102,7 @@ export type Output = {
     valid: bool
 }
 
-export type Request = Input.Omit("bases") & {
+export type Request = Input.Omit("bases", "task_type") & {
     writer: AstWriter
 }
 

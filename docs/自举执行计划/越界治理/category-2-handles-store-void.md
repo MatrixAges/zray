@@ -4,7 +4,7 @@
 
 ## 四、类别 2：`mutable_opaque` / `<Store>` 迁移 / 纯副作用 `void` ZX（⬜ 重点攻坚）
 
-> 现状：全库非测试 `.store.rx` 共 **31** 份（`cli` 14 + `compiler` 15 + `genz` 2 份）。跨调用状态正从 `[1]T` 标量缓冲、`mutable_opaque`/`opaque` 逐步收敛入 `.store.rx`。
+> Wave 136 实测。生产 `.store.rx` 共 **132** 份（CLI 30、Compiler 72、Genz 29、Pkgs 1）。类型声明有 `mutable_opaque` 2 处、`opaque` 1 处。`void` ZX 中授权 setter 155、纯校验 1、越界 0。
 
 ### 重点 `mutable_opaque` 句柄与 `<Store>` 迁移清单
 

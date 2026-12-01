@@ -1,0 +1,17 @@
+<Module>
+    <Args in={u64[]} out={void} />
+
+    <Store from="work" as="work" />
+
+    <Call
+        fn="append_spans"
+        in={[
+            $store.work.pending.pick([
+                "parts",
+                "last"
+            ]),
+            $in
+        ]}
+        setter={[$store.work.pending]}
+    />
+</Module>

@@ -6,12 +6,14 @@ import type { Cursor, Fill, Filled, Notify, Slot, State } from "../model"
 
 export type Input = {
     queue: Fill,
-    facts: Facts,
+    facts: Facts.Omit("active"),
     phase: Phase,
     exhausted: bool
 }
 
-export type PrepareSummaries = Input.Omit("queue")
+export type PrepareSummaries = Input.Omit("facts", "queue") & {
+    facts: Facts
+}
 
 export type Prepared = Filled & {
     guarantees?: u8[]
@@ -51,7 +53,7 @@ export type Feedback = {
     changed: u64[],
     levels: u8[],
     grew: bool,
-    plan?: Plan
+    plan?: u8[]
 }
 
 export type Plan = {
@@ -62,7 +64,8 @@ export type Plan = {
 
 export type Advance = Request & Notify.Pick("active") & {
     outputs: AtomicRows,
-    callers: u64[],
+    callers: u64[][],
+    plan_count: u64,
     previous?: Feedback
 }
 

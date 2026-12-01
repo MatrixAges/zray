@@ -1,6 +1,6 @@
 <Module>
     <Type from="../graph/model" as="Graph" />
-    <Type from="stage" as="Link" />
+    <Type from="model" as="Link" />
     <Type from="../../../analysis/semantic/merging/model" as="Merge" />
 
     <Args in={Graph.Input} out={Link.Result} />
@@ -31,12 +31,15 @@
             />
 
             <If on={$ctx.register != Merge.Status.Ready}>
-                <Return
-                    value={{
+                <Call
+                    fn="status"
+                    in={{
                         graph: $ctx.order.status,
                         registration: $ctx.register
                     }}
                 />
+
+                <Return value={$ctx.status} />
             </If>
         </If>
 
@@ -60,9 +63,12 @@
         />
     </If>
 
-    <Return
-        value={{
+    <Call
+        fn="status"
+        in={{
             graph: $ctx.order.status
         }}
     />
+
+    <Return value={$ctx.status} />
 </Module>

@@ -25,10 +25,6 @@ pub fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!node.Expres
 
     try scope.reserve(&worker, scratch.allocator(), .Task);
 
-    const names = try reuse.saveNames(self, task.captures, memory.allocator());
-
-    defer names.restore(self);
-
     const ast_writer = rows.Writer.init(self);
     const writer = ast_writer.bind();
 
@@ -53,21 +49,17 @@ fn Store(comptime fragment: type, comptime name: []const u8) type {
 }
 
 fn execute(comptime fragment: type, parent: *Lower, worker: *Lower, allocator: std.mem.Allocator, input: fragment.Input) Lower.Error!u32 {
-    const Binding = Store(fragment, "store_0");
-    const Snapshot = Store(fragment, "store_1");
-
-    var bindings: Binding = if (comptime @hasField(std.meta.Child(Binding), "names"))
-        &.{ .symbols = &.{}, .names = &.{}, .count = 0, .keys = &.{}, .buckets = &.{} }
-
-    else
-        &.{ .symbols = &.{}, .first = 0 };
-
+    const Snapshot = Store(fragment, "store_0");
+    const Binding = Store(fragment, "store_1");
+    var bindings: Binding = &std.mem.zeroes(std.meta.Child(Binding));
     var state: std.meta.Child(Snapshot) = undefined;
 
     snapshot(@TypeOf(state), worker, &state);
 
     var observed: Snapshot = &state;
-    var host: Publisher(Binding, Snapshot) = .{ .parent = parent, .worker = worker, .store_0 = &bindings, .store_1 = &observed, .state = &state };
+    var host: Publisher(Binding, Snapshot) = .{ .parent = parent, .worker = worker, .store_0 = &observed, .store_1 = &bindings, .state = &state };
+
+    defer (reuse.Names{ .symbols = bindings.symbols, .saved = bindings.saved }).restore(parent);
 
     return fragment.executeIn(allocator, input, &host) catch |err| return rows.failure(err);
 }
@@ -76,11 +68,11 @@ fn Publisher(comptime Binding: type, comptime Snapshot: type) type {
     return struct {
         parent: *Lower,
         worker: *Lower,
-        store_0: *Binding,
-        store_1: *Snapshot,
+        store_0: *Snapshot,
+        store_1: *Binding,
         state: *std.meta.Child(Snapshot),
         pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
-            if (pending.store_0) |next| {
+            if (pending.store_1) |next| {
                 const names = if (comptime @hasField(std.meta.Child(Binding), "names")) sorted: {
                     self.worker.state_symbols.state = .{
                         .count = next.count,
@@ -97,10 +89,10 @@ fn Publisher(comptime Binding: type, comptime Snapshot: type) type {
 
                 reuse.setNames(self.parent, next.symbols, names);
 
-                self.store_0.* = next;
+                self.store_1.* = next;
             }
 
-            if (pending.store_1 != null) snapshot(std.meta.Child(Snapshot), self.worker, self.state);
+            if (pending.store_0 != null) snapshot(std.meta.Child(Snapshot), self.worker, self.state);
         }
     };
 }
@@ -131,10 +123,6 @@ pub fn lowerComparator(self: *Lower, id: u32, child: u32, errors: ?[]const []con
     var memory: std.heap.BufferFirstAllocator = .init(&buffer, scratch.allocator());
 
     defer scratch.deinit();
-
-    const names = try reuse.saveNames(self, value.parameters, memory.allocator());
-
-    defer names.restore(self);
 
     const Input = std.meta.Child(fragment.Input);
     const Facts = std.meta.Child(@FieldType(Input, "facts"));

@@ -421,14 +421,7 @@ pub const Body = struct {
 
         const location = flow_location orelse rx.ast.Location{ .offset = 0, .line = 1, .column = 1 };
 
-        const Plan = struct {
-            replace_prefix: bool,
-            prefix: ?usize,
-            share_initializers: bool,
-            message: []const u8,
-        };
-
-        const plan: Plan = if (comptime generated) generated_plan: {
+        const plan = if (comptime generated) generated_plan: {
             const rule = @import("generated_rx_mixed_body_link");
 
             const input: std.meta.Child(rule.Input) = .{
@@ -442,16 +435,9 @@ pub const Body = struct {
 
             var scratch = std.heap.FixedBufferAllocator.init(&.{});
 
-            const result = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (err) {
+            break :generated_plan zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => unreachable,
-            };
-
-            break :generated_plan .{
-                .replace_prefix = result.replace_prefix,
-                .prefix = if (result.type_prefix) |value| @intCast(value) else null,
-                .share_initializers = result.shared_initializers,
-                .message = result.message,
             };
         } else .{
             .replace_prefix = body_functions == prepared.functions,
@@ -462,7 +448,7 @@ pub const Body = struct {
 
         const initializers = if (plan.share_initializers) publication.shared_initializers else body.store_initializers;
 
-        state.verified = try publication.link(plan.replace_prefix, plan.prefix, initializers) orelse return state.fail(location, plan.message);
+        state.verified = try publication.link(plan.replace_prefix, if (plan.prefix) |prefix| @intCast(prefix) else null, initializers) orelse return state.fail(location, plan.message);
 
         if (destination.present) |cell| cell.* = true;
     }

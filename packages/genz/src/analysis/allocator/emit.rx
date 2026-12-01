@@ -1,0 +1,76 @@
+<Module>
+    <Type from="emit_model" as="AST" />
+
+    <Args in={AST.Input} out={u32} />
+
+    <Call fn="../../ast/rows/uncaptured_origin" in={$in.writer} />
+    <Call fn="../../ast/rows/count/declarations" in={$in.writer} />
+
+    <Call
+        module="build"
+        in={{
+            with_io: $in.with_io,
+            bases: $ctx.uncaptured_origin,
+            declaration_base: $ctx.declarations
+        }}
+    />
+
+    <Call fn="emit_model.requireAllocation" in={$ctx.build.valid} />
+    <Call fn="publish" in={$ctx.build} />
+
+    <Task name="expressions">
+        <Call
+            fn="emit_model.publishAstRows"
+            in={[
+                $in.writer,
+                {
+                    expression: $ctx.publish
+                }
+            ]}
+        />
+    </Task>
+
+    <Task name="statements">
+        <Call
+            fn="emit_model.publishAstRows"
+            in={[
+                $in.writer,
+                {
+                    statement: {
+                        source: $ctx.build.statements,
+                        ownership: AST.AstPayloadOwnership.BorrowingText
+                    }
+                }
+            ]}
+        />
+    </Task>
+
+    <Task name="functions">
+        <Call
+            fn="emit_model.publishAstRows"
+            in={[
+                $in.writer,
+                {
+                    declaration: {
+                        functions: $ctx.build.declarations
+                    }
+                }
+            ]}
+        />
+    </Task>
+
+    <Call
+        fn="emit_model.publishAstRows"
+        in={[
+            $in.writer,
+            {
+                field: {
+                    source: $ctx.build.fields,
+                    borrow_text: true
+                }
+            }
+        ]}
+    />
+
+    <Return value={$ctx.build.root} />
+</Module>

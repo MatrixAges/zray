@@ -8,7 +8,14 @@
     <If on={$in.stage != IO.Status.Initial}>
         <Call module="resume" in={$in} />
 
-        <Return value={$ctx.resume} />
+        <Call fn="completion" in={$ctx.resume.status} />
+
+        <Return
+            value={{
+                ...$ctx.resume,
+                completed: $ctx.completion
+            }}
+        />
     </If>
 
     <If on={$in.lint != null}>
@@ -51,6 +58,7 @@
         <Return
             value={{
                 status: IO.Status.Failed,
+                completed: Compile.CommandStatus.failed,
                 diagnostic: $ctx.run.diagnostic,
                 defer_diagnostic_flush: true
             }}

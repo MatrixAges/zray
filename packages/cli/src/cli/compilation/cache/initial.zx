@@ -3,17 +3,19 @@ import type { Input as Request } from "./model"
 
 export type Input = {
     read_count?: u64,
-    dirty?: SemanticCacheDirty
+    dirty?: SemanticCacheDirty,
+    show_stats: bool
 }
 
 export type Output = Request
 
 export default function (in: Input): Output {
-    const { read_count, dirty } = in
+    const { read_count, dirty, show_stats } = in
 
     if (dirty == null) {
         return {
             read_count,
+            show_stats,
             source_dirty: [],
             native_dirty: []
         }
@@ -21,6 +23,7 @@ export default function (in: Input): Output {
 
     return {
         read_count,
+        show_stats,
         source_dirty: dirty.source,
         native_dirty: dirty.native
     }

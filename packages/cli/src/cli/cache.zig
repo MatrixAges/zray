@@ -80,18 +80,14 @@ const ImportKeys = struct {
 };
 
 const Access = @import("cli_abi").native.@"zig:compilation_host".CacheAccess;
-
-pub const AccessResult = struct {
-    access: ?Access = null,
-    error_name: ?[]const u8 = null,
-};
+const AccessResult = layouts.SemanticCacheRead;
 
 pub fn loadDiskSemanticNative(self: *Compilation, key: []const u8) Allocator.Error!AccessResult {
     const disk = &self.storage.?;
     const cache = &self.semantic.?;
-    const access = disk.loadEntry(cache.allocator, &cache.native.items, key, .native) catch |err| return .{ .error_name = try ioError(err) };
+    const access = disk.loadEntry(cache.allocator, &cache.native.items, key, .native) catch |err| return .{ .error_name = try ioError(err), .access = null, .native_keys = null };
 
-    return .{ .access = access };
+    return .{ .access = access, .error_name = null, .native_keys = null };
 }
 
 fn ioError(err: anyerror) Allocator.Error![]const u8 {
@@ -167,17 +163,17 @@ pub fn saveDiskSemanticEntry(self: *Compilation, is_native: bool, index: u64) Al
     const location = try disk.filePath(key, kind);
 
     defer disk.allocator.free(location);
-    SemanticCache.codec.encodeInto(&disk.buffer, entry.result.value, entry.context_digest, identity()) catch |err| return .{ .error_name = try ioError(err) };
+    SemanticCache.codec.encodeInto(&disk.buffer, entry.result.value, entry.context_digest, identity()) catch |err| return .{ .error_name = try ioError(err), .access = null, .native_keys = null };
 
     const bytes = disk.buffer.writer.buffered();
 
-    if (bytes.len >= SemanticCache.maximum_file_size) return .{};
+    if (bytes.len >= SemanticCache.maximum_file_size) return .{ .access = null, .error_name = null, .native_keys = null };
 
-    @import("artifact_io").fs.writeFileAtomic(disk.io, .{ .path = location, .data = bytes, .make_path = true }) catch |err| return .{ .error_name = try ioError(err) };
+    @import("artifact_io").fs.writeFileAtomic(disk.io, .{ .path = location, .data = bytes, .make_path = true }) catch |err| return .{ .error_name = try ioError(err), .access = null, .native_keys = null };
 
     entry.dirty = false;
 
-    return .{ .access = .Saved };
+    return .{ .access = .Saved, .error_name = null, .native_keys = null };
 }
 
 fn filePath(self: *const Self, source: []const u8, kind: Kind) std.mem.Allocator.Error![]u8 {

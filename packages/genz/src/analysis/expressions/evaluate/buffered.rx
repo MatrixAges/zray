@@ -1,0 +1,49 @@
+<Module>
+    <Type from="buffered_model" as="Buffered" />
+    <Type from="iteration" as="Iteration" />
+
+    <Args in={Buffered.Input} out={Iteration.Output} />
+
+    <Call
+        module="../../iteration/evaluation/plan"
+        in={{
+            ...$in.buffered.pick([
+                "cache",
+                "inline_lists",
+                "layouts",
+                "probe",
+                "symbols"
+            ]),
+            expressions: $in.buffered.plan_expressions,
+            type_kinds: $in.buffered.type_kinds,
+            regular: $in.buffered.regular,
+            value_functions: $in.buffered.value_functions,
+            argument: $in.buffered.argument_id,
+            id: $in.id
+        }}
+    />
+
+    <Call
+        module="../../iteration/mutation/execute/run"
+        in={{
+            ...$ctx.plan,
+            ...$in.pick([
+                "frame",
+                "writer",
+                "references",
+                "splice",
+                "id"
+            ]),
+            expressions: $in.buffered.expressions,
+            mutation: $in.buffered.mutation,
+            store_backed: $in.buffered.store_backed,
+            members: {
+                field_names: $in.buffered.field_names,
+                type_first: $in.buffered.type_first
+            },
+            argument: $in.buffered.argument_value
+        }}
+    />
+
+    <Return value={$ctx.run} />
+</Module>

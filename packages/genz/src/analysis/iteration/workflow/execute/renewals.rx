@@ -4,7 +4,10 @@
 
     <Args in={Loop.Renewals} out={Deferred.Output} />
 
-    <If on={$in.renewal_source != null}>
+    <If
+        on={$in.renewal_source != null &&
+            $in.renewal_source.records.keys.length != 0}
+    >
         <Call
             module="../../deferred/check"
             in={{

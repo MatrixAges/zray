@@ -1,70 +1,19 @@
 <Module>
     <Type from="model" as="Analysis" />
 
-    <Args in={Analysis.Input} out={Analysis.Step} />
+    <Args in={Analysis.Input} out={Analysis.Turn} />
 
-    <If on={$in.phase == Analysis.Phase.Start}>
-        <If on={$in.export_count == 0}>
-            <Return
-                value={{
-                    phase: Analysis.Phase.Done,
-                    result: {
-                        outcome: Analysis.Outcome.MissingExports
-                    }
-                }}
-            />
-        </If>
-
-        <If on={$in.compiled != null}>
-            <Call module="../consumption/manifest" in={$in.compiled} />
-
-            <Return
-                value={{
-                    phase: Analysis.Phase.Done,
-                    compiled: $ctx.manifest,
-                    result: {
-                        outcome: Analysis.Outcome.Ready
-                    }
-                }}
-            />
-        </If>
-
-        <Return
-            value={{
-                phase: Analysis.Phase.Begin
-            }}
-        />
-    </If>
-
-    <If on={$in.phase == Analysis.Phase.Discover}>
-        <Return
-            value={{
-                phase: $in.has_rx ? Analysis.Phase.InferRx : Analysis.Phase.InferZx
-            }}
-        />
-    </If>
-
-    <Loop on={$in.request == null && $in.index < $in.count}>
-        <Call
-            module="entries"
-            in={{
-                exports: $in.exports,
-                count: $in.export_count,
-                index: $in.index,
-                inference: $in.inference
-            }}
-        />
-    </Loop>
-
-    <If on={$ctx.entries.request != null}>
-        <Return value={$ctx.entries.request} />
-    </If>
+    <Call module="step" in={$in} />
 
     <Return
         value={{
-            phase: Analysis.Phase.Done,
-            result: {
-                outcome: Analysis.Outcome.Ready
+            ...$ctx.step,
+            next: {
+                ...$in,
+                phase: $ctx.step.phase,
+                index: $ctx.step.index ?? $in.index,
+                entry: $ctx.step.entry != null ? $ctx.step.entry : $in.entry,
+                inference: null
             }
         }}
     />

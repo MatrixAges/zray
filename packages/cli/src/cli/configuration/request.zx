@@ -1,0 +1,21 @@
+import bytes from "std:bytes"
+
+import explicitLayout from "./explicit_layout"
+
+import type { Options } from "../options"
+import type { Input as Configuration } from "./model"
+
+export type Input = Options
+
+export type Output = Configuration
+
+export default function (in: Input): Output {
+    return {
+        path: in.input,
+        input_path: bytes.fromText(in.input),
+        explicit_kind: explicitLayout(in.config_kind),
+        linting: in.linting,
+        check: in.check,
+        write: in.write
+    }
+}

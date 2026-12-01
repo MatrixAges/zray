@@ -6,7 +6,6 @@ const Manifest = @import("manifest/model.zig").Manifest;
 const memory = @import("zx").memory;
 const rules = @import("cli_source");
 const Entry = rules.workspace_project;
-const Package = compiler.project.Package;
 const Pending = Entry.zx_pending;
 
 pub const Result = struct {
@@ -58,52 +57,22 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem
     };
 
     if (outcome.diagnostic) |message| return .{ .diagnostic = try allocator.dupe(u8, message) };
-    if (outcome.outside_package) return .{ .diagnostic = rules.workspace_project_constants.@"zx.constants".outside_package };
 
     const owner = outcome.owner orelse return .{};
     const bindings = outcome.bindings.?;
-    const scopes = try materializeScopes(allocator, scratch, bindings.surfaces, bindings.plans);
+    const planned = try rules.workspace_project_scopes.executeIn(allocator, &.{ .surfaces = bindings.surfaces, .plans = bindings.plans });
+    const scopes = try allocator.alloc(compiler.project.PackageScope, planned.len);
+
+    for (planned, scopes) |scope, *target| {
+        target.* = .{ .root = scope.root, .packages = try @import("zx").columns.bridge([]const compiler.project.Package, allocator, scope.packages) };
+    }
+
     const data = outcome.manifests.?;
     const manifests = try scratch.alloc(Manifest, data.len);
 
     for (data, manifests) |manifest, *target| target.* = try source.materialize(allocator, manifest, true);
 
     return .{ .scopes = scopes, .manifests = manifests, .entry = try allocator.dupe(u8, outcome.entry.?), .owner = @intCast(owner) };
-}
-
-fn materializeScopes(allocator: std.mem.Allocator, scratch: std.mem.Allocator, surfaces: anytype, plans: anytype) ![]compiler.project.PackageScope {
-    const scopes = try allocator.alloc(compiler.project.PackageScope, surfaces.len);
-    const groups = try scratch.alloc([]const Package, surfaces.len);
-
-    for (surfaces, scopes, groups) |surface, *output, *group| {
-        const root = try allocator.dupe(u8, surface.root);
-        const items = try scratch.alloc(Package, surface.rows.len);
-        const artifact = if (surface.artifact) |path| try allocator.dupe(u8, path) else null;
-
-        for (surface.rows, items) |entry, *item| {
-            item.* = if (artifact) |path|
-                .{ .specifier = entry.specifier, .compiled = .{ .instance = root, .artifact = path, .name = entry.module.? } }
-
-            else
-                .{ .specifier = entry.specifier, .entry = try allocator.dupe(u8, entry.source) };
-        }
-
-        output.* = .{ .root = root, .packages = &.{} };
-        group.* = items;
-    }
-
-    for (scopes, plans) |*output, plan| {
-        const packages = try allocator.alloc(Package, plan.len);
-
-        for (plan, packages) |entry, *package| {
-            package.* = groups[@intCast(entry.target)][@intCast(entry.row)];
-            package.specifier = try allocator.dupe(u8, entry.specifier);
-        }
-
-        output.packages = packages;
-    }
-
-    return scopes;
 }
 
 pub fn validateWithInputs(io: std.Io, allocator: std.mem.Allocator, path: []const u8, scopes: []const compiler.project.PackageScope, inputs: ?*Inputs) !void {

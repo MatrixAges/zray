@@ -1,6 +1,5 @@
 <Module>
     <Type from="../workflow" as="Collection" />
-    <Type from="../index" as="IO" />
     <Type from="../model" as="State" />
 
     <Args in={Collection.Input} out={Collection.Input} />
@@ -8,13 +7,12 @@
     <Store from="../physical" as="physical" />
 
     <If on={$in.physical != null && $in.selected != null && $in.kind != null}>
-        <If on={$in.physical.availability != IO.Availability.Ready}>
+        <If on={$in.physical.problem != ""}>
             <Call
                 module="unavailable"
                 in={{
                     kind: $in.kind,
                     first: $in.index == 0,
-                    availability: $in.physical.availability,
                     problem: $in.physical.problem
                 }}
             />

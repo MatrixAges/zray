@@ -1,17 +1,18 @@
 import type { Index } from "core/integer/index/model"
 
-export type Input = [Index, u32[], u8[][]]
+export type Input = [Index, u32[], u8[][], u8[][]]
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
-    const [index, symbols, names] = in
+    const [index, symbols, names, saved] = in
 
     $store.parameters.bindings = {
         ...index,
         symbols,
+        saved,
         names
     }
 }

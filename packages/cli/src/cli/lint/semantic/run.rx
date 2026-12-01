@@ -5,7 +5,17 @@
 
     <Store from="deferred" as="deferred" />
 
-    <Call module="step" in={$in} />
+    <Call fn="resume_syntax" in={$in} />
+
+    <Call module="step" />
+
+    <Call
+        fn="stage_report"
+        in={{
+            previous: $in,
+            step: $ctx.step
+        }}
+    />
 
     <If on={$ctx.step.stage == Semantic.Stage.Done}>
         <Call fn="deferred_result" in={$store.deferred.configuration} />
@@ -20,7 +30,7 @@
 
         <Return
             value={{
-                ...$ctx.step.omit(["failure"]),
+                ...$ctx.stage_report,
                 configuration: $ctx.deferred_result,
                 diagnostic: $ctx.diagnostic
             }}
@@ -29,7 +39,7 @@
 
     <Return
         value={{
-            ...$ctx.step.omit(["failure"]),
+            ...$ctx.stage_report,
             diagnostic: null
         }}
     />

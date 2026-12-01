@@ -1,0 +1,35 @@
+import append from "../../node_headers/block/sequence/record"
+
+import type { Sequence } from "../../node_headers/block/sequence/model"
+
+export type Input = [Sequence, u64[]]
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const [before, spans] = in
+
+    const sequence = loop({
+        sequence: before,
+        index: 0
+    }, {
+        while: state => state.index < spans.length,
+        next: state => {
+            state.sequence = append([
+                state.sequence,
+                spans[state.index]
+            ])
+
+            state.index += 1
+        },
+        return: state => state.sequence
+    })
+
+    $store.work.pending = {
+        ...sequence,
+        construct: null,
+        result: 0
+    }
+}

@@ -1,16 +1,25 @@
-import { BuildStatus } from "compilation_host"
+import { CommandStatus } from "../../model"
+import { Failure } from "./model"
+
+import type { Step } from "./model"
 
 export type Input = {
     published: bool,
     watching: bool
 }
 
-export type Output = BuildStatus
+export type Output = Step.Pick("completed", "failure")
 
 export default function (in: Input): Output {
     return match {
-        in.published => BuildStatus.Success,
-        in.watching => BuildStatus.Retry,
-        _ => BuildStatus.Changed
+        in.published => {
+            completed: CommandStatus.success
+        },
+        in.watching => {
+            completed: CommandStatus.retry
+        },
+        _ => {
+            failure: Failure.LibraryInputsChanged
+        }
     }
 }

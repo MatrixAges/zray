@@ -10,15 +10,6 @@ const Libraries = @import("../../library/inputs.zig");
 const rule = @import("cli_source").prepare_rx_project;
 const Inferred = analysis.module.Result;
 const host = @import("cli_abi").layouts.@"zig:rx_preparation_host";
-const StoreState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-
-const StoreHost = struct {
-    store_0: *StoreState,
-    pub fn commit(self: *StoreHost, pending: anytype) error{}!void {
-        if (pending.store_0) |next| self.store_0.* = next;
-    }
-};
-
 pub const Result = struct { analysis: compiler.AnalysisResult, sources: []const compiler.project.Source, store_definitions: []const analysis.store.Definition };
 
 pub const Options = struct {
@@ -125,12 +116,18 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
 
     defer state.deinit();
 
-    var known: StoreState = &.{ .paths = &.{}, .index = &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} } };
-    var store_host: StoreHost = .{ .store_0 = &known };
+    var initialization = std.heap.ArenaAllocator.init(allocator);
+    var stores: @import("cli_source").@"prepare_rx_project.State" = .{ .arena = &initialization };
+
+    defer initialization.deinit();
+    defer stores.deinit();
+
+    try stores.initialize();
+
     var input = (try @import("cli_source").initial_rx_preparation.executeIn(allocator, &.{ .root = root, .scoped = project.package_scopes.len != 0 })).*;
 
     while (true) {
-        const step = try rule.executeIn(allocator, &input, &store_host, options.io);
+        const step = try rule.executeIn(allocator, &input, &stores, options.io);
 
         input = step.*;
         input.waiting = false;

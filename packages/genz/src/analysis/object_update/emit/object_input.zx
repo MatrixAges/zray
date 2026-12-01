@@ -1,0 +1,37 @@
+import integers from "std:integer"
+import { borrowStringRange, borrowU32Range } from "memory"
+
+import type {
+    Input as Output,
+    Source
+} from "../../expressions/aggregate/execute/object/model"
+import type { Input as Match } from "../match/model"
+
+export type Input = [Source, Match]
+
+export default function (in: Input): Output {
+    const [source, context] = in
+    const { expressions, types } = context
+
+    const id = integers.widen(source.id)
+    const type_id = expressions.types[id]
+    const index = integers.widen(type_id)
+    const payload = integers.widen(expressions.payloads[id])
+    const start = integers.widen(expressions.object_first[payload])
+    const count = integers.widen(expressions.object_count[payload])
+
+    return {
+        ...source,
+        expression_types: expressions.types,
+        type_id,
+        state_active: context.state_active,
+        selected: context.selected[index],
+        field_indices: borrowU32Range(expressions.object_field_indices, start, count),
+        fields: borrowU32Range(expressions.object_field_values, start, count),
+        field_names: borrowStringRange(
+            types.field_names,
+            integers.widen(types.first[index]),
+            integers.widen(types.second[index])
+        )
+    }
+}

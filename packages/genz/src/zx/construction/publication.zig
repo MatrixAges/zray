@@ -142,7 +142,7 @@ pub fn appendExpressionRows(self: *Lower, source: *const Ast.ExpressionRows, for
             return appendRows(self, target, &joined, mode);
         }
 
-        const joined = view.join(source.*, extra.extensions.?.*);
+        const joined = view.join(view.join(source.*, extra.extensions.?.*), .{ .many_pointer = extra.many_pointer orelse &.{} });
 
         if (forms) |values| {
             const composed = view.join(joined, values.*);
@@ -200,42 +200,6 @@ pub fn publishPrototype(self: *Lower, result: anytype, comptime external: bool) 
         .exported = if (external) false else result.exported,
         .inlined = if (external) false else result.inlined,
     };
-}
-
-pub fn appendAllocator(self: *Lower, with_io: bool) Lower.Error!node.ExpressionId {
-    const entry = @import("generated_allocator_type");
-    const Input = std.meta.Child(entry.Input);
-    const bases = snapshotWithCapture(std.meta.Child(@FieldType(Input, "bases")), self, null);
-
-    const input: Input = .{
-        .with_io = with_io,
-        .bases = &bases,
-        .declaration_base = @intCast(self.builder.nodes.declaration_rows.tags.items.len),
-    };
-
-    var scratch = std.heap.ArenaAllocator.init(self.workspace);
-    var buffer: [std.heap.page_size_min]u8 = undefined;
-    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-    defer scratch.deinit();
-
-    const result = entry.executeIn(memory.allocator(), &input) catch |err| return failure(err);
-
-    if (!result.valid) return error.OutOfMemory;
-
-    const values = view.join(result.expressions.*, result.forms.*);
-    const expressions = view.join(values, result.extra.*);
-
-    @import("../../node/import_module.zig").appendColumns(self.allocator, self.builder.nodes, .{
-        .expressions = expressions,
-        .statements = result.statements.*,
-        .declarations = result.declarations.*,
-        .fields = {},
-    }, .{ .expressions = .text, .statements = .text, .declarations = .text }) catch |err| return failure(err);
-
-    try appendAstFields(self, zx.columns.pointer(*const Ast.FieldRows, result.fields), true);
-
-    return @fromBackingInt(result.root);
 }
 
 fn appendAstFields(self: *Lower, source: *const Ast.FieldRows, borrow_text: bool) Lower.Error!void {

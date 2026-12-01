@@ -129,9 +129,6 @@ const Emission = struct {
         };
 
         const output = entry.executeIn(memory.allocator(), &input) catch |err| return failure(err);
-
-        if (!output.valid) return error.OutOfMemory;
-
         const expressions = view.join(output.expressions.*, output.forms.*);
 
         try append(self, &expressions);
@@ -154,8 +151,6 @@ const Emission = struct {
 
         const output = entry.executeIn(memory.allocator(), &input) catch |err| return failure(err);
 
-        if (!output.valid) return error.OutOfMemory;
-
         try append(self, output.expressions);
 
         target_declarations.appendColumns(self.allocator, output.declarations, true) catch |err| return failure(err);
@@ -173,8 +168,6 @@ const Emission = struct {
         const bases = context(std.meta.Child(@FieldType(Input, "bases")), self);
         const input: Input = .{ .parameters = &parameters, .input_type = @backingInt(input_type), .bases = &bases };
         const output = entry.executeIn(memory.allocator(), &input) catch |err| return failure(err);
-
-        if (!output.valid) return error.OutOfMemory;
 
         try append(self, output.expressions);
 
@@ -200,8 +193,6 @@ const Emission = struct {
         defer scratch.deinit();
 
         const output = entry.executeIn(memory.allocator(), &input) catch |err| return failure(err);
-
-        if (!output.valid) return error.OutOfMemory;
 
         try append(self, output.expressions);
 
@@ -242,9 +233,6 @@ const Emission = struct {
         defer scratch.deinit();
 
         const output = entry.executeIn(memory.allocator(), &input) catch |err| return failure(err);
-
-        if (!output.valid) return error.OutOfMemory;
-
         const expressions = view.join(output.expressions.*, output.extra.*);
 
         try append(self, &expressions);
@@ -254,19 +242,11 @@ const Emission = struct {
         target_declarations.appendColumns(self.allocator, output.declarations, true) catch |err| return failure(err);
     }
     fn fields(comptime Fields: type, allocator: std.mem.Allocator, original: []const node.Field) Lower.Error!Fields {
-        const names = try allocator.alloc([]const u8, original.len);
-        const values = try allocator.alloc(u32, original.len);
-        const defaults = try allocator.alloc(?u32, original.len);
-        const comptimes = try allocator.alloc(bool, original.len);
+        const mapping = .{ .name = "name", .value = "value", .default_value = "default_value", .comptime_parameter = "comptime_parameter" };
+        const columns = try allocator.create(zx.memory.ReadFields(mapping));
+        columns.* = zx.memory.borrowReadFields(mapping, original);
 
-        for (original, 0..) |field, index| {
-            names[index] = field.name;
-            values[index] = @backingInt(field.value);
-            defaults[index] = if (field.default_value) |id| @backingInt(id) else null;
-            comptimes[index] = field.comptime_parameter;
-        }
-
-        return .{ .name = names, .value = values, .default_value = defaults, .comptime_parameter = comptimes };
+        return columns.bind(Fields);
     }
     fn context(comptime Bases: type, self: *const Lower) Bases {
         return .{ .capture = null, .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len), .statement_base = @intCast(self.builder.nodes.statements.tags.items.len), .field_base = @intCast(self.builder.nodes.field_columns.count()), .serial = self.serial };
@@ -333,7 +313,7 @@ pub const Policy = struct {
         const Input = std.meta.Child(entry.Input);
         const Functions = std.meta.Child(@FieldType(Input, "functions"));
         const Facts = std.meta.Child(@FieldType(Input, "ownership"));
-        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Facts, "types")), self.program.types);
 
         const functions: Functions = .{
             .input_types = self.program.functions.input_types,
@@ -351,7 +331,6 @@ pub const Policy = struct {
 
         const input: Input = .{
             .represented_output = self.state_plan.represented(self.program, self.program.output_type),
-            .types = &types,
             .control = zx.columns.pointer(@FieldType(Input, "control"), self.program.body.control),
             .root = if (self.program.body.root) |id| @backingInt(id) else null,
             .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &self.program.expressions),

@@ -1,0 +1,53 @@
+import bytes from "std:bytes"
+import readU32 from "core/column_view/u32"
+import memory from "memory"
+
+import type { ReadColumn } from "memory"
+import type { Columns as Output } from "../../../ast/fields/model"
+
+export type Input = {
+    count: u64,
+    name: ReadColumn,
+    value: ReadColumn,
+    default_value: ReadColumn,
+    comptime_parameter: ReadColumn
+}
+
+export default function (in: Input): Output {
+    const names: u8[][] = []
+    const ids: u32[] = []
+    const defaults: u32?[] = []
+    const comptimes: bool[] = []
+
+    return loop({
+        row: 0,
+        name: names,
+        value: ids,
+        default_value: defaults,
+        comptime_parameter: comptimes
+    }, {
+        while: state => state.row < in.count,
+        next: state => {
+            const row = state.row
+            const text = memory.readTextColumn(in.name, row, false) ?? ""
+            const name = bytes.fromText(text)
+
+            const value = readU32({
+                ...in.value,
+                row
+            })
+
+            const initial = memory.readColumnOptionalU32(in.default_value, row)
+            const flag = memory.readFixedBytes(in.comptime_parameter, row, 1)
+            const compile_time = flag[0] != 0
+
+            state.name = state.name.push(name)[0]
+            state.value = state.value.push(value)[0]
+            state.default_value = state.default_value.push(initial)[0]
+            state.comptime_parameter =
+                state.comptime_parameter.push(compile_time)[0]
+            state.row += 1
+        },
+        return: state => state.omit(["row"])
+    })
+}

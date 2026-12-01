@@ -1,6 +1,5 @@
 import type {
     CompilationDependencies,
-    CompilationText,
     GenerationStats,
     OutputIssue,
     SemanticCacheStats,
@@ -10,6 +9,14 @@ import type {
 } from "compilation_host"
 import type { FormattedSource } from "../lint/data"
 import type { CommandInput } from "../lint/model"
+
+export enum CommandStatus {
+    initial,
+    success,
+    failed,
+    retry,
+    backend_failed
+}
 
 export type Settings = {
     formatting: bool,
@@ -52,6 +59,7 @@ export type Request = {
 
 export type Outcome = {
     status: Status,
+    completed?: CommandStatus,
     stdout?: string,
     diagnostic?: string,
     flush_diagnostics?: bool,
@@ -68,5 +76,8 @@ export type Outcome = {
 export type TextPublication = {
     settings: Settings,
     formatting_notice: string,
-    text: CompilationText
+    input: string,
+    original: u8[],
+    source: string,
+    abi: string
 }

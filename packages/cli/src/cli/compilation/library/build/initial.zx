@@ -1,0 +1,23 @@
+import os from "std:os"
+
+import { Stage } from "./model"
+
+import type { Input as Request } from "./model"
+
+export type Input = Request.Omit(
+    "stage",
+    "accepted",
+    "random",
+    "windows"
+)
+
+export type Output = Request
+
+export default function (in: Input): Output {
+    return {
+        ...in,
+        stage: Stage.Start,
+        accepted: false,
+        windows: os.platform() == "win32"
+    }
+}

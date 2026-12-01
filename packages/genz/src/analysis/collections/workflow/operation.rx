@@ -45,22 +45,37 @@
 
     <If on={$in.kind == Flow.CollectionKind.Pop}>
         <Call
-            module="apply_work"
+            module="../pop/run"
             in={{
-                pop: {
-                    retract: $in.retract,
-                    source_type: $in.source_type,
-                    result_type: $in.result_type,
-                    items: $in.items,
-                    value: $in.value,
-                    header: $ctx.header,
-                    element: $ctx.materialize_type,
-                    length: $ctx.emit_length
-                }
+                ...$in.pick([
+                    "ast",
+                    "conversion",
+                    "source_type",
+                    "result_type",
+                    "represented",
+                    "result_selected",
+                    "items",
+                    "value",
+                    "retract",
+                    "shared",
+                    "detached",
+                    "frontier"
+                ]),
+                header: $ctx.header,
+                element_type: $ctx.materialize_type,
+                length: $ctx.emit_length
             }}
         />
 
-        <Return value={$ctx.apply_work} />
+        <Call
+            module="record_spans"
+            in={[
+                $ctx.run.binding,
+                $ctx.run.body
+            ]}
+        />
+
+        <Return value={$ctx.run.root} />
     </If>
 
     <Call

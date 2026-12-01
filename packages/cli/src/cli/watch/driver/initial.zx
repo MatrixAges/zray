@@ -1,0 +1,35 @@
+import os from "std:os"
+
+import { Phase, Status } from "./model"
+
+import type { Options } from "../options"
+import type { Exchange as Output } from "./model"
+
+export type Input = {
+    options: Options,
+    output_basename: string,
+    output_directory: string
+}
+
+export default function (in: Input): Output {
+    const { options, output_basename, output_directory } = in
+
+    return {
+        settings: {
+            cache: options.cache,
+            run_application: options.run,
+            windows: os.platform() == "win32",
+            input_path: options.input,
+            output_path: options.output ?? "",
+            output_basename,
+            output_directory,
+            run_args: options.run_args
+        },
+        phase: Phase.Start,
+        status: Status.initial,
+        canceled: false,
+        response: {},
+        has_published_snapshot: false,
+        restore_index: 0
+    }
+}

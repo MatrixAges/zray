@@ -1,33 +1,59 @@
 <Module>
     <Type from="model" as="Cache" />
 
-    <Args in={Cache.Input} out={Cache.Next} />
+    <Args in={Cache.Input} out={Cache.Turn} />
 
     <Store from="counts" as="effects" />
 
-    <If on={$in.event != null}>
-        <Call
-            fn="record_access"
-            in={{
-                counts: $store.effects.counts,
-                event: $in.event
-            }}
-            setter={[$store.effects.counts]}
-        />
+    <If on={$in.show_stats}>
+        <If
+            on={$in.effect != null && $in.response != null && $in.response.access != null}
+        >
+            <Call
+                fn="record_access"
+                in={{
+                    counts: $store.effects.counts,
+                    event: {
+                        access: $in.response.access,
+                        native:
+                            $in.effect.operation == Cache.Operation.Native ||
+                            ($in.effect.is_native ?? false)
+                    }
+                }}
+                setter={[$store.effects.counts]}
+            />
+        </If>
     </If>
 
     <Call module="plan" in={$in} />
 
-    <If on={$ctx.plan.effect.operation == Cache.Operation.Done}>
+    <If
+        on={$ctx.plan.effect.operation == Cache.Operation.Done && $in.show_stats &&
+            $in.read_count == null}
+    >
         <Call fn="counter_view" in={$store.effects.counts} />
 
         <Return
             value={{
                 ...$ctx.plan,
-                counts: $ctx.counter_view
+                counts: $ctx.counter_view,
+                error_name: $in.response != null ? $in.response.error_name : null,
+                next: $in
             }}
         />
     </If>
 
-    <Return value={$ctx.plan} />
+    <Return
+        value={{
+            ...$ctx.plan,
+            error_name: $in.response != null ? $in.response.error_name : null,
+            next: {
+                ...$in,
+                read: $ctx.plan.read,
+                write: $ctx.plan.write,
+                effect: $ctx.plan.effect,
+                response: null
+            }
+        }}
+    />
 </Module>

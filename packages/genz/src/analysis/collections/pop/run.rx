@@ -1,0 +1,59 @@
+<Module>
+    <Type from="request" as="Pop" />
+    <Type from="execute_model" as="Execute" />
+
+    <Args in={Pop.Source} out={Execute.Published} />
+
+    <Call
+        fn="layout"
+        in={$in.pick([
+            "ast",
+            "represented",
+            "source_type"
+        ])}
+    />
+
+    <Call
+        fn="../../state/elements/query"
+        in={{
+            source: {
+                ...$in.conversion.source,
+                root: $in.source_type,
+                mode: Pop.ConversionMode.Value
+            },
+            operation: Pop.ElementOperation.Read,
+            active: $in.ast.elements.active,
+            used: false
+        }}
+    />
+
+    <Call
+        module="prepare_element"
+        in={{
+            source: $in,
+            choice: $ctx.query
+        }}
+    />
+
+    <Call fn="../../../ast/rows/origin" in={$in.ast.writer} />
+
+    <Call
+        fn="request"
+        in={[
+            $in,
+            $ctx.layout,
+            $ctx.prepare_element,
+            $ctx.origin
+        ]}
+    />
+
+    <Call
+        module="execute"
+        in={{
+            writer: $in.ast.writer,
+            pop: $ctx.request
+        }}
+    />
+
+    <Return value={$ctx.execute} />
+</Module>

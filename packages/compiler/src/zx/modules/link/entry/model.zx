@@ -1,0 +1,32 @@
+import type { Output as Graph } from "../graph/model"
+import type { Input as RegistrationInput } from "../registration/model"
+
+export enum Action {
+    Register,
+    Bind,
+    Publish
+}
+
+export type Registration = RegistrationInput.Omit("order")
+
+export enum Result {
+    Ready,
+    InvalidModule,
+    MissingModule,
+    CyclicDependency,
+    MissingNominalOrigin,
+    ConflictingNominalType
+}
+
+export type Input = {
+    action: Action,
+    graph?: Graph,
+    row?: u64,
+    registration?: Registration
+}
+
+export type Cursor = {
+    order: u64[],
+    position: u64,
+    running: bool
+}

@@ -1,6 +1,5 @@
 <Module>
     <Type from="suffix_start" as="Suffix" />
-    <Type from="operation" as="Operation" />
 
     <Args in={Suffix.Input} out={u32} />
 
@@ -8,20 +7,14 @@
 
     <If on={$in.uses_parallel}>
         <Call
-            fn="submit"
-            in={[
-                Operation.Step.ParallelAllocator,
-                0
-            ]}
-            setter={[$store.emission.operation]}
+            module="../../../allocator/emit"
+            in={{
+                writer: $in.writer,
+                with_io: false
+            }}
         />
 
-        <Call fn="receipt" in={$store.emission.operation} />
-
-        <Call
-            fn="../../../parallel/emit/allocator_alias"
-            in={$ctx.receipt.allocator_value}
-        />
+        <Call fn="../../../parallel/emit/allocator_alias" />
 
         <Task name="start" out={$ctx.declarations}>
             <Call fn="../../../../ast/rows/count/declarations" in={$in.writer} />

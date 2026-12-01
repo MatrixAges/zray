@@ -1,5 +1,4 @@
 const std = @import("std");
-const builtin = @import("builtin");
 const bundle = @import("bundle");
 const source = @import("cli_source");
 const archive = @import("zig_archive");
@@ -11,7 +10,6 @@ pub const Paths = struct { root: []const u8, executable: []const u8, library: []
 
 pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std.process.Environ.Map) !Paths {
     const zig = environment.get(constants.zig_override);
-    const windows = builtin.os.tag == .windows;
     var scratch = std.heap.ArenaAllocator.init(allocator);
 
     defer scratch.deinit();
@@ -23,7 +21,6 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
     var request: std.meta.Child(Entry.Input) = .{
         .cache_config = &config,
         .override = zig,
-        .windows = windows,
         .expected_marker = if (zig != null) bundle.resources_digest else bundle.digest,
         .zip = bundle.zig_format == .zip,
         .zig_source_directory = bundle.zig_directory,
@@ -34,11 +31,6 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
         .zig_archive_base = archive.base,
         .zig_archive_path = archive.path,
         .completed = null,
-        .library_suffixes = &.{
-            .official = constants.official_lib,
-            .system = constants.system_lib,
-            .sibling = constants.sibling_lib,
-        },
     };
 
     var outcome = try Entry.executeIn(scratch.allocator(), &request, io);
@@ -52,15 +44,7 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
 
     switch (outcome.status) {
         .Ready => {},
-        .IncompleteToolchainCache => return error.IncompleteToolchainCache,
-        .ZxcZigNotFound => return error.ZxcZigNotFound,
-        .ZxcZigLibraryNotFound => return error.ZxcZigLibraryNotFound,
-        .CorruptBundledToolchain => return error.CorruptBundledToolchain,
-        .InvalidZxcCacheDirectory => return error.InvalidZxcCacheDirectory,
-        .MissingUserCacheDirectory => return error.MissingUserCacheDirectory,
-        .InvalidUserCacheDirectory => return error.InvalidUserCacheDirectory,
-        .OutOfMemory => return error.OutOfMemory,
-        .ZxcZigRequired => return error.ZxcZigRequired,
+        inline else => |failure| return @field(anyerror, @tagName(failure)),
     }
 
     return .{

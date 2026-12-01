@@ -1,42 +1,12 @@
-export type Clip = {
-    target: u32,
-    value: u32
-}
-
-export type Pop = {
-    source_type: u32,
-    result_type: u32,
-    items: u32,
-    value: u32,
-    header: u32,
-    element: u32,
-    length: u32,
-    retract: bool
-}
+import type { Sequence } from "../../node_headers/block/sequence/model"
 
 export type Construct = {
     type_id: u32,
     value: u32,
-    layout?: u32
+    layout: u32
 }
 
-export type Element = {
-    source_type: u32,
-    value: u32
-}
-
-export type Request = {
-    target?: u32,
-    clip?: Clip,
-    pop?: Pop,
+export type State = Sequence & {
     construct?: Construct,
-    write?: Element,
-    spans?: u64[]
-}
-
-export type State = {
-    request?: Request,
-    result: u32,
-    parts: u64[],
-    last: u64
+    result: u32
 }

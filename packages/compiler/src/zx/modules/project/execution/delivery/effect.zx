@@ -1,9 +1,8 @@
-import type { SourceAction } from "../../load/model"
 import type { ProjectImportRoute, ProjectImportTarget } from "./model"
 
 export enum Step {
     Route,
-    RejectRoute,
+    Reject,
     ReuseNative,
     RegisterNative,
     LoadNative,
@@ -12,17 +11,28 @@ export enum Step {
     Resolve,
     LoadLibrary,
     Bind,
-    RejectSource,
     Record,
     RejectLegacy,
     RestoreNative,
     ResetVerified
 }
 
+export enum Location {
+    Import,
+    Duplicate,
+    Module
+}
+
+export type Diagnostic = {
+    code: string,
+    message: string,
+    location: Location
+}
+
 export type Effect = {
     step: Step,
     route?: ProjectImportRoute,
-    action?: SourceAction,
+    diagnostic?: Diagnostic,
     path?: string,
     row?: u64,
     native_row?: u32,
@@ -30,7 +40,6 @@ export type Effect = {
     target?: ProjectImportTarget,
     signature?: bool,
     exported?: bool,
-    message?: string,
     name?: string,
     namespace?: string
 }

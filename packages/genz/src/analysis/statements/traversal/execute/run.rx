@@ -1,21 +1,29 @@
 <Module>
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.Input} out={u64?} />
+    <Args in={Execution.Input} out={Execution.Published} />
 
-    <If on={$in.plan.flat}>
-        <Call module="flat" in={$in} />
+    <Store from="selection" as="traversal" />
 
-        <Return value={$ctx.flat} />
-    </If>
+    <Call fn="schedule_input" in={$in} />
+
+    <Call module="../build" />
 
     <Call
-        module="walk"
-        in={$in.pick([
-            "context",
-            "plan"
-        ])}
+        module="planned"
+        in={{
+            ...$in,
+            plan: $ctx.build
+        }}
     />
 
-    <Return value={$ctx.walk} />
+    <Call
+        fn="publication"
+        in={[
+            $ctx.planned,
+            $store.traversal.effects
+        ]}
+    />
+
+    <Return value={$ctx.publication} />
 </Module>

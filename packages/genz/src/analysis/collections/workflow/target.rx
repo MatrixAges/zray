@@ -4,10 +4,15 @@
     <Args in={Flow.TargetRequest} out={Flow.BoundTarget} />
 
     <Call
-        module="apply_work"
-        in={{
-            target: $in.target
-        }}
+        fn="model.lowerExpression"
+        in={[
+            $in.ast.lower,
+            $in.target,
+            false,
+            null,
+            null,
+            null
+        ]}
     />
 
     <Call
@@ -15,7 +20,7 @@
         in={{
             ast: $in.ast,
             target: $in.target,
-            evaluated: $ctx.apply_work,
+            evaluated: $ctx.lowerExpression,
             represented: $in.represented,
             clip: $in.represented && $in.kind != Flow.CollectionKind.Slice
         }}

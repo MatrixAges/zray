@@ -1,0 +1,38 @@
+import type { State as Cache } from "core/integer/map/model"
+import type {
+    Expressions as PlanExpressions,
+    Input as Plan
+} from "../../iteration/evaluation/model"
+import type { Operands } from "../../iteration/mutation/execute/model"
+import type { IterationExpressions } from "./model"
+import type { Input as Regular } from "./regular"
+
+export type Buffered = Plan.Pick(
+    "cache",
+    "inline_lists",
+    "layouts",
+    "probe",
+    "symbols"
+) & {
+    argument_id?: u32,
+    argument_value?: u32,
+    regular: Cache,
+    value_functions: bool[],
+    field_names: string[],
+    type_kinds: u8[],
+    type_first: u32[],
+    plan_expressions: PlanExpressions,
+    expressions: IterationExpressions,
+    mutation: Operands,
+    store_backed: bool[]
+}
+
+export type Input = Regular.Pick(
+    "frame",
+    "writer",
+    "references",
+    "splice",
+    "id"
+) & {
+    buffered: Buffered
+}

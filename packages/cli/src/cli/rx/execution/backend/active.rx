@@ -108,7 +108,8 @@
         <Call
             module="observed"
             in={{
-                ...$in,
+                ...$in.omit(["workspace"]),
+                workspace: null,
                 registration: $in.registration,
                 environment: $ctx.environment,
                 prepared: $ctx.prepared_command,
@@ -123,7 +124,8 @@
         <Call
             module="staged"
             in={{
-                ...$in,
+                ...$in.omit(["workspace"]),
+                workspace: null,
                 files: $in.files,
                 environment: $ctx.environment,
                 prepared: $ctx.prepared_command,

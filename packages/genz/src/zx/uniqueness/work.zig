@@ -56,12 +56,7 @@ fn queue(self: *Self, cursor: *const QueueCursor) Queue {
 }
 
 fn queueCursor(self: *const Self) QueueCursor {
-    return .{
-        .head = self.cursor.head,
-        .count = self.cursor.count,
-        .budget = self.cursor.budget,
-        .grew = self.cursor.grew,
-    };
+    return zx.columns.view(QueueCursor, self.cursor);
 }
 
 pub fn prepare(self: *Self, summaries: *const Summaries, active: []const bool, known: []const bool, phase: Round.Phase, exhausted: bool) std.mem.Allocator.Error!void {
@@ -76,7 +71,6 @@ pub fn prepare(self: *Self, summaries: *const Summaries, active: []const bool, k
 
     const facts: Facts = .{
         .layout = &layout,
-        .active = active,
         .known = known,
     };
 
@@ -99,12 +93,7 @@ pub fn prepare(self: *Self, summaries: *const Summaries, active: []const bool, k
     @memcpy(self.queued, prepared.queued);
     @memcpy(self.slots[0..count], prepared.slots[0..count]);
 
-    self.cursor = .{
-        .head = prepared.cursor.head,
-        .count = prepared.cursor.count,
-        .budget = prepared.cursor.budget,
-        .grew = prepared.cursor.grew,
-    };
+    self.cursor = zx.columns.view(Cursor, prepared.cursor);
 
     if (prepared.guarantees) |guarantees| @memcpy(storage.guarantees, guarantees);
 }
@@ -112,25 +101,13 @@ pub fn prepare(self: *Self, summaries: *const Summaries, active: []const bool, k
 pub fn advance(self: *Self, comptime kind: Memo.Kind, phase: Round.Phase, frame: *Round.Frame, previous: ?Round.Feedback, following: bool, ahead: *Ahead, memo: *Memo) std.mem.Allocator.Error!Round.Claim {
     const Input = Dispatch.Advance;
     const Feedback = std.meta.Child(@typeInfo(@FieldType(Input, "previous")).optional.child);
-    const Plan = std.meta.Child(@typeInfo(@FieldType(Feedback, "plan")).optional.child);
-    const fields = if (previous) |value| value.plan else null;
-
-    const plan: Plan = if (fields) |bytes| planned: {
-        const target = frame.plans.?;
-
-        break :planned .{
-            .count = target.functions.len,
-            .body = previous.?.body,
-            .fields = bytes,
-        };
-    } else undefined;
 
     const feedback: Feedback = if (previous) |value| .{
         .body = value.body,
         .changed = value.changed,
         .levels = std.mem.sliceAsBytes(value.levels),
         .grew = value.grew,
-        .plan = if (fields != null) &plan else null,
+        .plan = value.plan,
     } else undefined;
 
     const cursor = self.queueCursor();
@@ -143,7 +120,8 @@ pub fn advance(self: *Self, comptime kind: Memo.Kind, phase: Round.Phase, frame:
         .following = following,
         .outputs = @ptrCast(&frame.outputs),
         .active = frame.active,
-        .callers = if (previous) |value| frame.callers[value.body] else &.{},
+        .callers = frame.callers,
+        .plan_count = if (frame.plans) |target| target.functions.len else 0,
         .previous = if (previous != null) &feedback else null,
     };
 
@@ -201,12 +179,7 @@ const Dispatch = struct {
 
         if (chosen.dequeued) |index| work.queued[index] = 0;
 
-        work.cursor = .{
-            .head = chosen.cursor.head,
-            .count = chosen.cursor.count,
-            .budget = chosen.cursor.budget,
-            .grew = chosen.cursor.grew,
-        };
+        work.cursor = zx.columns.view(Cursor, chosen.cursor);
 
         const claim: Round.Claim = .{
             .visit = if (chosen.body) |body| .{ .body = @intCast(body) } else if (chosen.exhausted) .exhausted else .done,

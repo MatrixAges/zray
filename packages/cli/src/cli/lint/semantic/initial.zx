@@ -1,18 +1,21 @@
+import configuration from "../../configuration/request"
 import { Stage } from "./model"
 
+import type { Options } from "../../options"
 import type { Input as Semantic } from "./model"
 
-export type Input = Semantic.Pick(
-    "maximum_lines",
-    "formatting_notice",
-    "configuration"
-)
+export type Input = {
+    options: Options,
+    formatting_notice: string
+}
 
 export type Output = Semantic
 
 export default function (in: Input): Output {
     return {
-        ...in,
+        maximum_lines: in.options.max_lines,
+        formatting_notice: in.formatting_notice,
+        configuration: configuration(in.options),
         stage: Stage.Start,
         gateway: false,
         manifest: false,

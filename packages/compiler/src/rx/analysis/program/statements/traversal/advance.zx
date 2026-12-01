@@ -10,11 +10,11 @@ export default function (in: Input): Output {
     const [scan, step] = in
     const { effect, offset } = step
     const { scope, restore, bindings, binding } = effect
-    const { saved, active } = scan.scopes
+    const { saved, active } = scan
 
-    const action = scan.events[scan.row].action
+    const event = scan.events[scan.row]
 
-    const closing = match action {
+    const closing = match event.action {
         Action.CloseTask => true,
         Action.EvaluateTask => true,
         Action.BindTask => true,
@@ -35,11 +35,10 @@ export default function (in: Input): Output {
 
     return {
         ...scan,
+        selected: event.block,
         row: offset == null ? scan.row + 1 : scan.row,
         offset: offset ?? 0,
-        scopes: {
-            saved: next_saved,
-            active: retained + published
-        }
+        saved: next_saved,
+        active: retained + published
     }
 }

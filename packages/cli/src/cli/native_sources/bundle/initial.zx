@@ -1,0 +1,40 @@
+import os from "std:os"
+import { ascii_backslash, ascii_slash } from "core/ascii/const"
+
+import type { Input as Bundle } from "./model"
+
+export type Settings = {
+    name: string,
+    path?: string,
+    header?: string,
+    bundle_files: string[],
+    include_paths: string[]
+}
+
+export type Input = Bundle.Pick(
+    "registration",
+    "directory",
+    "project_root",
+    "header_absolute"
+) & {
+    options: Settings
+}
+
+export type Output = Bundle
+
+export default function (in: Input): Output {
+    const { options } = in
+
+    const windows = os.platform() == "win32"
+
+    return {
+        ...in.omit(["options"]),
+        name: options.name,
+        entry_path: options.path,
+        bundle_files: options.bundle_files,
+        header: options.header != null,
+        include_paths: options.include_paths,
+        separator: windows ? ascii_backslash : ascii_slash,
+        windows
+    }
+}

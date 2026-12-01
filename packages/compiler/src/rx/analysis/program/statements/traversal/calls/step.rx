@@ -2,23 +2,21 @@
     <Type from="model" as="Calls" />
     <Type from="../workflow" as="Traversal" />
 
-    <Args in={Calls.Batch} out={Traversal.Effect} />
-
-    <Call fn="target" in={$in} />
+    <Args in={Calls.Step} out={Traversal.Effect} />
 
     <Call
         module="invoke"
         in={{
-            item: $ctx.target
+            item: $in.item
         }}
     />
 
-    <If on={$in.parallel_first != null}>
+    <If on={$in.parallel_position != null}>
         <Call
             module="parallel_member"
             in={{
                 control: $in.control,
-                position: $in.parallel_first + $in.offset,
+                position: $in.parallel_position,
                 value: $ctx.invoke
             }}
         />

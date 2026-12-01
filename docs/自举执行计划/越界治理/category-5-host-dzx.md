@@ -4,7 +4,7 @@
 
 ## 五、类别 5：业务包 `*_host.d.zx` 与 RX `<Call fn="host.*">`（🟡 持续收敛）
 
-> 现状：除 `core`/`std` 外，业务包仍有 83 个 `.d.zx`、1,433 个 `export declare function`，RX 中仍有 278 处 `<Call fn="host.*">`（`compiler` 254、`genz` 24）。
+> Wave 136 实测。除 Core 和 Std 外有 **50** 个生产 `.d.zx` 文件，含 **15** 个函数声明。计入 Core 为 51 个声明，计入 Std 为 241 个。RX 中 `fn="host.*"` 为 0。
 
 ### Top 宿主接口文件收敛清单
 

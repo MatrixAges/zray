@@ -1,0 +1,71 @@
+<Module>
+    <Type from="index" as="IO" />
+    <Type from="turn" as="Backend" />
+
+    <Args in={Backend.Invocation} out={Backend.Step} />
+
+    <Switch on={$in.phase}>
+        <Case value={Backend.Phase.Start}>
+            <Call module="start" in={$in} />
+
+            <Return value={$ctx.start} />
+        </Case>
+
+        <Case value={Backend.Phase.Prepare}>
+            <Call module="prepare" in={$in} />
+
+            <Return value={$ctx.prepare} />
+        </Case>
+
+        <Case value={Backend.Phase.WorkspaceReady}>
+            <If on={$in.target != null && $in.workspace != null}>
+                <Call
+                    fn="workspace"
+                    in={{
+                        separator: $in.separator,
+                        generated: $in.generated,
+                        rendered: $in.workspace
+                    }}
+                />
+
+                <Call
+                    module="active"
+                    in={{
+                        ...$in.omit([
+                            "target",
+                            "workspace"
+                        ]),
+                        target: $in.target,
+                        workspace: $ctx.workspace
+                    }}
+                />
+
+                <Return value={$ctx.active} />
+            </If>
+
+            <Return
+                value={{
+                    phase: Backend.Phase.Done,
+                    status: IO.Status.Failed
+                }}
+            />
+        </Case>
+
+        <Case value={Backend.Phase.ObservedReady}>
+            <Call module="observed_ready" in={$in} />
+
+            <Return value={$ctx.observed_ready} />
+        </Case>
+    </Switch>
+
+    <Call
+        fn="publication_decision"
+        in={$in.pick([
+            "phase",
+            "observation",
+            "observed_published"
+        ])}
+    />
+
+    <Return value={$ctx.publication_decision} />
+</Module>

@@ -1,0 +1,26 @@
+<Module>
+    <Type from="model" as="Flow" />
+
+    <Args in={Flow.ElementWrite} out={u32} />
+
+    <Call
+        fn="model.publishCollectionElement"
+        in={[
+            $in.writer,
+            $in.source_type,
+            Flow.ElementAction.Write,
+            $in.value,
+            null
+        ]}
+    />
+
+    <Call
+        module="record_spans"
+        in={[
+            $ctx.publishCollectionElement.binding,
+            $ctx.publishCollectionElement.body
+        ]}
+    />
+
+    <Return value={$ctx.publishCollectionElement.root} />
+</Module>

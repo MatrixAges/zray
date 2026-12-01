@@ -1,14 +1,42 @@
 import { Phase } from "./model"
 
+import type { ReadColumn, TextColumn } from "memory"
+import type { Input as Compiled } from "../consumption/model"
 import type { Input as Analysis } from "./model"
 
-export type Input = Analysis.Pick("export_count", "exports", "compiled")
+export type Input = {
+    export_count: u64,
+    root: string,
+    names: TextColumn,
+    sources: TextColumn,
+    modules: ReadColumn,
+    has_library: bool,
+    preserve_legacy: bool
+}
 
 export type Output = Analysis
 
 export default function (in: Input): Output {
+    const compiled: Compiled? = match {
+        in.has_library => {
+            source: {
+                count: in.export_count,
+                names: in.names,
+                modules: in.modules
+            },
+            preserve_legacy: in.preserve_legacy
+        },
+        _ => null
+    }
+
     return {
-        ...in,
+        export_count: in.export_count,
+        exports: {
+            root: in.root,
+            names: in.names,
+            sources: in.sources
+        },
+        compiled,
         phase: Phase.Start,
         index: 0,
         has_rx: false

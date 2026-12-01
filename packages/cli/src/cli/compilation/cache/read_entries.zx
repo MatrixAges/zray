@@ -12,10 +12,16 @@ export default function (in: Input): Output {
     }
 
     const previous = in.read
+    const response = in.response
+
+    const keys = match {
+        response != null => response.native_keys ?? previous.keys,
+        _ => previous.keys
+    }
 
     return {
         ...previous,
-        keys: in.keys ?? previous.keys,
+        keys,
         loaded: true,
         pending: null
     }

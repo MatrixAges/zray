@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
+import { requireAllocation } from "memory"
 
 import initialize from "../../../../ast/context/initialize"
 import result from "../../../../ast/context/result"
@@ -77,6 +78,8 @@ export default function (in: Input): Output {
         inlined: in.inlined,
         calling_convention: null
     })
+
+    requireAllocation(context.valid && error_type.valid && declaration.valid)
 
     return {
         expressions: {

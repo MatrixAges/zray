@@ -67,18 +67,17 @@
 
         <If on={$in.kind == Flow.CollectionKind.Push}>
             <Call
-                module="apply_work"
+                module="write_element"
                 in={{
-                    write: {
-                        source_type: $in.source_type,
-                        value: $ctx.bind_argument
-                    }
+                    writer: $in.ast.writer,
+                    source_type: $in.source_type,
+                    value: $ctx.bind_argument
                 }}
             />
 
             <Return
                 value={{
-                    first: $ctx.apply_work,
+                    first: $ctx.write_element,
                     second: 0,
                     third: 0
                 }}

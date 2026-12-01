@@ -92,7 +92,8 @@ flowchart TD
 | [Wave 132](waves/wave-132.md)（`986b2f705` · 已验收） |                2 |        1 |                51 |           0 |      138（108） |                    0 |                  156（156 / 0） |
 | [Wave 133](waves/wave-133.md)（`a0ed10bc3` · 已验收） |                2 |        1 |                51 |           0 |      136（106） |                    0 |                  154（154 / 0） |
 | [Wave 134](waves/wave-134.md)（`c70af3364` · 已验收） |                2 |        1 |                51 |           0 |      136（106） |                    0 |                  155（154 / 1） |
-| [Wave 135](waves/wave-135.md)（已验收）               |                2 |        1 |                51 |           0 |      132（102） |                    0 |                  155（154 / 1） |
+| [Wave 135](waves/wave-135.md)（`f2dafa396` · 已验收） |                2 |        1 |                51 |           0 |      132（102） |                    0 |                  155（154 / 1） |
+| [Wave 136](waves/wave-136.md)（CPU 目标未达）         |                2 |        1 |                51 |           0 |      132（102） |                    0 |                  156（155 / 1） |
 
 ### 历史 5 波归档（Waves 1–100）
 
@@ -142,3 +143,5 @@ flowchart TD
 - [Wave 121](waves/wave-121.md)（已验收）
 - [Wave 122](waves/wave-122.md)（`100f3dda3` · 已验收）
 - [Wave 123](waves/wave-123.md)（已验收）
+- [Wave 135](waves/wave-135.md)（`f2dafa396` · 已验收）
+- [Wave 136](waves/wave-136.md)（CPU 目标未达）

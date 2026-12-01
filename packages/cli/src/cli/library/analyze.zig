@@ -12,8 +12,6 @@ const abi = @import("cli_abi").layouts.@"zig:library_workflow_host";
 const constants = @import("cli_source").library_publication_constants.@"zx.constants";
 const rules = @import("cli_source");
 const zx = @import("zx");
-const LinkInput = std.meta.Child(rules.library_link.Input);
-const LinkRow = std.meta.Child(std.meta.Elem(@FieldType(LinkInput, "modules")));
 
 pub const Module = struct {
     name: []const u8,
@@ -42,44 +40,23 @@ pub const Result = struct {
     }
 
     pub fn link(self: *Result, allocator: std.mem.Allocator) !compiler.library.Result {
+        if (self.compiled) |compiled| {
+            self.compiled = null;
+
+            return compiled;
+        }
+
         var scratch = std.heap.ArenaAllocator.init(allocator);
 
         defer scratch.deinit();
 
         const temporary = scratch.allocator();
-        const rows = if (self.compiled == null) try linkRows(temporary, self.modules) else &.{};
-
-        const selection = rules.library_link.executeIn(temporary, &.{
-            .has_compiled = self.compiled != null,
-            .modules = rows,
-        }) catch |err| switch (@as(anyerror, err)) {
-            error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            else => return err,
-        };
-
-        switch (selection.status) {
-            .Reuse => {
-                const compiled = self.compiled.?;
-
-                self.compiled = null;
-
-                return compiled;
-            },
-            .Invalid => return error.InvalidAnalysis,
-            .Ready => {},
-        }
-
         const inputs = try temporary.alloc(compiler.library.Input, self.modules.len);
 
-        for (self.modules, selection.initializers, inputs) |*module, selected, *input| {
-            const Initializer = std.meta.Elem(@FieldType(compiler.library.Input, "borrowed_initializers"));
-            const initializers = try temporary.alloc(Initializer, selected.len);
+        for (self.modules, inputs) |*module, *input| {
+            if (module.analysis.value != .ir) return error.InvalidAnalysis;
 
-            for (selected, initializers) |item, *value| {
-                const definition = &module.store_definitions[@intCast(item.definition)];
-                const object = &definition.objects[@intCast(item.object)];
-                value.* = .{ .identity = object.identity, .schema_version = definition.version, .program = &object.initial };
-            }
+            const initializers = try store.collectInitializers(temporary, module.store_definitions, &module.analysis.value.ir, module.analysis.public_functions);
 
             input.* = .{ .name = module.name, .analysis = &module.analysis, .borrowed_initializers = initializers };
         }
@@ -111,61 +88,6 @@ pub const Result = struct {
     }
 };
 
-const BorrowedSelection = struct {
-    const Selection = std.meta.Child(std.meta.Child(@FieldType(LinkRow, "stores")));
-    const Members = std.meta.Child(@FieldType(Selection, "members"));
-    const Bindings = std.meta.Child(@FieldType(Members, "bindings"));
-    row: LinkRow,
-    selection: Selection,
-    members: Members,
-    bindings: Bindings,
-    exported: compiler.project.FunctionImport.Readable,
-    identities: memory.ListColumn,
-    fn init(self: *BorrowedSelection, module: *const Module) void {
-        self.row = .{ .valid = module.analysis.value == .ir, .stores = null };
-
-        if (!self.row.valid or module.store_definitions.len == 0) return;
-
-        const program = &module.analysis.value.ir;
-        const exports = module.analysis.public_functions;
-
-        if (program.stores.count() == 0 and exports.len == 0) return;
-
-        self.exported = .borrowRows(exports);
-        self.identities = memory.borrowListPath([]const u8, &.{"objects"}, &.{"identity"}, module.store_definitions);
-        self.bindings = self.exported.view(Bindings);
-
-        self.members = .{
-            .bindings = &self.bindings,
-            .stores = zx.columns.slice(@FieldType(Members, "stores"), program.functions.stores),
-            .entries = &.{ .bytes = &.{}, .count = 0, .offset = 0, .stride = 0 },
-            .named = &.{ .bytes = &.{}, .count = 0, .list_offset = 0, .list_stride = 0, .offset = 0, .stride = 0 },
-        };
-
-        self.selection = .{
-            .entry = program.stores.paths,
-            .members = &self.members,
-            .identities = @ptrCast(&self.identities),
-            .count = module.store_definitions.len,
-        };
-
-        self.row.stores = &self.selection;
-    }
-};
-
-fn linkRows(allocator: std.mem.Allocator, modules: []const Module) !@FieldType(LinkInput, "modules") {
-    const storage = try allocator.alloc(BorrowedSelection, modules.len);
-    const rows = try allocator.alloc(*const LinkRow, modules.len);
-
-    for (modules, storage, rows) |*module, *borrowed, *row| {
-        borrowed.init(module);
-
-        row.* = &borrowed.row;
-    }
-
-    return rows;
-}
-
 pub const Options = struct {
     io: std.Io,
     backing: std.mem.Allocator,
@@ -187,28 +109,12 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
     defer invocation.deinit();
     defer analysis.deinit();
 
-    var input = (try rules.initial_library_analysis.executeIn(invocation.allocator(), &.{
-        .export_count = exports.len,
-        .exports = &.{
-            .root = options.loaded.project.root_dir,
-            .names = @ptrCast(&names),
-            .sources = @ptrCast(&sources),
-        },
-        .compiled = if (options.loaded.config.library != null) &.{
-            .source = &.{ .count = exports.len, .names = @ptrCast(&names), .modules = @ptrCast(&modules) },
-            .preserve_legacy = options.preserve_zig_entry,
-        } else null,
-    })).*;
+    var input = (try rules.initial_library_analysis.executeIn(invocation.allocator(), &.{ .export_count = exports.len, .root = options.loaded.project.root_dir, .names = @ptrCast(&names), .sources = @ptrCast(&sources), .modules = @ptrCast(&modules), .has_library = options.loaded.config.library != null, .preserve_legacy = options.preserve_zig_entry })).*;
 
     while (true) {
         const step = try workflow.executeIn(invocation.allocator(), &input);
 
-        input.phase = step.phase;
-
-        if (step.index) |index| input.index = index;
-        if (step.entry) |entry| input.entry = entry;
-
-        input.inference = null;
+        input = step.next.*;
 
         switch (step.phase) {
             .Begin => try beginLibraryAnalysis(&analysis),
@@ -359,20 +265,8 @@ fn append(self: *State, row: u64, value: Module) !*const abi.Inference {
 
     const issue = module.analysis.value.diagnostic;
     const source = module.sources[issue.source_index orelse 0];
-    const diagnostic = try allocator.create(abi.AnalysisIssue);
-    const outcome = try allocator.create(abi.Inference);
 
-    diagnostic.* = .{
-        .path = source.path,
-        .source = source.original orelse source.source,
-        .offset = issue.span.start,
-        .code = @tagName(issue.code),
-        .message = issue.message,
-    };
-
-    outcome.* = .{ .valid = false, .issue = diagnostic };
-
-    return outcome;
+    return rules.library_inference_issue.executeIn(allocator, &.{ .path = source.path, .source = source.source, .original = source.original, .offset = issue.span.start, .code = @tagName(issue.code), .message = issue.message });
 }
 
 fn loadCompiled(allocator: std.mem.Allocator, options: Options, selected: *const abi.CompiledSelection) !Result {

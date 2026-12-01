@@ -1,0 +1,23 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import emptyExtensions from "../../ast/expressions/empty_extensions"
+
+import type { ExpressionPublication } from "ast_rows"
+import type { Output as Input } from "./model"
+
+export type Output = ExpressionPublication
+
+export default function (in: Input): Output {
+    return {
+        source: in.expressions,
+        forms: in.forms,
+        ownership: AstPayloadOwnership.BorrowingText,
+        details: {
+            extensions: {
+                ...emptyExtensions({}),
+                ...in.extra.omit(["many_pointer"])
+            },
+            many_pointer: in.extra.many_pointer
+        }
+    }
+}

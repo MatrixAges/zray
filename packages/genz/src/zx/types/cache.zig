@@ -17,7 +17,6 @@ fn publish(lower: *Lower, output: anytype, comptime borrow_text: bool) Lower.Err
     const target = &lower.builder.nodes.expressions;
     var binding: payloads.Binding(@TypeOf(target), Expressions, .dense) = .{};
     const ast = binding.bind(Bound, &lower.allocator, target, &expressions, true, borrow_text);
-    const state = @hasField(Output, "entries");
 
     const rows: Columns = .{
         .abi_types = @ptrCast(lower.abi_types),
@@ -36,8 +35,7 @@ fn publish(lower: *Lower, output: anytype, comptime borrow_text: bool) Lower.Err
     const input: Input = .{
         .ast = ast,
         .columns = &rows,
-        .abi = if (state) null else &.{ .ids = output.ids },
-        .state = if (state) output.entries else null,
+        .entries = output.entries,
     };
 
     const result = entry.executeValue(fallback.allocator(), input) catch |err| {
@@ -51,12 +49,6 @@ fn publish(lower: *Lower, output: anytype, comptime borrow_text: bool) Lower.Err
 
     payloads.appendHeaders(target, expressions.tags, result.ast);
 
-    switch (result.ast.check) {
-        .Valid => {},
-        .Invalid => unreachable,
-        .Exhausted => return error.OutOfMemory,
-    }
-
     if (lower.type_scratch) |storage| {
         if (result.touched.len != 0) {
             const start: usize = @intCast(storage.dirty);
@@ -67,8 +59,8 @@ fn publish(lower: *Lower, output: anytype, comptime borrow_text: bool) Lower.Err
         }
     }
 
-    if (comptime state) {
-        for (output.entries) |item| {
+    switch (result.ast.check) {
+        .Valid => for (output.entries) |item| {
             const index = item.request.id;
 
             switch (item.request.mode) {
@@ -82,12 +74,9 @@ fn publish(lower: *Lower, output: anytype, comptime borrow_text: bool) Lower.Err
                 },
                 else => lower.view_types[index] = @fromBackingInt(item.value),
             }
-        }
-    } else {
-        for (output.ids, output.values, output.layouts) |row, value, layout| {
-            lower.abi_types[row] = @fromBackingInt(value);
-            lower.abi_layouts[row] = @fromBackingInt(layout);
-        }
+        },
+        .Invalid => unreachable,
+        .Exhausted => return error.OutOfMemory,
     }
 }
 
@@ -131,8 +120,6 @@ pub const SharedState = struct {
         const output = generated.executeIn(buffered.allocator(), &input) catch |err|
             return @import("../construction/publication.zig").failure(err);
 
-        if (output.abi) |rows| return if (self.type_names != null) publish(self, rows, true) else publish(self, rows, false);
-
-        return publish(self, output.state.?, false);
+        return if (mode == .Abi and self.type_names != null) publish(self, output, true) else publish(self, output, false);
     }
 };

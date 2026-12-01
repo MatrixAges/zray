@@ -1,7 +1,7 @@
 <Module>
     <Type from="../../expressions/aggregate/execute/object/model" as="Object" />
 
-    <Args in={Object.Input} out={u32} />
+    <Args in={Object.Source} out={u32} />
 
     <Store from="context" as="context" />
 
@@ -35,13 +35,21 @@
     />
 
     <If on={$ctx.match_input != null}>
+        <Call
+            fn="object_input"
+            in={[
+                $in,
+                $ctx.match_input
+            ]}
+        />
+
         <Call module="../match/candidate" in={$ctx.match_input} />
 
         <If on={$ctx.candidate != null}>
             <Call
                 module="update"
                 in={{
-                    ...$in.pick([
+                    ...$ctx.object_input.pick([
                         "frame",
                         "writer",
                         "fields",
@@ -55,33 +63,33 @@
                 }}
             />
 
-            <Call
-                fn="../../expressions/aggregate/execute/object"
-                in={{
-                    ...$in,
-                    observed: $ctx.operands,
-                    updated: $ctx.update
-                }}
-            />
+            <Task name="updated_object" out={$ctx.object}>
+                <Call
+                    fn="../../expressions/aggregate/execute/object"
+                    in={{
+                        ...$ctx.object_input,
+                        observed: $ctx.operands,
+                        updated: $ctx.update
+                    }}
+                />
+            </Task>
 
-            <Return value={$ctx.object} />
+            <Return value={$ctx.task.updated_object} />
         </If>
 
-        <Else>
-            <Call fn="../../expressions/require_row" in={null} />
+        <Call
+            fn="../../expressions/aggregate/execute/object"
+            in={{
+                ...$ctx.object_input,
+                observed: $ctx.operands,
+                updated: null
+            }}
+        />
 
-            <Return value={$ctx.require_row} />
-        </Else>
+        <Return value={$ctx.object} />
     </If>
 
-    <Call
-        fn="../../expressions/aggregate/execute/object"
-        in={{
-            ...$in,
-            observed: $ctx.operands,
-            updated: null
-        }}
-    />
+    <Call fn="../../expressions/require_row" in={null} />
 
-    <Return value={$ctx.object} />
+    <Return value={$ctx.require_row} />
 </Module>

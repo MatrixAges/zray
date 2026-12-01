@@ -229,18 +229,9 @@ fn execute(frame: *Frame) Error!ir.Program {
         else => return error.InvalidModule,
     };
 
-    if (status.registration) |failure| return switch (failure) {
-        .MissingOrigin => error.MissingNominalOrigin,
-        .Conflict => error.ConflictingNominalType,
-        .Invalid => error.InvalidModule,
-        .Ready => unreachable,
-    };
-
-    return switch (status.graph) {
-        .Invalid => error.InvalidModule,
-        .Missing => error.MissingModule,
-        .Cycle => error.CyclicDependency,
+    return switch (status) {
         .Ready => frame.program,
+        inline else => |failure| @field(Error, @tagName(failure)),
     };
 }
 

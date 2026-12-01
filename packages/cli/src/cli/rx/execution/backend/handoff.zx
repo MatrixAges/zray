@@ -1,0 +1,61 @@
+import { Status } from "native_build_host"
+
+import { CommandStatus } from "../../../compilation/model"
+import { Phase } from "./turn"
+
+import type { Invocation, Step, Turn as Output } from "./turn"
+
+export type Input = {
+    previous: Invocation,
+    step: Step
+}
+
+export default function (in: Input): Output {
+    const { previous, step } = in
+
+    const next = match step.phase {
+        Phase.Prepare => {
+            ...previous,
+            phase: Phase.Prepare,
+            files: step.files,
+            bindings: step.bindings
+        },
+        Phase.RenderWorkspace => {
+            ...previous,
+            phase: Phase.WorkspaceReady,
+            resources: step.resources
+        },
+        Phase.ResolveArtifact => {
+            ...previous,
+            phase: Phase.ObservedReady
+        },
+        Phase.ReportObserved => {
+            ...previous,
+            phase: Phase.AuthorizePublication,
+            observation: step.observation,
+            bindings: step.bindings
+        },
+        Phase.PublishObserved => {
+            ...previous,
+            phase: Phase.ObservedPublished
+        },
+        _ => previous
+    }
+
+    const { status } = step
+
+    const completed: CommandStatus? = match {
+        status == null => null,
+        status == Status.Success => CommandStatus.success,
+        status == Status.Failed => CommandStatus.failed,
+        status == Status.Retry => CommandStatus.retry,
+        status == Status.BackendFailed => CommandStatus.backend_failed,
+        _ => null
+    }
+
+    return {
+        ...step,
+        next,
+        completed
+    }
+}

@@ -1,4 +1,4 @@
-import type { CacheAccess } from "compilation_host"
+import type { CacheAccess, SemanticCacheRead } from "compilation_host"
 import type { Index } from "core/bytes/index/model"
 
 export enum Operation {
@@ -37,16 +37,21 @@ export type Input = {
     native_dirty: bool[],
     read?: ReadWalk,
     write?: WriteWalk,
-    keys?: string[],
-    error_name?: string,
-    event?: Event
+    effect?: Effect,
+    response?: SemanticCacheRead,
+    show_stats: bool
 }
 
 export type Next = {
     effect: Effect,
-    counts?: Counters,
     read?: ReadWalk,
     write?: WriteWalk
+}
+
+export type Turn = Next & {
+    next: Input,
+    counts?: Counters,
+    error_name?: string
 }
 
 export type Admission = {

@@ -8,10 +8,6 @@ const Lower = @import("../lower.zig");
 
 const CacheHost = struct {
     owner: *Context,
-    store_0: *Record,
-    const Emit = @import("generated_iteration_types_emit");
-    const Record = std.meta.Child(@FieldType(Emit.zx_pending, "store_0"));
-
     pub fn commit(self: *CacheHost, pending: anytype) Lower.Error!void {
         const entry = pending.store_0 orelse return;
 
@@ -20,8 +16,6 @@ const CacheHost = struct {
             @fromBackingInt(entry.type_id),
             @fromBackingInt(entry.value),
         );
-
-        self.store_0.* = entry;
     }
 };
 
@@ -63,8 +57,7 @@ pub fn get(self: *Context, id: ir.TypeId) Lower.Error!node.ExpressionId {
         .source = &request,
     };
 
-    var record: CacheHost.Record = &.{ .type_id = 0, .value = 0 };
-    var host: CacheHost = .{ .owner = self, .store_0 = &record };
+    var host: CacheHost = .{ .owner = self };
 
     const published = preparation.executeIn(buffered.allocator(), &call, &host) catch |err|
         return @import("../construction/publication.zig").failure(err);

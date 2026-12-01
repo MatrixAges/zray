@@ -1,27 +1,21 @@
 <Module>
     <Type from="model" as="Workflow" />
 
-    <Args in={Workflow.Function} out={void} />
+    <Args in={Workflow.Function} out={u64} />
 
     <Store from="emission" as="emission" />
 
     <If on={$in.form == Workflow.ModuleFunctionForm.Native}>
         <Call
             fn="submit"
-            in={[
-                Workflow.Step.OpenNative,
-                0
-            ]}
+            in={Workflow.Step.OpenNative}
             setter={[$store.emission.operation]}
         />
 
         <Else>
             <Call
                 fn="submit"
-                in={[
-                    Workflow.Step.OpenFunction,
-                    0
-                ]}
+                in={Workflow.Step.OpenFunction}
                 setter={[$store.emission.operation]}
             />
         </Else>
@@ -42,20 +36,14 @@
     <Task name="types">
         <Call
             fn="submit"
-            in={[
-                Workflow.Step.Types,
-                0
-            ]}
+            in={Workflow.Step.Types}
             setter={[$store.emission.operation]}
         />
     </Task>
 
     <Call
         fn="submit"
-        in={[
-            Workflow.Step.Store,
-            0
-        ]}
+        in={Workflow.Step.Store}
         setter={[$store.emission.operation]}
     />
 
@@ -63,20 +51,14 @@
         <Task name="imports">
             <Call
                 fn="submit"
-                in={[
-                    Workflow.Step.Imports,
-                    0
-                ]}
+                in={Workflow.Step.Imports}
                 setter={[$store.emission.operation]}
             />
         </Task>
 
         <Call
             fn="submit"
-            in={[
-                Workflow.Step.NativeBody,
-                0
-            ]}
+            in={Workflow.Step.NativeBody}
             setter={[$store.emission.operation]}
         />
 
@@ -84,10 +66,7 @@
             <If on={$in.form != Workflow.ModuleFunctionForm.Value}>
                 <Call
                     fn="submit"
-                    in={[
-                        Workflow.Step.RegularBody,
-                        0
-                    ]}
+                    in={Workflow.Step.RegularBody}
                     setter={[$store.emission.operation]}
                 />
             </If>
@@ -95,10 +74,7 @@
             <If on={$in.form != Workflow.ModuleFunctionForm.Regular}>
                 <Call
                     fn="submit"
-                    in={[
-                        Workflow.Step.ValueBody,
-                        0
-                    ]}
+                    in={Workflow.Step.ValueBody}
                     setter={[$store.emission.operation]}
                 />
             </If>
@@ -113,4 +89,6 @@
             function_file: true
         }}
     />
+
+    <Return value={$ctx.finish} />
 </Module>

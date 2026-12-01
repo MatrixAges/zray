@@ -41,6 +41,14 @@
     />
 
     <Call
+        fn="../../../scope/capture_names"
+        in={[
+            $in.parameters,
+            $store.worker_state.state.names
+        ]}
+    />
+
+    <Call
         fn="bind_parameters"
         in={[
             $ctx.ownedParameters,
@@ -49,7 +57,8 @@
                 $ctx.prepare.left_name,
                 $ctx.prepare.right_name,
                 $ctx.prepare.environment_name
-            ]
+            ],
+            $ctx.capture_names
         ]}
         setter={[$store.parameters.bindings]}
     />

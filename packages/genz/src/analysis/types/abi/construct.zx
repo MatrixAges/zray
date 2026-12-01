@@ -4,26 +4,24 @@ import { scalar_string } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import { Mode } from "../shared/entry"
 import { named_layout_offset } from "./const"
 import emit from "./emit"
 import empty from "./empty"
 import isNamed from "./named"
 import span from "./span"
 
+import type { Entry } from "../shared/entry"
 import type { Plan, Output } from "./model"
 
 export type Input = Plan
 
 export default function (in: Input): Output {
-    const ids: u32[] = []
-    const values: u32[] = []
-    const layouts: u32[] = []
+    const entries: Entry[] = []
 
     return loop({
         expressions: empty({}),
-        ids,
-        values,
-        layouts,
+        entries,
         child: in.child,
         remaining: in.order.length,
         valid: true
@@ -63,17 +61,20 @@ export default function (in: Input): Output {
                     start
                 })
 
-                current.ids = current.ids.push(id)[0]
-                current.values = current.values.push(value)[0]
-                current.layouts = current.layouts.push(layout)[0]
+                current.entries = current.entries.push({
+                    request: {
+                        id,
+                        mode: Mode.Abi
+                    },
+                    value,
+                    layout
+                })[0]
                 current.child = value
             }
         },
         return: current => current.pick([
             "expressions",
-            "ids",
-            "values",
-            "layouts",
+            "entries",
             "valid"
         ])
     })

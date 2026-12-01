@@ -10,14 +10,14 @@
             in={{
                 ...$in.pick([
                     "active",
-                    "outputs",
-                    "callers"
+                    "outputs"
                 ]),
                 ...$in.previous.pick([
                     "body",
                     "levels",
                     "changed"
-                ])
+                ]),
+                callers: $in.callers[$in.previous.body]
             }}
         />
 
@@ -36,7 +36,7 @@
             in={{
                 active: $in.active,
                 changed: $in.previous.changed,
-                callers: $in.callers,
+                callers: $in.callers[$in.previous.body],
                 demand_body: $in.previous.body
             }}
         />
@@ -51,7 +51,14 @@
     </If>
 
     <If on={$in.phase == Program.Phase.Plan && $in.previous.plan != null}>
-        <Call fn="../../program/visit/publish" in={$in.previous.plan} />
+        <Call
+            fn="../../program/visit/publish"
+            in={{
+                count: $in.plan_count,
+                body: $in.previous.body,
+                fields: $in.previous.plan
+            }}
+        />
 
         <Return
             value={{

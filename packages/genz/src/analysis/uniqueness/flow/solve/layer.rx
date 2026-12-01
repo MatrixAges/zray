@@ -5,39 +5,19 @@
 
     <Store from="execution" as="flow" />
 
-    <Call fn="read" in={$store.flow.rows} />
-
-    <Call
-        fn="open_work"
-        in={{
-            layer: $in,
-            rows: $ctx.read
-        }}
-    />
+    <Call fn="open_work" in={$in} />
 
     <Call module="spread" />
 
-    <If on={$in.source.prepared_columns}>
-        <Loop on={$in.position < $in.visits.length}>
-            <Call
-                module="publish_next"
-                in={{
-                    visits: $ctx.spread.visits,
-                    position: 0
-                }}
-            />
-        </Loop>
-
-        <Else>
-            <Call
-                fn="publish_layer"
-                in={{
-                    rows: $ctx.read,
-                    visits: $ctx.spread.visits
-                }}
-                setter={[$store.flow.rows]}
-            />
-        </Else>
+    <If on={!$in.source.prepared_columns}>
+        <Call
+            fn="publish_layer"
+            in={{
+                rows: $store.flow.rows,
+                visits: $ctx.spread.visits
+            }}
+            setter={[$store.flow.rows]}
+        />
     </If>
 
     <Call

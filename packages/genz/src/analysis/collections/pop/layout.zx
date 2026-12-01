@@ -1,0 +1,15 @@
+import { materializeType, StoredType } from "lowering_host"
+
+import type { Source as Request } from "./request"
+
+export type Input = Request.Pick("ast", "represented", "source_type")
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    if (!in.represented) {
+        return 0
+    }
+
+    return materializeType(in.ast.lower, in.source_type, StoredType.StateType)
+}

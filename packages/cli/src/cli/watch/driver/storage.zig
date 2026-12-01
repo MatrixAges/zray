@@ -6,12 +6,11 @@ const Backend = if (@import("builtin").os.tag == .windows) @import("../process/w
 const ParseCache = @import("compiler").project.ParseCache;
 const abi = @import("cli_abi");
 pub const SnapshotSlot = abi.native.@"zig:watch_host".SnapshotSlot;
-pub const ScanResult = abi.layouts.@"zig:watch_host".ScanResult;
 const compiler_command = @import("../../compilation/state.zig");
 const source = @import("cli_source");
-const CompilationTurn = abi.layouts.@"zig:watch_host".CompilationTurn;
 const RuleInput = std.meta.Child(source.run.Input);
 const Response = std.meta.Child(@FieldType(RuleInput, "response"));
+const CompilationTurn = std.meta.Child(std.meta.Child(@FieldType(Response, "compilation")));
 const ObservedEntry = std.meta.Elem(std.meta.Child(@FieldType(Response, "observed")));
 
 const Application = struct {
@@ -164,12 +163,7 @@ pub fn compileTurn(allocator: std.mem.Allocator, self: *State, cache: bool, prev
     refreshParseCache(turn);
 
     compilation.* = .{
-        .status = switch (status) {
-            .success => .Success,
-            .failed => .Failed,
-            .retry => .Retry,
-            .backend_failed => .BackendFailed,
-        },
+        .status = status,
         .diagnostic = turn.diagnostics.written(),
         .backend_paths = adoptBackend(self, turn),
         .has_published_snapshot = turn.inputs.published != null,

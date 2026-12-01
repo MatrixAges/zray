@@ -1,0 +1,17 @@
+import columnValues from "../../../standard/column_values"
+
+import type { TextColumn } from "memory"
+import type { CheckRows } from "rx_checking_host"
+
+export type Input = CheckRows.Omit("roots") & {
+    paths: TextColumn
+}
+
+export type Output = CheckRows
+
+export default function (in: Input): Output {
+    return {
+        ...in.omit(["paths"]),
+        roots: columnValues(in.paths)
+    }
+}

@@ -4,7 +4,7 @@ import type { Input as Output } from "../../parallel/emit/execute/model"
 import type { Input } from "./model"
 
 export default function (in: Input): Output {
-    const { control, store_values, call_arguments } = in.context
+    const { control, expressions } = in.context
 
     const payload = integers.widen(control.statement_payloads[in.statement])
     const first = integers.widen(control.parallel_first[payload])
@@ -20,15 +20,13 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < first + count,
         next: state => {
-            const expression = control.parallel_values[state.index]
-            const call =
-                integers.widen(store_values.payloads[integers.widen(
-                    expression
-                )])
+            const expression = integers.widen(control.parallel_values[state.index])
+            const call = integers.widen(expressions.payloads[expression])
 
-            state.arguments = state.arguments.push(call_arguments[call])[0]
+            state.arguments =
+                state.arguments.push(expressions.call_arguments[call])[0]
             state.functions =
-                state.functions.push(store_values.call_functions[call])[0]
+                state.functions.push(expressions.call_functions[call])[0]
             state.symbols =
                 state.symbols.push(control.parallel_symbols[state.index])[0]
             state.index += 1

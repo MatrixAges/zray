@@ -1,0 +1,15 @@
+import { Layout } from "../lint/index"
+import { ConfigKind } from "../options"
+
+export type Input = ConfigKind?
+
+export type Output = Layout
+
+export default function (in: Input): Output {
+    return match {
+        in == ConfigKind.manifest => Layout.Manifest,
+        in == ConfigKind.index => Layout.Index,
+        in == ConfigKind.lock => Layout.Lock,
+        _ => Layout.Unknown
+    }
+}

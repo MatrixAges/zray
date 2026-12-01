@@ -1,0 +1,17 @@
+import { Status } from "compilation_host"
+
+import { CommandStatus } from "./model"
+
+export type Input = Status
+
+export type Output = CommandStatus?
+
+export default function (in: Input): Output {
+    return match in {
+        Status.Success => CommandStatus.success,
+        Status.Failed => CommandStatus.failed,
+        Status.Retry => CommandStatus.retry,
+        Status.BackendFailed => CommandStatus.backend_failed,
+        _ => null
+    }
+}

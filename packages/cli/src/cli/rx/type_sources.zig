@@ -2,6 +2,7 @@ const std = @import("std");
 const compiler = @import("compiler");
 const rx = @import("rx");
 const zx = @import("zx");
+const rules = @import("cli_source");
 const Inputs = @import("watch_inputs").Inputs;
 const Text = @import("../sources/text.zig");
 const Libraries = @import("../library/inputs.zig");
@@ -134,7 +135,7 @@ pub fn collectCompiled(allocator: std.mem.Allocator, options: CompiledOptions) !
 
     defer cursor.deinit();
 
-    return runScan(@import("cli_source").prepare_rx_libraries, &cursor, false, &.{});
+    return runScan(rules.prepare_rx_libraries, rules.@"prepare_rx_libraries.State", &cursor, false, &.{});
 }
 
 pub const Options = struct {
@@ -170,30 +171,22 @@ pub fn collect(allocator: std.mem.Allocator, options: Options) !?[]const rx.Text
 
     defer cursor.deinit();
 
-    return if (try runScan(@import("cli_source").prepare_rx_types, &cursor, true, initial_paths))
+    return if (try runScan(rules.prepare_rx_types, rules.@"prepare_rx_types.State", &cursor, true, initial_paths))
         cursor.type_sources.items
     else
         null;
 }
 
-fn runScan(comptime rule: type, cursor: *Cursor, types: bool, initial_paths: []const []const u8) !bool {
-    const StoreState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-
-    const Host = struct {
-        store_0: *StoreState,
-        pub fn commit(self: *@This(), pending: anytype) error{}!void {
-            if (pending.store_0) |next| self.store_0.* = next;
-        }
-    };
-
+fn runScan(comptime rule: type, comptime Stores: type, cursor: *Cursor, types: bool, initial_paths: []const []const u8) !bool {
     var arena = std.heap.ArenaAllocator.init(cursor.allocator);
+    var stores: Stores = .{ .arena = &arena };
 
     defer arena.deinit();
+    defer stores.deinit();
 
-    var visited: StoreState = &.{ .paths = &.{} };
-    var host: Host = .{ .store_0 = &visited };
+    try stores.initialize();
 
-    var input = (try @import("cli_source").initial_rx_preparation_scan.executeIn(arena.allocator(), &.{
+    var input = (try rules.initial_rx_preparation_scan.executeIn(arena.allocator(), &.{
         .types = types,
         .scoped = cursor.project.package_scopes.len != 0,
         .root = cursor.project.root_dir,
@@ -202,7 +195,7 @@ fn runScan(comptime rule: type, cursor: *Cursor, types: bool, initial_paths: []c
     })).*;
 
     while (true) {
-        const step = try rule.execute(&arena, &input, &host, cursor.io);
+        const step = try rule.execute(&arena, &input, &stores, cursor.io);
 
         input = step.*;
         input.waiting = false;

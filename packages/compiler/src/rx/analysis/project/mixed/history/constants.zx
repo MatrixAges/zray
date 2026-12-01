@@ -1,16 +1,18 @@
 import readU32 from "core/column_view/u32"
 import memory from "memory"
+import columns from "memory/columns"
 
 import equal from "../../../../../zx/analysis/constants/bindings/borrowed_equal"
 
-import type { Constants as Input } from "./link_model"
+import type { Link as Input } from "./link_model"
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { left, right } = in
+    const left = in.left.constants
+    const right = in.right.constants
 
-    if (in.shared) {
+    if (columns.sameBorrowedBytes(left.names.bytes, right.names.bytes)) {
         return true
     }
 

@@ -103,8 +103,6 @@ fn objectMode(self: *Lower, id: ir.ExprId, value: @FieldType(@FieldType(ir.Expre
 
 fn lowerGeneratedObject(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprId, source: Object, layout_only: bool) Lower.Error!node.ExpressionId {
     const entry = @import("generated_object_update_expression");
-    const type_id = self.program.expression(id).type_id;
-    const field_indices = source.fields.indices[0..source.fields.len];
     const Host = ObjectHost(entry);
     var host: Host = .{ .lowering = self };
     var observed: Host.ObservationStore = &host.observer.state;
@@ -119,20 +117,13 @@ fn lowerGeneratedObject(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprI
     const input: std.meta.Child(entry.Input) = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(&writer),
-        .expression_types = self.program.expressions.types,
         .id = @backingInt(id),
-        .type_id = @backingInt(type_id),
         .layout_only = layout_only,
-        .state_active = self.state_active,
-        .selected = self.state_plan.selected[@backingInt(type_id)],
         .loop_states = if (self.loop_fields) |context| context.states else null,
         .borrowed = if (self.loop_fields) |context| context.borrowed else null,
         .projection_seed = if (self.loop_fields) |context| @backingInt(context.seed) else null,
         .projection_layout = if (self.loop_fields) |context| @backingInt(context.layout) else null,
         .evaluation = @ptrCast(source.evaluation),
-        .field_indices = field_indices,
-        .fields = source.fields.values[0..source.fields.len],
-        .field_names = self.program.typeOf(type_id).object.names,
         .cache_reads = self.cache_reads,
     };
 

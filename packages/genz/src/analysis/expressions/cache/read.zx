@@ -4,8 +4,11 @@ import count from "./count"
 
 import type { Key } from "core/integer/map/model"
 import type { Input as Count } from "./count"
+import type { Probe } from "./model"
 
-export type Input = Key & Count
+export type Input = Key & Count & {
+    probe: Probe
+}
 
 export type Output = {
     value?: u32,
@@ -13,12 +16,21 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const value = read(in.omit(["reads"]))
+    const value = match {
+        in.probe.checked => in.probe.value,
+        _ => read(in.pick([
+            "state",
+            "key"
+        ]))
+    }
 
     if (value != null) {
         return {
             value,
-            reads: count(in.omit(["state"]))
+            reads: count(in.pick([
+                "key",
+                "reads"
+            ]))
         }
     }
 

@@ -1,61 +1,72 @@
-import allocate from "../../memo/table/allocate"
+import { sha256_digest_width } from "core/const"
+
 import publish from "../../memo/table/publish"
-import rehash from "../../memo/table/rehash"
+import reserve from "./memo_reserve"
 
 import type { LayerMemo as Output, MemoWrite } from "./model"
 
 export type Input = {
     memo: Output,
-    record: MemoWrite
+    records: MemoWrite[],
+    first: u64
 }
 
 export default function (in: Input): Output {
-    const { memo, record } = in
+    const { memo, records, first } = in
 
-    const current = memo.rows.length
+    const additional = records.length - first
 
-    const target = publish({
-        ...memo.pick([
-            "keys",
-            "buckets"
-        ]),
-        current,
-        digest: record.key
-    })
-
-    if (target.bucket == null) {
-        return {
-            ...memo,
-            rows: memo.rows.with(target.row, record.rows)
-        }
+    if (additional == 0) {
+        return memo
     }
 
-    if (current < memo.limit) {
-        return {
-            ...memo,
-            keys: memo.keys.concat(record.key)[0],
-            buckets: memo.buckets.with(target.bucket, target.used),
-            rows: memo.rows.push(record.rows)[0]
-        }
-    }
-
-    const capacity = allocate({
-        current,
-        additional: 1
+    const capacity = reserve({
+        memo,
+        additional
     })
 
-    const keys = memo.keys.concat(record.key)[0]
+    return loop({
+        keys: capacity.keys,
+        buckets: capacity.buckets,
+        rows: memo.rows,
+        position: first
+    }, {
+        while: state => state.position < records.length,
+        next: state => {
+            const record = records[state.position]
 
-    const buckets = rehash({
-        keys,
-        current: current + 1,
-        buckets: capacity.buckets
+            const target = publish({
+                keys: state.keys,
+                buckets: state.buckets,
+                current: state.rows.length,
+                digest: record.key
+            })
+
+            if (target.bucket == null) {
+                state.rows[target.row] = record.rows
+            } else {
+                const offset = target.row * sha256_digest_width
+
+                state.keys = loop({
+                    keys: state.keys,
+                    byte: 0
+                }, {
+                    while: key => key.byte < sha256_digest_width,
+                    next: key => {
+                        key.keys[offset + key.byte] = record.key[key.byte]
+                        key.byte += 1
+                    },
+                    return: key => key.keys
+                })
+                state.buckets[target.bucket] = target.used
+                state.rows = state.rows.push(record.rows)[0]
+            }
+
+            state.position += 1
+        },
+        return: state => ({
+            ...state.omit(["position"]),
+            limit: capacity.limit
+        })
     })
-
-    return {
-        keys,
-        buckets,
-        limit: capacity.limit,
-        rows: memo.rows.push(record.rows)[0]
-    }
 }

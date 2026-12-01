@@ -41,7 +41,6 @@ fn classify(allocator: std.mem.Allocator, io: std.Io, path: []const u8, started:
 }
 
 const ReadResult = struct {
-    fact: layouts.Fact,
     result: layouts.ObservationResult,
     directory: layouts.DirectoryRows = undefined,
     digest: [32]u8 = undefined,
@@ -53,7 +52,6 @@ const empty_result: layouts.ObservationResult = .{
     .failure = null,
     .before = null,
     .after = null,
-    .fact = null,
     .entries = null,
     .started = null,
     .physical_path = null,
@@ -145,12 +143,11 @@ pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts
 
 fn readObservationContent(allocator: std.mem.Allocator, io: std.Io, request: *const layouts.ObservationRequest) std.mem.Allocator.Error!*const layouts.ObservationResult {
     const result = try allocator.create(ReadResult);
-    result.fact = .{ .kind = .Missing, .tag = 0, .digest = &.{}, .physical_path = "" };
+
     result.result = empty_result;
-    result.result.fact = &result.fact;
 
     readContent(io, allocator, request, result) catch |err| {
-        result.fact = .{ .kind = .Failed, .tag = @intFromError(err), .digest = &.{}, .physical_path = "" };
+        result.result.failure = @intFromError(err);
     };
 
     return &result.result;
@@ -161,14 +158,8 @@ fn readContent(io: std.Io, allocator: std.mem.Allocator, request: *const layouts
 
     if (request.directory orelse false) {
         result.directory = try directoryRows(io, allocator, path);
-
-        result.fact = .{
-            .kind = .Directory,
-            .tag = 0,
-            .digest = &.{},
-            .physical_path = try physicalPath(io, allocator, path),
-        };
-
+        result.result.physical_path = try physicalPath(io, allocator, path);
+        result.result.kind = .Directory;
         result.result.entries = &result.directory;
 
         return;
@@ -201,7 +192,9 @@ fn readContent(io: std.Io, allocator: std.mem.Allocator, request: *const layouts
         }
     }
 
-    result.fact = .{ .kind = .File, .tag = 0, .digest = &result.digest, .physical_path = physical };
+    result.result.kind = .File;
+    result.result.digest = &result.digest;
+    result.result.physical_path = physical;
 }
 
 fn directoryRows(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !layouts.DirectoryRows {

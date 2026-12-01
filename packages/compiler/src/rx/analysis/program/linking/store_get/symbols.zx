@@ -1,24 +1,27 @@
 import readU32 from "core/column_view/u32"
-import { Ownership } from "core/symbol_table/model"
 import memory from "memory"
 
-import type { Symbols as Output } from "core/symbol_table/model"
+import fresh from "../symbols/fresh"
+
+import type { Columns, Output } from "../symbols/model"
 import type { Input as Publication } from "./model"
 
-export type Input = Publication.Pick("getters", "span")
+export type Input = Publication.Pick("getters", "span", "copy_tag")
 
 export default function (in: Input): Output {
     const { getters, span } = in
 
-    const columns: Output = {
-        names: [],
+    const columns: Columns = {
+        names: {
+            values: [],
+            borrowed: false
+        },
         types: [],
         span_start: [],
-        span_end: [],
-        ownership: []
+        span_end: []
     }
 
-    return loop({
+    const rows = loop({
         row: 0,
         columns
     }, {
@@ -31,14 +34,20 @@ export default function (in: Input): Output {
                 row
             })
 
-            state.columns.names = state.columns.names.push(name)[0]
+            state.columns.names.values = state.columns.names.values.push(name)[0]
             state.columns.types = state.columns.types.push(type_id)[0]
             state.columns.span_start = state.columns.span_start.push(span.start)[0]
             state.columns.span_end = state.columns.span_end.push(span.end)[0]
-            state.columns.ownership = state.columns.ownership.push(Ownership.Copy)[0]
 
             state.row += 1
-        },
-        return: state => state.columns
+        }
     })
+
+    return {
+        ...rows.columns,
+        ownership: fresh({
+            count: getters.count,
+            copy_tag: in.copy_tag
+        })
+    }
 }

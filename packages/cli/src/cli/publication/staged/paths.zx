@@ -1,0 +1,18 @@
+import basename from "../../standard/path/basename"
+import parent from "../../standard/path/parent"
+
+import type { Sidecars as Input } from "./model"
+
+export type Output = {
+    primary: string,
+    source: string,
+    destination: string
+}
+
+export default function (in: Input): Output {
+    return {
+        primary: basename(in.binary_source),
+        source: parent(in.binary_source) ?? ".",
+        destination: parent(in.binary_target) ?? "."
+    }
+}

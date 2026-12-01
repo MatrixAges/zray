@@ -77,7 +77,21 @@ export type Binding = {
     position: u64
 }
 
-export type Output = State.Omit("types", "source", "index")
+export type ServiceColumns = State.Pick(
+    "indices",
+    "ends",
+    "input_types",
+    "output_types",
+    "requires_io",
+    "requires_process"
+) & {
+    types: Table,
+    writable: bool[]
+}
+
+export type Output = State.Pick("status", "modules", "writable") & {
+    bound: ServiceColumns
+}
 
 export type Traversal = {
     state: State,

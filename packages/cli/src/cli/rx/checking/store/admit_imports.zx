@@ -1,3 +1,5 @@
+import memory from "memory"
+
 import type { AdmitInput as Input } from "./model"
 
 export type Output = void
@@ -10,9 +12,9 @@ export default function (in: Input, {
         next_paths: in.visited.paths,
         imports: in.visited.imports
     }, {
-        while: row => row.index < in.paths.length,
+        while: row => row.index < in.paths.count,
         next: row => {
-            const target = in.paths[row.index]
+            const target = memory.readTextColumn(in.paths, row.index, false) ?? ""
 
             const existing = loop(0, {
                 while: i => i < row.next_paths.length && row.next_paths[i] != target,

@@ -8,7 +8,6 @@ export type Update = {
 export enum Action {
     Bind,
     Restore,
-    Save,
     Replace
 }
 
@@ -52,8 +51,6 @@ export default function (in: Input): Output {
                     symbol: in.symbols[index],
                     name: in.saved[index]
                 })[0]
-            } else if (action == Action.Save) {
-                state.saved = state.saved.push(in.names[symbol])[0]
             } else {
                 const name = match {
                     in.replacements.length != 0 => in.replacements[index],

@@ -10,6 +10,7 @@ import type {
 import type { ObservationContext } from "snapshot_host"
 import type { Input as AbiInput, Output as AbiOutput } from "../../../abi/workflow"
 import type { Output as Dependencies } from "../../../backend_dependencies/model"
+import type { CommandStatus } from "../../../compilation/model"
 import type { Options as CliOptions } from "../../../options"
 import type { Paths as BindingPaths } from "../../../publication/bindings/paths"
 import type { Files as StagedFiles } from "../../../publication/staged/place"
@@ -31,7 +32,6 @@ export enum Phase {
     ObservedReady,
     AuthorizePublication,
     ObservedPublished,
-    StagedPublished,
     RenderBindings,
     RenderResources,
     RenderWorkspace,
@@ -39,7 +39,6 @@ export enum Phase {
     ReportTranslation,
     ReportObserved,
     PublishObserved,
-    PublishStaged,
     Done
 }
 
@@ -55,7 +54,7 @@ export type Invocation = ProcessContext & CacheContext & {
     node_sources?: NodeSources,
     cli_options: CliOptions,
     abi_input: AbiInput,
-    workspace?: WorkspaceInput,
+    workspace?: WorkspaceRendering,
     observed_result?: ObservedBuild,
     observation?: ObservedResult,
     observed_published: bool,
@@ -99,6 +98,11 @@ export type Step = {
     bindings?: NodeBindings
 }
 
+export type Turn = Step & {
+    next: Invocation,
+    completed?: CommandStatus
+}
+
 export type BindingsPlan = {
     status: Status,
     paths?: BindingPaths
@@ -121,6 +125,15 @@ export type ObservedResult = {
 export type Active = Invocation.Omit("target", "workspace") & {
     target: BackendTarget,
     workspace: WorkspaceInput
+}
+
+export type WorkspaceRendering = {
+    entry: string,
+    abi: AbiOutput,
+    runner: string,
+    result: string,
+    configuration: string,
+    graph: string
 }
 
 export type Execution = Invocation & {

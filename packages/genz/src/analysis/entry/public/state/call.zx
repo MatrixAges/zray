@@ -1,3 +1,5 @@
+import { requireAllocation } from "memory"
+
 import call from "../../../../ast/context/call"
 import identifier from "../../../../ast/context/identifier"
 import initialize from "../../../../ast/context/initialize"
@@ -29,6 +31,8 @@ export default function (in: Input): Output {
         arguments: in.arguments,
         fallible: true
     })
+
+    requireAllocation(result.state.valid)
 
     return {
         expressions: result.state.expressions,

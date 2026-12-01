@@ -62,22 +62,12 @@ fn configuration(self: *State, type_output: ?*std.Io.Writer) compiler.CompileOpt
     };
 }
 
-fn outputIssue(allocator: std.mem.Allocator, self: *const State, original: []const u8, issue: compiler.Diagnostic) std.mem.Allocator.Error!*const OutputIssue {
+fn outputIssue(allocator: std.mem.Allocator, self: *const State, original: []const u8, issue: compiler.Diagnostic) !*const OutputIssue {
     defer issue.deinit();
 
-    const source = if (issue.source_index) |index| self.sources[index].original orelse self.sources[index].source else original;
-    const path = if (issue.source_index) |index| self.sources[index].path else self.options().input;
-    const result = try allocator.create(OutputIssue);
+    const source = if (issue.source_index) |index| self.sources[index] else compiler.project.Source{ .path = self.options().input, .source = original };
 
-    result.* = .{
-        .path = path,
-        .source = source,
-        .offset = issue.span.start,
-        .code = @tagName(issue.code),
-        .message = try allocator.dupe(u8, issue.message),
-    };
-
-    return result;
+    return rules.compilation_issue_record.executeIn(allocator, &.{ .path = source.path, .source = source.source, .original = source.original, .offset = issue.span.start, .code = @tagName(issue.code), .message = issue.message, .copy_message = true });
 }
 
 pub fn emitCompilationText(allocator: std.mem.Allocator, self: *State, original: []const u8) !*const TextEmission {
@@ -90,26 +80,13 @@ pub fn emitCompilationText(allocator: std.mem.Allocator, self: *State, original:
     const result = try compiler.compileProjectVerified(self.context.allocator, configuration(self, type_output));
 
     if (result == .diagnostic) {
-        emitted.* = .{
-            .source = "",
-            .abi = "",
-            .input_path = "",
-            .original = &.{},
-            .issue = try outputIssue(allocator, self, original, result.diagnostic),
-        };
+        emitted.* = .{ .source = null, .abi = "", .issue = try outputIssue(allocator, self, original, result.diagnostic) };
 
         return emitted;
     }
 
     self.text = result.source;
-
-    emitted.* = .{
-        .source = result.source,
-        .abi = try abi.toOwnedSlice(),
-        .input_path = self.options().input,
-        .original = original,
-        .issue = null,
-    };
+    emitted.* = .{ .source = result.source, .abi = try abi.toOwnedSlice(), .issue = null };
 
     return emitted;
 }
@@ -137,16 +114,11 @@ pub fn finishCompilationGeneration(allocator: std.mem.Allocator, self: *State, s
 fn generationStats(allocator: std.mem.Allocator, cache: ?*Cache, enabled: bool, show_stats: bool) std.mem.Allocator.Error!?*const GenerationStats {
     if (cache) |active| active.flush();
 
+    const Counts = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(rules.generation_cache_snapshot.Input), "active")));
+
     return rules.generation_cache_snapshot.executeIn(allocator, &.{
-        .active = if (cache) |active| &.{
-            .error_name = if (active.last_io_error) |err| @errorName(err) else null,
-            .generated = active.generated,
-            .reused = active.reused,
-            .loaded = active.loaded,
-            .written = active.written,
-            .discarded = active.discarded,
-            .io_errors = active.io_errors,
-        } else null,
+        .active = if (cache) |active| &(try @import("zx").columns.bridge(Counts, allocator, active.*)) else null,
+        .error_name = if (cache) |active| if (active.last_io_error) |err| @errorName(err) else null else null,
         .enabled = enabled,
         .show_stats = show_stats,
     }) catch |err| switch (err) {
@@ -333,14 +305,11 @@ pub fn publishLibrary(self: *State) !bool {
         retained = true;
     }
 
-    return switch (result.status) {
-        .Changed => false,
-        .Overlap => error.OutputOverlapsInput,
-        .MissingInventory => error.MissingLibraryInventory,
-        .MissingParent => error.FileNotFound,
-        .Published => true,
-        .Retirement => unreachable,
+    if (result.failure) |failure| switch (failure) {
+        inline else => |reason| return @field(anyerror, @tagName(reason)),
     };
+
+    return result.published;
 }
 
 pub fn generateLibraryBundle(self: *State) !bool {

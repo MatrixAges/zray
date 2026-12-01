@@ -1,0 +1,65 @@
+import strings from "std:string"
+
+import type { Result } from "./bind/model"
+
+export type Input = Result.Pick("surfaces", "plans")
+
+export type Compiled = {
+    instance: string,
+    artifact: string,
+    name: string
+}
+
+export type Package = {
+    specifier: string,
+    entry: string,
+    compiled?: Compiled
+}
+
+export type Scope = {
+    root: string,
+    packages: Package[]
+}
+
+export type Output = Scope[]
+
+export default function (in: Input): Output {
+    const groups: Scope[] = in.surfaces.map(surface => {
+        const root = strings.copy(surface.root)
+        const artifact = surface.artifact
+
+        const path = match {
+            artifact == null => "",
+            _ => strings.copy(artifact)
+        }
+
+        const packages: Package[] = match {
+            artifact == null => surface.rows.map(entry => ({
+                specifier: entry.specifier,
+                entry: strings.copy(entry.source)
+            }))[0],
+            _ => surface.rows.map(entry => ({
+                specifier: entry.specifier,
+                entry: "",
+                compiled: {
+                    instance: root,
+                    artifact: path,
+                    name: strings.copy(entry.module ?? "")
+                }
+            }))[0]
+        }
+
+        return {
+            root,
+            packages
+        }
+    })[0]
+
+    return groups.map((scope, row) => ({
+        root: scope.root,
+        packages: in.plans[row].map(entry => ({
+            ...groups[entry.target].packages[entry.row],
+            specifier: strings.copy(entry.specifier)
+        }))[0]
+    }))[0]
+}

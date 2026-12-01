@@ -21,7 +21,7 @@ pub fn run(init: std.process.Init, request: Request) !void {
 
     if (enabled) if (try forward(init.io, allocator, request)) |summary| return print(init.io, summary);
 
-    var resident = try Resident.init(init.io, init.gpa);
+    var resident = try Resident.init(init.io, std.heap.smp_allocator);
     const summary = try generator.generate(init.io, allocator, &resident, request);
 
     resident.endRequest();

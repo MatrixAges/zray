@@ -32,9 +32,7 @@ pub const State = struct {
     owner: []const u8 = undefined,
     loaded: ?collection.Result = null,
     functions: []const rx.TextSource = &.{},
-    rows: CheckRows = undefined,
     sources: []compiler.project.Source = &.{},
-    roots: [][]const u8 = &.{},
     graph_result: ?graph.Result = null,
     call_edges: zx.memory.ReadFields(call_edge_fields) = undefined,
     call_sources: []u64 = &.{},
@@ -64,7 +62,6 @@ pub const State = struct {
     fn deinit(self: *State) void {
         self.closeFunctions();
         self.closeGraph();
-        self.allocator.free(self.roots);
         if (self.loaded) |*loaded| loaded.deinit();
     }
 };
@@ -92,16 +89,10 @@ fn execute(state: *State) !bool {
     while (true) {
         const step = try rule.executeIn(state.allocator, &input);
 
-        input.phase = step.phase;
-
-        if (step.buckets) |buckets| input.buckets = buckets;
-        if (step.index) |index| input.index = index;
-
-        input.calls = null;
-        input.signatures = null;
+        input = step.next.*;
 
         switch (step.phase) {
-            .Load => input.valid = try loadCheckProject(state),
+            .Load => input.load_issue = try loadCheckProject(state),
             .Documents => input.valid = try collectCheckDocuments(state),
             .Types => input.check = try collectCheckTypes(state),
             .Graph => input.valid = try buildCheckGraph(state, step.entry.?, input.check.?.roots),
@@ -114,11 +105,7 @@ fn execute(state: *State) !bool {
             .FunctionSources => input.has_rx = try loadFunctionSources(state),
             .FunctionSignatures => input.signatures = try analyzeFunctionSignatures(state),
             .FunctionAnalyze => input.valid = try analyzeCheckedFunction(state),
-            .Compiled => {
-                input.root = null;
-                input.path = null;
-                input.valid = try checkCompiledModules(state);
-            },
+            .Compiled => input.valid = try checkCompiledModules(state),
             .Paths => input.valid = try checkModulePaths(state),
             .Done => {
                 const outcome = step.result.?;
@@ -132,15 +119,11 @@ fn execute(state: *State) !bool {
     }
 }
 
-fn loadCheckProject(self: *State) !bool {
+fn loadCheckProject(self: *State) !?[]const u8 {
     const allocator = self.allocator;
     const loaded = try project.load(self.io, allocator, self.entry, self.config_path);
 
-    if (loaded.diagnostic) |message| {
-        try self.writer.print("{s}\n", .{message});
-
-        return false;
-    }
+    if (loaded.diagnostic) |message| return message;
 
     self.project = loaded.project;
     self.root = try std.fs.path.resolve(allocator, &.{loaded.project.root_dir});
@@ -149,7 +132,7 @@ fn loadCheckProject(self: *State) !bool {
 
     self.owner = try std.fs.path.relative(allocator, self.root, null, self.root, absolute);
 
-    return true;
+    return null;
 }
 
 fn collectCheckDocuments(self: *State) !bool {
@@ -176,18 +159,7 @@ fn collectCheckTypes(self: *State) !?*const CheckRows {
         .writer = self.writer,
     })) orelse return null;
 
-    self.roots = try self.allocator.alloc([]const u8, loaded.modules.len);
-
-    for (loaded.modules, self.roots) |module, *path| path.* = module.path;
-
-    self.rows = .{
-        .source_count = self.functions.len,
-        .gateway = loaded.gateway != null,
-        .owner = self.owner,
-        .roots = self.roots,
-    };
-
-    return &self.rows;
+    return try @import("cli_source").rx_check_rows.executeIn(self.allocator, &.{ .source_count = self.functions.len, .gateway = loaded.gateway != null, .owner = self.owner, .paths = @ptrCast(&zx.memory.borrowTextColumn("path", loaded.modules)) });
 }
 
 fn buildCheckGraph(self: *State, entry_path: []const u8, roots: []const []const u8) !bool {
@@ -398,7 +370,7 @@ fn loadFunctionSources(state: *State) !?bool {
     return self.detected.has_rx;
 }
 
-fn analyzeFunctionSignatures(state: *State) !*const SignatureCheck {
+fn analyzeFunctionSignatures(state: *State) !?*const SignatureCheck {
     const self = &state.function.?;
     const inputs = self.detected.sources;
     self.signed = try compiler.project.analyzeSignaturesWithCache(self.allocator, inputs, &.{self.path}, self.loaded.project, &self.cache);
@@ -407,9 +379,8 @@ fn analyzeFunctionSignatures(state: *State) !*const SignatureCheck {
 
     if (result.* == .diagnostic) {
         _ = try report(state.writer, inputs, result.diagnostic);
-        self.signature_check = .{ .valid = false, .default_call = false, .deferred = null, .rejected = null };
 
-        return &self.signature_check;
+        return null;
     }
 
     const checked = named.inspect(self.calls, result.data.modules, self.path);
@@ -424,7 +395,6 @@ fn analyzeFunctionSignatures(state: *State) !*const SignatureCheck {
     };
 
     self.signature_check = .{
-        .valid = true,
         .default_call = checked.default_call,
         .rejected = checked.rejected,
         .deferred = if (checked.default_call) &self.deferred_view else null,
