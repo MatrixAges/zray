@@ -245,14 +245,22 @@ const Generated = struct {
             .diagnostic = try diagnostic.publish(arena.allocator(), issue),
         } };
 
-        const published = try body_publication.body(arena.allocator(), output.body, .{
-            .values_only = mode == .Expression,
-            .file_name = parsed.file_name,
-            .native_modules = options.native_modules,
-            .borrow_native_modules = options.borrow_native_modules,
-        });
+        const rule = @import("generated_analysis_publish_body");
+        const PublishInput = @typeInfo(@TypeOf(rule.executeValue)).@"fn".param_types[1].?;
+        const native_modules = borrow.columns(std.meta.Child(@FieldType(PublishInput, "native_modules")), options.native_modules);
 
-        const body = published.body;
+        const published = rule.executeValue(arena.allocator(), .{
+            .body = borrow.borrow(@FieldType(PublishInput, "body"), output.body),
+            .mode = @fromBackingInt(@backingInt(mode)),
+            .file_name = parsed.file_name,
+            .native_modules = &native_modules,
+            .borrow_native_modules = options.borrow_native_modules,
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        const body = body_publication.bodyView(published.body);
         const types = try extended(arena.allocator(), output, options);
 
         if (mode == .Expression) return .{ .arena = arena, .value = .{ .expression = .{
@@ -265,7 +273,7 @@ const Generated = struct {
         return .{ .arena = arena, .value = .{ .ir = .{
             .file_name = published.file_name,
             .types = types,
-            .native_modules = published.native_modules orelse options.native_modules,
+            .native_modules = borrow.view(ir.NativeModuleTable, published.native_modules),
             .input_type = @fromBackingInt(output.input_type),
             .output_type = @fromBackingInt(output.output_type),
             .output_ownership = @fromBackingInt(@backingInt(output.output_ownership)),
@@ -309,6 +317,8 @@ const Generated = struct {
             .nonnull_bindings = options.nonnull_bindings,
             .expected = if (options.expected) |expected| @backingInt(expected) else null,
             .mode = mode,
+            .existing_type_storage = options.type_storage != null,
+            .borrow_types = options.borrow_types,
         };
 
         return generated.execute(scratch, &input);
@@ -316,7 +326,7 @@ const Generated = struct {
 
     /// The table of `options` with the types the expression added: in the storage the caller lends, or in a copy.
     fn extended(allocator: std.mem.Allocator, output: *const Output, options: Options) std.mem.Allocator.Error!ir.TypeTable {
-        var types = if (options.type_storage) |storage| storage.* else if (options.borrow_types) try type_table.columns(allocator, options.types) else try type_table.storage(allocator, options.types);
+        var types = if (options.type_storage) |storage| storage.* else if (output.prefix_publication) |plan| try type_table.snapshotPlan(allocator, plan) else ir.TypeStorage{};
 
         defer if (options.type_storage) |storage| {
             storage.* = types;

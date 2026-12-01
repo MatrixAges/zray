@@ -1,9 +1,7 @@
 import integers from "std:integer"
 import {
-    ElementAction,
     convertStateValue,
-    StateValueMode,
-    publishCollectionElement
+    StateValueMode
 } from "ast_rows"
 import {
     AstPayloadOwnership
@@ -18,7 +16,6 @@ import { ExpressionsKind } from "../../../../printer/model/expressions"
 import publishOperand from "../../../aggregate/execute/publish_operand"
 import policy from "../../../aggregate/sequence"
 import { Element, Result } from "../../../aggregate/sequence"
-import lowerStatic from "../../../static_list/lower"
 
 import type { AstWriter, StatementSpan } from "ast_rows"
 import type { Table } from "core/type_table/model"
@@ -49,28 +46,6 @@ export type Output = {
 
 export default function (in: Input): Output {
     const { frame, writer, items, first_item, item_count } = in
-
-    if (in.kind == ExpressionKind.List) {
-        const literal = lowerStatic({
-            frame,
-            writer,
-            types: in.types,
-            kinds: in.expression_kinds,
-            type_id: in.type_id,
-            items,
-            first_item,
-            item_count
-        })
-
-        if (literal != null) {
-            return {
-                result: Result.StaticList,
-                root: literal,
-                expressions: [],
-                spans: []
-            }
-        }
-    }
 
     const plan = policy({
         kind: in.kind,
@@ -113,19 +88,6 @@ export default function (in: Input): Output {
                 state.spans = state.spans.concat(converted.parts)[0]
                 state.spans = state.spans.push(converted.last)[0]
                 state.values = state.values.push(converted.root)[0]
-            } else if (plan.element == Element.List) {
-                const written =
-                    publishCollectionElement(
-                        writer,
-                        in.type_id,
-                        ElementAction.Write,
-                        bound.root,
-                        null
-                    )
-
-                state.spans = state.spans.push(written.binding)[0]
-                state.spans = state.spans.push(written.body)[0]
-                state.values = state.values.push(written.root)[0]
             } else {
                 state.values = state.values.push(bound.root)[0]
             }

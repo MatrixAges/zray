@@ -1,0 +1,13 @@
+<Module>
+    <Args in={u8[]} out={u8[]?} />
+
+    <Call fn="fits" in={$in.length} />
+
+    <If on={$ctx.fits}>
+        <Call fn="checksum" in={$in} />
+
+        <Return value={$ctx.checksum} />
+    </If>
+
+    <Return value={null} />
+</Module>

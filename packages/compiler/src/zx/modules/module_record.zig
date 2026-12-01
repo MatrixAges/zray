@@ -138,12 +138,61 @@ pub const Columns = struct {
             .identity = @ptrCast(&self.identity),
             .target_kind = @ptrCast(&self.target_kind),
             .count = self.specifier.count,
-            .source_kind = @intFromEnum(Target.Kind.source),
-            .native_kind = @intFromEnum(Target.Kind.native),
-            .compiled_kind = @intFromEnum(Target.Kind.compiled),
+            .source_kind = @backingInt(Target.Kind.source),
+            .native_kind = @backingInt(Target.Kind.native),
+            .compiled_kind = @backingInt(Target.Kind.compiled),
         };
     }
 };
+
+pub fn ArtifactRows(comptime Shape: type) type {
+    const Header = std.meta.Child(@FieldType(Shape, "header"));
+    const paths = .{ .names = &.{"names"}, .source_names = &.{"source_names"}, .kind = &.{"kind"}, .exported = &.{"exported"}, .wildcard = &.{"wildcard"}, .start = &.{ "span", "start" }, .end = &.{ "span", "end" }, .path = &.{ "target", "path" }, .instance = &.{ "target", "instance" }, .member = &.{ "target", "member" } };
+    const fields = @typeInfo(@TypeOf(paths)).@"struct".field_names;
+
+    return struct {
+        header: Columns,
+        header_view: Header,
+        columns: [fields.len]zx.memory.ReadColumn,
+        input: Shape,
+        pub fn bind(self: *@This(), imports: []const Import) void {
+            self.header = Columns.borrow(imports);
+            self.header_view = self.header.view(Header);
+            self.input.header = &self.header_view;
+
+            inline for (fields, &self.columns) |name, *column| {
+                if (!@hasField(Shape, name)) continue;
+
+                const path: []const []const u8 = @field(paths, name);
+                const Field = zx.memory.columnFieldLayout(Import, path).type;
+
+                column.* = zx.memory.borrowNestedColumn(Field, path, imports);
+
+                @field(self.input, name) = @ptrCast(column);
+            }
+        }
+    };
+}
+
+pub fn materializedImports(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]Import {
+    const imports = try allocator.alloc(Import, rows.len);
+
+    for (imports, rows) |*slot, row| {
+        slot.* = .{
+            .specifier = row.specifier,
+            .identity = row.identity,
+            .names = row.names,
+            .source_names = row.source_names,
+            .kind = @fromBackingInt(row.kind),
+            .exported = row.exported,
+            .wildcard = row.wildcard,
+            .span = .{ .start = @intCast(row.start), .end = @intCast(row.end) },
+            .target = .{ .kind = @fromBackingInt(row.target.kind), .path = row.target.path, .instance = row.target.instance, .member = row.target.member },
+        };
+    }
+
+    return imports;
+}
 
 pub const SeedNames = struct {
     const OwnedNames = struct {

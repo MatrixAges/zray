@@ -1,3 +1,4 @@
+import strings from "std:string"
 import readU32 from "core/column_view/u32"
 import memory from "memory"
 
@@ -24,7 +25,16 @@ export default function (in: Input): Output {
             })
 
             state.rows = state.rows.push({
-                identity: memory.readTextColumn(source.identity, row, false) ?? "",
+                identity:
+                    strings.copy(
+                        (
+                            memory.readTextColumn(
+                                source.identity,
+                                row,
+                                false
+                            ) ?? ""
+                        )
+                    ),
                 schema_version,
                 function: remap({
                     id: readU32({

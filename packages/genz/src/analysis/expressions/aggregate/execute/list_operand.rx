@@ -1,0 +1,53 @@
+<Module>
+    <Type from="sequence_run_model" as="Sequence" />
+    <Type from="../../../state/elements/execute_model" as="Element" />
+
+    <Args in={Sequence.Cursor} out={Sequence.Cursor} />
+
+    <Call
+        fn="sequence_run_model.lowerExpression"
+        in={[
+            $in.source.frame,
+            $in.source.items[$in.source.first_item + $in.index],
+            false,
+            null,
+            null,
+            null
+        ]}
+    />
+
+    <Call
+        fn="../../../aggregate/execute/publish_operand"
+        in={{
+            ...$in.source.pick([
+                "frame",
+                "writer"
+            ]),
+            value: $ctx.lowerExpression
+        }}
+    />
+
+    <Call
+        module="../../../state/elements/execute"
+        in={{
+            source: $in.source.conversion,
+            list: $in.source.type_id,
+            operation: Element.Operation.Write,
+            active: $in.source.state_active,
+            used: false,
+            value: $ctx.publish_operand.root,
+            name: []
+        }}
+    />
+
+    <Call
+        fn="record_list_operand"
+        in={[
+            $in,
+            $ctx.execute,
+            $ctx.publish_operand.span
+        ]}
+    />
+
+    <Return value={$ctx.record_list_operand} />
+</Module>

@@ -182,7 +182,7 @@ const AttributePosition = struct {
         const start = attribute.value_location;
         var empty = std.heap.FixedBufferAllocator.init(&.{});
 
-        const result = @import("generated_rx_attribute_offset").executeValue(empty.allocator(), &.{
+        const result = @import("generated_rx_attribute_offset").executeValue(empty.allocator(), .{
             .raw = raw,
             .decoded = attribute.value,
             .offset = offset,

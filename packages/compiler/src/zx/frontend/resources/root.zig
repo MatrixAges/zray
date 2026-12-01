@@ -17,7 +17,12 @@ pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *z
             return reporter.fail(issue.code, issue.span, issue.message);
         };
 
-        if (output.diagnostic.message.len != 0) return diagnostics.report(allocator, reporter, output.diagnostic);
+        if (output.diagnostic) |finding| {
+            const issue = diagnostics.borrow(finding);
+
+            return reporter.fail(issue.code, issue.span, issue.message);
+        }
+
         if (output.references.len == 0) return &.{};
 
         const result = try allocator.alloc(Reference, output.references.len);
@@ -88,10 +93,9 @@ const Indexed = struct {
         const output = try batch(allocator, @as([]const project.Source, (&source)[0..1]), options, refs);
 
         if (output.failure) |failure| {
-            const issue = failure.issue;
-            const code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse unreachable;
+            const issue = @import("../parse.zig").Diagnostics.borrow(failure.issue);
 
-            return reporter.fail(code, .{ .start = @intCast(issue.start), .end = @intCast(issue.end) }, issue.message);
+            return reporter.fail(issue.code, issue.span, issue.message);
         }
 
         return if (output.editions.len == 0) source else publish(allocator, source, output.editions[0]);
@@ -142,7 +146,7 @@ const Indexed = struct {
         const output = try batch(allocator, inputs, options, null);
 
         if (output.failure) |failure| {
-            var issue = try @import("../parse.zig").Diagnostics.publish(allocator, failure.issue);
+            var issue = @import("../parse.zig").Diagnostics.borrow(failure.issue);
             issue.source_index = @intCast(failure.index);
 
             return .{ .diagnostic = issue };

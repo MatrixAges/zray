@@ -1,4 +1,4 @@
-import type { ArchiveRequest, Staged } from "package_cache_host"
+import type { Staged } from "package_cache_host"
 import type { Archive as TarArchive } from "../../package/archive/extract/model"
 
 export type { Staged } from "package_cache_host"
@@ -18,7 +18,12 @@ export enum Status {
     UnsupportedPackageContentEncoding
 }
 
-export type Request = ArchiveRequest & {
+export type Request = {
+    source: string,
+    expected: string,
+    base: string,
+    cache: string,
+    offline: bool,
     nonce: u8[]
 }
 

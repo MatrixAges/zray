@@ -1,16 +1,23 @@
 <Module>
     <Type from="../../package/install/model" as="Install" />
-    <Type from="../../package/install/initial" as="Initial" />
+    <Type from="walk" as="Archive" />
 
-    <Args in={Initial.Input} out={Install.Result} />
+    <Args in={Archive.Input} out={Install.Result} />
 
-    <Call fn="../../package/install/initial" in={$in} />
+    <Call fn="../../package/install/initial" in={$in.omit(["nonce"])} />
 
     <Call module="../../package/install/run" />
 
-    <Loop on={$in.archive != null}>
-        <Call module="archive" />
+    <Loop on={$in.result.archive != null}>
+        <Call
+            module="archive"
+            in={{
+                nonce: $in.nonce,
+                index: 0,
+                result: $ctx.run
+            }}
+        />
     </Loop>
 
-    <Return value={$ctx.archive} />
+    <Return value={$ctx.archive.result} />
 </Module>

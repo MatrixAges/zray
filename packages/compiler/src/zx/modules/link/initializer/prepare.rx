@@ -20,9 +20,7 @@
         <If on={$ctx.validate}>
             <Call
                 fn="stage"
-                in={{
-                    step: Initializer.Step.Begin
-                }}
+                in={true}
                 setter={[$store.progress.state]}
             />
 
@@ -32,16 +30,35 @@
                 <Case value={Types.Status.Ready}>
                     <Call fn="select" in={$in.registry} />
 
-                    <Call
-                        module="publish"
-                        in={{
+                    <If on={$ctx.select.status == Initializer.Status.Compare}>
+                        <Call
+                            fn="compare_request"
+                            in={[
+                                $in.comparison,
+                                $ctx.select.function,
+                                $ctx.register.mapping
+                            ]}
+                        />
+
+                        <Call module="../../../ir/compare/initializer/source" />
+
+                        <If on={!$ctx.source}>
+                            <Return
+                                value={{
+                                    ...$ctx.select,
+                                    status: Initializer.Status.Conflict
+                                }}
+                            />
+                        </If>
+                    </If>
+
+                    <Return
+                        value={{
                             ...$ctx.select,
                             mapping: $ctx.register.mapping,
                             publication: $ctx.register.publication
                         }}
                     />
-
-                    <Return value={$ctx.publish} />
                 </Case>
 
                 <Case value={Types.Status.MissingOrigin}>

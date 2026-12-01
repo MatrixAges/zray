@@ -1,0 +1,40 @@
+import strings from "std:string"
+
+import exportRow from "./exports"
+
+import type { Request } from "./exports"
+
+export type Input = Request.Omit("imported")
+
+export type Row = {
+    name: string,
+    type_id: u32
+}
+
+export type Output = Row[]
+
+export default function (in: Input): Output {
+    const rows: Row[] = []
+
+    return loop({
+        index: 0,
+        rows
+    }, {
+        while: state => state.index < in.source.length,
+        next: state => {
+            const row = exportRow({
+                ...in,
+                imported: false,
+                row: state.index
+            })
+
+            state.rows = state.rows.push({
+                name: strings.copy(row.name),
+                type_id: row.id
+            })[0]
+
+            state.index += 1
+        },
+        return: state => state.rows
+    })
+}

@@ -1,7 +1,6 @@
-import { ElementAction, publishCollectionElement } from "ast_rows"
+import { publishCollectionElement } from "ast_rows"
 
-import collectAstSpans from "../../../ast/rows/collect_spans"
-import finishStored from "../../aggregate/execute/finish_stored"
+import finishElement from "./finish_element"
 
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
@@ -18,25 +17,11 @@ export type Output = u32
 export default function (in: Input): Output {
     const { frame, writer, list_type, value } = in
 
-    const element =
-        publishCollectionElement(writer, list_type, ElementAction.Read, value, null)
+    const element = publishCollectionElement(writer, list_type, value)
 
-    const span =
-        collectAstSpans([
-            writer,
-            [],
-            [],
-            [element.binding],
-            element.body,
-            true,
-            false
-        ])
-
-    return finishStored([
+    return finishElement({
         frame,
         writer,
-        span,
-        element.root,
-        null
-    ])
+        element
+    })
 }

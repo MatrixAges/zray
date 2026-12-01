@@ -162,28 +162,7 @@ fn ObjectHost(comptime entry: type) type {
     };
 }
 
-pub fn bind(self: *Lower, body: anytype, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-    if (comptime @TypeOf(body) != *@import("../node/blocks.zig").Sequence) return @import("aggregate/binding_seed.zig").bind(self, body, value);
-
-    const entry = @import("generated_operand_binding");
-    const ast_writer = AstWriterStorage.init(self);
-    const writer = ast_writer.bind();
-    var arena = std.heap.ArenaAllocator.init(self.workspace);
-    var buffer: [512]u8 = undefined;
-    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-    defer arena.deinit();
-
-    const result = entry.executeIn(scratch.allocator(), &.{
-        .frame = @ptrCast(self),
-        .writer = @ptrCast(&writer),
-        .value = @backingInt(value),
-    }) catch |err| return publication.failure(err);
-
-    try body.append(publication.unpackSpan(result.span));
-
-    return @fromBackingInt(result.root);
-}
+pub const bind = @import("aggregate/binding_seed.zig").bind;
 
 pub fn finish(self: *Lower, body: anytype, result: node.ExpressionId) Lower.Error!node.ExpressionId {
     const span = try self.builder.finishStatements(body);
@@ -202,24 +181,6 @@ pub const Guard = struct { condition: node.ExpressionId, fallback: node.Expressi
 /// The block ends at the current statement tail.
 pub fn finishStored(self: *Lower, body: node.Block, value: node.ExpressionId, guard: ?Guard) Lower.Error!node.ExpressionId {
     std.debug.assert(@as(usize, body.start) + body.len == self.builder.nodes.statements.tags.items.len);
-
-    if (operands.generated) {
-        const entry = @import("generated_result_block");
-        const ast_writer = AstWriterStorage.init(self);
-        const writer = ast_writer.bind();
-
-        return @import("expressions/evaluate.zig").invokeBuffered(self, entry, &.{
-            .frame = @ptrCast(self),
-            .writer = @ptrCast(&writer),
-            .statement_base = body.start,
-            .body_count = body.len,
-            .value = @backingInt(value),
-            .guard = if (guard) |check| &.{
-                .condition = @backingInt(check.condition),
-                .fallback = @backingInt(check.fallback),
-            } else null,
-        }, 512);
-    }
 
     const result = if (guard) |check| try self.builder.expression(.{ .conditional = .{
         .condition = check.condition,

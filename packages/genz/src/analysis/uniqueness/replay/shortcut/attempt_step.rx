@@ -51,11 +51,14 @@
         />
     </If>
 
+    <Call fn="recovery_kind" in={$ctx.task.scan.cursor.phase} />
+
     <Call
         fn="../../program/driver/submit"
         in={{
             step: Effect.Step.RecoverVisit,
-            cursor: $ctx.task.scan.cursor
+            kind: $ctx.recovery_kind,
+            body: $ctx.task.scan.cursor.body
         }}
         setter={[$store.driver.exchange]}
     />

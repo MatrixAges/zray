@@ -12,6 +12,8 @@ const rule = if (enabled) @import("generated_rx_mixed_import_bindings") else voi
 const Input = if (enabled) std.meta.Child(rule.Input) else void;
 const StoreState = if (enabled) std.meta.Child(@FieldType(rule.zx_pending, "store_0")) else void;
 const Rows = if (enabled) std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(StoreState), "rows"))) else void;
+const PublishedMembers = if (enabled) std.meta.Child(@FieldType(Rows, "members")) else void;
+
 pub const Result = struct { functions: []const Binding, published: []const Binding };
 
 pub fn collect(state: *State, allocator: std.mem.Allocator, parsed: *const Parse, index: usize, signature: *const Signature, source_text: []const u8) State.Error!Result {
@@ -46,7 +48,11 @@ const Bindings = struct {
     members: Selection.Members = undefined,
     request: if (enabled) Selection.Request.Storage else void = undefined,
     rows: Rows = undefined,
-    publication: Publication = undefined,
+    readable: if (enabled) Binding.Readable else void = undefined,
+    namespaces: if (enabled) std.meta.Child(@FieldType(Rows, "namespaces")) else void = undefined,
+    fallback: if (enabled) std.meta.Child(std.meta.Child(@FieldType(PublishedMembers, "fallback"))) else void = undefined,
+    published_members: PublishedMembers = undefined,
+    named: if (enabled) std.meta.Child(@FieldType(PublishedMembers, "named")) else void = undefined,
     fn dependency(self: *Bindings, index: usize) State.Error!?Selection.Symbols {
         const state = self.state;
         const edge = self.edges[index];
@@ -86,14 +92,20 @@ const Bindings = struct {
         const symbols = try self.dependency(row) orelse return null;
 
         _ = self.request.init(item, &symbols);
+        self.readable = Binding.Readable.borrowRows(self.members.named);
+        self.namespaces = zx.columns.view(@TypeOf(self.namespaces), zx.memory.borrowReadColumn(?[]const u8, "namespace", self.members.named));
+        self.named = self.readable.view(@TypeOf(self.named));
 
-        const target, const prefix = self.publication.target(item.exported);
+        self.published_members = .{
+            .named = &self.named,
+            .fallback = if (self.members.default) |member| bound: {
+                self.fallback = member.borrow(@TypeOf(self.fallback));
 
-        self.rows = .{
-            .prefix = prefix.len,
-            .retained = target.items.len,
-            .exported = item.exported,
+                break :bound &self.fallback;
+            } else null,
         };
+
+        self.rows = .{ .members = &self.published_members, .namespaces = &self.namespaces, .exported = item.exported };
 
         return &self.rows;
     }
@@ -108,7 +120,6 @@ const StoreHost = if (enabled) struct {
         const bindings = self.bindings;
 
         if (effect.message) |message| return bindings.reject(@intCast(effect.row), message);
-        if (effect.publication) |plan| return bindings.publication.commit(plan, bindings.members);
 
         const index: usize = @intCast(effect.row);
 
@@ -123,70 +134,51 @@ const StoreHost = if (enabled) struct {
     }
 } else void;
 
-const Publication = struct {
-    allocator: std.mem.Allocator,
-    signature: *const Signature,
-    functions: std.ArrayList(Binding) = .empty,
-    published: std.ArrayList(Binding) = .empty,
-    fn target(self: *Publication, exported: bool) struct { *std.ArrayList(Binding), []const Binding } {
-        return if (exported)
-            .{ &self.published, self.signature.reexport_functions }
-
-        else
-            .{ &self.functions, self.signature.function_imports };
-    }
-    fn commit(self: *Publication, plan: anytype, members: Selection.Members) std.mem.Allocator.Error!void {
-        const output, const prefix = self.target(plan.exported);
-        const count: usize = @intCast(plan.prefix);
-
-        try Selection.publishSeedFunctions(self.allocator, zx.columns.view(Selection.Members.Selection, plan.selection), members, output, prefix[0..count], true);
-    }
-    fn deinit(self: *Publication) void {
-        self.release(&self.functions, self.signature.function_imports.len);
-        self.release(&self.published, self.signature.reexport_functions.len);
-    }
-    fn release(self: *Publication, rows: *std.ArrayList(Binding), prefix: usize) void {
-        if (rows.items.len != 0) {
-            for (rows.items[prefix..]) |row| self.allocator.free(row.name);
-        }
-
-        rows.deinit(self.allocator);
-    }
-};
-
 fn collectSource(bindings: *Bindings, allocator: std.mem.Allocator, signature: *const Signature) State.Error!Result {
     var scratch = std.heap.ArenaAllocator.init(bindings.state.scratch.child_allocator);
 
     defer scratch.deinit();
-
-    bindings.publication = .{ .allocator = allocator, .signature = signature };
-
-    errdefer bindings.publication.deinit();
 
     const symbols: *const @TypeOf(bindings.request.input) = &bindings.request.input;
 
     const input: Input = .{
         .count = bindings.edges.len,
         .row = 0,
+        .functions = &.{},
+        .published = &.{},
         .symbols = &.{zx.columns.pointer(std.meta.Elem(@FieldType(Input, "symbols")), symbols)},
     };
 
-    var snapshot: std.meta.Child(StoreState) = .{ .row = 0, .publication = null, .message = null, .rows = null };
+    var snapshot: std.meta.Child(StoreState) = .{ .row = 0, .message = null, .rows = null };
     var store: StoreState = &snapshot;
     var host: StoreHost = .{ .bindings = bindings, .store_0 = &store, .snapshot = &snapshot };
 
-    rule.executeIn(scratch.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
+    const result = rule.executeIn(scratch.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow => return error.OutOfMemory,
         error.InvalidSourceGraph => return error.InvalidSourceGraph,
         else => unreachable,
     };
 
-    const publication = &bindings.publication;
-
     return .{
-        .functions = if (publication.functions.items.len == 0) signature.function_imports else publication.functions.items,
-        .published = if (publication.published.items.len == 0) signature.reexport_functions else publication.published.items,
+        .functions = try retain(allocator, signature.function_imports, result.functions),
+        .published = try retain(allocator, signature.reexport_functions, result.published),
     };
+}
+
+fn retain(allocator: std.mem.Allocator, prefix: []const Binding, rows: anytype) std.mem.Allocator.Error![]const Binding {
+    if (rows.len == 0) return prefix;
+
+    const count = std.math.add(usize, prefix.len, rows.len) catch return error.OutOfMemory;
+    const result = try allocator.alloc(Binding, count);
+
+    @memcpy(result[0..prefix.len], prefix);
+
+    for (result[prefix.len..], rows) |*slot, row| {
+        slot.* = try zx.columns.bridge(Binding, allocator, row);
+        slot.name = try allocator.dupe(u8, row.name);
+    }
+
+    return result;
 }
 
 fn nativeHeader(parsed: @FieldType(Parse, "native")) zx.syntax.header.Native {

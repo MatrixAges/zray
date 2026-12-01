@@ -50,11 +50,7 @@ pub const Evaluation = struct {
 
     pub fn unpack(self: *Self, id: ir.ExprId, input: node.ExpressionId) Lower.Error!node.ExpressionId {
         const lowering = self.lowering;
-
-        var body: Statements = if (generated) lowering.builder.statementSequence(lowering.workspace) else .empty;
-
-        defer if (generated) body.deinit();
-
+        var body: std.ArrayList(node.Statement) = .empty;
         const value = try aggregate.bind(lowering, &body, input);
         const type_id: ir.TypeId = @fromBackingInt(lowering.program.expressions.types[@backingInt(id)]);
 

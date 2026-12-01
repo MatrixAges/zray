@@ -1,26 +1,29 @@
 <Module>
     <Type from="model" as="Flow" />
+    <Type from="../../state/elements/execute_model" as="Element" />
 
     <Args in={Flow.ElementWrite} out={u32} />
 
     <Call
-        fn="model.publishCollectionElement"
-        in={[
-            $in.writer,
-            $in.source_type,
-            Flow.ElementAction.Write,
-            $in.value,
-            null
-        ]}
+        module="../../state/elements/execute"
+        in={{
+            source: $in.ast.conversion,
+            list: $in.source_type,
+            operation: Element.Operation.Write,
+            active: $in.ast.elements.active,
+            used: false,
+            value: $in.value,
+            name: []
+        }}
     />
 
     <Call
         module="record_spans"
         in={[
-            $ctx.publishCollectionElement.binding,
-            $ctx.publishCollectionElement.body
+            $ctx.execute.binding,
+            $ctx.execute.body
         ]}
     />
 
-    <Return value={$ctx.publishCollectionElement.root} />
+    <Return value={$ctx.execute.root} />
 </Module>

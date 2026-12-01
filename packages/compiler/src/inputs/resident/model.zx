@@ -29,19 +29,24 @@ export type Identity = {
     path: string
 }
 
-export type Paths = {
-    cwd: string,
+export type Request = {
     manifest: string,
     output: string,
     cache: string,
-    partitions: u32
+    partitions: u32,
+    write: bool
 }
 
-export type Request = Identity & Paths
+export type Envelope = {
+    caller: Identity,
+    cwd: string,
+    request: Request
+}
 
-export type ReplyFrame = {
-    known: bool,
-    accepted: bool
+export enum ReplyBody {
+    None,
+    Read,
+    Discard
 }
 
 export type Admission = {

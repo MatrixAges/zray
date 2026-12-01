@@ -92,44 +92,18 @@ pub fn receive(allocator: std.mem.Allocator, reader: *std.Io.Reader) !Envelope {
     defer arena.deinit();
     errdefer for (receiver.fields[0..receiver.count]) |field| allocator.free(field);
 
-    const message = try Receiver.rule.executeIn(arena.allocator(), {}, &receiver);
-
-    return .{
-        .caller = .{ .size = message.size, .mtime_low = message.mtime_low, .mtime_high = message.mtime_high, .path = message.path },
-        .cwd = message.cwd,
-        .request = .{ .manifest = message.manifest, .output = message.output, .cache = message.cache, .partitions = message.partitions },
-    };
+    return zx.columns.view(Envelope, try Receiver.rule.executeIn(arena.allocator(), {}, &receiver));
 }
 
 pub fn send(allocator: std.mem.Allocator, writer: *std.Io.Writer, identity: Identity, cwd: []const u8, request: Request) !void {
     if (comptime !generated) return seed.send(writer, identity, cwd, request);
 
     const rule = @import("generated_resident_send");
+    const Input = std.meta.Child(rule.Input);
+    const caller = zx.columns.view(std.meta.Child(@FieldType(Input, "caller")), &identity);
+    const arguments = zx.columns.view(std.meta.Child(@FieldType(Input, "request")), &request);
 
-    const input: std.meta.Child(rule.Input) = .{
-        .size = identity.size,
-        .mtime_low = identity.mtime_low,
-        .mtime_high = identity.mtime_high,
-        .path = identity.path,
-        .cwd = cwd,
-        .manifest = request.manifest,
-        .output = request.output,
-        .cache = request.cache,
-        .partitions = request.partitions,
-    };
-
-    var buffer: [2048]u8 = undefined;
-    var backing = std.heap.BufferFirstAllocator.init(&buffer, allocator);
-    var arena = std.heap.ArenaAllocator.init(backing.allocator());
-
-    defer arena.deinit();
-
-    const payload = try rule.executeIn(arena.allocator(), &input);
-    var chunks: [settings.request_write_chunks][]const u8 = undefined;
-
-    @memcpy(&chunks, payload);
-
-    try writer.writeVecAll(&chunks);
+    try writeFrame(rule, settings.request_write_chunks, 2048, allocator, writer, &.{ .caller = &caller, .cwd = cwd, .request = &arguments });
 }
 
 pub fn admit(own: *const Identity, message: *const Envelope, here: []const u8) Status {
@@ -152,14 +126,19 @@ pub fn reply(allocator: std.mem.Allocator, writer: *std.Io.Writer, status: Statu
 
     const rule = @import("generated_resident_reply");
     const input: std.meta.Child(rule.Input) = .{ .status = @fromBackingInt(@intCast(@backingInt(status))), .summary = summary };
-    var buffer: [512]u8 = undefined;
+
+    try writeFrame(rule, settings.reply_write_chunks, 512, allocator, writer, &input);
+}
+
+fn writeFrame(comptime rule: type, comptime chunk_count: usize, comptime capacity: usize, allocator: std.mem.Allocator, writer: *std.Io.Writer, input: rule.Input) !void {
+    var buffer: [capacity]u8 = undefined;
     var backing = std.heap.BufferFirstAllocator.init(&buffer, allocator);
     var arena = std.heap.ArenaAllocator.init(backing.allocator());
 
     defer arena.deinit();
 
-    const payload = try rule.executeIn(arena.allocator(), &input);
-    var chunks: [settings.reply_write_chunks][]const u8 = undefined;
+    const payload = try rule.executeIn(arena.allocator(), input);
+    var chunks: [chunk_count][]const u8 = undefined;
 
     @memcpy(&chunks, payload);
 
@@ -171,11 +150,12 @@ pub fn readSummary(allocator: std.mem.Allocator, reader: *std.Io.Reader) !?[]con
 
     var empty = std.heap.FixedBufferAllocator.init(&.{});
     const code = try reader.takeByte();
-    const frame = try @import("generated_resident_summary").executeValue(empty.allocator(), code);
 
-    if (!frame.known) return null;
-    if (frame.accepted) return try readText(allocator, reader);
-    try reader.discardAll(try reader.takeInt(u32, .little));
+    switch (try @import("generated_resident_summary").executeValue(empty.allocator(), code)) {
+        .None => {},
+        .Read => return try readText(allocator, reader),
+        .Discard => try reader.discardAll(try reader.takeInt(u32, .little)),
+    }
 
     return null;
 }

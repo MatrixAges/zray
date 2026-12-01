@@ -2,12 +2,11 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const plan = Plan;
 const scope = @import("../state_value/root.zig").Scope;
 const generated = @import("genz_options").generated_analysis;
 
 pub fn build(self: *Lower, id: ir.FunctionId) Lower.Error!?node.Declaration {
-    if (!plan.eligible(self, id)) return null;
+    if (!generated and !seedEligible(self, id)) return null;
 
     const errors = if (generated)
         if (self.function_errors) |known| known[@backingInt(id)] else null
@@ -15,7 +14,8 @@ pub fn build(self: *Lower, id: ir.FunctionId) Lower.Error!?node.Declaration {
     else
         try @import("zx").error_effects.programWith(self.allocator, self.program, self.function_errors);
 
-    const argument = plan.argument(self, errors orelse &.{}) orelse return null;
+    const names = errors orelse &.{};
+    const argument = (if (generated) selectArgument(self, id, names) else seedArgument(self, names)) orelse return null;
     const saved = scope.activate(self, .Adapter, .{ .cache = .empty, .plan = .{ .flags = &.{} } });
 
     defer saved.restore();
@@ -56,28 +56,17 @@ pub fn build(self: *Lower, id: ir.FunctionId) Lower.Error!?node.Declaration {
     return .{ .function = function };
 }
 
-pub const Plan = struct {
-    const view = @import("../../node/view.zig");
+fn selectArgument(self: *const Lower, id: ir.FunctionId, errors: []const []const u8) ?ir.ExprId {
+    const entry = @import("generated_function_adapter_argument");
+    const Input = std.meta.Child(entry.Input);
+    const Argument = std.meta.Child(@FieldType(Input, "argument"));
+    const program = self.program;
+    const table = program.expressions;
+    const queries = self.state_plan.queries;
 
-    pub fn eligible(self: *const Lower, id: ir.FunctionId) bool {
-        const program = self.program;
-        const value = self.value_functions[@backingInt(id)];
-
-        if (!generated) {
-            if (!value or self.entry_flags.tasks or self.entry_flags.io or self.entry_flags.process) return false;
-            if (program.stores.count() != 0 or program.contracts.count() != 0) return false;
-
-            return self.state_plan.represented(program, program.output_type) or
-                self.state_plan.represented(program, program.input_type) or
-                self.state_plan.inlineRows(program, program.input_type);
-        }
-
-        const entry = @import("generated_function_adapter_eligible");
-        const Input = std.meta.Child(entry.Input);
-        const queries = self.state_plan.queries;
-
-        const input: Input = .{
-            .value = value,
+    const input: Input = .{
+        .eligibility = &.{
+            .value = self.value_functions[@backingInt(id)],
             .tasks = self.entry_flags.tasks,
             .io = self.entry_flags.io,
             .process = self.entry_flags.process,
@@ -85,42 +74,44 @@ pub const Plan = struct {
             .contracts = program.contracts.count() != 0,
             .input = @fromBackingInt(@backingInt(queries[@backingInt(program.input_type)])),
             .output = @fromBackingInt(@backingInt(queries[@backingInt(program.output_type)])),
-        };
-
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-        return entry.executeIn(fixed.allocator(), &input) catch unreachable;
-    }
-    pub fn argument(self: *const Lower, errors: []const []const u8) ?ir.ExprId {
-        const table = self.program.expressions;
-
-        if (!generated) {
-            for (errors) |name| {
-                if (std.mem.eql(u8, name, "OutOfMemory")) break;
-            } else return null;
-
-            for (0..table.count()) |row| {
-                const expression = table.at(@intCast(row));
-
-                if (expression.value == .reference and @backingInt(expression.value.reference) == 0) return @fromBackingInt(@as(u32, @intCast(row)));
-            }
-
-            return null;
-        }
-
-        const entry = @import("generated_function_adapter_argument");
-        const Input = std.meta.Child(entry.Input);
-
-        const input: Input = .{
-            .kinds = view.slice(@FieldType(Input, "kinds"), table.kinds),
+        },
+        .argument = &.{
+            .kinds = @import("../../node/view.zig").slice(@FieldType(Argument, "kinds"), table.kinds),
             .payloads = table.payloads,
             .references = table.references,
             .errors = errors,
-        };
+        },
+    };
 
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
-        const found = entry.executeIn(fixed.allocator(), &input) catch unreachable;
+    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    const found = entry.executeIn(fixed.allocator(), &input) catch unreachable;
 
-        return if (found) |row| @fromBackingInt(row) else null;
+    return if (found) |row| @fromBackingInt(row) else null;
+}
+
+fn seedEligible(self: *const Lower, id: ir.FunctionId) bool {
+    const program = self.program;
+
+    if (!self.value_functions[@backingInt(id)] or self.entry_flags.tasks or self.entry_flags.io or self.entry_flags.process) return false;
+    if (program.stores.count() != 0 or program.contracts.count() != 0) return false;
+
+    return self.state_plan.represented(program, program.output_type) or
+        self.state_plan.represented(program, program.input_type) or
+        self.state_plan.inlineRows(program, program.input_type);
+}
+
+fn seedArgument(self: *const Lower, errors: []const []const u8) ?ir.ExprId {
+    const table = self.program.expressions;
+
+    for (errors) |name| {
+        if (std.mem.eql(u8, name, "OutOfMemory")) break;
+    } else return null;
+
+    for (0..table.count()) |row| {
+        const expression = table.at(@intCast(row));
+
+        if (expression.value == .reference and @backingInt(expression.value.reference) == 0) return @fromBackingInt(@as(u32, @intCast(row)));
     }
-};
+
+    return null;
+}

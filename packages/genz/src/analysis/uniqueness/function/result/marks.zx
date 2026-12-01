@@ -1,15 +1,33 @@
 import encode from "../levels/encode"
 
 import type { Mark } from "../demand/model"
-import type { EncodedMark } from "./columns"
+import type { MarkColumns as Output } from "./columns"
 
 export type Input = Mark[]
 
-export type Output = EncodedMark[]
-
 export default function (in: Input): Output {
-    return in.map(mark => ({
-        ...mark.omit(["want"]),
-        want: encode(mark.want)
-    }))[0]
+    const output: bool[] = []
+    const functions: u32[] = []
+    const slots: u32[] = []
+    const wants: u8[] = []
+
+    return loop({
+        index: 0,
+        output,
+        functions,
+        slots,
+        wants
+    }, {
+        while: state => state.index < in.length,
+        next: state => {
+            const mark = in[state.index]
+
+            state.output = state.output.push(mark.output)[0]
+            state.functions = state.functions.push(mark.function_index)[0]
+            state.slots = state.slots.push(mark.slot)[0]
+            state.wants = state.wants.push(encode(mark.want))[0]
+            state.index += 1
+        },
+        return: state => state.omit(["index"])
+    })
 }

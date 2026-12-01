@@ -67,7 +67,8 @@
             in={{
                 writer: $in.writer,
                 frame: $in.frame,
-                step: Workflow.Step.Store
+                ids: $in.store_types,
+                name: $in.pending_name
             }}
         />
 
@@ -79,6 +80,25 @@
                 input_type: $in.shape.input,
                 output_type: $in.shape.output,
                 facts: $in.public,
+                environment: $in.forward.environment,
+                forward: {
+                    ...$in.forward.omit([
+                        "ownership",
+                        "environment"
+                    ]),
+                    ownership: {
+                        ...$in.forward.ownership,
+                        types: $in.shape.types
+                    },
+                    functions: {
+                        ...$in.native_signatures.pick([
+                            "input_types",
+                            "output_types"
+                        ]),
+                        stores: $in.function_stores
+                    },
+                    stores: $in.store_types.length
+                },
                 kinds: $in.shape.types.kinds
             }}
         />
@@ -92,6 +112,7 @@
                         frame: $in.frame,
                         native_signatures: $in.native_signatures,
                         native_types: $in.shape.types,
+                        function_stores: $in.function_stores,
                         aliases: $ctx.import_modules,
                         running: true
                     }}

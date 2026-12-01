@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
-import crypto from "std:crypto/blake3"
 
+import checksum from "./checksum"
 import split from "./split"
 
 export type Input = u8[]
@@ -14,7 +14,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const tag = crypto.blake3FinalHex(crypto.blake3Init(frame.payload))
+    const tag = checksum(frame.payload)
 
     return bytes.equals(frame.checksum, tag) ? frame.payload : null
 }

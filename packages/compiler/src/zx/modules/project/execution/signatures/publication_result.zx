@@ -1,0 +1,69 @@
+import effective from "../../exports/signature"
+
+import type { Output as SelectionResult } from "../../exports/model"
+import type { Declaration } from "../../exports/signatures/model"
+import type {
+    Input as Publication,
+    Member,
+    Output,
+    Selection
+} from "./publication_model"
+
+export type Input = [Publication, Member[], Selection]
+
+export default function (in: Input): Output {
+    const [publication, native_members, selection] = in
+    const { declaration, declared, forwarded, kinds } = publication
+    const { duplicate, default_forwarded, default_native } = selection
+
+    const own: Member? = match {
+        declared => {
+            ...declaration,
+            kind: kinds.callable,
+            name: ""
+        },
+        _ => null
+    }
+
+    const source: SelectionResult = match {
+        default_forwarded != null => effective([
+            forwarded.omit([
+                "count",
+                "names"
+            ]),
+            default_forwarded
+        ]),
+        _ => {
+            has_store: false,
+            invalid: false
+        }
+    }
+
+    const native: Member? = match {
+        default_native != null => native_members[default_native],
+        _ => null
+    }
+
+    const inherited: Declaration? = match {
+        source.ports != null => {
+            ...source.ports,
+            has_store: source.has_store
+        },
+        native != null && native.kind == kinds.callable => native.pick([
+            "input_type",
+            "output_type",
+            "has_store"
+        ]),
+        _ => null
+    }
+
+    return {
+        ...(inherited ?? declaration),
+        declared: own,
+        native_members,
+        type_only: !declared && inherited == null,
+        deferred: source.deferred,
+        duplicate,
+        invalid: source.invalid
+    }
+}

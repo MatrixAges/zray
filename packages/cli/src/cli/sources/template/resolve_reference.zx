@@ -6,6 +6,7 @@ import {
     ascii_null,
     ascii_tab
 } from "core/ascii/const"
+import memory from "memory"
 
 import parent from "../../standard/path/parent"
 import resolve from "../../standard/path/resolve"
@@ -57,7 +58,10 @@ export default function (in: Input): Output {
         return null
     }
 
-    const scope_root: string? = scope != null ? roots[scope] : null
+    const scope_root: string? = match {
+        scope != null => memory.readTextColumn(roots.items, scope, false),
+        _ => null
+    }
 
     const target = match {
         bytes.startsWithText(data, 0, "@/") => resolve([

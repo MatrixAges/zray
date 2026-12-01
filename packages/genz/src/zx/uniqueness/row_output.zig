@@ -16,65 +16,29 @@ pub fn settlement(owner: std.mem.Allocator, value: anytype) std.mem.Allocator.Er
     return .{ .passed = zx.columns.view(@FieldType(Memo.Settled, "passed"), kept.passed), .output = std.mem.bytesAsSlice(Level, kept.levels) };
 }
 
-pub fn retainRows(comptime Row: type, owner: std.mem.Allocator, source: []const *const Row) std.mem.Allocator.Error![]const Row {
-    const retained = try owner.alloc(Row, source.len);
+pub fn retainColumns(owner: std.mem.Allocator, source: anytype) std.mem.Allocator.Error!@TypeOf(source) {
+    var retained: @TypeOf(source) = .{};
 
-    for (retained, source) |*target, row| target.* = row.*;
+    errdefer releaseColumns(owner, retained);
+
+    inline for (@typeInfo(@TypeOf(source)).@"struct".field_names) |name| {
+        const column = @field(source, name);
+
+        @field(retained, name) = try owner.dupe(std.meta.Elem(@TypeOf(column)), column);
+    }
 
     return retained;
 }
 
-pub fn growth(owner: std.mem.Allocator, snapshot: anytype) std.mem.Allocator.Error!Growth.Rows {
-    const normalized = try growthRows(Growth.Normalized, owner, snapshot.normalized);
-
-    errdefer owner.free(normalized);
-
-    return .{
-        .normalized = normalized,
-        .renewed = try growthRows(Growth.Renewed, owner, snapshot.renewed),
-    };
-}
-
-fn growthRows(comptime Row: type, owner: std.mem.Allocator, snapshot: anytype) std.mem.Allocator.Error![]const Row {
-    if (snapshot.stored) |raw| return Retain.copyRows(Row, owner, raw);
-
-    const rows = try owner.alloc(Row, snapshot.items.len);
-
-    for (rows, snapshot.items) |*row, value| {
-        const want: Level = @bitCast(@as(u3, @intCast(value.want)));
-
-        row.* = if (Row == Growth.Normalized)
-            .{ .id = @fromBackingInt(@as(u32, @intCast(value.key))), .want = want }
-
-        else
-            .{ .key = value.key, .want = want };
+pub fn releaseColumns(owner: std.mem.Allocator, source: anytype) void {
+    inline for (@typeInfo(@TypeOf(source)).@"struct".field_names) |name| {
+        owner.free(@field(source, name));
     }
-
-    return rows;
 }
 
 pub const Retain = struct {
     const storage = zx.columns.storage;
     const Error = std.mem.Allocator.Error;
-
-    pub fn rowInput(comptime Input: type, source: anytype) Input {
-        return .{ .source = std.mem.sliceAsBytes(source), .count = source.len, .width = @sizeOf(std.meta.Elem(@TypeOf(source))) };
-    }
-    pub fn copyRows(comptime Row: type, owner: std.mem.Allocator, raw: []const u8) Error![]const Row {
-        if (raw.len == 0) return &.{};
-
-        const aligned: []align(@alignOf(Row)) const u8 = @alignCast(raw);
-
-        return owner.dupe(Row, std.mem.bytesAsSlice(Row, aligned));
-    }
-    pub fn flow(owner: std.mem.Allocator, held: []const bool, text_held: []const bool, written: []const bool) Error!Memo.Flowed {
-        const entry = @import("generated_uniqueness_retain_flow");
-        const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
-        const input: Input = .{ .held = held, .text_held = text_held, .written = written, .tables = null };
-        const result = try retain(entry, owner, input);
-
-        return .{ .held = result.held, .text_held = result.text_held, .written = result.written, .used = true };
-    }
 
     pub fn retain(comptime entry: type, owner: std.mem.Allocator, source: anytype) Error!@typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload {
         const Parameter = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
@@ -94,26 +58,44 @@ pub const Growth = struct {
     pub const Normalized = struct { id: ir.ExprId, want: Level };
     pub const Renewed = struct { key: u64, want: Level };
 
-    pub const Rows = struct {
+    pub const Rows = if (generated) struct {
+        normalized: Columns(u32) = .{},
+        renewed: Columns(u64) = .{},
+        pub fn retain(self: Rows, owner: std.mem.Allocator, previous: Rows) std.mem.Allocator.Error!Rows {
+            const shared = self.normalized.sameStorage(previous.normalized);
+            const normalized = if (shared) self.normalized else try self.normalized.retain(owner);
+
+            errdefer if (!shared) {
+                owner.free(normalized.keys);
+                owner.free(normalized.wants);
+            };
+
+            return .{
+                .normalized = normalized,
+                .renewed = if (self.renewed.sameStorage(previous.renewed)) self.renewed else try self.renewed.retain(owner),
+            };
+        }
+    } else struct {
         normalized: []const Normalized = &.{},
         renewed: []const Renewed = &.{},
     };
-    pub const Columns = struct {
-        keys: zx.memory.ReadColumn,
-        wants: zx.memory.ReadColumn,
-        wide: bool,
-        pub fn borrow(entries: anytype) Columns {
-            const Item = std.meta.Elem(@TypeOf(entries));
-            const wide = @hasField(Item, "key");
-            const member = if (wide) "key" else "id";
 
-            return .{
-                .keys = zx.memory.borrowReadColumn(@FieldType(Item, member), member, entries),
-                .wants = zx.memory.borrowReadColumn(Level, "want", entries),
-                .wide = wide,
-            };
-        }
-    };
+    fn Columns(comptime Key: type) type {
+        return struct {
+            keys: []const Key = &.{},
+            wants: []const u8 = &.{},
+            fn sameStorage(self: @This(), previous: @This()) bool {
+                return self.keys.ptr == previous.keys.ptr and self.wants.ptr == previous.wants.ptr and self.keys.len == previous.keys.len;
+            }
+            fn retain(self: @This(), owner: std.mem.Allocator) std.mem.Allocator.Error!@This() {
+                const keys = try owner.dupe(Key, self.keys);
+
+                errdefer owner.free(keys);
+
+                return .{ .keys = keys, .wants = try owner.dupe(u8, self.wants) };
+            }
+        };
+    }
 
     pub const Store = if (generated) Rows else Seed;
 

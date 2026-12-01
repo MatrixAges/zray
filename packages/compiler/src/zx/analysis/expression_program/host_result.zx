@@ -1,13 +1,14 @@
 import type { Plan } from "../semantic/merging/publication/model"
 import type { HostResult as Output, Result } from "./model"
 
-export type Input = [Result, Plan?]
+export type Input = [Result, Plan?, Plan?]
 
 export default function (in: Input): Output {
-    const [result, type_publication] = in
+    const [result, prefix_publication, type_publication] = in
 
     return {
         ...result.omit(["type_delta"]),
+        prefix_publication,
         type_publication
     }
 }

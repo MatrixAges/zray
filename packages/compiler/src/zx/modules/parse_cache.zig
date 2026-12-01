@@ -252,22 +252,12 @@ fn prefetchInto(self: *Self, requests: Registered, output: []*const Entry) std.m
 
     parallel.spread(ParseWork, &work, ParseWork.run, workers);
 
-    if (comptime generated) return self.publishPrefetched(requests, &work);
+    var publisher: PrefetchPublisher = .{ .cache = self, .work = &work };
 
-    var kept: usize = 0;
+    errdefer for (results[publisher.committed..]) |result| if (result) |value| value.result.deinit();
 
-    errdefer for (results[kept..]) |result| if (result) |value| value.result.deinit();
-
-    for (results, 0..) |result, index| {
-        if (result) |value| {
-            const path = requests.at(index).path;
-
-            output[index] = try self.adopt(path, self.entries.probe(path), value);
-        }
-
-        kept += 1;
-    }
-
+    if (comptime generated) return publisher.drain();
+    for (results, 0..) |result, index| if (result != null) try publisher.adopt(index);
     if (work.failed.load(.monotonic)) return error.OutOfMemory;
 }
 
@@ -385,51 +375,45 @@ fn stageResult(staged: std.mem.Allocator, scratch: *zx.Arena, request: Request, 
     return entry;
 }
 
-fn publishPrefetched(self: *Self, requests: Registered, work: *const ParseWork) std.mem.Allocator.Error!void {
-    const rule = @import("generated_parse_cache_publish");
-    const results = work.results;
+const PrefetchPublisher = struct {
+    cache: *Self,
+    work: *const ParseWork,
+    committed: usize = 0,
+    fn drain(self: *PrefetchPublisher) std.mem.Allocator.Error!void {
+        const rule = @import("generated_parse_cache_drain");
+        const results = self.work.results;
+        var arena = std.heap.ArenaAllocator.init(self.cache.allocator);
 
-    var input: std.meta.Child(rule.Input) = .{
-        .entries = &.{ .items = std.mem.sliceAsBytes(results), .stride = @sizeOf(?*Entry) },
-        .first = 0,
-        .worker_failed = work.failed.load(.monotonic),
-    };
+        defer arena.deinit();
 
-    var committed: usize = 0;
+        const input: std.meta.Child(rule.Input) = .{
+            .entries = &.{ .items = std.mem.sliceAsBytes(results), .stride = @sizeOf(?*Entry) },
+            .worker_failed = self.work.failed.load(.monotonic),
+        };
 
-    errdefer for (results[committed..]) |candidate| {
-        if (candidate) |entry| entry.result.deinit();
-    };
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-    var buffer: [256]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-    while (true) {
-        scratch.reset();
-
-        const plan = zx.columns.invoke(rule.executeValue, scratch.allocator(), @as(*const std.meta.Child(rule.Input), &input)) catch |err| switch (@as(anyerror, err)) {
+        const complete = rule.executeIn(scratch.allocator(), &input, self) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
 
-        var selected = plan.selected;
-
-        while (selected != 0) {
-            const row: usize = @intCast(input.first + @ctz(selected));
-            const path = requests.paths[row];
-
-            work.output[row] = try self.adopt(path, self.entries.probe(path), results[row].?);
-            committed = row + 1;
-            selected &= selected - 1;
-        }
-
-        switch (plan.status) {
-            .Complete => return,
-            .WorkerFailed => return error.OutOfMemory,
-            .Continue => input.first = plan.end,
-        }
+        if (!complete) return error.OutOfMemory;
     }
-}
+    pub fn commit(self: *PrefetchPublisher, pending: anytype) std.mem.Allocator.Error!void {
+        const batch = pending.store_0 orelse return;
+        var selected = batch.selected;
+
+        while (selected != 0) : (selected &= selected - 1) try self.adopt(@intCast(batch.first + @ctz(selected)));
+    }
+    fn adopt(self: *PrefetchPublisher, row: usize) std.mem.Allocator.Error!void {
+        const path = self.work.requests.paths[row];
+        const cache = self.cache;
+        self.work.output[row] = try cache.adopt(path, cache.entries.probe(path), self.work.results[row].?);
+        self.committed = row + 1;
+    }
+};
 
 const Adoption = struct {
     cache: *Self,

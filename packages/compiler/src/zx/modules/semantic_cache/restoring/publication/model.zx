@@ -8,7 +8,7 @@ import type {
     Target as TypeTail
 } from "../../../../analysis/semantic/merging/publication/model"
 import type { FunctionInput } from "../../../artifact/remapping/model"
-import type { Input as Surface } from "../../../artifact/surface/model"
+import type { Input as Surface, Owned } from "../../../artifact/surface/model"
 import type { Complete, Unit } from "../../../artifact/validation/body"
 import type { BodyColumns, Destination } from "../../../link/signature/publication/model"
 import type { Plan as TypePlan } from "../types/model"
@@ -60,5 +60,6 @@ export type Entry = Unit & {
 export type Plan = Complete & Entry.Pick("recursive")
 
 export type Published = Plan & {
+    surface: Owned,
     publication: TypePublication
 }

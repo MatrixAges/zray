@@ -1,0 +1,27 @@
+import { EffectKind } from "./model"
+
+import type { Library, Resolved, Setter } from "./workflow"
+
+export type Input = [EffectKind, Library, Setter]
+
+export type Output = Resolved
+
+export default function (in: Input): Output {
+    const [kind, library, setter] = in
+
+    if (kind == EffectKind.ImportLibrary) {
+        return {
+            reply: {
+                library: library.value
+            },
+            function_count: library.function_count
+        }
+    }
+
+    return {
+        reply: {
+            setter: setter.value
+        },
+        function_count: setter.function_count
+    }
+}

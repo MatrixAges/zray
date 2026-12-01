@@ -7,7 +7,6 @@ import { Property } from "../../state/queries/model"
 import query from "../../state/queries/read"
 import lowerType from "../../types/type_expression"
 import requireRow from "../require_row"
-import readElement from "./element"
 import emitField from "./emit_field"
 import emitIndex from "./emit_index"
 import emitLength from "./emit_length"
@@ -33,7 +32,10 @@ export type Input = {
     detail?: u32
 }
 
-export type Output = u32
+export type Output = {
+    root: u32,
+    convert: bool
+}
 
 export default function (in: Input): Output {
     const { frame, writer, operand, iteration } = in
@@ -51,18 +53,24 @@ export default function (in: Input): Output {
         if (iteration) {
             const value = host.lowerExpression(frame, operand, false, null, null, null)
 
-            return emitLength({
-                writer,
-                source: value,
-                type_expr: result_type,
-                buffered: true
-            })
+            return {
+                root: emitLength({
+                    writer,
+                    source: value,
+                    type_expr: result_type,
+                    buffered: true
+                }),
+                convert: false
+            }
         }
 
         const projection = in.projection
 
         if (projection == null) {
-            return requireRow(null)
+            return {
+                root: requireRow(null),
+                convert: false
+            }
         }
 
         const raw = rawProjection({
@@ -82,12 +90,15 @@ export default function (in: Input): Output {
             null
         ])
 
-        return emitLength({
-            writer,
-            source: value,
-            type_expr: result_type,
-            buffered: false
-        })
+        return {
+            root: emitLength({
+                writer,
+                source: value,
+                type_expr: result_type,
+                buffered: false
+            }),
+            convert: false
+        }
     }
 
     const key = requireRow(in.detail)
@@ -103,18 +114,24 @@ export default function (in: Input): Output {
 
         const position = host.lowerExpression(frame, key, false, null, null, null)
 
-        return emitIndex({
-            frame,
-            writer,
-            values: items,
-            position
-        })
+        return {
+            root: emitIndex({
+                frame,
+                writer,
+                values: items,
+                position
+            }),
+            convert: false
+        }
     }
 
     const projection = in.projection
 
     if (projection == null) {
-        return requireRow(null)
+        return {
+            root: requireRow(null),
+            convert: false
+        }
     }
 
     const raw = rawProjection({
@@ -144,29 +161,36 @@ export default function (in: Input): Output {
     })
 
     if (!projection.active) {
-        return value
+        return {
+            root: value,
+            convert: false
+        }
     }
 
     if (!query({
         value: projection.queries[integers.widen(in.type_id)],
         property: Property.Represented
     })) {
-        return value
+        return {
+            root: value,
+            convert: false
+        }
     }
 
     if (raw != null) {
-        return readRepresented({
-            frame,
-            writer,
-            type_id: in.type_id,
-            value: value
-        })
+        return {
+            root: readRepresented({
+                frame,
+                writer,
+                type_id: in.type_id,
+                value: value
+            }),
+            convert: false
+        }
     }
 
-    return readElement({
-        frame,
-        writer,
-        list_type: in.target_type,
-        value: value
-    })
+    return {
+        root: value,
+        convert: true
+    }
 }

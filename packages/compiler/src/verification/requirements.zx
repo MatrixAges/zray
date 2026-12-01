@@ -1,6 +1,8 @@
 import type { Contracts } from "core/contract_table/model"
 
 export type Input = {
+    skip: bool,
+    force: bool,
     root_count: u64,
     functions: Contracts[]
 }
@@ -8,9 +10,13 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
+    if (in.skip) {
+        return false
+    }
+
     return loop({
         row: 0,
-        present: in.root_count != 0
+        present: in.force || in.root_count != 0
     }, {
         while: state => !state.present && state.row < in.functions.length,
         next: state => {

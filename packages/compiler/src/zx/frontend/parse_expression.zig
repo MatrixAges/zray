@@ -35,14 +35,11 @@ pub fn string(allocator: std.mem.Allocator, value: []const u8, file_name: []cons
     const temporary = arena.allocator();
     const node = try temporary.create(zx.ast.Expression);
 
-    const quoted = if (generated_parser and std.unicode.utf8ValidateSlice(value))
+    const quoted = if (generated_parser)
         @import("generated_expression_quote").executeValue(temporary, value) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
-        }
-
-    else
-        try std.json.Stringify.valueAlloc(temporary, value, .{});
+        } else try std.json.Stringify.valueAlloc(temporary, value, .{});
 
     node.* = .{ .span = .{ .start = 0, .end = value.len }, .depth = 1, .value = .{ .string = quoted } };
 

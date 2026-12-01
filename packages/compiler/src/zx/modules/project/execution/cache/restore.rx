@@ -6,18 +6,16 @@
 
     <Store from="../body_work" as="body" />
 
-    <If on={$in.root || !$in.dependency_ready}>
-        <Call
-            fn="../body_stage"
-            in={{
-                step: Effect.Step.HashContext,
-                root: $in.root
-            }}
-            setter={[$store.body.effect]}
-        />
-    </If>
+    <Call module="context" in={$in} />
 
-    <Call fn="../../../semantic_cache/state/lookup" in={$in.lookup} />
+    <Call
+        fn="../../../semantic_cache/state/lookup"
+        in={{
+            candidate: $in.candidate,
+            source: $in.source,
+            context: $ctx.context
+        }}
+    />
 
     <If on={$ctx.lookup}>
         <Call

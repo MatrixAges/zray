@@ -1,0 +1,15 @@
+import type { Diagnostic } from "../lexer/model"
+import type { Issue as Input } from "./document_model"
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const { offset } = in.location
+
+    return {
+        code: "syntax",
+        start: offset,
+        end: offset,
+        message: in.message
+    }
+}

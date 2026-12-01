@@ -27,20 +27,14 @@ export type ProjectImportTarget = {
 }
 
 export enum Step {
-    Route,
     Reject,
     ReuseNative,
     RegisterNative,
     LoadNative,
-    RememberNative,
     BindLegacy,
     Resolve,
     LoadLibrary,
-    Bind,
-    Record,
-    RejectLegacy,
-    RestoreNative,
-    ResetVerified
+    RestoreNative
 }
 
 export enum Location {
@@ -57,15 +51,11 @@ export type Diagnostic = {
 
 export type Effect = {
     step: Step,
-    route?: ProjectImportRoute,
     diagnostic?: Diagnostic,
     path?: string,
     row?: u64,
     native_row?: u32,
     flag?: bool,
-    target?: ProjectImportTarget,
-    signature?: bool,
-    exported?: bool,
     name?: string,
     namespace?: string
 }

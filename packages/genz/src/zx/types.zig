@@ -123,17 +123,15 @@ const SharedTypes = struct {
         defer arena.deinit();
 
         const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Abi, "types")), self.program.types);
-        const ast_writer = publication.Writer.init(self);
-        const writer = ast_writer.bind();
+        const expressions = &self.builder.nodes.expressions;
 
         const update = (entry.executeIn(temporary.allocator(), &.{
-            .writer = @ptrCast(&writer),
             .abi = &.{
                 .types = &types,
                 .names = self.type_names,
                 .cached = borrow(@FieldType(Abi, "cached"), self.abi_types),
                 .root = @backingInt(id),
-                .base = @intCast(self.builder.nodes.expressions.tags.items.len),
+                .base = @intCast(expressions.tags.items.len),
             },
             .selected = self.state_plan.selected,
             .borrowed = self.state_plan.borrowed,
@@ -145,6 +143,8 @@ const SharedTypes = struct {
             .request = &.{ .id = @backingInt(id), .mode = mode },
             .track_touched = if (self.type_scratch) |scratch| scratch.columns.touched.len != 0 else false,
         }) catch |err| return publication.failure(err)) orelse return error.OutOfMemory;
+
+        try publication.appendRows(self, expressions, update.expressions, if (update.borrow_text) .BorrowingText else .Owned);
 
         const Mode = @FieldType(Request, "mode");
         const values = std.enums.EnumArray(Mode, []node.ExpressionId).init(.{ .Abi = self.abi_types, .State = self.state_types, .View = self.view_types });
@@ -503,7 +503,6 @@ pub fn materializeType(frame: *anyopaque, id: u32, representation: @import("expr
         .StateType => try get(self, self.state_types, type_id),
         .StateLayout => try get(self, self.state_layouts, type_id),
         .ViewType => try get(self, self.view_types, type_id),
-        .ListElement => try @import("state_value/element_emission.zig").typeExpr(self, type_id),
         .IterationType => try @import("iteration_value/types.zig").get(self.iteration_resources.?.context, type_id),
         .IterationItem => try @import("iteration_value/types.zig").get(self.iteration_resources.?.context, self.program.typeOf(type_id).list),
         .Layout => try self.layoutExpr(type_id),

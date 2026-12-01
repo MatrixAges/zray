@@ -149,9 +149,7 @@ pub fn hoistReferences(self: *Self, source: anytype) Error!void {
 }
 
 pub fn referenceBlock(self: *const Self) Error!node.Block {
-    if (!generated) return self.builder.statements(self.reference_storage.items);
-
-    return blocks.joinStatementSpans(self.allocator, self.builder.nodes, self.reference_storage.items, false);
+    return self.builder.statements(self.reference_storage.items);
 }
 
 pub fn prototype(self: *Self, name: []const u8, exported: bool) Error!node.Function {
@@ -234,8 +232,6 @@ pub fn functionReference(self: *Self, id: ir.FunctionId) Error!node.ExpressionId
 }
 
 pub fn requestFunction(self: *Self, id: ir.FunctionId, variant: @import("functions/requests.zig").Variant) Error!node.ExpressionId {
-    if (@import("genz_options").generated_analysis) return @import("functions/requests.zig").lowerReference(self, id, variant);
-
     if (self.function_modules) |modules| {
         const member = variant.member();
 
@@ -270,15 +266,11 @@ pub fn layoutExpr(self: *Self, id: ir.TypeId) Error!node.ExpressionId {
 }
 
 pub fn field(self: *Self, target: node.ExpressionId, name: []const u8) Error!node.ExpressionId {
-    if (!generated) return self.builder.expression(.{ .field = .{ .target = target, .name = name } });
-
-    return self.publishExpression(@import("generated_field_access"), &.{ .target = @backingInt(target), .name = name });
+    return self.builder.expression(.{ .field = .{ .target = target, .name = name } });
 }
 
 pub fn dereference(self: *Self, value: node.ExpressionId) Error!node.ExpressionId {
-    if (!generated) return self.builder.expression(.{ .dereference = value });
-
-    return self.publishExpression(@import("generated_dereference_access"), &.{ .value = @backingInt(value) });
+    return self.builder.expression(.{ .dereference = value });
 }
 
 pub fn scratchFor(self: *Self, id: ?ir.ExprId) ?bool {
@@ -291,63 +283,11 @@ pub fn scratchFor(self: *Self, id: ?ir.ExprId) ?bool {
 }
 
 pub fn call(self: *Self, callee: node.ExpressionId, arguments: []const node.ExpressionId, fallible: bool) Error!node.ExpressionId {
-    if (!@import("genz_options").generated_analysis) return @import("invocation/seed.zig").call(self, callee, arguments, fallible);
-
-    const view = @import("../node/view.zig");
-    const entry = @import("generated_invocation_call");
-    const Input = std.meta.Child(entry.Input);
-    const Expressions = std.meta.Child(@FieldType(Input, "expressions"));
-    const rows = &self.builder.nodes.expressions;
-
-    const expressions: Expressions = .{
-        .tags = view.slice(@FieldType(Expressions, "tags"), rows.tags.items),
-        .offsets = rows.offsets.items,
-        .identifier = rows.payloads.identifier.values.items,
-        .field_target = view.slice(@FieldType(Expressions, "field_target"), rows.payloads.field.fields.target.values.items),
-    };
-
-    const input: Input = .{
-        .expressions = &expressions,
-        .callee = @backingInt(callee),
-        .arguments = view.slice(@FieldType(Input, "arguments"), arguments),
-        .fallible = fallible,
-        .capture = if (self.capture) |boundary| &.{ .name = boundary.name, .label = boundary.label, .failure = @backingInt(boundary.failure) } else null,
-    };
-
-    return self.publishExpression(entry, &input);
+    return @import("invocation/seed.zig").call(self, callee, arguments, fallible);
 }
 
 pub fn builtin(self: *Self, name: @FieldType(@FieldType(node.Expression, "builtin"), "name"), arguments: []const node.ExpressionId) Error!node.ExpressionId {
-    if (!@import("genz_options").generated_analysis) return @import("invocation/seed.zig").builtin(self, name, arguments);
-
-    const entry = @import("generated_invocation_builtin");
-    const Input = std.meta.Child(entry.Input);
-    const view = @import("../node/view.zig");
-
-    comptime view.compatible(@TypeOf(name), @FieldType(Input, "name"));
-
-    return self.publishExpression(entry, &.{
-        .name = @fromBackingInt(@backingInt(name)),
-        .arguments = view.slice(@FieldType(Input, "arguments"), arguments),
-    });
-}
-
-fn publishExpression(self: *Self, comptime entry: type, input: entry.Input) Error!node.ExpressionId {
-    var buffer: [std.heap.page_size_min]u8 = undefined;
-    var memory = std.heap.FixedBufferAllocator.init(&buffer);
-    const output = zx.columns.invoke(entry.executeValue, memory.allocator(), input) catch |err| return @import("construction/publication.zig").failure(err);
-    const Output = std.meta.Child(entry.Output);
-    const composite = @hasField(Output, "nodes");
-    const Rows = if (composite) std.meta.Child(@FieldType(Output, "nodes")) else Output;
-    const rows = zx.columns.view(Rows, if (composite) output.nodes else output);
-    const table = &self.builder.nodes.expressions;
-    const root = if (composite) output.root else table.tags.items.len;
-
-    @import("../node/import_payloads.zig").Dense.appendBorrowingText(self.allocator, table, &rows) catch |err| return @import("construction/publication.zig").failure(err);
-
-    if (comptime composite) self.uses_allocator = self.uses_allocator or output.uses_allocator;
-
-    return @fromBackingInt(@intCast(root));
+    return @import("invocation/seed.zig").builtin(self, name, arguments);
 }
 
 pub fn cast(self: *Self, type_expr: node.ExpressionId, value: node.ExpressionId) Error!node.ExpressionId {
@@ -409,18 +349,9 @@ pub fn construct(self: *Self, id: ir.TypeId, value: node.ExpressionId) Error!nod
 }
 
 pub fn fresh(self: *Self, prefix: []const u8) Error![]const u8 {
-    if (!@import("genz_options").generated_analysis) {
-        self.serial += 1;
+    self.serial += 1;
 
-        return std.fmt.allocPrint(self.allocator, "{s}_{d}", .{ prefix, self.serial });
-    }
-
-    const entry = @import("generated_fresh_name_suffix");
-    const output = zx.columns.invoke(entry.executeValue, self.allocator, &.{ .serial = @as(u64, self.serial), .prefix = prefix }) catch |err| return @import("construction/publication.zig").failure(err);
-
-    self.serial = @intCast(output.serial);
-
-    return output.name;
+    return std.fmt.allocPrint(self.allocator, "{s}_{d}", .{ prefix, self.serial });
 }
 
 pub fn statements(self: *Self, values: ir.Block) Error!node.Block {

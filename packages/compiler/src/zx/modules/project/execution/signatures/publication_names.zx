@@ -1,0 +1,76 @@
+import bytes from "std:bytes"
+import claim from "core/bytes/index/claim"
+import memory from "memory"
+
+import indexNames from "../../exports/name_runs"
+
+import type { NameRuns } from "../../exports/name_runs"
+import type { Forwarded, Member, Selection } from "./publication_model"
+
+export type Input = {
+    names: NameRuns,
+    forwarded: Forwarded,
+    declared: bool,
+    native_members: Member[]
+}
+
+export type Output = Selection
+
+export default function (in: Input): Output {
+    const duplicate: string? = null
+    const default_forwarded: u64? = null
+    const default_native: u64? = null
+
+    const { names, forwarded, native_members } = in
+
+    const exports = indexNames(names)
+
+    const member_count = forwarded.count + native_members.length + (in.declared ? 1 : 0)
+
+    return loop({
+        index: exports.index,
+        row: 0,
+        duplicate: exports.duplicate,
+        default_forwarded,
+        default_native
+    }, {
+        while: state => state.duplicate == null && state.row < member_count,
+        next: state => {
+            const offset = in.declared ? 1 : 0
+            const declared = state.row < offset
+            const row = declared ? 0 : state.row - offset
+            const from_source = row < forwarded.count
+
+            const name = match {
+                declared => "",
+                from_source =>
+                    (memory.readTextColumn(forwarded.names, row, false) ?? ""),
+                _ => native_members[row - forwarded.count].name
+            }
+
+            const inserted = claim({
+                index: state.index,
+                key: bytes.fromText(name),
+                value: 0
+            })
+
+            if (inserted.previous != null) {
+                state.duplicate = name
+            } else if (!declared && name.length == 0) {
+                if (from_source) {
+                    state.default_forwarded = row
+                } else {
+                    state.default_native = row - forwarded.count
+                }
+            }
+
+            state.index = inserted.index
+            state.row += 1
+        },
+        return: state => ({
+            duplicate: state.duplicate,
+            default_forwarded: state.default_forwarded,
+            default_native: state.default_native
+        })
+    })
+}

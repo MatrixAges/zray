@@ -153,13 +153,8 @@ pub const Result = union(enum) {
         defer arena.deinit();
 
         const finding = (try self.document(arena.allocator(), true)).finding orelse return null;
-        const message = finding.message orelse return null;
 
-        return .{
-            .code = if (finding.naming == true) .naming else if (finding.style == true) .style else .spacing,
-            .span = .{ .start = @intCast(finding.first_start), .end = @intCast(finding.first_end) },
-            .message = message,
-        };
+        return parser.Diagnostics.borrow(finding);
     }
     pub fn format(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
         if (comptime !indexed_enabled) {
@@ -305,20 +300,33 @@ pub const IndexedSyntax = struct {
                     match_expr: struct { subject: ?Expression, arms: Sequence(.arms), fallback: Expression },
                     object: Sequence(.fields),
                 };
-                pub fn selection(self: Expression, allocator: std.mem.Allocator, offset: usize, decode: bool) std.mem.Allocator.Error!struct { names: []const []const u8, issue: ?zx.Diagnostic } {
-                    const rule = @import("generated_syntax_selection");
-                    const Input = std.meta.Child(rule.Input);
+
+                const selection_rule = @import("generated_syntax_selection");
+                const Selection = @typeInfo(@typeInfo(@TypeOf(selection_rule.executeValue)).@"fn".return_type.?).error_union.payload;
+                const SelectionQuery = struct { offset: usize = 0, decode: bool = false, recognize: bool = false };
+
+                fn selectionResult(self: Expression, allocator: std.mem.Allocator, query: SelectionQuery) std.mem.Allocator.Error!Selection {
+                    const Input = std.meta.Child(selection_rule.Input);
 
                     const input: Input = .{
                         .source = self.context.source,
                         .node = self.index,
-                        .offset = offset,
-                        .decode = decode,
+                        .offset = query.offset,
+                        .decode = query.decode,
+                        .recognize = query.recognize,
                         .order = zx.columns.pointer(@FieldType(Input, "order"), &self.context.order),
                         .tree = zx.columns.pointer(@FieldType(Input, "tree"), self.context.storage.expressions),
                     };
 
-                    const result = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| return generationError(err);
+                    return zx.columns.invoke(selection_rule.executeValue, allocator, &input) catch |err| generationError(err);
+                }
+                pub fn isObjectSelection(self: Expression) bool {
+                    const result = self.selectionResult(.failing, .{ .recognize = true }) catch unreachable;
+
+                    return result.recognized == true;
+                }
+                pub fn selection(self: Expression, allocator: std.mem.Allocator, offset: usize, decode: bool) std.mem.Allocator.Error!struct { names: []const []const u8, issue: ?zx.Diagnostic } {
+                    const result = try self.selectionResult(allocator, .{ .offset = offset, .decode = decode });
 
                     return .{
                         .names = result.names,

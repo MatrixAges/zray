@@ -3,25 +3,13 @@
 
     <Args in={Surface.Extraction} out={Surface.Extracted} />
 
-    <Call module="own" in={$in.exported} />
+    <Task name="exported" out={$ctx.owned}>
+        <Call module="owned" in={$in.exported} />
+    </Task>
 
-    <Call
-        module="own_constants"
-        in={{
-            source: $in.imported.constants,
-            types: $in.imported.types,
-            imported: true
-        }}
-    />
-
-    <Call
-        module="own_exports"
-        in={{
-            source: $in.imported.exports,
-            types: $in.imported.types,
-            imported: true
-        }}
-    />
+    <Task name="imported" out={$ctx.owned}>
+        <Call module="owned" in={$in.imported} />
+    </Task>
 
     <Task name="imports" out={$ctx.bindings}>
         <Call fn="bindings" in={$in.function_imports} />
@@ -31,6 +19,8 @@
 
     <Return
         value={{
+            exported: $ctx.task.exported,
+            imported: $ctx.task.imported,
             function_imports: $ctx.task.imports,
             members: $ctx.bindings
         }}

@@ -69,15 +69,37 @@ pub fn compileParsed(allocator: std.mem.Allocator, parsed: *const frontend.Expre
     if (analyzed.value == .diagnostic) return .{ .arena = analyzed.arena, .value = .{ .diagnostic = diagnostic(attribute, analyzed.value.diagnostic) } };
 
     var program = analyzed.value.ir;
-
     // The expression analyzer publishes its own span columns, even when borrowing types.
-    try relocate(analyzed.arena.allocator(), attribute, &program.expressions.span_start, &program.expressions.span_end);
-    try relocate(analyzed.arena.allocator(), attribute, &program.symbols.span_start, &program.symbols.span_end);
+    const arena = analyzed.arena.allocator();
+
+    try relocate(arena, attribute, &program.expressions.span_start, &program.expressions.span_end);
+    try relocate(arena, attribute, &program.symbols.span_start, &program.symbols.span_end);
 
     return .{ .arena = analyzed.arena, .value = .{ .ir = program } };
 }
 
 fn relocate(arena: std.mem.Allocator, attribute: rx.ast.Attribute, starts: *[]const u64, ends: *[]const u64) std.mem.Allocator.Error!void {
+    if (comptime @import("rx_options").generated_graph) {
+        const rule = @import("generated_rx_relocate_expression_spans");
+
+        const result = rule.executeValue(arena, &.{
+            .raw = attribute.raw_value orelse &.{},
+            .decoded = if (attribute.raw_value != null) attribute.value else "",
+            .expression = attribute.kind == .expression,
+            .start = attribute.value_location.offset,
+            .starts = starts.*,
+            .ends = ends.*,
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        starts.* = result.starts;
+        ends.* = result.ends;
+
+        return;
+    }
+
     const next_starts = try arena.alloc(u64, starts.*.len);
     const next_ends = try arena.alloc(u64, ends.*.len);
 

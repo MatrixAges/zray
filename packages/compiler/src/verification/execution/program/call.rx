@@ -5,6 +5,7 @@
 
     <Store from="execution" as="program" />
     <Store from="../../returns/ledger" as="returns" />
+    <Store from="../../graph/workflow/definitions" as="graph" />
 
     <Call
         fn="operation"
@@ -68,24 +69,14 @@
         <Call module="../merge/run" in={$ctx.merge_request} />
 
         <Call
-            fn="operation"
-            in={{
-                step: Program.Step.Materialize,
-                merged: $ctx.run
-            }}
-            setter={[$store.program.operation]}
+            fn="finish_call"
+            in={[
+                $ctx.run,
+                $store.graph.table
+            ]}
         />
 
-        <Task name="merged" out={$ctx.progress}>
-            <Call fn="progress" in={$store.program.operation} />
-        </Task>
-
-        <Return
-            value={{
-                evaluation: $ctx.task.merged.evaluation,
-                definitions: $ctx.task.merged.definitions
-            }}
-        />
+        <Return value={$ctx.finish_call} />
     </If>
 
     <Return

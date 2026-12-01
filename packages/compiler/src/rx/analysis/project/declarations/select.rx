@@ -19,10 +19,8 @@
             <Call
                 fn="store_failure"
                 in={{
-                    ...$in.hit.pick([
-                        "first",
-                        "second"
-                    ]),
+                    first: $in.hit.first,
+                    second: $in.hit.second,
                     message: $ctx.prepare.message
                 }}
             />
@@ -35,13 +33,33 @@
             />
         </If>
 
+        <Call
+            fn="../../store/references/objects"
+            in={{
+                stores: $in.cursor.stores,
+                owner: $ctx.store_request.owner,
+                scope: $ctx.prepare.binding.name
+            }}
+        />
+
+        <If on={!$ctx.objects.valid}>
+            <Return
+                value={{
+                    namespaces: $ctx.prepare.binding.index,
+                    failure: {
+                        at: $in.hit.first,
+                        message: "Store Object names must be identifiers"
+                    }
+                }}
+            />
+        </If>
+
         <Return
             value={{
                 namespaces: $ctx.prepare.binding.index,
                 entry: {
                     ...$in.hit,
-                    index: $in.edge,
-                    scope: $ctx.prepare.binding.name
+                    bindings: $ctx.objects.rows
                 }
             }}
         />
@@ -111,8 +129,7 @@
                 namespaces: $in.cursor.namespaces,
                 entry: {
                     ...$in.hit,
-                    index: null,
-                    scope: null
+                    bindings: null
                 }
             }}
         />

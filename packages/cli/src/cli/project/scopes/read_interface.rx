@@ -3,9 +3,32 @@
 
     <Args in={Source.Request} out={Source.Loaded} />
 
+    <If on={$in.registration != null}>
+        <Call
+            module="../observation/add"
+            in={{
+                registration: $in.registration,
+                path: $in.path,
+                directory_entries: false,
+                backend_input: false
+            }}
+        />
+    </If>
+
     <Call fn="interface_source" in={$in.path} />
 
     <Call fn="index.readFile" />
+
+    <If on={$in.registration != null}>
+        <Call
+            module="../observation/register_file"
+            in={{
+                registration: $in.registration,
+                path: $in.path,
+                bytes: $ctx.readFile
+            }}
+        />
+    </If>
 
     <Return
         value={{

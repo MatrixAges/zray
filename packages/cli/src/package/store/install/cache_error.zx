@@ -1,0 +1,22 @@
+import { Status } from "../cache/model"
+
+export type Input = Status
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    return match in {
+        Status.Ready => null,
+        Status.InvalidPackageCacheDirectory => "InvalidPackageCacheDirectory",
+        Status.InvalidArchiveDigest => "InvalidArchiveDigest",
+        Status.PackageNotCached => "PackageNotCached",
+        Status.CorruptPackageStore => "CorruptPackageStore",
+        Status.InvalidPackageReceipt => "InvalidPackageReceipt",
+        Status.InvalidPackageArchivePath => "InvalidPackageArchivePath",
+        Status.TooManyPackageEntries => "TooManyPackageEntries",
+        Status.PackageArchiveTooLarge => "PackageArchiveTooLarge",
+        Status.PackageArchiveChecksumMismatch => "PackageArchiveChecksumMismatch",
+        Status.PackageDownloadFailed => "PackageDownloadFailed",
+        _ => "UnsupportedPackageContentEncoding"
+    }
+}

@@ -1,17 +1,14 @@
-import type { Plan } from "./model"
-
-export type Input = [u64, Plan?, string?]
+export type Input = [u64, string?]
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
-    const [row, publication, message] = in
+    const [row, message] = in
 
     $store.binding.effect = {
         row,
-        publication,
         message
     }
 }

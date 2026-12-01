@@ -1,37 +1,15 @@
 <Module>
     <Type from="model" as="Publication" />
-    <Type from="../../exports/publication/model" as="Rows" />
 
     <Args in={Publication.Input} out={Publication.Output} />
 
-    <Call module="../../exports/publication/merge_exports" in={$in.exports} />
+    <If
+        on={$in.names.type_aliases.count + $in.names.constant_aliases.count +
+            $in.functions.count != 0}
+    >
+        <Call fn="select" in={$in} />
 
-    <Call
-        module="../../exports/publication/merge"
-        in={{
-            rows: $in.members,
-            kind: Rows.Kind.Members
-        }}
-    />
-
-    <Call
-        fn="prepare_validation"
-        in={[
-            $in,
-            $ctx.merge_exports,
-            $ctx.merge
-        ]}
-    />
-
-    <If on={$ctx.prepare_validation != null}>
-        <Call module="../../exports/plan" in={$ctx.prepare_validation} />
-
-        <Return
-            value={$ctx.plan.pick([
-                "entry",
-                "duplicate"
-            ])}
-        />
+        <Return value={$ctx.select} />
     </If>
 
     <Return

@@ -1,9 +1,16 @@
 <Module>
     <Type from="model" as="Imports" />
 
-    <Args in={Imports.Input} out={void} />
+    <Args in={Imports.Input} out={Imports.Result} />
 
     <Loop on={$in.row < $in.count}>
         <Call module="step" in={$in} />
     </Loop>
+
+    <Return
+        value={{
+            functions: $ctx.step.functions,
+            published: $ctx.step.published
+        }}
+    />
 </Module>

@@ -1,12 +1,31 @@
-import type { Sections, Work as Output } from "../parallel/model"
+import selectFile from "../parallel/step"
+
+import type { File } from "../inventory/model"
+import type { Sections } from "../parallel/model"
 
 export type Input = [Sections, u32[]]
+
+export type Output = File[]
 
 export default function (in: Input): Output {
     const [sections, changed] = in
 
-    return {
-        sections,
-        changed
-    }
+    const files: File[] = []
+
+    return loop({
+        row: 0,
+        files
+    }, {
+        while: state => state.row < changed.length,
+        next: state => {
+            const file = selectFile([
+                sections,
+                changed[state.row]
+            ])
+
+            state.files = state.files.push(file)[0]
+            state.row += 1
+        },
+        return: state => state.files
+    })
 }

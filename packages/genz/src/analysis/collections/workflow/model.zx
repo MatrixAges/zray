@@ -2,6 +2,7 @@ import type { AstWriter } from "ast_rows"
 import type { CollectionKind } from "core/expression_table/kinds"
 import type { Lowering } from "lowering_host"
 import type { Minimum } from "../../iteration/fields/projection/model"
+import type { Source as ConversionSource } from "../../state/conversion/prepare/model"
 import type { Source as ElementStorage } from "../../state/elements/storage"
 import type { Preparation } from "../result/model"
 import type { CollectionRows } from "./row_shape"
@@ -11,6 +12,7 @@ export { CollectionKind } from "core/expression_table/kinds"
 export type Ast = {
     lower: Lowering,
     writer: AstWriter,
+    conversion: ConversionSource,
     elements: ElementStorage
 }
 
@@ -134,7 +136,7 @@ export type TargetBinding = TargetRequest.Pick("ast", "target") & {
 }
 
 export type ElementWrite = {
-    writer: AstWriter,
+    ast: Ast,
     source_type: u32,
     value: u32
 }
@@ -148,9 +150,7 @@ export type LayoutResult = {
 }
 
 export {
-    ElementAction,
     StateValueMode,
-    convertStateValue,
-    publishCollectionElement
+    convertStateValue
 } from "ast_rows"
 export { lowerExpression } from "lowering_host"

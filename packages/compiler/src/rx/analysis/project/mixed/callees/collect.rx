@@ -1,0 +1,28 @@
+<Module>
+    <Type from="model" as="Callees" />
+    <Type from="workflow" as="Workflow" />
+
+    <Args in={Workflow.Input} out={u32[]} />
+
+    <Call
+        fn="bind"
+        in={{
+            ...$in,
+            position: 0,
+            required_functions: 0,
+            ids: []
+        }}
+    />
+
+    <Loop on={$in.bound.effect.kind != Callees.EffectKind.Done}>
+        <Call
+            module="collect_next"
+            in={{
+                input: $in,
+                bound: $ctx.bind
+            }}
+        />
+    </Loop>
+
+    <Return value={$ctx.collect_next.bound.ids} />
+</Module>

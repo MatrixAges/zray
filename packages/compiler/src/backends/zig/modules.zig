@@ -320,11 +320,7 @@ pub const Batch = struct {
     pub fn identify(self: *const Batch, scratch: std.mem.Allocator, unit: generating.Unit) generating.Error!Lookup {
         const identity = try fingerprint.identify(scratch, self.program, self.names, unit, self.analysis.value, self.public_members);
 
-        const name = if (identity.name) |label| named: {
-            const suffix = label.second orelse break :named label.first;
-
-            break :named try std.fmt.allocPrint(scratch, "{s}:{s}", .{ label.first, suffix });
-        } else switch (unit) {
+        const name = identity.name orelse switch (unit) {
             .function => |id| self.names.functions[@backingInt(id)],
             // Kept beside the value-only file, so a run that needs both finds each one cached.
             .regular => |id| try std.fmt.allocPrint(scratch, "{s}:call", .{self.names.functions[@backingInt(id)]}),
@@ -928,23 +924,34 @@ pub const state = struct {
         buckets: []const u64 = &.{},
     };
     pub fn bind(bindings: *Bindings, program: *const zx.ir.Program, shared: generating.Names, requirements: ?state_codegen.Requirements, application: ?[]const u8, independent: bool) state.Error!File {
-        const entry = @import("generated_state_bindings");
+        const entry = Publication.entry;
         const Input = std.meta.Child(entry.Input);
-        const Stores = std.meta.Child(@FieldType(Input, "stores"));
-        const Initializers = std.meta.Child(@FieldType(Input, "initializers"));
+        const Request = std.meta.Child(@FieldType(Input, "bindings"));
+        const Stores = std.meta.Child(@FieldType(Request, "stores"));
+        const Initializers = std.meta.Child(@FieldType(Request, "initializers"));
         const stores = zx.columns.borrow(Stores, &program.stores);
         const initializers = borrowInitializers(bindings.initializers);
+        const capabilities = requirements orelse state_codegen.Requirements{};
 
         const input: Input = .{
-            .stores = &stores,
-            .type_names = shared.types,
-            .initializers = &initializers.bind(Initializers),
-            .has_requirements = requirements != null,
-            .buckets = bindings.buckets,
-            .application = application,
+            .bindings = &.{
+                .stores = &stores,
+                .type_names = shared.types,
+                .initializers = &initializers.bind(Initializers),
+                .has_requirements = requirements != null,
+                .buckets = bindings.buckets,
+                .application = application,
+            },
+            .writable = program.stores.writable,
+            .independent = independent,
+            .io = capabilities.io,
+            .process = capabilities.process,
+            .cached = bindings.cache != null,
         };
 
-        const plan = entry.executeIn(bindings.allocator, &input) catch |err| return failure(err);
+        var lookup: Publication.Store = &.{ .name = "", .key = &.{}, .source = null };
+        var host: Publication = .{ .cache = bindings.cache, .store_0 = &lookup };
+        const plan = entry.executeIn(bindings.allocator, &input, &host) catch |err| return failure(err);
 
         switch (plan.status) {
             .Ready => {},
@@ -956,17 +963,36 @@ pub const state = struct {
 
         bindings.buckets = plan.buckets;
 
-        var publication = Publication{
-            .allocator = bindings.allocator,
-            .temporary = bindings.temporary,
-            .imports = plan.imports,
-            .writable = program.stores.writable,
-            .independent = independent,
-            .requirements = requirements.?,
-            .cache = bindings.cache,
+        const file = plan.file.?;
+        const allocator = bindings.allocator;
+
+        const source = switch (file.action) {
+            .Reuse => try allocator.dupe(u8, file.source.?),
+            .Render => rendered: {
+                const render_names = file.render_imports.?;
+
+                if (comptime state_codegen.generated) {
+                    var columns = state_codegen.ObjectColumns.fromBindings(render_names, program.stores.writable, independent);
+
+                    columns.application = file.imports[0];
+
+                    break :rendered try state_codegen.renderColumns(allocator, columns, capabilities, true);
+                }
+
+                const objects = try createObjects(bindings.temporary, render_names, program.stores.writable, independent);
+
+                break :rendered try state_codegen.renderWithCapabilities(allocator, objects, capabilities);
+            },
         };
 
-        return publication.run(plan.name);
+        if (file.cache_key) |key| {
+            const cache = bindings.cache.?;
+            cache.generated += 1;
+
+            try cache.put(file.name, key[0..32].*, source);
+        }
+
+        return .{ .name = file.name, .source = source, .imports = file.imports };
     }
     fn available(allocator: std.mem.Allocator, bundle: *const Modules.Bundle, analysis: *const frontend.AnalysisResult) state.Error!bool {
         const entry = @import("generated_state_available");
@@ -999,74 +1025,17 @@ pub const state = struct {
         };
     }
     const Publication = struct {
-        const Self = @This();
-        allocator: std.mem.Allocator,
-        temporary: std.mem.Allocator,
-        imports: []const []const u8,
-        writable: []const bool,
-        independent: bool,
-        requirements: state_codegen.Requirements,
-        cache: ?*Cache,
-        fn run(self: *const Self, name: []const u8) std.mem.Allocator.Error!File {
-            const input: std.meta.Child(entry.Input) = .{
-                .name = name,
-                .key = &.{
-                    .imports = self.imports,
-                    .writable = self.writable,
-                    .independent = self.independent,
-                    .io = self.requirements.io,
-                    .process = self.requirements.process,
-                },
-                .cached = self.cache != null,
-            };
-
-            var lookup: Store = &.{ .name = "", .key = &.{}, .source = null };
-            var lookup_host: Host = .{ .cache = self.cache, .store_0 = &lookup };
-            const publication = entry.executeIn(self.temporary, &input, &lookup_host) catch |err| return failure(err);
-            const allocator = self.allocator;
-
-            const source = switch (publication.action) {
-                .Reuse => try allocator.dupe(u8, publication.source.?),
-                .Render => try self.render(allocator, publication.render_imports.?),
-            };
-
-            if (publication.cache_key) |key| {
-                const cache = self.cache.?;
-                cache.generated += 1;
-
-                try cache.put(publication.name, key[0..32].*, source);
-            }
-
-            return .{ .name = name, .source = source, .imports = self.imports };
-        }
-
         const entry = @import("generated_publish_state");
         const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
         const Lookup = std.meta.Child(Store);
-
-        const Host = struct {
-            cache: ?*Cache,
-            store_0: *Store,
-            reply: Lookup = undefined,
-            pub fn commit(self: *Host, pending: entry.zx_pending) std.mem.Allocator.Error!void {
-                const request = pending.store_0 orelse return;
-                self.reply = request.*;
-                self.reply.source = try self.cache.?.get(request.name, request.key[0..32].*);
-                self.store_0.* = &self.reply;
-            }
-        };
-        fn render(self: *const Self, allocator: std.mem.Allocator, render_names: []const []const u8) std.mem.Allocator.Error![]const u8 {
-            if (comptime state_codegen.generated) {
-                var columns = state_codegen.ObjectColumns.fromBindings(render_names, self.writable, self.independent);
-
-                columns.application = self.imports[0];
-
-                return state_codegen.renderColumns(allocator, columns, self.requirements, true);
-            }
-
-            const objects = try createObjects(self.temporary, render_names, self.writable, self.independent);
-
-            return state_codegen.renderWithCapabilities(allocator, objects, self.requirements);
+        cache: ?*Cache,
+        store_0: *Store,
+        reply: Lookup = undefined,
+        pub fn commit(self: *Publication, pending: entry.zx_pending) std.mem.Allocator.Error!void {
+            const request = pending.store_0 orelse return;
+            self.reply = request.*;
+            self.reply.source = try self.cache.?.get(request.name, request.key[0..32].*);
+            self.store_0.* = &self.reply;
         }
         fn appendFile(bundle: *Modules.Bundle, file: Modules.File) std.mem.Allocator.Error!void {
             const old = bundle.modules;

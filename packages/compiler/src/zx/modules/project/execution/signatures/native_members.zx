@@ -1,0 +1,47 @@
+import memory from "memory"
+
+import fromBinding from "../../exports/signatures/from_binding"
+
+import type { Input as Publication, Member } from "./publication_model"
+
+export type Input = Publication.Pick("native_bindings", "kinds")
+
+export type Output = Member[]
+
+export default function (in: Input): Output {
+    const { kinds, native_bindings } = in
+
+    const members: Member[] = []
+
+    return loop({
+        row: 0,
+        members
+    }, {
+        while: state => state.row < native_bindings.count,
+        next: state => {
+            const index = state.row
+            const member = fromBinding({
+                facts: native_bindings.facts,
+                kinds,
+                index
+            })
+
+            if (member != null) {
+                state.members = state.members.push({
+                    ...member,
+                    name:
+                        (
+                            memory.readTextColumn(
+                                native_bindings.names,
+                                index,
+                                false
+                            ) ?? ""
+                        )
+                })[0]
+            }
+
+            state.row += 1
+        },
+        return: state => state.members
+    })
+}

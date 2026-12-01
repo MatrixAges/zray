@@ -1,0 +1,25 @@
+<Module>
+    <Type from="interface_batch" as="Batch" />
+    <Type from="index" as="Host" />
+
+    <Args in={Batch.Input} out={Batch.Output} />
+
+    <Loop on={$in.status == Host.Admission.Valid && $in.index < $in.declarations.length}>
+        <Call
+            module="read"
+            in={{
+                ...$in,
+                index: 0,
+                interfaces: [],
+                status: Host.Admission.Valid
+            }}
+        />
+    </Loop>
+
+    <Return
+        value={$ctx.read.pick([
+            "interfaces",
+            "status"
+        ])}
+    />
+</Module>

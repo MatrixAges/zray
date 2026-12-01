@@ -569,6 +569,16 @@ pub fn saveMemo(cache: ?*Self, allocator: std.mem.Allocator, memo: *const Memo) 
 const Storage = struct {
     const stack_capacity = 256;
     const path_capacity = 512;
+    const seed_marker = "zxc.zig.source.v2\n";
+    const seed_header_width = seed_marker.len + 2 * 65 + 17;
+
+    const header_width = if (generated_parser) width: {
+        const constants = @import("generated_generation_cache_constants").@"zx.constants";
+
+        std.debug.assert(constants.marker.len == constants.marker_width);
+
+        break :width constants.header_width;
+    } else seed_header_width;
     io: std.Io,
     directory: []const u8,
     compiler_hex: [64]u8,
@@ -596,38 +606,31 @@ const Storage = struct {
         defer file.close(self.io);
 
         const total = try file.length(self.io);
+        var seed_buffer: [if (generated_parser) 0 else seed_header_width]u8 = undefined;
+        const expected = if (comptime generated_parser) {} else self.seedHeader(&seed_buffer, &seed_key, total, true) orelse return error.InvalidCache;
+        var recorded: [header_width]u8 = undefined;
 
-        if (comptime generated_parser) {
-            const constants = @import("generated_generation_cache_constants").@"zx.constants";
+        if (try file.readPositionalAll(self.io, &recorded, 0) != recorded.len) return error.InvalidCache;
+
+        const size: usize = if (comptime generated_parser) checked: {
             const inspect = @import("generated_generation_cache_inspect");
-
-            comptime std.debug.assert(constants.marker.len == constants.marker_width);
-
-            var recorded: [constants.header_width]u8 = undefined;
-
-            if (try file.readPositionalAll(self.io, &recorded, 0) != recorded.len) return error.InvalidCache;
-
             var empty = std.heap.FixedBufferAllocator.init(&.{});
 
-            const checked = (inspect.executeValue(empty.allocator(), &.{
+            const length = (inspect.executeValue(empty.allocator(), &.{
                 .header = &recorded,
                 .compiler = &self.compiler_hex,
                 .key = location.key,
                 .size = total,
             }) catch unreachable) orelse return error.InvalidCache;
 
-            return try self.readPayload(allocator, file, @intCast(checked), recorded.len);
-        }
+            break :checked @intCast(length);
+        } else checked: {
+            if (!std.mem.eql(u8, &recorded, expected.bytes)) return error.InvalidCache;
 
-        var buffer: [stack_capacity]u8 = undefined;
-        const expected = self.seedHeader(&buffer, &seed_key, total, true) orelse return error.InvalidCache;
-        var received: [stack_capacity]u8 = undefined;
-        const recorded = received[0..expected.bytes.len];
+            break :checked expected.payload_size;
+        };
 
-        if (try file.readPositionalAll(self.io, recorded, 0) != recorded.len) return error.InvalidCache;
-        if (!std.mem.eql(u8, recorded, expected.bytes)) return error.InvalidCache;
-
-        return try self.readPayload(allocator, file, expected.payload_size, recorded.len);
+        return try self.readPayload(allocator, file, size, recorded.len);
     }
     fn readPayload(self: Storage, allocator: std.mem.Allocator, file: std.Io.File, size: usize, offset: usize) ![]u8 {
         const source = try allocator.alloc(u8, size);
@@ -681,14 +684,10 @@ const Storage = struct {
 
         defer file.close(self.io);
 
-        const header = frame.header;
-        const written = try file.writeStreaming(self.io, header, &.{source}, 1);
+        var writer = file.writerStreaming(self.io, &.{});
+        var parts = [_][]const u8{ frame.header, source };
 
-        if (written < header.len) try file.writeStreamingAll(self.io, header[written..]);
-
-        const payload_written = written -| header.len;
-
-        try file.writeStreamingAll(self.io, source[payload_written..]);
+        writer.interface.writeVecAll(&parts) catch return writer.err.?;
 
         return true;
     }
@@ -699,17 +698,15 @@ const Storage = struct {
     const SeedHeader = struct { bytes: []const u8, payload_size: usize };
 
     fn seedHeader(self: *const Storage, buffer: []u8, key: []const u8, size: u64, reading: bool) ?SeedHeader {
-        const marker = "zxc.zig.source.v2\n";
-        const header_size = marker.len + 2 * 65 + 17;
         const maximum_source = 64 * 1024 * 1024;
 
-        if (reading and size < header_size) return null;
+        if (reading and size < seed_header_width) return null;
 
-        const payload_size = if (reading) size - header_size else size;
+        const payload_size = if (reading) size - seed_header_width else size;
 
         if (payload_size > maximum_source) return null;
 
-        const bytes = std.fmt.bufPrint(buffer, marker ++ "{s}\n{s}\n{x:0>16}\n", .{ &self.compiler_hex, key, payload_size }) catch unreachable;
+        const bytes = std.fmt.bufPrint(buffer, seed_marker ++ "{s}\n{s}\n{x:0>16}\n", .{ &self.compiler_hex, key, payload_size }) catch unreachable;
 
         return .{ .bytes = bytes, .payload_size = @intCast(payload_size) };
     }
@@ -723,8 +720,7 @@ pub const Fingerprint = struct {
     const Uniqueness = @import("genz").zx.function_analysis.Uniqueness;
     const generated_plans = generated and @typeInfo(@FieldType(Uniqueness.Plan, "renewals")) == .@"struct";
     pub const Unit = @import("genz").zx.modules.Unit;
-    const CacheName = struct { first: []const u8, second: ?[]const u8 };
-    const Identity = struct { name: ?CacheName = null, digest: [32]u8 };
+    const Identity = struct { name: ?[]const u8 = null, digest: [32]u8 };
     hash: Hash,
     program: ir.Program,
     current_function: ?ir.FunctionId = null,
@@ -1058,7 +1054,7 @@ pub const Fingerprint = struct {
                 else => std.debug.panic("generation fingerprint failed: {s}", .{@errorName(err)}),
             };
 
-            return .{ .name = zx.columns.view(CacheName, identity.name), .digest = identity.digest[0..32].* };
+            return .{ .name = identity.name, .digest = identity.digest[0..32].* };
         }
     };
 };

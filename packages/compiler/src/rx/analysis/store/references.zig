@@ -83,22 +83,10 @@ const Work = struct {
 
         return &self.definitions[self.sources.at(source).store];
     }
-    pub fn publishDeclaration(self: *Work, row: usize, from: *const rx.ast.Attribute, namespace: []const u8) Declarations.Error!void {
-        const objects = self.definition(row).objects;
+    pub fn publishPlanned(self: *Work, rows: anytype) std.mem.Allocator.Error!void {
+        try self.bindings.ensureUnusedCapacity(self.temporary, rows.len);
 
-        if (objects.len == 0) return;
-
-        const identities = zx.memory.borrowTextColumn("identity", objects);
-        const columns: Bindings.Columns = .{ .names = zx.memory.borrowTextColumn("name", objects), .types = zx.memory.borrowNestedColumn(zx.ir.TypeId, &.{ "initial", "output_type" }, objects), .count = objects.len };
-        const Publication = std.meta.Child(std.meta.Child(@FieldType(ScopeInput, "publication")));
-        const publication = zx.columns.view(Publication, .{ .scope = namespace, .identities = &identities });
-        const result = try executeScope(self.temporary, &.{ .getters = &columns.view(std.meta.Child(@FieldType(ScopeInput, "getters"))), .known = null, .publication = &publication });
-        const published = result.publication.?;
-
-        if (!published.valid) return self.fail(from.value_location, "Store Object names must be identifiers");
-        try self.bindings.ensureUnusedCapacity(self.temporary, published.rows.len);
-
-        for (published.rows) |object| {
+        for (rows) |object| {
             self.bindings.appendAssumeCapacity(.{ .name = try self.allocator.dupe(u8, object.name), .path = object.path, .type_id = object.type_id });
         }
     }
@@ -211,7 +199,6 @@ pub const Bindings = struct {
         const input: ScopeInput = .{
             .getters = &columns.view(std.meta.Child(@FieldType(ScopeInput, "getters"))),
             .known = if (infer_types) &known else null,
-            .publication = null,
         };
 
         var result = try executeScope(arena.allocator(), &input);

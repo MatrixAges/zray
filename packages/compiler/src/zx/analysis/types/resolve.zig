@@ -341,17 +341,17 @@ pub const Batch = struct {
             else => unreachable,
         };
 
-        if (result.diagnostic.message.len != 0) return .{
-            .code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), result.diagnostic.code) orelse unreachable,
-            .span = .{ .start = @intCast(result.diagnostic.start), .end = @intCast(result.diagnostic.end) },
-            .message = result.diagnostic.message,
+        if (result.diagnostic) |issue| return .{
+            .code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse unreachable,
+            .span = .{ .start = @intCast(issue.start), .end = @intCast(issue.end) },
+            .message = issue.message,
         };
-
-        for (result.ids, 0..) |id, index| request.ids[index] = @fromBackingInt(id);
 
         if (result.publication) |plan| {
             try @import("../semantic/merging/commit.zig").commitPlan(request.allocator, request.target, null, plan);
         }
+
+        for (result.ids, 0..) |id, index| request.ids[index] = @fromBackingInt(id);
 
         return null;
     }

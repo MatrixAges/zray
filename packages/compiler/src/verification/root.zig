@@ -3,8 +3,13 @@ const zx = @import("zx");
 const frontend = @import("frontend");
 
 pub fn hasContracts(program: *const zx.ir.Program) bool {
+    return requiresProof(program, false, false);
+}
+
+pub fn requiresProof(program: *const zx.ir.Program, skip: bool, force: bool) bool {
     if (comptime !@import("parser_options").generated_parser) {
-        if (program.contracts.count() != 0) return true;
+        if (skip) return false;
+        if (force or program.contracts.count() != 0) return true;
 
         for (program.functions.contracts) |contracts| {
             if (contracts.count() != 0) return true;
@@ -17,6 +22,8 @@ pub fn hasContracts(program: *const zx.ir.Program) bool {
     const Input = std.meta.Child(rule.Input);
 
     const input: Input = .{
+        .skip = skip,
+        .force = force,
         .root_count = program.contracts.count(),
         .functions = zx.columns.slice(@FieldType(Input, "functions"), program.functions.contracts),
     };
@@ -170,7 +177,6 @@ pub const Conditions = struct {
         const Store = std.meta.Child(@FieldType(verify.zx_pending, "store_0"));
         const Operation = std.meta.Child(Store);
         const Path = std.meta.Child(@FieldType(Operation, "flow"));
-        const Evaluated = std.meta.Child(@typeInfo(@FieldType(Operation, "evaluation")).optional.child);
         const Parameters = @typeInfo(@FieldType(Operation, "parameters")).optional.child;
         const Parameter = std.meta.Elem(@FieldType(std.meta.Child(Parameters), "rows"));
         const unit: terms.Value = .{ .fields = &.{} };
@@ -182,19 +188,18 @@ pub const Conditions = struct {
         }
         pub fn call(conditions: *Conditions) zx.Error!terms.Evaluation {
             var runner: Runner = .{ .conditions = conditions };
-            _ = try runner.admit(called, conditions.allocator);
+            const outcome = try runner.admit(called, conditions.allocator);
 
-            return runner.result;
+            return conditions.graph.?.materialize(outcome.merged.?, .{ .start = 0, .end = 0 });
         }
+
         const Runner = struct {
             conditions: *Conditions,
-            result: terms.Evaluation = undefined,
             store_0: *Store = undefined,
             store_2: *Graph.Definitions = undefined,
             store_1: *ContractExecution.ReturnLedger = undefined,
             operation: Operation = undefined,
             flow: Path = undefined,
-            evaluation: Evaluated = undefined,
             fn admit(self: *Runner, comptime rule: type, allocator: std.mem.Allocator) zx.Error!rule.Output {
                 const conditions = self.conditions;
                 const Entry = std.meta.Child(rule.Input);
@@ -221,8 +226,6 @@ pub const Conditions = struct {
                     .step = .RunBody,
                     .parameters = null,
                     .flow = &.{ .path = "true", .violations = &.{} },
-                    .merged = null,
-                    .evaluation = null,
                     .definitions = null,
                 };
 
@@ -244,7 +247,7 @@ pub const Conditions = struct {
                 const operation = pending.store_0 orelse return;
                 const conditions = self.conditions;
                 const flow = operation.flow;
-                var evaluation: ?*const Evaluated = null;
+
                 self.flow = flow.*;
 
                 switch (operation.step) {
@@ -254,19 +257,12 @@ pub const Conditions = struct {
                     },
                     .RunBody => self.flow = try ContractExecution.executeBody(conditions, conditions.program.body.block(), flow),
                     .CheckUnit => self.flow = try ContractExecution.apply(conditions, .Returned, flow, unit),
-                    .Materialize => {
-                        self.result = try conditions.graph.?.materialize(operation.merged.?, .{ .start = 0, .end = 0 });
-                        self.evaluation = .{ .value = std.mem.asBytes(&self.result.value), .safe = self.result.safe };
-                        evaluation = &self.evaluation;
-                    },
                 }
 
                 self.operation = .{
                     .step = operation.step,
                     .parameters = null,
                     .flow = &self.flow,
-                    .merged = null,
-                    .evaluation = evaluation,
                     .definitions = if (conditions.graph) |graph| graph.definitions else null,
                 };
 

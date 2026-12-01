@@ -1,6 +1,4 @@
 import integers from "std:integer"
-import readByte from "core/column_view/byte"
-import readWord from "core/column_view/u32"
 import memory from "memory"
 
 import decode from "../../../function/levels/decode"
@@ -10,32 +8,21 @@ import type { Reads as Input } from "./model"
 export type Output = bool
 
 export default function (in: Input): Output {
+    const { reads } = in
+
     return loop({
         index: 0,
         same: true
     }, {
-        while: state => state.same && state.index < in.kinds.count,
+        while: state => state.same && state.index < reads.kinds.length,
         next: state => {
             const { index } = state
-            const kind = integers.widenByte(readByte({
-                column: in.kinds,
-                row: index
-            }))
-            const body = integers.widen(readWord({
-                ...in.functions,
-                row: index
-            }))
-            const slot = integers.widen(readWord({
-                ...in.slots,
-                row: index
-            }))
+            const kind = integers.widenByte(reads.kinds[index])
+            const body = integers.widen(reads.functions[index])
+            const slot = integers.widen(reads.slots[index])
             const current = memory.loadAtomicCell(in.tables[kind], body, slot)
 
-            state.same =
-                decode(current) == decode(readByte({
-                    column: in.values,
-                    row: index
-                }))
+            state.same = decode(current) == decode(reads.values[index])
             state.index += 1
         },
         return: state => state.same

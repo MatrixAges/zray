@@ -1,6 +1,4 @@
 const std = @import("std");
-const Function = @import("function.zig");
-const Level = @import("summaries.zig").Level;
 const Growth = @import("row_output.zig").Growth;
 const Memo = @import("memo.zig");
 const Slots = @import("slots.zig");
@@ -30,16 +28,12 @@ dirty: []bool,
 results: []Result,
 
 memo_rows: BodyRows = undefined,
-const result_size = @max(@sizeOf(Settled), @sizeOf(Demanded), @sizeOf(Function.Plan));
-const result_alignment = @max(@alignOf(Settled), @alignOf(Demanded), @alignOf(Function.Plan));
 
-const Result = struct {
-    // Intake binds this address before acquiring the worker's publication.
-    bytes: [result_size]u8 align(result_alignment),
+const Result = extern union {
+    settled: Found(.settled),
+    demanded: Found(.demanded),
+    planned: Found(.planned),
 };
-
-pub const Settled = struct { passed: @FieldType(Memo.Settled, "passed"), output: []const Level, reads: []const Function.Read };
-pub const Demanded = struct { marks: []const Function.Mark, grew: bool, growth: Growth.Rows, reads: []const Function.Read };
 
 pub fn init(allocator: std.mem.Allocator, pool: *Pool, slots: Slots, summaries: *Summaries, bodies: *const Bodies, recursive: []const bool) Error!Self {
     const count = bodies.units.len;
@@ -79,15 +73,11 @@ pub fn kept(self: *const Self) std.mem.Allocator {
 }
 
 pub fn Found(comptime kind: Memo.Kind) type {
-    return switch (kind) {
-        .settled => Settled,
-        .demanded => Demanded,
-        .planned => Function.Plan,
-    };
+    return *const compute.Output(kind, kind != .planned);
 }
 
-pub fn resultSlot(self: *const Self, comptime kind: Memo.Kind, index: usize) *const Found(kind) {
-    return @ptrCast(&self.results[index].bytes);
+pub fn result(self: *const Self, comptime kind: Memo.Kind, index: usize) Found(kind) {
+    return @field(self.results[index], @tagName(kind));
 }
 
 fn Task(comptime kind: Memo.Kind) type {
@@ -120,26 +110,13 @@ fn Task(comptime kind: Memo.Kind) type {
                 input.growth = &growth;
             }
 
-            const slot: *Found(kind) = @ptrCast(&self.results[index].bytes);
+            const output = try input.owner.create(std.meta.Child(Found(kind)));
 
-            slot.* = try analyze(kind != .planned, input);
+            output.* = try compute.run(kind, kind != .planned, input);
+
+            @field(self.results[index], @tagName(kind)) = output;
+
             _ = Schedule.transition(self.states, index, .Complete);
-        }
-
-        fn analyze(comptime deferred: bool, input: compute.Request) Error!Found(kind) {
-            const result = try compute.run(kind, deferred, input);
-            const record = result.record;
-
-            return switch (kind) {
-                .settled => .{ .passed = record.passed, .output = record.output, .reads = result.reads },
-                .demanded => .{
-                    .marks = record.marks,
-                    .grew = record.grew,
-                    .growth = .{ .normalized = record.normalized, .renewed = record.renewed },
-                    .reads = result.reads,
-                },
-                .planned => record.plan(),
-            };
         }
     };
 }
@@ -151,30 +128,20 @@ pub const Schedule = struct {
     fn cells(words: []u32) []std.atomic.Value(State) {
         return @ptrCast(words);
     }
-    pub fn scan(words: []u32, dirty: []bool, recursive: []const bool, indices: @import("work.zig").Round.Window, first: usize, end: usize) ?usize {
-        for (first..end) |pos| {
-            const index = indices.at(pos);
+    pub fn canOffer(words: []u32, dirty: []bool, index: usize) bool {
+        const status = cells(words)[index].load(.acquire);
 
-            switch (cells(words)[index].load(.acquire)) {
-                .idle => {},
-                .ready, .held => if (!dirty[index]) continue,
-                .queued => {
-                    dirty[index] = false;
+        const offered = switch (status) {
+            .idle => true,
+            .ready, .held => dirty[index],
+            .queued, .running, .waiting, .failed => false,
+        };
 
-                    continue;
-                },
-                .running, .waiting, .failed => continue,
-            }
+        if (offered or status == .queued) dirty[index] = false;
 
-            if (recursive[index]) continue;
-
-            dirty[index] = false;
-
-            return pos;
-        }
-
-        return null;
+        return offered;
     }
+
     pub fn transition(words: []u32, index: usize, event: Event) bool {
         const state = &cells(words)[index];
 

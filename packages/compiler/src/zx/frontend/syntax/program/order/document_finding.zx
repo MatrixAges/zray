@@ -1,0 +1,25 @@
+import type { Output as Input } from "../../../../../lint/source/model"
+import type { Diagnostic } from "../../../lexer/model"
+
+export type Output = Diagnostic?
+
+export default function (in: Input): Output {
+    const { message, naming, style, first_start, first_end } = in
+
+    if (message == null) {
+        return null
+    }
+
+    const code = match {
+        naming == true => "naming",
+        style == true => "style",
+        _ => "spacing"
+    }
+
+    return {
+        code,
+        message,
+        start: first_start,
+        end: first_end
+    }
+}

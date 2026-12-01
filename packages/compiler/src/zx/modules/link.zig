@@ -235,7 +235,7 @@ fn publish(frame: *Frame, row: usize, mapping: []const u32) model.Error!ir.Progr
 }
 
 const EntryPublication = struct {
-    const Surface = @import("artifact/surface.zig").Publication;
+    const surface_view = @import("artifact/surface.zig");
     const validation = @import("../ir/validate.zig");
     const Retained = @import("link/artifact/binding/host.zig").Retained;
     const destination = model.FunctionPublication.Descriptors;
@@ -254,10 +254,9 @@ const EntryPublication = struct {
     };
     pub fn finish(allocator: std.mem.Allocator, temporary: std.mem.Allocator, module: *const model.Module, function: ?Retained, state: Target, mapping: []const ir.TypeId) model.Error!ir.Program {
         const source_stores = zx.columns.columns(Store, module.stores);
-        var surface: Surface(std.meta.Child(@FieldType(Input, "surface"))) = undefined;
+        var surface: surface_view.Publication(std.meta.Child(@FieldType(Input, "surface"))) = undefined;
 
         surface.init(module.exports, module.constant_exports, .{ .mapped = mapping });
-        errdefer surface.release(allocator);
 
         const target: Destination = .{ .current = state.functions.count() };
         var arena = std.heap.ArenaAllocator.init(temporary);
@@ -275,7 +274,7 @@ const EntryPublication = struct {
             .retained = if (function) |value| zx.columns.pointer(Entry, value) else null,
         };
 
-        var host = surface.host(allocator, state.functions, allocator);
+        var host: surface_view.FunctionHost = .{ .functions = state.functions, .allocator = allocator };
         const outcome = rule.executeIn(allocator, &request, &host) catch |err| return model.publicationError(err);
         const published = outcome orelse return error.InvalidModule;
 
@@ -285,8 +284,8 @@ const EntryPublication = struct {
             .native_modules = state.native_modules,
         };
 
-        const linked = result.fromPublication(published.path, published, tables, surface.exports(), surface.constants());
-
+        const declarations = try surface_view.Owned.materialize(allocator, published.surface);
+        const linked = result.fromPublication(published.path, published, tables, declarations.types, declarations.constants);
         _ = try validation.verifyIn(scratch, &linked, .{}, null) orelse return error.InvalidIr;
 
         return linked;

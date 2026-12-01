@@ -32,6 +32,7 @@ export type Input = Operation.Omit(
     "source_type",
     "expression_types",
     "result_type",
+    "conversion",
     "arguments",
     "frontier",
     "in_place",
@@ -57,6 +58,7 @@ export default function (in: Input): Output {
     const source_type = in.rows.types[integers.widen(target)]
     const result_type = in.rows.types[id]
     const elements = in.ast.elements
+    const conversion = in.ast.conversion
     const source_index = integers.widen(source_type)
     const chosen = elements.active && elements.selected[source_index]
 
@@ -96,6 +98,22 @@ export default function (in: Input): Output {
         source_type,
         expression_types: in.rows.types,
         result_type,
+        conversion: {
+            source: conversion.pick([
+                "types",
+                "queries",
+                "selected",
+                "element_storage"
+            ]),
+            resources: {
+                frame: conversion.frame,
+                writer: conversion.writer,
+                types: conversion.tables,
+                table: conversion.types,
+                referenced: conversion.referenced
+            },
+            shared: conversion.shared
+        },
         arguments: memory.borrowU32Range(
             in.rows.collection_arguments,
             integers.widen(in.rows.collection_first[payload]),

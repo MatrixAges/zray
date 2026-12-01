@@ -1,0 +1,12 @@
+<Module>
+    <Type from="model" as="Transform" />
+    <Type from="../../state/elements/execute_model" as="Element" />
+
+    <Args in={Transform.ElementCapture} out={Element.Published} />
+
+    <Call fn="capture_request" in={$in} />
+
+    <Call module="../../state/elements/execute" />
+
+    <Return value={$ctx.execute} />
+</Module>

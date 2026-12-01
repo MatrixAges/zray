@@ -1,11 +1,12 @@
 <Module>
     <Type from="core/ir/body" as="IR" />
     <Type from="core/native_module_table/model" as="Native" />
+    <Type from="../expression_program/input" as="Program" />
 
     <Args
         in={{
             body: IR.Body,
-            values_only: bool,
+            mode: Program.Mode,
             file_name: string,
             native_modules: Native.Modules,
             borrow_native_modules: bool
@@ -13,11 +14,11 @@
         out={{
             body: IR.Body,
             file_name: string,
-            native_modules: Native.Modules?
+            native_modules: Native.Modules
         }}
     />
 
-    <If on={$in.values_only}>
+    <If on={$in.mode == Program.Mode.Expression}>
         <Call
             module="values"
             in={{
@@ -33,7 +34,8 @@
                     symbols: $ctx.values.symbols,
                     expressions: $ctx.values.expressions
                 },
-                file_name: $in.file_name
+                file_name: $in.file_name,
+                native_modules: $in.native_modules
             }}
         />
     </If>
@@ -54,7 +56,7 @@
         value={{
             body: $ctx.own_body,
             file_name: $ctx.description,
-            native_modules: $ctx.native_modules
+            native_modules: $ctx.native_modules ?? $in.native_modules
         }}
     />
 </Module>

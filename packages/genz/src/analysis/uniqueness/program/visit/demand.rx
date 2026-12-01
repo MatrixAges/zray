@@ -13,14 +13,11 @@
     />
 
     <If on={$in.save != null}>
-        <Call fn="../../retain/rows" in={$in.save.marks} />
-
-        <Call module="../../memo/table/store" in={$in.save.memo} />
+        <Call module="../../memo/table/store" in={$in.save} />
 
         <Return
             value={{
                 ...$ctx.marks,
-                marks: $ctx.rows,
                 publication: $ctx.store,
                 retain_growth: $in.origin == Visit.Origin.Ahead && $in.grew,
                 install_growth: $in.origin != Visit.Origin.Analyze
@@ -31,7 +28,6 @@
     <Return
         value={{
             ...$ctx.marks,
-            marks: null,
             publication: null,
             retain_growth: $in.origin == Visit.Origin.Ahead && $in.grew,
             install_growth: $in.origin != Visit.Origin.Analyze

@@ -5,31 +5,14 @@ const abi = @import("cli_abi").layouts;
 pub const constants = @import("cli_source").store_constants.@"zx.constants";
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{@This()}).resolve;
 const prepare_cache = @import("cli_source").materialize_package_archive;
-const archive_io = abi.@"zig:package_cache_host";
-const Staged = *const archive_io.Staged;
+const Staged = *const abi.@"zig:package_cache_host".Staged;
 const RenameStatus = abi.@"zig:package_extract_host".RenameStatus;
 const ExtractRule = @import("cli_source").extract_staged_archive;
 const ArchiveInput = std.meta.Child(@FieldType(std.meta.Child(ExtractRule.Input), "archive"));
 const Unpacked = std.meta.Child(@FieldType(ArchiveInput, "payload"));
 const ArchiveTransfer = abi.@"zig:package_download_host".ArchiveTransfer;
 
-pub fn preparePackage(allocator: std.mem.Allocator, io: std.Io, request: *const archive_io.ArchiveRequest) error{OutOfMemory}!*const archive_io.ArchiveResult {
-    const result = try allocator.create(archive_io.ArchiveResult);
-
-    result.* = if (prepareArchive(io, allocator, request)) |directory|
-        .{ .directory = directory, .error_name = null }
-
-    else |err|
-        .{ .directory = null, .error_name = if (err == error.OutOfMemory) return error.OutOfMemory else @errorName(err) };
-
-    return result;
-}
-
 pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Release, source_base: []const u8, cache_root: []const u8, offline: bool) ![]u8 {
-    return prepareArchive(io, allocator, &.{ .source = release.archive, .expected = release.sha256, .base = source_base, .cache = cache_root, .offline = offline });
-}
-
-fn prepareArchive(io: std.Io, allocator: std.mem.Allocator, request: *const archive_io.ArchiveRequest) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -50,11 +33,11 @@ fn prepareArchive(io: std.Io, allocator: std.mem.Allocator, request: *const arch
     io.random(&nonce);
 
     const result = try prepare_cache.executeIn(temporary, &.{
-        .offline = request.offline,
-        .cache = request.cache,
-        .expected = request.expected,
-        .source = request.source,
-        .base = request.base,
+        .offline = offline,
+        .cache = cache_root,
+        .expected = release.sha256,
+        .source = release.archive,
+        .base = source_base,
         .nonce = &nonce,
     }, &stores, io);
 

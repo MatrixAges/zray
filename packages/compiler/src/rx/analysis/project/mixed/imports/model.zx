@@ -1,34 +1,29 @@
+import type { TextColumn } from "memory"
+import type { Request as Symbols } from "../../../../../zx/modules/binding/model"
 import type {
-    Bindings,
-    Request as Symbols
-} from "../../../../../zx/modules/binding/model"
+    FunctionRow,
+    Members
+} from "../../../../../zx/modules/binding/publication/model"
 
-export type Input = {
+export type Result = {
+    functions: FunctionRow[],
+    published: FunctionRow[]
+}
+
+export type Input = Result & {
     count: u64,
     symbols: Symbols[],
     row: u64
 }
 
 export type Rows = {
-    prefix: u64,
-    retained: u64,
+    members: Members,
+    namespaces: TextColumn,
     exported: bool
-}
-
-export type Plan = {
-    exported: bool,
-    prefix: u64,
-    selection: {
-        aliases: Bindings,
-        constants: Bindings,
-        functions: Bindings,
-        namespace?: string
-    }
 }
 
 export type Effect = {
     row: u64,
-    publication?: Plan,
     message?: string,
     rows?: Rows
 }

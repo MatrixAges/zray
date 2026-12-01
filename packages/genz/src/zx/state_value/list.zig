@@ -15,7 +15,7 @@ pub const proven = representation.proven;
 pub const owned = representation.owned;
 pub const borrowed = representation.borrowed;
 pub const items = if (uses_generated) Emission.items else representation.items;
-pub const wrap = if (uses_generated) Emission.wrap else representation.wrap;
+pub const wrap = representation.wrap;
 pub const reserve = representation.reserve;
 
 pub fn expression(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
@@ -27,11 +27,10 @@ pub const Emission = struct {
     const generated = @import("generated_state_list");
     const Call = std.meta.Child(generated.Input);
     const Query = std.meta.Child(@FieldType(Call, "request"));
-    const Operation = @FieldType(Query, "operation");
     pub const Ast = std.meta.Child(@FieldType(Query, "ast"));
     const publication = @import("../construction/publication.zig");
 
-    fn lower(self: *Lower, id: ir.TypeId, operation: Operation, value: node.ExpressionId, flag: bool) Lower.Error!node.ExpressionId {
+    pub fn items(self: *Lower, id: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
         const ast = borrow(self);
         const ast_writer = publication.Writer.init(self);
         const writer = ast_writer.bind();
@@ -40,11 +39,11 @@ pub const Emission = struct {
             .lower = @ptrCast(self),
             .writer = @ptrCast(&writer),
             .type_id = @backingInt(id),
-            .request = &.{ .operation = operation, .value = @backingInt(value), .ast = &ast },
+            .request = &.{ .operation = .Items, .value = @backingInt(value), .ast = &ast },
             .state_active = self.state_active,
             .represented = self.state_plan.selected,
             .type_kinds = self.program.types.kinds,
-            .flag = flag,
+            .flag = false,
         };
 
         var scratch = std.heap.ArenaAllocator.init(self.workspace);
@@ -69,13 +68,5 @@ pub const Emission = struct {
             .field_name = view.slice(@FieldType(Ast, "field_name"), fields.name.values.items),
             .field_value = view.slice(@FieldType(Ast, "field_value"), fields.value.values.items),
         };
-    }
-
-    pub fn items(self: *Lower, id: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-        return lower(self, id, .Items, value, false);
-    }
-
-    pub fn wrap(self: *Lower, id: ir.TypeId, value: node.ExpressionId, has_header: bool) Lower.Error!node.ExpressionId {
-        return lower(self, id, .Wrap, value, has_header);
     }
 };

@@ -1,0 +1,18 @@
+import type { StatementSpan } from "ast_rows"
+import type { Publish } from "../collect/model"
+import type { Collection } from "./model"
+
+export { default as bindCallback } from "../../aggregate/execute/publish_operand"
+
+export type Input =
+    Collection.Pick("ast", "callback", "result_type", "element_name") & {
+        result: u32,
+        map: bool
+    }
+
+export type Output = Publish.Pick("result", "value", "index") & {
+    outer: StatementSpan,
+    callback_binding: StatementSpan,
+    element_binding: StatementSpan,
+    element_body: StatementSpan
+}

@@ -9,6 +9,7 @@ const entry = @import("generated_execute_transform");
 const Input = std.meta.Child(entry.Input);
 const Ast = std.meta.Child(@FieldType(Input, "ast"));
 const Elements = std.meta.Child(@FieldType(Ast, "elements"));
+const Conversion = @import("../state_value/conversion.zig").Emission;
 const Sort = std.meta.Child(std.meta.Child(@FieldType(Input, "sort")));
 const SortErrors = std.meta.Child(@FieldType(Sort, "error_source"));
 const Facts = std.meta.Child(@FieldType(Input, "facts"));
@@ -107,6 +108,9 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
     const elements = @import("../state_value/element_emission.zig").borrowSource(Elements, self, &types);
     const ast_writer = AstWriterStorage.init(self);
     const writer = ast_writer.bind();
+    var conversion_types: Conversion.Types = undefined;
+    var conversion_tables: Conversion.Tables = undefined;
+    const conversion = Conversion.borrowSource(self, &writer, &conversion_types, &conversion_tables);
     const current = self.state_symbols.current();
     const previous = current.*;
 
@@ -117,7 +121,14 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
     const program: *const ir.Program = &self.program;
 
     const input: Input = .{
-        .ast = &.{ .writer = @ptrCast(&writer), .lower = @ptrCast(self), .elements = &elements },
+        .ast = &.{
+            .writer = @ptrCast(&writer),
+            .lower = @ptrCast(self),
+            .elements = &elements,
+            .conversion = zx.columns.pointer(@FieldType(Ast, "conversion"), &conversion),
+            .names = self.names,
+            .used = self.used,
+        },
         .sort = if (transform.kind == .sort) &@as(Sort, .{
             .auxiliary_base = self.task_declarations.count(),
             .environment = @backingInt(transform.initial.?),
@@ -138,8 +149,6 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
         },
         .index = &zx.columns.view(Index, previous),
         .parameters = @import("../../node/view.zig").slice([]const u32, transform.parameters),
-        .names = self.names,
-        .used = self.used,
         .kind = @fromBackingInt(@backingInt(transform.kind)),
         .id = @backingInt(context.id),
         .target = @backingInt(transform.target),

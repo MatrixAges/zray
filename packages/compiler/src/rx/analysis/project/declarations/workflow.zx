@@ -1,6 +1,7 @@
 import type { TextColumn } from "memory"
 import type { ReferenceTarget } from "../../call/admission_model"
 import type { Index, Stores } from "../../store/references/model"
+import type { Row as StoreBinding } from "../../store/references/publish"
 import type { Tree } from "../prepare/flow/tree"
 import type { Input as Lookup } from "../references/lookup/model"
 import type { Input as References } from "../source_graph/references/next"
@@ -45,8 +46,7 @@ export type Found = {
 }
 
 export type Entry = Found & {
-    index?: u64,
-    scope?: string,
+    bindings?: StoreBinding[],
     imports?: Imports
 }
 

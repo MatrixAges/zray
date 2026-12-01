@@ -9,48 +9,43 @@ export type Input = {
     list: bool
 }
 
-export type Row = {
-    parent: u32,
-    kind: Kind,
-    argument: u32
+export type Output = {
+    parents: u32[],
+    arguments: u32[],
+    first_kind: Kind,
+    container: Kind
 }
-
-export type Output = Row[]
 
 export default function (in: Input): Output {
     const container = in.list ? Kind.List : Kind.Optional
-    const start = in.first
-    const seed = in.payload ?? integers.narrow(start)
-    const empty: Row[] = []
+    const first_kind = in.payload == null ? Kind.Unknown : container
+    const seed = in.payload ?? 0
+    const empty: u32[] = []
 
-    const seed_rows: Row[] = [{
-        parent: seed,
-        kind: Kind.Unknown,
-        argument: 0
-    }]
-
-    const initial = in.payload == null ? seed_rows : empty
-
-    const row = in.payload == null ? start + 1 : start
-
-    return loop({
-        row,
+    const rows = loop({
+        row: in.first,
         payload: seed,
-        rows: initial
+        parents: empty,
+        arguments: empty
     }, {
         while: state => state.row < in.end,
         next: state => {
             const id = integers.narrow(state.row)
 
-            state.rows = state.rows.push({
-                parent: id,
-                kind: container,
-                argument: state.payload
-            })[0]
-
+            state.parents = state.parents.push(id)[0]
+            state.arguments = state.arguments.push(state.payload)[0]
             state.payload = id
             state.row += 1
         },
-        return: state => state.rows
+        return: state => ({
+            parents: state.parents,
+            arguments: state.arguments
+        })
     })
+
+    return {
+        ...rows,
+        first_kind,
+        container
+    }
 }

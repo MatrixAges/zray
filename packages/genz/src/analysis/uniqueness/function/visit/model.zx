@@ -4,7 +4,7 @@ import type { Exchange } from "../demand/model"
 import type { Snapshot } from "../demand/snapshot/model"
 import type { Body, Context } from "../levels/model"
 import type { Published } from "../plan/model"
-import type { EncodedMark, EncodedRead } from "../result/columns"
+import type { MarkColumns, ReadColumns } from "../result/columns"
 import type { Contributions } from "../summary/model"
 import type { Batch } from "../updates/model"
 
@@ -31,8 +31,8 @@ export type Input = {
 export type Output = Batch & {
     levels: u8[],
     passed: Contributions,
-    marks: EncodedMark[],
-    reads: EncodedRead[],
+    marks: MarkColumns,
+    reads: ReadColumns,
     growth?: Snapshot,
     grew: bool,
     plan?: Published

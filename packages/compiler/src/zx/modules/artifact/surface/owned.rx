@@ -1,0 +1,29 @@
+<Module>
+    <Type from="model" as="Surface" />
+
+    <Args in={Surface.Input} out={Surface.Owned} />
+
+    <Call
+        fn="owned_types"
+        in={{
+            source: $in.exports,
+            types: $in.types
+        }}
+    />
+
+    <Call
+        fn="constants"
+        in={{
+            source: $in.constants,
+            types: $in.types,
+            own_text: true
+        }}
+    />
+
+    <Return
+        value={{
+            types: $ctx.owned_types,
+            constants: $ctx.constants
+        }}
+    />
+</Module>

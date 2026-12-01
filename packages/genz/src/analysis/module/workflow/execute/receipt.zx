@@ -1,6 +1,6 @@
 import { Request } from "./operation"
 
-import type { PendingStore, State as Input, Wrapper } from "./operation"
+import type { State as Input, Wrapper } from "./operation"
 
 export type Output = {
     request: Request,
@@ -11,9 +11,7 @@ export type Output = {
     named: bool,
     running: bool,
     wrapper?: Wrapper,
-    forward?: u32,
-    references?: u64[],
-    pending?: PendingStore
+    references?: u64[]
 }
 
 export default function (in: Input): Output {
@@ -26,8 +24,6 @@ export default function (in: Input): Output {
         named: in.named,
         running: in.request != Request.Done,
         wrapper: in.wrapper,
-        forward: in.forward,
-        references: in.references,
-        pending: in.pending
+        references: in.references
     }
 }

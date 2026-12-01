@@ -1,0 +1,31 @@
+<Module>
+    <Type from="model" as="Cache" />
+
+    <Args in={Cache.Request} out={u8[]} />
+
+    <Store from="../body_metrics" as="metrics" />
+
+    <If on={$in.context != null}>
+        <Call
+            module="../../../semantic_cache/fingerprint/context/encode"
+            in={$in.context}
+        />
+
+        <Call
+            fn="publish"
+            in={{
+                fingerprint: {
+                    root: $in.root,
+                    bytes: $ctx.encode
+                },
+                analyzed: 0,
+                reused: 0
+            }}
+            setter={[$store.metrics.delta]}
+        />
+
+        <Return value={$ctx.encode} />
+    </If>
+
+    <Return value={$in.digest} />
+</Module>

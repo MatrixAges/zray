@@ -176,23 +176,20 @@ pub fn appendContainers(graph: *Graph, payload: ?Graph.Id, kind: Container, coun
         else => unreachable,
     };
 
-    const parents = reservation.rows.items(.parent);
-    const kinds = reservation.rows.items(.kind);
-    const arguments = reservation.rows.items(.argument);
-    const members = reservation.rows.items(.members);
-    const spans = reservation.rows.items(.span);
-    const alloweds = reservation.rows.items(.allowed);
-    const fallbacks = reservation.rows.items(.fallback);
+    const columns = reservation.rows;
+    const first = reservation.first;
+    const kinds = columns.items(.kind)[first..];
 
-    for (result, reservation.first..) |item, index| {
-        parents[index] = item.parent;
-        kinds[index] = @fromBackingInt(@backingInt(item.kind));
-        arguments[index] = item.argument;
-        members[index] = &.{};
-        spans[index] = span;
-        alloweds[index] = null;
-        fallbacks[index] = null;
-    }
+    @memcpy(columns.items(.parent)[first..], result.parents);
+    @memcpy(columns.items(.argument)[first..], result.arguments);
+    @memset(kinds, @fromBackingInt(@backingInt(result.container)));
+
+    kinds[0] = @fromBackingInt(@backingInt(result.first_kind));
+
+    @memset(columns.items(.members)[first..], &.{});
+    @memset(columns.items(.span)[first..], span);
+    @memset(columns.items(.allowed)[first..], null);
+    @memset(columns.items(.fallback)[first..], null);
 
     graph.nodes.len = reservation.rows.len;
 

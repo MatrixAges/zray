@@ -1097,7 +1097,10 @@ pub const Declarations = struct {
         const Exports = std.meta.Child(std.meta.Child(@FieldType(Input, "exports")));
         const TargetKind = std.meta.Child(@FieldType(Targets, "kinds"));
         const edges: []const Graph.Edge = if (kind == .Arguments) &.{} else work.references.edges;
+        const StoreColumns = std.meta.Child(std.meta.Child(@FieldType(Input, "stores")));
+        const StoreObject = if (kind == .Store) @import("../store.zig").Object else void;
         const store_names = if (kind == .Store) zx.memory.borrowTextColumn("name", work.definitions) else {};
+        const store_objects = if (kind == .Store) zx.memory.borrowSliceColumn(&.{"objects"}, work.definitions) else {};
         const import_path = &.{ "signature", "exports" };
         const export_names = if (kind == .TypeImport) zx.memory.borrowListPath([]const u8, import_path, &.{"name"}, work.signatures.modules) else {};
         const export_ids = if (kind == .TypeImport) zx.memory.borrowListPath(zx.ir.TypeId, import_path, &.{"type_id"}, work.signatures.modules) else {};
@@ -1128,7 +1131,16 @@ pub const Declarations = struct {
             .tree = &.{ .nodes = std.mem.sliceAsBytes(source.children), .borrowed = null, .layout = &comptime rx.astLayout(Layout) },
             .references = if (kind == .Arguments) null else &work.references.view(References, if (kind == .Store) .store else .type_import),
             .targets = &.{ .owners = owners, .kinds = kinds },
-            .stores = if (kind == .Store) &.{ .names = @ptrCast(&store_names), .first = work.sources.rx_end } else null,
+            .stores = if (kind == .Store) &.{
+                .names = zx.columns.pointer(@FieldType(StoreColumns, "names"), &store_names),
+                .first = work.sources.rx_end,
+                .objects = zx.columns.pointer(@FieldType(StoreColumns, "objects"), &store_objects),
+                .layout = &.{
+                    .name = @offsetOf(StoreObject, "name"),
+                    .identity = @offsetOf(StoreObject, "identity"),
+                    .type_id = @offsetOf(StoreObject, "initial") + @offsetOf(zx.ir.Program, "output_type"),
+                },
+            } else null,
             .exports = if (kind == .TypeImport) &export_columns else null,
             .signatures = if (kind == .TypeImport) &.{
                 .indices = @ptrCast(work.signatures.indices),
@@ -1147,7 +1159,7 @@ pub const Declarations = struct {
                     .second = attribute(row.second.?),
                 }),
                 .TypeImport => try work.publishPlanned(row.imports.?),
-                .Store => try work.publishDeclaration(@intCast(row.index.?), attribute(row.first), row.scope.?),
+                .Store => try work.publishPlanned(row.bindings.?),
                 .Field => unreachable,
             }
         }

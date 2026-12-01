@@ -186,7 +186,7 @@ pub const State = struct {
                     input.selected_reference = try @import("../sources.zig").modulePath(options.io, state.temporary.allocator(), input.selected_reference.?, false, event.member, options.inputs);
                 },
                 .ResolveReference => {
-                    target = try resolveReference(&state, input.selected.?.absolute, input.events[@intCast(input.event_index)], input.reference_owner != null);
+                    target = try resolveReference(&state, input.selected.?.absolute, input.events[@intCast(input.event_index)], input.reference_owner != null, input.file_import.?);
                     input.reference_target = &target;
                 },
                 .Done => {
@@ -341,12 +341,7 @@ fn collectReferenceEvents(self: *State, file: *const CollectionDocument, is_zx: 
     return self.reference_rows.items;
 }
 
-fn resolveReference(self: *State, owner: []const u8, event: *const collection_layouts.ReferenceEvent, module: bool) !collection_layouts.ReferenceTarget {
-    const route = compiler.project.importRoute(event.path);
-
-    if (route == .Invalid) return .{ .path = null, .executable = null, .diagnostic = "invalid module reference", .compiled = false };
-    if (route == .Intrinsic or route == .Interface) return .{ .path = null, .executable = null, .diagnostic = null, .compiled = false };
-
+fn resolveReference(self: *State, owner: []const u8, event: *const collection_layouts.ReferenceEvent, module: bool, file: bool) !collection_layouts.ReferenceTarget {
     const zx = @import("zx");
     var reporter: zx.Reporter = .{};
     const offset: usize = @intCast(event.offset);
@@ -358,7 +353,7 @@ fn resolveReference(self: *State, owner: []const u8, event: *const collection_la
 
     const target = compiler.project.resolveScopedTarget(
         .{ .source = self.temporary.allocator(), .compiled = self.allocator },
-        owner, event.path, route, self.project, self.import_scope, known, &reporter, .{ .start = offset, .end = offset },
+        owner, event.path, if (file) .File else .Package, self.project, self.import_scope, known, &reporter, .{ .start = offset, .end = offset },
     ) catch |err| {
         if (err == error.OutOfMemory) return err;
 

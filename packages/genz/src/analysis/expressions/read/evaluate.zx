@@ -4,6 +4,7 @@ import host from "lowering_host"
 import lowerType from "../../types/type_expression"
 import requireRow from "../require_row"
 import emitOptional from "./emit_optional"
+import indexInput from "./index_input"
 import list from "./list"
 import member from "./member"
 import { ReadAction } from "./model"
@@ -108,20 +109,7 @@ export default function (in: Input): Output {
                 index: expressions.projection_indices[payload]
             })
         case ReadAction.Index:
-            const target = expressions.index_targets[payload]
-
-            return list({
-                frame,
-                writer,
-                projection,
-                action,
-                iteration,
-                type_id,
-                target_type: expressions.types[integers.widen(target)],
-                result_type: in.result_type,
-                operand: target,
-                detail: expressions.index_values[payload]
-            })
+            return list(indexInput(in.omit(["action"]))).root
         case ReadAction.Length:
             const operand = expressions.lengths[payload]
 
@@ -136,7 +124,7 @@ export default function (in: Input): Output {
                 result_type: in.result_type,
                 operand,
                 detail: null
-            })
+            }).root
         case ReadAction.Empty: return requireRow(null)
     }
 }

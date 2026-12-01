@@ -1,0 +1,44 @@
+<Module>
+    <Type from="model" as="Call" />
+
+    <Args in={Call.Conversion} out={Call.IterationResult} />
+
+    <Call
+        fn="../../aggregate/execute/publish_operand"
+        in={{
+            frame: $in.request.frame,
+            writer: $in.request.writer,
+            value: $in.value
+        }}
+    />
+
+    <Call
+        module="../../iteration/conversion/emit/operand"
+        in={{
+            frame: $in.request.frame,
+            writer: $in.request.writer,
+            source: {
+                types: $in.request.borrow.types,
+                layouts: $in.request.borrow.layouts,
+                root: $in.request.result_type,
+                inline_lists: $in.request.inline_lists
+            },
+            value: $ctx.publish_operand.root,
+            active_iteration: true
+        }}
+    />
+
+    <Call
+        fn="finish_iteration"
+        in={{
+            frame: $in.request.frame,
+            writer: $in.request.writer,
+            argument: $in.argument,
+            borrowed: $in.borrowed,
+            invocation: $ctx.publish_operand,
+            converted: $ctx.operand
+        }}
+    />
+
+    <Return value={$ctx.finish_iteration} />
+</Module>

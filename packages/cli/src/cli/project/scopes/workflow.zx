@@ -7,6 +7,7 @@ import type {
     ScopeWindow
 } from "native_scope_host"
 import type { ManifestData } from "package_workspace_host"
+import type { ObservationContext } from "snapshot_host"
 import type { DeclarationsPlan, PublishedModule } from "./model"
 import type { Output as Owned } from "./own_module"
 import type { Registry } from "./rules/naming/model"
@@ -16,7 +17,8 @@ export type ScopeManifest = ManifestData
 export type Workspace = {
     roots: TextColumn,
     manifests: ManifestData[],
-    entry_root: string
+    entry_root: string,
+    registration?: ObservationContext
 }
 
 export enum Phase {
@@ -24,7 +26,6 @@ export enum Phase {
     Open,
     Artifact,
     Interfaces,
-    Read,
     Bind,
     Done
 }
@@ -38,9 +39,7 @@ export type Input = {
     window?: ScopeWindow,
     manifest?: ManifestData,
     library?: Compiled,
-    interface_row: u64,
     interfaces: LoadedInterface[],
-    source?: LoadedInterface,
     published: Owned[],
     path?: string
 }

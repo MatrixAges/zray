@@ -1,0 +1,45 @@
+<Module>
+    <Type from="model" as="Visit" />
+
+    <Args in={Visit.Reuse} out={Visit.Reused?} />
+
+    <If on={$in.settlement != null}>
+        <Call module="settlement" in={$in.settlement} />
+
+        <Return
+            value={{
+                ...$ctx.settlement,
+                plan: null,
+                retain_growth: false,
+                install_growth: false
+            }}
+        />
+    </If>
+
+    <If on={$in.demand != null}>
+        <Call module="demand" in={$in.demand} />
+
+        <Return
+            value={{
+                ...$ctx.demand,
+                plan: null
+            }}
+        />
+    </If>
+
+    <If on={$in.plan != null}>
+        <Call module="adopt_plan" in={$in.plan} />
+
+        <Return
+            value={{
+                ...$ctx.adopt_plan,
+                changed: [],
+                updates: [],
+                retain_growth: false,
+                install_growth: false
+            }}
+        />
+    </If>
+
+    <Return value={null} />
+</Module>

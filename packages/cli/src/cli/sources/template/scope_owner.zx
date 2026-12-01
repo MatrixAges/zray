@@ -1,42 +1,15 @@
-import bytes from "std:bytes"
 import os from "std:os"
-import contains from "compiler_rules/project/target/scope/contains"
+import owner from "compiler_rules/project/target/scope/owner"
 
-export type Input = {
-    roots: string[],
-    path: string
-}
+import type { ReferencePath } from "./model"
+
+export type Input = ReferencePath.Pick("roots", "path")
 
 export type Output = u64?
 
 export default function (in: Input): Output {
-    const { roots, path } = in
-
-    const data = bytes.fromText(path)
-    const windows = os.platform() == "win32"
-    const selected: u64? = null
-
-    return loop({
-        index: 0,
-        selected
-    }, {
-        while: state => state.index < roots.length,
-        next: state => {
-            const root = roots[state.index]
-            const previous = state.selected
-
-            if (previous == null || root.length > roots[previous].length) {
-                if (contains({
-                    path: data,
-                    root,
-                    windows
-                })) {
-                    state.selected = state.index
-                }
-            }
-
-            state.index += 1
-        },
-        return: state => state.selected
-    })
+    return owner({
+        ...in,
+        windows: os.platform() == "win32"
+    }).index
 }

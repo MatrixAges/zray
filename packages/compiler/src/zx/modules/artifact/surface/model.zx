@@ -6,16 +6,13 @@ import type {
     Rows as Bindings,
     Source as BindingSource
 } from "./bindings"
-import type { Input as ConstantInput } from "./constants"
+import type { Output as OwnedConstants } from "./constants"
+import type { Output as OwnedTypes } from "./owned_types"
 
 export type Input = {
     exports: Exports,
     constants: Constants,
     types: Mapping
-}
-
-export type ConstantRequest = ConstantInput.Omit("own_text") & {
-    imported: bool
 }
 
 export type Extraction = {
@@ -32,7 +29,14 @@ export type Sources = {
     members: BindingSource
 }
 
+export type Owned = {
+    types: OwnedTypes,
+    constants: OwnedConstants
+}
+
 export type Extracted = {
+    exported: Owned,
+    imported: Owned,
     function_imports: Published,
     members: Published
 }

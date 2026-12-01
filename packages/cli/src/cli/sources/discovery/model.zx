@@ -1,4 +1,28 @@
-import type { HeaderImport, KnownSources, ResolvedImport } from "source_loader_host"
+import type { Index } from "../../core/bytes/index/model"
+
+export enum Target {
+    Deferred,
+    Compiled,
+    Source
+}
+
+export type CompiledImport = {
+    name: string,
+    instance: string,
+    artifact: string
+}
+
+export type ResolvedImport = {
+    target: Target,
+    path: string,
+    file: bool,
+    compiled?: CompiledImport
+}
+
+export type KnownSources = {
+    index: Index,
+    rows: u8[][]
+}
 
 export enum Phase {
     Start,
@@ -25,7 +49,7 @@ export type Exchange = {
     row: u64,
     index: u64,
     owner: string,
-    imports: HeaderImport[],
+    import_count: u64,
     resolved?: ResolvedImport,
     path?: string,
     bytes?: u8[],

@@ -10,32 +10,10 @@ const generated = @import("genz_options").generated_analysis;
 
 const ArgumentHost = struct {
     context: *Context,
-    body: *Context.Statements,
-    store_0: *Binding,
-    view: std.meta.Child(Binding) = undefined,
-    const Entry = @import("generated_lower_iteration_call");
-    const Binding = std.meta.Child(@FieldType(Entry.zx_pending, "store_0"));
-
     pub fn commit(self: *ArgumentHost, pending: anytype) Lower.Error!void {
         const next = pending.store_0 orelse return;
-        const context = self.context;
-        const body = self.body;
-        const unpackSpan = @import("../construction/publication.zig").unpackSpan;
 
-        if (next.read) {
-            self.view = next.*;
-            self.view.parts = body.parts.items;
-            self.view.last = body.last;
-            self.store_0.* = &self.view;
-
-            return;
-        }
-
-        try body.append(unpackSpan(next.parts[0]));
-        try body.append(unpackSpan(next.last));
-        try install(context, @fromBackingInt(next.operand), @fromBackingInt(next.value));
-
-        self.store_0.* = next;
+        try install(self.context, @fromBackingInt(next.operand), @fromBackingInt(next.value));
     }
 };
 
@@ -43,7 +21,6 @@ pub fn lower(self: *Context, id: ir.ExprId, row: ir.ExpressionRow, value_call: b
     const lowering = self.lowering;
     const previous = self.argument;
     const previous_binding = self.argument_binding;
-    var body: Context.Statements = if (generated) lowering.builder.statementSequence(lowering.workspace) else .empty;
     self.argument_binding = null;
 
     defer {
@@ -53,9 +30,8 @@ pub fn lower(self: *Context, id: ir.ExprId, row: ir.ExpressionRow, value_call: b
         self.argument_binding = previous_binding;
     }
 
-    defer if (generated) body.deinit();
-
     if (!generated) {
+        var body: Context.Statements = .empty;
         const operand = row.value.call.argument;
         const operand_type = lowering.program.expressions.types[@backingInt(operand)];
         const value = try lowering.expr(operand);
@@ -90,6 +66,7 @@ pub fn lower(self: *Context, id: ir.ExprId, row: ir.ExpressionRow, value_call: b
         .call_id = @backingInt(id),
         .expressions = &expressions,
         .value_call = value_call,
+        .inline_lists = self.inline_lists,
     };
 
     var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
@@ -98,13 +75,14 @@ pub fn lower(self: *Context, id: ir.ExprId, row: ir.ExpressionRow, value_call: b
 
     defer scratch.deinit();
 
-    var slot: ArgumentHost.Binding = &std.mem.zeroes(std.meta.Child(ArgumentHost.Binding));
-    var host: ArgumentHost = .{ .context = self, .body = &body, .store_0 = &slot };
+    var host: ArgumentHost = .{ .context = self };
 
     const lowered = entry.executeIn(memory.allocator(), &input, &host) catch |err|
         return @import("../construction/publication.zig").failure(err);
 
-    return @fromBackingInt(lowered);
+    if (lowered.conversion_span) |span| try self.declarations.append(@import("../construction/publication.zig").unpackSpan(span));
+
+    return @fromBackingInt(lowered.root);
 }
 
 fn install(context: *Context, argument: ir.ExprId, value: node.ExpressionId) Lower.Error!void {

@@ -1,56 +1,40 @@
 <Module>
-    <Type from="model" as="Publish" />
+    <Type from="model" as="Publication" />
+    <Type from="../model" as="Bindings" />
 
-    <Args in={Publish.Input} out={Publish.Output} />
+    <Args in={Publication.State} out={Publication.Bound} />
 
-    <Store from="cache" as="cache" />
+    <Call module="../build" in={$in.bindings} />
 
-    <If on={$in.cached}>
-        <Call fn="fingerprint" in={$in.key} />
-
-        <Call
-            fn="request"
-            in={{
-                name: $in.name,
-                key: $ctx.fingerprint
-            }}
-            setter={[$store.cache.lookup]}
-        />
-
-        <Call fn="cached_source" in={$store.cache.lookup} />
-
-        <If on={$ctx.cached_source != null}>
-            <Return
-                value={{
-                    action: Publish.Action.Reuse,
-                    source: $ctx.cached_source,
-                    name: $in.name,
-                    imports: $in.key.imports
-                }}
-            />
-        </If>
-
-        <Call fn="render_imports" in={$in.key.imports} />
-
+    <If on={$ctx.build.status != Bindings.Status.Ready}>
         <Return
             value={{
-                action: Publish.Action.Render,
-                cache_key: $ctx.fingerprint,
-                name: $in.name,
-                imports: $in.key.imports,
-                render_imports: $ctx.render_imports
+                status: $ctx.build.status,
+                buckets: $ctx.build.buckets
             }}
         />
     </If>
 
-    <Call fn="render_imports" in={$in.key.imports} />
+    <Call
+        module="select_source"
+        in={{
+            name: $ctx.build.name,
+            key: {
+                imports: $ctx.build.imports,
+                writable: $in.writable,
+                independent: $in.independent,
+                io: $in.io,
+                process: $in.process
+            },
+            cached: $in.cached
+        }}
+    />
 
     <Return
         value={{
-            action: Publish.Action.Render,
-            name: $in.name,
-            imports: $in.key.imports,
-            render_imports: $ctx.render_imports
+            status: $ctx.build.status,
+            buckets: $ctx.build.buckets,
+            file: $ctx.select_source
         }}
     />
 </Module>

@@ -4,11 +4,7 @@
     <Args in={Surface.Input} out={Surface.Output?} />
 
     <Call module="../entry/entry" in={$in.entry} />
-
-    <If on={$in.declarations != null}>
-        <Call module="../declarations/publish" in={$in.declarations} />
-    </If>
-
+    <Call module="../declarations/collect" in={$in.declarations} />
     <Call module="../initializers/resolve" in={$in.initializers} />
 
     <Call
@@ -27,7 +23,8 @@
                 $in.ports,
                 $ctx.publish,
                 $ctx.entry.append,
-                $ctx.resolve
+                $ctx.resolve,
+                $ctx.collect
             ]}
         />
 

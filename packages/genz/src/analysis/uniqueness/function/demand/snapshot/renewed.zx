@@ -1,0 +1,20 @@
+import encode from "../../levels/encode"
+
+import type { GrowthRows as Input } from "../../levels/model"
+import type { Renewed as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { stored, items } = in
+
+    if (stored != null) {
+        return {
+            keys: stored.keys64,
+            wants: stored.wants
+        }
+    }
+
+    return {
+        keys: items.map(row => row.key)[0],
+        wants: items.map(row => encode(row.value))[0]
+    }
+}

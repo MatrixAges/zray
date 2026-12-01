@@ -7,31 +7,45 @@ import {
     output_demand_table
 } from "./const"
 
-import type { EncodedRead } from "./columns"
+import type { ReadColumns as Output } from "./columns"
 import type { Reads as Input } from "./model"
 
-export type Output = EncodedRead[]
-
 export default function (in: Input): Output {
-    if (!in.enabled) {
-        return []
-    }
+    const { before, after } = in
 
-    const rows = in.before.concat(in.after)[0]
+    const count = in.enabled ? before.length + after.length : 0
+    const kinds: u8[] = []
+    const functions: u32[] = []
+    const slots: u32[] = []
+    const values: u8[] = []
 
-    return rows.map(row => {
-        const table = match row.table {
-            Table.Input => input_guarantee_table,
-            Table.Output => output_guarantee_table,
-            Table.Inputs => input_demand_table,
-            _ => output_demand_table
-        }
+    return loop({
+        index: 0,
+        kinds,
+        functions,
+        slots,
+        values
+    }, {
+        while: state => state.index < count,
+        next: state => {
+            const index = state.index
+            const row = match {
+                index < before.length => before[index],
+                _ => after[index - before.length]
+            }
+            const kind = match row.table {
+                Table.Input => input_guarantee_table,
+                Table.Output => output_guarantee_table,
+                Table.Inputs => input_demand_table,
+                _ => output_demand_table
+            }
 
-        return {
-            table,
-            function_index: row.function_index,
-            slot: row.slot,
-            value: encode(row.value)
-        }
-    })[0]
+            state.kinds = state.kinds.push(kind)[0]
+            state.functions = state.functions.push(row.function_index)[0]
+            state.slots = state.slots.push(row.slot)[0]
+            state.values = state.values.push(encode(row.value))[0]
+            state.index += 1
+        },
+        return: state => state.omit(["index"])
+    })
 }

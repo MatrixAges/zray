@@ -1,4 +1,4 @@
-import storedKey from "./stored_key"
+import integers from "std:integer"
 
 import type { GrowthRows } from "../model"
 
@@ -16,9 +16,10 @@ export default function (in: Input): Output {
         return rows.items[index].key
     }
 
-    return storedKey({
-        keys: rows.stored.keys,
-        wide: rows.stored.wide,
-        index
-    })
+    const { keys32, keys64 } = rows.stored
+
+    return match {
+        keys64.length != 0 => keys64[index],
+        _ => integers.widen(keys32[index])
+    }
 }

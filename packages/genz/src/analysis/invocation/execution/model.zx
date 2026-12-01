@@ -2,6 +2,7 @@ import type {
     AstWriter,
     StateConversion,
     StateValueMode,
+    StatementSpan,
     StatementValue
 } from "ast_rows"
 import type { Expressions } from "core/expression_table/model"
@@ -12,6 +13,8 @@ import type {
     CallArgument,
     Lowering
 } from "lowering_host"
+import type { WithSpan } from "../../../ast/statements/published"
+import type { Output as Bound } from "../../aggregate/execute/publish_operand"
 import type {
     Input as LayoutTuple
 } from "../../expressions/aggregate/execute/layout_tuple"
@@ -195,6 +198,7 @@ export type IterationSource = {
     writer: AstWriter,
     call_id: u32,
     value_call: bool,
+    inline_lists: bool,
     expressions: Expressions.Pick("payloads", "types", "call_arguments"),
     borrow: BorrowSource.Pick("types", "layouts")
 }
@@ -207,10 +211,21 @@ export type Iteration = IterationSource.Omit("expressions") & {
 
 export { ExpressionAccess } from "lowering_host"
 
-export type ArgumentBinding = {
-    operand: u32,
+export type IterationResult = {
+    root: u32,
+    conversion_span?: StatementSpan
+}
+
+export type Conversion = {
+    request: Iteration,
     value: u32,
-    read: bool,
-    parts: u64[],
-    last: u64
+    argument: StatementSpan,
+    borrowed?: WithSpan
+}
+
+export type IterationSpans = Conversion.Pick("argument", "borrowed") & {
+    frame: Lowering,
+    writer: AstWriter,
+    invocation: Bound,
+    converted?: WithSpan
 }

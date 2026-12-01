@@ -1,7 +1,7 @@
 import bytes from "std:bytes"
-import crypto from "std:crypto/blake3"
 import fs from "std:fs"
 
+import checksum from "../envelope/checksum"
 import fits from "../envelope/fits"
 
 export type Input = [string, u8[]]
@@ -15,13 +15,10 @@ export default function (in: Input): Output {
         return false
     }
 
-    const state = crypto.blake3Init(payload)
-    const checksum = crypto.blake3FinalHex(state)
-
     const [failure, _] = try fs.writeFileAtomic({
         path: bytes.fromText(path),
         data: bytes.join(bytes.fromText(""), [
-            checksum,
+            checksum(payload),
             payload
         ]),
         make_path: true

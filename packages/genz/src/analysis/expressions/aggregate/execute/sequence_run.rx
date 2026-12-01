@@ -1,53 +1,67 @@
 <Module>
-    <Type from="sequence_source" as="Sequence" />
+    <Type from="sequence_run_model" as="Sequence" />
 
     <Args in={Sequence.Input} out={u32} />
 
-    <Call fn="sequence_source" in={$in} />
+    <Call
+        fn="sequence_source"
+        in={$in.omit([
+            "conversion",
+            "element_storage"
+        ])}
+    />
 
-    <Call fn="sequence" />
-
-    <If on={$ctx.sequence.result == Sequence.Result.StaticList}>
+    <If on={$in.kind == Sequence.ExpressionKind.List}>
         <Call
-            fn="sequence_value"
+            fn="../../../static_list/lower"
             in={{
-                writer: $in.writer,
-                type_id: $in.type_id,
-                value: $ctx.sequence.root,
-                list: true
+                ...$ctx.sequence_source.pick([
+                    "frame",
+                    "writer",
+                    "type_id",
+                    "types",
+                    "items",
+                    "first_item",
+                    "item_count"
+                ]),
+                kinds: $ctx.sequence_source.expression_kinds
             }}
         />
 
-        <Return value={$ctx.sequence_value} />
-    </If>
+        <If on={$ctx.lower != null}>
+            <Call
+                module="../../../state/list/wrap"
+                in={{
+                    lower: $in.frame,
+                    writer: $in.writer,
+                    type_id: $in.type_id,
+                    state_active: $in.active,
+                    represented: $in.selected,
+                    type_kinds: $in.types.kinds,
+                    value: $ctx.lower
+                }}
+            />
 
-    <If on={$ctx.sequence.result == Sequence.Result.List}>
+            <Return value={$ctx.wrap} />
+        </If>
+
         <Call
             module="sequence_list"
             in={{
-                ...$in.pick([
-                    "frame",
-                    "writer",
-                    "type_id"
-                ]),
-                values: $ctx.sequence.expressions
+                source: {
+                    ...$ctx.sequence_source,
+                    conversion: $in.conversion
+                },
+                index: 0,
+                values: [],
+                spans: []
             }}
         />
 
-        <Call
-            fn="../../../aggregate/execute/finish_spans"
-            in={{
-                ...$in.pick([
-                    "frame",
-                    "writer"
-                ]),
-                value: $ctx.sequence_list,
-                spans: $ctx.sequence.spans
-            }}
-        />
-
-        <Return value={$ctx.finish_spans} />
+        <Return value={$ctx.sequence_list} />
     </If>
+
+    <Call fn="sequence" in={$ctx.sequence_source} />
 
     <If on={$ctx.sequence.result == Sequence.Result.Template}>
         <Call
@@ -78,8 +92,7 @@
         in={{
             writer: $in.writer,
             type_id: $in.type_id,
-            value: $ctx.sequence.root,
-            list: false
+            value: $ctx.sequence.root
         }}
     />
 

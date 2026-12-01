@@ -3,20 +3,24 @@ import integers from "std:integer"
 import { mark_width } from "../const"
 import mark from "../rows/mark"
 
-import type { EncodedMark } from "../../../function/result/columns"
+import type { MarkColumns as Output } from "../../../function/result/columns"
 import type { Rows as Input } from "./model"
-
-export type Output = EncodedMark[]
 
 export default function (in: Input): Output {
     const { source, start } = in
 
     const count = integers.widen(in.count)
-    const empty: EncodedMark[] = []
+    const output: bool[] = []
+    const functions: u32[] = []
+    const slots: u32[] = []
+    const wants: u8[] = []
 
     return loop({
         index: 0,
-        items: empty
+        output,
+        functions,
+        slots,
+        wants
     }, {
         while: state => state.index < count,
         next: state => {
@@ -25,14 +29,12 @@ export default function (in: Input): Output {
                 start: start + state.index * mark_width
             })
 
-            state.items = state.items.push({
-                output: row.output,
-                function_index: row.function,
-                slot: row.slot,
-                want: row.want
-            })[0]
+            state.output = state.output.push(row.output)[0]
+            state.functions = state.functions.push(row.function)[0]
+            state.slots = state.slots.push(row.slot)[0]
+            state.wants = state.wants.push(row.want)[0]
             state.index += 1
         },
-        return: state => state.items
+        return: state => state.omit(["index"])
     })
 }

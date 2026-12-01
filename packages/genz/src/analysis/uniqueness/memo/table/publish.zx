@@ -1,6 +1,6 @@
 import integers from "std:integer"
 
-import claim from "./claim"
+import position from "./position"
 
 import type { GrowStore, Published as Output } from "./model"
 
@@ -10,10 +10,22 @@ export default function (in: Input): Output {
     const [source, buckets] = in
     const { keys, digest, current } = source
 
-    return claim({
+    const row = integers.narrow(current)
+
+    const located = position({
         keys,
         buckets,
-        key: digest,
-        used: integers.narrow(current)
+        key: digest
     })
+
+    return match {
+        located.found != null => {
+            row: integers.widen(located.found),
+            bucket: null
+        },
+        _ => {
+            row: integers.widen(row),
+            bucket: located.slot
+        }
+    }
 }

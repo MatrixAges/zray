@@ -51,38 +51,42 @@ pub fn filePath(allocator: std.mem.Allocator, directory: []const u8, key: []cons
     return std.mem.concat(allocator, u8, parts);
 }
 
+pub fn ContextView(comptime Input: type) type {
+    return struct {
+        const OriginRows = std.meta.Child(@FieldType(Input, "origins"));
+        const StoreRows = std.meta.Child(@FieldType(Input, "stores"));
+        const fields = .{ .handle = "handle", .path = "path", .type_name = "type_name", .type_id = "type_id", .readable = "readable", .writable = "writable" };
+
+        input: Input,
+        types: std.meta.Child(@FieldType(Input, "types")),
+        modules: std.meta.Child(@FieldType(Input, "native_modules")),
+        bindings: std.meta.Child(@FieldType(OriginRows, "bindings")),
+        origins: OriginRows,
+        store_fields: zx.memory.ReadFields(fields),
+        stores: StoreRows,
+        pub fn bind(self: *@This(), context: Context) void {
+            self.types = zx.ir.TypeTable.borrow(@TypeOf(self.types), context.types);
+            self.modules = zx.columns.columns(@TypeOf(self.modules), context.native_modules);
+            self.bindings = @TypeOf(context.nominal_types).borrow(@TypeOf(self.bindings), context.nominal_types);
+            self.origins = .{ .bindings = &self.bindings, .names = context.nominal_types.names };
+            self.store_fields = zx.memory.borrowReadFields(fields, context.stores);
+            self.stores = self.store_fields.bind(StoreRows);
+            self.input = .{ .types = &self.types, .origins = &self.origins, .native_modules = &self.modules, .stores = &self.stores };
+        }
+    };
+}
+
 pub fn contextDigest(allocator: std.mem.Allocator, context: Context) std.mem.Allocator.Error![32]u8 {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
     const entry = @import("generated_semantic_context_encode");
-    const Input = std.meta.Child(entry.Input);
-    const Origins = std.meta.Child(@FieldType(Input, "origins"));
-    const Bindings = std.meta.Child(@FieldType(Origins, "bindings"));
-    const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), context.types);
-    const modules = zx.columns.columns(std.meta.Child(@FieldType(Input, "native_modules")), context.native_modules);
-    const bindings = @TypeOf(context.nominal_types).borrow(Bindings, context.nominal_types);
-    const origins: Origins = .{ .bindings = &bindings, .names = context.nominal_types.names };
-    const stores = context.stores;
-    const columns = zx.memory;
+    var view: ContextView(std.meta.Child(entry.Input)) = undefined;
 
-    const input: Input = .{
-        .types = &types,
-        .origins = &origins,
-        .native_modules = &modules,
-        .stores = &.{
-            .handle = @ptrCast(&columns.borrowTextColumn("handle", stores)),
-            .path = @ptrCast(&columns.borrowTextColumn("path", stores)),
-            .type_name = @ptrCast(&columns.borrowReadColumn(?[]const u8, "type_name", stores)),
-            .type_id = @ptrCast(&columns.borrowOptionalU32Column("type_id", stores)),
-            .readable = @ptrCast(&columns.borrowReadColumn(bool, "readable", stores)),
-            .writable = @ptrCast(&columns.borrowReadColumn(bool, "writable", stores)),
-            .count = stores.len,
-        },
-    };
+    view.bind(context);
 
-    const encoded = entry.executeIn(arena.allocator(), &input) catch |err| switch (err) {
+    const encoded = entry.executeIn(arena.allocator(), &view.input) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };
@@ -93,24 +97,10 @@ pub fn contextDigest(allocator: std.mem.Allocator, context: Context) std.mem.All
 }
 
 pub const Publication = struct {
-    const Analysis = @import("../analysis/analyze.zig");
-
     pub const Digests = struct {
         root: [32]u8 = undefined,
         dependency: [32]u8 = undefined,
         dependency_ready: bool = false,
-        pub fn compute(self: *Digests, allocator: std.mem.Allocator, root: ?Analysis.Context) std.mem.Allocator.Error!*const [32]u8 {
-            if (root) |context| {
-                self.root = try contextDigest(allocator, context);
-
-                return &self.root;
-            }
-
-            self.dependency = try contextDigest(allocator, .{});
-            self.dependency_ready = true;
-
-            return &self.dependency;
-        }
     };
 
     pub const invalid: zx.Diagnostic = .{

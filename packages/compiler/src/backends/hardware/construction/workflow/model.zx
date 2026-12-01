@@ -4,6 +4,7 @@ import type {
     Entry as SymbolicProgram,
     Ports
 } from "../../../../verification/execution/program/model"
+import type { Node as ValueNode } from "../../../../verification/graph/selection/model"
 import type {
     Table as DefinitionRows
 } from "../../../../verification/graph/workflow/model"
@@ -17,7 +18,7 @@ export type OutputTree = {
     variables: Table,
     types: Ports,
     type_id: u32,
-    value: u8[],
+    values: ValueNode[],
     value_layout: Layout
 }
 
@@ -32,7 +33,7 @@ export type Input = {
     inputs: Binding[],
     rows: DefinitionRows,
     output_type: u32,
-    output: u8[],
+    output: ValueNode[],
     value_layout: Layout,
     safety: string
 }
@@ -75,13 +76,19 @@ export type OutputChildren = {
     next: u64
 }
 
-export type OutputFrame = OutputTree.Pick("type_id", "value") & {
+export type OutputValue = {
+    row?: u64,
+    packed?: u8[]
+}
+
+export type OutputFrame = OutputTree.Pick("type_id") & {
+    value: OutputValue,
     path: string,
     children?: OutputChildren
 }
 
 export type OutputWalk =
-    OutputTree.Pick("graph", "variables", "types", "value_layout") & {
+    OutputTree.Pick("graph", "variables", "types", "value_layout", "values") & {
         stack: OutputFrame[],
         ports: Port[],
         valid: bool,

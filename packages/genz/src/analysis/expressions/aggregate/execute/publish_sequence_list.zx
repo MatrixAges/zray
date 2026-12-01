@@ -1,9 +1,4 @@
-import {
-    AstPayloadOwnership,
-    StateValueMode,
-    convertStateValue
-} from "ast_rows"
-import { publishAstRows } from "ast_rows"
+import { AstPayloadOwnership, publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import emptyExpressions from "../../../../ast/expressions/empty"
@@ -43,14 +38,7 @@ export default function (in: Input): Output {
     const allocation = rows.allocation
 
     if (allocation == null) {
-        return convertStateValue(
-            writer,
-            in.type_id,
-            in.base + 1,
-            StateValueMode.ListWrap,
-            false,
-            null
-        ).root
+        return in.base + 1
     }
 
     requireAllocation(allocation.valid)
@@ -72,12 +60,5 @@ export default function (in: Input): Output {
         }
     )
 
-    return convertStateValue(
-        writer,
-        in.type_id,
-        allocation.root,
-        StateValueMode.ListWrap,
-        false,
-        null
-    ).root
+    return allocation.root
 }

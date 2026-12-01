@@ -1,0 +1,50 @@
+import memory from "memory"
+
+import publish from "./publish"
+
+import type { Stores } from "./model"
+import type { Output as Bindings } from "./publish"
+
+export type Input = {
+    stores: Stores,
+    owner: u64,
+    scope: string
+}
+
+export type Output = Bindings
+
+export default function (in: Input): Output {
+    const { stores, owner, scope } = in
+
+    const objects = stores.objects
+    const row = owner - stores.first
+    const bytes = memory.borrowListBytes(objects, row)
+    const count = memory.listLength(objects, row)
+    const stride = objects.stride
+    const layout = stores.layout
+
+    return publish({
+        scope,
+        objects: {
+            count,
+            names: {
+                bytes,
+                count,
+                stride,
+                offset: layout.name
+            },
+            identities: {
+                bytes,
+                count,
+                stride,
+                offset: layout.identity
+            },
+            ids: {
+                bytes,
+                count,
+                stride,
+                offset: layout.type_id
+            }
+        }
+    })
+}

@@ -1,13 +1,24 @@
 <Module>
     <Type from="types" as="Types" />
     <Type from="patterns" as="Patterns" />
+    <Type from="../../../syntax/program/order/model" as="Order" />
+    <Type from="../../../syntax/program/order/slices" as="Slices" />
 
     <Args
-        in={Types.Input & Patterns.Input}
+        in={Types.Input & Order.Trees}
         out={{
             types: Types.Output,
-            patterns: Patterns.Output
+            patterns: Patterns.Output,
+            order: Slices.Output
         }}
+    />
+
+    <Call
+        module="../../../syntax/program/order/syntax_order"
+        in={$in.pick([
+            "expressions",
+            "blocks"
+        ])}
     />
 
     <Call
@@ -21,18 +32,19 @@
 
     <Call
         fn="patterns"
-        in={$in.pick([
-            "source",
-            "patterns",
-            "starts",
-            "edges"
-        ])}
+        in={{
+            source: $in.source,
+            patterns: $in.blocks.names,
+            starts: $ctx.syntax_order.patterns,
+            edges: $ctx.syntax_order.edges
+        }}
     />
 
     <Return
         value={{
             types: $ctx.types,
-            patterns: $ctx.patterns
+            patterns: $ctx.patterns,
+            order: $ctx.syntax_order
         }}
     />
 </Module>

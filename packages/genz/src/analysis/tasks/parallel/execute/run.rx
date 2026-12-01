@@ -122,7 +122,9 @@
                 ]),
                 id: $in.id,
                 active: $in.store.active,
-                selected: $in.projection.selected
+                conversion: $in.conversion,
+                selected: $in.projection.selected,
+                element_storage: $in.projection.element_storage
             }}
         />
 
@@ -136,6 +138,55 @@
     </If>
 
     <Call fn="../../../expressions/evaluate/literal_kind" in={$ctx.header.kind} />
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Index}>
+        <Call
+            fn="../../../expressions/evaluate/read_request"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer",
+                    "types",
+                    "projection",
+                    "splice",
+                    "store",
+                    "id"
+                ]),
+                expressions: $in.expressions.pick([
+                    "kinds",
+                    "payloads",
+                    "types",
+                    "call_functions",
+                    "projection_targets",
+                    "projection_indices",
+                    "index_targets",
+                    "index_values",
+                    "collection_kinds",
+                    "some",
+                    "optional_values",
+                    "references",
+                    "lengths"
+                ]),
+                result_type: $ctx.type_expression
+            }}
+        />
+
+        <Call
+            module="../../../expressions/read/index"
+            in={{
+                read: $ctx.read_request,
+                conversion: $in.conversion
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.index,
+                uses_context: false,
+                uses_io: false
+            }}
+        />
+    </If>
 
     <If on={$ctx.literal_kind}>
         <Call fn="../../rows.astExpressionCount" in={$in.writer} />
@@ -284,6 +335,7 @@
                 ast: {
                     lower: $in.frame,
                     writer: $in.writer,
+                    conversion: $in.conversion,
                     elements: {
                         types: $in.types,
                         active: $in.store.active,

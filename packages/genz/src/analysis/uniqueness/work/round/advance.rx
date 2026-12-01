@@ -27,13 +27,25 @@
         }}
     />
 
+    <Call
+        fn="prefetch"
+        in={{
+            window: $ctx.take.window,
+            cursor: $ctx.feedback.cursor,
+            slots: $in.slots,
+            additions: $ctx.enqueue,
+            recursive: $in.recursive
+        }}
+    />
+
     <Return
         value={{
-            ...$ctx.take,
+            ...$ctx.take.omit(["window"]),
             additions: $ctx.enqueue,
             dirty: $ctx.feedback.dirty,
             updates: $ctx.feedback.updates,
-            plan: $ctx.feedback.plan
+            plan: $ctx.feedback.plan,
+            prefetch: $ctx.prefetch
         }}
     />
 </Module>

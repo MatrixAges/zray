@@ -1,5 +1,5 @@
 import type { Stores } from "core/store_table/model"
-import type { Input as ArtifactSurface } from "../../../artifact/surface/model"
+import type { Input as ArtifactSurface, Owned } from "../../../artifact/surface/model"
 import type { Body, Complete, Unit } from "../../../artifact/validation/body"
 import type { Output as Wrapper } from "../../../forward_entry/model"
 import type { BodyColumns, Destination } from "../../signature/publication/model"
@@ -35,6 +35,7 @@ export type Input = Surface & {
 }
 
 export type Published = {
+    surface: Owned,
     path: string,
     wrapper?: Wrapper
 }
@@ -45,5 +46,6 @@ export type Selection = {
 }
 
 export type Output = Complete & {
+    surface: Owned,
     path: string
 }

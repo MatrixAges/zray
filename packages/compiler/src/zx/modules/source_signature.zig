@@ -88,6 +88,63 @@ pub fn resolve(types: *Types, program: anytype, view: anytype, constants: []cons
     };
 }
 
+pub fn publish(project: *@import("project.zig").Project, frame: *const @import("project.zig").LoadFrame, signature: *Result) zx.Error!void {
+    const rule = @import("generated_project_finish_signature");
+    const Facts = std.meta.Child(@FieldType(std.meta.Child(@FieldType(std.meta.Child(rule.Input), "native_bindings")), "facts"));
+    const Source = std.meta.Child(@FieldType(Facts, "members"));
+    const rows = @import("public_exports.zig");
+    const native = frame.export_functions.items;
+    const forwarded = frame.signature_members.items;
+    const readable = @import("function_import.zig").Readable.borrowRows(native);
+    const source: Source = .{ .named = &readable.view(std.meta.Child(@FieldType(Source, "named"))), .fallback = null };
+    var arena = std.heap.ArenaAllocator.init(project.arena.child_allocator);
+
+    defer arena.deinit();
+
+    const input: std.meta.Child(rule.Input) = .{
+        .declaration = &.{ .input_type = @backingInt(signature.ports.input_type), .output_type = @backingInt(signature.ports.output_type), .has_store = signature.has_store },
+        .declared = !signature.type_only,
+        .kinds = &kinds(std.meta.Child(@FieldType(std.meta.Child(rule.Input), "kinds"))),
+        .names = &.{ .types = @ptrCast(&zx.memory.borrowTextColumn("name", signature.exports)), .type_aliases = @ptrCast(&zx.memory.borrowTextColumn("name", frame.export_aliases.items)), .constants = @ptrCast(&zx.memory.borrowTextColumn("name", signature.constant_exports)), .constant_aliases = @ptrCast(&zx.memory.borrowTextColumn("name", frame.export_constants.items)) },
+        .forwarded = &.{
+            .names = @ptrCast(&zx.memory.borrowTextColumn("name", forwarded)),
+            .count = forwarded.len,
+            .kinds = @ptrCast(&zx.memory.borrowReadColumn(Member.Kind, "kind", forwarded)),
+            .inputs = @ptrCast(&zx.memory.borrowNestedColumn(ir.TypeId, &.{ "ports", "input_type" }, forwarded)),
+            .outputs = @ptrCast(&zx.memory.borrowNestedColumn(ir.TypeId, &.{ "ports", "output_type" }, forwarded)),
+            .stores = @ptrCast(&zx.memory.borrowReadColumn(bool, "has_store", forwarded)),
+            .sources = @ptrCast(&zx.memory.borrowTextColumn("source", forwarded)),
+            .callable = @backingInt(Member.Kind.callable),
+            .deferred = @backingInt(Member.Kind.deferred),
+            .intrinsic = @backingInt(Member.Kind.intrinsic),
+        },
+        .native_bindings = &.{ .names = @ptrCast(&zx.memory.borrowTextColumn("name", native)), .facts = &bindingFacts(Facts, &source, project.functions.stores.items), .count = native.len },
+    };
+
+    const result = rule.executeIn(arena.allocator(), &input) catch |err| return @import("project.zig").executionError(err);
+
+    if (result.duplicate) |name| return rows.reportDuplicate(project.allocator, project.reporter, name);
+    if (result.invalid) return project.reporter.fail(.module, .{ .start = 0, .end = 0 }, "a default re-export requires a callable source");
+
+    signature.exports = try rows.merge(ir.Export, project.allocator, signature.exports, frame.export_aliases.items);
+    signature.constant_exports = try rows.merge(ir.Constant, project.allocator, signature.constant_exports, frame.export_constants.items);
+
+    const own: usize = @intFromBool(result.declared != null);
+    const members = try project.allocator.alloc(Member, own + forwarded.len + result.native_members.len);
+
+    if (result.declared) |member| members[0] = publishedMember(member);
+
+    @memcpy(members[own..][0..forwarded.len], forwarded);
+
+    for (members[own + forwarded.len ..], result.native_members) |*slot, member| slot.* = publishedMember(member);
+
+    signature.* = .{ .members = members, .exports = signature.exports, .constant_exports = signature.constant_exports, .ports = .{ .input_type = @fromBackingInt(result.input_type), .output_type = @fromBackingInt(result.output_type) }, .has_store = result.has_store, .type_only = result.type_only, .has_deferred_source = result.deferred != null, .deferred_source = result.deferred orelse "" };
+}
+
+fn publishedMember(row: anytype) Member {
+    return .{ .name = row.name, .kind = @fromBackingInt(row.kind), .ports = .{ .input_type = @fromBackingInt(row.input_type), .output_type = @fromBackingInt(row.output_type) }, .has_store = row.has_store };
+}
+
 pub const Publication = struct {
     pub fn commit(allocator: std.mem.Allocator, target: []Member, source: []const Member, change: anytype) std.mem.Allocator.Error!void {
         const row: usize = @intCast(change.row);

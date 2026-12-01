@@ -1,4 +1,8 @@
 const std = @import("std");
+const zx = @import("zx");
+const rows = @import("../row_output.zig");
+const Growth = rows.Growth;
+const Updates = @import("../summaries.zig").Updates;
 const Context = @import("../root.zig").Context;
 const Ahead = @import("../ahead.zig");
 const Function = @import("../function.zig");
@@ -27,235 +31,128 @@ fn ForegroundOutput(comptime kind: Memo.Kind) type {
 
 fn runForeground(comptime kind: Memo.Kind, comptime persistent: bool, ctx: *Context, round: *std.heap.ArenaAllocator, index: usize) Error!ForegroundOutput(kind) {
     const choice = try Intake.run(kind, persistent, ctx, round, index);
+    const scratch = round.allocator();
+    const memo: ?*Memo = if (persistent) ctx.memo else null;
+    const owner = if (memo) |cache| cache.arena.allocator() else ctx.allocator;
+    const growth = &ctx.bodies.units[index].growth;
 
-    var visit: Visit(kind) = .{
-        .ctx = ctx,
-        .round = round,
-        .index = index,
-        .cached = choice.cached,
-        .ahead = choice.ahead,
-        .encoded = choice.encoded,
+    const result = switch (choice.origin) {
+        .Analyze => try compute.run(kind, false, .{
+            .bodies = ctx.bodies,
+            .slots = ctx.slots,
+            .summaries = ctx.summaries,
+            .body = index,
+            .growth = growth,
+            .scratch = scratch,
+            .lasting = if (kind == .planned) ctx.roundMemory() else ctx.rounds.?.ahead.kept(),
+            .owner = owner,
+            .memo = memo,
+        }),
+        .Cached => try Reuse.apply(kind, scratch, owner, ctx, growth, &choice.cached.?, .Cached, null),
+        .Ahead => try Reuse.apply(kind, scratch, owner, ctx, growth, &choice.ahead.?.record, .Ahead, memo),
     };
 
-    switch (choice.origin) {
-        inline else => |origin| try visit.execute(persistent, origin),
+    const record = result.record;
+
+    if (choice.encoded) |state| try ctx.replay.met(kind, index, record, state);
+
+    return switch (kind) {
+        .settled => .{ .body = index, .changed = result.changed, .levels = record.output },
+        .demanded => .{ .body = index, .changed = result.changed, .grew = record.grew },
+        .planned => if (persistent) try record.plan().copy(ctx.allocator) else record.plan(),
+    };
+}
+
+pub fn copyPlan(owner: std.mem.Allocator, source: *const Function.Plan) Error!Function.Plan {
+    const adopted = try Reuse.run(owner, .{ .settlement = null, .demand = null, .plan = &.{ .source = &Reuse.planView(source), .memo = null } });
+
+    return Function.Plan.fromColumns(adopted.plan.?);
+}
+
+const Reuse = struct {
+    const entry = @import("generated_uniqueness_visit_reuse");
+    const Input = std.meta.Child(entry.Input);
+    const Settled = rows.Target(Input, "settlement");
+    const Demanded = rows.Target(Input, "demand");
+    const Planned = rows.Target(Input, "plan");
+    const Origin = @FieldType(Demanded, "origin");
+    const MemoTarget = rows.Target(Planned, "memo");
+
+    fn run(allocator: std.mem.Allocator, input: Input) Error!@typeInfo(entry.Output).optional.child {
+        return (entry.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => std.debug.panic("ownership visit reuse failed: {s}", .{@errorName(err)}),
+        }).?;
     }
 
-    return visit.output();
-}
+    fn planView(source: *const Function.Plan) rows.Target(Planned, "source") {
+        return zx.columns.storage.view(rows.Target(Planned, "source"), .{
+            .flags = source.flags,
+            .renewals = &source.renewals,
+            .transfers = source.transfers,
+            .slot_first = source.slot_first,
+        });
+    }
 
-fn Visit(comptime kind: Memo.Kind) type {
-    return struct {
-        ctx: *Context,
-        round: *std.heap.ArenaAllocator,
-        index: usize,
-        cached: ?Memo.Result(kind) = null,
-        ahead: ?Ahead.Found(kind) = null,
-        encoded: ?[]const u8,
-        record: Memo.Result(kind) = undefined,
-        changed: []const u64 = &.{},
-        const Self = @This();
-        fn execute(self: *Self, comptime persistent: bool, comptime origin: Intake.Origin) Error!void {
-            if (origin == .Ahead) {
-                try self.adopt(persistent);
-            } else if (origin == .Cached and (kind != .planned or persistent)) {
-                self.record = self.cached.?;
+    fn apply(comptime kind: Memo.Kind, scratch: std.mem.Allocator, owner: std.mem.Allocator, ctx: *Context, growth: *Growth.Rows, source: *const Memo.Result(kind), origin: Origin, memo: ?*Memo) Error!compute.Output(kind, false) {
+        if (kind == .planned and origin == .Cached) return .{ .record = source.* };
 
-                if (kind != .planned) try self.apply();
-            } else {
-                try self.analyze(persistent);
-            }
-
-            if (self.encoded) |state| try self.ctx.replay.met(kind, self.index, self.record, state);
-            if (kind == .planned and persistent) self.record = Memo.Planned.fromPlan(try self.record.plan().copy(self.ctx.allocator));
-        }
-        fn owner(self: *Self, comptime persistent: bool) std.mem.Allocator {
-            return if (persistent) self.ctx.memo.arena.allocator() else self.ctx.allocator;
-        }
-        fn adopt(self: *Self, comptime persistent: bool) Error!void {
-            const found = self.ahead.?;
-            const ctx = self.ctx;
-            const scratch = self.round.allocator();
-
-            self.record = switch (kind) {
-                .settled => settled: {
-                    const result = try SettlementVisit.apply(scratch, ctx.summaries, &.{ .passed = found.passed, .output = found.output }, ctx.memo);
-                    self.changed = result.changed;
-
-                    break :settled result.stored.?;
-                },
-                .demanded => adopted: {
-                    const growth = &ctx.bodies.units[self.index].growth;
-                    const result = try DemandVisit.apply(scratch, self.owner(persistent), ctx.summaries, growth, found.growth, found.marks, .Ahead, found.grew, ctx.memo);
-                    self.changed = result.changed;
-
-                    break :adopted result.stored.?;
-                },
-                .planned => (try AdoptPlan.adopt(self.owner(persistent), &found, if (persistent) ctx.memo else null)).record,
-            };
-        }
-        fn analyze(self: *Self, comptime persistent: bool) Error!void {
-            const ctx = self.ctx;
-
-            const result = try compute.run(kind, false, .{
-                .bodies = ctx.bodies,
-                .slots = ctx.slots,
-                .summaries = ctx.summaries,
-                .body = self.index,
-                .growth = &ctx.bodies.units[self.index].growth,
-                .scratch = self.round.allocator(),
-                .lasting = if (kind == .planned) ctx.roundMemory() else ctx.rounds.?.ahead.kept(),
-                .owner = self.owner(persistent),
-                .memo = if (persistent) ctx.memo else null,
-            });
-
-            self.record = result.record;
-            self.changed = result.changed;
-        }
-        fn apply(self: *Self) Error!void {
-            const ctx = self.ctx;
-            const scratch = self.round.allocator();
-            const record = self.record;
-
-            self.changed = switch (kind) {
-                .settled => (try SettlementVisit.apply(scratch, ctx.summaries, &record, null)).changed,
-                .demanded => (try DemandVisit.apply(
-                    scratch,
-                    scratch,
-                    ctx.summaries,
-                    &ctx.bodies.units[self.index].growth,
-                    .{ .normalized = record.normalized, .renewed = record.renewed },
-                    record.marks,
-                    .Cached,
-                    false,
-                    null,
-                )).changed,
-                .planned => unreachable,
-            };
-        }
-
-        fn output(self: *const Self) ForegroundOutput(kind) {
-            return switch (kind) {
-                .settled => .{ .body = self.index, .changed = self.changed, .levels = self.record.output },
-                .demanded => .{ .body = self.index, .changed = self.changed, .grew = self.record.grew },
-                .planned => self.record.plan(),
-            };
-        }
-    };
-}
-
-pub const AdoptPlan = struct {
-    const zx = @import("zx");
-    const record = @import("../memo/table.zig").Record;
-    const rows = @import("../row_output.zig");
-    const entry = @import("generated_uniqueness_visit_adopt_plan");
-    const Input = std.meta.Child(entry.Input);
-    pub const Adopted = struct { record: Memo.Planned, row: ?u32 };
-
-    pub fn adopt(owner: std.mem.Allocator, source_plan: *const Function.Plan, memo: ?*Memo) std.mem.Allocator.Error!Adopted {
-        var stored: record.Frame(.planned, rows.Target(Input, "memo")) = undefined;
+        var stored: @import("../memo/table.zig").Record.Frame(kind, MemoTarget) = undefined;
 
         if (memo) |cache| stored.open(cache);
 
-        const Source = rows.Target(Input, "source");
+        const save = if (memo != null) &stored.target else null;
+        const summaries = ctx.summaries;
 
-        const source = zx.columns.storage.view(Source, .{
-            .flags = source_plan.flags,
-            .renewals = &source_plan.renewals,
-            .transfers = source_plan.transfers,
-            .slot_first = source_plan.slot_first,
+        const result = try run(if (kind == .planned) owner else scratch, .{
+            .settlement = if (kind == .settled) &.{
+                .inputs = @ptrCast(&summaries.input),
+                .contributions = &zx.columns.view(rows.Target(Settled, "contributions"), source.passed),
+                .save = save,
+            } else null,
+            .demand = if (kind == .demanded) &.{
+                .inputs = @ptrCast(&summaries.inputs),
+                .outputs = @ptrCast(&summaries.outputs),
+                .marks = &zx.columns.view(rows.Target(Demanded, "marks"), source.marks),
+                .origin = origin,
+                .grew = origin == .Ahead and source.grew,
+                .save = save,
+            } else null,
+            .plan = if (kind == .planned) &.{ .source = &planView(&source.plan()), .memo = save } else null,
         });
 
-        const input: Input = .{ .source = &source, .memo = if (memo != null) &stored.target else null };
+        const record: Memo.Result(kind) = switch (kind) {
+            .settled => if (memo != null) try rows.settlement(owner, .{ .passed = &source.passed, .levels = std.mem.sliceAsBytes(source.output) }) else source.*,
+            .demanded => demand: {
+                const snapshot: Growth.Rows = .{ .normalized = source.normalized, .renewed = source.renewed };
+                const next = if (result.retain_growth) try snapshot.retain(owner, growth.*) else snapshot;
+                const marks = if (memo != null) try rows.retainColumns(owner, source.marks) else source.marks;
 
-        const retained = entry.executeIn(owner, &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => std.debug.panic("plan adoption failed: {s}", .{@errorName(err)}),
+                break :demand .{ .marks = marks, .normalized = next.normalized, .renewed = next.renewed, .grew = source.grew };
+            },
+            .planned => Memo.Planned.fromPlan(Function.Plan.fromColumns(result.plan.?)),
         };
 
-        const value = Memo.Planned.fromPlan(Function.Plan.fromColumns(retained.plan));
+        errdefer if (kind == .demanded and memo != null) rows.releaseColumns(owner, record.marks);
 
-        return .{ .record = value, .row = try stored.publish(value, retained.publication) };
-    }
-};
+        const row = try stored.publish(record, result.publication);
 
-const DemandVisit = struct {
-    const updates = @import("../summaries.zig").Updates;
-    const zx = @import("zx");
-    const Growth = @import("../row_output.zig").Growth;
-    const Summaries = @import("../summaries.zig");
-    const retention = @import("../row_output.zig").Retain;
-    const rows = @import("../row_output.zig");
-    const record = @import("../memo/table.zig").Record;
-    const entry = @import("generated_uniqueness_visit_demand");
-    const Input = std.meta.Child(entry.Input);
-    const Origin = @FieldType(Input, "origin");
-    const Save = rows.Target(Input, "save");
-    pub const Adopted = struct { changed: []const u64, stored: ?Memo.Demanded };
+        switch (kind) {
+            .settled => Updates.commit(summaries.input, &.{}, result.updates),
+            .demanded => {
+                if (result.install_growth) growth.* = .{ .normalized = record.normalized, .renewed = record.renewed };
 
-    pub fn apply(allocator: std.mem.Allocator, owner: std.mem.Allocator, summaries: *Summaries, target: *Growth.Store, growth: Growth.Rows, marks: []const Function.Mark, comptime origin: Origin, grew: bool, memo: ?*Memo) std.mem.Allocator.Error!Adopted {
-        var stored: record.Frame(.demanded, rows.Target(Save, "memo")) = undefined;
-        const columns = zx.memory.borrowReadFields(.{ .output = "output", .functions = "function_index", .slots = "slot", .wants = "want" }, marks);
-
-        if (memo) |cache| stored.open(cache);
-
-        const input: Input = .{
-            .inputs = @ptrCast(&summaries.inputs),
-            .outputs = @ptrCast(&summaries.outputs),
-            .marks = &columns.bind(rows.Target(Input, "marks")),
-            .origin = origin,
-            .grew = grew,
-            .save = if (memo != null) &.{
-                .memo = &stored.target,
-                .marks = &retention.rowInput(rows.Target(Save, "marks"), marks),
-            } else null,
-        };
-
-        const result = entry.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => std.debug.panic("demand visitation failed: {s}", .{@errorName(err)}),
-        };
-
-        var next_growth = target.*;
-
-        if (result.retain_growth) {
-            const normalized = try owner.dupe(Growth.Normalized, growth.normalized);
-
-            errdefer owner.free(normalized);
-
-            next_growth = .{
-                .normalized = normalized,
-                .renewed = try owner.dupe(Growth.Renewed, growth.renewed),
-            };
-        } else if (result.install_growth) {
-            next_growth = growth;
+                Updates.commit(summaries.inputs, summaries.outputs, result.updates);
+            },
+            .planned => {},
         }
 
-        const published = if (result.marks) |retained| keep: {
-            const demanded: Memo.Demanded = .{
-                .marks = try retention.copyRows(Function.Mark, owner, retained),
-                .normalized = next_growth.normalized,
-                .renewed = next_growth.renewed,
-                .grew = grew,
-            };
-
-            _ = try stored.publish(demanded, result.publication);
-
-            break :keep demanded;
-        } else null;
-
-        target.* = next_growth;
-
-        updates.commit(summaries.inputs, summaries.outputs, result.updates);
-
-        return .{ .changed = result.changed, .stored = published };
+        return .{ .record = record, .changed = result.changed, .row = row };
     }
 };
 
 const Intake = struct {
-    const zx = @import("zx");
     const Trace = @import("../trace.zig");
-    const RecordedVisit = Trace.ReplayControl.Visit;
     const BodyRows = @import("../memo.zig").BodyRows;
     const target = @import("../row_output.zig").Target;
     const entry = @import("generated_uniqueness_visit_intake");
@@ -273,16 +170,13 @@ const Intake = struct {
         const ahead = &ctx.rounds.?.ahead;
         const memo = ctx.memo;
         const table = &@field(memo, @tagName(kind));
-        const temporary = ctx.replay.allocator;
         const previous: ?*const Trace = if (persistent) ctx.replay.trace else null;
         const history: ?@FieldType(Trace, @tagName(kind)) = if (previous) |trace| @field(trace, @tagName(kind)) else null;
-        const visit = if (history) |rows| ctx.replay.control.visit(RecordedVisit, kind, index, rows, false) else undefined;
-        const states = if (history) |rows| zx.memory.borrowSliceColumn(&.{"state"}, rows.entries.items) else undefined;
+        const states = if (history) |visits| zx.memory.borrowSliceColumn(&.{"state"}, visits.entries.items) else undefined;
         const Body = target(Probe, "rows");
-        var views: BodyRows.Views(Body) = undefined;
 
         const probe: Probe = if (persistent) .{
-            .rows = &ahead.memo_rows.view(Body, &views),
+            .rows = &ahead.memo_rows.view(Body),
             .summaries = &BodyRows.summaries(target(Probe, "summaries"), ctx.summaries),
             .index = index,
             .kind = @fromBackingInt(@backingInt(kind)),
@@ -291,19 +185,31 @@ const Intake = struct {
 
         const worker = ahead.pool.count() != 0;
         const ahead_ready = if (worker) try @import("../ahead.zig").Schedule.take(ahead.states, ahead.dirty, index) else false;
-        const slot = if (ahead_ready) ahead.resultSlot(kind, index) else null;
-        var reads: ReadColumns = undefined;
+        const found = if (ahead_ready) ahead.result(kind, index) else null;
+        var reads: target(Reads, "reads") = undefined;
+        var tables: [table_info.field_names.len]Table = undefined;
+
+        const snapshot: ?Reads = if (ahead_ready and kind != .planned) bound: {
+            inline for (table_info.field_names, table_info.field_values) |name, value| {
+                tables[value] = @ptrCast(&@field(ctx.summaries, name));
+            }
+
+            reads = zx.columns.view(@TypeOf(reads), found.?.reads);
+
+            break :bound .{ .reads = &reads, .tables = &tables };
+        } else null;
+
         _ = scratch.reset(.retain_capacity);
 
         const input: Input = .{
             .memo = if (persistent) &probe else null,
             .history = if (history != null) &.{
-                .selection = &visit.input(target(History, "selection")),
+                .selection = &ctx.replay.selection(target(History, "selection"), kind, index, history.?, false),
                 .states = zx.columns.pointer(@FieldType(History, "states"), &states),
             } else null,
             .recording = ctx.replay.recording != null,
             .ahead_ready = ahead_ready,
-            .ahead_reads = if (ahead_ready and kind != .planned) &reads.bind(slot.?, ctx) else null,
+            .ahead_reads = if (snapshot) |*value| value else null,
         };
 
         const result = entry.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
@@ -313,11 +219,11 @@ const Intake = struct {
 
         if (result.digest) |digest| @memcpy(&memo.key, digest);
         if (result.memo_row) |row| table.values.items[row].used = true;
-        if (history != null) try visit.advance(temporary, result.next);
+        if (history) |visits| try ctx.replay.advance(kind, index, visits.starts, result.next);
         if (!result.following) ctx.replay.trace = null;
 
-        const cached = if (history) |rows|
-            (if (result.trace_row) |row| rows.entries.items[row].value else if (result.memo_row) |row| table.values.items[row] else null)
+        const cached = if (history) |visits|
+            (if (result.trace_row) |row| visits.entries.items[row].value else if (result.memo_row) |row| table.values.items[row] else null)
 
         else if (result.memo_row) |row|
             table.values.items[row]
@@ -327,95 +233,25 @@ const Intake = struct {
         return .{
             .origin = result.origin,
             .cached = cached,
-            .ahead = if (result.origin == .Ahead) slot.?.* else null,
+            .ahead = if (result.origin == .Ahead) found else null,
             .encoded = result.encoded,
         };
     }
 
-    const memory = zx.memory;
     const table_info = @typeInfo(Function.Table).@"enum";
     const Table = std.meta.Elem(@FieldType(Reads, "tables"));
-
-    const ReadColumns = struct {
-        const fields = .{ .kinds = "table", .functions = "function_index", .slots = "slot", .values = "value" };
-
-        columns: memory.ReadFields(fields),
-        tables: [table_info.field_names.len]Table,
-        fn bind(self: *@This(), slot: anytype, ctx: *const Context) Reads {
-            self.columns = memory.borrowReadFields(fields, slot.reads);
-
-            inline for (table_info.field_names, table_info.field_values) |name, value| {
-                self.tables[value] = @ptrCast(&@field(ctx.summaries, name));
-            }
-
-            var input: Reads = undefined;
-
-            self.columns.fill(&input);
-
-            input.tables = &self.tables;
-
-            return input;
-        }
-    };
-};
-
-const SettlementVisit = struct {
-    const updates = @import("../summaries.zig").Updates;
-    const Summaries = @import("../summaries.zig");
-    const rows = @import("../row_output.zig");
-    const record = @import("../memo/table.zig").Record;
-    const entry = @import("generated_uniqueness_visit_settlement");
-    const Input = std.meta.Child(entry.Input);
-    const Save = rows.Target(Input, "save");
-    pub const Adopted = struct { changed: []const u64, stored: ?Memo.Settled };
-
-    pub fn apply(scratch: std.mem.Allocator, summaries: *Summaries, value: *const Memo.Settled, memo: ?*Memo) std.mem.Allocator.Error!Adopted {
-        var stored: record.Frame(.settled, Save) = undefined;
-
-        if (memo) |cache| stored.open(cache);
-
-        const input: Input = .{
-            .inputs = @ptrCast(&summaries.input),
-            .contributions = &@import("zx").columns.view(rows.Target(Input, "contributions"), value.passed),
-            .save = if (memo != null) &stored.target else null,
-        };
-
-        const result = entry.executeIn(scratch, &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => std.debug.panic("settlement adoption failed: {s}", .{@errorName(err)}),
-        };
-
-        const retained = if (memo) |cache| keep: {
-            const settled = try rows.settlement(cache.arena.allocator(), .{ .passed = &value.passed, .levels = std.mem.sliceAsBytes(value.output) });
-
-            _ = try stored.publish(settled, result.publication);
-
-            break :keep settled;
-        } else null;
-
-        updates.commit(summaries.input, &.{}, result.updates);
-
-        return .{ .changed = result.changed, .stored = retained };
-    }
 };
 
 pub const Analysis = struct {
     const updates = @import("../summaries.zig").Updates;
-    const zx = @import("zx");
     const Bodies = @import("bodies.zig");
-    const Growth = @import("../row_output.zig").Growth;
     const Slots = @import("../slots.zig");
     const Summaries = @import("../summaries.zig");
-    const rows = @import("../row_output.zig");
     const record = @import("../memo/table.zig").Record;
     const generated = @import("generated_uniqueness_function_visit");
     const Input = std.meta.Child(generated.Input);
     const Body = rows.Target(Input, "body");
     pub const Passed = rows.Target(std.meta.Child(generated.Output), "passed");
-
-    pub fn Row(comptime field: []const u8) type {
-        return std.meta.Child(std.meta.Elem(@FieldType(std.meta.Child(generated.Output), field)));
-    }
 
     const Frame = struct {
         body: Bodies.View,
@@ -467,12 +303,8 @@ pub const Analysis = struct {
         const metadata = frame.summaries;
         const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), frame.slots.types);
         const growth = frame.growth;
-        var normalized: GrowthView = undefined;
-        var renewed: GrowthView = undefined;
-
-        normalized.init(growth.normalized);
-        renewed.init(growth.renewed);
-
+        const normalized: GrowthView.Stored = .{ .keys32 = growth.normalized.keys, .keys64 = &.{}, .wants = growth.normalized.wants };
+        const renewed: GrowthView.Stored = .{ .keys32 = &.{}, .keys64 = growth.renewed.keys, .wants = growth.renewed.wants };
         const index = if (frame.body.function) |function| @as(?u32, @intCast(function)) else null;
         const input_lengths = zx.memory.borrowSliceLengths(metadata.input);
         const output_lengths = zx.memory.borrowSliceLengths(metadata.output);
@@ -491,8 +323,8 @@ pub const Analysis = struct {
             .held = metadata.held,
             .written = metadata.written,
             .record = deferred,
-            .normalized = &normalized.rows,
-            .renewed = &renewed.rows,
+            .normalized = &GrowthView.bind(&normalized),
+            .renewed = &GrowthView.bind(&renewed),
         };
 
         var stored: record.Frame(kind, rows.Target(Input, "memo")) = undefined;
@@ -540,20 +372,25 @@ pub const Analysis = struct {
             };
         }
 
-        const retained_reads = if (deferred) try rows.retainRows(Function.Read, frame.owner, value.reads) else {};
+        const retained_reads = if (deferred) try rows.retainColumns(frame.owner, zx.columns.view(Function.ReadColumns, value.reads)) else {};
 
-        errdefer if (deferred) frame.owner.free(retained_reads);
+        errdefer if (deferred) rows.releaseColumns(frame.owner, retained_reads);
 
         var next_growth: ?Growth.Rows = null;
 
         const published: Memo.Result(kind) = switch (kind) {
             .settled => try rows.settlement(frame.owner, value),
             .demanded => demand: {
-                const marks = try rows.retainRows(Function.Mark, frame.owner, value.marks);
+                const marks = try rows.retainColumns(frame.owner, zx.columns.view(Function.MarkColumns, value.marks));
 
-                errdefer frame.owner.free(marks);
+                errdefer rows.releaseColumns(frame.owner, marks);
 
-                const updated = if (value.growth) |snapshot| try rows.growth(frame.owner, snapshot) else growth.*;
+                const updated = if (value.growth) |snapshot| retained: {
+                    // Replay reconstructs its inputs in the scan arena, which the next scan resets.
+                    const previous = if (frame.restored_growth) Growth.Rows{} else growth.*;
+
+                    break :retained try zx.columns.view(Growth.Rows, snapshot).retain(frame.owner, previous);
+                } else growth.*;
 
                 next_growth = updated;
 
@@ -586,28 +423,15 @@ pub const Analysis = struct {
             .row = row,
         };
     }
+
     const GrowthView = struct {
         const Rows = std.meta.Child(@FieldType(Body, "normalized"));
         const Stored = std.meta.Child(@typeInfo(@FieldType(Rows, "stored")).optional.child);
 
-        columns: Growth.Columns,
-        stored: Stored,
-        rows: Rows,
-        fn init(self: *GrowthView, entries: anytype) void {
-            self.rows = .{ .count = entries.len, .stored = null, .items = &.{} };
+        fn bind(stored: *const Stored) Rows {
+            const count = stored.wants.len;
 
-            if (entries.len == 0) return;
-
-            self.columns = .borrow(entries);
-
-            self.stored = .{
-                .keys = @ptrCast(&self.columns.keys),
-                .wants = @ptrCast(&self.columns.wants),
-                .bytes = std.mem.sliceAsBytes(entries),
-                .wide = self.columns.wide,
-            };
-
-            self.rows.stored = &self.stored;
+            return .{ .count = count, .stored = if (count != 0) stored else null, .items = &.{} };
         }
     };
     pub const Compute = struct {
@@ -627,7 +451,7 @@ pub const Analysis = struct {
             return struct {
                 record: Memo.Result(kind),
                 changed: if (deferred) void else []const u64 = if (deferred) {} else &.{},
-                reads: if (deferred) []const Function.Read else void = if (deferred) &.{} else {},
+                reads: if (deferred) Function.ReadColumns else void = if (deferred) .{} else {},
                 row: ?u32 = null,
             };
         }

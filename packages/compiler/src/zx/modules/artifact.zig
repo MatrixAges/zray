@@ -12,22 +12,75 @@ pub fn extract(allocator: std.mem.Allocator, analysis: *const Analysis.Result, m
     if (module_index >= analysis.modules.len) return error.InvalidModule;
     if (try @import("../ir/validate.zig").validate(allocator, analysis.value.ir) != null) return error.InvalidIr;
 
-    var scratch = @import("zx").Arena.init(allocator);
-
-    defer scratch.deinit();
-
-    return extractValidated(allocator, scratch.allocator(), analysis, analysis.modules[module_index]);
+    return extractValidated(allocator, allocator, analysis, analysis.modules[module_index]);
 }
 
 const Record = @import("module_record.zig");
 
 /// The caller has validated this exact project IR, including its function and type tables.
-pub fn extractValidated(allocator: std.mem.Allocator, scratch: std.mem.Allocator, analysis: *const Analysis.Result, record: Record) Error!Result {
+pub fn extractValidated(allocator: std.mem.Allocator, _: std.mem.Allocator, analysis: *const Analysis.Result, record: Record) Error!Result {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
 
-    const value = try @import("artifact/prepared/run.zig").extract(arena.allocator(), scratch, analysis, record);
+    const owned = arena.allocator();
+    const rule = @import("generated_artifact_extract");
+    const Input = std.meta.Child(rule.Input);
+    const Prep = std.meta.Child(@FieldType(Input, "preparation"));
+    const Source = std.meta.Child(@FieldType(Prep, "source"));
+    const Views = std.meta.Child(@FieldType(Input, "materialization"));
+    const Surface = std.meta.Child(@FieldType(Views, "surface"));
+    const surface = @import("artifact/surface.zig");
+    const Origins = @import("nominal_origins.zig").Table;
+    const Binding = @import("function_import.zig");
+    const program = &analysis.value.ir;
+    const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Source, "table")), program.types);
+    const origins = Origins.borrow(std.meta.Child(@FieldType(Prep, "origins")), analysis.nominal_types);
+    var exported: surface.Publication(std.meta.Child(@FieldType(Surface, "exported"))) = undefined;
+    var imported: surface.Publication(std.meta.Child(@FieldType(Surface, "imported"))) = undefined;
+    var imports: Record.ArtifactRows(std.meta.Child(@FieldType(Views, "dependencies"))) = undefined;
+    const function_imports = Binding.borrowColumns(record.function_imports);
+    const members = Binding.borrowColumns(record.reexports.functions);
+
+    exported.init(record.exports, record.constant_exports, .{ .mapped = &.{} });
+    imported.init(record.type_imports, record.constant_imports, .{ .mapped = &.{} });
+    imports.bind(record.imports);
+
+    const body: std.meta.Child(@FieldType(Source, "entry")) = .{
+        .input_type = @backingInt(program.input_type),
+        .output_type = @backingInt(program.output_type),
+        .root = if (program.body.root) |id| @backingInt(id) else null,
+        .ownership = @fromBackingInt(@intCast(@backingInt(program.output_ownership))),
+        .store_mode = @fromBackingInt(@intCast(@backingInt(program.store_mode))),
+        .symbols = zx.columns.pointer(@FieldType(std.meta.Child(@FieldType(Source, "entry")), "symbols"), &program.symbols),
+        .expressions = zx.columns.pointer(@FieldType(std.meta.Child(@FieldType(Source, "entry")), "expressions"), &program.expressions),
+        .contracts = zx.columns.pointer(@FieldType(std.meta.Child(@FieldType(Source, "entry")), "contracts"), &program.contracts),
+        .stores = zx.columns.pointer(@FieldType(std.meta.Child(@FieldType(Source, "entry")), "stores"), &program.stores),
+        .control = zx.columns.pointer(@FieldType(std.meta.Child(@FieldType(Source, "entry")), "control"), program.body.control),
+    };
+
+    const request: Input = .{
+        .preparation = &.{
+            .source = &.{ .file_name = program.file_name, .type_only = program.type_only, .table = &table, .functions = &zx.columns.view(std.meta.Child(@FieldType(Source, "functions")), program.functions), .modules = zx.columns.pointer(@FieldType(Source, "modules"), &program.native_modules), .entry = &body },
+            .body = &.{ .kind = switch (record.body) {
+                .types => .Types,
+                .entry => .Entry,
+                .function => .Function,
+            }, .function_id = if (record.body == .function) @backingInt(record.body.function) else null, .own_function = if (record.own_function) |id| @backingInt(id) else null },
+            .start = record.type_range.start,
+            .end = record.type_range.end,
+            .origins = &origins,
+            .origin_names = analysis.nominal_types.names,
+            .scalar_count = std.enums.values(ir.Scalar).len,
+            .maximum_count = std.math.maxInt(u32),
+        },
+        .materialization = &.{ .surface = &.{ .exported = &exported.input, .imported = &imported.input, .function_imports = &function_imports.bind(std.meta.Child(@FieldType(Surface, "function_imports"))), .members = &members.bind(std.meta.Child(@FieldType(Surface, "members"))) }, .path = record.path, .dependencies = &imports.input },
+        .max_offset = std.math.maxInt(usize),
+    };
+
+    const result = rule.executeIn(owned, &request) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidModule;
+    const published = result.artifact orelse return if (result.status == .MissingOrigin) error.MissingNominalOrigin else error.InvalidModule;
+    const value = try surface.Owned.artifact(owned, record.source_digest, published);
 
     return .{ .arena = arena, .value = value };
 }

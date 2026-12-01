@@ -41,6 +41,7 @@
             fn="host_result"
             in={[
                 $ctx.compile_program,
+                null,
                 null
             ]}
         />
@@ -60,10 +61,32 @@
         }}
     />
 
+    <If on={!$in.existing_type_storage && $in.type_base.kinds.length != 0}>
+        <Call
+            module="../semantic/merging/publication/snapshot"
+            in={{
+                table: $in.type_base,
+                borrow_text: $in.borrow_types
+            }}
+        />
+
+        <Call
+            fn="host_result"
+            in={[
+                $ctx.compile_program,
+                $ctx.snapshot,
+                $ctx.append
+            ]}
+        />
+
+        <Return value={$ctx.host_result} />
+    </If>
+
     <Call
         fn="host_result"
         in={[
             $ctx.compile_program,
+            null,
             $ctx.append
         ]}
     />

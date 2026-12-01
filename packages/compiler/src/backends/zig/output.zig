@@ -15,31 +15,6 @@ pub const Input = struct {
 
 pub const Selection = struct { changed: []const u32, aligned: bool };
 
-pub fn renderModule(allocator: std.mem.Allocator, workspace: std.mem.Allocator, comptime Module: type, output: anytype) std.mem.Allocator.Error![]u8 {
-    const genz = @import("genz");
-
-    if (comptime genz.render_module.available) return genz.render_module.render(allocator, workspace, Module, output);
-
-    const builder = try genz.Builder.init(workspace);
-
-    genz.import_module.appendBorrowed(workspace, builder.nodes, Module, output) catch |err| return renderFailure(err);
-
-    const first: usize = if (@hasField(Module, "first")) output.first else 0;
-    const end = builder.nodes.declaration_rows.tags.items.len;
-    const declarations = try workspace.alloc(genz.node.Declaration, end - first);
-
-    for (declarations, first..end) |*declaration, row| declaration.* = try builder.nodes.materializeDeclaration(workspace, @intCast(row));
-
-    return genz.render(allocator, builder.nodes, declarations);
-}
-
-fn renderFailure(err: anyerror) std.mem.Allocator.Error {
-    return switch (err) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-        else => @panic("invalid generated module AST"),
-    };
-}
-
 pub const tree = struct {
     const Bundle = @import("library.zig").Bundle;
 
@@ -293,7 +268,7 @@ const Mirror = struct {
             var operation: Publication.Store = &.{
                 .step = .Write,
                 .folders = null,
-                .work = null,
+                .files = null,
                 .paths = &.{},
                 .manifest = null,
             };
@@ -320,12 +295,12 @@ const Mirror = struct {
                     .Write => {
                         for (operation.folders.?) |folder| try frame.directory.createDirPath(frame.io, folder);
 
-                        const work = operation.work.?.*;
-                        const arenas = try parallel.Arenas.init(frame.io, self.allocator, work.changed.len);
+                        const files = operation.files.?;
+                        const arenas = try parallel.Arenas.init(frame.io, self.allocator, files.len);
 
                         defer arenas.deinit();
 
-                        try parallel.eachWrite(arenas, work, frame.directory);
+                        try parallel.each(arenas, files.len, &Writing{ .files = files, .output = .{ .io = frame.io, .directory = frame.directory } });
                     },
                     .List => self.reply.paths = try frame.listFiles(self.allocator),
                     .Remove => for (operation.paths) |path| try remove(frame.io, frame.directory, path),
@@ -447,6 +422,15 @@ const Mirror = struct {
             try self.directory.writeFile(self.io, .{ .sub_path = path, .data = body });
         }
     };
+    const Writing = struct {
+        files: if (Ledger.available) @typeInfo(@FieldType(Frame.Publication.Operation, "files")).optional.child else void,
+        output: Writer,
+        fn step(self: *const Writing, _: std.mem.Allocator, row: usize) !void {
+            const file = self.files[row];
+
+            try self.output.write(file.path, file.source);
+        }
+    };
     const SeedWriting = struct {
         output: Writer,
         files: Files,
@@ -508,13 +492,6 @@ const Mirror = struct {
 };
 
 pub const Workers = struct {
-    const generation = Partition;
-    const Scanning = generation.Scanning;
-    const generated = @import("parser_options").generated_parser;
-    const worker = if (generated) @import("generated_bootstrap_output_worker") else void;
-    const WorkerInput = if (generated) std.meta.Child(worker.Input) else void;
-    pub const Request = if (generated) std.meta.Child(@FieldType(WorkerInput, "jobs")) else void;
-
     /// One arena per worker, so steps running at once never share an allocator; the workers are `io`'s pooled threads.
     pub const Arenas = struct {
         io: std.Io,
@@ -529,20 +506,6 @@ pub const Workers = struct {
         }
         pub fn deinit(self: Arenas) void {
             for (self.items) |*arena| arena.deinit();
-        }
-    };
-    pub fn eachWrite(arenas: Arenas, request: Request, directory: std.Io.Dir) !void {
-        return each(arenas, request.changed.len, &Writing{ .request = request, .io = arenas.io, .directory = directory });
-    }
-
-    const Writing = struct {
-        request: Request,
-        io: std.Io,
-        directory: std.Io.Dir,
-        fn step(self: *const Writing, allocator: std.mem.Allocator, row: usize) !void {
-            const file = worker.executeIn(allocator, &.{ .jobs = &self.request, .row = row }) catch |err| return Scanning.failure(err);
-
-            try self.directory.writeFile(self.io, .{ .sub_path = file.path, .data = file.body });
         }
     };
     pub fn each(arenas: Arenas, count: usize, context: anytype) !void {

@@ -1,5 +1,4 @@
 <Module>
-    <Type from="index" as="Elements" />
     <Type from="model" as="Transform" />
     <Type from="../publication/model" as="Publication" />
 
@@ -96,7 +95,7 @@
     </If>
 
     <Call
-        fn="store_collection"
+        module="store_collection"
         in={{
             ...$in.pick([
                 "ast",
@@ -110,14 +109,12 @@
     />
 
     <Call
-        fn="index.captureElement"
-        in={[
-            $in.ast.writer,
-            $in.source_type,
-            Elements.ElementAction.Capture,
-            0,
-            $in.element_symbol
-        ]}
+        module="capture_element"
+        in={{
+            ast: $in.ast,
+            list: $in.source_type,
+            symbol: $in.element_symbol
+        }}
     />
 
     <Call
@@ -145,8 +142,8 @@
             [],
             [],
             [
-                $ctx.captureElement.binding,
-                $ctx.captureElement.body,
+                $ctx.capture_element.binding,
+                $ctx.capture_element.body,
                 $ctx.store_collection.callback_binding,
                 $ctx.store_collection.element_binding,
                 $ctx.store_collection.element_body
@@ -169,7 +166,7 @@
             $in,
             $ctx.store_collection,
             $ctx.finalBases,
-            $ctx.captureElement.name,
+            $ctx.capture_element.name,
             $ctx.prepare_collection.name,
             $ctx.elementRange,
             $ctx.outerRange

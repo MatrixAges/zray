@@ -97,6 +97,25 @@ pub fn snapshot(allocator: std.mem.Allocator, table: ir.TypeTable, comptime own_
     return target;
 }
 
+pub fn snapshotPlan(allocator: std.mem.Allocator, plan: anytype) std.mem.Allocator.Error!ir.TypeStorage {
+    if (plan.delta.kinds.len == 0) return .{};
+
+    var target: ir.TypeStorage = .{};
+    var view: View = undefined;
+
+    view.init(.{
+        .allocator = allocator,
+        .payload = allocator,
+        .types = &target,
+        .origins = null,
+        .precise = true,
+    });
+
+    try view.commit(plan);
+
+    return target;
+}
+
 fn snapshotSeed(allocator: std.mem.Allocator, table: ir.TypeTable, comptime own_text: bool) std.mem.Allocator.Error!ir.TypeStorage {
     var target: ir.TypeStorage = .{};
 

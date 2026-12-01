@@ -1,0 +1,18 @@
+import integers from "std:integer"
+
+import type { Input as Output } from "../../../ir/compare/initializer/model"
+
+export type Input = [Output, u32, u32[]]
+
+export default function (in: Input): Output {
+    const [source, row, mapping] = in
+
+    return {
+        ...source,
+        row: integers.widen(row),
+        body: {
+            ...source.body,
+            mapping
+        }
+    }
+}

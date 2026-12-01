@@ -96,6 +96,7 @@ pub fn advance(self: *Self, comptime kind: Memo.Kind, phase: Round.Phase, frame:
         .outputs = @ptrCast(&frame.outputs),
         .active = frame.active,
         .callers = frame.callers,
+        .recursive = ahead.recursive,
         .plan_count = if (frame.plans) |target| target.functions.len else 0,
         .previous = previous,
     };
@@ -158,25 +159,18 @@ const Dispatch = struct {
 
         const claim = zx.columns.view(Claim, chosen.claim);
         const prefetch = chosen.prefetch orelse return claim;
-
-        const pending: Round.Window = .{
-            .first = work.slots[@as(usize, @intCast(prefetch.start))..][0..@intCast(prefetch.first)],
-            .second = work.slots[0..@intCast(prefetch.second)],
-        };
-
         const pool = ahead.pool;
-        var views: BodyRows.Views(RowsType) = undefined;
-        const body_rows = if (prefetch.probe) ahead.memo_rows.view(RowsType, &views) else undefined;
+        const body_rows = if (prefetch.probe) ahead.memo_rows.view(RowsType) else undefined;
         const summary = if (prefetch.probe) BodyRows.summaries(SummariesType, ahead.summaries) else undefined;
         const table_probe = if (prefetch.probe) @field(memo, @tagName(kind)).probe(TableType) else undefined;
-        var first: usize = 0;
         var probe_scratch = std.heap.ArenaAllocator.init(memo.arena.child_allocator);
 
         defer probe_scratch.deinit();
 
-        while (Schedule.scan(ahead.states, ahead.dirty, ahead.recursive, pending, first, @intCast(prefetch.limit))) |pos| {
-            const index: usize = @intCast(pending.at(pos));
-            first = pos + 1;
+        for (prefetch.bodies) |body| {
+            const index: usize = @intCast(body);
+
+            if (!Schedule.canOffer(ahead.states, ahead.dirty, index)) continue;
 
             if (prefetch.probe) {
                 _ = probe_scratch.reset(.retain_capacity);
@@ -226,13 +220,6 @@ pub const Round = struct {
     pub const Outcome = struct { exhausted: bool = false, grew: bool = false };
     pub const Visit = union(enum) { done, exhausted, body: usize };
 
-    pub const Window = struct {
-        first: []const u64,
-        second: []const u64 = &.{},
-        pub fn at(self: Window, position: usize) u64 {
-            return if (position < self.first.len) self.first[position] else self.second[position - self.first.len];
-        }
-    };
     pub const Settlement = struct {
         active: []const bool,
         outputs: [][]Level,

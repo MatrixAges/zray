@@ -1,0 +1,26 @@
+<Module>
+    <Type from="core/type_table/model" as="Types" />
+    <Type from="model" as="Pub" />
+
+    <Args
+        in={{
+            table: Types.Table,
+            borrow_text: bool
+        }}
+        out={Pub.Plan}
+    />
+
+    <Call fn="../empty_origins" in={{}} />
+
+    <Call
+        module="write"
+        in={{
+            delta: $in.table,
+            origins: $ctx.empty_origins,
+            base_labels: [],
+            text_mode: $in.borrow_text ? Pub.TextMode.Borrow : Pub.TextMode.Own
+        }}
+    />
+
+    <Return value={$ctx.write} />
+</Module>

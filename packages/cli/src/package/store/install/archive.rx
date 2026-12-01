@@ -1,37 +1,69 @@
 <Module>
-    <Type from="../../package/install/model" as="Install" />
+    <Type from="walk" as="Install" />
 
-    <Args in={Install.Result} out={Install.Result} />
+    <Args in={Install.Walk} out={Install.Walk} />
 
-    <If on={$in.archive != null}>
+    <Store from="../cache/staging" as="staging" />
+
+    <If on={$in.result.archive != null}>
         <Call
-            fn="../cache/index.preparePackage"
+            fn="nonce"
+            in={[
+                $in.nonce,
+                $in.index
+            ]}
+        />
+
+        <Call
+            module="../cache/materialize_archive"
             in={{
-                source: $in.archive.request.source,
-                expected: $in.archive.request.release.sha256,
-                base: $in.archive.request.root,
-                cache: $in.archive.request.fetch.cache,
-                offline: $in.archive.request.fetch.offline
+                source: $in.result.archive.request.source,
+                expected: $in.result.archive.request.release.sha256,
+                base: $in.result.archive.request.root,
+                cache: $in.result.archive.request.fetch.cache,
+                offline: $in.result.archive.request.fetch.offline,
+                nonce: $ctx.nonce
             }}
         />
 
-        <If on={$ctx.preparePackage.directory != null}>
+        <Call fn="discard_staging" in={$store.staging.lease.path} />
+
+        <Call
+            fn="../cache/record_staging"
+            in={{
+                path: ""
+            }}
+            setter={[$store.staging.lease]}
+        />
+
+        <Call fn="cache_error" in={$ctx.materialize_archive.status} />
+
+        <If on={$ctx.materialize_archive.package != null && $ctx.cache_error == null}>
             <Call
                 module="../../package/install/resume"
                 in={{
-                    next: $in.archive,
-                    directory: $ctx.preparePackage.directory
+                    next: $in.result.archive,
+                    directory: $ctx.materialize_archive.package
                 }}
             />
 
-            <Return value={$ctx.resume} />
+            <Return
+                value={{
+                    ...$in,
+                    index: $in.index + 1,
+                    result: $ctx.resume
+                }}
+            />
         </If>
 
         <Return
             value={{
                 ...$in,
-                archive: null,
-                error_name: $ctx.preparePackage.error_name
+                result: {
+                    ...$in.result,
+                    archive: null,
+                    error_name: $ctx.cache_error
+                }
             }}
         />
     </If>

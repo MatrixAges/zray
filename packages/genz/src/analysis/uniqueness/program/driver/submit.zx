@@ -1,5 +1,4 @@
 import { Phase } from "../../replay/shortcut/phase"
-import { Step } from "./effect"
 
 import type { Request as Input } from "./effect"
 
@@ -10,13 +9,6 @@ export default function (in: Input, {
 }): Output {
     $store.driver.exchange = {
         request: in,
-        reply: match in.step {
-            Step.ClaimBody => true,
-            Step.VisitBody => true,
-            Step.ScanReplay => true,
-            Step.RecoverVisit => true,
-            _ => false
-        },
         body: null,
         grew: false,
         exhausted: false,

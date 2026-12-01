@@ -1,0 +1,17 @@
+import { capacityFor } from "core/row_buffer"
+
+import type { InstallationCapacity as Input, Reservation as Output } from "./model"
+
+export type { InstallationCapacity as Input, Reservation as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { records, cache } = in
+
+    const cache_capacity = cache == null ? 0 : capacityFor(cache)
+    const record_capacity = capacityFor(records)
+
+    return {
+        cache: cache != null && cache_capacity > cache.current ? cache_capacity : null,
+        records: record_capacity > records.current ? record_capacity : null
+    }
+}

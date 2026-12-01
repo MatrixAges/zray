@@ -67,10 +67,8 @@ pub fn solve(options: Request) Error!Flow {
     const Tables = std.meta.Child(@FieldType(Retention, "tables"));
 
     const retained = (try Retain.retain(retaining, options.allocator, Retention{
-        .held = &.{},
-        .text_held = &.{},
-        .written = &.{},
         .tables = zx.columns.view(Tables, output.*),
+        .publication = null,
     })).tables.?;
 
     return .{
@@ -99,18 +97,20 @@ fn publishMemo(memo: *Memo, output: entry.Output) Error!void {
     const table = &memo.flowed;
 
     if (output.publication) |batch| {
+        const Publication = std.meta.Child(@typeInfo(@FieldType(Retention, "publication")).optional.child);
+
+        const retained = try Retain.retain(retaining, memo.arena.allocator(), Retention{
+            .tables = null,
+            .publication = &zx.columns.view(Publication, &.{ .records = output.publish, .placements = batch.placements }),
+        });
+
         if (batch.reserved) |reserve| try table.installCapacity(memo.arena.child_allocator, reserve.limit, reserve.buckets);
 
-        const owner = memo.arena.allocator();
-
-        for (output.publish, batch.placements) |record, slot| {
-            const rows = record.rows;
-            const value = try Retain.flow(owner, rows.held, rows.text_held, rows.written);
-
-            table.install(record.key[0..@sizeOf(Memo.Digest)].*, value, slot);
-
-            memo.changed = true;
+        for (retained.writes) |record| {
+            table.install(record.key[0..@sizeOf(Memo.Digest)].*, zx.columns.view(Memo.Flowed, record.rows), record.slot);
         }
+
+        memo.changed = true;
     }
 
     for (output.keep) |row| table.values.items[row].used = true;

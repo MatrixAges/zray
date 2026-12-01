@@ -5,20 +5,13 @@ import type { Input as Scope } from "./workflow"
 
 export type Input = {
     current: Scope,
-    owned?: Owned
+    owned: Owned
 }
 
 export type Output = Scope
 
 export default function (in: Input): Output {
     const { current, owned } = in
-
-    if (owned == null) {
-        return {
-            ...current,
-            phase: Phase.Done
-        }
-    }
 
     return {
         ...current,

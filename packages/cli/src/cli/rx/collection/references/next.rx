@@ -1,6 +1,7 @@
 <Module>
     <Type from="../workflow" as="Collection" />
     <Type from="model" as="Reference" />
+    <Type from="../index" as="Import" />
 
     <Args in={Collection.Input} out={Collection.Input} />
 
@@ -48,13 +49,47 @@
         </Case>
 
         <Case value={Reference.Kind.Import}>
-            <Return
-                value={{
-                    ...$in,
-                    phase: Collection.Phase.ResolveReference,
-                    waiting: true
-                }}
-            />
+            <Call fn="../index.classifyImport" in={$ctx.current.path} />
+
+            <If on={$ctx.classifyImport == Import.SpecifierKind.Invalid}>
+                <Task name="invalid_import" out={$ctx.reject}>
+                    <Call
+                        module="reject"
+                        in={{
+                            walk: $in,
+                            message: "invalid module reference"
+                        }}
+                    />
+                </Task>
+
+                <Return value={$ctx.task.invalid_import} />
+            </If>
+
+            <If
+                on={$ctx.classifyImport == Import.SpecifierKind.File ||
+                    $ctx.classifyImport == Import.SpecifierKind.Package}
+            >
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Collection.Phase.ResolveReference,
+                        file_import: $ctx.classifyImport == Import.SpecifierKind.File,
+                        waiting: true
+                    }}
+                />
+            </If>
+
+            <Task name="native_import" out={$ctx.commit}>
+                <Call
+                    module="commit"
+                    in={{
+                        ...$in,
+                        selected_reference: null
+                    }}
+                />
+            </Task>
+
+            <Return value={$ctx.task.native_import} />
         </Case>
 
         <Case value={Reference.Kind.Qualified}>

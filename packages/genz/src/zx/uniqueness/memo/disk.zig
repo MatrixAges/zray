@@ -39,21 +39,21 @@ pub fn load(memo: *Memo, source: []const u8) Error!void {
         if (batch.reserved) |reserve| try table.installCapacity(owner, reserve.limit, reserve.buckets);
 
         for (@field(loaded, kind), batch.placements) |record, slot| {
-            const stored = try materialize(std.meta.Elem(@TypeOf(table.values.items)), payload, record);
+            const stored = materialize(std.meta.Elem(@TypeOf(table.values.items)), record);
 
             table.install(record.digest[0..@sizeOf(Memo.Digest)].*, stored, slot);
         }
     }
 }
 
-fn materialize(comptime Record: type, payload: std.mem.Allocator, record: anytype) Error!Record {
+fn materialize(comptime Record: type, record: anytype) Record {
     if (Record == Memo.Settled) {
         return .{ .passed = zx.columns.view(@FieldType(Record, "passed"), record.passed), .output = std.mem.bytesAsSlice(@import("../summaries.zig").Level, record.levels), .used = false };
     }
 
     if (Record == Memo.Demanded) {
-        const marks = try row_output.retainRows(Function.Mark, payload, record.marks);
-        const growth = try row_output.growth(payload, record.growth);
+        const marks = zx.columns.view(Function.MarkColumns, record.marks);
+        const growth = zx.columns.view(row_output.Growth.Rows, record.growth);
 
         return .{ .marks = marks, .normalized = growth.normalized, .renewed = growth.renewed, .grew = record.grew, .used = false };
     }
@@ -75,11 +75,9 @@ const Rows = row_output.Target(row_output.Target(WriteInput, "settled"), "rows")
 
 pub fn save(memo: *const Memo, allocator: std.mem.Allocator) Error![]u8 {
     const Ordered = @import("../trace.zig").OrderedRows;
-    const settled = Ordered.Settled.init(&.{}, memo.settled.values.items);
-    const demanded = Ordered.Demanded.init(&.{}, memo.demanded.values.items);
-    const planned = Ordered.Planned.init(&.{}, memo.planned.values.items);
-    const Demand = row_output.Target(row_output.Target(WriteInput, "demanded"), "values");
-    var demand: Ordered.Demanded.Binding(Demand) = undefined;
+    var settled: Ordered.Binding(.settled) = undefined;
+    var demanded: Ordered.Binding(.demanded) = undefined;
+    var planned: Ordered.Binding(.planned) = undefined;
     var headers: [kinds.len]Rows = undefined;
     var used: [kinds.len]memory.ReadColumn = undefined;
 
@@ -95,9 +93,9 @@ pub fn save(memo: *const Memo, allocator: std.mem.Allocator) Error![]u8 {
     const written = memory.borrowSliceColumn(&.{"written"}, flows);
 
     const input: WriteInput = .{
-        .settled = &.{ .rows = &headers[0], .values = &settled.view(row_output.Target(row_output.Target(WriteInput, "settled"), "values")) },
-        .demanded = &.{ .rows = &headers[1], .values = &demand.init(&demanded) },
-        .planned = &.{ .rows = &headers[2], .values = &planned.view(row_output.Target(row_output.Target(WriteInput, "planned"), "values")) },
+        .settled = &.{ .rows = &headers[0], .values = &settled.bind(row_output.Target(row_output.Target(WriteInput, "settled"), "values"), &.{}, memo.settled.values.items) },
+        .demanded = &.{ .rows = &headers[1], .values = &demanded.bind(row_output.Target(row_output.Target(WriteInput, "demanded"), "values"), &.{}, memo.demanded.values.items) },
+        .planned = &.{ .rows = &headers[2], .values = &planned.bind(row_output.Target(row_output.Target(WriteInput, "planned"), "values"), &.{}, memo.planned.values.items) },
         .flowed = &.{ .rows = &headers[3], .values = &.{ .held = @ptrCast(&held), .text_held = @ptrCast(&text_held), .written = @ptrCast(&written) } },
     };
 

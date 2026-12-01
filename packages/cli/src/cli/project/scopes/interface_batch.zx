@@ -1,0 +1,18 @@
+import type { Admission, LoadedInterface } from "native_scope_host"
+import type { YamlNativeInterface } from "package_workspace_host"
+import type { ObservationContext } from "snapshot_host"
+
+export type Input = {
+    declarations: YamlNativeInterface[],
+    root: string,
+    registration?: ObservationContext
+}
+
+export type Walk = Input & Output & {
+    index: u64
+}
+
+export type Output = {
+    interfaces: LoadedInterface[],
+    status: Admission
+}

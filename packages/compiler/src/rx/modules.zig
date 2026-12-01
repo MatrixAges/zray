@@ -3,10 +3,8 @@ const dsl = @import("dsl");
 const flow = @import("steps.zig").flow;
 const ModuleSyntax = @This();
 const paths = @import("root.zig").Paths;
-const ModuleSet = @This();
 const references = @import("frontend").xml_references;
 const generated_graph = @import("rx_options").generated_graph;
-pub const Registry = if (generated_graph) @import("frontend").project.source_index.Map else void;
 pub const Selection = DependencyGraph.SelectedModules;
 pub const IndexedFlow = references.Flow;
 pub const ValidatedSchema = opaque {};
@@ -113,137 +111,126 @@ fn validateAs(comptime Item: type, allocator: std.mem.Allocator, sources: []cons
 
     errdefer arena.deinit();
 
-    var reporter: dsl.Reporter = .{};
-    var source_index: usize = 0;
-    var buffer: [512]u8 align(@alignOf(u64)) = undefined;
-    var scratch = std.heap.BufferFirstAllocator.init(&buffer, allocator);
     const owned = arena.allocator();
-    const normalized = try owned.alloc([]const u8, sources.len);
-    var registry: Registry = if (comptime generated_graph) try Registry.borrowKeys(scratch.allocator(), normalized) else {};
-
-    defer if (comptime generated_graph) registry.deinit(scratch.allocator());
-
-    const data = if (Item == Module) try owned.alloc(Module, sources.len) else normalized;
+    const modules: ?[]Module = if (Item == Module) try owned.alloc(Module, sources.len) else null;
     var schemas = std.heap.ArenaAllocator.init(allocator);
 
     defer schemas.deinit();
 
-    const order = decode(Item, data, normalized, owned, allocator, schemas.allocator(), &registry, sources, selection, &source_index, &reporter) catch |err| {
+    var decode: Decode = .{ .allocator = owned, .schemas = schemas.allocator(), .modules = modules, .sources = sources };
+
+    const order, const normalized = decode.run(allocator, selection) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
 
-        return .{ .arena = arena, .value = .{ .diagnostic = .{ .source_index = source_index, .issue = reporter.diagnostic.? } } };
+        return .{ .arena = arena, .value = .{ .diagnostic = .{ .source_index = decode.row, .issue = decode.reporter.diagnostic.? } } };
     };
 
-    return .{ .arena = arena, .dependency_order = order, .value = .{ .data = data } };
+    return .{ .arena = arena, .dependency_order = order, .value = .{ .data = if (Item == Module) modules.? else normalized } };
 }
 
-fn decode(comptime Item: type, data: []Item, normalized: [][]const u8, allocator: std.mem.Allocator, temporary: std.mem.Allocator, schemas: std.mem.Allocator, registry: *Registry, sources: []const Source, selection: ?*Selection, source_index: *usize, reporter: *dsl.Reporter) dsl.Error![]const usize {
-    if (comptime generated_graph) {
-        try registerGenerated(allocator, schemas, if (Item == Module) data else null, sources, registry, source_index, reporter);
+const Decode = struct {
+    const rule = if (generated_graph) @import("generated_rx_register_graph_modules") else void;
+    const Slot = if (generated_graph) std.meta.Child(@FieldType(rule.zx_pending, "store_0")) else void;
 
-        return DependencyGraph.validateGraph(allocator, temporary, registry, sources, selection, source_index, reporter);
-    }
+    allocator: std.mem.Allocator,
+    schemas: std.mem.Allocator,
+    modules: ?[]Module,
+    sources: []const Source,
+    row: usize = 0,
+    reporter: dsl.Reporter = .{},
+    store_0: if (generated_graph) *Slot else void = undefined,
+    fn run(self: *Decode, backing: std.mem.Allocator, selection: ?*Selection) dsl.Error!struct { []const usize, []const []const u8 } {
+        if (comptime !generated_graph) return .{ &.{}, try self.seed() };
 
-    // The initial generator schedules and checks dependencies in the mixed source graph.
-    try registerSeed(Item, data, normalized, allocator, schemas, sources, source_index, reporter);
+        const zx = @import("zx");
+        const source_paths = zx.memory.borrowTextColumn("path", self.sources);
+        const Registry = @import("frontend").project.source_index.Map;
+        var buffer: [512]u8 align(@alignOf(u64)) = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, backing);
+        const buckets = try Registry.bucketsFor(scratch.allocator(), self.sources.len);
 
-    return &.{};
-}
+        defer scratch.allocator().free(buckets);
 
-fn registerSeed(comptime Item: type, data: []Item, normalized: [][]const u8, allocator: std.mem.Allocator, schemas: std.mem.Allocator, sources: []const Source, source_index: *usize, reporter: *dsl.Reporter) dsl.Error!void {
-    for (sources, 0..) |source, index| {
-        source_index.* = index;
+        const first: std.meta.Child(Slot) = .{ .row = 0, .path = null, .message = null };
+        var slot: Slot = &first;
+        self.store_0 = &slot;
 
-        const path = paths.normalize(allocator, source.path) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
-
-            return fail(source.node, "Module registration requires a project relative .rx file path inside the project root", reporter);
+        const input: std.meta.Child(rule.Input) = .{
+            .source = @ptrCast(&source_paths),
+            .count = self.sources.len,
+            .buckets = buckets,
         };
 
-        for (normalized[0..index]) |previous| {
-            if (std.mem.eql(u8, previous, path)) return fail(source.node, "Module file path is already registered", reporter);
+        const registered = rule.executeIn(self.allocator, &input, self) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            error.InvalidDsl => return error.InvalidDsl,
+            else => unreachable,
+        };
+
+        const order = try DependencyGraph.validateGraph(self, backing, registered, selection);
+
+        return .{ order, registered.keys };
+    }
+
+    pub fn commit(self: *Decode, pending: if (generated_graph) rule.zx_pending else void) dsl.Error!void {
+        const effect = pending.store_0 orelse return;
+
+        self.row = @intCast(effect.row);
+
+        if (effect.message) |message| return self.fail(message);
+        try self.module(effect.path.?);
+    }
+    fn seed(self: *Decode) dsl.Error![]const []const u8 {
+        const normalized = try self.allocator.alloc([]const u8, self.sources.len);
+
+        for (self.sources, normalized, 0..) |source, *slot, row| {
+            self.row = row;
+
+            const path = paths.normalize(self.allocator, source.path) catch |err| {
+                if (err == error.OutOfMemory) return error.OutOfMemory;
+
+                return self.fail("Module registration requires a project relative .rx file path inside the project root");
+            };
+
+            for (normalized[0..row]) |previous| {
+                if (std.mem.eql(u8, previous, path)) return self.fail("Module file path is already registered");
+            }
+
+            slot.* = path;
+
+            try self.module(path);
         }
 
-        normalized[index] = path;
+        return normalized;
+    }
+    fn module(self: *Decode, path: []const u8) dsl.Error!void {
+        const source = &self.sources[self.row];
 
-        if (Item == Module) {
-            data[index] = .{ .path = path, .data = try flow.Module.decode(allocator, source.node, reporter, source.callSequence()) };
+        if (self.modules) |items| {
+            items[self.row] = .{ .path = path, .data = try flow.Module.decode(self.allocator, source.node, &self.reporter, source.callSequence()) };
         } else if (!source.hasSchema()) {
-            _ = try flow.Module.decode(schemas, source.node, reporter, source.callSequence());
+            _ = try flow.Module.decode(self.schemas, source.node, &self.reporter, source.callSequence());
         }
     }
-}
+    fn fail(self: *Decode, message: []const u8) dsl.Error {
+        const node = self.sources[self.row].node;
 
-fn fail(node: dsl.ast.Node, message: []const u8, reporter: *dsl.Reporter) dsl.Error {
-    return reporter.fail(.{ .code = .context, .location = node.location, .element = node.name, .message = message });
-}
-
-fn registerGenerated(allocator: std.mem.Allocator, schemas: std.mem.Allocator, data: ?[]Module, sources: []const Source, registry: *Registry, source_index: *usize, reporter: *dsl.Reporter) dsl.Error!void {
-    const rule = @import("generated_rx_register_graph_modules");
-    const zx = @import("zx");
-    const paths_view = zx.memory.borrowTextColumn("path", sources);
-    const Slot = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-
-    const Host = struct {
-        allocator: std.mem.Allocator,
-        schemas: std.mem.Allocator,
-        data: ?[]Module,
-        sources: []const Source,
-        registry: *Registry,
-        source_index: *usize,
-        reporter: *dsl.Reporter,
-        store_0: *Slot,
-        pub fn commit(self: *@This(), pending: rule.zx_pending) dsl.Error!void {
-            const effect = pending.store_0 orelse return;
-            const row: usize = @intCast(effect.row);
-            const source = &self.sources[row];
-
-            self.source_index.* = row;
-
-            if (effect.message) |message| return fail(source.node, message, self.reporter);
-
-            const path = effect.path.?;
-
-            self.registry.keys[row] = path;
-
-            if (self.data) |items| {
-                items[row] = .{ .path = path, .data = try flow.Module.decode(self.allocator, source.node, self.reporter, source.callSequence()) };
-            } else if (!source.hasSchema()) {
-                _ = try flow.Module.decode(self.schemas, source.node, self.reporter, source.callSequence());
-            }
-        }
-    };
-
-    const initial: std.meta.Child(Slot) = .{ .row = 0, .path = null, .message = null };
-    var slot: Slot = &initial;
-    var host: Host = .{ .allocator = allocator, .schemas = schemas, .data = data, .sources = sources, .registry = registry, .source_index = source_index, .reporter = reporter, .store_0 = &slot };
-
-    const input: std.meta.Child(rule.Input) = .{
-        .source = @ptrCast(&paths_view),
-        .count = sources.len,
-        .buckets = registry.buckets,
-    };
-
-    const registered = rule.executeIn(allocator, &input, &host) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-        error.InvalidDsl => return error.InvalidDsl,
-        else => unreachable,
-    };
-
-    if (registered.buckets.ptr != registry.buckets.ptr) @memcpy(registry.buckets, registered.buckets);
-}
+        return self.reporter.fail(.{ .code = .context, .location = node.location, .element = node.name, .message = message });
+    }
+};
 
 const DependencyGraph = struct {
     pub const SelectedModules = struct {
         path: []const u8,
         rows: ?[]const usize = null,
     };
-    pub fn validateGraph(allocator: std.mem.Allocator, backing: std.mem.Allocator, registry: *const ModuleSet.Registry, sources: []const ModuleSet.Source, selection: ?*SelectedModules, source_index: *usize, reporter: *dsl.Reporter) dsl.Error![]const usize {
+    fn validateGraph(decode: *Decode, backing: std.mem.Allocator, registry: anytype, selection: ?*SelectedModules) dsl.Error![]const usize {
         var arena = std.heap.ArenaAllocator.init(backing);
 
         defer arena.deinit();
 
         const temporary = arena.allocator();
+        const sources = decode.sources;
         const rule = @import("generated_graph_selection");
         const Request = std.meta.Child(rule.Input);
         const Input = std.meta.Child(@FieldType(Request, "sources"));
@@ -278,7 +265,7 @@ const DependencyGraph = struct {
                     .graph = @offsetOf(Reference, "graph"),
                     .packages = @offsetOf(Reference, "package_allowed"),
                 },
-                .registry = &.{ .keys = registry.keys, .buckets = @ptrCast(&registry.buckets), .capacity = registry.buckets.len },
+                .registry = &.{ .keys = registry.keys, .buckets = &.{ .values = registry.buckets }, .capacity = registry.buckets.len },
                 .layout = &layout,
             },
             .selection = if (selection) |request| &.{ .path = request.path, .spellings = &spellings } else null,
@@ -288,16 +275,16 @@ const DependencyGraph = struct {
         };
 
         if (result.diagnostic) |issue| {
-            source_index.* = @intCast(issue.owner);
+            decode.row = @intCast(issue.owner);
 
             const link = if (issue.indexed) |row|
-                sources[source_index.*].indexedGraphReferences().?.entries[@intCast(row)]
+                sources[decode.row].indexedGraphReferences().?.entries[@intCast(row)]
             else
                 References.Tree.fromWire(issue.raw.?);
 
             const attribute = link.attribute.?;
 
-            return reporter.fail(.{
+            return decode.reporter.fail(.{
                 .code = .context,
                 .location = attribute.value_location,
                 .element = link.node.name,
@@ -309,9 +296,9 @@ const DependencyGraph = struct {
         std.debug.assert(result.count == sources.len and result.order.len == sources.len);
 
         const native_width = @sizeOf(usize) == @sizeOf(u64) and @alignOf(u64) >= @alignOf(usize);
-        const order = try copyOrder(allocator, result.order, native_width);
+        const order = try copyOrder(decode.allocator, result.order, native_width);
 
-        if (result.selected) |rows| selection.?.rows = try copyOrder(allocator, rows, native_width);
+        if (result.selected) |rows| selection.?.rows = try copyOrder(decode.allocator, rows, native_width);
 
         return order;
     }

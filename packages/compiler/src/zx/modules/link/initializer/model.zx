@@ -6,6 +6,7 @@ import type {
     Plan as Publication
 } from "../../../analysis/semantic/merging/publication/model"
 import type { Program } from "../../../ir/canonical/validation/model"
+import type { Input as Comparison } from "../../../ir/compare/initializer/model"
 import type { Source } from "../source/initializers/model"
 
 export enum Status {
@@ -31,7 +32,8 @@ export type Input = {
     eligibility: Eligibility,
     program: Program,
     types: Types,
-    registry: Registry
+    registry: Registry,
+    comparison: Comparison
 }
 
 export type Selection = {
@@ -43,19 +45,4 @@ export type Selection = {
 export type Plan = Selection & {
     mapping?: u32[],
     publication?: Publication
-}
-
-export enum Step {
-    Validate,
-    Begin,
-    Stage,
-    Compare,
-    Append,
-    Publish
-}
-
-export type Effect = {
-    step: Step,
-    plan?: Plan,
-    equal?: bool
 }

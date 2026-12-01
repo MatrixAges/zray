@@ -54,7 +54,7 @@
                     }}
                 />
 
-                <Task name="open_requested">
+                <Task name="open_requested" out={$ctx.retain_text}>
                     <Call
                         fn="../../../../ast/rows/retain_text"
                         in={[
@@ -75,11 +75,20 @@
 
                 <If on={$ctx.request_names.first}>
                     <Call
+                        fn="requested_store"
+                        in={[
+                            $in.function_stores,
+                            $ctx.receipt.request_id
+                        ]}
+                    />
+
+                    <Call
                         module="pending_store"
                         in={{
                             writer: $in.writer,
                             frame: $in.frame,
-                            step: Workflow.Step.RequestedStore
+                            ids: $ctx.requested_store,
+                            name: $ctx.task.open_requested
                         }}
                     />
                 </If>

@@ -1,11 +1,12 @@
 import type { AstWriter } from "ast_rows"
 import type { Rows } from "core/constant/rows"
+import type { Stores } from "core/store_table/model"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { Rows as Signatures } from "../../../external/declaration_model"
 import type { Source as Shape } from "../../../shape/model"
 import type { Rows as Exports } from "../../exports/source"
-import type { Facts as PublicFacts } from "./public_model"
+import type { ForwardFacts, Facts as PublicFacts } from "./public_model"
 
 export { Request, Step } from "./operation"
 export { FunctionForm } from "../model"
@@ -15,6 +16,9 @@ export type Entry = {
     local: bool,
     native_modules: string[],
     native_signatures: Signatures,
+    function_stores: Stores[],
+    store_types: u32[],
+    pending_name: u8[],
     io: bool,
     process: bool,
     constants: Rows,
@@ -22,7 +26,8 @@ export type Entry = {
     writer: AstWriter,
     frame: Lowering,
     shape: Shape.Omit("writer"),
-    public: PublicFacts
+    public: PublicFacts,
+    forward: ForwardFacts
 }
 
 export type Target = {
@@ -41,12 +46,15 @@ export type Function = Target & {
     native_module?: u32,
     native_signatures: Signatures,
     native_types: Table,
+    store_types: u32[],
+    pending_name: u8[],
     id: u32
 }
 
 export type Requests = Target & {
     native_signatures: Signatures,
     native_types: Table,
+    function_stores: Stores[],
     aliases: u8[][],
     running: bool
 }

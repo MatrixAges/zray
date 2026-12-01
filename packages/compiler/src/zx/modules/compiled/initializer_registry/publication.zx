@@ -1,0 +1,50 @@
+import integers from "std:integer"
+
+import type { Initializer } from "../model"
+import type { Output as Plan, Status } from "./model"
+
+export type Input = [Plan, u64]
+
+export type Row = Initializer & {
+    slot: u64,
+    index: u32
+}
+
+export type Output = {
+    status: Status,
+    rows: Row[],
+    buckets?: u32[]
+}
+
+export default function (in: Input): Output {
+    const [plan, first] = in
+
+    const rows: Row[] = []
+
+    const published = loop({
+        index: 0,
+        rows
+    }, {
+        while: state => state.index < plan.rows.length,
+        next: state => {
+            const row = plan.rows[state.index]
+
+            state.rows = state.rows.push({
+                identity: row.identity,
+                schema_version: row.version,
+                function: row.function,
+                slot: row.slot,
+                index: integers.narrow(first + state.index + 1)
+            })[0]
+
+            state.index += 1
+        },
+        return: state => state.rows
+    })
+
+    return {
+        status: plan.status,
+        rows: published,
+        buckets: plan.buckets
+    }
+}

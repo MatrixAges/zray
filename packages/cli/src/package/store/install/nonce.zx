@@ -1,0 +1,18 @@
+import bytes from "std:bytes"
+import crypto from "std:crypto"
+import { borrowU8Range } from "memory"
+
+export type Input = [u8[], u64]
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const [seed, index] = in
+
+    const digest = crypto.sha256Parts([
+        seed,
+        bytes.encodeU64Le(index)
+    ])
+
+    return borrowU8Range(digest, 0, seed.length)
+}

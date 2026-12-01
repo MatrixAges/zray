@@ -1,12 +1,18 @@
 <Module>
     <Type from="model" as="Adapter" />
 
-    <Args in={Adapter.Argument} out={Adapter.Reference} />
+    <Args in={Adapter.Selection} out={Adapter.Reference} />
 
-    <Call fn="allocates" in={$in.errors} />
+    <Call module="eligible" in={$in.eligibility} />
+
+    <If on={!$ctx.eligible}>
+        <Return value={null} />
+    </If>
+
+    <Call fn="allocates" in={$in.argument.errors} />
 
     <If on={$ctx.allocates}>
-        <Call fn="find" in={$in} />
+        <Call fn="find" in={$in.argument} />
 
         <Return value={$ctx.find} />
     </If>

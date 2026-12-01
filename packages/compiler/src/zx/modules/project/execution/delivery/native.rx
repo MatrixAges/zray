@@ -5,6 +5,7 @@
     <Args in={Delivery.NativeBinding} out={void} />
 
     <Store from="delivery" as="delivery" />
+    <Store from="publication" as="publication" />
 
     <Call
         fn="stage"
@@ -52,22 +53,14 @@
         <Call fn="../native/invalidate" in={{}} />
 
         <Call
-            fn="stage"
+            fn="publish"
             in={{
-                step: Effect.Step.ResetVerified,
-                row: $ctx.invalidate.functions,
-                flag: $ctx.invalidate.native
+                native: {
+                    row: $ctx.native_row,
+                    verified: $ctx.invalidate
+                }
             }}
-            setter={[$store.delivery.effect]}
-        />
-
-        <Call
-            fn="stage"
-            in={{
-                step: Effect.Step.RememberNative,
-                native_row: $ctx.native_row
-            }}
-            setter={[$store.delivery.effect]}
+            setter={[$store.publication.pending]}
         />
     </If>
 

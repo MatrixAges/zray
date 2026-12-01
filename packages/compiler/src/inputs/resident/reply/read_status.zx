@@ -1,20 +1,16 @@
 import { done_code, failed_code, stale_code, declined_code } from "../const"
-
-import type { ReplyFrame as Output } from "../model"
+import { ReplyBody } from "../model"
 
 export type Input = u8
 
-export default function (in: Input): Output {
-    const known = match in {
-        done_code => true,
-        failed_code => true,
-        stale_code => true,
-        declined_code => true,
-        _ => false
-    }
+export type Output = ReplyBody
 
-    return {
-        known,
-        accepted: in == done_code
+export default function (in: Input): Output {
+    return match in {
+        done_code => ReplyBody.Read,
+        failed_code => ReplyBody.Discard,
+        stale_code => ReplyBody.Discard,
+        declined_code => ReplyBody.Discard,
+        _ => ReplyBody.None
     }
 }

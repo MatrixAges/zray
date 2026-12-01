@@ -9,25 +9,42 @@ export type Source = {
     header: Header,
     names: ReadColumn,
     source_names: ReadColumn,
-    path: TextColumn
+    kind: ReadColumn,
+    exported: ReadColumn,
+    wildcard: ReadColumn,
+    start: ReadColumn,
+    end: ReadColumn,
+    path: TextColumn,
+    instance: TextColumn,
+    member: TextColumn
 }
 
 export type Input = Source
+
+export type Target = {
+    kind: u8,
+    path: string,
+    instance: string,
+    member: string
+}
 
 export type Dependency = {
     specifier: string,
     identity?: string,
     names: string[],
     source_names: string[],
-    path?: string
+    kind: u8,
+    exported: bool,
+    wildcard: bool,
+    start: u64,
+    end: u64,
+    target: Target
 }
 
 export type Output = Dependency[]
 
 export default function (in: Input): Output {
-    const source = in
-
-    const { header } = source
+    const { header } = in
 
     const rows: Dependency[] = []
 
@@ -38,26 +55,10 @@ export default function (in: Input): Output {
         while: state => state.row < header.count,
         next: state => {
             const row = state.row
-            const kind = readByte({
-                column: header.target_kind,
-                row
-            })
-
-            const path: string? = match {
-                kind == header.source_kind =>
-                    strings.copy(
-                        (
-                            memory.readTextColumn(
-                                source.path,
-                                row,
-                                false
-                            ) ?? ""
-                        )
-                    ),
-                _ => null
-            }
-
             const identity = memory.readTextColumn(header.identity, row, true)
+            const names = memory.readTextListColumn(in.names, row, false) ?? []
+            const source_names =
+                memory.readTextListColumn(in.source_names, row, false) ?? []
 
             state.rows = state.rows.push({
                 specifier:
@@ -71,28 +72,60 @@ export default function (in: Input): Output {
                         )
                     ),
                 identity: identity == null ? null : strings.copy(identity),
-                names:
-                    strings.copyList(
-                        (
-                            memory.readTextListColumn(
-                                source.names,
-                                row,
-                                false
-                            ) ?? []
+                names: strings.copyList(names),
+                source_names: strings.copyList(source_names),
+                kind: readByte({
+                    column: in.kind,
+                    row
+                }),
+                exported: readByte({
+                    column: in.exported,
+                    row
+                }) != 0,
+                wildcard: readByte({
+                    column: in.wildcard,
+                    row
+                }) != 0,
+                start: memory.readColumnIndex(in.start, row),
+                end: memory.readColumnIndex(in.end, row),
+                target: {
+                    kind: readByte({
+                        column: header.target_kind,
+                        row
+                    }),
+                    path:
+                        strings.copy(
+                            (
+                                memory.readTextColumn(
+                                    in.path,
+                                    row,
+                                    false
+                                ) ?? ""
+                            )
+                        ),
+                    instance:
+                        strings.copy(
+                            (
+                                memory.readTextColumn(
+                                    in.instance,
+                                    row,
+                                    false
+                                ) ?? ""
+                            )
+                        ),
+                    member:
+                        strings.copy(
+                            (
+                                memory.readTextColumn(
+                                    in.member,
+                                    row,
+                                    false
+                                ) ?? ""
+                            )
                         )
-                    ),
-                source_names:
-                    strings.copyList(
-                        (
-                            memory.readTextListColumn(
-                                source.source_names,
-                                row,
-                                false
-                            ) ?? []
-                        )
-                    ),
-                path
+                }
             })[0]
+
             state.row += 1
         },
         return: state => state.rows

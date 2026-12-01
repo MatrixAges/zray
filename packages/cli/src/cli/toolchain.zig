@@ -95,7 +95,7 @@ fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.CacheInp
     return status;
 }
 
-pub fn clearToolchainStaging(io: std.Io, path: []const u8) anyerror!void {
+pub fn clearToolchainStaging(io: std.Io, path: []const u8) std.Io.Dir.DeleteTreeError!void {
     try std.Io.Dir.cwd().deleteTree(io, path);
 }
 

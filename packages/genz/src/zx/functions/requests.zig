@@ -1,5 +1,4 @@
 const std = @import("std");
-const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const zx = @import("zx");
 const ir = zx.ir;
 const generated = @import("genz_options").generated_analysis;
@@ -20,22 +19,10 @@ pub const Variant = enum {
         };
     }
     pub fn name(self: Variant, allocator: std.mem.Allocator, id: ir.FunctionId) std.mem.Allocator.Error![]const u8 {
-        if (!generated) return if (self == .regular)
+        return if (self == .regular)
             std.fmt.allocPrint(allocator, "function_{d}", .{@backingInt(id)})
         else
             std.fmt.allocPrint(allocator, "function_{d}_{s}", .{ @backingInt(id), @tagName(self) });
-
-        const naming = @import("generated_function_reference_name");
-
-        const input: std.meta.Child(naming.Input) = .{
-            .id = @backingInt(id),
-            .variant = switch (self) {
-                .regular => .Regular,
-                .value => .Value,
-            },
-        };
-
-        return naming.executeIn(allocator, &input) catch |err| return failure(err);
     }
 };
 
@@ -130,43 +117,4 @@ fn failure(err: anyerror) std.mem.Allocator.Error {
     if (err == error.OutOfMemory) return error.OutOfMemory;
 
     std.debug.panic("function request state failed: {s}", .{@errorName(err)});
-}
-
-const Lower = @import("../lower.zig");
-const node = @import("../../node.zig");
-const reference = @import("generated_function_reference");
-const ReferenceInput = std.meta.Child(reference.Input);
-const ReferenceSource = std.meta.Child(@FieldType(ReferenceInput, "target"));
-
-pub fn referenceSource(self: *const Lower, id: ir.FunctionId, variant: Variant) ReferenceSource {
-    return .{
-        .id = @backingInt(id),
-        .variant = switch (variant) {
-            .regular => .Regular,
-            .value => .Value,
-        },
-        .modules = self.function_modules,
-        .self_function = if (self.self_function) |current| @backingInt(current) else null,
-        .local_regular = self.local_regular_function,
-    };
-}
-
-pub fn lowerReference(self: *Lower, id: ir.FunctionId, variant: Variant) Lower.Error!node.ExpressionId {
-    const target = referenceSource(self, id, variant);
-    const ast_writer = AstWriterStorage.init(self);
-    const writer = ast_writer.bind();
-    const input: ReferenceInput = .{ .writer = @ptrCast(&writer), .target = &target };
-    var scratch = std.heap.ArenaAllocator.init(self.workspace);
-    var buffer: [std.heap.page_size_min]u8 = undefined;
-    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-    defer scratch.deinit();
-
-    const allocator = memory.allocator();
-    var publisher: Publisher = .{ .lowering = self, .allocator = allocator };
-
-    const root = reference.executeIn(allocator, &input, &publisher) catch |err|
-        return @import("../construction/publication.zig").failure(err);
-
-    return @fromBackingInt(root);
 }

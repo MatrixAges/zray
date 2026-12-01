@@ -44,12 +44,7 @@ fn render(allocator: std.mem.Allocator, options: Options, program: compiler.ir.P
         defer allocator.free(bundle.types);
         errdefer allocator.free(bundle.source);
 
-        const aliases = try renderSourceAliases(allocator, program.native_modules, options.project);
-
-        defer allocator.free(aliases);
-
-        try writer.writeAll(bundle.types);
-        try writer.writeAll(aliases);
+        try writeSourceTypes(allocator, writer, bundle.types, program.native_modules, options.project);
 
         return .{ .source = bundle.source };
     }
@@ -57,7 +52,7 @@ fn render(allocator: std.mem.Allocator, options: Options, program: compiler.ir.P
     return .{ .source = if (options.concurrent_analysis) try genz.zx.emitConcurrent(allocator, program) else try genz.zx.emit(allocator, program) };
 }
 
-fn renderSourceAliases(allocator: std.mem.Allocator, modules: compiler.ir.NativeModuleTable, options: compiler.project.Options) ![]u8 {
+fn writeSourceTypes(allocator: std.mem.Allocator, writer: *std.Io.Writer, types: []const u8, modules: compiler.ir.NativeModuleTable, options: compiler.project.Options) !void {
     const rule = @import("generated_source_abi");
     const Input = std.meta.Child(rule.Input);
     const Sources = std.meta.Child(@FieldType(Input, "fallback"));
@@ -96,14 +91,15 @@ fn renderSourceAliases(allocator: std.mem.Allocator, modules: compiler.ir.Native
         .root = options.root_dir,
     };
 
-    const module = (rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const aliases = (rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
-    }) orelse return allocator.dupe(u8, "");
+    }) orelse return error.OutOfMemory;
 
-    if (!module.valid) return error.OutOfMemory;
+    const chunks = try scratch.allocator().dupe([]const u8, aliases);
 
-    return compiler.zig.file_ledger.renderModule(allocator, arena.allocator(), std.meta.Child(@TypeOf(module)), module);
+    try writer.writeAll(types);
+    try writer.writeVecAll(chunks);
 }
 
 pub const ModuleResult = union(enum) {
@@ -177,7 +173,7 @@ fn checkRequirements(allocator: std.mem.Allocator, options: Options, program: co
         for (program.native_modules.import_names) |name| try dependencies.append(allocator, try allocator.dupe(u8, name));
     }
 
-    if (!program.type_only and (options.solver != null or compiler.verification.hasContracts(&program))) {
+    if (compiler.verification.requiresProof(&program, program.type_only, options.solver != null)) {
         if (!try compiler.verification.check(options.io, options.verification_allocator orelse allocator, program, options.sources, options.project.entry, .{ .solver = options.solver }, options.writer)) return .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "program verification did not succeed; code was not generated" };
     }
 

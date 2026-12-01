@@ -1,20 +1,14 @@
 <Module>
     <Type from="../model" as="Resource" />
 
-    <Args in={u8[]} out={Resource.Output} />
+    <Args in={u8[]} out={Resource.Scanned} />
 
     <Call fn="should_scan" in={$in} />
 
     <If on={!$ctx.should_scan}>
         <Return
             value={{
-                references: [],
-                diagnostic: {
-                    code: "",
-                    start: 0,
-                    end: 0,
-                    message: ""
-                }
+                references: []
             }}
         />
     </If>
@@ -29,5 +23,12 @@
         ]}
     />
 
-    <Return value={$ctx.references} />
+    <Call fn="../../diagnostic/present" in={$ctx.references.diagnostic} />
+
+    <Return
+        value={{
+            references: $ctx.references.references,
+            diagnostic: $ctx.present
+        }}
+    />
 </Module>

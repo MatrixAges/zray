@@ -1,27 +1,17 @@
 import integers from "std:integer"
-import readByte from "core/column_view/byte"
-import readU32 from "core/column_view/u32"
 import memory from "memory"
 
-import readBool from "../../../../../core/column_view/bool"
 import cell from "./cell"
 import load from "./pending/load"
 
-import type { AtomicRows, ReadColumn } from "memory"
+import type { AtomicRows } from "memory"
+import type { MarkColumns } from "../result/columns"
 import type { Batch as Output, Cell } from "./model"
-
-export type Marks = {
-    output: ReadColumn,
-    functions: ReadColumn,
-    slots: ReadColumn,
-    wants: ReadColumn,
-    count: u64
-}
 
 export type Input = {
     inputs: AtomicRows,
     outputs: AtomicRows,
-    marks: Marks
+    marks: MarkColumns
 }
 
 export default function (in: Input): Output {
@@ -35,22 +25,13 @@ export default function (in: Input): Output {
         updates,
         index: 0
     }, {
-        while: state => state.index < marks.count,
+        while: state => state.index < marks.wants.length,
         next: state => {
             const index = state.index
-            const output = readBool({
-                column: marks.output,
-                row: index
-            })
+            const output = marks.output[index]
             const rows = output ? outputs : inputs
-            const row = integers.widen(readU32({
-                ...marks.functions,
-                row: index
-            }))
-            const slot = integers.widen(readU32({
-                ...marks.slots,
-                row: index
-            }))
+            const row = integers.widen(marks.functions[index])
+            const slot = integers.widen(marks.slots[index])
 
             const before = match {
                 state.updates.length == 0 => memory.loadAtomicCell(rows, row, slot),
@@ -65,10 +46,7 @@ export default function (in: Input): Output {
 
             const updated = cell({
                 before,
-                level: readByte({
-                    column: marks.wants,
-                    row: index
-                }),
+                level: marks.wants[index],
                 joining: true
             })
 

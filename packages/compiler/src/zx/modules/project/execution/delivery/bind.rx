@@ -1,32 +1,11 @@
 <Module>
     <Type from="model" as="Delivery" />
-    <Type from="effect" as="Effect" />
 
     <Args in={Delivery.ResolvedBinding} out={void} />
 
-    <Store from="delivery" as="delivery" />
+    <Store from="publication" as="publication" />
 
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.Bind,
-            target: $in.target,
-            signature: $in.signature &&
-                $in.target.kind != Delivery.ProjectImportKind.Native &&
-                $in.target.kind != Delivery.ProjectImportKind.Intrinsic,
-            exported: $in.exported
-        }}
-        setter={[$store.delivery.effect]}
-    />
+    <Call fn="binding_publication" in={$in} />
 
-    <If on={!$in.signature}>
-        <Call
-            fn="stage"
-            in={{
-                step: Effect.Step.Record,
-                target: $in.target
-            }}
-            setter={[$store.delivery.effect]}
-        />
-    </If>
+    <Call fn="publish" setter={[$store.publication.pending]} />
 </Module>

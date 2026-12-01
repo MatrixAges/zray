@@ -1,0 +1,76 @@
+import bytes from "std:bytes"
+import claim from "core/bytes/index/claim"
+import memory from "memory"
+
+import type { Index } from "core/bytes/index/model"
+import type { TextColumn } from "memory"
+
+export type NameRuns = {
+    types: TextColumn,
+    type_aliases: TextColumn,
+    constants: TextColumn,
+    constant_aliases: TextColumn
+}
+
+export type Input = NameRuns
+
+export type Output = {
+    index: Index,
+    duplicate?: string
+}
+
+export default function (in: Input): Output {
+    const names = in
+    const duplicate: string? = null
+
+    const columns = [
+        names.types,
+        names.type_aliases,
+        names.constants,
+        names.constant_aliases
+    ]
+
+    const index: Index = {
+        keys: [],
+        values: [],
+        buckets: []
+    }
+
+    return loop({
+        index,
+        column: 0,
+        duplicate
+    }, {
+        while: state => state.duplicate == null && state.column < columns.length,
+        next: state => {
+            const names = columns[state.column]
+            const checked = loop({
+                index: state.index,
+                row: 0,
+                duplicate
+            }, {
+                while: run => run.duplicate == null && run.row < names.count,
+                next: run => {
+                    const name = memory.readTextColumn(names, run.row, false) ?? ""
+                    const inserted = claim({
+                        index: run.index,
+                        key: bytes.fromText(name),
+                        value: 0
+                    })
+
+                    run.index = inserted.index
+                    run.duplicate = inserted.previous == null ? null : name
+                    run.row += 1
+                }
+            })
+
+            state.index = checked.index
+            state.duplicate = checked.duplicate
+            state.column += 1
+        },
+        return: state => ({
+            index: state.index,
+            duplicate: state.duplicate
+        })
+    })
+}

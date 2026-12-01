@@ -1,25 +1,18 @@
 import integers from "std:integer"
 
-import type { File as Output, Work } from "./model"
+import type { File as Output } from "../inventory/model"
+import type { Sections } from "./model"
 
-export type Input = {
-    jobs: Work,
-    row: u64
-}
+export type Input = [Sections, u32]
 
 export default function (in: Input): Output {
-    const { jobs, row } = in
-    const { head, functions } = jobs.sections
+    const [sections, index] = in
+    const { head, functions } = sections
 
-    const selected = integers.widen(jobs.changed[row])
+    const selected = integers.widen(index)
 
-    const file = match {
+    return match {
         selected < head.length => head[selected],
         _ => functions[selected - head.length]
-    }
-
-    return {
-        path: file.path,
-        body: file.source
     }
 }

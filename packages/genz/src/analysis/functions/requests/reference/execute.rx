@@ -1,41 +1,18 @@
 <Module>
     <Type from="execute_model" as="Reference" />
-    <Type from="../model" as="Requests" />
 
-    <Args in={Reference.Execute} out={u32} />
-
-    <Store from="../pending" as="pending" />
+    <Args in={Reference.Plan} out={Reference.Output} />
 
     <Call fn="resolve" in={$in.target} />
-    <Call fn="execute_model.astExpressionCount" in={$in.writer} />
 
     <Call
         module="build"
         in={[
             $ctx.resolve,
-            $ctx.astExpressionCount,
+            $in.expression_base,
             0
         ]}
     />
 
-    <If on={$ctx.build.request}>
-        <Call
-            fn="../enqueue"
-            in={{
-                id: $in.target.id,
-                regular: $in.target.variant == Requests.Variant.Regular
-            }}
-            setter={[$store.pending.request]}
-        />
-    </If>
-
-    <Call
-        fn="publish"
-        in={{
-            writer: $in.writer,
-            output: $ctx.build
-        }}
-    />
-
-    <Return value={$ctx.publish} />
+    <Return value={$ctx.build} />
 </Module>

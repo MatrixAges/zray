@@ -13,8 +13,6 @@
         out={Scopes.Input}
     />
 
-    <Store from="publication" as="session" />
-
     <Call
         module="modules"
         in={{
@@ -55,22 +53,21 @@
     />
 
     <Call
-        fn="record_results"
+        fn="own_module"
         in={{
-            row: $in.scope.row,
+            manifest: $in.manifest,
             declarations: $in.declarations,
             paths: $ctx.paths,
             settings: $ctx.settings,
             modules: $ctx.modules.published
         }}
-        setter={[$store.session.result]}
     />
 
     <Call
         fn="record_publication"
         in={{
             current: $in.scope,
-            owned: $store.session.result.owned
+            owned: $ctx.own_module
         }}
     />
 

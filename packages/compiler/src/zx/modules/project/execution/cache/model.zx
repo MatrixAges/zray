@@ -1,7 +1,21 @@
-import type { Input as Lookup } from "../../../semantic_cache/state/lookup"
+import type { Input as Context } from "../../../semantic_cache/fingerprint/context/model"
+import type { Candidate } from "../../../semantic_cache/state/lookup"
 
 export type Request = {
     root: bool,
-    dependency_ready: bool,
-    lookup: Lookup
+    context?: Context,
+    digest: u8[],
+    candidate?: Candidate,
+    source: u8[]
+}
+
+export type Fingerprint = {
+    root: bool,
+    bytes: u8[]
+}
+
+export type Publication = {
+    fingerprint?: Fingerprint,
+    analyzed: u64,
+    reused: u64
 }

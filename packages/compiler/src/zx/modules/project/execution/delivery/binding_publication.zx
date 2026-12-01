@@ -1,0 +1,20 @@
+import { ProjectImportKind } from "./effect"
+
+import type { ResolvedBinding as Input, Publication as Output } from "./model"
+
+export type { ResolvedBinding as Input, Publication as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { target, signature } = in
+
+    const native = target.kind == ProjectImportKind.Native
+    const intrinsic = target.kind == ProjectImportKind.Intrinsic
+
+    return {
+        binding: {
+            ...in,
+            signature: signature && !native && !intrinsic
+        },
+        record: signature ? null : target
+    }
+}

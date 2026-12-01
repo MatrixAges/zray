@@ -188,7 +188,6 @@ fn arguments(self: *Self, owner: std.mem.Allocator, changed: *std.ArrayList(u64)
 }
 
 /// One summary level an analysis read.
-pub const Read = if (generated_analysis) @import("program/visits.zig").Analysis.Row("reads") else void;
 pub const Table = enum(u8) { input, output, inputs, outputs };
 /// What one call passes into each input slot of its callee, met in slot order.
 pub const Contribution = struct { callee: u32, levels: []const Level };
@@ -296,7 +295,7 @@ pub const Plan = struct {
         };
     }
     pub fn copy(self: Plan, allocator: std.mem.Allocator) std.mem.Allocator.Error!Plan {
-        if (generated_analysis) return (try @import("program/visits.zig").AdoptPlan.adopt(allocator, &self, null)).record.plan();
+        if (generated_analysis) return @import("program/visits.zig").copyPlan(allocator, &self);
 
         const owned_flags = try allocator.dupe(Flags, self.flags);
 
@@ -869,7 +868,21 @@ fn carry(self: *Self, owner: ir.ExprId, slot: u32, wanted: Level) std.mem.Alloca
 }
 
 /// A demand for the `want` properties of one input or output slot of a function.
-pub const Mark = if (generated_analysis) @import("program/visits.zig").Analysis.Row("marks") else struct { output: bool, function: u32, slot: u32, want: Level };
+pub const Mark = struct { output: bool, function: u32, slot: u32, want: Level };
+
+pub const MarkColumns = struct {
+    output: []const bool = &.{},
+    functions: []const u32 = &.{},
+    slots: []const u32 = &.{},
+    wants: []const u8 = &.{},
+};
+
+pub const ReadColumns = struct {
+    kinds: []const u8 = &.{},
+    functions: []const u32 = &.{},
+    slots: []const u32 = &.{},
+    values: []const u8 = &.{},
+};
 
 fn mark(self: *Self, value: Mark) std.mem.Allocator.Error!void {
     try self.marked.?.append(self.allocator, value);

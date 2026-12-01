@@ -75,7 +75,6 @@ pub fn build(b: *std.Build) void {
 
     for ([_][]const u8{
         "package_workspace_host",
-        "source_loader_host",
         "native_build_host",
     }) |name| cli_source.addImport(name, host);
 

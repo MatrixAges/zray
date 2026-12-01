@@ -25,11 +25,8 @@ pub fn convertStateValue(allocator: std.mem.Allocator, frame: *const Ast.AstWrit
 
     const value = switch (mode) {
         .Construct => try self.construct(target, expression),
-        .ListWrap => try @import("list.zig").wrap(self, target, expression, false),
         .ListItems => try @import("list.zig").items(self, target, expression),
         .TupleOrigin => try Origin.tuple(self, target, expression),
-        .IterationCall => try Emission.iterationOperand(self, frame, target, value_id),
-        .IterationInput, .IterationOutput => unreachable,
         else => {
             result.* = try Emission.lower(self, allocator, target, expression, mode, bind);
 
@@ -62,36 +59,6 @@ pub const Emission = struct {
     pub const Types = std.meta.Child(@FieldType(Source, "types"));
     pub const Tables = std.meta.Child(@FieldType(Source, "tables"));
 
-    fn iterationOperand(self: *Lower, writer: *const Ast.AstWriter, id: ir.TypeId, value: u32) Lower.Error!node.ExpressionId {
-        const entry = @import("generated_conversion_emit");
-        const Input = std.meta.Child(entry.Input);
-        const Plan = std.meta.Child(@FieldType(Input, "source"));
-        const context = self.iteration_value.?;
-        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Plan, "types")), self.program.types);
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [std.heap.page_size_min]u8 = undefined;
-        var temporary = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-        defer scratch.deinit();
-
-        const lowered = (entry.executeIn(temporary.allocator(), &.{
-            .frame = @ptrCast(self),
-            .writer = @ptrCast(writer),
-            .source = &.{
-                .types = &types,
-                .layouts = zx.columns.slice(@FieldType(Plan, "layouts"), self.layout_types),
-                .root = @backingInt(id),
-                .inline_lists = context.inline_lists,
-            },
-            .value = value,
-            .active_iteration = true,
-            .returned = null,
-        }) catch |err| return failure(err)) orelse return @fromBackingInt(value);
-
-        try context.declarations.append(@import("../construction/publication.zig").unpackSpan(lowered.span));
-
-        return @fromBackingInt(lowered.root);
-    }
     fn lower(self: *Lower, allocator: std.mem.Allocator, id: ir.TypeId, value: node.ExpressionId, mode: Ast.StateValueMode, bind: bool) Lower.Error!Ast.StateConversion {
         var scratch = std.heap.ArenaAllocator.init(self.workspace);
         var buffer: [std.heap.page_size_min]u8 = undefined;

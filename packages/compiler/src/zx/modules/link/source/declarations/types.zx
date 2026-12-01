@@ -1,0 +1,24 @@
+import ownTypes from "../../../artifact/surface/owned_types"
+import shared from "./prefix"
+
+import type { Output as Types } from "../../../artifact/surface/owned_types"
+import type { Input } from "./model"
+
+export type Output = Types?
+
+export default function (in: Input): Output {
+    const { rows, export_types, prefix } = in
+
+    if (shared([
+        export_types,
+        rows.exports.length,
+        prefix
+    ])) {
+        return null
+    }
+
+    return ownTypes({
+        source: rows.exports,
+        types: rows.types
+    })
+}

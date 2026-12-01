@@ -142,12 +142,19 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, scratch: *zx
 }
 
 pub const Diagnostics = struct {
-    pub fn publish(allocator: std.mem.Allocator, issue: anytype) std.mem.Allocator.Error!zx.Diagnostic {
+    pub fn borrow(issue: anytype) zx.Diagnostic {
         return .{
             .code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse unreachable,
             .span = .{ .start = @intCast(issue.start), .end = @intCast(issue.end) },
-            .message = try allocator.dupe(u8, issue.message),
+            .message = issue.message,
         };
+    }
+    pub fn publish(allocator: std.mem.Allocator, issue: anytype) std.mem.Allocator.Error!zx.Diagnostic {
+        var diagnostic = borrow(issue);
+
+        diagnostic.message = try allocator.dupe(u8, diagnostic.message);
+
+        return diagnostic;
     }
     pub fn report(allocator: std.mem.Allocator, reporter: *zx.Reporter, issue: anytype) zx.Error {
         const saved = try publish(allocator, issue);
@@ -259,7 +266,7 @@ pub const NativeTree = struct {
         }
     };
     fn convertTables(allocator: std.mem.Allocator, scratch: std.mem.Allocator, source: []const u8, tables: anytype) !Context {
-        const view = try @import("module_result.zig").IndexedSyntax.View(@TypeOf(tables)).init(scratch, source, tables);
+        const IndexedSyntax = @import("module_result.zig").IndexedSyntax;
         const entry = @import("generated_native_syntax_tables");
         const Input = std.meta.Child(entry.Input);
 
@@ -267,10 +274,11 @@ pub const NativeTree = struct {
             .source = source,
             .types = zx.columns.pointer(@FieldType(Input, "types"), tables.types),
             .type_order = tables.type_order,
-            .patterns = zx.columns.slice(@FieldType(Input, "patterns"), tables.blocks.names),
-            .starts = view.order.patterns,
-            .edges = view.order.edges,
+            .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), tables.expressions),
+            .blocks = zx.columns.pointer(@FieldType(Input, "blocks"), tables.blocks),
         }) catch |err| return Retention.retentionError(err);
+
+        const view = IndexedSyntax.View(@TypeOf(tables)).fromOrder(source, tables, zx.columns.view(IndexedSyntax.Order, publication.order));
 
         const context: Context = .{
             .allocator = allocator,

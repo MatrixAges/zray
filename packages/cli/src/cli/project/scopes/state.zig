@@ -7,9 +7,8 @@ const rules = @import("cli_source");
 const Self = @This();
 const Entry = rules.native_scope_load;
 pub const Manifest = abi.@"zig:package_workspace_host".ManifestData;
-pub const Publication = std.meta.Child(@FieldType(Entry.zx_pending, "store_1"));
-const Owned = std.meta.Child(@FieldType(std.meta.Child(Publication), "owned"));
 const Request = std.meta.Child(Entry.Input);
+const Owned = std.meta.Elem(@FieldType(Request, "published"));
 const Compiled = std.meta.Child(std.meta.Child(@FieldType(Request, "library")));
 const CompiledModules = std.meta.Child(@FieldType(Compiled, "modules"));
 const Finish = std.meta.Child(rules.native_scope_finish.Output);
@@ -29,24 +28,21 @@ inputs: ?*Inputs,
 scopes: []compiler.project.PackageScope,
 manifests: []const *const Manifest,
 compiled: ?compiler.library.Result = null,
-published_compiled: ?compiler.library.Result = null,
-compiled_modules: CompiledModules = undefined,
 
+compiled_modules: CompiledModules = undefined,
 compiled_view: Compiled = undefined,
 pub fn close(self: *Self) void {
     if (self.compiled) |*binding| binding.deinit();
-    if (self.published_compiled) |*binding| binding.deinit();
-}
-
-pub fn finishScope(self: *Self) void {
-    // Published alias rows borrow the compiled artifact until the next commit.
-    if (self.published_compiled) |*binding| binding.deinit();
-
-    self.published_compiled = self.compiled;
-    self.compiled = null;
 }
 
 pub fn take(self: *Self, owner: usize, published: []const Owned) !Result {
+    for (published, 0..) |module, row| {
+        const scope = &self.scopes[row];
+
+        scope.native_interfaces = try zx.columns.bridge([]const compiler.project.NativeInterface, self.allocator, module.declarations.native);
+        scope.externals = try zx.columns.bridge([]const compiler.project.External, self.allocator, module.declarations.externals);
+    }
+
     const result = try rules.native_scope_finish.executeIn(self.allocator, &.{
         .manifest = self.manifests[owner], .published = published, .owner = owner,
     });
@@ -60,26 +56,11 @@ pub fn take(self: *Self, owner: usize, published: []const Owned) !Result {
     };
 }
 
-pub fn publish(self: *Self, value: Publication) !Owned {
-    const allocator = self.allocator;
-    const manifest = self.manifests[@intCast(value.row)];
-    const scope = &self.scopes[@intCast(value.row)];
-
-    const owned = try rules.native_scope_own_module.executeIn(allocator, &.{
-        .manifest = manifest,
-        .declarations = value.declarations.?,
-        .paths = value.paths,
-        .settings = value.settings,
-        .modules = value.modules,
-    });
-
-    scope.native_interfaces = try zx.columns.bridge([]const compiler.project.NativeInterface, allocator, owned.declarations.native);
-    scope.externals = try zx.columns.bridge([]const compiler.project.External, allocator, owned.declarations.externals);
-
-    return zx.columns.bridge(Owned, allocator, owned);
-}
-
 pub fn openNativeScopeArtifact(self: *Self, root: []const u8, path: []const u8) !*const Compiled {
+    self.close();
+
+    self.compiled = null;
+
     self.compiled = try @import("../../library/inputs.zig").openArtifact(std.heap.page_allocator, .{
         .io = self.io,
         .path = path,
@@ -91,16 +72,4 @@ pub fn openNativeScopeArtifact(self: *Self, root: []const u8, path: []const u8) 
     self.compiled_view = .{ .modules = &self.compiled_modules, .instance = root };
 
     return &self.compiled_view;
-}
-
-pub fn readNativeScopeInterface(self: *Self, declaration: *const abi.@"zig:package_workspace_host".YamlNativeInterface, absolute: []const u8) !*const abi.@"zig:native_scope_host".LoadedInterface {
-    const path = try self.allocator.dupe(u8, absolute);
-
-    if (self.inputs) |observed| try observed.add(self.io, path);
-
-    const loaded = try rules.native_scope_read_interface.executeIn(self.allocator, &.{ .declaration = declaration, .path = path }, self.io);
-
-    if (self.inputs) |observed| try observed.record(self.io, path, loaded.source);
-
-    return loaded;
 }

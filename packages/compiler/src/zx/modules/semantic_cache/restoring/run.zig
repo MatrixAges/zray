@@ -7,6 +7,7 @@ const project_api = @import("../../project.zig");
 const Project = project_api.Project;
 const LoadFrame = project_api.LoadFrame;
 const Publication = PublicationView;
+const surface_view = @import("../../artifact/surface.zig");
 const validation = @import("../../../ir/validate.zig");
 const generated = @import("generated_semantic_restore");
 const rollback = @import("generated_semantic_restore_rollback");
@@ -44,8 +45,6 @@ const Frame = struct {
         var committed = false;
 
         defer if (!committed) {
-            self.publication.surface.release(self.payload);
-
             var empty = std.heap.FixedBufferAllocator.init(&.{});
 
             const saved = rollback.executeValue(empty.allocator(), &.{
@@ -62,8 +61,7 @@ const Frame = struct {
             payloads.rewind(payload_position);
         };
 
-        var host = self.publication.surface.host(self.payload, &current.functions, current.allocator);
-        host.scratch = self.workspace;
+        var host: surface_view.FunctionHost = .{ .functions = &current.functions, .allocator = current.allocator, .scratch = self.workspace };
 
         const input: Input = .{
             .planning = planning,
@@ -81,7 +79,8 @@ const Frame = struct {
 
         defer if (!committed) types_pending.release();
 
-        const result = self.publication.result(current, plan, types_pending.types.view());
+        const declarations = try surface_view.Owned.materialize(self.payload, plan.surface);
+        const result = self.publication.result(current, plan, types_pending.types.view(), declarations);
         const checked = try validation.verifyIn(self.scratch, &result.program, current.verified, null) orelse return null;
 
         types_pending.publish();
@@ -123,7 +122,7 @@ pub const PublicationView = struct {
     const ir = zx.ir;
     const linked = Artifact.LinkedProgram;
     const destination = @import("../../artifact.zig").FunctionPublication.Descriptors;
-    const Surface = @import("../../artifact/surface.zig").Publication;
+    const Surface = surface_view.Publication;
     const TypeTail = @import("../../../analysis/semantic/merging/publication/view.zig");
     const scalar_rows = @import("../../../analysis/semantic/merging/commit.zig").scalar_rows;
     const PublicationInput = std.meta.Child(@FieldType(Input, "publication"));
@@ -189,7 +188,8 @@ pub const PublicationView = struct {
             .path = target.units[frame.load.index].path,
         };
     }
-    pub fn result(self: *const Self, target: *const Project, plan: anytype, types: ir.TypeTable) Result {
+
+    pub fn result(self: *const Self, target: *const Project, plan: anytype, types: ir.TypeTable, declarations: surface_view.Owned) Result {
         const tables: linked.Tables = .{
             .types = types,
             .functions = target.functions.view(),
@@ -197,7 +197,7 @@ pub const PublicationView = struct {
         };
 
         return .{
-            .program = linked.fromPublication(self.input.path, plan, tables, self.surface.exports(), self.surface.constants()),
+            .program = linked.fromPublication(self.input.path, plan, tables, declarations.types, declarations.constants),
             .recursive = if (plan.recursive) |id| @fromBackingInt(id) else null,
         };
     }
@@ -308,68 +308,20 @@ const PlanningView = struct {
     }
     const AdmissionView = struct {
         const Record = @import("../../module_record.zig");
-        const RecordColumns = @import("../../module_record.zig").Columns;
         const AdmissionInput = std.meta.Child(@FieldType(Transaction, "preflight"));
         const Dependencies = std.meta.Child(@FieldType(AdmissionInput, "dependencies"));
-        const Columns = std.meta.Child(@FieldType(Dependencies, "previous"));
-        const Header = std.meta.Child(@FieldType(Columns, "header"));
+        const Rows = Record.ArtifactRows(std.meta.Child(@FieldType(Dependencies, "previous")));
+
         previous: Rows,
         incoming: Rows,
-        previous_header: Header,
-        incoming_header: Header,
-        previous_rows: Columns,
-        incoming_rows: Columns,
         dependencies: Dependencies,
         input: AdmissionInput,
-        const Self = @This();
+        pub fn init(self: *AdmissionView, previous: []const Record.Import, current: []const Record.Import, verified_native: bool) void {
+            self.previous.bind(previous);
+            self.incoming.bind(current);
 
-        pub fn init(self: *Self, previous: []const Record.Import, current: []const Record.Import, verified_native: bool) void {
-            self.previous = .borrow(previous);
-            self.incoming = .borrow(current);
-            self.previous_header = self.previous.header.view(Header);
-            self.incoming_header = self.incoming.header.view(Header);
-            self.previous_rows = self.previous.view(&self.previous_header);
-            self.incoming_rows = self.incoming.view(&self.incoming_header);
-            self.dependencies = .{ .previous = &self.previous_rows, .current = &self.incoming_rows };
+            self.dependencies = .{ .previous = &self.previous.input, .current = &self.incoming.input };
             self.input = .{ .verified_native = verified_native, .dependencies = &self.dependencies };
         }
-
-        const Rows = struct {
-            header: RecordColumns,
-            names: zx.memory.ReadColumn,
-            source_names: zx.memory.ReadColumn,
-            kind: zx.memory.ReadColumn,
-            exported: zx.memory.ReadColumn,
-            wildcard: zx.memory.ReadColumn,
-            path: zx.memory.TextColumn,
-            instance: zx.memory.TextColumn,
-            member: zx.memory.TextColumn,
-            fn borrow(items: []const Record.Import) Rows {
-                return .{
-                    .header = .borrow(items),
-                    .names = memory.borrowReadColumn([]const []const u8, "names", items),
-                    .source_names = memory.borrowReadColumn([]const []const u8, "source_names", items),
-                    .kind = memory.borrowReadColumn(@FieldType(Record.Import, "kind"), "kind", items),
-                    .exported = memory.borrowReadColumn(bool, "exported", items),
-                    .wildcard = memory.borrowReadColumn(bool, "wildcard", items),
-                    .path = memory.borrowNestedColumn([]const u8, &.{ "target", "path" }, items),
-                    .instance = memory.borrowNestedColumn([]const u8, &.{ "target", "instance" }, items),
-                    .member = memory.borrowNestedColumn([]const u8, &.{ "target", "member" }, items),
-                };
-            }
-            fn view(self: *const Rows, header: *const Header) Columns {
-                return .{
-                    .header = header,
-                    .names = @ptrCast(&self.names),
-                    .source_names = @ptrCast(&self.source_names),
-                    .kind = @ptrCast(&self.kind),
-                    .exported = @ptrCast(&self.exported),
-                    .wildcard = @ptrCast(&self.wildcard),
-                    .path = @ptrCast(&self.path),
-                    .instance = @ptrCast(&self.instance),
-                    .member = @ptrCast(&self.member),
-                };
-            }
-        };
     };
 };

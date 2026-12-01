@@ -1,0 +1,27 @@
+<Module>
+    <Type from="drain_model" as="Drain" />
+
+    <Args in={Drain.Cursor} out={Drain.Cursor} />
+
+    <Store from="staged" as="staged" />
+
+    <Call fn="select" in={$in.omit(["count"])} />
+
+    <If on={$ctx.select.selected != 0}>
+        <Call
+            fn="publish_batch"
+            in={{
+                first: $in.first,
+                selected: $ctx.select.selected
+            }}
+            setter={[$store.staged.batch]}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            first: $ctx.select.end
+        }}
+    />
+</Module>

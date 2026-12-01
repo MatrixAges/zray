@@ -106,10 +106,10 @@ const Generated = struct {
             return reporter.fail(issue.code, issue.span, issue.message);
         };
 
-        if (outcome.message.len != 0) return reporter.fail(
-            std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), outcome.code) orelse unreachable,
-            .{ .start = @intCast(outcome.start), .end = @intCast(outcome.end) },
-            outcome.message,
+        if (outcome.diagnostic) |issue| return reporter.fail(
+            std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse unreachable,
+            .{ .start = @intCast(issue.start), .end = @intCast(issue.end) },
+            issue.message,
         );
 
         return .{ .output = @fromBackingInt(@intCast(@backingInt(outcome.ownership))), .stores_owned = outcome.stores_owned };

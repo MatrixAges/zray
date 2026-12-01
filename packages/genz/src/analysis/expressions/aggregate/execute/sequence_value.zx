@@ -7,15 +7,20 @@ import type { AstWriter } from "ast_rows"
 export type Input = {
     writer: AstWriter,
     type_id: u32,
-    value?: u32,
-    list: bool
+    value?: u32
 }
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const mode = in.list ? StateValueMode.ListWrap : StateValueMode.Construct
     const value = requireRow(in.value)
 
-    return convertStateValue(in.writer, in.type_id, value, mode, false, null).root
+    return convertStateValue(
+        in.writer,
+        in.type_id,
+        value,
+        StateValueMode.Construct,
+        false,
+        null
+    ).root
 }

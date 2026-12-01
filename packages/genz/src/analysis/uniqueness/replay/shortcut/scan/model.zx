@@ -1,12 +1,11 @@
-import type { ListColumn, ReadColumn } from "memory"
+import type { ListColumn } from "memory"
 import type { Restored } from "../../../memo/restore/model"
 import type { Probe } from "../../../memo/table/model"
 import type { Layout } from "../../../summaries/model"
 import type { Demand, Settlement } from "../../ordered/columns"
 import type { Advance, Cursor, Phase, Replacements } from "../model"
 
-export type Index = {
-    table: Probe,
+export type Index = Probe & {
     states: ListColumn,
     order: u32[]
 }
@@ -27,8 +26,7 @@ export type Tables = {
     settled: Settlements,
     demanded: Demands,
     planned: Index,
-    identities: ReadColumn,
-    digest_width: u64
+    identities: u8[]
 }
 
 export type Hit = {

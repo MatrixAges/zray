@@ -14,7 +14,6 @@ import emitField from "../../access/projection/read/field"
 import memberName from "../../access/projection/read/name"
 import selectResult from "../../access/projection/result"
 import emitBorrowed from "../../state/list/emit_borrowed"
-import readElement from "./element"
 import { ReadAction } from "./model"
 import readRepresented from "./represented"
 
@@ -104,12 +103,6 @@ export default function (in: Input): Output {
             frame,
             writer,
             type_id: type_id,
-            value: built.root
-        }),
-        Result.Element => readElement({
-            frame,
-            writer,
-            list_type: target_type,
             value: built.root
         }),
         _ => built.root

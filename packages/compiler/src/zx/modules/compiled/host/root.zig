@@ -54,6 +54,36 @@ const Options = struct {
     initializer_tail: ?[]model.StoreInitializer = null,
 };
 
+pub fn installInitializers(registry: *model.InitializerRegistry, allocator: std.mem.Allocator, plan: anytype, own: bool) std.mem.Allocator.Error!void {
+    try registry.rows.ensureUnusedCapacity(allocator, plan.rows.len);
+
+    const first = registry.rows.items.len;
+
+    errdefer {
+        if (own) for (registry.rows.items[first..]) |row| allocator.free(row.identity);
+
+        registry.rows.shrinkRetainingCapacity(first);
+    }
+
+    for (plan.rows) |row| {
+        registry.rows.appendAssumeCapacity(.{
+            .identity = if (own) try allocator.dupe(u8, row.identity) else row.identity,
+            .schema_version = row.schema_version,
+            .function = @fromBackingInt(row.function),
+        });
+    }
+
+    if (plan.buckets) |buckets| {
+        const replacement = try registry.allocator.dupe(u32, buckets);
+
+        registry.allocator.free(registry.buckets);
+
+        registry.buckets = replacement;
+    } else {
+        for (plan.rows) |row| registry.buckets[@intCast(row.slot)] = row.index;
+    }
+}
+
 pub fn loadOptions(allocator: std.mem.Allocator, options: load_model.Options) !model.Loaded {
     var types = try @import("../../../analysis/semantic/merging/commit.zig").storage(allocator, options.types);
     var origins = try @import("../../nominal_origins.zig").copy(allocator, options.nominal_types);
@@ -259,10 +289,10 @@ const InterfacePublication = struct {
 
                 errdefer releaseExport(allocator, target);
 
+                target.constants = try @import("../../artifact/surface.zig").Owned.takeConstants(allocator, payload.constants);
                 target.name = try allocator.dupe(u8, entry.text);
                 target.types = try ownRows(ir.Export, allocator, payload.types);
                 target.members = try ownRows(@import("../../function_import.zig"), allocator, payload.members);
-                target.constants = try @import("../../artifact/surface.zig").ownConstants(allocator, payload.constants);
                 self.exports[row] = target;
                 self.exports_written = row + 1;
             },

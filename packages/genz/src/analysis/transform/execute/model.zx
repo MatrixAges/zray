@@ -7,6 +7,7 @@ import type { Lowering } from "lowering_host"
 import type { Source as Errors } from "../../functions/errors/query"
 import type { Source as RenewalSource } from "../../iteration/deferred/model"
 import type { Input as Sort } from "../../sorting/execute/model"
+import type { Source as Conversion } from "../../state/conversion/prepare/model"
 import type { Source as ElementStorage } from "../../state/elements/storage"
 import type { Facts } from "../../state/locals/model"
 
@@ -15,7 +16,16 @@ export { TransformKind } from "core/expression_table/kinds"
 export type Ast = {
     writer: AstWriter,
     lower: Lowering,
-    elements: ElementStorage
+    elements: ElementStorage,
+    conversion: Conversion,
+    names: u8[][],
+    used: bool[]
+}
+
+export type ElementCapture = {
+    ast: Ast,
+    list: u32,
+    symbol: u32
 }
 
 export type SortSource = Sort.Pick("auxiliary_base", "environment", "reusable") & {
@@ -32,8 +42,6 @@ export type Input = {
     facts: Facts,
     index: Index,
     parameters: u32[],
-    names: u8[][],
-    used: bool[],
     kind: TransformKind,
     id: u32,
     target: u32,

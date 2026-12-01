@@ -119,7 +119,7 @@ pub const Invocation = struct {
                 return;
             }
 
-            const extension = try table.extend(call.callee.functions, prefix, call.callee_suffix, null);
+            const extension = try table.extend(builder.linking_scratch.child_allocator, call.callee.functions, prefix, call.callee_suffix, null);
             const first = std.math.add(usize, prefix.count(), builder.functions.count()) catch return error.OutOfMemory;
             const count = std.math.cast(usize, extension.total) orelse return error.OutOfMemory;
             const range = try table.range(first, count, prefix.count(), builder.types.count(), builder.native_modules.count());

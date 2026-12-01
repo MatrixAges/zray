@@ -8,116 +8,102 @@ const enabled = @import("parser_options").generated_parser;
 pub const State = enum(u8) { Fresh, Visiting, Done };
 pub const Phase = enum { body, signature };
 const Admission = enum { Push, Skip, Cycle, Depth };
-const SourceAction = if (enabled) @FieldType(Result(@import("generated_project_load_source")), "action") else enum { Descend, Bind, DeferSignature, SkipSignature, RejectRx, Missing, Cycle, Depth };
+const SourceAction = enum { Descend, Bind, DeferSignature, SkipSignature, RejectRx, Missing, Cycle, Depth };
 
-fn Result(comptime module: type) type {
-    return std.meta.Child(module.Output);
-}
+pub fn RouteView(comptime Input: type) type {
+    return struct {
+        const Self = @This();
+        const Claim = std.meta.Child(std.meta.Child(@FieldType(Input, "claim")));
+        const Bucket = std.meta.Child(@FieldType(Claim, "buckets"));
+        const TargetInput = std.meta.Child(@FieldType(Input, "target"));
+        const Interfaces = std.meta.Child(@FieldType(TargetInput, "interfaces"));
+        const Native = std.meta.Child(@FieldType(Interfaces, "native"));
+        const Rows = std.meta.Child(@FieldType(Native, "standard"));
 
-pub const DeliveryRoute = if (enabled) @FieldType(Result(@import("generated_project_load_route")), "delivery") else void;
+        standard: zx.memory.TextColumn,
+        local: zx.memory.TextColumn,
+        legacy: zx.memory.TextColumn,
+        internal: zx.memory.TextColumn,
+        standard_rows: Rows,
+        local_rows: Rows,
+        legacy_rows: Rows,
+        internal_rows: Rows,
+        buckets: []u64,
+        bucket_view: Bucket = undefined,
+        claim: Claim = undefined,
+        native: Native,
+        interfaces: Interfaces,
+        target: TargetInput,
+        input: Input,
+        pub fn bind(self: *Self, allocator: std.mem.Allocator, claims: *Claims, internal: []const interface.Native, scoped: []const interface.Native, externals: []const interface.External, item: anytype) std.mem.Allocator.Error!?zx.ast.Name {
+            const indexed = @hasField(@TypeOf(item.header), "storage");
 
-pub const DeliverySelection = struct {
-    route: DeliveryRoute,
-    target: Target.Route = .Invalid,
-    native: ?*const interface.Native = null,
-    legacy: ?u64 = null,
-    duplicate: ?zx.ast.Name = null,
-};
+            if (comptime !indexed) {
+                if (try claims.claim(allocator, item)) |duplicate| return duplicate;
+            }
 
-pub fn route(allocator: std.mem.Allocator, claims: *Claims, internal: []const interface.Native, scoped: []const interface.Native, externals: []const interface.External, item: anytype) std.mem.Allocator.Error!DeliverySelection {
-    const indexed = @hasField(@TypeOf(item.header), "storage");
+            self.standard = zx.memory.borrowTextColumn("specifier", @as([]const interface.Native, &interface.standard));
+            self.local = zx.memory.borrowTextColumn("specifier", scoped);
+            self.legacy = zx.memory.borrowTextColumn("specifier", externals);
+            self.internal = zx.memory.borrowTextColumn("module", internal);
+            self.standard_rows = rows(&self.standard);
+            self.local_rows = rows(&self.local);
+            self.legacy_rows = rows(&self.legacy);
+            self.internal_rows = rows(&self.internal);
 
-    if (comptime !indexed) {
-        if (try claims.claim(allocator, item)) |duplicate| return .{ .route = .DuplicateBinding, .duplicate = duplicate };
-    }
-
-    const rule = @import("generated_project_load_route");
-    const Input = std.meta.Child(rule.Input);
-    const Claim = std.meta.Child(@typeInfo(@FieldType(Input, "claim")).optional.child);
-    const standard = zx.memory.borrowTextColumn("specifier", @as([]const interface.Native, &interface.standard));
-    const local = zx.memory.borrowTextColumn("specifier", scoped);
-    const legacy = zx.memory.borrowTextColumn("specifier", externals);
-    const names = zx.memory.borrowTextColumn("module", internal);
-    var buckets: []u64 = &.{};
-    var claim: ?Claim = null;
-    var bucket_view: std.meta.Child(@FieldType(Claim, "buckets")) = undefined;
-
-    if (comptime indexed) {
-        const row = item.header.storage.imports[item.index];
-
-        if (!row.exported and row.count != 0) {
-            buckets = try claims.buckets(allocator, item.header.importBindingCount());
-            bucket_view = .{ .values = buckets };
-
-            claim = .{
-                .source = item.header.source,
-                .names = zx.columns.slice(@FieldType(Claim, "names"), item.header.storage.import_names),
-                .first = row.first,
-                .count = row.count,
-                .buckets = &bucket_view,
-                .capacity = buckets.len,
+            self.native = .{
+                .standard = &self.standard_rows,
+                .scoped = &self.local_rows,
+                .name = item.path,
+                .check_duplicates = true,
             };
-        }
-    }
 
-    const input: Input = .{
-        .target = &.{
-            .path = item.path,
-            .intrinsic = @import("../../function_import.zig").Intrinsic.specifier,
-            .internal = &.{ .items = @ptrCast(&names), .length = names.count },
-            .interfaces = &.{
-                .native = &.{
-                    .standard = &.{ .items = @ptrCast(&standard), .length = standard.count },
-                    .scoped = &.{ .items = @ptrCast(&local), .length = local.count },
-                    .name = item.path,
-                    .check_duplicates = true,
-                },
-                .external = &.{ .items = @ptrCast(&legacy), .length = legacy.count },
+            self.interfaces = .{
+                .native = &self.native,
+                .external = &self.legacy_rows,
                 .function_import = item.kind == .function,
                 .binding_count = item.nameCount(),
-            },
-        },
-        .claim = if (claim) |*view| view else null,
-    };
+            };
 
-    var arena = std.heap.ArenaAllocator.init(allocator);
+            self.target = .{
+                .path = item.path,
+                .intrinsic = @import("../../function_import.zig").Intrinsic.specifier,
+                .internal = &self.internal_rows,
+                .interfaces = &self.interfaces,
+            };
 
-    defer arena.deinit();
+            self.input = .{ .target = &self.target, .claim = null };
 
-    var buffer: [512]u8 = undefined;
-    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+            if (comptime indexed) {
+                const row = item.header.storage.imports[item.index];
 
-    const result = rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-        else => unreachable,
-    };
+                if (!row.exported and row.count != 0) {
+                    self.buckets = try claims.buckets(allocator, item.header.importBindingCount());
+                    self.bucket_view = .{ .values = self.buckets };
 
-    if (claim) |view| {
-        for (result.slots, 0..) |slot, offset| {
-            buckets[@intCast(slot)] = view.first + offset + 1;
+                    self.claim = .{
+                        .source = item.header.source,
+                        .names = zx.columns.slice(@FieldType(Claim, "names"), item.header.storage.import_names),
+                        .first = row.first,
+                        .count = row.count,
+                        .buckets = &self.bucket_view,
+                        .capacity = self.buckets.len,
+                    };
+
+                    self.input.claim = &self.claim;
+                }
+            }
+
+            return null;
         }
-    }
-
-    if (result.duplicate) |offset| return .{
-        .route = result.delivery,
-        .duplicate = item.nameAt(@intCast(offset)),
-    };
-
-    const selected = if (result.interface) |choice| choice.native else null;
-
-    const native = if (result.internal) |row|
-        &internal[@intCast(row)]
-
-    else if (selected) |match| switch (match.source) {
-        .Standard => &interface.standard[@intCast(match.index)],
-        .Scoped => &scoped[@intCast(match.index)],
-    } else null;
-
-    return .{
-        .route = result.delivery,
-        .target = result.route,
-        .native = native,
-        .legacy = if (result.interface) |choice| choice.external else null,
+        fn rows(column: *const zx.memory.TextColumn) Rows {
+            return .{ .items = @ptrCast(column), .length = column.count };
+        }
+        pub fn publish(self: *Self, slots: []const u64) void {
+            if (self.input.claim) |claim| {
+                for (slots, claim.first..) |slot, index| self.buckets[@intCast(slot)] = index + 1;
+            }
+        }
     };
 }
 

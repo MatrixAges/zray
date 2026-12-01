@@ -1,13 +1,12 @@
 <Module>
     <Type from="model" as="Aliases" />
-    <Type from="genz/abi/model" as="View" />
 
-    <Args in={Aliases.Input} out={View.Output?} />
+    <Args in={Aliases.Input} out={u8[][]?} />
 
     <Call fn="scoped" in={$in.modules.identities} />
 
     <If on={!$ctx.scoped}>
-        <Return value={null} />
+        <Return value={[]} />
     </If>
 
     <Call
@@ -42,5 +41,9 @@
         }}
     />
 
-    <Return value={$ctx.build} />
+    <Call fn="printable" />
+
+    <Call module="../../../genz/printer/render_checked" />
+
+    <Return value={$ctx.render_checked} />
 </Module>

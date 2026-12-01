@@ -25,33 +25,44 @@
         </Case>
 
         <Case value={Scopes.Phase.Interfaces}>
-            <Loop on={$in.phase == Scopes.Phase.Interfaces}>
-                <Call module="read" in={$in} />
-            </Loop>
-
-            <Return value={$ctx.read} />
-        </Case>
-
-        <Case value={Scopes.Phase.Read}>
-            <If on={$in.source != null}>
+            <If
+                on={$in.window != null && $in.manifest != null &&
+                    $in.window.declarations != 0}
+            >
                 <Call
-                    fn="append_interface"
+                    module="read_interfaces"
                     in={{
-                        loaded: $in.interfaces,
-                        source: $in.source
+                        declarations: $in.manifest.native_interfaces,
+                        root: $in.window.scope.owner,
+                        registration: $in.workspace.registration
                     }}
                 />
+
+                <If on={$ctx.read_interfaces.status != $in.status}>
+                    <Return
+                        value={{
+                            ...$in,
+                            phase: Scopes.Phase.Done,
+                            status: $ctx.read_interfaces.status
+                        }}
+                    />
+                </If>
 
                 <Return
                     value={{
                         ...$in,
-                        phase: Scopes.Phase.Interfaces,
-                        interfaces: $ctx.append_interface,
-                        interface_row: $in.interface_row + 1,
-                        source: null
+                        phase: Scopes.Phase.Bind,
+                        interfaces: $ctx.read_interfaces.interfaces
                     }}
                 />
             </If>
+
+            <Return
+                value={{
+                    ...$in,
+                    phase: Scopes.Phase.Bind
+                }}
+            />
         </Case>
 
         <Case value={Scopes.Phase.Bind}>

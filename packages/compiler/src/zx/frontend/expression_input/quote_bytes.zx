@@ -1,0 +1,41 @@
+import integers from "std:integer"
+
+export type Input = u8[]
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const output: u8[] = [91]
+
+    return loop({
+        index: 0,
+        output
+    }, {
+        while: state => state.index < in.length,
+        next: state => {
+            if (state.index != 0) {
+                state.output = state.output.push(44)[0]
+            }
+
+            const value = integers.widenByte(in[state.index])
+
+            if (value >= 100) {
+                const hundreds = integers.narrowByte(48 + value / 100)
+
+                state.output = state.output.push(hundreds)[0]
+            }
+
+            if (value >= 10) {
+                const tens = integers.narrowByte(48 + value / 10 % 10)
+
+                state.output = state.output.push(tens)[0]
+            }
+
+            const ones = integers.narrowByte(48 + value % 10)
+
+            state.output = state.output.push(ones)[0]
+            state.index += 1
+        },
+        return: state => state.output.push(93)[0]
+    })
+}

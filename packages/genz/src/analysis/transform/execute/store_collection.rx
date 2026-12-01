@@ -1,0 +1,100 @@
+<Module>
+    <Type from="store_collection_model" as="Collection" />
+    <Type from="../../state/elements/execute_model" as="Element" />
+    <Type from="../publication/model" as="AST" />
+
+    <Args in={Collection.Input} out={Collection.Output} />
+
+    <If on={$in.map}>
+        <Call
+            fn="../../aggregate/execute/publish_operand"
+            in={{
+                frame: $in.ast.lower,
+                writer: $in.ast.writer,
+                value: $in.result
+            }}
+        />
+
+        <Call
+            fn="fresh_name"
+            in={{
+                writer: $in.ast.writer
+            }}
+        />
+
+        <Call
+            fn="store_collection_model.bindCallback"
+            in={{
+                frame: $in.ast.lower,
+                writer: $in.ast.writer,
+                value: $in.callback
+            }}
+        />
+
+        <Call
+            module="../../state/elements/execute"
+            in={{
+                source: $in.ast.conversion,
+                list: $in.result_type,
+                operation: Element.Operation.Write,
+                active: $in.ast.elements.active,
+                used: false,
+                value: $ctx.bindCallback.root,
+                name: []
+            }}
+        />
+
+        <Return
+            value={{
+                result: $ctx.publish_operand.root,
+                value: $ctx.execute.root,
+                index: $ctx.fresh_name,
+                outer: $ctx.publish_operand.span,
+                callback_binding: $ctx.bindCallback.span,
+                element_binding: $ctx.execute.binding,
+                element_body: $ctx.execute.body
+            }}
+        />
+    </If>
+
+    <Call fn="../../../ast/rows/count/expressions" in={$in.ast.writer} />
+    <Call fn="../../aggregate/binding/identifier_rows" in={$in.element_name} />
+
+    <Call
+        fn="../../../ast/rows/effects.publishAstRows"
+        in={[
+            $in.ast.writer,
+            {
+                expression: {
+                    source: $ctx.identifier_rows,
+                    ownership: AST.AstPayloadOwnership.Borrowed
+                }
+            }
+        ]}
+    />
+
+    <Call
+        module="../../state/elements/execute"
+        in={{
+            source: $in.ast.conversion,
+            list: $in.result_type,
+            operation: Element.Operation.Write,
+            active: $in.ast.elements.active,
+            used: false,
+            value: $ctx.expressions,
+            name: []
+        }}
+    />
+
+    <Return
+        value={{
+            result: $in.result,
+            value: $ctx.execute.root,
+            index: null,
+            outer: 0,
+            callback_binding: 0,
+            element_binding: $ctx.execute.binding,
+            element_body: $ctx.execute.body
+        }}
+    />
+</Module>

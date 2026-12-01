@@ -1,0 +1,39 @@
+import collectAstSpans from "../../../ast/rows/collect_spans"
+import finishStored from "../../aggregate/execute/finish_stored"
+
+import type { IterationResult as Output, IterationSpans as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { frame, writer, invocation, converted } = in
+
+    const borrowed = in.borrowed
+
+    const spans = match {
+        borrowed == null => [in.argument],
+        _ => [
+            in.argument,
+            borrowed.span
+        ]
+    }
+
+    const body = collectAstSpans([
+        writer,
+        [],
+        [],
+        spans,
+        invocation.span,
+        true,
+        false
+    ])
+
+    return {
+        root: finishStored([
+            frame,
+            writer,
+            body,
+            converted == null ? invocation.root : converted.root,
+            null
+        ]),
+        conversion_span: converted == null ? null : converted.span
+    }
+}

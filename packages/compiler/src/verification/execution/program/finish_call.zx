@@ -1,0 +1,25 @@
+import type { Table } from "../../graph/workflow/model"
+import type { Output as Merge } from "../merge/model"
+import type { Called as Output } from "./model"
+
+export type Input = [Merge, Table]
+
+export default function (in: Input): Output {
+    const [merged, definitions] = in
+
+    const failure = merged.failure
+
+    if (failure != null && failure.message != null) {
+        return {
+            diagnostic: {
+                message: failure.message,
+                unsupported: true
+            }
+        }
+    }
+
+    return {
+        merged,
+        definitions
+    }
+}

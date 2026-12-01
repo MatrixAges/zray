@@ -1,10 +1,11 @@
 import type { Plan } from "../publication/model"
+import type { Reservation } from "./body_install/model"
 import type { BodyResult as Output } from "./model"
 
-export type Input = [Plan, u32?, u64?, bool]
+export type Input = [Plan, u32?, u64?, bool, Reservation]
 
 export default function (in: Input): Output {
-    const [plan, entry, cache_record, retain_entry] = in
+    const [plan, entry, cache_record, retain_entry, reservation] = in
 
     return {
         record: {
@@ -15,6 +16,7 @@ export default function (in: Input): Output {
             retain_entry
         },
         cache_root: retain_entry ? cache_record : null,
-        cache_record
+        cache_record,
+        reservation
     }
 }

@@ -1,0 +1,18 @@
+<Module>
+    <Type from="model" as="Registry" />
+    <Type from="publication" as="Publication" />
+
+    <Args in={Registry.Input} out={Publication.Output} />
+
+    <Call fn="scan" in={$in} />
+
+    <Call
+        fn="publication"
+        in={[
+            $ctx.scan,
+            $in.registry.count
+        ]}
+    />
+
+    <Return value={$ctx.publication} />
+</Module>

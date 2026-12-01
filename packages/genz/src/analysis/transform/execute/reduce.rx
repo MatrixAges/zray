@@ -1,5 +1,4 @@
 <Module>
-    <Type from="index" as="Elements" />
     <Type from="model" as="Transform" />
 
     <Args in={Transform.Reduce} out={u32} />
@@ -47,14 +46,12 @@
     />
 
     <Call
-        fn="index.captureElement"
-        in={[
-            $in.ast.writer,
-            $in.source_type,
-            Elements.ElementAction.Capture,
-            0,
-            $in.element_symbol
-        ]}
+        module="capture_element"
+        in={{
+            ast: $in.ast,
+            list: $in.source_type,
+            symbol: $in.element_symbol
+        }}
     />
 
     <Call
@@ -100,8 +97,8 @@
             $in.ast.writer,
             [],
             [],
-            [$ctx.captureElement.binding],
-            $ctx.captureElement.body,
+            [$ctx.capture_element.binding],
+            $ctx.capture_element.body,
             false,
             false
         ]}
@@ -153,7 +150,7 @@
             $ctx.split_reduce_spans,
             $ctx.convertInitial.root,
             $ctx.convertCallback.root,
-            $ctx.captureElement.name,
+            $ctx.capture_element.name,
             $ctx.block_name,
             $ctx.enteredRange,
             $ctx.outerRange

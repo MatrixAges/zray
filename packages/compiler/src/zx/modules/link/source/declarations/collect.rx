@@ -1,0 +1,18 @@
+<Module>
+    <Type from="model" as="Declarations" />
+
+    <Args in={Declarations.Input} out={Declarations.Output} />
+
+    <Task name="exports" out={$ctx.types}>
+        <Call fn="types" in={$in} />
+    </Task>
+
+    <Call fn="constants" in={$in} />
+
+    <Return
+        value={{
+            types: $ctx.task.exports,
+            constants: $ctx.constants
+        }}
+    />
+</Module>

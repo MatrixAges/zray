@@ -4,6 +4,7 @@ import select from "../../../../../zx/modules/project/target/select"
 import publishImport from "../references/import"
 import { Kind as DeliveryKind } from "../references/send"
 import send from "../references/send"
+import resolveFile from "./file"
 
 import type { Scan } from "../references/model"
 import type { ReferenceDelivery, Site } from "../references/send"
@@ -31,6 +32,23 @@ export default function (in: Input): Output {
         path: reference,
         intrinsic: scan.intrinsic ?? ""
     })
+
+    const { owner, registration } = scan
+
+    const local_file = (
+        - route == Route.File
+        - and owner != null
+        - and registration != null
+    )
+
+    if (local_file) {
+        return resolveFile({
+            owner,
+            reference,
+            site,
+            registration
+        })
+    }
 
     const selected = match route {
         Route.Package => select({

@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Call" />
 
-    <Args in={Call.IterationSource} out={u32} />
+    <Args in={Call.IterationSource} out={Call.IterationResult} />
 
     <Store from="argument" as="argument" />
 
@@ -61,15 +61,14 @@
             ]}
         />
 
-        <Call fn="read_argument" in={{}} setter={[$store.argument.binding]} />
-
         <Call
-            fn="convert"
-            in={[
-                $ctx.iteration_call,
-                $ctx.lowerTerm,
-                $store.argument.binding
-            ]}
+            module="convert"
+            in={{
+                request: $ctx.iteration_call,
+                value: $ctx.lowerTerm,
+                argument: $ctx.publish_operand.span,
+                borrowed: $ctx.execute
+            }}
         />
 
         <Return value={$ctx.convert} />
@@ -87,15 +86,14 @@
         ]}
     />
 
-    <Call fn="read_argument" in={{}} setter={[$store.argument.binding]} />
-
     <Call
-        fn="convert"
-        in={[
-            $ctx.iteration_call,
-            $ctx.lowerRegular,
-            $store.argument.binding
-        ]}
+        module="convert"
+        in={{
+            request: $ctx.iteration_call,
+            value: $ctx.lowerRegular,
+            argument: $ctx.publish_operand.span,
+            borrowed: $ctx.execute
+        }}
     />
 
     <Return value={$ctx.convert} />

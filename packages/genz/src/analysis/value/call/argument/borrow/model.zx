@@ -1,4 +1,6 @@
-import type { BorrowedOperand } from "ast_rows"
+import type { StateConversion } from "ast_rows"
+
+export type { StateConversion } from "ast_rows"
 
 export enum Mode {
     Auto,
@@ -14,8 +16,13 @@ export type Request = {
     boundary?: u32
 }
 
-export type State = BorrowedOperand & {
-    operand_request?: Request
+export type State = {
+    operand_request?: Request,
+    conversion?: StateConversion
+}
+
+export type BorrowedOperand = StateConversion & {
+    prepared: bool
 }
 
 export type Output = BorrowedOperand

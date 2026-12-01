@@ -2,14 +2,11 @@ import bytes from "std:bytes"
 import { borrowU8Range } from "memory"
 
 import validBoundary from "./boundary"
+import sourceReference from "./reference"
 import resolveReference from "./resolve_reference"
 
-import type {
-    TemplateFile,
-    TemplateOrigin,
-    TemplateRequest
-} from "source_loader_host"
-import type { Output as Expanded } from "./model"
+import type { TemplateFile, TemplateOrigin } from "./model"
+import type { Output as Expanded, TemplateRequest } from "./model"
 
 export type Input = {
     owner: string,
@@ -34,9 +31,12 @@ export default function (in: Input): Output {
         origins,
         parts
     }, {
-        while: state => state.valid && state.index < request.references.length,
+        while: state => state.valid && state.index < request.references.count,
         next: state => {
-            const reference = request.references[state.index]
+            const reference = sourceReference({
+                references: request.references,
+                row: state.index
+            })
             const target = resolveReference({
                 owner,
                 path: reference.path,

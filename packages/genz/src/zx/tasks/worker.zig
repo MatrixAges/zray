@@ -123,12 +123,17 @@ pub fn lowerComparator(self: *Lower, id: u32, child: u32, errors: ?[]const []con
     const worker_writer = rows.Writer.init(&worker);
     const writer = ast_writer.bind();
     const worker_ast = worker_writer.bind();
+    const Conversion = @import("../state_value/conversion.zig").Emission;
+    var conversion_types: Conversion.Types = undefined;
+    var conversion_tables: Conversion.Tables = undefined;
+    const conversion = Conversion.borrowSource(&worker, &worker_ast, &conversion_types, &conversion_tables);
 
     const input: Input = .{
         .writer = @ptrCast(&writer),
         .lower = @ptrCast(self),
         .worker = @ptrCast(&worker),
         .worker_writer = @ptrCast(&worker_ast),
+        .conversion = zx.columns.pointer(@FieldType(Input, "conversion"), &conversion),
         .transform = id,
         .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions)),
         .facts = &facts,

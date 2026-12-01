@@ -1,5 +1,4 @@
 <Module>
-    <Type from="operation" as="Operation" />
     <Type from="public_model" as="Entry" />
 
     <Args in={Entry.StateEntry} out={void} />
@@ -7,20 +6,26 @@
     <Store from="emission" as="emission" />
 
     <Call
-        fn="submit"
-        in={Operation.Step.ForwardState}
-        setter={[$store.emission.operation]}
+        module="../../../entry/public/emit_forward"
+        in={{
+            writer: $in.writer,
+            target: $in.environment,
+            source: {
+                ...$in.forward,
+                represented_output: $in.route.public_value_output,
+                input_type: $in.input_type,
+                output_type: $in.output_type
+            }
+        }}
     />
 
-    <Call fn="receipt" in={$store.emission.operation} />
-
-    <If on={$ctx.receipt.forward != null}>
+    <If on={$ctx.emit_forward != null}>
         <Call
             module="public_alias"
             in={{
                 writer: $in.writer,
                 state: true,
-                target: $ctx.receipt.forward
+                target: $ctx.emit_forward
             }}
         />
 
@@ -52,7 +57,12 @@
                 <Call
                     module="../../../entry/public/state/view"
                     in={{
-                        ...$in.omit(["route"]),
+                        ...$in.pick([
+                            "writer",
+                            "frame",
+                            "input_type",
+                            "output_type"
+                        ]),
                         inner: $ctx.wrapperReceipt.wrapper
                     }}
                 />

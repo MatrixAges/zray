@@ -13,8 +13,7 @@ export enum Step {
     EntryPreconditions,
     CallPreconditions,
     RunBody,
-    CheckUnit,
-    Materialize
+    CheckUnit
 }
 
 export type ResultType = {
@@ -43,13 +42,8 @@ export type Outcome = {
     diagnostic?: Diagnostic
 }
 
-export type Evaluation = {
-    value: u8[],
-    safe: string
-}
-
 export type Called = Outcome & {
-    evaluation?: Evaluation,
+    merged?: Merge,
     definitions?: Table
 }
 
@@ -69,17 +63,15 @@ export type Operation = {
     step: Step,
     parameters?: Parameters,
     flow: Path,
-    merged?: Merge,
-    evaluation?: Evaluation,
     definitions?: Table
 }
 
 export type Progress =
-    Path & Operation.Pick("evaluation", "definitions") & {
+    Path & Operation.Pick("definitions") & {
         definition_count: u64
     }
 
-export type Request = Operation.Pick("step", "parameters", "merged") & {
+export type Request = Operation.Pick("step", "parameters") & {
     flow?: Path
 }
 

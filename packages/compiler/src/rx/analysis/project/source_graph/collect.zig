@@ -284,7 +284,7 @@ pub const references = struct {
     const Registry = std.meta.Child(@typeInfo(@FieldType(ScanInput, "internal")).optional.child);
     const Registration = std.meta.Child(@typeInfo(@FieldType(ScanInput, "registration")).optional.child);
     const Table = std.meta.Child(@FieldType(Registration, "index"));
-    const Scope = std.meta.Child(@typeInfo(@FieldType(Registration, "scope")).optional.child);
+    const Scope = std.meta.Child(@FieldType(Registration, "scope"));
     const internal_fields = .{ .names = "module", .specifiers = "specifier", .identities = "identity" };
     const Delivery = std.meta.Elem(rule.Output);
     const Entry = rx.dependency_reference.Entry;
@@ -306,21 +306,8 @@ pub const references = struct {
 
         if (indexed != null and indexed.?.len == 0) return;
 
-        const discovering = @TypeOf(collector) != *Self;
-        const internal = internalColumns(if (discovering) &.{} else collector.options.internal_modules);
-        const packages = zx.memory.borrowTextColumn("specifier", collector.dependencies());
-        const registration = if (discovering) {} else RegistrationView.init(collector);
-        var boundary: Scope = undefined;
-        var roots: std.meta.Child(@FieldType(Scope, "roots")) = undefined;
-
-        try execute(collector, &.{
-            .scan = &.{
-                .internal = if (discovering) null else &internalView(&internal),
-                .registration = if (discovering) null else &registration.view(&boundary, &roots),
-                .packages = &.{ .items = @ptrCast(&packages), .length = packages.count },
-                .intrinsic = if (indexed == null) project.intrinsic_import else null,
-                .discover = discovering,
-            },
+        try execute(collector, .{
+            .scan = undefined,
             .xml = &.{
                 .owner = module.path,
                 .directory = std.fs.path.dirname(module.path) orelse ".",
@@ -342,7 +329,7 @@ pub const references = struct {
             } else null,
             .root = if (indexed == null) std.mem.asBytes(&module.node) else null,
             .imports = null,
-        });
+        }, if (indexed == null) project.intrinsic_import else null);
     }
 
     const RegistrationView = struct {
@@ -371,7 +358,7 @@ pub const references = struct {
             return .{
                 .index = &self.index,
                 .selection_index = if (self.alternate) |*alternate| alternate else null,
-                .scope = if (self.roots.count == 0) null else boundary,
+                .scope = boundary,
                 .root = self.collector.options.root_dir,
                 .store_start = self.collector.sources.rx_end,
             };
@@ -385,30 +372,40 @@ pub const references = struct {
     fn scanZx(collector: anytype, text: []const u8, imports: anytype) @TypeOf(collector.*).Error!void {
         if (imports.len == 0) return;
 
-        const discovering = @TypeOf(collector) != *Self;
-        const internal = internalColumns(if (discovering) &.{} else collector.options.internal_modules);
-        const packages = zx.memory.borrowTextColumn("specifier", collector.dependencies());
-
-        return execute(collector, &.{
-            .scan = &.{
-                .internal = if (discovering) null else &internalView(&internal),
-                .registration = null,
-                .packages = &.{ .items = @ptrCast(&packages), .length = packages.count },
-                .intrinsic = project.intrinsic_import,
-                .discover = discovering,
-            },
+        return execute(collector, .{
+            .scan = undefined,
             .xml = null,
             .indexed = null,
             .root = null,
             .imports = &.{ .source = text, .rows = zx.columns.slice(@FieldType(Imports, "rows"), imports) },
-        });
+        }, project.intrinsic_import);
     }
 
-    fn execute(collector: anytype, input: *const Input) @TypeOf(collector.*).Error!void {
+    fn execute(collector: anytype, input: Input, intrinsic: ?[]const u8) @TypeOf(collector.*).Error!void {
+        const discovering = @TypeOf(collector) != *Self;
+        const internal = internalColumns(if (discovering) &.{} else collector.options.internal_modules);
+        const packages = zx.memory.borrowTextColumn("specifier", collector.dependencies());
+        const registration = if (discovering) {} else RegistrationView.init(collector);
+        var boundary: Scope = undefined;
+        var roots: std.meta.Child(@FieldType(Scope, "roots")) = undefined;
+        var request = input;
+
+        request.scan = &.{
+            .internal = if (discovering) null else &internalView(&internal),
+            .registration = if (discovering) null else &registration.view(&boundary, &roots),
+            .owner = if (discovering or input.imports == null) null else &.{
+                .path = collector.ownerPath(),
+                .root = registration.scope.root(collector.options.root_dir),
+            },
+            .packages = &.{ .items = @ptrCast(&packages), .length = packages.count },
+            .intrinsic = intrinsic,
+            .discover = discovering,
+        };
+
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, collector.temporary.allocator());
 
-        const deliveries = rule.executeIn(scratch.allocator(), input) catch |err| switch (@as(anyerror, err)) {
+        const deliveries = rule.executeIn(scratch.allocator(), &request) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };

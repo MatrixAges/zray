@@ -1,0 +1,15 @@
+import { Kind } from "../../program/driver/effect"
+import { Phase } from "./phase"
+
+export type Input = Phase
+
+export type Output = Kind?
+
+export default function (in: Input): Output {
+    return match in {
+        Phase.Settled => Kind.Settle,
+        Phase.Demanded => Kind.Demand,
+        Phase.Planned => Kind.Plan,
+        _ => null
+    }
+}

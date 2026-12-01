@@ -73,7 +73,7 @@ fn appendBody(body: *const Body, replace_prefix: bool, type_prefix: ?usize, valu
 
     defer scratch.deinit();
 
-    const extension = try table.extend(functions, base, if (input.function_suffix) |*suffix| suffix else null, .{
+    const extension = try table.extend(scratch.allocator(), functions, base, if (input.function_suffix) |*suffix| suffix else null, .{
         .functions = destination.functions,
         .natives = destination.native_modules,
         .source_natives = program.native_modules,
@@ -143,7 +143,7 @@ fn finish(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTable, type_
 fn publishSurface(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTable, type_prefix: usize, values: []const Initializer) program_link.Error!void {
     const rule = @import("generated_source_surface");
     const InputShape = std.meta.Child(rule.Input);
-    const Declarations = std.meta.Child(std.meta.Child(@FieldType(InputShape, "declarations")));
+    const Declarations = std.meta.Child(@FieldType(InputShape, "declarations"));
     const InitializerInput = std.meta.Child(@FieldType(InputShape, "initializers"));
     const program = &body.input.program;
     const storage = body.destination.functions;
@@ -152,15 +152,25 @@ fn publishSurface(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTabl
     const MemberSource = std.meta.Child(@FieldType(std.meta.Child(@FieldType(InputShape, "members")), "source"));
     var surface: Surfaces.Publication(std.meta.Child(@FieldType(Declarations, "rows"))) = undefined;
     var entry_view: Surfaces.RetainedEntry(std.meta.Child(@FieldType(InputShape, "entry"))) = undefined;
-    var initializer_rows: @import("../compiled/initializer_registry.zig").SourceRows(InitializerInput) = undefined;
+    const Registry = @import("../compiled.zig").InitializerRegistry;
+    const incoming_initializers = Registry.readRows(values);
+    const existing_initializers = Registry.readRows(body.shared_initializers);
     const declarations = surface.declarations(Declarations, program.exports, program.constant_exports, nodes.types, if (body.input.owned_declarations) type_prefix else 0);
-
-    errdefer surface.release(allocator);
-
     const functions = Nodes.idMapping(std.meta.Child(@FieldType(InitializerInput, "functions")), nodes.functions);
     const entry = entry_view.bind(program, tail, body.prefix, storage.count(), &functions);
     const range_prefix = if (nodes.functions == .range) nodes.functions.range.prefix else null;
-    const initializers_input = initializer_rows.bind(values, body.shared_initializers, &functions, range_prefix);
+    const Columns = std.meta.Child(@FieldType(InitializerInput, "source"));
+
+    const initializers_input: InitializerInput = .{
+        .source = &incoming_initializers.bind(Columns),
+        .previous = &existing_initializers.bind(Columns),
+        .functions = &functions,
+        .end = values.len,
+        .retained = body.shared_initializers.len,
+        .same_storage = values.ptr == body.shared_initializers.ptr,
+        .function_prefix = range_prefix,
+    };
+
     const bindings = zx.memory.borrowReadFields(.{ .names = "name", .intrinsics = "intrinsic", .ids = "id", .inputs = "input_type", .outputs = "output_type" }, body.input.members);
 
     const input: InputShape = .{
@@ -171,8 +181,7 @@ fn publishSurface(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTabl
         .ports = &.{ .declared = &.{ .input_type = @backingInt(program.input_type), .output_type = @backingInt(program.output_type) }, .inputs = storage.input_types.items, .outputs = storage.output_types.items, .types = &surface.mapping },
     };
 
-    var host = surface.host(allocator, storage, allocator);
-    const published = (rule.executeIn(allocator, &input, &host) catch |err| return @import("../artifact.zig").publicationError(err)) orelse return error.InvalidModule;
+    const published = (rule.executeIn(allocator, &input) catch |err| return @import("../artifact.zig").publicationError(err)) orelse return error.InvalidModule;
 
     if (published.append) try nodes.appendProgram(storage, program, body.destination.temporary);
 
@@ -181,15 +190,29 @@ fn publishSurface(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTabl
     errdefer allocator.free(exported);
 
     body.output.surface.* = .{
-        .exports = if (surface.exports().len == 0) program.exports else surface.exports(),
-        .constant_exports = if (surface.constants().len == 0) program.constant_exports else surface.constants(),
+        .exports = if (published.declarations.types) |rows| try Surfaces.Owned.takeTypes(allocator, rows) else program.exports,
+        .constant_exports = if (published.declarations.constants) |rows| try Surfaces.Owned.takeConstants(allocator, rows) else program.constant_exports,
         .input_type = @fromBackingInt(published.input_type),
         .output_type = @fromBackingInt(published.output_type),
-        .store_initializers = try @import("../compiled/initializer_registry.zig").materializeSuffix(allocator, body.shared_initializers, published.initializers),
+        .store_initializers = try acceptInitializers(allocator, body.shared_initializers, published.initializers),
         .members = exported,
     };
 
     body.output.function.* = published.entry;
+}
+
+fn acceptInitializers(allocator: std.mem.Allocator, shared: []const Initializer, publication: anytype) std.mem.Allocator.Error![]const Initializer {
+    const prefix = shared[0..@intCast(publication.prefix)];
+
+    if (publication.rows.len == 0) return prefix;
+
+    const result = try allocator.alloc(Initializer, prefix.len + publication.rows.len);
+
+    @memcpy(result[0..prefix.len], prefix);
+
+    for (result[prefix.len..], publication.rows) |*slot, row| slot.* = .{ .identity = row.identity, .schema_version = row.schema_version, .function = @fromBackingInt(row.function) };
+
+    return result;
 }
 
 fn publishSeedEntry(program: *const ir.Program, storage: *ir.FunctionStorage, nodes: *Nodes, own: ?ir.FunctionId) program_link.Error!?ir.FunctionId {
@@ -253,14 +276,13 @@ const SeedMembers = struct {
 
 pub const Initializers = struct {
     const Types = @import("types.zig");
-    const Registry = @import("../compiled/initializer_registry.zig");
+    const Registry = @import("../compiled.zig").InitializerRegistry;
     const SourceInitializer = @import("../project.zig").SourceStoreInitializer;
     const publication = @import("source/workflow/host.zig");
-    const comparison = @import("../../ir/compare/initializer.zig");
+    const projection = @import("../../ir/compare/function.zig").Projection;
     const merge = @import("../../analysis/semantic/merging/commit.zig");
-    const TypeTail = @import("../../analysis/semantic/merging/publication/view.zig");
     const plan = @import("generated_source_initializer_prepare");
-    const StoreState = std.meta.Child(@FieldType(plan.zx_pending, "store_0"));
+    const Comparison = std.meta.Child(@FieldType(std.meta.Child(plan.Input), "comparison"));
     const Request = std.meta.Child(plan.Input);
     const Program = std.meta.Child(@FieldType(Request, "program"));
     const Validation = @import("../../ir/canonical/validation/input.zig").Storage(Program);
@@ -268,52 +290,10 @@ pub const Initializers = struct {
     const Lookup = std.meta.Child(@FieldType(Request, "registry"));
     const Error = Types.Error || @import("../artifact.zig").Error || error{ InvalidInitializer, ConflictingInitializer };
 
-    const Host = struct {
-        store_0: *StoreState,
-        types: *const TypeTail,
-        allocator: std.mem.Allocator,
-        functions: *ir.FunctionStorage,
-        registry: *Registry,
-        initial: SourceInitializer.Borrowed,
-        pending: ?TypeTail.Pending = null,
-        snapshot: std.meta.Child(StoreState) = undefined,
-        pub fn commit(self: *Host, pending: plan.zx_pending) Error!void {
-            const effect = pending.store_0 orelse return;
-
-            self.snapshot = effect.*;
-
-            switch (effect.step) {
-                .Validate, .Begin => {},
-                .Stage => self.pending = try self.types.stage(effect.plan.?.publication.?),
-                .Compare => {
-                    const selected = effect.plan.?;
-                    const functions = self.functions.view();
-                    self.snapshot.equal = comparison.source(&functions, selected.function, self.initial, selected.mapping.?);
-                },
-                .Append => {
-                    const selected = effect.plan.?;
-
-                    const nodes: Nodes = .{
-                        .allocator = self.allocator,
-                        .types = .{ .mapped = @ptrCast(selected.mapping.?) },
-                        .functions = .{ .indexed = &.{} },
-                        .native_modules = .{ .indexed = &.{} },
-                    };
-
-                    try publication.append(&nodes, self.functions, self.initial.program, &.{
-                        .identity = self.initial.identity,
-                        .version = self.initial.schema_version,
-                        .function = selected.function,
-                    }, self.registry);
-                },
-                .Publish => {
-                    self.pending.?.publish();
-
-                    self.pending = null;
-                },
-            }
-
-            self.store_0.* = &self.snapshot;
+    const Progress = struct {
+        validated: bool = false,
+        pub fn commit(self: *Progress, pending: plan.zx_pending) error{}!void {
+            if (pending.store_0) |state| self.validated = state.validated;
         }
     };
     pub fn publish(types: *Types, scratch: std.mem.Allocator, functions: *ir.FunctionStorage, registry: *Registry, initial: SourceInitializer.Borrowed, origins: Origins.Table) Error!void {
@@ -345,18 +325,11 @@ pub const Initializers = struct {
 
         const rows = Registry.readRows(registry.rows.items);
         const keys = rows.bind(std.meta.Child(@FieldType(Lookup, "source")));
-        var state_ptr: StoreState = &.{ .step = .Validate, .plan = null, .equal = null };
-
-        var host: Host = .{
-            .store_0 = &state_ptr,
-            .types = &view.output,
-            .allocator = types.allocator,
-            .functions = functions,
-            .registry = registry,
-            .initial = initial,
-        };
-
-        errdefer if (host.pending) |*pending| pending.release();
+        const linked = functions.view();
+        const headers = zx.columns.borrow(std.meta.Child(@FieldType(Comparison, "headers")), &linked);
+        const fields = std.meta.Child(@FieldType(Comparison, "body"));
+        const empty_control: ir.ControlTable = .{};
+        var progress: Progress = .{};
 
         const input: Request = .{
             .eligibility = &.{
@@ -366,6 +339,22 @@ pub const Initializers = struct {
                 .forbid_native = true,
                 .store_count = program.stores.count(),
                 .contract_count = program.contracts.count(),
+            },
+            .comparison = &.{
+                .headers = &headers,
+                .identity = initial.identity,
+                .row = 0,
+                .ownership = @fromBackingInt(@backingInt(program.output_ownership)),
+                .input_type = @backingInt(program.input_type),
+                .output_type = @backingInt(program.output_type),
+                .root = if (program.body.root) |root| @backingInt(root) else null,
+                .body = &.{
+                    .groups = projection.groups(@FieldType(fields, "groups"), .initializer),
+                    .table = std.mem.asBytes(&linked),
+                    .mapping = &.{},
+                    .pointer_size = @sizeOf(*const ir.SymbolTable),
+                    .right = &.{ std.mem.asBytes(&ir.FunctionStorage.empty_stores), std.mem.asBytes(&program.symbols), std.mem.asBytes(&program.expressions), std.mem.asBytes(if (program.body.root == null) &empty_control else program.body.control), std.mem.asBytes(&ir.FunctionStorage.empty_contracts) },
+                },
             },
             .program = &validation.input,
             .types = &view.bind(TypeRegistration),
@@ -378,20 +367,32 @@ pub const Initializers = struct {
             },
         };
 
-        const result = plan.executeIn(temporary, &input, &host) catch |err| switch (@as(anyerror, err)) {
+        const result = plan.executeIn(temporary, &input, &progress) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => return if (state_ptr.step == .Validate) error.OutOfMemory else error.InvalidModule,
-            else => return if (state_ptr.step == .Validate) error.InvalidInitializer else error.InvalidModule,
+            error.Overflow, error.IntegerOverflow => return if (!progress.validated) error.OutOfMemory else error.InvalidModule,
+            else => return if (!progress.validated) error.InvalidInitializer else error.InvalidModule,
         };
 
-        return switch (result.status) {
+        switch (result.status) {
             .Append, .Compare => {},
-            .Conflict => error.ConflictingInitializer,
-            .InvalidInitializer => error.InvalidInitializer,
-            .MissingOrigin => error.MissingNominalOrigin,
-            .ConflictingType => error.ConflictingNominalType,
-            .Exhausted => error.OutOfMemory,
-            .Invalid => error.InvalidModule,
-        };
+            .Conflict => return error.ConflictingInitializer,
+            .InvalidInitializer => return error.InvalidInitializer,
+            .MissingOrigin => return error.MissingNominalOrigin,
+            .ConflictingType => return error.ConflictingNominalType,
+            .Exhausted => return error.OutOfMemory,
+            .Invalid => return error.InvalidModule,
+        }
+
+        var pending = try view.output.stage(result.publication.?);
+
+        errdefer pending.release();
+
+        if (result.status == .Append) {
+            const nodes: Nodes = .{ .allocator = types.allocator, .types = .{ .mapped = @ptrCast(result.mapping.?) }, .functions = .{ .indexed = &.{} }, .native_modules = .{ .indexed = &.{} } };
+
+            try publication.append(&nodes, functions, program, &.{ .identity = initial.identity, .version = initial.schema_version, .function = result.function }, registry);
+        }
+
+        pending.publish();
     }
 };

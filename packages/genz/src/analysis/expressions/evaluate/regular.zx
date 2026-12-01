@@ -14,6 +14,7 @@ import prepareRead from "./read_request"
 import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
+import type { Source as Conversion } from "../../state/conversion/prepare/model"
 import type { SpliceSource } from "../read/model"
 import type { Environment as References } from "../read/reference"
 import type { NativeFunctions } from "./endianness/model"
@@ -23,6 +24,7 @@ import type { Selection } from "./read_request"
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
+    conversion: Conversion,
     references: References,
     store: StoreContext,
     projection: Selection,
@@ -81,17 +83,33 @@ export default function (in: Input): Output {
         }
     }
 
-    const read_base = prepareRead(in.pick([
-        "frame",
-        "writer",
-        "expressions",
-        "types",
-        "projection",
-        "splice",
-        "store",
-        "id",
-        "result_type"
-    ]))
+    const read_base = prepareRead({
+        ...in.pick([
+            "frame",
+            "writer",
+            "types",
+            "projection",
+            "splice",
+            "store",
+            "id",
+            "result_type"
+        ]),
+        expressions: expressions.pick([
+            "kinds",
+            "payloads",
+            "types",
+            "call_functions",
+            "projection_targets",
+            "projection_indices",
+            "index_targets",
+            "index_values",
+            "collection_kinds",
+            "some",
+            "optional_values",
+            "references",
+            "lengths"
+        ])
+    })
 
     const expression = match kind {
         ExpressionKind.Some => read({
@@ -109,10 +127,6 @@ export default function (in: Input): Output {
         ExpressionKind.TupleField => read({
             ...read_base,
             action: ReadAction.TupleField
-        }),
-        ExpressionKind.Index => read({
-            ...read_base,
-            action: ReadAction.Index
         }),
         ExpressionKind.Length => read({
             ...read_base,

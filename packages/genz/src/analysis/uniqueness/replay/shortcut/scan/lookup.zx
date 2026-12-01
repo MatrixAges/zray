@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { sha256_digest_width } from "core/const"
 import memory from "memory"
 
 import { Kind } from "../../../memo/encoding/model"
@@ -28,9 +29,16 @@ export default function (in: Input): Output {
     const result = probe({
         kind,
         identity:
-            memory.readFixedBytes(tables.identities, cursor.body, tables.digest_width),
+            memory.borrowU8Range(
+                tables.identities,
+                cursor.body * sha256_digest_width,
+                sha256_digest_width
+            ),
         state,
-        table: index.table
+        table: index.pick([
+            "keys",
+            "buckets"
+        ])
     })
 
     return {

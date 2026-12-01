@@ -1,5 +1,58 @@
+import type { ReadColumn, TextColumn } from "memory"
 import type { ObservationContext, SourceOwnership } from "snapshot_host"
-import type { TemplateFile, TemplateOutput, TemplateRequest } from "source_loader_host"
+
+export type TemplateFile = {
+    path: string,
+    source: u8[]
+}
+
+export type TemplateSpan = {
+    start: u64,
+    end: u64
+}
+
+export type TemplateOrigin = {
+    path: string,
+    source: u8[],
+    reference: TemplateSpan,
+    expanded: TemplateSpan
+}
+
+export type ExpandedTemplate = {
+    source: u8[],
+    origins: TemplateOrigin[]
+}
+
+export type TemplateOutput = {
+    expanded?: ExpandedTemplate,
+    files: TemplateFile[]
+}
+
+export type Roots = {
+    items: TextColumn,
+    length: u64
+}
+
+export type Reference = {
+    span: TemplateSpan,
+    path: string
+}
+
+export type References = {
+    paths: TextColumn,
+    starts: ReadColumn,
+    ends: ReadColumn,
+    count: u64,
+    wide_spans: bool
+}
+
+export type TemplateRequest = {
+    source: u8[],
+    path: string,
+    root: string,
+    roots: Roots,
+    references: References
+}
 
 export type Input = {
     request: TemplateRequest,
@@ -14,7 +67,7 @@ export type ReferencePath = {
     owner: string,
     path: string,
     root: string,
-    roots: string[]
+    roots: Roots
 }
 
 export type Row = ReferencePath & {

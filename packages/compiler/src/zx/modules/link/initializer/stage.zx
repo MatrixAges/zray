@@ -1,9 +1,11 @@
-import type { Effect as Input } from "./model"
+export type Input = bool
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
-    $store.progress.state = in
+    $store.progress.state = {
+        validated: in
+    }
 }

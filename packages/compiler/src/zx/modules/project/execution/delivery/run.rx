@@ -1,10 +1,12 @@
 <Module>
     <Type from="model" as="Delivery" />
     <Type from="effect" as="Effect" />
+    <Type from="../../target/model" as="Target" />
 
     <Args in={Delivery.Input} out={u64?} />
 
     <Store from="delivery" as="delivery" />
+    <Store from="publication" as="publication" />
 
     <If on={$in.completed != null}>
         <Call
@@ -24,84 +26,103 @@
         <Return value={null} />
     </If>
 
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.Route
-        }}
-        setter={[$store.delivery.effect]}
-    />
+    <If on={$in.route != null}>
+        <Call module="../../load/route" in={$in.route} />
 
-    <Call fn="read_route" in={$store.delivery.effect} />
-
-    <If on={$ctx.read_route.route == Delivery.ProjectImportRoute.Resolve}>
         <Call
-            module="target"
+            fn="publish"
             in={{
-                delivery: $in,
-                file: $ctx.read_route.file
+                route: $ctx.route
             }}
+            setter={[$store.publication.pending]}
         />
 
-        <Return value={$ctx.target} />
-    </If>
-
-    <Switch on={$ctx.read_route.route}>
-        <Case value={Delivery.ProjectImportRoute.Native}>
-            <Call
-                module="native"
-                in={$in.pick([
-                    "signature",
-                    "exported",
-                    "cached"
-                ])}
-            />
-        </Case>
-
-        <Case value={Delivery.ProjectImportRoute.Legacy}>
-            <If on={$in.legacy != null && $ctx.read_route.row != null}>
+        <Switch on={$ctx.route.delivery}>
+            <Case value={Delivery.ProjectImportRoute.Resolve}>
                 <Call
-                    fn="legacy_binding"
-                    in={[
-                        $in.legacy,
-                        $ctx.read_route.row
-                    ]}
+                    module="target"
+                    in={{
+                        delivery: $in,
+                        file: $ctx.route.route == Target.Route.File
+                    }}
                 />
 
-                <Call module="../legacy/bind" />
-            </If>
+                <Return value={$ctx.target} />
+            </Case>
 
-            <If on={!$in.signature}>
+            <Case value={Delivery.ProjectImportRoute.Native}>
+                <Call
+                    module="native"
+                    in={$in.pick([
+                        "signature",
+                        "exported",
+                        "cached"
+                    ])}
+                />
+            </Case>
+
+            <Case value={Delivery.ProjectImportRoute.Legacy}>
+                <If
+                    on={$in.legacy != null && $ctx.route.interface != null &&
+                        $ctx.route.interface.external != null}
+                >
+                    <Call
+                        fn="legacy_binding"
+                        in={[
+                            $in.legacy,
+                            $ctx.route.interface.external
+                        ]}
+                    />
+
+                    <Call module="../legacy/bind" />
+                </If>
+
+                <If on={!$in.signature}>
+                    <Call
+                        fn="publish"
+                        in={{
+                            record: {
+                                kind: Delivery.ProjectImportKind.External
+                            }
+                        }}
+                        setter={[$store.publication.pending]}
+                    />
+                </If>
+            </Case>
+
+            <Case value={Delivery.ProjectImportRoute.Intrinsic}>
+                <Call
+                    module="bind"
+                    in={{
+                        ...$in.pick([
+                            "signature",
+                            "exported"
+                        ]),
+                        target: {
+                            kind: Delivery.ProjectImportKind.Intrinsic
+                        }
+                    }}
+                />
+            </Case>
+
+            <Default>
+                <Call fn="diagnostic" in={$ctx.route.delivery} />
+
                 <Call
                     fn="stage"
                     in={{
-                        step: Effect.Step.Record,
-                        target: {
-                            kind: Delivery.ProjectImportKind.External
-                        }
+                        step: Effect.Step.Reject,
+                        diagnostic: $ctx.diagnostic
                     }}
                     setter={[$store.delivery.effect]}
                 />
-            </If>
-        </Case>
 
-        <Case value={Delivery.ProjectImportRoute.Intrinsic}>
-            <Call
-                module="bind"
-                in={{
-                    ...$in.pick([
-                        "signature",
-                        "exported"
-                    ]),
-                    target: {
-                        kind: Delivery.ProjectImportKind.Intrinsic
-                    }
-                }}
-            />
-        </Case>
+                <Return value={null} />
+            </Default>
+        </Switch>
 
-        <Default>
-            <Call fn="diagnostic" in={$ctx.read_route.route} />
+        <Else>
+            <Call fn="diagnostic" in={Delivery.ProjectImportRoute.DuplicateBinding} />
 
             <Call
                 fn="stage"
@@ -111,10 +132,8 @@
                 }}
                 setter={[$store.delivery.effect]}
             />
-
-            <Return value={null} />
-        </Default>
-    </Switch>
+        </Else>
+    </If>
 
     <Return value={null} />
 </Module>

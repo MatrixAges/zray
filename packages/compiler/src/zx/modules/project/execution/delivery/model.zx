@@ -1,6 +1,8 @@
 import type { External } from "../../interface/model"
+import type { Import as RouteInput, ImportRoute } from "../../load/model"
 import type { Source } from "../../load/source_model"
 import type { Input as ScopedFile } from "../../target/file/scoped"
+import type { Verification } from "../native/model"
 import type { ProjectImportTarget } from "./effect"
 
 export { ProjectImportKind, ProjectImportRoute } from "./effect"
@@ -14,6 +16,7 @@ export type Resolve = Source.Omit("path", "row")
 
 export type Input = Resolve & {
     completed?: u64,
+    route?: RouteInput,
     legacy?: External.Omit("first"),
     file?: ScopedFile,
     cached: bool
@@ -34,4 +37,16 @@ export type NativeBinding = Binding & {
 
 export type ResolvedBinding = Binding & {
     target: ProjectImportTarget
+}
+
+export type NativePublication = {
+    row: u32,
+    verified: Verification
+}
+
+export type Publication = {
+    route?: ImportRoute,
+    binding?: ResolvedBinding,
+    record?: ProjectImportTarget,
+    native?: NativePublication
 }

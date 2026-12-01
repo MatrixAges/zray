@@ -1,11 +1,11 @@
 <Module>
     <Type from="../model" as="Protocol" />
 
-    <Args in={Protocol.Request} out={u8[][]} />
+    <Args in={Protocol.Envelope} out={u8[][]} />
 
     <Call
         fn="write_identity"
-        in={$in.pick([
+        in={$in.caller.pick([
             "size",
             "mtime_low",
             "mtime_high"

@@ -225,14 +225,13 @@ pub const Coverage = struct {
     };
 
     const columns: Columns = .{ .offsets = &layout.offsets, .kinds = &layout.kinds, .widths = &layout.widths, .masks = &layout.masks };
-    const empty: Columns = .{ .offsets = &.{}, .kinds = &.{}, .widths = &.{}, .masks = &.{} };
 
     current: Functions = undefined,
     verified: Functions = undefined,
     tables: Tables = undefined,
     pub fn bind(_: *Coverage, table: *const Table, prefix: *const Table, limit: usize, strict: bool) Input {
         return .{
-            .columns = if (@import("verified_prefix.zig").sameColumns(table, prefix)) &empty else &columns,
+            .columns = &columns,
             .left = std.mem.asBytes(table),
             .right = std.mem.asBytes(prefix),
             .limit = limit,

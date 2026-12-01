@@ -1,5 +1,6 @@
 import validFunctions from "../canonical/validation/structure/functions"
 import compare from "./column"
+import sharedColumns from "./shared_columns"
 import windowEnd from "./window"
 
 import type { Complete } from "core/function_table/complete"
@@ -54,7 +55,13 @@ export default function (in: Input): Output {
         }
     }
 
-    if (count == 0) {
+    const shared = sharedColumns(in.pick([
+        "columns",
+        "left",
+        "right"
+    ]))
+
+    if (shared) {
         return limit
     }
 

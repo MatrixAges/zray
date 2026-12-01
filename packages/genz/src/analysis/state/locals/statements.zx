@@ -1,6 +1,8 @@
 import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
+import { Property } from "../queries/model"
+import read from "../queries/read"
 import add from "./add"
 
 import type { Index as Output } from "core/integer/index/model"
@@ -33,9 +35,19 @@ export default function (in: Input): Output {
                 StatementKind.Destructure => loop({
                     index: current.index,
                     position: integers.widen(control.destructure_first[payload]),
-                    remaining: integers.widen(control.destructure_count[payload])
+                    remaining: integers.widen(control.destructure_count[payload]),
+                    represented: read({
+                        value: facts
+                            .queries[integers.widen(
+                                in
+                                    .expression_types[integers.widen(
+                                        control.destructure_values[payload]
+                                    )]
+                            )],
+                        property: Property.Represented
+                    })
                 }, {
-                    while: item => item.remaining != 0,
+                    while: item => item.represented && item.remaining != 0,
                     next: item => {
                         const symbol = control.destructure_symbols[item.position]
 

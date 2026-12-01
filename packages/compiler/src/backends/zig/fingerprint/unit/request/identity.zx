@@ -1,3 +1,5 @@
+import strings from "std:string"
+
 import { Unit } from "../../model"
 
 import type { Identity as Output, Input as Request } from "./model"
@@ -9,19 +11,24 @@ export type Input = Request.Pick("file", "index", "names", "unit") & {
 export default function (in: Input): Output {
     const { digest, file, index, names, unit } = in
 
+    const name = match unit {
+        Unit.Entry => strings.join(":", [
+            "entry",
+            file
+        ]),
+        Unit.Types => strings.join(":", [
+            "types",
+            file
+        ]),
+        Unit.Regular => strings.join(":", [
+            names[index],
+            "call"
+        ]),
+        _ => names[index]
+    }
+
     return {
-        name: {
-            first: match unit {
-                Unit.Entry => "entry",
-                Unit.Types => "types",
-                _ => names[index]
-            },
-            second: match unit {
-                Unit.Function => null,
-                Unit.Regular => "call",
-                _ => file
-            }
-        },
+        name,
         digest
     }
 }

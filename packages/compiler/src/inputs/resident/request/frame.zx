@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
 
-import type { Request as Output } from "../model"
+import type { Envelope as Output } from "../model"
 import type { Cursor, Operation } from "./fields"
 
 export type Input = [Cursor, Operation]
@@ -10,12 +10,17 @@ export default function (in: Input): Output {
     const { identity, fields } = cursor
 
     return {
-        ...identity,
-        path: fields[0],
+        caller: {
+            ...identity,
+            path: fields[0]
+        },
         cwd: fields[1],
-        manifest: fields[2],
-        output: fields[3],
-        cache: fields[4],
-        partitions: bytes.readU32(operation.bytes, 0, true)
+        request: {
+            manifest: fields[2],
+            output: fields[3],
+            cache: fields[4],
+            partitions: bytes.readU32(operation.bytes, 0, true),
+            write: true
+        }
     }
 }

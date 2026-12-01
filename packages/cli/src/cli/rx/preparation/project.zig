@@ -8,7 +8,6 @@ const Sources = @import("../../sources.zig");
 const Libraries = @import("../../library/inputs.zig");
 const rule = @import("cli_source").prepare_rx_project;
 const Inferred = analysis.module.Result;
-const host = @import("cli_abi").layouts.@"zig:rx_preparation_host";
 const zx = @import("zx");
 const Input = std.meta.Child(rule.Input);
 const SourceColumns = std.meta.Child(std.meta.Child(@FieldType(Input, "source_columns")));
@@ -175,7 +174,7 @@ fn preparationTypes(self: *State) *const SourceColumns {
     return &self.functions;
 }
 
-fn loadPreparationRoot(self: *State, path: []const u8, source: []const u8, known: *const host.KnownSources) !*const LoadedRoot {
+fn loadPreparationRoot(self: *State, path: []const u8, source: []const u8, known: Sources.KnownSources) !*const LoadedRoot {
     const first = self.traversal.sources.items.len;
 
     _ = try self.traversal.readEntry(path, source, true, known);

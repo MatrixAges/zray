@@ -16,7 +16,7 @@ const Table = @import("memo/table.zig").Table;
 /// builds by `save` and `load`, so an edit only analyzes the bodies whose state it changes.
 pub const Settled = struct { passed: if (generated_encoding) @import("program/visits.zig").Analysis.Passed else []const Function.Contribution, output: []const Level, used: bool = true };
 /// A demand pass also reads the demands on its callees' inputs and its own output, and leaves its growth copies.
-pub const Demanded = struct { marks: []const Function.Mark, normalized: []const Normalized, renewed: []const Renewed, grew: bool, used: bool = true };
+pub const Demanded = struct { marks: if (generated_encoding) Function.MarkColumns else []const Function.Mark, normalized: @FieldType(Growth.Rows, "normalized"), renewed: @FieldType(Growth.Rows, "renewed"), grew: bool, used: bool = true };
 pub const Normalized = Growth.Normalized;
 pub const Renewed = Growth.Renewed;
 
@@ -257,14 +257,31 @@ const magic = "zxc.uniqueness.memo.v18";
 pub fn stale(self: *const Self) bool {
     if (self.changed) return true;
 
-    inline for (.{ &self.settled, &self.demanded, &self.planned, &self.flowed }) |map| {
-        if (generated_encoding) {
-            if (map.hasUnused()) return true;
-        } else {
-            var values = map.iterator();
+    const maps = .{ &self.settled, &self.demanded, &self.planned, &self.flowed };
 
-            while (values.next()) |entry| if (!entry.value_ptr.used) return true;
+    if (generated_encoding) {
+        const usage = @import("generated_uniqueness_memo_unused");
+        const TableUsage = std.meta.Child(std.meta.Elem(usage.Input));
+        var columns: [maps.len]zx.memory.ReadColumn = undefined;
+        var tables: [maps.len]TableUsage = undefined;
+        var input: [maps.len]*const TableUsage = undefined;
+
+        inline for (maps, &columns, &tables, &input) |map, *column, *table, *parameter| {
+            column.* = zx.memory.borrowReadColumn(bool, "used", map.values.items);
+            table.* = .{ .count = map.values.items.len, .used = @ptrCast(column) };
+            parameter.* = table;
         }
+
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+
+        return usage.executeIn(scratch.allocator(), &input) catch unreachable;
+    }
+
+    inline for (maps) |map| {
+        var values = map.iterator();
+
+        while (values.next()) |entry| if (!entry.value_ptr.used) return true;
     }
 
     return false;
@@ -451,25 +468,21 @@ pub const BodyRows = struct {
         const units = bodies.units;
         self.identities = std.mem.sliceAsBytes(bodies.identities);
         self.callees = bodies.callees;
-        self.normalized_keys = zx.memory.borrowListPath(@FieldType(Growth.Normalized, "id"), &.{ "growth", "normalized" }, &.{"id"}, units);
-        self.normalized_wants = zx.memory.borrowListPath(Level, &.{ "growth", "normalized" }, &.{"want"}, units);
-        self.renewed_keys = zx.memory.borrowListPath(u64, &.{ "growth", "renewed" }, &.{"key"}, units);
-        self.renewed_wants = zx.memory.borrowListPath(Level, &.{ "growth", "renewed" }, &.{"want"}, units);
+        self.normalized_keys = zx.memory.borrowSliceColumn(&.{ "growth", "normalized", "keys" }, units);
+        self.normalized_wants = zx.memory.borrowSliceColumn(&.{ "growth", "normalized", "wants" }, units);
+        self.renewed_keys = zx.memory.borrowSliceColumn(&.{ "growth", "renewed", "keys" }, units);
+        self.renewed_wants = zx.memory.borrowSliceColumn(&.{ "growth", "renewed", "wants" }, units);
     }
-
-    pub fn Views(comptime View: type) type {
-        return std.meta.Child(@FieldType(View, "growth"));
-    }
-
-    pub fn view(self: *const BodyRows, comptime View: type, views: *Views(View)) View {
-        views.* = .{
+    pub fn view(self: *const BodyRows, comptime View: type) View {
+        return .{
+            .identities = self.identities,
+            .callees = self.callees,
+            .empty_identity = &no_identity,
             .normalized_keys = @ptrCast(&self.normalized_keys),
             .normalized_wants = @ptrCast(&self.normalized_wants),
             .renewed_keys = @ptrCast(&self.renewed_keys),
             .renewed_wants = @ptrCast(&self.renewed_wants),
         };
-
-        return .{ .identities = self.identities, .callees = self.callees, .growth = views, .empty_identity = &no_identity };
     }
 
     pub fn summaries(comptime View: type, source: *const Summaries) View {

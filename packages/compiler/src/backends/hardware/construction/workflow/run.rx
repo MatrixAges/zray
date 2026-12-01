@@ -16,26 +16,39 @@
         />
     </If>
 
-    <If on={$ctx.hardware.evaluation != null && $ctx.hardware.definitions != null}>
-        <Call
-            module="construct"
-            in={{
-                types: $in.types,
-                inputs: $ctx.hardware.inputs,
-                rows: $ctx.hardware.definitions,
-                output_type: $in.output,
-                output: $ctx.hardware.evaluation.value,
-                value_layout: $in.layout,
-                safety: $ctx.hardware.evaluation.safe
-            }}
-        />
-
-        <If on={$ctx.construct != null}>
+    <If on={$ctx.hardware.merged != null && $ctx.hardware.definitions != null}>
+        <If on={$ctx.hardware.merged.failure != null}>
             <Return
                 value={{
-                    graph: $ctx.construct
+                    diagnostic: {
+                        message: "unsupported hardware symbolic model",
+                        unsupported: true
+                    }
                 }}
             />
+        </If>
+
+        <If on={$ctx.hardware.merged.nodes != null && $ctx.hardware.merged.name != null}>
+            <Call
+                module="construct"
+                in={{
+                    types: $in.types,
+                    inputs: $ctx.hardware.inputs,
+                    rows: $ctx.hardware.definitions,
+                    output_type: $in.output,
+                    output: $ctx.hardware.merged.nodes,
+                    value_layout: $in.layout,
+                    safety: $ctx.hardware.merged.name
+                }}
+            />
+
+            <If on={$ctx.construct != null}>
+                <Return
+                    value={{
+                        graph: $ctx.construct
+                    }}
+                />
+            </If>
         </If>
     </If>
 

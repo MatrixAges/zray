@@ -1,0 +1,21 @@
+import type { ElementStatements, StatementSpan } from "ast_rows"
+import type { Cursor as Output } from "./sequence_run_model"
+
+export type Input = [Output, ElementStatements, StatementSpan]
+
+export default function (in: Input): Output {
+    const [cursor, element, operand_span] = in
+
+    const spans = cursor.spans.concat([
+        operand_span,
+        element.binding,
+        element.body
+    ])[0]
+
+    return {
+        ...cursor,
+        index: cursor.index + 1,
+        values: cursor.values.push(element.root)[0],
+        spans
+    }
+}

@@ -7,26 +7,26 @@ import type { Body as Input, Fields as Output } from "./model"
 
 export default function (in: Input): Output {
     const { rows, summaries, index } = in
-    const { growth, identities, empty_identity } = rows
+    const { identities, empty_identity } = rows
 
     const normalized = {
         keys: select({
-            source: growth.normalized_keys,
+            source: rows.normalized_keys,
             row: index
         }),
         wants: select({
-            source: growth.normalized_wants,
+            source: rows.normalized_wants,
             row: index
         })
     }
 
     const renewed = {
         keys: select({
-            source: growth.renewed_keys,
+            source: rows.renewed_keys,
             row: index
         }),
         wants: select({
-            source: growth.renewed_wants,
+            source: rows.renewed_wants,
             row: index
         })
     }

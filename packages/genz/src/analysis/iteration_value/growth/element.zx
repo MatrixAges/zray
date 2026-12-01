@@ -1,9 +1,18 @@
 import integers from "std:integer"
 import { StoredType } from "lowering_host"
 
+import storage from "../../state/elements/storage"
+import storedType from "../../state/resources/stored_type"
+
 import type { Input as Source } from "./model"
 
-export type Input = Source.Pick("types", "selected", "type_id", "state_active")
+export type Input = Source.Pick(
+    "types",
+    "selected",
+    "element_storage",
+    "type_id",
+    "state_active"
+)
 
 export type Output = {
     type_id: u32,
@@ -15,9 +24,19 @@ export default function (in: Input): Output {
     const row = integers.widen(in.type_id)
 
     if (in.state_active) {
+        const element = storage({
+            ...in.pick([
+                "types",
+                "selected",
+                "element_storage"
+            ]),
+            list: in.type_id,
+            active: true
+        })
+
         return {
-            type_id: in.type_id,
-            representation: StoredType.ListElement,
+            type_id: element.child,
+            representation: storedType(element.table),
             project: in.selected[row]
         }
     }

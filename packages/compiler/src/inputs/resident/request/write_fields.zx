@@ -2,7 +2,7 @@ import bytes from "std:bytes"
 
 import writeText from "../write_text"
 
-import type { Request as Input } from "../model"
+import type { Envelope as Input } from "../model"
 import type { Output as Field } from "../write_text"
 
 export type Output = {
@@ -15,12 +15,14 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const { request } = in
+
     return {
-        path: writeText(in.path),
+        path: writeText(in.caller.path),
         cwd: writeText(in.cwd),
-        manifest: writeText(in.manifest),
-        output: writeText(in.output),
-        cache: writeText(in.cache),
-        partitions: bytes.encodeU32Le(in.partitions)
+        manifest: writeText(request.manifest),
+        output: writeText(request.output),
+        cache: writeText(request.cache),
+        partitions: bytes.encodeU32Le(request.partitions)
     }
 }

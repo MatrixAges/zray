@@ -6,7 +6,55 @@ const Origins = @import("nominal_origins.zig");
 pub const Target = struct { instance: []const u8, artifact: []const u8, name: []const u8 };
 pub const Export = struct { name: []const u8, path: []const u8, function: ?ir.FunctionId, types: []const ir.Export, constants: []const ir.Constant = &.{}, members: []const @import("function_import.zig") = &.{} };
 pub const PublicReference = struct { name: []const u8, module: []const u8 };
-pub const InitializerRegistry = @import("compiled/initializer_registry.zig");
+
+pub const InitializerRegistry = struct {
+    const Self = @This();
+    const fields = .{ .identity = "identity", .schema_version = "schema_version", .function = "function" };
+    pub const Range = struct { first: usize = 0, count: usize = 0, prefix: usize = 0 };
+    pub const Functions = struct { prefix: *const ir.FunctionTable = &.{}, local: *const ir.FunctionStorage };
+    pub const Error = std.mem.Allocator.Error || error{ InvalidModule, ConflictingInitializer };
+
+    rows: std.ArrayList(StoreInitializer) = .empty,
+    allocator: std.mem.Allocator = std.heap.page_allocator,
+    buckets: []u32 = &.{},
+    pub fn deinit(self: *Self) void {
+        self.allocator.free(self.buckets);
+    }
+
+    pub fn readRows(values: []const StoreInitializer) zx.memory.ReadFields(fields) {
+        return zx.memory.borrowReadFields(fields, values);
+    }
+    pub fn merge(self: *Self, allocator: std.mem.Allocator, values: []const StoreInitializer, range: Range, functions: *const Functions, own: bool) Error!void {
+        if (values.len == 0) return;
+        if (comptime !generated) return error.InvalidModule;
+
+        const rule = @import("generated_initializer_registry_merge");
+        const Input = std.meta.Child(rule.Input);
+        const Columns = std.meta.Child(@FieldType(Input, "source"));
+        const incoming = readRows(values);
+        const published = readRows(self.rows.items);
+        var table: @import("../ir/compare/function.zig").LinkedView(std.meta.Child(@FieldType(Input, "functions"))) = undefined;
+
+        table.init(functions.prefix, functions.local);
+
+        var arena = std.heap.ArenaAllocator.init(allocator);
+
+        defer arena.deinit();
+
+        const plan = rule.executeIn(arena.allocator(), &.{
+            .source = &incoming.bind(Columns),
+            .registry = &.{ .published = &published.bind(Columns), .buckets = self.buckets, .capacity = self.buckets.len, .count = self.rows.items.len },
+            .range = &.{ .first = range.first, .count = range.count, .prefix = range.prefix, .available = functions.prefix.count() + functions.local.count() },
+            .functions = &table.input,
+            .end = values.len,
+        }) catch |err| return if (err == error.OutOfMemory or err == error.IntegerOverflow) error.OutOfMemory else error.InvalidModule;
+
+        try @import("compiled/host/root.zig").installInitializers(self, allocator, plan, own);
+
+        if (plan.status == .Conflict) return error.ConflictingInitializer;
+        if (plan.status == .InvalidModule) return error.InvalidModule;
+    }
+};
 
 pub const StoreInitializer = struct {
     function: ir.FunctionId,

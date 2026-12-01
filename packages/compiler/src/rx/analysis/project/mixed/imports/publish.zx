@@ -1,30 +1,47 @@
+import memory from "memory"
+
+import read from "../../../../../zx/modules/binding/publication/read"
+
 import type { Result } from "../../../../../zx/modules/binding/model"
-import type { Plan, Rows } from "./model"
+import type { FunctionRow } from "../../../../../zx/modules/binding/publication/model"
+import type { Rows } from "./model"
 
-export type Input = [Result, Rows]
+export type Input = [Result, Rows, FunctionRow[]]
 
-export type Output = Plan
+export type Output = FunctionRow[]
 
 export default function (in: Input): Output {
-    const [selected, rows] = in
+    const [selected, rows, previous] = in
 
-    return {
-        exported: rows.exported,
-        prefix: rows.retained == 0 ? rows.prefix : 0,
-        selection: {
-            aliases: {
-                names: selected.alias_names,
-                indices: selected.alias_indices
-            },
-            constants: {
-                names: selected.constant_names,
-                indices: selected.constant_indices
-            },
-            functions: {
-                names: selected.function_names,
-                indices: selected.function_indices
-            },
-            namespace: selected.namespace
-        }
-    }
+    const members = rows.members
+
+    const first_named: u64 = members.fallback == null ? 0 : 1
+
+    return loop({
+        index: 0,
+        functions: previous
+    }, {
+        while: state => state.index < selected.function_names.length,
+        next: state => {
+            const row = selected.function_indices[state.index]
+            const binding = read({
+                members,
+                row
+            })
+
+            const namespace: string? = match {
+                row < first_named => null,
+                _ => memory.readTextColumn(rows.namespaces, row - first_named, true)
+            }
+
+            state.functions = state.functions.push({
+                ...binding,
+                name: selected.function_names[state.index],
+                namespace
+            })[0]
+
+            state.index += 1
+        },
+        return: state => state.functions
+    })
 }

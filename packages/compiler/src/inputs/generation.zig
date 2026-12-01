@@ -135,8 +135,22 @@ pub const Fingerprint = struct {
 
         return hash.finalResult();
     }
-
     pub fn snapshot(generator: *const Digest, partitions: u32, directory: []const u8, manifest: []const u8) Digest {
+        if (comptime generated) {
+            const rule = @import("generated_input_snapshot_digest");
+            var buffer: [512]u8 = undefined;
+            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+
+            const digest = rule.executeIn(scratch.allocator(), &.{
+                .generator = generator,
+                .partitions = partitions,
+                .directory = directory,
+                .manifest = manifest,
+            }) catch unreachable;
+
+            return digest[0..zx.Sha256.digest_length].*;
+        }
+
         var hash = zx.Sha256.init(.{});
 
         hash.update(generator);
@@ -146,7 +160,6 @@ pub const Fingerprint = struct {
 
         return hash.finalResult();
     }
-
     fn field(hash: *zx.Sha256, bytes: []const u8) void {
         integer(u64, hash, bytes.len);
         hash.update(bytes);
@@ -356,10 +369,14 @@ pub const Snapshot = struct {
         return accept.executeIn(allocator, bytes) catch |err| return envelopeFailure(err);
     }
     pub fn seal(payload: []const u8) ?Tag {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-        const allowed = if (comptime source) @import("generated_input_snapshot_fits").executeValue(empty.allocator(), payload.len) catch unreachable else envelope_seed.fits(payload.len);
+        if (comptime !source) return if (envelope_seed.fits(payload.len)) checksum(payload) else null;
 
-        return if (allowed) checksum(payload) else null;
+        const rule = @import("generated_input_snapshot_seal");
+        var buffer: [4096]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const tag = rule.executeIn(scratch.allocator(), payload) catch unreachable;
+
+        return if (tag) |bytes| bytes[0..@sizeOf(Tag)].* else null;
     }
     fn checksum(payload: []const u8) Tag {
         var digest: [Hash.digest_length]u8 = undefined;

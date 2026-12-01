@@ -3,9 +3,12 @@ import claim from "core/bytes/index/claim"
 import memory from "memory"
 
 import bind from "../../interface/legacy"
+import { legacy_collision } from "../delivery/const"
+import { Location } from "../delivery/effect"
 
 import type { Index } from "core/bytes/index/model"
 import type { External } from "../../interface/model"
+import type { Diagnostic } from "../delivery/effect"
 
 export type Input = External
 
@@ -17,7 +20,7 @@ export type Binding = {
 
 export type Output = {
     bindings: Binding[],
-    valid: bool
+    issue?: Diagnostic
 }
 
 export default function (in: Input): Output {
@@ -88,7 +91,14 @@ export default function (in: Input): Output {
         },
         return: state => ({
             bindings: state.bindings,
-            valid: state.valid
+            issue: match {
+                state.valid => null,
+                _ => {
+                    code: "module",
+                    message: legacy_collision,
+                    location: Location.Import
+                }
+            }
         })
     })
 }

@@ -24,12 +24,19 @@
         }}
     />
 
-    <If on={$ctx.fields.diagnostic.message != "" || $ctx.fields.delta.kinds.length == 0}>
+    <If on={$ctx.fields.diagnostic.message != ""}>
         <Return
             value={{
                 diagnostic: $ctx.fields.diagnostic,
-                ids: $ctx.fields.ids,
-                publication: null
+                ids: []
+            }}
+        />
+    </If>
+
+    <If on={$ctx.fields.delta.kinds.length == 0}>
+        <Return
+            value={{
+                ids: $ctx.fields.ids
             }}
         />
     </If>
@@ -48,7 +55,6 @@
 
     <Return
         value={{
-            diagnostic: $ctx.fields.diagnostic,
             ids: $ctx.fields.ids,
             publication: $ctx.append
         }}

@@ -1,0 +1,39 @@
+<Module>
+    <Type from="execute_model" as="Reference" />
+    <Type from="../model" as="Requests" />
+
+    <Args in={Reference.Execute} out={u32} />
+
+    <Store from="../pending" as="pending" />
+
+    <Call fn="execute_model.astExpressionCount" in={$in.writer} />
+
+    <Call
+        module="execute"
+        in={{
+            target: $in.target,
+            expression_base: $ctx.astExpressionCount
+        }}
+    />
+
+    <If on={$ctx.execute.request}>
+        <Call
+            fn="../enqueue"
+            in={{
+                id: $in.target.id,
+                regular: $in.target.variant == Requests.Variant.Regular
+            }}
+            setter={[$store.pending.request]}
+        />
+    </If>
+
+    <Call
+        fn="publish"
+        in={{
+            writer: $in.writer,
+            output: $ctx.execute
+        }}
+    />
+
+    <Return value={$ctx.publish} />
+</Module>

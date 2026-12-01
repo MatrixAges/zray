@@ -5,17 +5,19 @@
     <Args in={Execution.Body} out={Execution.BodyResult} />
 
     <Store from="body_work" as="body" />
+    <Store from="body_metrics" as="metrics" />
     <Store from="../../artifact/materializing/publication/columns" as="columns" />
 
     <If on={$in.cache != null}>
         <Call module="cache/restore" in={$in.cache} />
 
         <Call
-            fn="body_stage"
+            fn="cache/publish"
             in={{
-                step: $ctx.restore ? Effect.Step.RecordReuse : Effect.Step.RecordAnalysis
+                analyzed: $ctx.restore ? 0 : 1,
+                reused: $ctx.restore ? 1 : 0
             }}
-            setter={[$store.body.effect]}
+            setter={[$store.metrics.delta]}
         />
 
         <If on={!$ctx.restore}>
@@ -71,15 +73,12 @@
     </If>
 
     <Call
-        fn="body_stage"
+        module="body_exports/publish"
         in={{
-            step: Effect.Step.BindExports,
-            id: $ctx.plan.id
+            ...$in.exports,
+            entry: $ctx.plan.id
         }}
-        setter={[$store.body.effect]}
     />
-
-    <Call module="body_exports/publish" in={$in.exports} />
 
     <If on={$ctx.publish.duplicate != null}>
         <Return
@@ -97,39 +96,13 @@
         ]}
     />
 
-    <If on={$ctx.register_cache != null}>
-        <Call
-            fn="../../../../core/row_buffer/capacity"
-            in={$in.installation.cache}
-        />
-
-        <If on={$ctx.capacity > $in.installation.cache.current}>
-            <Call
-                fn="body_stage"
-                in={{
-                    step: Effect.Step.ReserveCache,
-                    count: $ctx.capacity
-                }}
-                setter={[$store.body.effect]}
-            />
-        </If>
-    </If>
-
     <Call
-        fn="../../../../core/row_buffer/capacity"
-        in={$in.installation.records}
+        fn="body_install/capacity"
+        in={{
+            records: $in.installation.records,
+            cache: $ctx.register_cache != null ? $in.installation.cache : null
+        }}
     />
-
-    <If on={$ctx.capacity > $in.installation.records.current}>
-        <Call
-            fn="body_stage"
-            in={{
-                step: Effect.Step.ReserveRecord,
-                count: $ctx.capacity
-            }}
-            setter={[$store.body.effect]}
-        />
-    </If>
 
     <Call
         fn="body_result"
@@ -137,7 +110,8 @@
             $ctx.plan,
             $ctx.publish.entry,
             $ctx.register_cache,
-            $in.options.entry
+            $in.options.entry,
+            $ctx.capacity
         ]}
     />
 

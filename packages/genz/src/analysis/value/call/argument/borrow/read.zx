@@ -1,5 +1,18 @@
 import type { Output, State as Input } from "./model"
 
 export default function (in: Input): Output {
-    return in.omit(["operand_request"])
+    const conversion = in.conversion
+
+    return match {
+        conversion == null => {
+            root: 0,
+            parts: [],
+            last: 0,
+            prepared: false
+        },
+        _ => {
+            ...conversion,
+            prepared: true
+        }
+    }
 }

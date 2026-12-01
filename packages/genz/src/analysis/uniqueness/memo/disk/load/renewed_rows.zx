@@ -3,20 +3,20 @@ import integers from "std:integer"
 import { renewed_width } from "../const"
 import entry from "../rows/renewed"
 
-import type { Row } from "../../../function/demand/snapshot/model"
+import type { Renewed as Output } from "../../../function/demand/snapshot/model"
 import type { Rows as Input } from "./model"
-
-export type Output = Row[]
 
 export default function (in: Input): Output {
     const { source, start } = in
 
     const count = integers.widen(in.count)
-    const empty: Row[] = []
+    const keys: u64[] = []
+    const wants: u8[] = []
 
     return loop({
         index: 0,
-        items: empty
+        keys,
+        wants
     }, {
         while: state => state.index < count,
         next: state => {
@@ -25,12 +25,13 @@ export default function (in: Input): Output {
                 start: start + state.index * renewed_width
             })
 
-            state.items = state.items.push({
-                key: row.key,
-                want: row.want
-            })[0]
+            state.keys = state.keys.push(row.key)[0]
+            state.wants = state.wants.push(row.want)[0]
             state.index += 1
         },
-        return: state => state.items
+        return: state => ({
+            keys: state.keys,
+            wants: state.wants
+        })
     })
 }

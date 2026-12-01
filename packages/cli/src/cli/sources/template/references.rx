@@ -4,11 +4,20 @@
     <Args in={Step.Walk} out={Step.Walk} />
 
     <Call
+        fn="index.readTextColumn"
+        in={[
+            $in.request.references.paths,
+            $in.index,
+            false
+        ]}
+    />
+
+    <Call
         module="load"
         in={{
             registration: $in.registration,
             owner: $in.owner,
-            path: $in.request.references[$in.index].path,
+            path: $ctx.readTextColumn ?? "",
             root: $in.request.root,
             roots: $in.request.roots
         }}
@@ -18,7 +27,7 @@
         value={{
             ...$in,
             index: $in.index + 1,
-            running: $ctx.load == null && $in.index + 1 < $in.request.references.length,
+            running: $ctx.load == null && $in.index + 1 < $in.request.references.count,
             ownership: $ctx.load
         }}
     />

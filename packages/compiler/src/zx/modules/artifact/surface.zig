@@ -8,39 +8,64 @@ const memory = zx.memory;
 const constant_value = @import("../../analysis/constants/input.zig");
 const ConstantRows = @import("../../analysis/constants/input.zig").Rows;
 
-pub fn ownConstants(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]ir.Constant {
-    const result = try allocator.alloc(ir.Constant, rows.len);
-    var written: usize = 0;
+pub const Owned = struct {
+    types: []ir.Export,
+    constants: []ir.Constant,
+    pub fn takeTypes(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]ir.Export {
+        const types = try allocator.alloc(ir.Export, rows.len);
 
-    errdefer {
-        releaseConstants(allocator, result[0..written]);
-        allocator.free(result);
+        for (types, rows) |*slot, row| slot.* = .{ .name = row.name, .type_id = @fromBackingInt(row.type_id) };
+
+        return types;
     }
+    pub fn takeConstants(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]ir.Constant {
+        const constants = allocator.alloc(ir.Constant, rows.len) catch |err| {
+            for (rows) |row| {
+                allocator.free(row.name);
 
-    for (rows, result) |row, *slot| {
-        const name = try allocator.dupe(u8, row.name);
+                if (row.value.kind == .String) allocator.free(row.value.text);
+            }
 
-        errdefer allocator.free(name);
-
-        slot.* = .{
-            .name = name,
-            .type_id = @fromBackingInt(row.value.type_id),
-            .value = try constant_value.own(allocator, row.value),
+            return err;
         };
 
-        written += 1;
+        for (constants, rows) |*slot, row| slot.* = .{ .name = row.name, .type_id = @fromBackingInt(row.value.type_id), .value = constant_value.view(row.value) };
+
+        return constants;
     }
+    pub fn materialize(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error!Owned {
+        const types = try takeTypes(allocator, rows.types);
 
-    return result;
-}
+        errdefer allocator.free(types);
 
-fn releaseConstants(allocator: std.mem.Allocator, rows: []const ir.Constant) void {
-    for (rows) |row| {
-        allocator.free(row.name);
-
-        if (row.value == .string) allocator.free(row.value.string);
+        return .{ .types = types, .constants = try takeConstants(allocator, rows.constants) };
     }
-}
+    pub fn artifact(allocator: std.mem.Allocator, digest: [32]u8, published: anytype) std.mem.Allocator.Error!@import("../artifact.zig").Module {
+        const description = @import("../artifact.zig").FunctionPublication.Descriptors;
+        const Record = @import("../module_record.zig");
+        const Origins = @import("../nominal_origins.zig").Table;
+        const exports = try materialize(allocator, published.surface.exported);
+        const imported_rows = try materialize(allocator, published.surface.imported);
+
+        return .{
+            .path = published.path,
+            .source_digest = digest,
+            .dependencies = try Record.materializedImports(allocator, published.dependencies),
+            .types = zx.columns.view(ir.TypeTable, published.table),
+            .nominal_types = zx.columns.view(Origins, published.origins),
+            .native_modules = zx.columns.view(ir.NativeModuleTable, published.natives),
+            .functions = zx.columns.view(ir.SignatureTable, published.signatures),
+            .exports = exports.types,
+            .constant_exports = exports.constants,
+            .constant_imports = imported_rows.constants,
+            .type_imports = imported_rows.types,
+            .function_imports = try Binding.takePublished(allocator, published.surface.function_imports),
+            .members = try Binding.takePublished(allocator, published.surface.members),
+            .function = if (published.function) |value| description.function(value) else null,
+            .stores = if (published.stores) |value| zx.columns.view(ir.StoreTable, value) else .{},
+        };
+    }
+};
 
 pub fn Publication(comptime Input: type) type {
     const Exports = std.meta.Child(@FieldType(Input, "exports"));
@@ -50,24 +75,16 @@ pub fn Publication(comptime Input: type) type {
         const Self = @This();
         export_rows: names.NameRows,
         export_source: Exports,
-        export_target: []ir.Export,
-        export_count: usize,
-        written: usize,
         constant_rows: ConstantRows,
         constant_source: Constants,
-        constant_target: []const ir.Constant,
         mapping: std.meta.Child(@FieldType(Input, "types")),
         declaration_ids: memory.ReadColumn = undefined,
         input: Input,
         pub fn init(self: *Self, export_rows: []const ir.Export, constant_rows: []const ir.Constant, types: Nodes.TypeMap) void {
             self.export_rows = names.borrowNames(export_rows);
             self.export_source = names.viewNames(Exports, &self.export_rows);
-            self.export_target = &.{};
-            self.export_count = export_rows.len;
-            self.written = 0;
             self.constant_rows = ConstantRows.borrow(constant_rows);
             self.constant_source = self.constant_rows.view(Constants);
-            self.constant_target = &.{};
             self.mapping = Nodes.typeMapping(@TypeOf(self.mapping), types);
 
             self.input = .{
@@ -88,73 +105,24 @@ pub fn Publication(comptime Input: type) type {
                 .prefix = prefix,
             };
         }
-        pub fn publishExport(self: *Self, allocator: std.mem.Allocator, entry: anytype) std.mem.Allocator.Error!void {
-            if (entry.constants) |rows| {
-                self.constant_target = try ownConstants(allocator, rows);
-
-                return;
-            }
-
-            if (self.export_target.len == 0) self.export_target = try allocator.alloc(ir.Export, self.export_count);
-
-            self.export_target[@intCast(entry.row)] = .{ .name = try allocator.dupe(u8, entry.name), .type_id = @fromBackingInt(entry.id) };
-
-            self.written += 1;
-        }
-
-        const Host = struct {
-            surface: *Self,
-            allocator: std.mem.Allocator,
-            functions: *ir.FunctionStorage,
-            function_allocator: std.mem.Allocator,
-            scratch: ?std.mem.Allocator = null,
-            pub fn zxScratchBacking(self: *const Host) ?std.mem.Allocator {
-                return self.scratch;
-            }
-            pub fn commit(self: *Host, pending: anytype) std.mem.Allocator.Error!void {
-                const function_rows = @import("../artifact.zig").FunctionPublication;
-
-                inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |name| {
-                    if (@field(pending, name)) |row| {
-                        if (comptime function_rows.pendingType(@TypeOf(row))) {
-                            try function_rows.commit(self.functions, self.function_allocator, row);
-                        } else {
-                            try self.surface.publishExport(self.allocator, row);
-                        }
-                    }
-                }
-            }
-        };
-        pub fn host(self: *Self, allocator: std.mem.Allocator, functions: *ir.FunctionStorage, function_allocator: std.mem.Allocator) Host {
-            return .{ .surface = self, .allocator = allocator, .functions = functions, .function_allocator = function_allocator };
-        }
-        pub fn release(self: *const Self, allocator: std.mem.Allocator) void {
-            for (self.export_target[0..self.written]) |item| allocator.free(item.name);
-
-            allocator.free(self.export_target);
-            releaseConstants(allocator, self.constant_target);
-            allocator.free(self.constant_target);
-        }
-
-        pub fn exports(self: *const Self) []const ir.Export {
-            return self.export_target;
-        }
-        pub fn constants(self: *const Self) []const ir.Constant {
-            return self.constant_target;
-        }
     };
 }
 
-pub fn BindingPublication(comptime Source: type) type {
-    return struct {
-        input: Source,
-        columns: Binding.Columns,
-        pub fn init(self: *@This(), source: []const Binding) void {
-            self.columns = Binding.borrowColumns(source);
-            self.input = self.columns.bind(Source);
+pub const FunctionHost = struct {
+    functions: *ir.FunctionStorage,
+    allocator: std.mem.Allocator,
+    scratch: ?std.mem.Allocator = null,
+    pub fn zxScratchBacking(self: *const FunctionHost) ?std.mem.Allocator {
+        return self.scratch;
+    }
+    pub fn commit(self: *FunctionHost, pending: anytype) std.mem.Allocator.Error!void {
+        const publication = @import("../artifact.zig").FunctionPublication;
+
+        inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |name| {
+            if (@field(pending, name)) |row| try publication.commit(self.functions, self.allocator, row);
         }
-    };
-}
+    }
+};
 
 pub fn RetainedEntry(comptime Entry: type) type {
     const Candidate = std.meta.Child(std.meta.Child(@FieldType(Entry, "candidate")));

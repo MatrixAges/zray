@@ -1,4 +1,4 @@
-import type { GrowthColumns } from "../../function/levels/model"
+import type { ReadColumn } from "memory"
 import type { Probe } from "../table/model"
 
 export type State = {
@@ -23,7 +23,10 @@ export type GrowthLevel = {
     want: u8
 }
 
-export type RecordColumns = GrowthColumns.Omit("bytes", "wide")
+export type RecordColumns = {
+    keys: ReadColumn,
+    wants: ReadColumn
+}
 
 export type Key = {
     identity: u8[],

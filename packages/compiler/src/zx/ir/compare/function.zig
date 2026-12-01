@@ -2,8 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 
-pub const initializer = @import("initializer.zig");
-
 pub fn range(comptime Target: type, earlier: *const ir.FunctionTable, current: *const ir.FunctionStorage, first: usize, end: usize) Target {
     return .{
         .earlier = std.mem.asBytes(earlier),

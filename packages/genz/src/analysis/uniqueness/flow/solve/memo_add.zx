@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import { sha256_digest_width } from "core/const"
 
 import publish from "../../memo/table/publish"
@@ -60,7 +61,7 @@ export default function (in: Input): Output {
                     },
                     return: key => key.keys
                 })
-                state.buckets[target.bucket] = target.used
+                state.buckets[target.bucket] = integers.narrow(target.row + 1)
                 state.rows = state.rows.push(record.rows)[0]
             }
 

@@ -1,20 +1,33 @@
-import type { Rows } from "../flow/solve/model"
-import type { Flowed } from "../replay/ordered/model"
+import type { MemoWrite, Rows, Saved } from "../flow/solve/model"
+import type { Placement } from "../memo/table/batch/model"
 
-export type Input = Flowed & {
-    tables?: Rows
+export type Publication = {
+    records: MemoWrite[],
+    placements: Placement[]
 }
 
-export type Output = Input
+export type Write = {
+    key: u8[],
+    rows: Saved,
+    slot: Placement
+}
+
+export type Input = {
+    tables?: Rows,
+    publication?: Publication
+}
+
+export type Output = {
+    tables?: Rows,
+    writes: Write[]
+}
 
 export default function (in: Input): Output {
     const flags: bool[] = []
-    const tables = in.tables
+
+    const { tables, publication } = in
 
     return {
-        held: flags.concat(in.held)[0],
-        text_held: flags.concat(in.text_held)[0],
-        written: flags.concat(in.written)[0],
         tables: match {
             tables == null => null,
             _ => {
@@ -22,6 +35,19 @@ export default function (in: Input): Output {
                 text_held: tables.text_held.map(row => flags.concat(row)[0])[0],
                 written: tables.written.map(row => flags.concat(row)[0])[0]
             }
+        },
+        writes: match {
+            publication == null => [],
+            _ => publication.records.map((record, index) => ({
+                key: record.key,
+                rows: {
+                    held: flags.concat(record.rows.held)[0],
+                    text_held: flags.concat(record.rows.text_held)[0],
+                    written: flags.concat(record.rows.written)[0],
+                    used: true
+                },
+                slot: publication.placements[index]
+            }))[0]
         }
     }
 }

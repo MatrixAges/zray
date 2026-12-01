@@ -1,0 +1,13 @@
+<Module>
+    <Type from="drain_model" as="Drain" />
+
+    <Args in={Drain.Input} out={bool} />
+
+    <Call fn="drain_model" in={$in} />
+
+    <Loop on={$in.first < $in.count}>
+        <Call module="drain_batch" />
+    </Loop>
+
+    <Return value={!$in.worker_failed} />
+</Module>

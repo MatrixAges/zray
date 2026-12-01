@@ -1,19 +1,21 @@
 <Module>
     <Type from="model" as="Flow" />
-    <Type from="index" as="AST" />
+    <Type from="../../../state/elements/execute_model" as="Element" />
 
     <Args in={Flow.OperandCursor} out={Flow.OperandCursor} />
 
     <If on={$in.operand_used[$in.row]}>
         <Call
-            fn="index.publishCollectionElement"
-            in={[
-                $in.worker_writer,
-                $in.list_type,
-                AST.ElementAction.Read,
-                $in.raw[$in.row],
-                null
-            ]}
+            module="../../../state/elements/execute"
+            in={{
+                source: $in.conversion,
+                list: $in.list_type,
+                operation: Element.Operation.Read,
+                active: $in.state_active,
+                used: false,
+                value: $in.raw[$in.row],
+                name: []
+            }}
         />
 
         <Call
@@ -22,8 +24,8 @@
                 $in.worker_writer,
                 [],
                 [],
-                [$ctx.publishCollectionElement.binding],
-                $ctx.publishCollectionElement.body,
+                [$ctx.execute.binding],
+                $ctx.execute.body,
                 false,
                 false
             ]}
@@ -33,7 +35,7 @@
             fn="advance_operand"
             in={[
                 $in,
-                $ctx.publishCollectionElement.root,
+                $ctx.execute.root,
                 $ctx.collectAstSpans
             ]}
         />

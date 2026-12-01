@@ -1,0 +1,45 @@
+import type { TextColumn } from "memory"
+import type { Signature } from "../../exports/model"
+import type { NameRuns } from "../../exports/name_runs"
+import type {
+    Bindings,
+    Declaration,
+    Kinds,
+    Value
+} from "../../exports/signatures/model"
+
+export type Forwarded = Signature & {
+    names: TextColumn,
+    count: u64
+}
+
+export type Input = {
+    declaration: Declaration,
+    declared: bool,
+    kinds: Kinds,
+    names: NameRuns,
+    forwarded: Forwarded,
+    native_bindings: Bindings
+}
+
+export type Member = Value & {
+    name: string
+}
+
+export type Members = {
+    declared?: Member,
+    native_members: Member[]
+}
+
+export type Selection = {
+    duplicate?: string,
+    default_forwarded?: u64,
+    default_native?: u64
+}
+
+export type Output = Declaration & Members & {
+    type_only: bool,
+    deferred?: string,
+    duplicate?: string,
+    invalid: bool
+}

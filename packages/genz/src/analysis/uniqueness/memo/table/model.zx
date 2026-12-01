@@ -9,11 +9,12 @@ export type Publication = {
 
 export type Published = {
     row: u64,
-    bucket?: u64,
-    used: u32
+    bucket?: u64
 }
 
-export type Write = Published & Reserved
+export type Write = Published & {
+    reserved?: Reserved
+}
 
 export type GrowStore = Publication.Omit("buckets")
 

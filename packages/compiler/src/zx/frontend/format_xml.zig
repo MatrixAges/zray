@@ -72,10 +72,28 @@ fn boundary(source: []const u8, start: usize) dsl.ExpressionBoundary {
 pub const Result = union(enum) { source: []u8, diagnostic: zx.Diagnostic };
 
 pub fn formatText(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!Result {
-    var parsed: ?Parsed = if (indexed)
-        try IndexedSyntax.parseWithFormat(allocator, source, false, true)
-    else
-        try parse(allocator, source, false);
+    if (comptime indexed) {
+        const Diagnostics = @import("parse.zig").Diagnostics;
+        var scratch = std.heap.ArenaAllocator.init(allocator);
+
+        defer scratch.deinit();
+
+        const output = @import("generated_xml_format_text").executeIn(scratch.allocator(), source) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => return .{ .diagnostic = .{
+                .code = .syntax,
+                .span = .{ .start = 0, .end = 0 },
+                .message = try IndexedSyntax.failureMessage(allocator, err),
+                .message_allocator = allocator,
+            } },
+        };
+
+        if (output.diagnostic) |issue| return .{ .diagnostic = try Diagnostics.borrow(issue).clone(allocator) };
+
+        return .{ .source = try allocator.dupe(u8, output.source.?) };
+    }
+
+    var parsed: ?Parsed = try parse(allocator, source, false);
 
     defer release(&parsed);
 
@@ -91,11 +109,10 @@ pub fn formatText(allocator: std.mem.Allocator, source: []const u8) std.mem.Allo
 
 pub fn format(allocator: std.mem.Allocator, source: []const u8, node: dsl.ast.Node) std.mem.Allocator.Error![]u8 {
     if (comptime indexed) {
-        var parsed: ?Parsed = try IndexedSyntax.parseWithFormat(allocator, source, false, true);
-
-        if (parsed.?.value == .document) return formatParsed(allocator, source, &parsed);
-
-        release(&parsed);
+        switch (try formatText(allocator, source)) {
+            .source => |text| return text,
+            .diagnostic => |issue| issue.deinit(),
+        }
     }
 
     return formatSeed(allocator, source, .{ .node = node }, null);
@@ -308,25 +325,22 @@ pub const IndexedSyntax = struct {
             else => unreachable,
         };
     }
-
-    pub fn parse(allocator: std.mem.Allocator, source: []const u8, schema: ?bool) std.mem.Allocator.Error!IndexedSyntax.Result {
-        return parseWithFormat(allocator, source, schema, false);
+    fn failureMessage(allocator: std.mem.Allocator, err: anyerror) std.mem.Allocator.Error![]const u8 {
+        return std.fmt.allocPrint(allocator, "internal compiler error: generated XML parser failed with {s}", .{@errorName(err)});
     }
-    fn parseWithFormat(allocator: std.mem.Allocator, source: []const u8, schema: ?bool, format_source: bool) std.mem.Allocator.Error!IndexedSyntax.Result {
+    pub fn parse(allocator: std.mem.Allocator, source: []const u8, schema: ?bool) std.mem.Allocator.Error!IndexedSyntax.Result {
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         errdefer arena.deinit();
 
-        const output = generated.executeIn(arena.allocator(), &.{ .source = source, .schema = schema, .format = format_source, .prepared = null }) catch |err| switch (@as(anyerror, err)) {
+        const output = generated.executeIn(arena.allocator(), &.{ .source = source, .schema = schema, .format = null, .prepared = null }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => {
-                const message = try std.fmt.allocPrint(arena.allocator(), "internal compiler error: generated XML parser failed with {s}", .{@errorName(err)});
-
                 return .{ .arena = arena, .value = .{ .diagnostic = .{
                     .code = .syntax,
                     .location = .{ .offset = 0, .line = 1, .column = 1 },
                     .element = "",
-                    .message = message,
+                    .message = try failureMessage(arena.allocator(), err),
                 } } };
             },
         };

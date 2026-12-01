@@ -1,0 +1,26 @@
+import ownConstants from "../../../artifact/surface/constants"
+import shared from "./prefix"
+
+import type { Output as Constants } from "../../../artifact/surface/constants"
+import type { Input } from "./model"
+
+export type Output = Constants?
+
+export default function (in: Input): Output {
+    const { rows, prefix } = in
+    const { constants, types } = rows
+
+    if (shared([
+        constants.types,
+        constants.count,
+        prefix
+    ])) {
+        return null
+    }
+
+    return ownConstants({
+        source: constants,
+        types,
+        own_text: true
+    })
+}

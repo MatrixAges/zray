@@ -1,7 +1,7 @@
 import { Phase } from "../../program/model"
 import { prefetch_per_worker } from "./const"
 
-import type { Prefetch, Take as Input, Visit as Output } from "./model"
+import type { Take as Input, Visit as Output, Window } from "./model"
 
 export default function (in: Input): Output {
     const { cursor, capacity, additions } = in
@@ -17,7 +17,7 @@ export default function (in: Input): Output {
                 grew: cursor.grew
             },
             dequeued: null,
-            prefetch: null,
+            window: null,
             cursor
         }
     }
@@ -35,11 +35,10 @@ export default function (in: Input): Output {
     const lookahead = in.workers * prefetch_per_worker
     const available_workers = in.workers != 0 && prefix != 0
 
-    const prefetch: Prefetch? = match {
+    const window: Window? = match {
         !exhausted && !in.following && available_workers => ({
             start: head,
             first: prefix,
-            second: count - prefix,
             limit: count < lookahead ? count : lookahead,
             probe: in.phase != Phase.Plan || in.persistent
         }),
@@ -53,7 +52,7 @@ export default function (in: Input): Output {
             grew: false
         },
         dequeued: index,
-        prefetch,
+        window,
         cursor: {
             ...cursor,
             head: first,

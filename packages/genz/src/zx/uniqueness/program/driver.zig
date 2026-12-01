@@ -75,7 +75,6 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
 
         var store: Store = &.{
             .request = null,
-            .reply = false,
             .body = null,
             .grew = false,
             .exhausted = false,
@@ -109,9 +108,9 @@ const Host = struct {
         const effect = exchange.request.?;
         const frame = host.frame;
         const ctx = frame.ctx;
-        const replies = exchange.reply;
         var reply_memory = host.temporary;
         var next = exchange.*;
+        host.store_0.* = exchange;
 
         switch (effect.step) {
             .OpenRounds => {
@@ -121,11 +120,13 @@ const Host = struct {
                 ahead.memo_rows.init(ctx.bodies);
 
                 ctx.rounds = .{ .work = prepared.work, .reverse = prepared.reverse, .ahead = ahead };
+
+                return;
             },
             .BeginRound => {
                 frame.active = .{ .round = .{ .arena = .init(ctx.workspace) } };
 
-                try frame.active.round.open(ctx, effect.kind.?, effect.exhausted.?);
+                return frame.active.round.open(ctx, effect.kind.?, effect.exhausted.?);
             },
             .ClaimBody => {
                 const claim = try frame.active.round.claim(ctx, effect.kind.?, effect.previous);
@@ -155,24 +156,24 @@ const Host = struct {
             .FinishRound => {
                 if (effect.publish.?) frame.result = frame.active.round.plans.result();
 
-                frame.close();
+                return frame.close();
             },
             .ScanReplay => {
                 const cursor = effect.cursor.?.*;
 
                 if (cursor.phase == .Start) frame.active = .{ .replay = .{ .scratch = .init(ctx.workspace) } };
 
-                const scan = try frame.active.replay.advance(ctx, cursor, effect.recovered);
+                const scan = try frame.active.replay.advance(ctx, &cursor, effect.recovered);
                 const position = try host.temporary.create(Cursor);
-                position.* = scan.cursor;
+                position.* = zx.columns.view(Cursor, scan.cursor);
                 next.cursor = position;
 
-                if (scan.rows.len != 0 and position.phase != .Reject) {
+                if (scan.replacements.rows.len != 0 and position.phase != .Reject) {
                     const replacements = try host.temporary.create(Replacements);
 
                     replacements.* = .{
-                        .visits = try host.temporary.dupe(u32, scan.visits),
-                        .rows = try host.temporary.dupe(u32, scan.rows),
+                        .visits = try host.temporary.dupe(u32, scan.replacements.visits),
+                        .rows = try host.temporary.dupe(u32, scan.replacements.rows),
                     };
 
                     next.replacements = replacements;
@@ -180,22 +181,20 @@ const Host = struct {
 
                 if (position.phase == .Reject) frame.close();
             },
-            .RecoverVisit => next.recovered = try frame.active.replay.recover(ctx, effect.cursor.?.*),
+            .RecoverVisit => next.recovered = switch (effect.kind.?) {
+                inline else => |kind| try frame.active.replay.recover(Round.memoKind(kind), ctx, @intCast(effect.body.?)),
+            },
             .PublishReplay => {
                 frame.result = try Replay.Publication.apply(ctx, effect.replacements.?.*);
 
-                frame.close();
+                return frame.close();
             },
         }
 
-        if (replies) {
-            const saved = try reply_memory.create(Exchange);
+        const saved = try reply_memory.create(Exchange);
 
-            saved.* = next;
-            host.store_0.* = saved;
-        } else {
-            host.store_0.* = exchange;
-        }
+        saved.* = next;
+        host.store_0.* = saved;
     }
 };
 
@@ -203,7 +202,7 @@ fn close(self: *Self) void {
     switch (self.active) {
         .none => {},
         .round => |*round| round.close(self.ctx),
-        .replay => |*replay| replay.close(),
+        .replay => |*replay| replay.scratch.deinit(),
     }
 
     self.active = .none;
@@ -286,39 +285,23 @@ const Replay = struct {
 
     scratch: std.heap.ArenaAllocator,
     growth: Growth.Rows = undefined,
-    pub fn close(self: *Replay) void {
-        self.scratch.deinit();
-    }
-
-    pub fn advance(self: *Replay, ctx: *Context, cursor: Cursor, recovered: ?u32) Error!Scan.Prepared {
+    pub fn advance(self: *Replay, ctx: *Context, cursor: *const Cursor, recovered: ?u32) Error!Scan.scanning.Output {
         if (!self.scratch.reset(.retain_capacity)) return error.OutOfMemory;
 
-        const next = try Scan.advance(ctx, &ctx.memo.trace.?, self.scratch.allocator(), cursor, recovered);
+        const result = try Scan.advance(ctx, &ctx.memo.trace.?, self.scratch.allocator(), cursor, recovered);
 
-        self.growth = next.growth;
+        self.growth = if (result.restored) |restored| zx.columns.view(Growth.Rows, restored.growth) else .{};
 
-        return next;
+        return result;
     }
-    pub fn recover(self: *Replay, ctx: *Context, cursor: Cursor) Error!u32 {
-        const body: usize = @intCast(cursor.body);
-        const scratch = self.scratch.allocator();
-
-        return switch (cursor.phase) {
-            .Settled => prepare(.settled, ctx, body, &self.growth, scratch),
-            .Demanded => prepare(.demanded, ctx, body, &self.growth, scratch),
-            .Planned => prepare(.planned, ctx, body, &self.growth, scratch),
-            else => unreachable,
-        };
-    }
-
-    fn prepare(comptime kind: Memo.Kind, ctx: *Context, body: usize, growth: *Growth.Store, scratch: std.mem.Allocator) Error!u32 {
+    pub fn recover(self: *Replay, comptime kind: Memo.Kind, ctx: *Context, body: usize) Error!u32 {
         const result = try compute.run(kind, false, .{
             .bodies = ctx.bodies,
             .slots = ctx.slots,
             .summaries = ctx.summaries,
             .body = body,
-            .growth = growth,
-            .scratch = scratch,
+            .growth = &self.growth,
+            .scratch = self.scratch.allocator(),
             .lasting = ctx.roundMemory(),
             .owner = ctx.memo.arena.allocator(),
             .restored_growth = kind == .demanded,
@@ -329,7 +312,7 @@ const Replay = struct {
     }
     const Publication = struct {
         const Function = @import("../function.zig");
-        const Reads = Trace.OrderedRows.Planned;
+        const Reads = Trace.OrderedRows.Binding(.planned);
         const publishing = @import("generated_uniqueness_shortcut_publish");
         const Input = std.meta.Child(publishing.Input);
 
@@ -338,16 +321,16 @@ const Replay = struct {
             const replay = ctx.replay;
             const plans = ctx.memo.planned.values.items;
             const allocator = ctx.allocator;
-            const recorded = Reads.init(&.{"value"}, trace.planned.entries.items);
-            const replacement = Reads.init(&.{}, plans);
+            var recorded: Reads = undefined;
+            var replacement: Reads = undefined;
             const View = std.meta.Child(@FieldType(Input, "recorded"));
 
             const input: Input = .{
                 .planned = trace.planned.starts,
                 .order = trace.planned.order,
                 .changed = replay.changed,
-                .recorded = &recorded.view(View),
-                .replacements = &replacement.view(View),
+                .recorded = &recorded.bind(View, &.{"value"}, trace.planned.entries.items),
+                .replacements = &replacement.bind(View, &.{}, plans),
                 .replacement_rows = replacements.rows,
             };
 
@@ -376,28 +359,17 @@ const Replay = struct {
         const Tables = std.meta.Child(@FieldType(Input, "tables"));
         const Settlement = std.meta.Child(@FieldType(Tables, "settled"));
         const Demand = std.meta.Child(@FieldType(Tables, "demanded"));
-        const DemandBinding = Views.Demanded.Binding(std.meta.Child(@FieldType(Demand, "trace")));
         const Index = std.meta.Child(@FieldType(Settlement, "index"));
-        const Probe = std.meta.Child(@FieldType(Index, "table"));
-        const Views = @import("../trace.zig").OrderedRows;
-        pub const Prepared = struct { cursor: Cursor, growth: Growth.Rows, visits: []const u32, rows: []const u32 };
+        const Views = Trace.OrderedRows;
 
-        pub fn advance(ctx: *Context, trace: *const Trace, scratch: std.mem.Allocator, cursor: Cursor, recovered: ?u32) Error!Prepared {
-            var settled: BoundIndex = undefined;
-            var demanded: BoundIndex = undefined;
-            var planned: BoundIndex = undefined;
-
-            settled.init(&ctx.memo.settled, trace.settled);
-            demanded.init(&ctx.memo.demanded, trace.demanded);
-            planned.init(&ctx.memo.planned, trace.planned);
-
-            const previous_settled = Views.Settled.init(&.{"value"}, trace.settled.entries.items);
-            const current_settled = Views.Settled.init(&.{}, ctx.memo.settled.values.items);
-            const previous_demanded = Views.Demanded.init(&.{"value"}, trace.demanded.entries.items);
-            const current_demanded = Views.Demanded.init(&.{}, ctx.memo.demanded.values.items);
-            var previous_binding: DemandBinding = undefined;
-            var current_binding: DemandBinding = undefined;
-            const digests = zx.memory.borrowNestedColumn(Memo.Digest, &.{}, ctx.bodies.identities);
+        pub fn advance(ctx: *Context, trace: *const Trace, scratch: std.mem.Allocator, cursor: *const Cursor, recovered: ?u32) Error!scanning.Output {
+            var settled: zx.memory.ListColumn = undefined;
+            var demanded: zx.memory.ListColumn = undefined;
+            var planned: zx.memory.ListColumn = undefined;
+            var previous_settled: Views.Binding(.settled) = undefined;
+            var current_settled: Views.Binding(.settled) = undefined;
+            var previous_demanded: Views.Binding(.demanded) = undefined;
+            var current_demanded: Views.Binding(.demanded) = undefined;
             const storage = ctx.summaries.storage.?;
 
             const input: Input = .{
@@ -408,22 +380,21 @@ const Replay = struct {
                     .planned = trace.planned.starts,
                     .changed = ctx.replay.changed,
                     .demand_count = storage.demands.len,
-                    .cursor = zx.columns.pointer(@FieldType(std.meta.Child(@FieldType(Input, "replay")), "cursor"), &cursor),
+                    .cursor = zx.columns.pointer(@FieldType(std.meta.Child(@FieldType(Input, "replay")), "cursor"), cursor),
                 },
                 .tables = &.{
                     .settled = &.{
-                        .index = &settled.view(),
-                        .trace = &previous_settled.view(std.meta.Child(@FieldType(Settlement, "trace"))),
-                        .memo = &current_settled.view(std.meta.Child(@FieldType(Settlement, "memo"))),
+                        .index = &bindIndex(&settled, &ctx.memo.settled, trace.settled),
+                        .trace = &previous_settled.bind(std.meta.Child(@FieldType(Settlement, "trace")), &.{"value"}, trace.settled.entries.items),
+                        .memo = &current_settled.bind(std.meta.Child(@FieldType(Settlement, "memo")), &.{}, ctx.memo.settled.values.items),
                     },
                     .demanded = &.{
-                        .index = &demanded.view(),
-                        .trace = &previous_binding.init(&previous_demanded),
-                        .memo = &current_binding.init(&current_demanded),
+                        .index = &bindIndex(&demanded, &ctx.memo.demanded, trace.demanded),
+                        .trace = &previous_demanded.bind(std.meta.Child(@FieldType(Demand, "trace")), &.{"value"}, trace.demanded.entries.items),
+                        .memo = &current_demanded.bind(std.meta.Child(@FieldType(Demand, "memo")), &.{}, ctx.memo.demanded.values.items),
                     },
-                    .planned = &planned.view(),
-                    .identities = @ptrCast(&digests),
-                    .digest_width = @sizeOf(Memo.Digest),
+                    .planned = &bindIndex(&planned, &ctx.memo.planned, trace.planned),
+                    .identities = std.mem.sliceAsBytes(ctx.bodies.identities),
                 },
                 .recovery = &.{
                     .callees = ctx.bodies.callees,
@@ -436,8 +407,6 @@ const Replay = struct {
                 error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
                 else => std.debug.panic("ownership replay scan failed: {s}", .{@errorName(err)}),
             };
-
-            const growth = if (result.restored) |restored| try @import("../row_output.zig").growth(scratch, restored.growth) else Growth.Rows{};
 
             if (result.cleared) |cleared| @memcpy(storage.demands, cleared);
             if (result.digest) |digest| @memcpy(&ctx.memo.key, digest);
@@ -456,26 +425,17 @@ const Replay = struct {
                 updates.commit(summaries.inputs, summaries.outputs, restored.wants);
             }
 
+            return result;
+        }
+        fn bindIndex(states: *zx.memory.ListColumn, table: anytype, visits: anytype) Index {
+            states.* = zx.memory.borrowSliceColumn(&.{"state"}, visits.entries.items);
+
             return .{
-                .cursor = zx.columns.view(Cursor, result.cursor),
-                .growth = growth,
-                .visits = result.replacements.visits,
-                .rows = result.replacements.rows,
+                .keys = std.mem.sliceAsBytes(table.keys.items),
+                .buckets = table.buckets,
+                .states = @ptrCast(states),
+                .order = visits.order,
             };
         }
-
-        const BoundIndex = struct {
-            states: zx.memory.ListColumn,
-            probe: Probe,
-            order: []const u32,
-            fn init(self: *@This(), table: anytype, visits: anytype) void {
-                self.states = zx.memory.borrowSliceColumn(&.{"state"}, visits.entries.items);
-                self.probe = table.probe(Probe);
-                self.order = visits.order;
-            }
-            fn view(self: *const @This()) Index {
-                return .{ .table = &self.probe, .states = @ptrCast(&self.states), .order = self.order };
-            }
-        };
     };
 };

@@ -1,8 +1,16 @@
 <Module>
     <Type from="ir/input_model" as="Ownership" />
-    <Type from="result" as="Result" />
+    <Type from="core/symbol_table/model" as="Symbols" />
+    <Type from="../analysis/semantic/resolving/model" as="Semantic" />
 
-    <Args in={Ownership.NativeInput} out={Result.Output} />
+    <Args
+        in={Ownership.NativeInput}
+        out={{
+            ownership: Symbols.Ownership,
+            stores_owned: bool,
+            diagnostic: Semantic.Diagnostic?
+        }}
+    />
 
     <Call
         module="check"
@@ -32,5 +40,25 @@
         }}
     />
 
-    <Return value={$ctx.check} />
+    <If on={$ctx.check.message != ""}>
+        <Return
+            value={{
+                ownership: $ctx.check.ownership,
+                stores_owned: $ctx.check.stores_owned,
+                diagnostic: $ctx.check.pick([
+                    "code",
+                    "message",
+                    "start",
+                    "end"
+                ])
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ownership: $ctx.check.ownership,
+            stores_owned: $ctx.check.stores_owned
+        }}
+    />
 </Module>

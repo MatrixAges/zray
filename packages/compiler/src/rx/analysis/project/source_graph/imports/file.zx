@@ -1,0 +1,70 @@
+import windowsPath from "std:path/win32"
+
+import resolve from "../../../../../zx/modules/project/target/file/scoped"
+import { missing_source } from "../references/registered/const"
+import position from "../references/registered/position"
+import { Kind } from "../references/send"
+import send from "../references/send"
+
+import type { Owner } from "../references/model"
+import type { Registration } from "../references/registered/model"
+import type { ReferenceDelivery, Site } from "../references/send"
+
+export type Input = {
+    owner: Owner,
+    reference: string,
+    site: Site,
+    registration: Registration
+}
+
+export type Output = ReferenceDelivery
+
+export default function (in: Input): Output {
+    const { owner, reference, registration, site } = in
+    const { scope } = registration
+
+    const windows_basename: string? = match {
+        scope.windows => windowsPath.basename(reference),
+        _ => null
+    }
+
+    const selected = resolve({
+        ...scope,
+        from: owner.path,
+        path: reference,
+        root: owner.root,
+        index: registration.selection_index ?? registration.index,
+        allow_rx: false,
+        check_direction: true,
+        windows_basename
+    })
+
+    if (selected.issue != null) {
+        return send({
+            kind: Kind.Diagnostic,
+            site,
+            value: selected.issue
+        })
+    }
+
+    const target = position({
+        path: selected.path,
+        index: registration.index,
+        matched: registration.selection_index == null ? selected.row : null
+    })
+
+    if (target == null) {
+        return send({
+            kind: Kind.Diagnostic,
+            site,
+            value: missing_source
+        })
+    }
+
+    return send({
+        kind: Kind.RegisteredSource,
+        site,
+        target,
+        named: false
+    })
+}

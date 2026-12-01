@@ -33,11 +33,7 @@ pub const Shared = struct {
 
 pub const Extension = struct { tail: ir.FunctionTable, total: u64, types: usize };
 
-pub fn appendTail(table: ir.FunctionTable, prefix: ir.FunctionTable, separate: ?*const ir.FunctionTable) ?ir.FunctionTable {
-    return (extend(table, prefix, separate, null) catch return null).tail;
-}
-
-pub fn extend(table: ir.FunctionTable, prefix: ir.FunctionTable, separate: ?*const ir.FunctionTable, shared: ?Shared) error{ InvalidModule, OutOfMemory }!Extension {
+pub fn extend(backing: std.mem.Allocator, table: ir.FunctionTable, prefix: ir.FunctionTable, separate: ?*const ir.FunctionTable, shared: ?Shared) error{ InvalidModule, OutOfMemory }!Extension {
     if (comptime !generated) {
         if (shared) |storage| {
             if (storage.base_types == null and !sameView(prefix, storage.functions.view())) return error.InvalidModule;
@@ -90,8 +86,18 @@ pub fn extend(table: ir.FunctionTable, prefix: ir.FunctionTable, separate: ?*con
         } else null,
     };
 
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
-    const selected = zx.columns.invoke(rule.executeValue, empty.allocator(), &input) catch return error.InvalidModule;
+    var arena = std.heap.ArenaAllocator.init(backing);
+
+    defer arena.deinit();
+
+    var buffer: [4096]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+    const selected = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return error.InvalidModule,
+    };
+
     const result = selected orelse return error.InvalidModule;
 
     return .{

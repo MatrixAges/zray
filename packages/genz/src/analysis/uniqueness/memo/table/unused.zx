@@ -1,24 +1,24 @@
-import readBool from "../../../../../core/column_view/bool"
+import readBool from "core/column_view/bool"
 
-import type { Usage as Input } from "./model"
+import type { Usage } from "./model"
+
+export type Input = Usage[]
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { used, count } = in
-
-    return loop({
+    return in.some(table => loop({
         index: 0,
         unused: false
     }, {
-        while: state => !state.unused && state.index < count,
+        while: state => !state.unused && state.index < table.count,
         next: state => {
             state.unused = !readBool({
-                column: used,
+                column: table.used,
                 row: state.index
             })
             state.index += 1
         },
         return: state => state.unused
-    })
+    }))
 }

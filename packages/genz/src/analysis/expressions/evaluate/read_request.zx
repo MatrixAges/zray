@@ -14,10 +14,26 @@ export type Selection = {
     loop_fields?: LoopFields
 }
 
+export type ReadColumns = Expressions.Pick(
+    "kinds",
+    "payloads",
+    "types",
+    "call_functions",
+    "projection_targets",
+    "projection_indices",
+    "index_targets",
+    "index_values",
+    "collection_kinds",
+    "some",
+    "optional_values",
+    "references",
+    "lengths"
+)
+
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
-    expressions: Expressions,
+    expressions: ReadColumns,
     types: Table,
     projection: Selection,
     splice: SpliceSource,

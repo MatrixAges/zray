@@ -7,7 +7,7 @@ import type {
     Settlement as SettlementInput
 } from "../summary/model"
 import type { Batch } from "../updates/model"
-import type { EncodedMark, EncodedRead } from "./columns"
+import type { MarkColumns, ReadColumns } from "./columns"
 
 export type Reads = {
     enabled: bool,
@@ -45,12 +45,12 @@ export type SettlementRecord = {
 }
 
 export type SettlementResult = SettlementRecord & {
-    reads: EncodedRead[]
+    reads: ReadColumns
 }
 
 export type DemandResult = {
-    marks: EncodedMark[],
-    reads: EncodedRead[],
+    marks: MarkColumns,
+    reads: ReadColumns,
     growth?: Snapshot
 }
 

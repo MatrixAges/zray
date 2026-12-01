@@ -68,6 +68,7 @@ const Delivery = struct {
             .types = &types,
             .records = &records,
             .selected = self.state_plan.selected,
+            .element_storage = self.state_plan.element_storage,
             .owner = @backingInt(id),
             .type_id = self.program.expressions.types[@backingInt(id)],
             .value = @backingInt(value),

@@ -39,7 +39,7 @@ export type Take = Request.Omit("state") & {
 export type Visit = {
     claim: Claim,
     dequeued?: u64,
-    prefetch?: Prefetch,
+    window?: Window,
     cursor: Cursor
 }
 
@@ -49,12 +49,24 @@ export type Claim = {
     grew: bool
 }
 
-export type Prefetch = {
+export type Window = {
     start: u64,
     first: u64,
-    second: u64,
     limit: u64,
     probe: bool
+}
+
+export type Prefetch = {
+    bodies: u64[],
+    probe: bool
+}
+
+export type Candidates = {
+    window?: Window,
+    cursor: Cursor,
+    slots: u64[],
+    additions: Slot[],
+    recursive: bool[]
 }
 
 export type Settlement = Notify.Omit("demand_body") & {
@@ -76,6 +88,7 @@ export type Plan = [u64, u64, u8[]]
 export type Advance = Request & Notify.Pick("active") & {
     outputs: AtomicRows,
     callers: u64[][],
+    recursive: bool[],
     plan_count: u64,
     previous?: Feedback
 }
@@ -100,6 +113,7 @@ export type PreparedFeedback = Actions & {
     cursor: Cursor
 }
 
-export type Dispatch = Visit & Actions & {
-    additions: Slot[]
+export type Dispatch = Visit.Omit("window") & Actions & {
+    additions: Slot[],
+    prefetch?: Prefetch
 }

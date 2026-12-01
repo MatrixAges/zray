@@ -22,6 +22,7 @@ export type Input = {
     position: u64,
     function_count: u64,
     required_functions: u64,
+    ids: u32[],
     reply?: Reply
 }
 
@@ -32,12 +33,10 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const empty: u32[] = []
-
     const { calls, published, zx_count, rx_end, reply } = in
 
     const initial: Output = {
-        ids: empty,
+        ids: in.ids,
         required_functions: in.required_functions,
         effect: {
             kind: EffectKind.Done,
@@ -61,8 +60,8 @@ export default function (in: Input): Output {
     const function_id = resumed.function_id
 
     const ids = match {
-        function_id != null => [function_id],
-        _ => empty
+        function_id != null => in.ids.push(function_id)[0],
+        _ => in.ids
     }
 
     const resumed_count = match {

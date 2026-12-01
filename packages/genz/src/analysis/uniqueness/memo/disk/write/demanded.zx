@@ -15,9 +15,20 @@ export type Output = u8[]
 
 export default function (in: Input): Output {
     const { table, index } = in
-    const { marks, normalized, renewed } = table
 
-    const mark_count = memory.listLength(marks.functions, index)
+    const normalized = {
+        keys: table.normalized_keys,
+        wants: table.normalized_wants,
+        wide: false
+    }
+
+    const renewed = {
+        keys: table.renewed_keys,
+        wants: table.renewed_wants,
+        wide: true
+    }
+
+    const mark_count = memory.listLength(table.functions, index)
     const normalized_count = memory.listLength(normalized.keys, index)
     const renewed_count = memory.listLength(renewed.keys, index)
 
@@ -33,22 +44,22 @@ export default function (in: Input): Output {
         while: state => state.member < mark_count,
         next: state => {
             const output = (readListByte({
-                column: marks.output,
+                column: table.output,
                 row: index,
                 member: state.member
             }) != 0)
             const callee = readListWord({
-                column: marks.functions,
+                column: table.functions,
                 row: index,
                 member: state.member
             })
             const slot = readListWord({
-                column: marks.slots,
+                column: table.slots,
                 row: index,
                 member: state.member
             })
             const want = readListByte({
-                column: marks.wants,
+                column: table.wants,
                 row: index,
                 member: state.member
             })

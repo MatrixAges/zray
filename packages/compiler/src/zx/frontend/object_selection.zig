@@ -12,6 +12,10 @@ pub fn name(value: []const u8) bool {
 }
 
 pub fn matches(expression: anytype) bool {
+    if (comptime @typeInfo(@TypeOf(expression)) == .@"struct" and @hasDecl(@TypeOf(expression), "isObjectSelection")) {
+        return expression.isObjectSelection();
+    }
+
     const value = syntax.value(expression);
 
     if (value != .call) return false;

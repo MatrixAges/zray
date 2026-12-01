@@ -1,0 +1,32 @@
+import memory from "memory"
+
+import offset from "./span_offset"
+
+import type { Reference, References } from "./model"
+
+export type Input = {
+    references: References,
+    row: u64
+}
+
+export type Output = Reference
+
+export default function (in: Input): Output {
+    const { references, row } = in
+
+    return {
+        path: memory.readTextColumn(references.paths, row, false) ?? "",
+        span: {
+            start: offset({
+                column: references.starts,
+                row,
+                wide: references.wide_spans
+            }),
+            end: offset({
+                column: references.ends,
+                row,
+                wide: references.wide_spans
+            })
+        }
+    }
+}

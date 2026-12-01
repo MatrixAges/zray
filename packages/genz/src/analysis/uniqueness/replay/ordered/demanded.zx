@@ -15,14 +15,30 @@ export default function (in: Input): Output {
     const normalized = growth({
         previous,
         current,
-        left: left.normalized,
-        right: right.normalized
+        left: {
+            keys: left.normalized_keys,
+            wants: left.normalized_wants,
+            wide: false
+        },
+        right: {
+            keys: right.normalized_keys,
+            wants: right.normalized_wants,
+            wide: false
+        }
     })
 
     return normalized && growth({
         previous,
         current,
-        left: left.renewed,
-        right: right.renewed
+        left: {
+            keys: left.renewed_keys,
+            wants: left.renewed_wants,
+            wide: true
+        },
+        right: {
+            keys: right.renewed_keys,
+            wants: right.renewed_wants,
+            wide: true
+        }
     })
 }

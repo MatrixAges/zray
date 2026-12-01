@@ -255,12 +255,17 @@ pub const Project = struct {
         self.types = .{};
         defer self.types = types.items;
         unit.signature = try Signature.resolveParsed(&types, input, frame.constant_imports.items);
-        const publication = @import("project/execution/signatures/module.zig");
 
-        if (comptime generated_parser) return publication.run(self, frame, unit);
-        try self.publishSeedSignature(frame, &unit.signature.?);
+        if (comptime generated_parser) {
+            try Signature.publish(self, frame, &unit.signature.?);
+        } else {
+            try self.publishSeedSignature(frame, &unit.signature.?);
+        }
 
-        publication.publishBindings(unit, frame);
+        unit.signature_aliases = frame.aliases.items;
+        unit.signature_imports = frame.imports.items;
+        unit.signature_reexports = frame.export_functions.items;
+        unit.signature_constant_imports = frame.constant_imports.items;
     }
 
     pub fn importIntrinsic(self: *Project, frame: *LoadFrame, item: anytype) zx.Error!void {
@@ -485,9 +490,6 @@ pub const Project = struct {
             .exports = unit.exports,
             .members = unit.members,
         }, self.reporter, aliases, imports, constants);
-    }
-    pub fn externalCollision(self: *Project, span: zx.Span) zx.Error {
-        return self.reporter.fail(.module, span, "external modules require unique members or one default function");
     }
 };
 

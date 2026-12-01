@@ -1,0 +1,43 @@
+<Module>
+    <Type from="execute_model" as="List" />
+    <Type from="const" as="Operation" />
+
+    <Args in={List.Wrap} out={u32} />
+
+    <Call
+        fn="select_type"
+        in={$in.pick([
+            "type_id",
+            "state_active",
+            "represented",
+            "type_kinds"
+        ])}
+    />
+
+    <If on={!$ctx.select_type}>
+        <Return value={$in.value} />
+    </If>
+
+    <Call
+        module="emit"
+        in={{
+            ...$in.pick([
+                "lower",
+                "writer",
+                "type_id",
+                "value"
+            ]),
+            flag: false,
+            operation: Operation.Operation.Wrap,
+            known: {
+                condition: null,
+                unique: null
+            },
+            condition: 0,
+            unique: 0,
+            storage: List.Storage.Plain
+        }}
+    />
+
+    <Return value={$ctx.emit} />
+</Module>

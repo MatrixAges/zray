@@ -1,0 +1,30 @@
+<Module>
+    <Type from="document_model" as="Document" />
+
+    <Args in={u8[]} out={Document.Text} />
+
+    <Call
+        module="document"
+        in={{
+            source: $in,
+            schema: false,
+            format: true
+        }}
+    />
+
+    <If on={$ctx.document.issue != null}>
+        <Call fn="format_issue" in={$ctx.document.issue} />
+
+        <Return
+            value={{
+                diagnostic: $ctx.format_issue
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            source: $ctx.document.formatted
+        }}
+    />
+</Module>

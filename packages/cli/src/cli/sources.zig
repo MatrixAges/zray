@@ -114,10 +114,10 @@ pub const Traversal = struct {
             switch (exchange.phase) {
                 .RegisterRoot => exchange.row = try registerRoot(&load, exchange.root_path, source, recorded),
                 .PrepareSource => exchange.owner = try prepareSource(&load, exchange.row),
-                .OpenHeader => exchange.imports = try openHeader(arena.allocator(), &load, exchange.row, exchange.owner),
-                .ResolveImport => exchange.resolved = try resolveImport(&load, exchange.imports[@intCast(exchange.index)], exchange.owner),
+                .OpenHeader => exchange.import_count = try openHeader(&load, exchange.row, exchange.owner),
+                .ResolveImport => exchange.resolved = try resolveImport(&load, exchange.index, exchange.owner),
                 .AdmitCompiled => try admitCompiledImport(&load, exchange.resolved.?.compiled.?),
-                .SelectFile => exchange.path = try selectImportFile(&load, exchange.owner, exchange.path.?, exchange.imports[@intCast(exchange.index)]),
+                .SelectFile => exchange.path = try selectImportFile(&load, exchange.owner, exchange.path.?),
                 .ReadText => exchange.valid = try loadImportText(&load, exchange.path.?, exchange.bytes),
                 .Done => {
                     const result = exchange.result.?;
@@ -140,9 +140,11 @@ fn readInternal(traversal: *Traversal, source: []const u8, recorded: bool) !Dete
     return .{ .sources = try traversal.sources.toOwnedSlice(traversal.allocator), .has_rx = has_rx };
 }
 
-const abi = @import("cli_abi").layouts.@"zig:source_loader_host";
 const rule = @import("cli_source").discover_sources;
-pub const KnownSources = *const abi.KnownSources;
+const Exchange = std.meta.Child(rule.Input);
+pub const KnownSources = std.meta.Child(@FieldType(Exchange, "known"));
+const ResolvedImport = std.meta.Child(std.meta.Child(@FieldType(Exchange, "resolved")));
+const CompiledImport = std.meta.Child(std.meta.Child(@FieldType(ResolvedImport, "compiled")));
 
 fn emptyDiscovery(comptime State: type) std.meta.Child(State) {
     return .{ .paths = &.{}, .has_rx = false };
@@ -151,8 +153,10 @@ fn emptyDiscovery(comptime State: type) std.meta.Child(State) {
 const Discovery = struct {
     traversal: *Traversal,
     project: compiler.project.Options,
-    resolved_view: abi.ResolvedImport = undefined,
-    compiled_view: abi.CompiledImport = undefined,
+    header: *const compiler.project.ParseCache.ModuleResult = undefined,
+    import_span: zx.Span = undefined,
+    resolved_view: ResolvedImport = undefined,
+    compiled_view: CompiledImport = undefined,
 };
 
 fn registerRoot(self: *Discovery, path: []const u8, source: []const u8, recorded: bool) !u64 {
@@ -178,40 +182,34 @@ fn prepareSource(self: *Discovery, row: u64) ![]const u8 {
     return item.path;
 }
 
-fn openHeader(allocator: std.mem.Allocator, self: *Discovery, row: u64, owner: []const u8) ![]const *const abi.HeaderImport {
+fn openHeader(self: *Discovery, row: u64, owner: []const u8) !u64 {
     const traversal = self.traversal;
     const item = &traversal.sources.items[@intCast(row)];
     const parsed = try traversal.cache.getModule(item.source, owner);
 
-    if (parsed.diagnostic() != null) return &.{};
+    self.header = parsed;
+
+    if (parsed.diagnostic() != null) return 0;
 
     return switch (parsed.*) {
-        .native => |*result| borrowImports(allocator, zx.syntax.header.Native{ .program = result.value.parsed.ast }),
-        .indexed => |*result| if (compiler.project.ParseCache.indexed_enabled)
-            borrowImports(allocator, result.header())
-        else
-            unreachable,
+        .native => |*result| result.value.parsed.ast.imports.len,
+        .indexed => |*result| if (compiler.project.ParseCache.indexed_enabled) result.header().importCount() else unreachable,
     };
 }
 
-fn borrowImports(allocator: std.mem.Allocator, header: anytype) std.mem.Allocator.Error![]const *const abi.HeaderImport {
-    const values = try allocator.alloc(abi.HeaderImport, header.importCount());
-    const refs = try allocator.alloc(*const abi.HeaderImport, values.len);
+fn resolveImport(self: *Discovery, row: u64, owner: []const u8) !*const ResolvedImport {
+    const index: usize = @intCast(row);
 
-    for (values, refs, 0..) |*value, *ref, index| {
-        const item = header.importAt(index);
-        value.* = .{ .path = item.path, .start = item.span.start, .end = item.span.end };
-        ref.* = value;
-    }
+    const imported = switch (self.header.*) {
+        .native => |*result| result.value.parsed.header().importAt(index),
+        .indexed => |*result| if (compiler.project.ParseCache.indexed_enabled) result.header().importAt(index) else unreachable,
+    };
 
-    return refs;
-}
+    self.import_span = imported.span;
 
-fn resolveImport(self: *Discovery, imported: *const abi.HeaderImport, owner: []const u8) !*const abi.ResolvedImport {
     var reporter: zx.Reporter = .{};
-    const span: zx.Span = .{ .start = @intCast(imported.start), .end = @intCast(imported.end) };
 
-    const reference = compiler.project.resolveModuleReference(self.traversal.allocator, owner, imported.path, self.project, &reporter, span) catch |err| {
+    const reference = compiler.project.resolveModuleReference(self.traversal.allocator, owner, imported.path, self.project, &reporter, imported.span) catch |err| {
         if (err == error.OutOfMemory) return err;
 
         self.resolved_view = .{ .target = .Deferred, .path = "", .file = false, .compiled = null };
@@ -231,20 +229,19 @@ fn resolveImport(self: *Discovery, imported: *const abi.HeaderImport, owner: []c
     return &self.resolved_view;
 }
 
-fn admitCompiledImport(self: *Discovery, target: *const abi.CompiledImport) !void {
+fn admitCompiledImport(self: *Discovery, target: *const CompiledImport) !void {
     const traversal = self.traversal;
     const libraries = traversal.libraries orelse return error.CompiledLibraryLoaderRequired;
 
     _ = try libraries.add(traversal.io, .{ .name = target.name, .instance = target.instance, .artifact = target.artifact }, self.project, traversal.inputs);
 }
 
-fn selectImportFile(self: *Discovery, owner: []const u8, source: []const u8, reference: *const abi.HeaderImport) !?[]const u8 {
+fn selectImportFile(self: *Discovery, owner: []const u8, source: []const u8) !?[]const u8 {
     const traversal = self.traversal;
     const path = try modulePath(traversal.io, traversal.allocator, source, false, null, traversal.inputs);
-    const span: zx.Span = .{ .start = @intCast(reference.start), .end = @intCast(reference.end) };
     var reporter: zx.Reporter = .{};
 
-    compiler.project.checkFileTarget(owner, path, self.project, &reporter, span) catch |err| {
+    compiler.project.checkFileTarget(owner, path, self.project, &reporter, self.import_span) catch |err| {
         if (err == error.OutOfMemory) return err;
 
         return null;
@@ -282,7 +279,6 @@ fn loadImportText(self: *Discovery, path: []const u8, known: ?[]const u8) !bool 
 }
 
 const resources = compiler.project.resources;
-const template_abi = @import("cli_abi").layouts.@"zig:source_loader_host";
 const template_rule = @import("cli_source").prepare_source_template;
 
 fn emptyTemplate(comptime State: type) std.meta.Child(State) {
@@ -300,25 +296,29 @@ fn prepareTemplate(io: std.Io, allocator: std.mem.Allocator, source: compiler.pr
 
     if (references.len == 0) return source;
 
-    const roots = try allocator.alloc([]const u8, project.package_scopes.len);
-    const values = try allocator.alloc(template_abi.TemplateReference, references.len);
-    const spans = try allocator.alloc(template_abi.TemplateSpan, references.len);
-    const views = try allocator.alloc(*const template_abi.TemplateReference, references.len);
-
-    for (project.package_scopes, roots) |scope, *root| root.* = scope.root;
-
-    for (references, values, spans, views) |ref, *value, *span, *view| {
-        span.* = .{ .start = ref.span.start, .end = ref.span.end };
-        value.* = .{ .span = span, .path = ref.path };
-        view.* = value;
-    }
-
+    const memory = zx.memory;
+    const roots = memory.borrowTextColumn("root", project.package_scopes);
+    const paths = memory.borrowTextColumn("path", references);
+    const starts = memory.borrowNestedColumn(usize, &.{ "span", "start" }, references);
+    const ends = memory.borrowNestedColumn(usize, &.{ "span", "end" }, references);
     const observation = if (inputs) |tracking| tracking.context() else undefined;
     const execution = Inputs.executionAllocator(inputs, allocator);
     var host = try Inputs.StoreHost(template_rule, emptyTemplate).init(execution, inputs);
 
     const outcome = try template_rule.executeIn(execution, &.{
-        .request = &.{ .source = source.source, .root = project.root_dir, .path = source.path, .roots = roots, .references = views },
+        .request = &.{
+            .source = source.source,
+            .root = project.root_dir,
+            .path = source.path,
+            .roots = &.{ .items = @ptrCast(&roots), .length = roots.count },
+            .references = &.{
+                .paths = @ptrCast(&paths),
+                .starts = @ptrCast(&starts),
+                .ends = @ptrCast(&ends),
+                .count = references.len,
+                .wide_spans = @sizeOf(usize) == @sizeOf(u64),
+            },
+        },
         .registration = if (inputs != null) &observation else null,
     }, &host, io);
 

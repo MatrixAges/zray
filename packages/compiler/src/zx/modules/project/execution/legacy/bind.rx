@@ -20,11 +20,12 @@
         <Call module="next" />
     </Loop>
 
-    <If on={!$ctx.publish.valid}>
+    <If on={$ctx.publish.issue != null}>
         <Call
             fn="../delivery/stage"
             in={{
-                step: Effect.Step.RejectLegacy
+                step: Effect.Step.Reject,
+                diagnostic: $ctx.publish.issue
             }}
             setter={[$store.delivery.effect]}
         />

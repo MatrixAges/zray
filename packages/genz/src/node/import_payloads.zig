@@ -86,24 +86,24 @@ pub const Plain = struct {
 
     pub fn appendFields(allocator: std.mem.Allocator, target: anytype, source: anytype, comptime borrow_text: bool) Error!stored.Fields {
         const count = source.name.len;
+        const existing = target.count();
+        const columns = bindFields(target, source, borrow_text);
 
-        if (source.value.len != count) return error.InvalidAst;
-        if (source.default_value.len != 0 and source.default_value.len != count) return error.InvalidAst;
-        if (source.comptime_parameter.len != 0 and source.comptime_parameter.len != count) return error.InvalidAst;
-        if (count > std.math.maxInt(u32) - target.count()) return error.OutOfMemory;
+        if (generated) {
+            try Plain.append(allocator, &columns, count, existing, borrow_text);
+        } else {
+            for (columns) |column| {
+                if (column.sourceLength()) |length| if (length != count) return error.InvalidAst;
+            }
 
-        const start: u32 = @intCast(target.count());
+            if (count > std.math.maxInt(u32) - existing) return error.OutOfMemory;
+            try target.reserve(allocator, count);
+            if (!transfer.copy(allocator, &columns, 0, count)) return error.OutOfMemory;
 
-        try target.reserve(allocator, count);
+            transfer.publish(&columns, count);
+        }
 
-        for (0..count) |index| target.append(node.Field{
-            .name = if (comptime borrow_text) source.name[index] else try allocator.dupe(u8, source.name[index]),
-            .value = @fromBackingInt(source.value[index]),
-            .default_value = if (source.default_value.len == 0) default_value else if (source.default_value[index]) |id| @fromBackingInt(id) else null,
-            .comptime_parameter = if (source.comptime_parameter.len == 0) comptime_parameter else source.comptime_parameter[index],
-        });
-
-        return .{ .start = start, .len = @intCast(count) };
+        return .{ .start = @intCast(existing), .len = @intCast(count) };
     }
 
     pub fn bindFields(target: anytype, source: anytype, comptime borrow_text: bool) [4]transfer.Column {

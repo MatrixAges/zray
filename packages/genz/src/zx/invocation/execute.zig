@@ -3,7 +3,6 @@ const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const Sequence = @import("../../node/blocks.zig").Sequence;
 const publication = @import("../construction/publication.zig");
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 const Operation = @FieldType(@FieldType(ir.ExpressionRow, "value"), "call");
@@ -15,19 +14,14 @@ const PlanInput = std.meta.Child(@FieldType(Input, "source"));
 const StoreSource = std.meta.Child(@FieldType(Input, "store"));
 const requests = @import("../functions/requests.zig");
 
-pub fn value(lowering: *Lower, body: ?*Sequence, operation: anytype, pointer: ?bool) Error!node.ExpressionId {
+pub fn value(lowering: *Lower, operation: anytype, pointer: ?bool) Error!node.ExpressionId {
     var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
     var buffer: [512]u8 = undefined;
     var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
     defer scratch.deinit();
 
-    const output = (try execute(lowering, memory.allocator(), operation, body != null, pointer)).?;
-
-    if (body) |sequence| {
-        for (output.parts) |span| try sequence.append(publication.unpackSpan(span));
-        try sequence.append(publication.unpackSpan(output.last));
-    }
+    const output = (try execute(lowering, memory.allocator(), operation, false, pointer)).?;
 
     return @fromBackingInt(output.root);
 }
@@ -105,41 +99,26 @@ pub const Value = struct {
     const seed = @import("../value_call/seed.zig");
     pub const analysis = @import("../value_call/analysis.zig");
     pub const functions = analysis.functions;
+    pub const expression = if (generated) @import("../expressions/evaluate.zig").value else seed.expression;
+    pub const invocation = seed.invocation;
+    pub const borrowInvocation = seed.borrowInvocation;
     pub const containsDescendant = analysis.containsDescendant;
-
-    pub fn expression(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
-        if (!generated) return seed.expression(self, id);
-
-        return @import("../expressions/evaluate.zig").value(self, id);
-    }
-
-    pub fn invocation(self: *Lower, operation: Operation) Lower.Error!node.ExpressionId {
-        if (!generated) return seed.invocation(self, operation);
-
-        return executeValueCall(self, null, operation, false);
-    }
 
     pub fn pointerInvocation(self: *Lower, operation: Operation) Lower.Error!node.ExpressionId {
         if (!generated) return seed.pointerInvocation(self, operation);
 
-        return executeValueCall(self, null, operation, true);
-    }
-    pub fn borrowInvocation(self: *Lower, body: if (generated) *Sequence else *std.ArrayList(node.Statement), operation: Operation) Lower.Error!node.ExpressionId {
-        if (!generated) return seed.borrowInvocation(self, body, operation);
-
-        return executeValueCall(self, body, operation, false);
+        return executeValueCall(self, operation, true);
     }
 };
 
 pub const BorrowedArgument = struct {
     const StateConversion = Ast.StateConversion;
-    const BorrowedOperand = Ast.BorrowedOperand;
     const materialization = @import("generated_materialize_borrowed_argument");
     const Materialization = std.meta.Child(materialization.Input);
     const Object = std.meta.Child(std.meta.Child(@FieldType(Materialization, "object")));
     pub const borrow = @import("../value_call/argument_seed.zig").borrow;
 
-    fn lowerOperand(allocator: std.mem.Allocator, self: *Lower, request: anytype) Error!BorrowedOperand {
+    fn lowerOperand(allocator: std.mem.Allocator, self: *Lower, request: anytype) Error!?StateConversion {
         if (request.mode == .Local) {
             const local: Local = .{
                 .value = request.id,
@@ -151,20 +130,15 @@ pub const BorrowedArgument = struct {
                 .tasks = self.entry_flags.tasks,
             };
 
-            const output = (try execute(self, allocator, local, true, false)) orelse
-                return .{ .root = 0, .parts = &.{}, .last = 0, .prepared = false };
-
-            return .{ .root = output.root, .parts = output.parts, .last = output.last, .prepared = true };
+            return execute(self, allocator, local, true, false);
         }
 
-        const converted = switch (request.mode) {
+        return switch (request.mode) {
             .Auto => try materialize(allocator, self, request.id, null),
             .Object => try materializeBorrowedObject(allocator, self, request.id),
             .BindCall => try emitBorrowedCall(allocator, self, request.id, request.bound.?),
             .Local => unreachable,
         };
-
-        return .{ .root = converted.root, .parts = converted.parts, .last = converted.last, .prepared = true };
     }
     pub fn Receipt(comptime routine: type) type {
         const slot_name = requestSlot(routine);
@@ -175,23 +149,14 @@ pub const BorrowedArgument = struct {
             pub const slot = slot_name;
             pub const State = Bound;
 
-            record: std.meta.Child(State) = .{
-                .operand_request = null,
-                .root = 0,
-                .parts = &.{},
-                .last = 0,
-                .prepared = false,
-            },
+            record: std.meta.Child(State) = .{ .operand_request = null, .conversion = null },
+            conversion: StateConversion = undefined,
             pub fn publish(self: *Self, allocator: std.mem.Allocator, lowering: *Lower, next: State) Error!State {
-                const converted = try lowerOperand(allocator, lowering, next.operand_request.?);
+                self.record.conversion = if (try lowerOperand(allocator, lowering, next.operand_request.?)) |converted| published: {
+                    self.conversion = converted;
 
-                self.record = .{
-                    .operand_request = null,
-                    .root = converted.root,
-                    .parts = converted.parts,
-                    .last = converted.last,
-                    .prepared = converted.prepared,
-                };
+                    break :published zx.columns.pointer(@typeInfo(@FieldType(std.meta.Child(State), "conversion")).optional.child, @as(*const StateConversion, &self.conversion));
+                } else null;
 
                 return &self.record;
             }

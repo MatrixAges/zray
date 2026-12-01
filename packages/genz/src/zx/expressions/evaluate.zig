@@ -104,6 +104,12 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         return @fromBackingInt(output.expression);
     } else {
         const Store = std.meta.Child(@FieldType(Input, "store"));
+        const Conversion = @import("../state_value/conversion.zig").Emission;
+        var conversion_types: Conversion.Types = undefined;
+        var conversion_tables: Conversion.Tables = undefined;
+        const conversion = Conversion.borrowSource(self, &writer, &conversion_types, &conversion_tables);
+
+        input.conversion = zx.columns.pointer(@FieldType(Input, "conversion"), &conversion);
 
         input.store = &.{
             .queries = zx.columns.slice(@FieldType(Store, "queries"), self.state_plan.queries),
@@ -231,7 +237,7 @@ pub const Native = struct {
 
         if (access) |mode| return @backingInt(switch (mode) {
             .Regular => try self.regularWithCache(expression, probe),
-            .Value => try invocation.Value.expression(self, expression),
+            .Value => try value(self, expression),
         });
 
         const previous = self.capture;
@@ -271,7 +277,7 @@ pub const Native = struct {
             .Iteration => try @import("../iteration.zig").lower(self, expression, row.value.iteration),
             .ValueIteration => try @import("../iteration.zig").lowerValue(self, expression, row.value.iteration),
             .DiscardIteration => try @import("../iteration.zig").discard(self, expression),
-            .Call, .ValueCall => try invocation.value(self, null, expression, if (operation == .ValueCall) false else null),
+            .Call, .ValueCall => try invocation.value(self, expression, if (operation == .ValueCall) false else null),
             .BufferedCall, .BufferedValueCall => try @import("../iteration_value/invocation.zig").lower(self.iteration_value.?, expression, row, operation == .BufferedValueCall),
         });
     }

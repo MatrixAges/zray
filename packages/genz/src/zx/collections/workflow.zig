@@ -8,9 +8,8 @@ const entry = @import("generated_run_collection_operation");
 const Input = std.meta.Child(entry.Input);
 const Ast = std.meta.Child(@FieldType(Input, "ast"));
 const Elements = std.meta.Child(@FieldType(Ast, "elements"));
-const Conversion = std.meta.Child(@FieldType(Input, "conversion"));
-const ConversionSource = std.meta.Child(@FieldType(Conversion, "source"));
 const element_emission = @import("../state_value/element_emission.zig");
+const ElementConversion = @import("../state_value/conversion.zig").Emission;
 const Error = Lower.Error;
 const generated = @import("genz_options").generated_analysis;
 const ComparisonRows = if (generated) std.meta.Child(@FieldType(entry.zx_pending, "store_1")) else void;
@@ -61,40 +60,22 @@ pub fn run(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only
 
     const ast_writer = publication.Writer.init(self);
     const writer = ast_writer.bind();
+    var conversion_types: ElementConversion.Types = undefined;
+    var conversion_tables: ElementConversion.Tables = undefined;
+    const conversion = ElementConversion.borrowSource(self, &writer, &conversion_types, &conversion_tables);
 
     const input: Input = .{
         .id = @backingInt(id),
         .ast = &.{
             .lower = @ptrCast(self),
             .writer = @ptrCast(&writer),
+            .conversion = zx.columns.pointer(@FieldType(Ast, "conversion"), &conversion),
             .elements = &element_source,
         },
         .rows = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "rows")), @as(*const ir.ExpressionTable, &self.program.expressions)),
         .flags = std.mem.sliceAsBytes(self.plan.flags),
         .loop_fields = if (self.loop_fields != null) &loop else null,
         .store_backed = self.placement.store_backed,
-        .conversion = &.{
-            .source = &.{
-                .types = element_source.types,
-                .queries = zx.columns.slice(@FieldType(ConversionSource, "queries"), self.state_plan.queries),
-                .selected = self.state_plan.selected,
-                .element_storage = self.state_plan.element_storage,
-            },
-            .resources = &.{
-                .frame = @ptrCast(self),
-                .writer = @ptrCast(&writer),
-                .types = &.{
-                    .abi_types = @ptrCast(self.abi_types),
-                    .abi_layouts = @ptrCast(self.abi_layouts),
-                    .state_types = @ptrCast(self.state_types),
-                    .state_layouts = @ptrCast(self.state_layouts),
-                    .views = @ptrCast(self.view_types),
-                },
-                .table = element_source.types,
-                .referenced = self.state_plan.borrowed,
-            },
-            .shared = self.shared_types,
-        },
         .shared = self.shared_types,
         .removed_only = removed_only,
         .named = self.type_names != null,

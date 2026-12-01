@@ -5,23 +5,15 @@
 
     <Store from="emission" as="emission" />
 
-    <Call
-        fn="submit"
-        in={$in.step}
-        setter={[$store.emission.operation]}
-    />
-
-    <Call fn="receipt" in={$store.emission.operation} />
-
-    <If on={$ctx.receipt.pending != null}>
+    <If on={$in.ids.length != 0}>
         <Call
             module="../../../store/transaction/declare"
             in={{
                 writer: $in.writer,
-                name: $ctx.receipt.pending.name,
+                name: $in.name,
                 types: {
                     frame: $in.frame,
-                    ids: $ctx.receipt.pending.ids
+                    ids: $in.ids
                 }
             }}
         />

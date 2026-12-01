@@ -1,0 +1,28 @@
+import integers from "std:integer"
+
+import { Operation } from "../../state/elements/model"
+
+import type { Execute as Output } from "../../state/elements/execute_model"
+import type { ElementCapture as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { ast, list } = in
+
+    const symbol = integers.widen(in.symbol)
+    const used = ast.used[symbol]
+
+    const name: u8[] = match {
+        used => ast.names[symbol],
+        _ => []
+    }
+
+    return {
+        source: ast.conversion,
+        list,
+        operation: Operation.Capture,
+        active: ast.elements.active,
+        used,
+        value: 0,
+        name
+    }
+}

@@ -85,7 +85,9 @@ pub fn publishAstRows(writer: *const Ast.AstWriter, publication: *const Ast.AstP
     }
 
     if (publication.field) |rows| {
-        try appendAstFields(self, rows.source, rows.borrow_text);
+        switch (rows.borrow_text) {
+            inline else => |borrow_text| _ = plain.appendFields(self.allocator, &self.builder.nodes.field_columns, rows.source, borrow_text) catch |err| return failure(err),
+        }
     }
 
     if (publication.declaration) |rows| {
@@ -205,16 +207,6 @@ fn publishAstDeclarations(self: *Lower, functions: ?*const Ast.FunctionRows, con
     const values = try self.task_declarations.appendConstants(self.allocator, source, false);
 
     return values[0];
-}
-
-fn appendAstFields(self: *Lower, source: *const Ast.FieldRows, borrow_text: bool) Lower.Error!void {
-    const target = &self.builder.nodes.field_columns;
-
-    if (borrow_text) {
-        _ = plain.appendFields(self.allocator, target, source, true) catch |err| return failure(err);
-    } else {
-        _ = plain.appendFields(self.allocator, target, source, false) catch |err| return failure(err);
-    }
 }
 
 pub fn appendStatementRows(self: *Lower, source: *const Ast.StatementRows, variables: ?*const Ast.StatementVariables, mode: Ast.AstPayloadOwnership, scopes: ?*const Ast.StatementScopeColumns) Lower.Error!void {

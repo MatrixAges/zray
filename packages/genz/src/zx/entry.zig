@@ -57,7 +57,6 @@ pub const Emission = struct {
 pub const Policy = struct {
     const std = @import("std");
     const zx = @import("zx");
-    const ir = zx.ir;
 
     pub fn select(input: std.meta.Child(@import("generated_public_entry_policy").Input)) std.meta.Child(@import("generated_public_entry_policy").Output) {
         const entry = @import("generated_public_entry_policy");
@@ -73,70 +72,5 @@ pub const Policy = struct {
         const output = zx.columns.invoke(entry.executeValue, empty.allocator(), &input) catch unreachable;
 
         return output.forward;
-    }
-    pub fn forwardReference(self: *Lower) Lower.Error!?u32 {
-        const publication = @import("construction/publication.zig");
-        const requests = @import("functions/requests.zig");
-        const entry = @import("generated_public_entry_forward");
-        const Input = std.meta.Child(entry.Input);
-        const Source = std.meta.Child(@FieldType(Input, "source"));
-        const Functions = std.meta.Child(@FieldType(Source, "functions"));
-        const Facts = std.meta.Child(@FieldType(Source, "ownership"));
-        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Facts, "types")), self.program.types);
-
-        const functions: Functions = .{
-            .input_types = self.program.functions.input_types,
-            .output_types = self.program.functions.output_types,
-            .stores = zx.columns.slice(@FieldType(Functions, "stores"), self.program.functions.stores),
-        };
-
-        const facts: Facts = .{
-            .types = &types,
-            .selected = self.state_plan.selected,
-            .counts = self.slot_counts,
-            .first = self.plan.slot_first,
-            .transfers = self.plan.transfers,
-        };
-
-        const source: Source = .{
-            .represented_output = self.state_plan.represented(self.program, self.program.output_type),
-            .control = zx.columns.pointer(@FieldType(Source, "control"), self.program.body.control),
-            .root = if (self.program.body.root) |id| @backingInt(id) else null,
-            .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Source, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions)),
-            .stores = self.program.stores.count(),
-            .contracts = self.program.contracts.count(),
-            .functions = &functions,
-            .values = self.value_functions,
-            .flags = std.mem.sliceAsBytes(self.plan.flags),
-            .ownership = &facts,
-            .input_type = @backingInt(self.program.input_type),
-            .output_type = @backingInt(self.program.output_type),
-        };
-
-        comptime std.debug.assert(@bitSizeOf(@import("uniqueness/root.zig").Flags) == @bitSizeOf(u8));
-
-        const ast_writer = publication.Writer.init(self);
-        const writer = ast_writer.bind();
-
-        const input: Input = .{
-            .source = &source,
-            .writer = @ptrCast(&writer),
-            .target = &.{
-                .modules = self.function_modules,
-                .self_function = if (self.self_function) |id| @backingInt(id) else null,
-                .local_regular = self.local_regular_function,
-            },
-        };
-
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [std.heap.page_size_min]u8 = undefined;
-        var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-        defer scratch.deinit();
-
-        const temporary = memory.allocator();
-        var publisher: requests.Publisher = .{ .lowering = self, .allocator = temporary };
-
-        return entry.executeIn(temporary, &input, &publisher) catch |err| return publication.failure(err);
     }
 };

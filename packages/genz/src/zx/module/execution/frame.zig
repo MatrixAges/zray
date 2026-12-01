@@ -88,7 +88,6 @@ fn Delivery(comptime State: type) type {
     const public_entry = @import("../../entry.zig").Emission;
     const Signature = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(State), "signature")).optional.child);
     const Prototypes = std.meta.Child(@typeInfo(@FieldType(Signature, "prototypes")).optional.child);
-    const Pending = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(State), "pending")).optional.child);
     const Wrapper = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(State), "wrapper")));
 
     return struct {
@@ -99,10 +98,18 @@ fn Delivery(comptime State: type) type {
         view_scope: public_entry.ViewScope = null,
         prototypes: signatures.Buffers(Prototypes) = undefined,
         signature: Signature = undefined,
-        pending_store: Pending = undefined,
         pub fn commit(host: *@This(), pending: anytype) Lower.Error!void {
-            const operation = pending.store_0 orelse return;
             const frame = host.frame;
+
+            inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |slot| {
+                if (comptime @hasField(std.meta.Child(std.meta.Child(@FieldType(@TypeOf(pending), slot))), "regular")) {
+                    if (@field(pending, slot)) |request| {
+                        try frame.lowering.function_requests.add(frame.lowering.allocator, @fromBackingInt(request.id), if (request.regular) .regular else .value);
+                    }
+                }
+            }
+
+            const operation = pending.store_0 orelse return;
             var receipt = operation.*;
 
             switch (operation.step.?) {
@@ -123,13 +130,7 @@ fn Delivery(comptime State: type) type {
 
                     receipt.declarations = null;
                 },
-                .Store, .RequestedStore => {
-                    const owner = if (operation.step.? == .Store) frame.lowering else &frame.requests.?.selected;
-                    host.pending_store = .{ .ids = owner.program.stores.types, .name = owner.pending_name };
-                    receipt.pending = &host.pending_store;
-                },
                 .Entry => receipt.wrapper = try public_entry.body(Wrapper, frame.lowering, &frame.output, host.temporary, &host.view_scope, operation.public_body.?),
-                .ForwardState => receipt.forward = try @import("../../entry.zig").Policy.forwardReference(frame.lowering),
                 .ViewReferences => {
                     receipt.references = frame.lowering.reference_storage.items;
 
@@ -201,12 +202,18 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
         const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Shape, "types")), self.program.types);
         const ast_writer = @import("../../construction/publication.zig").Writer.init(self);
         const writer = ast_writer.bind();
+        const Forward = std.meta.Child(@FieldType(Input, "forward"));
+
+        comptime std.debug.assert(@bitSizeOf(std.meta.Elem(@TypeOf(self.plan.flags))) == @bitSizeOf(u8));
 
         const input: Input = .{
             .type_only = type_only,
             .local = local,
             .native_modules = self.program.native_modules.import_names,
             .native_signatures = &ir.SignatureTable.borrow(std.meta.Child(@FieldType(Input, "native_signatures")), &self.program.functions),
+            .function_stores = zx.columns.slice(@FieldType(Input, "function_stores"), self.program.functions.stores),
+            .store_types = self.program.stores.types,
+            .pending_name = self.pending_name,
             .writer = @ptrCast(&writer),
             .frame = @ptrCast(self),
             .constants = &constants.bind(std.meta.Child(@FieldType(Input, "constants"))),
@@ -217,6 +224,25 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
                 .tasks = self.entry_flags.tasks,
                 .enabled = self.entry_flags.value,
                 .queries = zx.columns.slice(@FieldType(std.meta.Child(@FieldType(Input, "public")), "queries"), self.state_plan.queries),
+            },
+            .forward = &.{
+                .control = zx.columns.pointer(@FieldType(Forward, "control"), self.program.body.control),
+                .root = if (self.program.body.root) |root| @backingInt(root) else null,
+                .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Forward, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions)),
+                .contracts = self.program.contracts.count(),
+                .values = self.value_functions,
+                .flags = std.mem.sliceAsBytes(self.plan.flags),
+                .ownership = &.{
+                    .selected = self.state_plan.selected,
+                    .counts = self.slot_counts,
+                    .first = self.plan.slot_first,
+                    .transfers = self.plan.transfers,
+                },
+                .environment = &.{
+                    .modules = self.function_modules,
+                    .self_function = if (self.self_function) |id| @backingInt(id) else null,
+                    .local_regular = self.local_regular_function,
+                },
             },
             .shape = &.{
                 .types = &table,
@@ -261,6 +287,8 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error
             .native_module = native_module,
             .native_signatures = &ir.SignatureTable.borrow(std.meta.Child(@FieldType(Input, "native_signatures")), &self.program.functions),
             .native_types = &ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "native_types")), self.program.types),
+            .store_types = self.program.functions.stores[index].types,
+            .pending_name = self.pending_name,
             .id = index,
         });
     }

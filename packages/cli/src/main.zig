@@ -5,7 +5,6 @@ pub const native_lookup = @import("zx").native_lookup;
 
 pub const resolveNative = native_lookup.Resolver(&.{
     @import("package/manifest.zig"),
-    @import("cli/sources.zig"),
     @import("cli/build/native.zig"),
 }).resolve;
 
@@ -57,11 +56,16 @@ fn packageCommand(init: std.process.Init, request: anytype, args: []const []cons
     defer arena.deinit();
 
     const allocator = arena.allocator();
+    var nonce: [16]u8 = undefined;
+    const installing = request.action == .PackageInstall;
+
+    if (installing) init.io.random(&nonce);
 
     const command = try rules.initial_package_command.executeIn(allocator, &.{
         .request = request,
         .source = @import("bundle").index,
-        .args = if (request.action == .PackageInstall) args[1..] else args,
+        .args = if (installing) args[1..] else args,
+        .nonce = if (installing) &nonce else &.{},
         .limit = std.math.maxInt(usize),
         .cache_environment = &.{
             .configured = environment.get(constants.cache_override),
@@ -76,6 +80,16 @@ fn packageCommand(init: std.process.Init, request: anytype, args: []const []cons
     defer stores.deinit();
 
     try stores.initialize();
+
+    const Lease = std.meta.Child(@FieldType(rules.materialize_package_archive.zx_pending, "store_0"));
+
+    defer inline for (@typeInfo(entry.zx_pending).@"struct".field_names) |field| {
+        const state = @field(stores, field).*;
+
+        if (comptime @TypeOf(state) == Lease) {
+            if (state.path.len != 0) @import("toolchain_cache").clearToolchainStaging(init.io, state.path) catch {};
+        }
+    };
 
     const report = entry.executeIn(allocator, command, &stores, init.io) catch |err| {
         if (err == error.OutOfMemory) return err;

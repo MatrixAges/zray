@@ -106,9 +106,8 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
     const table = @import("../../semantic/merging/commit.zig");
     const allocator = analyzer.allocator;
 
-    if (output.borrow_prefix) |borrowed| {
-        // The resolved project's type names outlive this program.
-        analyzer.types.* = try if (borrowed) table.columns(allocator, analyzer.base_types) else table.storage(allocator, analyzer.base_types);
+    if (output.prefix_publication) |plan| {
+        analyzer.types.* = try table.snapshotPlan(allocator, plan);
 
         try analyzer.origins.copyValidated(analyzer.types.view(), analyzer.base_origins);
     }
@@ -223,41 +222,6 @@ pub const Published = struct {
         stores: ir.StoreTable,
         control: ir.ControlBody,
     };
-    const BodyOptions = struct {
-        values_only: bool,
-        file_name: []const u8,
-        native_modules: ir.NativeModuleTable,
-        borrow_native_modules: bool,
-    };
-    const PublishedBody = struct {
-        body: Body,
-        file_name: []const u8,
-        native_modules: ?ir.NativeModuleTable,
-    };
-    pub fn body(allocator: std.mem.Allocator, source: anytype, options: BodyOptions) std.mem.Allocator.Error!PublishedBody {
-        const rule = @import("generated_analysis_publish_body");
-        const Value = @typeInfo(@TypeOf(rule.executeValue)).@"fn".param_types[1].?;
-        const Native = std.meta.Child(@FieldType(Value, "native_modules"));
-        const native = columns.columns(Native, options.native_modules);
-
-        const result = rule.executeValue(allocator, .{
-            .body = columns.borrow(@FieldType(Value, "body"), source),
-            .values_only = options.values_only,
-            .file_name = options.file_name,
-            .native_modules = &native,
-            .borrow_native_modules = options.borrow_native_modules,
-        }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        return .{
-            .body = bodyView(result.body),
-            .file_name = result.file_name,
-            .native_modules = if (result.native_modules) |modules| columns.view(ir.NativeModuleTable, modules) else null,
-        };
-    }
-
     pub fn bodyView(result: anytype) Body {
         return .{
             .symbols = columns.columns(ir.SymbolTable, result.symbols.*),

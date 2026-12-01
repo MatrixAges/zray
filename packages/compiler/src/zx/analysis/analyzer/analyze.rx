@@ -48,10 +48,27 @@
         }}
     />
 
+    <If on={$ctx.types != null}>
+        <Call
+            module="../semantic/merging/publication/snapshot"
+            in={{
+                table: $in.context.type_base,
+                borrow_text: $ctx.types
+            }}
+        />
+
+        <Return
+            value={{
+                analysis: $ctx.analyze_module,
+                prefix_publication: $ctx.snapshot,
+                type_publication: $ctx.append
+            }}
+        />
+    </If>
+
     <Return
         value={{
             analysis: $ctx.analyze_module,
-            borrow_prefix: $ctx.types,
             type_publication: $ctx.append
         }}
     />
