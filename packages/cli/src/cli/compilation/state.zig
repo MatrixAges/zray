@@ -27,6 +27,12 @@ pub const Context = struct {
     stdout: *std.Io.Writer,
     stderr: *std.Io.Writer,
     watch: ?*@import("../watch/driver/storage.zig").Attempt = null,
+    pub fn writeConfiguration(self: Context, report: anytype) !Status {
+        if (report.diagnostic) |diagnostic| try self.stderr.writeAll(diagnostic);
+        if (report.output) |output| try self.stdout.writeAll(output);
+
+        return if (report.valid) .success else .failed;
+    }
 };
 
 pub const State = struct {
@@ -153,7 +159,17 @@ pub fn run(context: Context) !Status {
         .LintWorkspace => @import("../lint/semantic.zig").runWorkspace(context),
         .LintSemantic => @import("../lint/semantic.zig").run(context),
         .LintSource => @import("../lint/source.zig").run(context),
-        .Configuration => @import("../configuration/root.zig").run(state.context),
+        .Configuration => config: {
+            const report = rules.configuration_workflow.executeIn(allocator, &context.options, context.io);
+
+            break :config (if (report) |value| context.writeConfiguration(value) else |err| err) catch |err| {
+                if (err == error.OutOfMemory or err == error.Canceled) return err;
+
+                try context.stderr.print("{s}: configuration: {s}\n", .{ context.options.input, @errorName(err) });
+
+                break :config .failed;
+            };
+        },
         .RunRx => @import("../rx/compile.zig").run(state.context),
         .LibraryProof => runLibraryProof(&state),
         .LibraryBuild => runLibraryBuild(&state, result.library_manifest orelse false),
@@ -327,7 +343,7 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
                     .inputs = self.inputs().?,
                 });
             },
-            .Publish => input.accepted = try emit.publishLibrary(self),
+            .Publish => input.accepted = try emit.publishLibrary(self) orelse return .failed,
             .Done => return step.completed orelse switch (step.failure.?) {
                 inline else => |failure| @field(anyerror, @tagName(failure)),
             },
@@ -460,11 +476,12 @@ const CacheResult = struct {
 
 fn walkCache(arena: *std.heap.ArenaAllocator, state: *State, host: *rules.@"walk_semantic_cache.State", read_count: ?u64) !CacheResult {
     const allocator = arena.allocator();
-    const dirty = if (read_count == null) try Disk.dirtyDiskSemanticEntries(allocator, state) else null;
+    const dirty = try Disk.dirtyDiskSemanticEntries(allocator, state);
 
     var input = (try rules.initial_semantic_cache_walk.executeIn(allocator, &.{
         .read_count = read_count,
-        .dirty = dirty,
+        .source_dirty = dirty.source,
+        .native_dirty = dirty.native,
         .show_stats = state.context.options.cache_stats,
     })).*;
 

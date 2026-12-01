@@ -64,10 +64,12 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     var observed_build: ObservedBuild = undefined;
 
     var invocation = (try source.initial_native_application.executeIn(scratch, &.{
+        .abi = null,
         .registration = if (tracking != null) &observation_context else null,
         .output = options.output.?,
         .random = &random,
         .cli_options = &options,
+        .entry_source = bundle.entry.source,
         .abi_input = &.{
             .names = bundle.type_names,
             .source = bundle.types,
@@ -141,10 +143,6 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
                 invocation.node_sources = &node_sources;
             },
             .RenderWorkspace => {
-                const rendered = step.abi.?;
-
-                try abi_input.requireValid(rendered.status);
-
                 const resources = step.resources;
 
                 const configuration = try std.json.Stringify.valueAlloc(scratch, .{
@@ -158,15 +156,13 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
                 const runner = try runnerSource(scratch, bundle, step.runner);
 
                 workspace = .{
-                    .entry = bundle.entry.source,
-                    .abi = rendered,
                     .runner = runner,
                     .result = result_source,
                     .configuration = configuration,
                     .graph = try std.json.Stringify.valueAlloc(scratch, .{
                         .entry = bundle.entry.imports,
                         .modules = bundle.modules,
-                        .abi_views = rendered.views,
+                        .abi_views = step.abi.?.views,
                         .state_module = bundle.state_module,
                     }, .{}),
                 };

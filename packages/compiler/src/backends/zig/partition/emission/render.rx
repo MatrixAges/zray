@@ -1,0 +1,74 @@
+<Module>
+    <Type from="render_model" as="Render" />
+
+    <Args in={Render.Input} out={Render.File[]?} />
+
+    <If on={$in.job.root != null}>
+        <Call fn="variant_names" in={$in.job.root.variants} />
+
+        <Call
+            module="../../../../genz/analysis/partition/exports/indexed"
+            in={{
+                names: $in.names,
+                entries: $in.job.root.entries,
+                variants: $ctx.variant_names
+            }}
+        />
+
+        <Call fn="../print" />
+
+        <Call module="../../../../genz/printer/render_checked" />
+
+        <Call
+            module="render_root"
+            in={{
+                paths: $in.paths,
+                names: $in.names,
+                callees: $in.job.root.callees,
+                destination: $in.job.destination + 1
+            }}
+        />
+
+        <If on={$ctx.render_root != null && $ctx.render_checked != null}>
+            <Return
+                value={[
+                    {
+                        destination: $in.job.destination,
+                        chunks: $ctx.render_checked
+                    },
+                    $ctx.render_root
+                ]}
+            />
+        </If>
+
+        <Return value={null} />
+    </If>
+
+    <If on={$in.job.stub != null}>
+        <Call fn="variant_names" in={$in.job.stub.variants} />
+
+        <Call
+            module="../../../../genz/analysis/partition/stub/build"
+            in={{
+                function_name: $in.job.stub.name,
+                variants: $ctx.variant_names,
+                comptime_entry: $in.job.stub.comptime_entry
+            }}
+        />
+
+        <Call fn="../print" />
+
+        <Call module="../../../../genz/printer/render_checked" />
+
+        <If on={$ctx.render_checked != null}>
+            <Return
+                value={[{
+                    destination: $in.job.destination,
+                    chunks: $ctx.render_checked
+                }]}
+            />
+        </If>
+    </If>
+
+    <Return value={null} />
+</Module>

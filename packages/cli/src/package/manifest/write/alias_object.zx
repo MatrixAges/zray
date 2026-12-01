@@ -1,0 +1,20 @@
+import { name_key, specifier_key } from "../schema/const"
+import object from "./json/object"
+import textField from "./json/text_field"
+
+import type { YamlAbiAlias as Input } from "package_workspace_host"
+
+export type Output = string
+
+export default function (in: Input): Output {
+    return object([
+        textField({
+            key: name_key,
+            value: in.name
+        }),
+        textField({
+            key: specifier_key,
+            value: in.specifier
+        })
+    ])
+}

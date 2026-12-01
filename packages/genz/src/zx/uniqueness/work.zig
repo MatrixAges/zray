@@ -8,19 +8,14 @@ const opening = @import("generated_uniqueness_open_program");
 const preparing = @import("generated_uniqueness_prepare_round");
 const Queue = std.meta.Child(@FieldType(Dispatch.Advance, "state"));
 const Self = @This();
-
-pub const Cursor = struct {
-    head: u64 = 0,
-    count: u64 = 0,
-    budget: u64 = 0,
-    grew: bool = false,
-};
+const Cursor = std.meta.Child(@FieldType(Queue, "cursor"));
+pub const Claim = std.meta.Child(@FieldType(std.meta.Child(Dispatch.entry.Output), "claim"));
 
 allocator: std.mem.Allocator,
 slots: []u64,
 queued: []u8,
 
-cursor: Cursor = .{},
+cursor: Cursor = std.mem.zeroes(Cursor),
 pub fn open(owner: std.mem.Allocator, scratch: std.mem.Allocator, called: []const []const u32, exported: []const zx.ir.FunctionId) std.mem.Allocator.Error!struct { work: Self, reverse: TopologyPlan } {
     const input: std.meta.Child(opening.Input) = .{
         .callees = called,
@@ -43,20 +38,6 @@ pub fn open(owner: std.mem.Allocator, scratch: std.mem.Allocator, called: []cons
 pub fn deinit(self: *Self) void {
     self.allocator.free(self.queued);
     self.allocator.free(self.slots);
-}
-
-const QueueCursor = std.meta.Child(@FieldType(Queue, "cursor"));
-
-fn queue(self: *Self, cursor: *const QueueCursor) Queue {
-    return .{
-        .queued = self.queued,
-        .cursor = cursor,
-        .capacity = self.slots.len,
-    };
-}
-
-fn queueCursor(self: *const Self) QueueCursor {
-    return zx.columns.view(QueueCursor, self.cursor);
 }
 
 pub fn prepare(self: *Self, summaries: *const Summaries, active: []const bool, known: []const bool, phase: Round.Phase, exhausted: bool) std.mem.Allocator.Error!void {
@@ -98,7 +79,7 @@ pub fn prepare(self: *Self, summaries: *const Summaries, active: []const bool, k
     if (prepared.guarantees) |guarantees| @memcpy(storage.guarantees, guarantees);
 }
 
-pub fn advance(self: *Self, comptime kind: Memo.Kind, phase: Round.Phase, frame: *Round.Frame, previous: ?Round.Feedback, following: bool, ahead: *Ahead, memo: *Memo) std.mem.Allocator.Error!Round.Claim {
+pub fn advance(self: *Self, comptime kind: Memo.Kind, phase: Round.Phase, frame: *Round.Frame, previous: ?Round.Feedback, following: bool, ahead: *Ahead, memo: *Memo) std.mem.Allocator.Error!Claim {
     const Input = Dispatch.Advance;
     const Feedback = std.meta.Child(@typeInfo(@FieldType(Input, "previous")).optional.child);
 
@@ -110,14 +91,13 @@ pub fn advance(self: *Self, comptime kind: Memo.Kind, phase: Round.Phase, frame:
         .plan = value.plan,
     } else undefined;
 
-    const cursor = self.queueCursor();
-    const queue_view = self.queue(&cursor);
-
     const input: Input = .{
-        .state = &queue_view,
+        .state = &.{ .queued = self.queued, .cursor = &self.cursor, .capacity = self.slots.len },
         .slots = self.slots,
         .phase = phase,
         .following = following,
+        .workers = ahead.pool.count(),
+        .persistent = memo.persistent,
         .outputs = @ptrCast(&frame.outputs),
         .active = frame.active,
         .callers = frame.callers,
@@ -147,7 +127,7 @@ const Dispatch = struct {
     const TableType = std.meta.Child(@FieldType(ProbeInput, "table"));
     pub const Advance = std.meta.Child(entry.Input);
 
-    pub fn run(ahead: *Ahead, memo: *Memo, comptime kind: Memo.Kind, request: *const Advance, work: *Self, frame: *const Round.Frame) std.mem.Allocator.Error!Round.Claim {
+    pub fn run(ahead: *Ahead, memo: *Memo, comptime kind: Memo.Kind, request: *const Advance, work: *Self, frame: *const Round.Frame) std.mem.Allocator.Error!Claim {
         var scratch_buf: [4096]u8 = undefined;
         var scratch = std.heap.ArenaAllocator.init(memo.arena.child_allocator);
 
@@ -181,37 +161,29 @@ const Dispatch = struct {
 
         work.cursor = zx.columns.view(Cursor, chosen.cursor);
 
-        const claim: Round.Claim = .{
-            .visit = if (chosen.body) |body| .{ .body = @intCast(body) } else if (chosen.exhausted) .exhausted else .done,
-            .pending = .{
-                .first = work.slots[@as(usize, @intCast(chosen.pending_start))..][0..@intCast(chosen.pending_first)],
-                .second = work.slots[0..@intCast(chosen.pending_second)],
-            },
-            .grew = chosen.grew,
-            .prefetch = chosen.prefetch,
+        const claim = zx.columns.view(Claim, chosen.claim);
+        const prefetch = chosen.prefetch orelse return claim;
+
+        const pending: Round.Window = .{
+            .first = work.slots[@as(usize, @intCast(prefetch.start))..][0..@intCast(prefetch.first)],
+            .second = work.slots[0..@intCast(prefetch.second)],
         };
 
         const pool = ahead.pool;
-        const workers = pool.count();
-
-        if (!claim.prefetch or workers == 0 or claim.pending.first.len == 0) return claim;
-
-        const use_memo = !request.following and (kind != .planned or memo.persistent);
         var views: BodyRows.Views(RowsType) = undefined;
-        const body_rows = if (use_memo) ahead.memo_rows.view(RowsType, &views) else undefined;
-        const summary = if (use_memo) BodyRows.summaries(SummariesType, ahead.summaries) else undefined;
-        const table_probe = if (use_memo) @field(memo, @tagName(kind)).probe(TableType) else undefined;
+        const body_rows = if (prefetch.probe) ahead.memo_rows.view(RowsType, &views) else undefined;
+        const summary = if (prefetch.probe) BodyRows.summaries(SummariesType, ahead.summaries) else undefined;
+        const table_probe = if (prefetch.probe) @field(memo, @tagName(kind)).probe(TableType) else undefined;
         var first: usize = 0;
         var probe_scratch = std.heap.ArenaAllocator.init(memo.arena.child_allocator);
 
         defer probe_scratch.deinit();
 
-        while (Schedule.scan(ahead.states, ahead.dirty, ahead.recursive, claim.pending, first, workers)) |pos| {
-            const index: usize = @intCast(claim.pending.at(pos));
-
+        while (Schedule.scan(ahead.states, ahead.dirty, ahead.recursive, pending, first, @intCast(prefetch.workers))) |pos| {
+            const index: usize = @intCast(pending.at(pos));
             first = pos + 1;
 
-            if (use_memo) {
+            if (prefetch.probe) {
                 _ = probe_scratch.reset(.retain_capacity);
 
                 const input: ProbeInput = .{

@@ -1,10 +1,9 @@
 import strings from "std:string"
 import memory from "memory"
 
-import { abi_aliases_key, name_key, specifier_key } from "../schema/const"
-import object from "./json/object"
+import { abi_aliases_key } from "../schema/const"
+import alias from "./alias_object"
 import quote from "./json/quote"
-import textField from "./json/text_field"
 
 import type { AbiAliases } from "./model"
 
@@ -32,27 +31,21 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < count,
         next: state => {
-            const fields: string[] = [
-                textField({
-                    key: name_key,
-                    value:
-                        memory.readOptionalTextListItem(
-                            aliases.name,
-                            row,
-                            state.index
-                        )
-                }),
-                textField({
-                    key: specifier_key,
-                    value: memory.readOptionalTextListItem(
+            const item = alias({
+                name: memory.readOptionalTextListItem(
+                    aliases.name,
+                    row,
+                    state.index
+                ),
+                specifier:
+                    memory.readOptionalTextListItem(
                         aliases.specifier,
                         row,
                         state.index
                     )
-                })
-            ]
+            })
 
-            state.out = state.out.push(object(fields))[0]
+            state.out = state.out.push(item)[0]
             state.index += 1
         },
         return: state => state.out

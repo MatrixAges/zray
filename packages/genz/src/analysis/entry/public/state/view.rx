@@ -1,0 +1,213 @@
+<Module>
+    <Type from="view_model" as="Entry" />
+    <Type from="../../../module/workflow/execute/operation" as="Operation" />
+
+    <Args in={Entry.Input} out={u64} />
+
+    <Store from="../../../module/workflow/execute/emission" as="emission" />
+
+    <Call
+        fn="view_model.materializeInput"
+        in={[
+            $in.frame,
+            $in.input_type,
+            Entry.StoredType.ViewType
+        ]}
+    />
+
+    <Call fn="../../../../ast/rows/uncaptured_origin" in={$in.writer} />
+
+    <Call
+        fn="prepare"
+        in={{
+            parameters: $in.inner.parameters,
+            input_type: $ctx.materializeInput,
+            bases: $ctx.uncaptured_origin
+        }}
+    />
+
+    <Call
+        fn="view_model.publishExpressions"
+        in={[
+            $in.writer,
+            {
+                expression: {
+                    source: $ctx.prepare.expressions,
+                    ownership: Entry.AstPayloadOwnership.BorrowingText
+                }
+            }
+        ]}
+    />
+
+    <Task name="parameters" out={$ctx.fields}>
+        <Call fn="../../../../ast/rows/count/fields" in={$in.writer} />
+    </Task>
+
+    <Call
+        fn="view_model.publishFields"
+        in={[
+            $in.writer,
+            {
+                field: {
+                    source: $ctx.prepare.parameters,
+                    borrow_text: true
+                }
+            }
+        ]}
+    />
+
+    <Task name="input" out={$ctx.convertStateValue}>
+        <Call
+            fn="view_model.convertStateValue"
+            in={[
+                $in.writer,
+                $in.input_type,
+                $ctx.prepare.arguments[1],
+                Entry.StateValueMode.ViewValue,
+                false,
+                null
+            ]}
+        />
+    </Task>
+
+    <Call
+        fn="arguments"
+        in={[
+            $ctx.prepare.arguments,
+            $ctx.task.input.root
+        ]}
+    />
+
+    <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+
+    <Call
+        fn="call"
+        in={{
+            name: $in.inner.name,
+            arguments: $ctx.arguments,
+            bases: $ctx.origin
+        }}
+    />
+
+    <Call
+        fn="view_model.publishCall"
+        in={[
+            $in.writer,
+            {
+                expression: {
+                    source: $ctx.call.expressions,
+                    ownership: Entry.AstPayloadOwnership.BorrowingText
+                }
+            }
+        ]}
+    />
+
+    <Call
+        module="../../../aggregate/binding/operand"
+        in={{
+            writer: $in.writer,
+            frame: $in.frame,
+            value: $ctx.call.root
+        }}
+    />
+
+    <Call
+        fn="view_model.convertStateValue"
+        in={[
+            $in.writer,
+            $in.output_type,
+            $ctx.operand.root,
+            Entry.StateValueMode.ViewLayout,
+            false,
+            null
+        ]}
+    />
+
+    <Task name="layout" out={$ctx.materializeOutput}>
+        <Call
+            fn="view_model.materializeOutput"
+            in={[
+                $in.frame,
+                $in.output_type,
+                Entry.StoredType.ViewType
+            ]}
+        />
+    </Task>
+
+    <Call
+        fn="../../../module/workflow/execute/submit"
+        in={Operation.Step.ViewReferences}
+        setter={[$store.emission.operation]}
+    />
+
+    <Call
+        fn="../../../module/workflow/execute/receipt"
+        in={$store.emission.operation}
+    />
+
+    <Call
+        fn="view_model.collectReferences"
+        in={[
+            $in.writer,
+            [],
+            [],
+            $ctx.receipt.references ?? [],
+            0,
+            false,
+            false
+        ]}
+    />
+
+    <Call
+        fn="body_spans"
+        in={[
+            $ctx.task.input,
+            $ctx.operand.span,
+            $ctx.convertStateValue
+        ]}
+    />
+
+    <Call
+        fn="view_model.collectBody"
+        in={[
+            $in.writer,
+            [],
+            [],
+            $ctx.body_spans.parts,
+            $ctx.body_spans.last,
+            false,
+            false
+        ]}
+    />
+
+    <Call
+        fn="view_model.joinBody"
+        in={[
+            $in.writer,
+            [],
+            [],
+            [
+                $ctx.collectReferences,
+                $ctx.collectBody
+            ],
+            0,
+            true,
+            false
+        ]}
+    />
+
+    <Call
+        module="publish_view"
+        in={{
+            writer: $in.writer,
+            inner: $in.inner,
+            value: $ctx.convertStateValue.root,
+            output_type: $ctx.task.layout,
+            parameters_start: $ctx.task.parameters,
+            parameters_count: $ctx.prepare.parameters.name.length,
+            body: $ctx.joinBody
+        }}
+    />
+
+    <Return value={$ctx.publish_view} />
+</Module>

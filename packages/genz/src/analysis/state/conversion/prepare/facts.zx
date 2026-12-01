@@ -1,0 +1,17 @@
+import type { Input as Output } from "../model"
+import type { Input as Request } from "./model"
+
+export type Input = Request.Pick("source", "type_id", "mode")
+
+export default function (in: Input): Output {
+    return {
+        ...in.source.pick([
+            "types",
+            "queries",
+            "selected",
+            "element_storage"
+        ]),
+        root: in.type_id,
+        mode: in.mode
+    }
+}

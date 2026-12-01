@@ -18,6 +18,12 @@ export default function (in: Input): Output {
     const { binding, requested } = in
     const { library } = binding
 
+    if (library == null) {
+        return {
+            status: Admission.UnknownNativeAbiAlias
+        }
+    }
+
     const found = find({
         modules: library.modules,
         requested

@@ -9,21 +9,25 @@ export type Input = [Request, Plan]
 
 export default function (in: Input): Output {
     const [request, plan] = in
+    const { frame, writer, tables, types, referenced, shared } = request.source
 
     const resources = resolve({
-        ...request.resources,
+        frame,
+        writer,
+        types: tables,
+        table: types,
+        referenced,
         plan
     })
 
-    const bases = origin(request.resources.writer)
+    const bases = origin(writer)
 
     return {
-        ...bases.omit(["capture"]),
+        ...bases,
         ...resources,
         plan,
-        referenced: request.resources.referenced,
+        referenced,
         value: request.value,
-        shared: request.shared,
-        capture: request.capture
+        shared
     }
 }

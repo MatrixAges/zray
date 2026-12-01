@@ -49,9 +49,32 @@ from pathlib import Path
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent.parent.parent
 RUN_CODEX_SH = SCRIPT_DIR / "run_codex.sh"
 LOCK_DIR = Path(os.environ.get("CODEX_EXECUTOR_LOCK_DIR", os.path.expanduser("~/.cache/codex-executor/locks")))
 SUBCOMMANDS = {"start", "wait", "enqueue", "status", "stop", "_supervise"}
+
+
+def read_agents_codex_config(workdir: str) -> dict:
+    """Read CODEX_DELEGATION, CODEX_SPEED_TIER, CODEX_CONCURRENT from AGENTS.md."""
+    cfg = {"delegation": "on", "speed_tier": "fast", "concurrent": 6}
+    for cand in (Path(workdir) / "AGENTS.md", REPO_ROOT / "AGENTS.md"):
+        if cand.is_file():
+            try:
+                text = cand.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            m = re.search(r"\bCODEX_DELEGATION\s*=\s*(on|off)\b", text, re.I)
+            if m:
+                cfg["delegation"] = m.group(1).lower()
+            m = re.search(r"\bCODEX_SPEED_TIER\s*=\s*([A-Za-z0-9_-]+)\b", text, re.I)
+            if m:
+                cfg["speed_tier"] = m.group(1).lower()
+            m = re.search(r"\bCODEX_CONCURRENT\s*=\s*(\d+)\b", text, re.I)
+            if m:
+                cfg["concurrent"] = max(1, min(12, int(m.group(1))))
+            break
+    return cfg
 
 
 def utc_now_str() -> str:
@@ -86,7 +109,7 @@ def parse_job_kv(spec: str) -> dict:
     return job
 
 
-def load_jobs(args, max_jobs: int = 16) -> list[dict]:
+def load_jobs(args, max_jobs: int = 24) -> list[dict]:
     jobs = []
     if getattr(args, "spec", None):
         with open(args.spec, "r", encoding="utf-8") as f:
@@ -265,10 +288,10 @@ def extract_outcome(last_msg_path: str) -> tuple[str, str]:
     return outcome, summary
 
 
-def find_slot_events(topic: str, started_after: float) -> tuple[str, int, float | None]:
+def find_slot_events(topic: str, started_after: float, max_slots: int = 12) -> tuple[str, int, float | None]:
     if not LOCK_DIR.is_dir():
         return "", 0, None
-    for slot in range(1, 5):
+    for slot in range(1, max_slots + 1):
         lp = LOCK_DIR / f"slot-{slot}.lock"
         if not lp.is_file():
             continue
@@ -525,7 +548,8 @@ def run_queue_loop(
     emit_stdout: bool,
     json_out: bool,
 ) -> int:
-    max_conc = max(1, min(4, concurrency))
+    agents_cfg = read_agents_codex_config(workdir)
+    max_conc = max(1, min(agents_cfg["concurrent"], concurrency))
     env = os.environ.copy()
     env["ZXC_RESIDENT_GENERATOR"] = "0"
 
@@ -698,7 +722,7 @@ def run_queue_loop(
                 continue
 
             if do_liveness:
-                _ef, esize, emtime = find_slot_events(w["topic"], wall_start)
+                _ef, esize, emtime = find_slot_events(w["topic"], wall_start, max_slots=agents_cfg["concurrent"])
                 if esize > w["last_events_size"]:
                     w["last_events_size"] = esize
                     w["last_activity_mono"] = now_mono
@@ -826,7 +850,7 @@ def cmd_start(argv: list[str]) -> int:
     ap.add_argument("--spec")
     ap.add_argument("--queue-dir", help="Queue state directory (default: auto /tmp/codex-q-*)")
     ap.add_argument("--status-md", help="Append-only status Markdown path (default: <queue-dir>/status.md)")
-    ap.add_argument("--concurrency", type=int, default=4)
+    ap.add_argument("--concurrency", type=int, default=0, help="Max simultaneous slots (0 = read CODEX_CONCURRENT from AGENTS.md)")
     ap.add_argument("--poll-sec", type=int, default=15)
     ap.add_argument("--stall-sec", type=int, default=1200)
     ap.add_argument("--max-sec", type=int, default=5400)
@@ -834,6 +858,11 @@ def cmd_start(argv: list[str]) -> int:
     args = ap.parse_args(argv)
 
     workdir = os.path.realpath(args.workdir)
+    agents_cfg = read_agents_codex_config(workdir)
+    if agents_cfg["delegation"] == "off":
+        sys.stderr.write("ERROR: CODEX_DELEGATION=off in AGENTS.md; Codex delegation is disabled.\n")
+        return 2
+    eff_conc = agents_cfg["concurrent"] if args.concurrency <= 0 else max(1, min(agents_cfg["concurrent"], args.concurrency))
     try:
         jobs = load_jobs(args)
     except ValueError as exc:
@@ -853,7 +882,7 @@ def cmd_start(argv: list[str]) -> int:
         "jobs": jobs,
         "queue_dir": str(queue_dir),
         "status_md": str(status_md),
-        "concurrency": max(1, min(4, args.concurrency)),
+        "concurrency": eff_conc,
         "poll_sec": args.poll_sec,
         "stall_sec": args.stall_sec,
         "max_sec": args.max_sec,
@@ -1103,7 +1132,7 @@ def cmd_direct(argv: list[str]) -> int:
     ap.add_argument("--spec", help="JSON file containing list of job objects")
     ap.add_argument("--status-md", help="Append-only status Markdown path (default: <batch-dir>/status.md)")
     ap.add_argument("--poll-sec", type=int, default=15, help="Local watchdog & queue-refill poll interval in seconds (default: 15)")
-    ap.add_argument("--concurrency", type=int, default=4, help="Max simultaneous Codex slots (1..4, default: 4)")
+    ap.add_argument("--concurrency", type=int, default=0, help="Max simultaneous Codex slots (0 = read CODEX_CONCURRENT from AGENTS.md)")
     ap.add_argument("--stall-sec", type=int, default=1200, help="Kill worker after N seconds of zero events AND no active build/CPU (default: 1200)")
     ap.add_argument("--max-sec", type=int, default=5400, help="Hard batch wall-clock cap in seconds (default: 5400)")
     ap.add_argument("--stagger-sec", type=float, default=1.0, help="Delay between launching parallel workers (default: 1.0)")
@@ -1111,6 +1140,11 @@ def cmd_direct(argv: list[str]) -> int:
     args = ap.parse_args(argv)
 
     workdir = os.path.realpath(args.workdir)
+    agents_cfg = read_agents_codex_config(workdir)
+    if agents_cfg["delegation"] == "off":
+        sys.stderr.write("ERROR: CODEX_DELEGATION=off in AGENTS.md; Codex delegation is disabled.\n")
+        return 2
+    eff_conc = agents_cfg["concurrent"] if args.concurrency <= 0 else max(1, min(agents_cfg["concurrent"], args.concurrency))
     try:
         jobs = load_jobs(args)
     except ValueError as exc:
@@ -1124,7 +1158,7 @@ def cmd_direct(argv: list[str]) -> int:
         jobs=jobs,
         queue_dir=queue_dir,
         status_md=status_md,
-        concurrency=args.concurrency,
+        concurrency=eff_conc,
         poll_sec=args.poll_sec,
         stall_sec=args.stall_sec,
         max_sec=args.max_sec,

@@ -1,0 +1,49 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import requireRow from "../../../../expressions/require_row"
+import declaration from "../../../import_declaration"
+
+import type { AstOrigin, AstWriter } from "ast_rows"
+import type { Output as Rows } from "../../../model"
+
+export type Native = {
+    modules: string[],
+    index?: u32
+}
+
+export type Source = {
+    writer: AstWriter,
+    native: Native
+}
+
+export type Input = Source & {
+    origin: AstOrigin,
+    first: u32
+}
+
+export type Output = {
+    rows: Rows,
+    aliases: u32?[]
+}
+
+export default function (in: Input): Output {
+    const modules = in.native.modules
+    const index = integers.widen(requireRow(in.native.index))
+
+    const rows = declaration({
+        origin: in.origin,
+        name: bytes.fromText("zx_native"),
+        source: bytes.fromText(modules[index])
+    })
+
+    const row: u32? = in.first
+    const missing: u32? = null
+
+    const aliases = modules.map((name, slot) => slot == index ? row : missing)[0]
+
+    return {
+        rows,
+        aliases
+    }
+}

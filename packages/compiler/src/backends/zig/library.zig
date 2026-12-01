@@ -834,7 +834,9 @@ pub const store_initializers = struct {
     const workflow = @import("generated_application_initializer_workflow");
     const Input = std.meta.Child(workflow.Input);
     const Plan = std.meta.Child(@FieldType(Input, "plan"));
-    const Candidate = std.meta.Child(@typeInfo(@FieldType(Input, "candidate")).optional.child);
+    const Store = std.meta.Child(@FieldType(workflow.zx_pending, "store_0"));
+    const Publication = std.meta.Child(Store);
+    const Candidate = std.meta.Child(@typeInfo(@FieldType(Publication, "candidate")).optional.child);
     pub const Initializer = frontend.project.SourceStoreInitializer;
     pub const Options = struct {
         analysis: *const frontend.AnalysisResult,
@@ -868,56 +870,17 @@ pub const store_initializers = struct {
 
         try frame.prepare();
 
-        const allocator = buffered.allocator();
-
-        var input: Input = .{
+        const input: Input = .{
             .plan = &frame.plan,
             .paths = application.stores.paths,
             .types = application.stores.types,
-            .phase = .Prepare,
-            .row = 0,
-            .candidate = null,
-            .values = &.{},
-            .buckets = &.{},
         };
 
-        const prepared = try run(allocator, &input);
-        const buckets = try allocator.alloc(u64, @intCast(prepared.capacity));
-        const values = try allocator.alloc(u32, frame.entries.len);
+        var publication: Store = &.{ .request = null, .row = null, .candidate = null };
 
-        @memset(buckets, 0);
+        frame.store_0 = &publication;
 
-        input.buckets = buckets;
-        input.values = values;
-
-        for (values, 0..) |*value, row| {
-            input.phase = .Select;
-            input.row = row;
-
-            const selected = try run(allocator, &input);
-            const request = selected.request.?;
-            var linked_source: Initializer = undefined;
-            const current = frame.source(request, &linked_source);
-            const candidate = try frame.describe(current);
-            input.phase = .Admit;
-            input.candidate = if (candidate) |*item| item else null;
-
-            const admitted = try run(allocator, &input);
-
-            try check(admitted.status);
-
-            input.candidate = null;
-
-            try frame.emit(row, current);
-
-            value.* = candidate.?.type_id;
-
-            if (admitted.slot) |slot| buckets[slot] = row + 1;
-        }
-
-        input.phase = .Coverage;
-
-        try check((try run(allocator, &input)).status);
+        try check(workflow.executeIn(buffered.allocator(), &input, &frame) catch |err| return failure(err));
 
         bundle.modules = frame.files;
         bundle.store_initializers = frame.entries;
@@ -934,6 +897,25 @@ pub const store_initializers = struct {
         entries: []modules.StoreInitializer = undefined,
         keys: zx.memory.TextColumn = undefined,
         plan: Plan = undefined,
+        store_0: *Store = undefined,
+        reply: Publication = undefined,
+        candidate: ?Candidate = null,
+        linked_source: Initializer = undefined,
+        current: Initializer.Borrowed = undefined,
+        pub fn commit(self: *Application, pending: workflow.zx_pending) store_initializers.Error!void {
+            const publication = pending.store_0 orelse return;
+
+            if (publication.request) |request| {
+                self.current = self.source(request, &self.linked_source);
+                self.candidate = try self.describe(self.current);
+                self.reply = .{ .request = null, .row = null, .candidate = if (self.candidate) |*value| value else null };
+                self.store_0.* = &self.reply;
+            } else {
+                try self.emit(publication.row.?, self.current);
+
+                self.store_0.* = publication;
+            }
+        }
         fn prepare(self: *@This()) (names.Error || error{InvalidInitializer})!void {
             const options = self.options;
             const backing = self.name_workspace.child_allocator;
@@ -957,6 +939,7 @@ pub const store_initializers = struct {
                 .keys = @ptrCast(&self.keys),
             };
         }
+
         fn source(self: *const Application, request: anytype, linked_source: *Initializer) Initializer.Borrowed {
             const index: usize = @intCast(request.index);
 
@@ -985,11 +968,6 @@ pub const store_initializers = struct {
         }
     };
 
-    fn run(allocator: std.mem.Allocator, input: *const Input) store_initializers.Error!std.meta.Child(workflow.Output) {
-        const output = workflow.executeIn(allocator, input) catch |err| return failure(err);
-
-        return output.*;
-    }
     fn check(status: anytype) store_initializers.Error!void {
         return switch (status) {
             .DuplicateInitializer => error.DuplicateInitializer,

@@ -1,0 +1,24 @@
+import borrow from "./borrow"
+
+import type { ReferenceColumn } from "memory/columns"
+import type { Group } from "./model"
+
+export type Input = {
+    table: u8[],
+    stored: bool,
+    pointer_size: u64,
+    group: Group
+}
+
+export type Output = ReferenceColumn
+
+export default function (in: Input): Output {
+    const { table, stored, pointer_size, group } = in
+
+    return borrow({
+        row: table,
+        offset: stored ? group.current : group.earlier,
+        row_size: group.width,
+        pointer_size
+    })
+}

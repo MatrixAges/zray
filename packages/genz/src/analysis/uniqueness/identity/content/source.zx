@@ -1,0 +1,69 @@
+import integers from "std:integer"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Functions } from "../../../model"
+import type { Input as Body } from "./model"
+
+export type Bodies = Functions.Pick(
+    "native_modules",
+    "input_types",
+    "output_types",
+    "roots",
+    "control",
+    "expressions",
+    "symbols"
+)
+
+export type Entry = Body.Omit("first", "count") & {
+    root?: u32
+}
+
+export type Program = {
+    functions: Bodies,
+    entry: Entry
+}
+
+export type Input = {
+    program: Program,
+    index: u64
+}
+
+export type Output = Body
+
+export default function (in: Input): Output {
+    const { index, program } = in
+
+    const functions = program.functions
+
+    const body: Entry = match {
+        index == functions.input_types.length => program.entry,
+        _ => {
+            symbols: functions.symbols[index],
+            expressions: functions.expressions[index],
+            control: functions.control[index],
+            root: functions.roots[index],
+            input_type: functions.input_types[index],
+            output_type: functions.output_types[index]
+        }
+    }
+
+    const { root, control } = body
+
+    const range = match {
+        root != null => {
+            first: integers.widen(control.block_first[integers.widen(root)]),
+            count: integers.widen(control.block_count[integers.widen(root)])
+        },
+        _ => {
+            first: 0,
+            count: 0
+        }
+    }
+
+    return {
+        ...body.omit(["root"]),
+        ...range
+    }
+}

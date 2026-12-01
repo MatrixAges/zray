@@ -1,0 +1,55 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import memory from "memory"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { Input as Worker } from "./model"
+
+export type TaskRows = Expressions.Pick(
+    "types",
+    "payloads",
+    "task_bodies",
+    "task_captures",
+    "task_capture_first",
+    "task_capture_count"
+)
+
+export type TypeRows = Table.Pick("first", "second", "names")
+
+export type Input = Worker.Omit("captures", "body_expr", "result_type", "errors") & {
+    task: u32,
+    expressions: TaskRows,
+    types: TypeRows
+}
+
+export type Output = Worker
+
+export default function (in: Input): Output {
+    const id = integers.widen(in.task)
+    const payload = integers.widen(in.expressions.payloads[id])
+    const task_type = integers.widen(in.expressions.types[id])
+    const error_type = integers.widen(in.types.second[task_type])
+
+    const errors = memory.borrowStringRange(
+        in.types.names,
+        integers.widen(in.types.first[error_type]),
+        integers.widen(in.types.second[error_type])
+    )
+
+    return {
+        ...in.omit([
+            "task",
+            "expressions",
+            "types"
+        ]),
+        captures: memory.borrowU32Range(
+            in.expressions.task_captures,
+            integers.widen(in.expressions.task_capture_first[payload]),
+            integers.widen(in.expressions.task_capture_count[payload])
+        ),
+        body_expr: in.expressions.task_bodies[payload],
+        result_type: in.types.first[task_type],
+        errors: errors.map(name => bytes.fromText(name))[0]
+    }
+}

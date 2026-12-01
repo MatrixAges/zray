@@ -1,0 +1,38 @@
+import memory from "memory"
+
+import { Phase } from "./workflow"
+
+import type { Input as Scope } from "./workflow"
+
+export type Input = Scope
+
+export type Output = Scope
+
+export default function (in: Input): Output {
+    const { row, workspace } = in
+
+    const manifest = workspace.manifests[row]
+    const root = memory.readTextColumn(workspace.roots, row, false) ?? ""
+
+    return {
+        ...in,
+        phase: Phase.Open,
+        manifest,
+        window: {
+            scope: {
+                owner: root,
+                entry_root: workspace.entry_root,
+                compiled: false
+            },
+            declarations: manifest.native_interfaces.length,
+            externals: manifest.externals.length,
+            modules: manifest.native_modules.length,
+            artifact: manifest.library,
+            library_paths: manifest.library_paths
+        },
+        library: null,
+        path: null,
+        interfaces: [],
+        interface_row: 0
+    }
+}

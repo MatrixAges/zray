@@ -1,54 +1,22 @@
-import { convertStateValue, StateValueMode } from "ast_rows"
-
-import collectAstSpans from "../../../ast/rows/collect_spans"
-import finishStored from "../../aggregate/execute/finish_stored"
-import publishOperand from "../../aggregate/execute/publish_operand"
+import integers from "std:integer"
 
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
+import type { Probe } from "../cache/model"
+
+export { convertStateValue, StateValueMode } from "ast_rows"
+export { ExpressionAccess, lowerExpression } from "lowering_host"
 
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
-    type_id: u32,
-    value: u32
+    id: u32,
+    types: u32[],
+    probe: Probe
 }
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, type_id, value } = in
-
-    const bound = publishOperand({
-        frame,
-        writer,
-        value
-    })
-
-    const converted = convertStateValue(
-        writer,
-        type_id,
-        bound.root,
-        StateValueMode.IterationCall,
-        false,
-        null
-    ).root
-
-    const span = collectAstSpans([
-        writer,
-        [],
-        [],
-        [bound.span],
-        0,
-        true,
-        false
-    ])
-
-    return finishStored([
-        frame,
-        writer,
-        span,
-        converted,
-        null
-    ])
+    return in.types[integers.widen(in.id)]
 }

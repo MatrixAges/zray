@@ -4,24 +4,24 @@ import type { Operation, Storage } from "./const"
 import type { Known } from "./known_model"
 import type { Output, Query } from "./model"
 
+export { Storage } from "./const"
 export { astExpressionCount, astFieldCount } from "../../../ast/rows/counts"
 
 export type Execute = {
     lower: Lowering,
     writer: AstWriter,
-    type_id?: u32,
+    type_id: u32,
     request: Query,
-    condition: u32,
-    unique: u32,
-    storage: Storage,
     flag: bool
 }
 
-export type Emit = Execute.Omit("request", "type_id") & {
-    type_id: u32,
+export type Emit = Execute.Omit("request") & {
     operation: Operation,
     value: u32,
-    known: Known
+    known: Known,
+    condition: u32,
+    unique: u32,
+    storage: Storage
 }
 
 export type PublishAst = {

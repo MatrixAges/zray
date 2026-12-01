@@ -7,9 +7,9 @@ pub const resolveNative = @import("zx").native_lookup.Resolver(&.{@This()}).reso
 const prepare_cache = @import("cli_source").prepare;
 const CacheInput = std.meta.Child(prepare_cache.Input);
 const Staged = std.meta.Child(@FieldType(CacheInput, "staged"));
-const RenameStatus = abi.@"zig:package_cache_host".RenameStatus;
-const ExtractRule = @import("cli_source").unpack;
-const ArchiveInput = std.meta.Child(ExtractRule.Input);
+const RenameStatus = abi.@"zig:package_extract_host".RenameStatus;
+const ExtractRule = @import("cli_source").extract_staged_archive;
+const ArchiveInput = std.meta.Child(@FieldType(std.meta.Child(ExtractRule.Input), "archive"));
 const Unpacked = std.meta.Child(@FieldType(ArchiveInput, "payload"));
 
 fn ArchiveHost(comptime Rule: type) type {
@@ -102,17 +102,6 @@ pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Rel
 
         input.staged = staged;
         result = try prepare_cache.executeIn(temporary, &input, &host, io);
-        input.staged = null;
-    }
-
-    if (result.rename) |rename| {
-        input.renamed = &.{
-            .destination = rename.destination,
-            .hex = rename.hex,
-            .status = try renameStaging(io, rename.staging, rename.destination),
-        };
-
-        result = try prepare_cache.executeIn(temporary, &input, &host, io);
     }
 
     return switch (result.status) {
@@ -121,7 +110,7 @@ pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Rel
     };
 }
 
-fn renameStaging(io: std.Io, staging: []const u8, destination: []const u8) !RenameStatus {
+pub fn renameStaging(io: std.Io, staging: []const u8, destination: []const u8) !RenameStatus {
     const moved: std.Io.Dir.RenamePreserveError!void = if (builtin.os.tag == .windows or builtin.os.tag == .linux)
         std.Io.Dir.cwd().renamePreserve(staging, .cwd(), destination, io)
 
@@ -158,7 +147,7 @@ pub fn readReceiptContent(allocator: std.mem.Allocator, io: std.Io, root: []cons
 
     var buffer: [4096]u8 = undefined;
     var reader = file.reader(io, &buffer);
-    const bytes = try reader.interface.allocRemaining(allocator, .limited(archive.maximum_unpacked));
+    const bytes = try reader.interface.allocRemaining(allocator, .limited(constants.maximum_unpacked));
     const result = try allocator.create(receipt_abi.ReceiptContent);
 
     result.* = .{ .state = .Ready, .bytes = bytes };
@@ -179,7 +168,7 @@ pub fn listReceiptTree(allocator: std.mem.Allocator, io: std.Io, root: []const u
 
     var entries: std.ArrayList(*const receipt_abi.TreeEntry) = .empty;
 
-    while (entries.items.len <= archive.maximum_entries) {
+    while (entries.items.len <= constants.maximum_entries) {
         const next = (try walker.next(io)) orelse break;
         const item = try allocator.create(receipt_abi.TreeEntry);
 
@@ -262,77 +251,6 @@ pub fn hashTreeFile(allocator: std.mem.Allocator, io: std.Io, root: []const u8, 
     return view;
 }
 
-pub const archive = struct {
-    pub const File = @import("cli_abi").layouts.@"zig:package_receipt_host".ReceiptFile;
-
-    pub const Result = struct {
-        arena: std.heap.ArenaAllocator,
-        files: []const File,
-        pub fn deinit(self: *Result) void {
-            self.arena.deinit();
-
-            self.* = undefined;
-        }
-    };
-    pub const maximum_archive: usize = constants.maximum_archive;
-    pub const maximum_unpacked: usize = constants.maximum_unpacked;
-    pub const maximum_entries: usize = constants.maximum_entries;
-    pub const Verified = struct { source: []const u8 };
-
-    pub fn verify(source: []const u8, expected: [32]u8) !Verified {
-        var scratch: [expected.len]u8 = undefined;
-        var fixed = std.heap.FixedBufferAllocator.init(&scratch);
-
-        const status = try @import("cli_source").archive_integrity.executeIn(fixed.allocator(), &.{
-            .bytes = source,
-            .digest = &expected,
-        });
-
-        return switch (status) {
-            .Ready => .{ .source = source },
-            .PackageArchiveTooLarge => error.PackageArchiveTooLarge,
-            .PackageArchiveChecksumMismatch => error.PackageArchiveChecksumMismatch,
-            else => unreachable,
-        };
-    }
-
-    pub fn extract(io: std.Io, allocator: std.mem.Allocator, source: []const u8, expected: [32]u8, directory: std.Io.Dir) !Result {
-        return unpack(io, allocator, try verify(source, expected), directory);
-    }
-    pub fn unpack(io: std.Io, allocator: std.mem.Allocator, verified: Verified, directory: std.Io.Dir) !Result {
-        var arena = std.heap.ArenaAllocator.init(allocator);
-
-        errdefer arena.deinit();
-
-        const files = try unpackInto(io, allocator, arena.allocator(), verified, directory);
-
-        return .{ .arena = arena, .files = files };
-    }
-    pub fn unpackInto(io: std.Io, allocator: std.mem.Allocator, owned: std.mem.Allocator, verified: Verified, directory: std.Io.Dir) ![]const File {
-        const unpacked = try decompress(allocator, verified.source);
-
-        defer allocator.free(unpacked.bytes);
-
-        var store_arena = std.heap.ArenaAllocator.init(allocator);
-
-        defer store_arena.deinit();
-
-        const Host = ArchiveHost(ExtractRule);
-        var claimed: Host.Slot = &.{ .paths = &.{} };
-        var host: Host = .{ .store_0 = &claimed };
-        const input = archiveInput(&unpacked, directory);
-        const result = try ExtractRule.execute(&store_arena, &input, &host, io);
-
-        try checkExtraction(result);
-
-        const retain = @import("cli_source").own_archive_receipts;
-        const columns = @import("zx").columns;
-        const files = try retain.executeIn(owned, result.files);
-
-        return columns.bridge([]const File, owned, files);
-    }
-};
-
 const WriteError = std.Io.Dir.CreateDirPathError || std.Io.File.OpenError || std.Io.File.Writer.Error;
 
 pub fn writeTarEntry(io: std.Io, handle: u64, path: []const u8, content: ?[]const u8, executable_entry: bool) WriteError!void {
@@ -377,12 +295,11 @@ fn extractToStage(io: std.Io, staged: Staged) !void {
 
     defer backing.free(unpacked.bytes);
 
-    const stage = @import("cli_source").extract_staged_archive;
-    const Host = ArchiveHost(stage);
+    const Host = ArchiveHost(ExtractRule);
     var claimed: Host.Slot = &.{ .paths = &.{} };
     var host: Host = .{ .store_0 = &claimed };
     const archive_input = archiveInput(&unpacked, package);
-    const result = try stage.execute(&temporary, &.{ .archive = &archive_input, .staged = staged }, &host, io);
+    const result = try ExtractRule.execute(&temporary, &.{ .archive = &archive_input, .staged = staged }, &host, io);
 
     try checkExtraction(result);
 }
@@ -394,7 +311,7 @@ fn decompress(allocator: std.mem.Allocator, bytes: []const u8) !Unpacked {
     defer allocator.free(window);
 
     var decoder = std.compress.flate.Decompress.init(&input, .gzip, window);
-    const unpacked = try decoder.reader.allocRemaining(allocator, .limited(archive.maximum_unpacked));
+    const unpacked = try decoder.reader.allocRemaining(allocator, .limited(constants.maximum_unpacked));
     const metadata = decoder.container_metadata.gzip;
 
     return .{

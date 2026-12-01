@@ -1,0 +1,26 @@
+import array from "./array"
+import text from "./text"
+
+export type Input = [string[]?, string]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [values, indent] = in
+
+    if (values == null) {
+        return "null"
+    }
+
+    const child = `${indent}  `
+
+    const items = values.map(value => text([
+        value,
+        child
+    ]))[0]
+
+    return array([
+        items,
+        indent
+    ])
+}

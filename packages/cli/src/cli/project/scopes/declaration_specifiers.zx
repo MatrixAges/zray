@@ -1,0 +1,10 @@
+import type { ManifestData as Input } from "package_workspace_host"
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const interfaces = in.native_interfaces.map(entry => entry.specifier)[0]
+    const externals = in.externals.map(entry => entry.specifier)[0]
+
+    return interfaces.concat(externals)[0]
+}

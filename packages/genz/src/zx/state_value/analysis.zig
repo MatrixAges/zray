@@ -192,8 +192,6 @@ pub fn name(self: Self, allocator: std.mem.Allocator, id: ir.TypeId, base: []con
 }
 
 pub fn nested(self: Self, program: ir.Program, id: ir.TypeId) bool {
-    if (comptime @import("genz_options").generated_analysis) return Queries.read(self.queries[@backingInt(id)], .Nested);
-
     return switch (program.typeOf(id)) {
         .optional => |child| self.represented(program, child),
         .object => |fields| blk: {
@@ -298,8 +296,7 @@ pub const Frozen = struct {
 
 pub const Queries = struct {
     pub const Kind = if (@import("genz_options").generated_analysis)
-        std.meta.Child(@FieldType(std.meta.Child(@import("generated_function_facts").Output), "state_queries"))
-
+        @FieldType(std.meta.Child(@import("generated_state_query").Input), "value")
     else
         u8;
 

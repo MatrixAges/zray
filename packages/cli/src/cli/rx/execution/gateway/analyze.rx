@@ -13,14 +13,17 @@
         </If>
 
         <Call
-            fn="paths"
+            module="../../collection/files/project_paths"
             in={$in.pick([
                 "root",
                 "entry"
             ])}
         />
 
-        <Call fn="../../collection/files/escape_diagnostic" in={$ctx.paths.owner} />
+        <Call
+            fn="../../collection/files/escape_diagnostic"
+            in={$ctx.project_paths.owner}
+        />
 
         <If on={$ctx.escape_diagnostic != null}>
             <Return
@@ -33,7 +36,7 @@
         <Return
             value={{
                 outcome: Gateway.AnalysisOutcome.Collect,
-                paths: $ctx.paths
+                paths: $ctx.project_paths
             }}
         />
     </If>

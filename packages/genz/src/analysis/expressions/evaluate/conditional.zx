@@ -1,80 +1,37 @@
-import integers from "std:integer"
-import {
-    AstPayloadOwnership
-} from "ast_rows"
 import { publishAstRows } from "ast_rows"
 import { ExpressionAccess } from "lowering_host"
 import host from "lowering_host"
 
-import emptyExpressions from "../../../ast/expressions/empty"
-import emptyForms from "../../../ast/expressions/forms/empty"
 import { astExpressionCount } from "../../../ast/rows/counts"
-import emitConditional from "../../selection/conditional"
+import operands from "./conditional_operands"
+import publication from "./conditional_publication"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
-import type { ConditionalExpressions } from "./model"
-
-export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
-    expressions: ConditionalExpressions,
-    id: u32,
-    value: bool
-}
+import type { Input } from "./conditional_operands"
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, expressions, id } = in
+    const { frame, writer } = in
 
-    const payload = integers.widen(expressions.payloads[integers.widen(id)])
-
-    const test = expressions.conditional_conditions[payload]
-    const yes = expressions.conditional_yes[payload]
-    const no = expressions.conditional_no[payload]
+    const { test, yes, no } = operands(in)
 
     const condition = host.lowerExpression(frame, test, false, null, null, null)
 
-    const accepted = match {
-        in.value =>
-            host.lowerExpression(frame, yes, false, null, ExpressionAccess.Value, null),
-        _ => host.lowerExpression(frame, yes, false, null, null, null)
-    }
+    const accepted =
+        host.lowerExpression(frame, yes, false, null, ExpressionAccess.Value, null)
 
-    const declined = match {
-        in.value =>
-            host.lowerExpression(frame, no, false, null, ExpressionAccess.Value, null),
-        _ => host.lowerExpression(frame, no, false, null, null, null)
-    }
+    const declined =
+        host.lowerExpression(frame, no, false, null, ExpressionAccess.Value, null)
 
     const root = astExpressionCount(writer)
 
-    const emitted = emitConditional({
-        condition,
-        yes: accepted,
-        no: declined
-    })
-
     const published = publishAstRows(
         writer,
-        {
-            expression: {
-                source: {
-                    ...emptyExpressions({}),
-                    tags: emitted.tags,
-                    offsets: emitted.offsets
-                },
-                forms: {
-                    ...emptyForms({}),
-                    ...emitted.omit([
-                        "tags",
-                        "offsets"
-                    ])
-                },
-                ownership: AstPayloadOwnership.Borrowed
-            }
-        }
+        publication({
+            condition,
+            yes: accepted,
+            no: declined
+        })
     )
 
     return root

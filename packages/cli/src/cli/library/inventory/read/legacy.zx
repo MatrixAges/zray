@@ -4,6 +4,8 @@ import decode from "./decode"
 import { Form } from "./model"
 import status from "./status"
 
+import type { TextColumn } from "memory"
+import type { ObservationContext, SourceOwnership } from "snapshot_host"
 import type { Entry } from "./model"
 import type { Status } from "./status"
 
@@ -12,6 +14,11 @@ export type Input = u8[]
 export type Output = {
     legacy: bool,
     status: Status
+}
+
+export type File = {
+    bytes: u8[],
+    output: Output
 }
 
 export default function (in: Input): Output {

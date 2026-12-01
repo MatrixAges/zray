@@ -61,12 +61,15 @@ pub fn execute(self: *Self, comptime entry: type, input: entry.Input) Lower.Erro
     const State = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
     var receipt = std.mem.zeroInit(std.meta.Child(State), .{ .request = .Done });
     var state: State = &receipt;
-    var host: Delivery(State) = .{ .frame = self, .receipt = &receipt, .store_0 = &state };
     var scratch = std.heap.ArenaAllocator.init(self.lowering.workspace);
     var buffer: [512]u8 = undefined;
     var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
     defer scratch.deinit();
+
+    var host: Delivery(State) = .{ .frame = self, .receipt = &receipt, .store_0 = &state, .temporary = memory.allocator() };
+
+    defer if (host.view_scope) |scope| scope.restore();
 
     const suffix = entry.executeIn(memory.allocator(), input, &host) catch |err| return @import("../../construction/publication.zig").failure(err);
     const span = @import("../../construction/publication.zig").unpackSpan(suffix);
@@ -80,18 +83,21 @@ fn Delivery(comptime State: type) type {
     const emission = @import("emission.zig");
     const failure = @import("../../construction/publication.zig").failure;
     const requests = RequestDelivery;
+    const public_entry = @import("../../entry.zig").Emission;
+    const Wrapper = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(State), "wrapper")));
 
     return struct {
         frame: *Self,
         receipt: *std.meta.Child(State),
         store_0: *State,
+        temporary: std.mem.Allocator,
+        view_scope: public_entry.ViewScope = null,
         pub fn commit(host: *@This(), pending: anytype) Lower.Error!void {
             const operation = pending.store_0 orelse return;
             const frame = host.frame;
             var receipt = operation.*;
 
             switch (operation.step.?) {
-                .Imports => try emission.emitModuleImports(frame),
                 .Types => try emission.emitModuleTypes(frame),
                 .Declarations => {
                     const batch = operation.declarations.?;
@@ -106,8 +112,16 @@ fn Delivery(comptime State: type) type {
                     receipt.declarations = null;
                 },
                 .Store => try emission.emitModuleStore(frame),
-                .Entry => try emission.emitModuleEntry(frame),
-                .ValueEntry => try emission.emitModuleValueEntry(frame),
+                .Entry => receipt.wrapper = try public_entry.body(Wrapper, frame.lowering, &frame.output, host.temporary, &host.view_scope, operation.public_body.?),
+                .ForwardState => receipt.forward = try @import("../../entry.zig").Policy.forwardReference(frame.lowering),
+                .ViewReferences => {
+                    receipt.references = frame.lowering.reference_storage.items;
+
+                    if (host.view_scope) |scope| scope.restore();
+
+                    host.view_scope = null;
+                },
+                .WrapperSpan => try frame.output.spans.append(.{ .start = operation.span.?.start, .len = operation.span.?.count }),
                 .Suffix => {
                     receipt.uses_parallel = frame.lowering.uses_parallel;
                     receipt.comparisons = @ptrCast(frame.comparisons.rows.items);
@@ -169,6 +183,11 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
             .exports = &exports.bind(std.meta.Child(@FieldType(Input, "exports"))),
             .io = self.entry_flags.io,
             .process = self.entry_flags.process,
+            .public = &.{
+                .tasks = self.entry_flags.tasks,
+                .enabled = self.entry_flags.value,
+                .queries = zx.columns.slice(@FieldType(std.meta.Child(@FieldType(Input, "public")), "queries"), self.state_plan.queries),
+            },
             .shape = &.{
                 .types = &table,
                 .input = @backingInt(self.program.input_type),
@@ -200,7 +219,13 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, form: Form) Lower.Error!St
         const ast_writer = @import("../../construction/publication.zig").Writer.init(self);
         const writer = ast_writer.bind();
 
-        return frame.execute(entry, &.{ .form = form, .writer = @ptrCast(&writer), .frame = @ptrCast(self) });
+        return frame.execute(entry, &.{
+            .form = form,
+            .writer = @ptrCast(&writer),
+            .frame = @ptrCast(self),
+            .native_modules = self.program.native_modules.import_names,
+            .native_module = self.program.functions.native_modules[@backingInt(id)],
+        });
     }
 
     try seedFunction(&frame, form);
@@ -268,17 +293,15 @@ pub fn emitFunctionModuleBody(frame: *Frame, form: Form) Lower.Error!void {
 pub const RequestDelivery = struct {
     const scope = @import("../../functions/scope.zig");
     const context = @import("../../functions/context.zig");
-    const Api = @import("../../expressions/evaluate.zig").Api;
-    const RequestForm = if (generated) Api.ModuleRequestForm else Requests.Form;
     const Error = Lower.Error;
 
-    pub fn takeModuleFunction(frame: *Frame) RequestForm {
+    pub fn takeModuleFunction(frame: *Frame) Requests.Form {
         const state = frame.requests.?;
         const request = state.queue.next(frame.lowering.program.functions.native_modules) orelse return .Done;
 
         state.current = request;
 
-        return zx.columns.view(RequestForm, request.form);
+        return request.form;
     }
     pub fn emitRequestedNative(frame: *Frame) Error!void {
         const lowering = frame.lowering;

@@ -1,5 +1,5 @@
 const std = @import("std");
-const manifest = @import("manifest.zig");
+const Inputs = @import("watch_inputs").Inputs;
 const rules = @import("cli_source");
 const constants = @import("cli_source").workspace_constants.@"zx.constants";
 
@@ -12,8 +12,7 @@ pub fn run(init: std.process.Init, request: anytype, args: []const []const u8, o
         .PackageInstall => @import("install.zig").run(io, allocator, args[1..], init.environ_map, output, errors),
         .PackageInit => initialize(io, allocator, args, output, errors),
         .PackageIndex, .PackageResolve => registry(io, allocator, request, output, errors),
-        .PackageInspect => inspect(io, allocator, path, output, errors),
-        .PackageGraph, .PackageWorkspace => @import("graph.zig").display(io, allocator, path, request.action == .PackageGraph, output, errors),
+        .PackageInspect, .PackageGraph, .PackageWorkspace => display(io, allocator, path, request.action, output, errors),
         .PackageUsage, .PackageIndexUsage => usage(request.action, errors),
         else => unreachable,
     };
@@ -35,34 +34,65 @@ fn usage(action: anytype, writer: *std.Io.Writer) std.Io.Writer.Error!bool {
     return false;
 }
 
-fn inspect(io: std.Io, allocator: std.mem.Allocator, path: []const u8, output: *std.Io.Writer, errors: *std.Io.Writer) !bool {
-    const source = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(4 * 1024 * 1024)) catch |err| {
-        if (err == error.OutOfMemory) return err;
+fn display(io: std.Io, allocator: std.mem.Allocator, path: []const u8, action: anytype, output: *std.Io.Writer, errors: *std.Io.Writer) !bool {
+    var memory = std.heap.ArenaAllocator.init(allocator);
 
-        try errors.print("{s}: {s}\n", .{ path, @errorName(err) });
+    defer memory.deinit();
 
-        return false;
+    const scratch = memory.allocator();
+    const load = rules.graph_load;
+    var stores = try Inputs.StoreHost(load, @import("project.zig").initialWorkspaceStore).init(scratch, null);
+
+    const loaded = load.executeIn(scratch, &.{
+        .path = path,
+        .graph = action == .PackageGraph,
+        .limit = std.math.maxInt(usize),
+        .inspect = action == .PackageInspect,
+    }, &stores, io) catch |err| {
+        if (action == .PackageInspect) return err;
+
+        return displayFailure(errors, path, err);
     };
 
-    defer allocator.free(source);
+    if (loaded.out_of_memory orelse false) return error.OutOfMemory;
 
-    var result = try manifest.parse(allocator, source);
+    if (loaded.diagnostic) |diagnostic| {
+        try errors.print("{s}\n", .{diagnostic});
 
-    defer result.deinit();
+        return false;
+    }
 
-    switch (result.value) {
-        .diagnostic => |issue| {
-            try errors.print("{s}:{d}:{d}: manifest: {s}\n", .{ path, issue.line, issue.column, issue.message });
+    if (loaded.body) |body| {
+        try output.writeAll(body);
 
-            return false;
-        },
-        .data => |data| {
-            try std.json.Stringify.value(data, .{ .whitespace = .indent_2 }, output);
-            try output.writeByte('\n');
-        },
+        return true;
+    }
+
+    var row_memory = std.heap.ArenaAllocator.init(allocator);
+
+    defer row_memory.deinit();
+
+    for (0..@as(usize, @intCast(loaded.row_count))) |index| {
+        const rendered = try rules.graph_presentation_row.executeIn(row_memory.allocator(), &.{
+            .members = loaded.members.?,
+            .graph = loaded.loaded,
+            .index = index,
+            .count = loaded.row_count,
+        });
+
+        try output.writeAll(rendered);
+
+        _ = row_memory.reset(.retain_capacity);
     }
 
     return true;
+}
+
+fn displayFailure(writer: *std.Io.Writer, path: []const u8, err: anyerror) !bool {
+    if (err == error.OutOfMemory) return err;
+    try writer.print("{s}: {s}\n", .{ path, @errorName(err) });
+
+    return false;
 }
 
 fn initialize(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8, output: *std.Io.Writer, errors: *std.Io.Writer) !bool {
@@ -90,30 +120,16 @@ fn initialize(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8
         return false;
     };
 
-    var completed = false;
-
-    defer {
+    file.writeStreamingAll(io, rendered.body.?) catch |err| {
         file.close(io);
+        std.Io.Dir.cwd().deleteFile(io, "pkg.yaml") catch {};
 
-        if (!completed) std.Io.Dir.cwd().deleteFile(io, "pkg.yaml") catch {};
-    }
-
-    var buffer: [4096]u8 = undefined;
-    var writer = file.writer(io, &buffer);
-
-    writer.interface.writeAll(rendered.body.?) catch {
-        try errors.print("pkg.yaml: {s}\n", .{@errorName(writer.err.?)});
+        try errors.print("pkg.yaml: {s}\n", .{@errorName(err)});
 
         return false;
     };
 
-    writer.interface.flush() catch {
-        try errors.print("pkg.yaml: {s}\n", .{@errorName(writer.err.?)});
-
-        return false;
-    };
-
-    completed = true;
+    file.close(io);
 
     try output.writeAll("Created pkg.yaml\n");
 

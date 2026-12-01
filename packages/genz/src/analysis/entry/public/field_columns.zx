@@ -1,53 +1,28 @@
-import bytes from "std:bytes"
-import readU32 from "core/column_view/u32"
-import memory from "memory"
+import append from "../../../ast/fields/append"
+import empty from "../../../ast/fields/empty"
+import read from "../../../ast/fields/read"
 
-import type { ReadColumn } from "memory"
 import type { Columns as Output } from "../../../ast/fields/model"
+import type { Rows } from "../../../ast/fields/read"
 
-export type Input = {
-    count: u64,
-    name: ReadColumn,
-    value: ReadColumn,
-    default_value: ReadColumn,
-    comptime_parameter: ReadColumn
-}
+export type Input = Rows
 
 export default function (in: Input): Output {
-    const names: u8[][] = []
-    const ids: u32[] = []
-    const defaults: u32?[] = []
-    const comptimes: bool[] = []
-
     return loop({
         row: 0,
-        name: names,
-        value: ids,
-        default_value: defaults,
-        comptime_parameter: comptimes
+        fields: empty({})
     }, {
         while: state => state.row < in.count,
         next: state => {
-            const row = state.row
-            const text = memory.readTextColumn(in.name, row, false) ?? ""
-            const name = bytes.fromText(text)
-
-            const value = readU32({
-                ...in.value,
-                row
+            state.fields = append({
+                table: state.fields,
+                ...read({
+                    rows: in,
+                    row: state.row
+                })
             })
-
-            const initial = memory.readColumnOptionalU32(in.default_value, row)
-            const flag = memory.readFixedBytes(in.comptime_parameter, row, 1)
-            const compile_time = flag[0] != 0
-
-            state.name = state.name.push(name)[0]
-            state.value = state.value.push(value)[0]
-            state.default_value = state.default_value.push(initial)[0]
-            state.comptime_parameter =
-                state.comptime_parameter.push(compile_time)[0]
             state.row += 1
         },
-        return: state => state.omit(["row"])
+        return: state => state.fields
     })
 }

@@ -98,18 +98,16 @@
                 />
             </Task>
 
-            <Task name="entry_body">
-                <Call
-                    fn="submit"
-                    in={Workflow.Step.Entry}
-                    setter={[$store.emission.operation]}
-                />
-            </Task>
-
             <Call
-                fn="submit"
-                in={Workflow.Step.ValueEntry}
-                setter={[$store.emission.operation]}
+                module="public_entries"
+                in={{
+                    writer: $in.writer,
+                    frame: $in.frame,
+                    input_type: $in.shape.input,
+                    output_type: $in.shape.output,
+                    facts: $in.public,
+                    kinds: $in.shape.types.kinds
+                }}
             />
 
             <If on={$in.local}>

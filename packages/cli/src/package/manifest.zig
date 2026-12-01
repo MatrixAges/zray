@@ -4,40 +4,9 @@ const abi_columns = @import("zx").columns;
 const model = @import("manifest/model.zig");
 const rule = @import("cli_source").manifest_decode;
 const Nodes = @FieldType(std.meta.Child(rule.Input), "document");
-pub const Value = Parsed(model.Manifest);
+const Parsed = union(enum) { data: *const abi.ManifestData, diagnostic: model.Diagnostic };
 
-fn Parsed(comptime Data: type) type {
-    return union(enum) { data: Data, diagnostic: model.Diagnostic };
-}
-
-pub const Result = struct {
-    arena: std.heap.ArenaAllocator,
-    value: Value,
-    pub fn deinit(self: *Result) void {
-        self.arena.deinit();
-
-        self.* = undefined;
-    }
-};
-
-pub fn parse(allocator: std.mem.Allocator, source: []const u8) !Result {
-    var arena = std.heap.ArenaAllocator.init(allocator);
-
-    errdefer arena.deinit();
-
-    const value = try parseInto(arena.allocator(), source);
-
-    return .{ .arena = arena, .value = value };
-}
-
-pub fn parseInto(allocator: std.mem.Allocator, source: []const u8) !Value {
-    return switch (try parseDocument(allocator, source)) {
-        .data => |data| .{ .data = try materialize(allocator, data, false) },
-        .diagnostic => |issue| .{ .diagnostic = issue },
-    };
-}
-
-fn parseDocument(allocator: std.mem.Allocator, source: []const u8) !Parsed(*const abi.ManifestData) {
+fn parseDocument(allocator: std.mem.Allocator, source: []const u8) !Parsed {
     var parser: c.yaml_parser_t = undefined;
 
     if (c.yaml_parser_initialize(&parser) == 0) return error.OutOfMemory;
@@ -144,20 +113,15 @@ fn items(input: *const c.yaml_node_t) ?[]const u32 {
 const Manifest = model.Manifest;
 const abi = @import("cli_abi").layouts.@"zig:package_workspace_host";
 
-pub fn parsePackageManifest(allocator: std.mem.Allocator, bytes: []const u8, with_layout: bool) !*const abi.ParsedManifest {
+pub fn parsePackageManifest(allocator: std.mem.Allocator, bytes: []const u8) !*const abi.ParsedManifest {
     const value = try parseDocument(allocator, bytes);
     const result = try allocator.create(abi.ParsedManifest);
 
     result.* = switch (value) {
-        .data => |data| decoded: {
-            const layout = if (with_layout and std.unicode.utf8ValidateSlice(bytes)) try scanManifestLayout(allocator, bytes) else null;
-
-            break :decoded .{ .data = data, .diagnostic = null, .layout = layout };
-        },
+        .data => |data| .{ .data = data, .diagnostic = null },
         .diagnostic => |issue| .{
             .data = null,
             .diagnostic = try abi_columns.bridge(*const abi.ManifestIssue, allocator, issue),
-            .layout = null,
         },
     };
 
@@ -180,7 +144,7 @@ const LayoutToken = struct {
     style: i32,
 };
 
-fn scanManifestLayout(allocator: std.mem.Allocator, source: []const u8) !*const abi.LayoutColumns {
+pub fn scanManifestLayout(allocator: std.mem.Allocator, source: []const u8) !*const abi.LayoutColumns {
     var parser: c.yaml_parser_t = undefined;
 
     if (c.yaml_parser_initialize(&parser) == 0) return error.OutOfMemory;

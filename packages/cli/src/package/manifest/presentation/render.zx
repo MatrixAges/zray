@@ -1,0 +1,90 @@
+import array from "./array"
+import renderDependency from "./dependency"
+import renderExport from "./export_item"
+import renderExternal from "./external"
+import renderInterface from "./interface_item"
+import renderModule from "./module_item"
+import object from "./object"
+import text from "./text"
+import textArray from "./text_array"
+
+import type { ManifestData } from "package_workspace_host"
+
+export type Input = {
+    manifest: ManifestData,
+    indent: string
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { manifest, indent } = in
+
+    const child = `${indent}  `
+    const item = `${child}  `
+
+    const packages = manifest.workspace
+
+    const workspace = match {
+        packages != null => object([
+            [`"packages": ${textArray([packages, item])}`],
+            child
+        ]),
+        _ => "null"
+    }
+
+    const exports = manifest.exports.map(entry => renderExport([
+        entry,
+        item
+    ]))[0]
+
+    const dependencies = manifest.dependencies.map(entry => renderDependency([
+        entry,
+        item
+    ]))[0]
+
+    const development = manifest.dev_dependencies.map(entry => renderDependency([
+        entry,
+        item
+    ]))[0]
+
+    const interfaces = manifest.native_interfaces.map(entry => renderInterface([
+        entry,
+        item
+    ]))[0]
+
+    const externals = manifest.externals.map(entry => renderExternal([
+        entry,
+        item
+    ]))[0]
+
+    const modules = manifest.native_modules.map(entry => renderModule([
+        entry,
+        item
+    ]))[0]
+
+    const visibility = manifest.private ? "true" : "false"
+
+    const fields = [
+        `"name": ${text([manifest.name, child])}`,
+        `"version": ${text([manifest.version, child])}`,
+        `"entry": ${text([manifest.entry, child])}`,
+        `"library": ${text([manifest.library, child])}`,
+        `"exports": ${array([exports, child])}`,
+        `"private": ${visibility}`,
+        `"dependencies": ${array([dependencies, child])}`,
+        `"dev_dependencies": ${array([development, child])}`,
+        `"workspace": ${workspace}`,
+        `"native_interfaces": ${array([interfaces, child])}`,
+        `"externals": ${array([externals, child])}`,
+        `"native_modules": ${array([modules, child])}`,
+        `"libraries": ${textArray([manifest.libraries, child])}`,
+        `"include_paths": ${textArray([manifest.include_paths, child])}`,
+        `"library_paths": ${textArray([manifest.library_paths, child])}`
+    ]
+
+    return object([
+        fields,
+        indent
+    ])
+}

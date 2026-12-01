@@ -1,22 +1,27 @@
 <Module>
     <Type from="model" as="Store" />
 
-    <Args in={Store.RootStep} out={Store.Step} />
+    <Args in={Store.Input} out={Store.Input} />
 
-    <Store from="seen" as="seen" />
+    <If on={$in.index < $in.paths.count}>
+        <Call fn="roots_data" in={$in} />
 
-    <Loop on={$in.paths != null && $in.index < $in.root_count}>
-        <Call module="load_root" in={$in} />
-    </Loop>
+        <If on={$ctx.roots_data.path != null}>
+            <Return
+                value={{
+                    ...$ctx.roots_data,
+                    phase: Store.Phase.ReadRoot
+                }}
+            />
+        </If>
 
-    <Call
-        fn="next_root"
-        in={{
-            root_count: $in.root_count,
-            index: $ctx.load_root.index,
-            visited: $store.seen.visited
+        <Return value={$ctx.roots_data} />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Store.Phase.Graph
         }}
     />
-
-    <Return value={$ctx.next_root} />
 </Module>

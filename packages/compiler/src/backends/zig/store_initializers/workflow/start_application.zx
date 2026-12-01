@@ -1,0 +1,34 @@
+import capacityFor from "core/bytes/index/fixed_capacity"
+import { max_u64 } from "core/const"
+
+import { Status } from "./model"
+
+import type { Cursor as Output, Input } from "./model"
+
+export default function (in: Input): Output {
+    const capacity = match {
+        in.plan.count > 1 => capacityFor({
+            count: in.plan.count,
+            limit: max_u64
+        }),
+        _ => 0
+    }
+
+    const empty: u64[] = []
+    const zero: u64 = 0
+
+    const buckets = loop(empty, {
+        while: values => values.length < capacity,
+        next: values => {
+            values = values.push(zero)[0]
+        }
+    })
+
+    return {
+        ...in,
+        row: 0,
+        values: [],
+        buckets,
+        status: Status.Ready
+    }
+}

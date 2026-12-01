@@ -1,0 +1,46 @@
+import integer from "std:integer"
+
+import type { Scanned } from "../../../dependency_graph/reference/model"
+import type { Output } from "./reference_model"
+import type { PublishedReference } from "./references"
+
+export type Input = {
+    scanned: Scanned,
+    entries: PublishedReference[],
+    slots: u64[],
+    value_extent: u64
+}
+
+export default function (in: Input): Output {
+    const { scanned, entries } = in
+
+    const missing = scanned.missing_input
+    const missing_slot: u64? = missing == null ? null : in.slots[missing]
+
+    const flow_extent = scanned.source_extent
+    const value_extent = in.value_extent
+    const source_extent = flow_extent > value_extent ? flow_extent : value_extent
+
+    return {
+        ...scanned.pick([
+            "graph_references",
+            "parallel_tasks",
+            "facts",
+            "unit_firsts",
+            "unit_counts",
+            "step_rows",
+            "events"
+        ]),
+        capacity: {
+            steps: integer.narrow(scanned.steps),
+            calls: integer.narrow(scanned.calls),
+            results: integer.narrow(scanned.results),
+            tasks: integer.narrow(scanned.tasks),
+            groups: integer.narrow(scanned.groups),
+            selections: integer.narrow(scanned.selections)
+        },
+        entries,
+        missing_slot,
+        source_extent
+    }
+}

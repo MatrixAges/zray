@@ -1,0 +1,27 @@
+import type { Row } from "../scanning/model"
+import type { Scan as Output } from "./model"
+
+export type Input = {
+    batch: Row[],
+    columns: Output
+}
+
+export default function (in: Input): Output {
+    return loop({
+        row: 0,
+        columns: in.columns
+    }, {
+        while: state => state.row < in.batch.length,
+        next: state => {
+            const row = in.batch[state.row]
+
+            state.columns = {
+                callees: state.columns.callees.push(row.callees)[0],
+                variants: state.columns.variants.push(row.variants)[0],
+                inline_names: state.columns.inline_names.push(row.inline_names)[0]
+            }
+            state.row += 1
+        },
+        return: state => state.columns
+    })
+}

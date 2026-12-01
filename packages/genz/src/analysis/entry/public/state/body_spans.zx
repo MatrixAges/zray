@@ -1,0 +1,61 @@
+import append from "../../../node_headers/block/sequence/record"
+
+import type { StateConversion } from "ast_rows"
+import type { Sequence as Output } from "../../../node_headers/block/sequence/model"
+
+export type Input = [StateConversion, u64, StateConversion]
+
+export default function (in: Input): Output {
+    const [argument, binding, result] = in
+
+    const conversions = [
+        argument,
+        result
+    ]
+
+    const sequence: Output = {
+        parts: [],
+        last: 0
+    }
+
+    return loop({
+        sequence,
+        index: 0
+    }, {
+        while: state => state.index < conversions.length,
+        next: state => {
+            const conversion = conversions[state.index]
+            const parts = conversion.parts
+
+            const collected = loop({
+                sequence: state.sequence,
+                index: 0
+            }, {
+                while: part => part.index < parts.length,
+                next: part => {
+                    part.sequence = append([
+                        part.sequence,
+                        parts[part.index]
+                    ])
+                    part.index += 1
+                },
+                return: part => part.sequence
+            })
+
+            state.sequence = append([
+                collected,
+                conversion.last
+            ])
+
+            if (state.index == 0) {
+                state.sequence = append([
+                    state.sequence,
+                    binding
+                ])
+            }
+
+            state.index += 1
+        },
+        return: state => state.sequence
+    })
+}

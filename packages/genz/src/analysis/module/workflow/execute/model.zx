@@ -4,6 +4,7 @@ import type { ModuleFunctionForm, Lowering } from "lowering_host"
 import type { Source as Shape } from "../../../shape/model"
 import type { Rows as Exports } from "../../exports/source"
 import type { Step } from "./operation"
+import type { Facts as PublicFacts } from "./public_model"
 
 export { Step } from "./operation"
 
@@ -19,7 +20,8 @@ export type Entry = {
     exports: Exports,
     writer: AstWriter,
     frame: Lowering,
-    shape: Shape.Omit("writer")
+    shape: Shape.Omit("writer"),
+    public: PublicFacts
 }
 
 export type Target = {
@@ -32,7 +34,9 @@ export type Finish = Target & {
 }
 
 export type Function = Target & {
-    form: ModuleFunctionForm
+    form: ModuleFunctionForm,
+    native_modules: string[],
+    native_module?: u32
 }
 
 export type Walk = {

@@ -10,7 +10,7 @@ import type {
     Output as Emission
 } from "../../state/conversion/emit/model"
 import type { Input as ConversionSource } from "../../state/conversion/model"
-import type { Resources } from "../../state/conversion/prepare/model"
+import type { Input as Resources } from "../../state/resources/resolve"
 
 export type Input = {
     value: u32,
@@ -32,7 +32,7 @@ export type Preparation = {
     first: u64,
     count: u64,
     source: ConversionSource.Omit("root", "mode"),
-    resources: Resources,
+    resources: Resources.Omit("plan"),
     shared: bool
 }
 

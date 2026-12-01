@@ -1,13 +1,15 @@
 <Module>
     <Type from="model" as="Worker" />
     <Type from="../../rows" as="AST" />
+    <Type from="comparator_source" as="Source" />
 
-    <Args in={Worker.Input} out={Worker.Output} />
+    <Args in={Source.Input} out={Worker.Output} />
 
     <Store from="parameters" as="parameters" />
     <Store from="../../../tasks/worker/execute/worker_snapshot" as="worker_state" />
 
-    <Call fn="../../rows.astExpressionCount" in={$in.writer} />
+    <Call fn="comparator_source" in={$in} />
+    <Call fn="../../rows.astExpressionCount" in={$ctx.comparator_source.writer} />
 
     <Call
         fn="../prepare"
@@ -21,7 +23,7 @@
     <Call
         fn="../../rows.appendExpressionRows"
         in={[
-            $in.writer,
+            $ctx.comparator_source.writer,
             {
                 expression: {
                     source: $ctx.prepare.expressions,
@@ -34,16 +36,16 @@
     <Call
         fn="index.ownedParameters"
         in={{
-            ...$in.facts,
-            active: $in.state_active,
-            symbols: $in.parameters
+            ...$ctx.comparator_source.facts,
+            active: $ctx.comparator_source.state_active,
+            symbols: $ctx.comparator_source.parameters
         }}
     />
 
     <Call
         fn="../../../scope/capture_names"
         in={[
-            $in.parameters,
+            $ctx.comparator_source.parameters,
             $store.worker_state.state.names
         ]}
     />
@@ -52,7 +54,7 @@
         fn="bind_parameters"
         in={[
             $ctx.ownedParameters,
-            $in.parameters,
+            $ctx.comparator_source.parameters,
             [
                 $ctx.prepare.left_name,
                 $ctx.prepare.right_name,
@@ -66,8 +68,8 @@
     <Call
         fn="index.lowerExpression"
         in={[
-            $in.worker,
-            $in.body_expr,
+            $ctx.comparator_source.worker,
+            $ctx.comparator_source.body_expr,
             false,
             null,
             null,
@@ -84,9 +86,9 @@
     <Call
         fn="prepare_operands"
         in={{
-            worker_writer: $in.worker_writer,
-            parameters: $in.parameters,
-            list_type: $in.list_type,
+            worker_writer: $ctx.comparator_source.worker_writer,
+            parameters: $ctx.comparator_source.parameters,
+            list_type: $ctx.comparator_source.list_type,
             used_symbols: $store.worker_state.state.used,
             left: $ctx.prepare.left,
             right: $ctx.prepare.right
@@ -100,8 +102,8 @@
     <Call
         fn="index.lowerType"
         in={[
-            $in.lower,
-            $in.output_type,
+            $ctx.comparator_source.lower,
+            $ctx.comparator_source.output_type,
             false
         ]}
     />
@@ -115,7 +117,7 @@
     <Call
         fn="uses_environment"
         in={{
-            parameters: $in.parameters,
+            parameters: $ctx.comparator_source.parameters,
             used: $store.worker_state.state.used
         }}
     />
@@ -123,7 +125,7 @@
     <Call
         fn="index.collectAstSpans"
         in={[
-            $in.worker_writer,
+            $ctx.comparator_source.worker_writer,
             [],
             [],
             $store.worker_state.state.references,
@@ -137,14 +139,19 @@
 
     <Call fn="index.leftOperandSpan" in={$ctx.operand.spans[0]} />
     <Call fn="index.rightOperandSpan" in={$ctx.operand.spans[1]} />
-    <Call fn="../../../../ast/rows/uncaptured_origin" in={$in.writer} />
-    <Call fn="../../rows.astDeclarationCount" in={$in.writer} />
+
+    <Call
+        fn="../../../../ast/rows/uncaptured_origin"
+        in={$ctx.comparator_source.writer}
+    />
+
+    <Call fn="../../rows.astDeclarationCount" in={$ctx.comparator_source.writer} />
 
     <Call
         module="../build"
         in={{
-            child: $in.child,
-            errors: $in.errors,
+            child: $ctx.comparator_source.child,
+            errors: $ctx.comparator_source.errors,
             output_type: $ctx.lowerType,
             value: $ctx.lowerExpression,
             raw: $ctx.operand.raw,
@@ -165,7 +172,7 @@
     <Call
         module="publish"
         in={{
-            writer: $in.writer,
+            writer: $ctx.comparator_source.writer,
             fragment: $ctx.build
         }}
     />

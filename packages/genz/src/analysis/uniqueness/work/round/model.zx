@@ -23,7 +23,9 @@ export type Request = {
     state: State,
     slots: u64[],
     phase: Phase,
-    following: bool
+    following: bool,
+    workers: u64,
+    persistent: bool
 }
 
 export type Take = Request & {
@@ -31,15 +33,24 @@ export type Take = Request & {
 }
 
 export type Visit = {
-    body?: u64,
+    claim: Claim,
     dequeued?: u64,
-    exhausted: bool,
-    pending_start: u64,
-    pending_first: u64,
-    pending_second: u64,
-    grew: bool,
-    prefetch: bool,
+    prefetch?: Prefetch,
     cursor: Cursor
+}
+
+export type Claim = {
+    body?: u64,
+    exhausted: bool,
+    grew: bool
+}
+
+export type Prefetch = {
+    start: u64,
+    first: u64,
+    second: u64,
+    workers: u64,
+    probe: bool
 }
 
 export type Settlement = Notify.Omit("demand_body") & {

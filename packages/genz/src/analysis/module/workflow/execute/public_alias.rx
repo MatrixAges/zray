@@ -1,0 +1,39 @@
+<Module>
+    <Type from="public_model" as="Alias" />
+
+    <Args in={Alias.Input} out={void} />
+
+    <Store from="emission" as="emission" />
+
+    <Call fn="../../../../ast/rows/uncaptured_origin" in={$in.writer} />
+
+    <Call
+        fn="../../../entry/public/alias"
+        in={{
+            ...$in.omit(["writer"]),
+            bases: $ctx.uncaptured_origin
+        }}
+    />
+
+    <Call
+        fn="public_model.publishAstRows"
+        in={[
+            $in.writer,
+            {
+                expression: {
+                    source: $ctx.alias.expressions,
+                    ownership: Alias.AstPayloadOwnership.BorrowingText
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="publish_declarations"
+        in={{
+            rows: $ctx.alias.declarations,
+            borrow_text: true
+        }}
+        setter={[$store.emission.operation]}
+    />
+</Module>

@@ -1,9 +1,12 @@
+import type { Output as AbiOutput } from "../../../abi/workflow"
 import type { Input as Workspace } from "../../../workspace_files/model"
 import type { Generated } from "./model"
 import type { WorkspaceRendering } from "./turn"
 
 export type Input = {
     separator: string,
+    entry: string,
+    abi: AbiOutput,
     generated: Generated,
     rendered: WorkspaceRendering
 }
@@ -11,19 +14,19 @@ export type Input = {
 export type Output = Workspace
 
 export default function (in: Input): Output {
-    const { separator, generated, rendered } = in
+    const { separator, entry, abi, generated, rendered } = in
 
     return {
         separator,
         identity: {
-            entry: rendered.entry,
-            abi: rendered.abi.source,
+            entry,
+            abi: abi.source,
             runner: rendered.runner,
             result: rendered.result,
             configuration: rendered.configuration,
             graph: rendered.graph
         },
-        views: rendered.abi.views,
+        views: abi.views,
         modules: {
             count: generated.count,
             paths: generated.names,

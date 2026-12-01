@@ -1,9 +1,7 @@
-import bytes from "std:bytes"
 import rowList from "core/column_view/row_list"
 import { borrowU8Range } from "memory"
 
-import { Storage } from "./referenced/model"
-import tags from "./tags"
+import compareColumn from "./referenced/column"
 
 import type { Range as Input } from "./range"
 
@@ -14,22 +12,22 @@ export default function (in: Input): Output {
 
     const headers = layout.headers
 
-    const equal = loop({
+    return loop({
         index: 0,
         equal: true
     }, {
-        while: state => state.equal && state.index < headers.storage.length,
+        while: state => state.equal && state.index < headers.length,
         next: state => {
-            const index = state.index
-            const width = headers.widths[index]
+            const column = headers[state.index]
+            const { width } = column
             const left = rowList({
                 row: earlier,
-                offset: headers.offsets[index],
+                offset: column.offset,
                 width
             })
             const right = rowList({
                 row: current,
-                offset: headers.current_offsets[index],
+                offset: column.current,
                 width
             })
 
@@ -38,33 +36,14 @@ export default function (in: Input): Output {
             const lhs = borrowU8Range(left, start, count)
             const rhs = borrowU8Range(right, start, count)
 
-            state.equal = match headers.storage[index] {
-                Storage.Tags => tags({
-                    left: lhs,
-                    right: rhs,
-                    mask: headers.masks[index]
-                }),
-                _ => bytes.equals(lhs, rhs)
-            }
+            state.equal = compareColumn({
+                left: lhs,
+                right: rhs,
+                width,
+                mask: column.mask,
+                storage: column.storage
+            })
             state.index += 1
-        },
-        return: state => state.equal
-    })
-
-    return loop({
-        row: first,
-        equal
-    }, {
-        while: state => state.equal && state.row < end,
-        next: state => {
-            const row = state.row
-            const module =
-                in.earlier_native_modules[row] == in.current_native_modules[row]
-            const root = in.earlier_roots[row] == in.current_roots[row]
-
-            state.equal =
-                module && root && in.earlier_files[row] == in.current_files[row]
-            state.row += 1
         },
         return: state => state.equal
     })

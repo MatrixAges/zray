@@ -1,6 +1,5 @@
 <Module>
     <Type from="model" as="Reuse" />
-    <Type from="../names" as="Names" />
 
     <Args in={Reuse.Job} out={Reuse.Output} />
 
@@ -52,11 +51,8 @@
             fn="../names"
             in={{
                 names: $in.names,
-                saved: [],
                 symbols: $ctx.plan.alias_symbols,
-                sources: $ctx.plan.alias_sources,
-                replacements: [],
-                action: Names.Action.Bind
+                sources: $ctx.plan.alias_sources
             }}
         />
 
@@ -64,7 +60,7 @@
             value={{
                 ...$ctx.plan,
                 candidates: $ctx.scan.candidates,
-                saved: $ctx.names.saved,
+                restore: $ctx.names.restore,
                 updates: $ctx.names.updates
             }}
         />

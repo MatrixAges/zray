@@ -1,70 +1,41 @@
-import dependencies from "./dependencies"
+import object from "../../manifest/presentation/object"
+import manifestText from "../../manifest/presentation/render"
+import text from "../../manifest/presentation/text"
+import selectRow from "./select_row"
 
-import type { ManifestData } from "package_workspace_host"
-import type { Output as Members } from "../../project/members"
-import type { Loaded } from "../model"
+import type { Input as Selection } from "./select_row"
 
-export type Input = {
-    members: Members,
-    graph?: Loaded,
-    index: u64
+export type Input = Selection & {
+    count: u64
 }
 
-export type Output = {
-    path: string,
-    manifest?: ManifestData,
-    dependencies?: string
-}
+export type Output = string
 
 export default function (in: Input): Output {
-    const { members, graph, index } = in
+    const row = selectRow(in.omit(["count"]))
+    const data = row.manifest
 
-    if (graph == null) {
-        return {
-            path: members.paths[index],
-            manifest: members.manifests[index]
-        }
+    const manifest = match {
+        data != null => manifestText({
+            manifest: data,
+            indent: "    "
+        }),
+        _ => "null"
     }
 
-    const { installed, origins, workspace } = graph.result
+    const fields = [
+        `"path": ${text([row.path, "    "])}`,
+        `"manifest": ${manifest}`
+    ]
 
-    if (installed != null && origins != null) {
-        const row = installed[index]
-
-        const manifest =
-            row.member == null ? row.manifest : members.manifests[row.member]
-
-        const targets = origins.locked.edges.targets.values ?? []
-        const locked = targets[index]
-
-        return {
-            path: row.path,
-            manifest,
-            dependencies: dependencies({
-                workspace: [],
-                locked,
-                start: 0,
-                end: locked.length
-            })
-        }
+    const members = match {
+        row.dependencies != null =>
+            fields.push(`"dependencies": ${row.dependencies}`)[0],
+        _ => fields
     }
 
-    if (workspace == null) {
-        return {
-            path: members.paths[index],
-            manifest: members.manifests[index],
-            dependencies: "[]"
-        }
-    }
+    const first = in.index == 0 ? "[\n  " : ",\n  "
+    const last = in.index + 1 == in.count ? "\n]\n" : ""
 
-    return {
-        path: members.paths[index],
-        manifest: members.manifests[index],
-        dependencies: dependencies({
-            workspace: workspace.edges,
-            locked: [],
-            start: workspace.offsets[index],
-            end: workspace.offsets[index + 1]
-        })
-    }
+    return `${first}${object([members, "  "])}${last}`
 }

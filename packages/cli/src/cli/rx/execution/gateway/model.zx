@@ -1,4 +1,6 @@
-import type { GatewayRoutes, GatewayService } from "rx_execution_host"
+import type { GatewayRoutes } from "rx_collection_host"
+import type { Export } from "../../../package/manifest/decode/model"
+import type { ProjectPaths } from "../../collection/model"
 
 export type AnalysisInput = {
     root: string,
@@ -24,13 +26,8 @@ export enum AnalysisOutcome {
     OutsideProject
 }
 
-export type Paths = {
-    root: string,
-    owner: string
-}
-
 export type AnalysisStep = {
     outcome: AnalysisOutcome,
-    paths?: Paths,
-    services?: GatewayService[]
+    paths?: ProjectPaths,
+    services?: Export[]
 }

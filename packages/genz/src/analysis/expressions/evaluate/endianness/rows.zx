@@ -1,0 +1,40 @@
+import empty from "../../../../ast/expressions/empty"
+import emptyForms from "../../../../ast/expressions/forms/empty"
+import { ExpressionsKind } from "../../../../printer/model/expressions"
+import { big_endian, little_endian } from "./const"
+import emit from "./emit"
+
+import type { Output } from "./emit"
+import type { Comparison } from "./model"
+
+export type Input = {
+    comparison: Comparison,
+    base: u32
+}
+
+export default function (in: Input): Output {
+    const { comparison, base } = in
+
+    const little = comparison.literal == little_endian
+
+    if (!little && comparison.literal != big_endian) {
+        return {
+            rows: {
+                ...empty({}),
+                tags: [ExpressionsKind.Boolean],
+                offsets: [0]
+            },
+            forms: {
+                ...emptyForms({}),
+                boolean: [!comparison.equal]
+            },
+            root: base,
+            valid: true
+        }
+    }
+
+    return emit({
+        base,
+        little: little == comparison.equal
+    })
+}

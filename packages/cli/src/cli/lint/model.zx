@@ -58,6 +58,11 @@ export type SourceDocument = {
     source: u8[]
 }
 
+export enum FatalRead {
+    OutOfMemory,
+    Canceled
+}
+
 export enum SourceStage {
     Start,
     ParseRx,
@@ -74,7 +79,9 @@ export type SourceInput = SourceDocument & {
     maximum_lines?: u64,
     formatting_notice: string,
     issue?: SourceIssue,
-    formatted?: u8[]
+    formatted?: u8[],
+    read_diagnostic?: string,
+    fatal_read?: FatalRead
 }
 
 export type SourceStep = {

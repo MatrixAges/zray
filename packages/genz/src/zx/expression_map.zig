@@ -144,16 +144,8 @@ pub fn Map(comptime Key: type) type {
         }
         pub fn get(self: *const Self, key: Key) ?node.ExpressionId {
             if (!generated) return self.state.get(key);
-            if (self.state.count == 0) return null;
 
-            const entry = @import("generated_cache_read");
-            const Input = std.meta.Child(entry.Input);
-            const state = self.view(std.meta.Child(@FieldType(Input, "state")));
-            const input: Input = .{ .state = &state, .key = @backingInt(key) };
-            var fixed = std.heap.FixedBufferAllocator.init(&.{});
-            const value = zx.columns.invoke(entry.executeValue, fixed.allocator(), &input) catch unreachable;
-
-            return if (value) |id| @fromBackingInt(id) else null;
+            return self.lookup(key, null, .{});
         }
         pub fn read(self: *const Self, key: Key, reads: []u64, probe: Probe) ?node.ExpressionId {
             if (!generated) {
@@ -164,6 +156,9 @@ pub fn Map(comptime Key: type) type {
                 return @fromBackingInt(value);
             }
 
+            return self.lookup(key, reads, probe);
+        }
+        fn lookup(self: *const Self, key: Key, reads: ?[]u64, probe: Probe) ?node.ExpressionId {
             if (probe.checked and probe.value == null) return null;
             if (!probe.checked and self.state.count == 0) return null;
 
@@ -174,13 +169,10 @@ pub fn Map(comptime Key: type) type {
             var fixed = std.heap.FixedBufferAllocator.init(&.{});
             const result = zx.columns.invoke(entry.executeValue, fixed.allocator(), &input) catch unreachable;
 
-            if (result.reads) |next| {
-                reads[@backingInt(key)] = next;
-            }
+            if (result.reads) |next| reads.?[@backingInt(key)] = next;
 
             return if (result.value) |id| @fromBackingInt(id) else null;
         }
-
         pub fn contains(self: *const Self, key: Key) bool {
             if (!generated) return self.state.contains(key);
 

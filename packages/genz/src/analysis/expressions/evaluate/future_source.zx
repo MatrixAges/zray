@@ -1,11 +1,21 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import type { Expressions as AllExpressions } from "./model"
 import type { Input as Regular } from "./regular"
 
 export { lowerExpression } from "lowering_host"
 
-export type Input = Regular.Pick("frame", "writer", "id", "kind", "expressions")
+export type Expressions = AllExpressions.Pick(
+    "payloads",
+    "kinds",
+    "cancellations",
+    "awaits"
+)
+
+export type Input = Regular.Pick("frame", "writer", "id", "kind") & {
+    expressions: Expressions
+}
 
 export type Output = Regular.Pick("frame", "writer") & {
     child: u32,

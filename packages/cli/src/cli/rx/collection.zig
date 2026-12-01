@@ -18,6 +18,7 @@ pub const Options = struct {
     libraries: ?*@import("../library/inputs.zig") = null,
     retained_source_allocator: ?std.mem.Allocator = null,
     texts: ?*Text.Cache = null,
+    gateway_execution: bool = false,
 };
 
 pub const GatewaySource = struct { path: []const u8, node: rx.ast.Node };
@@ -45,7 +46,7 @@ pub const Result = struct {
     }
 };
 
-pub fn gatewayRoutes(allocator: std.mem.Allocator, definition: *const gateway.Definition) !*const GatewayRoutes {
+fn gatewayRoutes(allocator: std.mem.Allocator, definition: *const gateway.Definition) !*const GatewayRoutes {
     return @import("cli_source").gateway_route_services.executeIn(allocator, &.{ .services = @ptrCast(&@import("zx").memory.borrowTextColumn("service", definition.routes)), .service_routes = definition.service_routes });
 }
 
@@ -63,10 +64,6 @@ pub fn load(allocator: std.mem.Allocator, options: Options) !?Result {
     return result;
 }
 
-pub fn outside(path: []const u8) bool {
-    return (@import("cli_source").rx_collection_escape.executeIn(.failing, path) catch unreachable) != null;
-}
-
 const Collector = @import("references/collector.zig");
 const PhysicalResolution = @import("cli_abi").layouts.@"zig:rx_collection_host".PhysicalResolution;
 const FileRead = @import("cli_abi").layouts.@"zig:rx_collection_host".FileRead;
@@ -81,7 +78,7 @@ pub const State = struct {
     project: compiler.project.Options,
     cache: *compiler.project.ParseCache,
     reference_memory: std.heap.ArenaAllocator,
-    references: std.ArrayList([]const u8) = .empty,
+    references: std.ArrayList(*const Collector.SourceReference) = .empty,
     documents: std.ArrayList(Document) = .empty,
     checked: ?rx.Result = null,
     pub const Document = union(enum) {
@@ -124,6 +121,7 @@ pub const State = struct {
             .entry = options.entry,
             .root = root,
             .physical_root = physical_root,
+            .gateway_execution = options.gateway_execution,
         })).*;
 
         var physical: PhysicalResolution = undefined;
@@ -138,7 +136,7 @@ pub const State = struct {
             switch (input.phase) {
                 .ChoosePath => input.chosen = try selectCollectionPath(&state, input.index, input.candidate.?, input.select_zx),
                 .ResolvePhysical => {
-                    physical = try resolveCollectionPhysicalPath(&state, input.selected.?.absolute);
+                    physical = try resolveCollectionPhysicalPath(&state, input.selected.?.absolute, input.reference.?.owner != null);
                     input.physical = &physical;
                 },
                 .Read => {
@@ -217,7 +215,7 @@ pub const State = struct {
         };
     }
     pub fn fileUnavailable(_: *State, err: anyerror) !FileRead {
-        if (err == error.OutOfMemory) return err;
+        if (err == error.OutOfMemory or err == error.Canceled) return err;
 
         return .{
             .problem = @errorName(err),
@@ -245,7 +243,7 @@ fn selectCollectionPath(self: *State, row: u64, candidate: []const u8, select_zx
     return absolute;
 }
 
-fn resolveCollectionPhysicalPath(self: *State, absolute: []const u8) !PhysicalResolution {
+fn resolveCollectionPhysicalPath(self: *State, absolute: []const u8, required: bool) !PhysicalResolution {
     const options = self.options;
 
     if (options.inputs) |inputs| try inputs.add(options.io, absolute);
@@ -258,6 +256,9 @@ fn resolveCollectionPhysicalPath(self: *State, absolute: []const u8) !PhysicalRe
             .problem = problem.problem,
         };
     };
+
+    if (required and self.project.package_scopes.len != 0)
+        try @import("../../package/project.zig").validateWithInputs(options.io, self.allocator, absolute, self.project.package_scopes, options.inputs);
 
     return .{
         .real = real,
@@ -287,7 +288,7 @@ const abi = @import("cli_abi");
 const CollectionDocument = abi.layouts.@"zig:rx_collection_host".CollectionDocument;
 const XmlValidation = abi.native.@"zig:rx_collection_host".XmlValidation;
 
-fn collectZxReferences(self: *State, file: *const CollectionDocument) ![]const []const u8 {
+fn collectZxReferences(self: *State, file: *const CollectionDocument) ![]const *const Collector.SourceReference {
     self.documents.items[@intCast(file.row)] = .{ .zx = .{ .path = file.relative, .source = file.source } };
 
     const parsed = try self.cache.getModule(file.source, file.absolute);
@@ -333,9 +334,7 @@ fn validateCollectionXml(self: *State, row: u64) !XmlValidation {
 
     const data = checked.value.data;
 
-    if (data == .gateway and (data.gateway.attributes.protocol orelse .http) == .http) return .HttpGateway;
-
-    return .Valid;
+    return if (data != .gateway) .Valid else if ((data.gateway.attributes.protocol orelse .http) == .http) .HttpGateway else .OtherGateway;
 }
 
 fn prepareCollectionGateway(self: *State, row: u64) !?*const GatewayRoutes {
@@ -365,9 +364,11 @@ fn prepareCollectionGateway(self: *State, row: u64) !?*const GatewayRoutes {
     return null;
 }
 
-fn collectXmlReferences(self: *State, row: u64, absolute: []const u8) !?[]const []const u8 {
+fn collectXmlReferences(self: *State, row: u64, absolute: []const u8) !?[]const *const Collector.SourceReference {
     var collector = self.collector(absolute);
     const module = self.documents.items[@intCast(row)].xml.module;
+
+    if (!self.options.gateway_execution) collector.document = module.path;
 
     rx_analysis.project.source_graph.references.collect(&collector, module) catch |err| {
         if (err == error.InvalidSourceGraph) return null;

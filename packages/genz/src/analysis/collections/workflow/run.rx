@@ -1,11 +1,14 @@
 <Module>
     <Type from="model" as="Flow" />
+    <Type from="prepare_operation" as="Source" />
 
-    <Args in={Flow.Input} out={u32} />
+    <Args in={Source.Input} out={u32} />
+
+    <Call fn="prepare_operation" in={$in} />
 
     <Call
         module="target"
-        in={$in.pick([
+        in={$ctx.prepare_operation.pick([
             "ast",
             "represented",
             "kind",
@@ -13,11 +16,11 @@
         ])}
     />
 
-    <If on={$in.kind == Flow.CollectionKind.Slice}>
+    <If on={$ctx.prepare_operation.kind == Flow.CollectionKind.Slice}>
         <Call
             module="slice"
             in={{
-                ...$in,
+                ...$ctx.prepare_operation,
                 detached: false,
                 ...$ctx.target
             }}
@@ -28,7 +31,7 @@
 
     <Call
         fn="ownership"
-        in={$in.pick([
+        in={$ctx.prepare_operation.pick([
             "target",
             "store_backed",
             "frontier",
@@ -42,7 +45,7 @@
     <Call
         module="operation"
         in={{
-            ...$in,
+            ...$ctx.prepare_operation,
             ...$ctx.ownership,
             ...$ctx.target
         }}
@@ -51,14 +54,14 @@
     <Call
         module="result"
         in={{
-            ast: $in.ast,
+            ast: $ctx.prepare_operation.ast,
             result: $ctx.operation,
-            removed_only: $in.removed_only,
-            state_active: $in.state_active,
-            result_selected: $in.result_selected,
-            result_type: $in.result_type,
-            conversion: $in.conversion,
-            layout: $in.layout
+            removed_only: $ctx.prepare_operation.removed_only,
+            state_active: $ctx.prepare_operation.state_active,
+            result_selected: $ctx.prepare_operation.result_selected,
+            result_type: $ctx.prepare_operation.result_type,
+            conversion: $ctx.prepare_operation.conversion,
+            layout: $ctx.prepare_operation.layout
         }}
     />
 

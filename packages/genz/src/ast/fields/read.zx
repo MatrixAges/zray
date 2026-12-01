@@ -1,0 +1,41 @@
+import bytes from "std:bytes"
+import readBool from "core/column_view/bool"
+import readU32 from "core/column_view/u32"
+import memory from "memory"
+
+import type { ReadColumn } from "memory"
+import type { Field as Output } from "./model"
+
+export type Rows = {
+    count: u64,
+    name: ReadColumn,
+    value: ReadColumn,
+    default_value: ReadColumn,
+    comptime_parameter: ReadColumn
+}
+
+export type Input = {
+    rows: Rows,
+    row: u64,
+    name?: string
+}
+
+export default function (in: Input): Output {
+    const { rows, row, name } = in
+
+    return {
+        name: match {
+            name != null => bytes.fromText(name),
+            _ => bytes.fromText(memory.readTextColumn(rows.name, row, false) ?? "")
+        },
+        value: readU32({
+            ...rows.value,
+            row
+        }),
+        default_value: memory.readColumnOptionalU32(rows.default_value, row),
+        comptime_parameter: readBool({
+            column: rows.comptime_parameter,
+            row
+        })
+    }
+}

@@ -1,0 +1,44 @@
+<Module>
+    <Type from="workflow" as="Preparation" />
+
+    <Args in={Preparation.PathCheck} out={Preparation.PathFailure?} />
+
+    <If on={$in.registration != null}>
+        <Call
+            module="../../observation/add"
+            in={{
+                registration: $in.registration,
+                path: $in.source_path,
+                directory_entries: false,
+                backend_input: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="index.physicalRoot"
+        in={[
+            $in.source_path,
+            false
+        ]}
+    />
+
+    <Call
+        fn="index.relative"
+        in={{
+            cwd: $in.physical_root,
+            from: $in.physical_root,
+            to: $ctx.physicalRoot
+        }}
+    />
+
+    <Call fn="../collection/files/escape_diagnostic" />
+
+    <If on={$ctx.escape_diagnostic != null}>
+        <Return value={Preparation.PathFailure.RxSourceOutsideProject} />
+    </If>
+
+    <Call module="validate_scope" in={$in.omit(["physical_root"])} />
+
+    <Return value={$ctx.validate_scope} />
+</Module>

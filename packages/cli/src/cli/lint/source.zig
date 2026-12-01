@@ -8,14 +8,17 @@ const Issue = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(@import("c
 const Formatted = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(@import("cli_source").compile_command.Input), "formatted")));
 const Error = std.mem.Allocator.Error;
 
-pub fn check(context: Compile.Context, source: []const u8) !Compile.Status {
+pub fn run(context: Compile.Context) !Compile.Status {
     var arena = std.heap.ArenaAllocator.init(context.allocator);
 
     defer arena.deinit();
 
     const rule = @import("cli_source").lint_source;
     const allocator = arena.allocator();
-    var input = (try @import("cli_source").initial_lint_source.executeIn(allocator, &.{ .options = &context.options, .source = source, .formatting_notice = lint.source.formatting_required })).*;
+    var input = (try @import("cli_source").initial_lint_source.executeIn(allocator, &.{ .options = &context.options, .formatting_notice = lint.source.formatting_required }, context.io)).*;
+
+    if (input.fatal_read) |failure| return switch (failure) { .OutOfMemory => error.OutOfMemory, .Canceled => error.Canceled };
+
     var syntax: Syntax = .{};
 
     defer syntax.deinit();
@@ -122,19 +125,4 @@ pub fn formatSource(allocator: std.mem.Allocator, source: []const u8, path: []co
         },
         .source => |formatted| return .{ .source = formatted, .issue = null },
     }
-}
-
-pub fn run(context: Compile.Context) !Compile.Status {
-    const path = context.options.input;
-
-    const source = std.Io.Dir.cwd().readFileAlloc(context.io, path, context.allocator, .limited(16 * 1024 * 1024)) catch |err| {
-        if (err == error.OutOfMemory or err == error.Canceled) return err;
-        try context.stderr.print("{s}: {s}\n", .{ path, @errorName(err) });
-
-        return .failed;
-    };
-
-    defer context.allocator.free(source);
-
-    return check(context, source);
 }

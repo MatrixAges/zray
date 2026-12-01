@@ -1,0 +1,23 @@
+<Module>
+    <Type from="../model" as="Collection" />
+
+    <Args in={Collection.ProjectEntry} out={Collection.ProjectPaths} />
+
+    <Call fn="../index.resolvePathParts" in={[$in.root]} />
+
+    <Call
+        fn="../index.relative"
+        in={{
+            cwd: $ctx.resolvePathParts,
+            from: $ctx.resolvePathParts,
+            to: $in.entry
+        }}
+    />
+
+    <Return
+        value={{
+            root: $ctx.resolvePathParts,
+            owner: $ctx.relative
+        }}
+    />
+</Module>

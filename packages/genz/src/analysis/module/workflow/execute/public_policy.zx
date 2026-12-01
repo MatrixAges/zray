@@ -1,0 +1,37 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+
+import policy from "../../../entry/public/policy"
+import { Property } from "../../../state/queries/model"
+import read from "../../../state/queries/read"
+
+import type { Output } from "../../../entry/public/policy"
+import type { PolicyInput as Input } from "./public_model"
+
+export default function (in: Input): Output {
+    const query = in.queries[integers.widen(in.input_type)]
+
+    const represented_input = read({
+        value: query,
+        property: Property.Represented
+    }) || read({
+        value: query,
+        property: Property.InlineRows
+    })
+
+    const output = integers.widen(in.output_type)
+
+    const represented_output = read({
+        value: in.queries[output],
+        property: Property.Represented
+    })
+
+    return policy({
+        tasks: in.tasks,
+        enabled: in.enabled,
+        type_only: false,
+        represented_input,
+        represented_output,
+        output_kind: kind(in.kinds[output])
+    })
+}

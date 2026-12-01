@@ -1,11 +1,28 @@
 import type { AstWriter, ElementStatements } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Input as Conversion } from "../conversion/emit/model"
-import type { Choice } from "./model"
+import type { Source } from "../conversion/prepare/model"
+import type { Choice, Operation } from "./model"
 
 export { default as retainText } from "../../../ast/rows/retain_text"
 
 export type Execute = {
+    source: Source,
+    list: u32,
+    operation: Operation,
+    active: bool,
+    used: bool,
+    value: u32,
+    name: u8[]
+}
+
+export type Prepare = Execute.Pick("source", "value") & {
+    choice: Choice
+}
+
+export type Prepared = Conversion?
+
+export type Publication = {
     frame: Lowering,
     writer: AstWriter,
     choice: Choice,

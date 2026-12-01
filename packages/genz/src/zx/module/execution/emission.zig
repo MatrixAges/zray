@@ -79,11 +79,11 @@ pub fn emitPendingStore(self: *Lower, output: *@import("../../../node/blocks.zig
 }
 
 pub fn emitModuleEntry(frame: *Frame) Error!void {
-    return @import("../../entry.zig").declarations(frame.lowering, &frame.output);
+    return @import("../../entry/seed.zig").declarations(frame.lowering, &frame.output);
 }
 
 pub fn emitModuleValueEntry(frame: *Frame) Error!void {
-    return @import("../../entry.zig").Values.declarations(frame.lowering, &frame.output);
+    return @import("../../entry/values_seed.zig").declarations(frame.lowering, &frame.output);
 }
 
 pub fn emitModuleParallelAllocator(frame: *Frame) Error!void {
@@ -114,12 +114,12 @@ const ParallelAllocator = struct {
     }
 };
 
-pub fn bindNativeNames(self: *Lower, rows: []const u32) Error!void {
+pub fn bindNativeNames(self: *Lower, rows: []const ?u32) Error!void {
     const declarations = &self.builder.nodes.declaration_rows;
     const names = declarations.payloads.constant.fields.name.values.items;
     const aliases = try self.allocator.alloc([]const u8, rows.len);
 
-    for (aliases, rows) |*name, row| name.* = names[declarations.offsets.items[row]];
+    for (aliases, rows) |*name, row| name.* = if (row) |id| names[declarations.offsets.items[id]] else "";
 
     self.native_names = aliases;
 }

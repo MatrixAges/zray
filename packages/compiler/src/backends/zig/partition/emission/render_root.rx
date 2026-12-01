@@ -1,0 +1,25 @@
+<Module>
+    <Type from="render_model" as="Render" />
+
+    <Args in={Render.Root} out={Render.File?} />
+
+    <Call
+        module="../../../../genz/analysis/partition/root/indexed"
+        in={$in.omit(["destination"])}
+    />
+
+    <Call fn="../print" />
+
+    <Call module="../../../../genz/printer/render_checked" />
+
+    <If on={$ctx.render_checked != null}>
+        <Return
+            value={{
+                destination: $in.destination,
+                chunks: $ctx.render_checked
+            }}
+        />
+    </If>
+
+    <Return value={null} />
+</Module>

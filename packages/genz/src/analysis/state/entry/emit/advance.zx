@@ -1,0 +1,16 @@
+import type { Cursor as Output } from "./execute_model"
+
+export type Input = [Output, u32]
+
+export default function (in: Input): Output {
+    const [cursor, root] = in
+
+    const index = cursor.index + 1
+
+    return {
+        ...cursor,
+        index,
+        converted: cursor.converted.push(root)[0],
+        running: index < cursor.jobs.slots.length
+    }
+}

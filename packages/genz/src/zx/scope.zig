@@ -2,7 +2,7 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
-const Reuse = @import("scope/reuse.zig");
+const Reuse = @import("scope/reuse/seed.zig");
 const schedule = @import("scope/schedule_seed.zig");
 const generated = @import("genz_options").generated_analysis;
 
@@ -24,11 +24,11 @@ fn lowerMode(self: *Lower, scope: ir.ScopeRow, layout: bool) Lower.Error!node.Ex
 
     defer scratch.deinit();
 
-    const reuse = try Reuse.create(self, scope, scratch.allocator());
+    if (generated) return GeneratedScope.regular(self, scratch.allocator(), scope, layout);
+
+    const reuse = try Reuse.create(self, scope);
 
     defer if (reuse) |*aliases| aliases.restore(self);
-
-    if (generated) return GeneratedScope.regular(self, scratch.allocator(), scope, layout, if (reuse) |*active| active else null);
 
     const plan = schedule.result(self, scope);
 
@@ -62,7 +62,7 @@ fn lowerMode(self: *Lower, scope: ir.ScopeRow, layout: bool) Lower.Error!node.Ex
 
         offset -= 1;
 
-        const reused = if (reuse) |*active| try active.publishSeed(self, &output, offset) else null;
+        const reused = if (reuse) |*active| try @import("scope/reuse.zig").publishSeed(active, self, &output, offset) else null;
         const span = reused orelse try lowerBinding(self, &output, schedule.seedNext(self, scope, offset + 1), plan.type_id, &reuse);
 
         starts[offset] = span.start;
@@ -76,7 +76,7 @@ fn lowerMode(self: *Lower, scope: ir.ScopeRow, layout: bool) Lower.Error!node.Ex
 
 fn lowerBinding(self: *Lower, output: *std.ArrayList(node.Statement), binding: schedule.Binding, result_type: ir.TypeId, reuse: *const ?Reuse) Lower.Error!node.Block {
     return switch (binding.action) {
-        .Reuse => (try reuse.*.?.publishSeed(self, output, binding.position)).?,
+        .Reuse => (try @import("scope/reuse.zig").publishSeed(&reuse.*.?, self, output, binding.position)).?,
         .Skip => .{},
         .Task => @import("tasks/root_seed.zig").bindBlock(self, self.names[@backingInt(binding.symbol.?)], binding.value, false),
         .Discard, .Value, .Ordinary => publishBinding(self, output, binding, result_type, reuse.* != null and reuse.*.?.variables[binding.position]),
@@ -130,6 +130,7 @@ pub const GeneratedScope = struct {
     const Operand = @import("invocation/execute.zig").BorrowedArgument.Receipt(entry);
     const Continuation = @import("iteration_consumer.zig").Continuation(Store(continuation_slot));
     const Launch = @import("tasks/worker.zig").Launch(Store(launch_slot));
+    const Aliases = @FieldType(std.meta.Child(Store(storeSlot("restore"))), "restore");
 
     fn ReadStore(comptime slot: []const u8) type {
         return if (std.mem.eql(u8, slot, continuation_slot) or std.mem.eql(u8, slot, launch_slot) or std.mem.eql(u8, slot, Operand.slot)) *Store(slot) else void;
@@ -140,10 +141,12 @@ pub const GeneratedScope = struct {
         operand: Operand = .{},
         continuation: Continuation = .{},
         launch: Launch = .{},
+        aliases: Aliases = &.{},
         store_0: ReadStore("store_0") = undefined,
         store_1: ReadStore("store_1") = undefined,
         store_2: ReadStore("store_2") = undefined,
         store_3: ReadStore("store_3") = undefined,
+        store_4: ReadStore("store_4") = undefined,
         pub fn commit(self: *@This(), pending: anytype) Error!void {
             inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |slot| {
                 if (@field(pending, slot)) |next| {
@@ -153,6 +156,14 @@ pub const GeneratedScope = struct {
                         @field(self, slot).* = try self.launch.commit(self.lowering, next);
                     } else if (comptime std.mem.eql(u8, slot, Operand.slot)) {
                         @field(self, slot).* = try self.operand.publish(self.allocator, self.lowering, next);
+                    } else if (comptime @hasField(std.meta.Child(@TypeOf(next)), "restore")) {
+                        if (next.locals) |locals| {
+                            try self.lowering.iteration_value.?.symbols.addMany(self.lowering.allocator, @ptrCast(locals));
+                        } else {
+                            reuse.applyNames(self.lowering, next.updates);
+
+                            self.aliases = next.restore;
+                        }
                     } else {
                         self.lowering.used[next.id] = true;
                     }
@@ -160,12 +171,14 @@ pub const GeneratedScope = struct {
             }
         }
     };
-    fn run(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRow, layout: bool, aliases: ?*const reuse, comptime iteration_mode: bool) Error!node.ExpressionId {
+    fn run(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRow, layout: bool, context: ?*Iteration) Error!node.ExpressionId {
         const Input = std.meta.Child(entry.Input);
         const Selection = std.meta.Child(@FieldType(Input, "selection"));
+        const IterationLocals = std.meta.Child(std.meta.Child(@FieldType(Input, "iteration_locals")));
         const expressions: *const ir.ExpressionTable = &lowering.program.expressions;
         const stack = lowering.stack_symbols.current();
         const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), lowering.program.types);
+        var matching: reuse.Matching = undefined;
 
         const selection: Selection = .{
             .symbols = scope.bindings.symbols,
@@ -173,12 +186,11 @@ pub const GeneratedScope = struct {
             .used = lowering.used,
             .stack_keys = stack.keys.items,
             .stack_buckets = stack.buckets.items,
-            .changes = if (aliases) |active| active.state.changes else &.{},
-            .iteration = iteration_mode,
         };
 
         const ast_writer = AstWriterStorage.init(lowering);
         const writer = ast_writer.bind();
+        const environment = if (context == null) matching.view(lowering) else undefined;
 
         const input: Input = .{
             .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), expressions),
@@ -187,8 +199,12 @@ pub const GeneratedScope = struct {
             .result = @backingInt(scope.result),
             .layout = layout,
             .selection = &selection,
-            .candidates = if (aliases) |active| zx.columns.pointer(std.meta.Child(@FieldType(Input, "candidates")), active.state.candidates) else null,
-            .variables = if (aliases) |active| active.variables else &.{},
+            .matching = if (context == null) zx.columns.pointer(std.meta.Child(@FieldType(Input, "matching")), &environment) else null,
+            .iteration_locals = if (context) |active| &.{
+                .layouts = zx.columns.slice(@FieldType(IterationLocals, "layouts"), lowering.layout_types),
+                .inline_lists = active.inline_lists,
+                .index = &active.symbols.view(std.meta.Child(@FieldType(IterationLocals, "index"))),
+            } else null,
             .types = &types,
             .names = lowering.names,
             .symbol_types = lowering.program.symbols.types,
@@ -208,16 +224,17 @@ pub const GeneratedScope = struct {
         var operand: Operand.State = &host.operand.record;
 
         @field(host, Operand.slot) = &operand;
+        defer reuse.applyNames(lowering, host.aliases);
 
         const output = entry.executeIn(temporary, &input, &host) catch |err| return @import("construction/publication.zig").failure(err);
 
         return @fromBackingInt(output);
     }
-    pub fn regular(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRow, layout: bool, aliases: ?*const reuse) Error!node.ExpressionId {
+    pub fn regular(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRow, layout: bool) Error!node.ExpressionId {
         var inline_spans: [inline_span_count + inline_preparation_words]u64 = undefined;
         var memory = std.heap.BufferFirstAllocator.init(std.mem.sliceAsBytes(&inline_spans), temporary);
 
-        return run(lowering, memory.allocator(), scope, layout, aliases, false);
+        return run(lowering, memory.allocator(), scope, layout, null);
     }
 
     pub fn iteration(self: *Iteration, scope: ir.ScopeRow) Error!node.ExpressionId {
@@ -233,35 +250,8 @@ pub const GeneratedScope = struct {
         const temporary = memory.allocator();
         const before = self.symbols.checkpoint();
 
-        try locals(self, temporary, scope.bindings.symbols);
-
         defer self.symbols.restore(before);
 
-        return run(self.lowering, temporary, scope, false, null, true);
-    }
-    fn locals(self: *Iteration, temporary: std.mem.Allocator, symbols: []const ?u32) Error!void {
-        if (symbols.len == 0) return;
-
-        const locals_entry = @import("generated_iteration_scope_locals");
-        const Input = std.meta.Child(locals_entry.Input);
-        const lowering = self.lowering;
-        const index = self.symbols.view(std.meta.Child(@FieldType(Input, "index")));
-
-        const input: Input = .{
-            .symbols = symbols,
-            .symbol_types = lowering.program.symbols.types,
-            .type_kinds = lowering.program.types.kinds,
-            .layouts = zx.columns.slice(@FieldType(Input, "layouts"), lowering.layout_types),
-            .inline_lists = self.inline_lists,
-            .index = &index,
-        };
-
-        const keys = locals_entry.executeIn(temporary, &input) catch |err| return @import("construction/publication.zig").failure(err);
-
-        comptime std.debug.assert(@typeInfo(ir.SymbolId).@"enum".tag_type == u32);
-
-        const entered = @as([*]const ir.SymbolId, @ptrCast(keys.ptr))[0..keys.len];
-
-        return self.symbols.addMany(lowering.allocator, entered);
+        return run(self.lowering, temporary, scope, false, self);
     }
 };

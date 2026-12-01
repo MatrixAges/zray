@@ -1,11 +1,9 @@
 const std = @import("std");
-const rx = @import("rx");
 const collection = @import("../rx/collection.zig");
 const gateway = @import("../rx/gateway/analyze.zig");
 const Compile = @import("../compilation/state.zig");
 const project_loader = @import("../project.zig");
 const manifest = @import("../../package/manifest/model.zig");
-const configuration = @import("../configuration/root.zig");
 const library = @import("../library/analyze.zig");
 const lint_source = @import("source.zig");
 const rule = @import("cli_source").lint_semantics;
@@ -18,7 +16,6 @@ const Resources = struct {
     syntax: lint_source.Syntax = .{},
     loaded: project_loader.Loaded = undefined,
     collection: ?collection.Result = null,
-    functions: []const rx.TextSource = &.{},
     gateway: ?gateway.Result = null,
     analyzed: ?library.Result = null,
     fn deinit(self: *Resources) void {
@@ -85,8 +82,7 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
                 input.valid = input.items != null;
             },
             .CollectStore => input.valid = try collectStore(&resources, context, step.root.?, step.path.?, step.entry.?),
-            .CollectTypes => input.valid = try collectTypes(&resources, context),
-            .CheckTypes => input.valid = try @import("../rx/store_types.zig").validate(context.io, context.allocator, resources.collection.?.data, resources.functions, resources.loaded.project, context.stderr),
+            .CheckTypes => input.valid = try @import("../rx/store_types.zig").validate(context.io, context.allocator, resources.collection.?.data, resources.loaded.project, context.stderr),
             .AnalyzeGateway => {
                 const result = try analyzeGateway(&resources, context, step.path.?);
 
@@ -121,7 +117,7 @@ fn report(context: Compile.Context, step: anytype) !Compile.Status {
 
     if (outcome == .MissingPublicModules) return error.MissingPublicModules;
     if (step.diagnostic) |message| try context.stderr.writeAll(message);
-    if (step.configuration) |result| _ = try configuration.report(context, result);
+    if (step.configuration) |result| _ = try context.writeConfiguration(result);
 
     return switch (outcome) {
         .Valid => .success,
@@ -196,21 +192,6 @@ fn collectStore(resources: *Resources, context: Compile.Context, root: []const u
     return resources.collection != null;
 }
 
-fn collectTypes(resources: *Resources, context: Compile.Context) !bool {
-    const loaded = &resources.collection.?.data;
-
-    resources.functions = (try @import("../rx/type_sources.zig").collect(context.allocator, .{
-        .io = context.io,
-        .project = resources.loaded.project,
-        .modules = loaded.modules,
-        .stores = loaded.stores,
-        .functions = loaded.functions,
-        .writer = context.stderr,
-    })) orelse return false;
-
-    return true;
-}
-
 const GatewayResult = struct {
     valid: bool,
     services: ?[]const *const LintItem,
@@ -272,32 +253,26 @@ fn executeWorkspace(context: Compile.Context) !Compile.Status {
     while (true) {
         const step = try rules.lint_workspace.executeIn(allocator, &input, context.io);
 
-        switch (step.stage) {
-            .CheckMember, .ReportMember => {
-                var member = context;
+        const status = switch (step.stage) {
+            .CheckMember => member: {
+                var context_member = context;
+                context_member.options = step.member_options.?.*;
 
-                member.options.input = step.path.?;
-
-                const status = if (step.configuration) |result| try reportWorkspaceMember(member, result) else status: {
-                    member.options.project = input.plan.root_manifest;
-                    member.options.workspace_lint = false;
-                    member.options.semantic_lint = true;
-
-                    break :status try run(member);
-                };
-
-                input.index = step.index.?;
-                input.valid = step.valid.?;
-                input.member_valid = status == .success;
+                break :member try run(context_member);
             },
+            .ReportMember => try reportWorkspaceMember(context, step.path.?, step.configuration.?),
             .Done => return if (step.status.? == .Valid) .success else .failed,
-        }
+        };
+
+        input.index = step.index.?;
+        input.valid = step.valid.?;
+        input.member_valid = status == .success;
     }
 }
 
-fn reportWorkspaceMember(context: Compile.Context, result: anytype) !Compile.Status {
-    return configuration.report(context, result) catch |err| {
-        try context.stderr.print("{s}: configuration: {s}\n", .{ context.options.input, @errorName(err) });
+fn reportWorkspaceMember(context: Compile.Context, path: []const u8, result: anytype) !Compile.Status {
+    return context.writeConfiguration(result) catch |err| {
+        try context.stderr.print("{s}: configuration: {s}\n", .{ path, @errorName(err) });
 
         return .failed;
     };

@@ -1,36 +1,39 @@
 <Module>
     <Type from="model" as="Worker" />
     <Type from="../../rows" as="AST" />
+    <Type from="task_source" as="Source" />
 
-    <Args in={Worker.Input} out={Worker.Output} />
+    <Args in={Source.Input} out={Worker.Output} />
 
     <Store from="captures" as="captures" />
     <Store from="worker_snapshot" as="worker_state" />
 
+    <Call fn="task_source" in={$in} />
+
     <Call
         module="reserve_slot"
         in={[
-            $in.writer,
-            $in.auxiliary_base
+            $ctx.task_source.writer,
+            $ctx.task_source.auxiliary_base
         ]}
     />
 
     <Call
         fn="types"
-        in={$in.pick([
+        in={$ctx.task_source.pick([
             "lower",
             "captures",
             "symbol_types"
         ])}
     />
 
-    <Call fn="../../../../ast/rows/uncaptured_origin" in={$in.writer} />
+    <Call fn="../../../../ast/rows/uncaptured_origin" in={$ctx.task_source.writer} />
 
     <Call
         fn="../prepare"
         in={{
-            process: $in.process,
-            symbols: $in.captures,
+            process: $ctx.task_source.process,
+            symbols: $ctx.task_source.captures,
             types: $ctx.types,
             bases: $ctx.uncaptured_origin
         }}
@@ -41,7 +44,7 @@
     <Call
         fn="../../rows.appendExpressionRows"
         in={[
-            $in.writer,
+            $ctx.task_source.writer,
             {
                 expression: {
                     source: $ctx.prepare.expressions,
@@ -54,7 +57,7 @@
     <Call
         fn="../../rows.appendAstFields"
         in={[
-            $in.writer,
+            $ctx.task_source.writer,
             {
                 field: {
                     source: $ctx.prepare.fields,
@@ -67,7 +70,7 @@
     <Call
         fn="../../../scope/capture_names"
         in={[
-            $in.captures,
+            $ctx.task_source.captures,
             $store.worker_state.state.names
         ]}
     />
@@ -75,7 +78,7 @@
     <Call
         fn="bind_captures"
         in={[
-            $in.captures,
+            $ctx.task_source.captures,
             $ctx.prepare.capture_first,
             $ctx.capture_names
         ]}
@@ -85,8 +88,8 @@
     <Call
         fn="index.lowerExpression"
         in={[
-            $in.worker,
-            $in.body_expr,
+            $ctx.task_source.worker,
+            $ctx.task_source.body_expr,
             false,
             null,
             null,
@@ -103,20 +106,20 @@
     <Call
         fn="index.lowerType"
         in={[
-            $in.lower,
-            $in.result_type,
+            $ctx.task_source.lower,
+            $ctx.task_source.result_type,
             false
         ]}
     />
 
-    <Call fn="../../rows.astStatementCount" in={$in.writer} />
+    <Call fn="../../rows.astStatementCount" in={$ctx.task_source.writer} />
 
     <Call
         module="discard"
         in={{
-            writer: $in.writer,
-            captures: $in.captures,
-            process: $in.process,
+            writer: $ctx.task_source.writer,
+            captures: $ctx.task_source.captures,
+            process: $ctx.task_source.process,
             body: $store.worker_state.state
         }}
     />
@@ -124,7 +127,7 @@
     <Call
         fn="index.collectReferenceSpans"
         in={[
-            $in.writer,
+            $ctx.task_source.writer,
             [],
             [],
             $store.worker_state.state.references,
@@ -139,7 +142,7 @@
     <Call
         fn="../../rows.collectAstSpans"
         in={[
-            $in.writer,
+            $ctx.task_source.writer,
             [
                 $ctx.astStatementCount,
                 $ctx.reference.start
@@ -160,9 +163,9 @@
     <Call
         fn="finish_input"
         in={[
-            $in,
+            $ctx.task_source,
             $ctx.reserve_slot,
-            $in.auxiliary_base,
+            $ctx.task_source.auxiliary_base,
             $ctx.lowerExpression,
             $ctx.lowerType,
             $ctx.prepare,

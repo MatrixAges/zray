@@ -51,13 +51,23 @@
             />
 
             <Call
+                fn="access_request"
+                in={{
+                    store: $in.store,
+                    function: $in.reference.id
+                }}
+            />
+
+            <Call
                 fn="store_access"
-                in={$in.pick([
-                    "frame",
-                    "writer",
-                    "store",
-                    "pointer"
-                ])}
+                in={{
+                    ...$in.pick([
+                        "frame",
+                        "writer",
+                        "pointer"
+                    ]),
+                    store: $ctx.access_request
+                }}
             />
 
             <Return

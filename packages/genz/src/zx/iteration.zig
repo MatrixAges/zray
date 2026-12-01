@@ -17,12 +17,15 @@ fn Store(comptime field: []const u8) type {
 }
 
 const StoreHost = if (generated) struct {
+    const State = std.meta.Child(Store("store_1"));
+    const Cache = std.meta.Child(@typeInfo(@FieldType(State, "fields_cache")).optional.child);
+
     frame: *Frame,
     store_1: *Store("store_1"),
     drained_parts: std.ArrayList(u64) = .empty,
-    drained: std.meta.Child(Store("store_1")) = undefined,
+    span_state: State = undefined,
     projection_state: std.meta.Child(Store("store_1")) = undefined,
-    projection: std.meta.Child(@typeInfo(@FieldType(std.meta.Child(Store("store_1")), "fields")).optional.child) = undefined,
+    fields_cache: Cache = undefined,
     pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
         const frame = self.frame;
 
@@ -44,48 +47,54 @@ const StoreHost = if (generated) struct {
         }
 
         if (pending.store_1) |next| {
-            if (next.has_seed) frame.seed = @fromBackingInt(next.seed);
-
             if (next.projection) |request| {
                 self.projection_state = next.*;
                 self.projection_state.projection = null;
                 self.projection_state.projected = try @import("iteration_value/result.zig").applyProjection(frame.lowering, request);
                 self.store_1.* = &self.projection_state;
             } else if (next.prepare_fields orelse false) {
-                try prepare.prepareLoopFields(frame);
+                const lowering = frame.lowering;
 
                 self.projection_state = next.*;
                 self.projection_state.prepare_fields = null;
 
-                self.projection_state.fields = if (frame.fields) |fields| projected: {
-                    self.projection = .{ .borrowed = fields.borrowed, .layout = @backingInt(fields.layout) };
-
-                    break :projected &self.projection;
-                } else null;
+                if (lowering.loop_fields == null and lowering.iteration_value == null and lowering.capture == null) {
+                    self.fields_cache = lowering.cache.view(Cache);
+                    self.projection_state.fields_cache = &self.fields_cache;
+                }
 
                 self.store_1.* = &self.projection_state;
             } else if (next.publication) |publication| {
                 const target = &frame.body;
+                self.span_state = next.*;
+                self.span_state.publication = null;
 
                 if (publication.drain orelse false) {
                     std.mem.swap(std.ArrayList(u64), &self.drained_parts, &target.parts);
 
-                    self.drained = next.*;
-                    self.drained.parts = self.drained_parts.items;
-                    self.drained.last = target.last;
+                    self.span_state.parts = self.drained_parts.items;
+                    self.span_state.last = target.last;
 
                     target.clearRetainingCapacity();
-
-                    self.store_1.* = &self.drained;
                 } else {
                     const unpackSpan = @import("construction/publication.zig").unpackSpan;
 
                     for (publication.spans) |span| try target.append(unpackSpan(span));
                     if (publication.last) |span| try target.append(unpackSpan(span));
-
-                    self.store_1.* = next;
                 }
+
+                self.store_1.* = &self.span_state;
             } else {
+                if (next.fields) |fields| frame.fields = .{
+                    .states = fields.states,
+                    .symbols = fields.symbols,
+                    .borrowed = fields.borrowed,
+                    .type_id = @fromBackingInt(fields.type_id),
+                    .layout = @fromBackingInt(fields.layout),
+                    .seed = @fromBackingInt(fields.seed),
+                    .capacity = if (fields.capacity) |capacity| .{ .operation = @fromBackingInt(capacity.operation), .source = capacity.source } else null,
+                };
+
                 self.store_1.* = next;
             }
         }
@@ -248,12 +257,12 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
             .may_grow = self.may_grow,
             .inline_lists = if (self.iteration_value) |context| context.inline_lists else false,
         },
+        .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), @as(*const ir.ExpressionTable, &self.program.expressions)),
+        .symbol_types = self.program.symbols.types,
+        .flags = std.mem.sliceAsBytes(self.plan.flags),
     };
 
-    const output = entry.executeIn(temporary, &input, &host) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-        else => unreachable,
-    };
+    const output = entry.executeIn(temporary, &input, &host) catch |err| return @import("construction/publication.zig").failure(err);
 
     return if (output.expression) |expression| @fromBackingInt(expression) else null;
 }

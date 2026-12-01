@@ -1,0 +1,54 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { borrowU32Range } from "memory"
+
+import { Mode } from "./model"
+
+import type { Input as Output, Source as Input } from "./evaluate_model"
+
+export default function (in: Input): Output {
+    const { expressions, id } = in
+
+    const row = integers.widen(id)
+    const payload = integers.widen(expressions.payloads[row])
+    const kind = expressions.kinds[row]
+
+    const target = {
+        ...in.pick([
+            "frame",
+            "writer",
+            "types"
+        ]),
+        type_id: expressions.types[row]
+    }
+
+    if (kind == ExpressionKind.Object) {
+        const first = integers.widen(expressions.object_first[payload])
+        const count = integers.widen(expressions.object_count[payload])
+
+        return {
+            ...target,
+            mode: Mode.Object,
+            operands: borrowU32Range(
+                expressions.object_evaluation_values,
+                integers.widen(expressions.object_evaluation_first[payload]),
+                integers.widen(expressions.object_evaluation_count[payload])
+            ),
+            fields: borrowU32Range(expressions.object_field_values, first, count),
+            field_indices:
+                borrowU32Range(expressions.object_field_indices, first, count)
+        }
+    }
+
+    return {
+        ...target,
+        mode: kind == ExpressionKind.List ? Mode.List : Mode.Tuple,
+        operands: borrowU32Range(
+            expressions.sequence_items,
+            integers.widen(expressions.sequence_first[payload]),
+            integers.widen(expressions.sequence_count[payload])
+        ),
+        fields: null,
+        field_indices: []
+    }
+}

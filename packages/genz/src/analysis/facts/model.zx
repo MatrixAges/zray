@@ -1,0 +1,63 @@
+import type { Table as Functions } from "core/function_table/model"
+import type { Flags } from "../entry/model"
+import type { Boundaries, Program } from "../model"
+import type { Query } from "../state/queries/model"
+import type { Layout } from "../types/layout"
+
+export type Input = {
+    boundaries: Boundaries,
+    error_functions: Functions,
+    program: Program
+}
+
+export type Rows = {
+    entry_flags: Flags,
+    return_allocations: bool[],
+    fresh_outputs: bool[],
+    constructed_outputs: bool[],
+    grows: bool[],
+    identity_free: bool[],
+    io: bool[],
+    layout_types: Layout[],
+    process: bool[],
+    tasks: bool[]
+}
+
+export type Value = {
+    local: bool[],
+    pure: bool[],
+    values: bool[]
+}
+
+export type Selections = {
+    selected: bool[],
+    element_storage: bool[],
+    borrowed: bool[],
+    keys: u8[]
+}
+
+export type Collected = Rows & Value & Selections & {
+    groups: string[][],
+    error_groups: u32?[],
+    state_queries: Query[]
+}
+
+export type State = Selections.Omit("keys") & {
+    queries: Query[]
+}
+
+export type Retained = Rows & Value & {
+    errors: string[]?[],
+    state: State,
+    keys: u8[]
+}
+
+export type Job = {
+    source: Input,
+    finalize?: Collected
+}
+
+export type Result = {
+    collected?: Collected,
+    retained?: Retained
+}

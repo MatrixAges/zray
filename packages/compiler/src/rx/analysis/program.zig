@@ -6,6 +6,7 @@ const Plan = @import("program/control/writer.zig").Plan;
 const Writer = @import("program/control/writer.zig");
 const Statements = @import("program/statements.zig");
 const Capture = @import("program/capture/source.zig");
+pub const scratch_backing = if (@import("builtin").link_libc) std.heap.c_allocator else std.heap.smp_allocator;
 
 pub const Options = struct {
     owner: []const u8,
@@ -62,8 +63,8 @@ pub fn lower(allocator: std.mem.Allocator, contract: Options) Builder.Error!Resu
 }
 
 fn lowerBody(builder: *Builder, contract: Options) Builder.Error!ir.ControlBody {
-    var buffer: [std.heap.page_size_min / 8]u8 = undefined;
-    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var buffer: [std.heap.page_size_min]u8 = undefined;
+    var arena = std.heap.ArenaAllocator.init(scratch_backing);
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
     defer arena.deinit();
@@ -176,7 +177,7 @@ pub const Builder = struct {
     checked_initializers: []const StoreInitializer = &.{},
     stores: ir.StoreStorage = .{},
     bindings: std.ArrayList(ir.SymbolId) = .empty,
-    linking_scratch: std.heap.ArenaAllocator = .init(std.heap.page_allocator),
+    linking_scratch: std.heap.ArenaAllocator = .init(scratch_backing),
     pub fn symbol(self: *Self, name: []const u8, type_id: ir.TypeId, span: zx.Span) std.mem.Allocator.Error!ir.SymbolId {
         const id: ir.SymbolId = @fromBackingInt(@intCast(self.symbols.count()));
 

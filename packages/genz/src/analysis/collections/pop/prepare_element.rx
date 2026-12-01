@@ -32,30 +32,21 @@
         <Return value={$ctx.prepare_input} />
     </If>
 
-    <Task name="before" out={$ctx.origin}>
-        <Call fn="../../../ast/rows/origin" in={$in.source.ast.writer} />
-    </Task>
-
     <Call
         module="../../state/conversion/prepare/run"
         in={{
-            view: {
+            source: {
+                ...$in.source.conversion.source,
                 frame: $in.source.ast.lower,
-                source: {
-                    source: {
-                        ...$in.source.conversion.source,
-                        root: $in.choice.type_id,
-                        mode: $in.choice.mode
-                    },
-                    states: $in.source.conversion.resources.types.state_types,
-                    views: $in.source.conversion.resources.types.views
-                }
+                writer: $in.source.ast.writer,
+                tables: $in.source.conversion.resources.types,
+                referenced: $in.source.conversion.resources.referenced,
+                shared: $in.source.shared
             },
-            resources: $in.source.conversion.resources,
+            type_id: $in.choice.type_id,
+            mode: $in.choice.mode,
             check_view: false,
-            value: 0,
-            shared: $in.source.shared,
-            capture: $ctx.task.before.capture
+            value: 0
         }}
     />
 

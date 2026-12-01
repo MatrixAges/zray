@@ -174,10 +174,10 @@ fn beginRound(self: *Self, kind: RoundKind, exhausted: bool) Error!void {
 const Round = struct {
     const Memo = @import("../memo.zig");
     const Function = @import("../function.zig");
-    const WorkRound = @import("../work.zig").Round;
+    const Work = @import("../work.zig");
+    const WorkRound = Work.Round;
     const PlanWriter = @import("../root.zig").PlanWriter;
     const visits = @import("visits.zig");
-    const Claim = struct { body: ?u64, grew: bool, exhausted: bool };
 
     arena: std.heap.ArenaAllocator,
     started: bool = false,
@@ -214,22 +214,12 @@ const Round = struct {
 
         self.arena.deinit();
     }
-
-    pub fn claim(self: *Round, ctx: *Context, kind: RoundKind) Error!Claim {
+    pub fn claim(self: *Round, ctx: *Context, kind: RoundKind) Error!Work.Claim {
         const rounds = &ctx.rounds.?;
         const following = ctx.replay.trace != null;
 
-        const next = switch (kind) {
+        return switch (kind) {
             inline else => |phase| try rounds.work.advance(memoKind(phase), @field(WorkRound.Phase, @tagName(phase)), &self.columns, self.feedback, following, &rounds.ahead, ctx.memo),
-        };
-
-        return .{
-            .body = switch (next.visit) {
-                .body => |index| index,
-                .done, .exhausted => null,
-            },
-            .grew = next.grew,
-            .exhausted = next.visit == .exhausted,
         };
     }
 

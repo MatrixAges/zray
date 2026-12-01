@@ -1,16 +1,25 @@
-import type { FunctionSources, KnownSources, LoadedRoot } from "rx_preparation_host"
+import type { TextColumn } from "memory"
+import type { KnownSources } from "rx_preparation_host"
+import type { ObservationContext } from "snapshot_host"
+
+export type SourceColumns = {
+    paths: TextColumn,
+    bytes: TextColumn
+}
+
+export type LoadedRoot = {
+    paths: TextColumn,
+    seen: string[]
+}
 
 export enum Phase {
     Start,
     Documents,
     ModulePaths,
-    ValidateModule,
     Types,
     Roots,
     LoadRoot,
     DiscoveredPaths,
-    ValidateDiscovered,
-    Libraries,
     Infer,
     Done
 }
@@ -19,10 +28,15 @@ export type Input = {
     phase: Phase,
     waiting: bool,
     root: string,
-    scoped: bool,
-    paths?: string[],
+    entry: string,
+    owner?: string,
+    scope_roots: TextColumn,
+    windows: bool,
+    registration?: ObservationContext,
+    paths?: TextColumn,
     physical_root: string,
-    functions?: FunctionSources,
+    source_columns?: SourceColumns,
+    function_rows?: u8[][],
     index: u64,
     checked: u64,
     seen: string[],
@@ -31,5 +45,25 @@ export type Input = {
     bytes?: u8[],
     known?: KnownSources,
     valid: bool,
-    evidence?: string[]
+    evidence?: string[],
+    failure?: PathFailure
+}
+
+export enum PathFailure {
+    RxEntryOutsideProject,
+    RxSourceOutsideProject,
+    UndeclaredPackageSource,
+    PackageSourceMustUsePhysicalPath,
+    SourceBelongsToUndeclaredPackage
+}
+
+export type ScopeCheck = {
+    registration?: ObservationContext,
+    scope_roots: TextColumn,
+    windows: bool,
+    source_path: string
+}
+
+export type PathCheck = ScopeCheck & {
+    physical_root: string
 }

@@ -3,13 +3,42 @@
 
     <Args in={Preparation.Input} out={Preparation.Input} />
 
-    <If on={$in.discovered != null && $in.checked < $in.discovered.paths.length}>
+    <If on={$in.discovered != null && $in.checked < $in.discovered.paths.count}>
+        <Call
+            fn="../index.readTextColumn"
+            in={[
+                $in.discovered.paths,
+                $in.checked,
+                false
+            ]}
+        />
+
+        <Call
+            module="../validate_path"
+            in={{
+                ...$in.pick([
+                    "registration",
+                    "scope_roots",
+                    "physical_root",
+                    "windows"
+                ]),
+                source_path: $ctx.readTextColumn ?? ""
+            }}
+        />
+
+        <If on={$ctx.validate_path != null}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Preparation.Phase.Done,
+                    failure: $ctx.validate_path
+                }}
+            />
+        </If>
+
         <Return
             value={{
                 ...$in,
-                phase: Preparation.Phase.ValidateDiscovered,
-                waiting: true,
-                path: $in.discovered.paths[$in.checked],
                 checked: $in.checked + 1
             }}
         />

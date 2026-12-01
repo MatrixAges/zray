@@ -1,0 +1,57 @@
+<Module>
+    <Type from="../command_model" as="Command" />
+
+    <Args in={string} out={Command.Output} />
+
+    <Call
+        fn="../../manifest/input/index.readPackageFile"
+        in={[
+            $in,
+            4194304
+        ]}
+    />
+
+    <If on={$ctx.readPackageFile.bytes != null}>
+        <Call fn="../../manifest/input/parse_bytes" in={$ctx.readPackageFile.bytes} />
+
+        <If on={$ctx.parse_bytes.data != null}>
+            <Call
+                fn="../../manifest/presentation/render"
+                in={{
+                    manifest: $ctx.parse_bytes.data,
+                    indent: ""
+                }}
+            />
+
+            <Return
+                value={{
+                    row_count: 0,
+                    body: `${$ctx.render}\n`
+                }}
+            />
+        </If>
+
+        <Call
+            fn="../../manifest/input/diagnostic"
+            in={{
+                path: $in,
+                detail: $ctx.parse_bytes.diagnostic
+            }}
+        />
+
+        <Return
+            value={{
+                row_count: 0,
+                diagnostic: $ctx.diagnostic
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            row_count: 0,
+            out_of_memory: $ctx.readPackageFile.error_name == "OutOfMemory",
+            diagnostic: `${$in}: ${$ctx.readPackageFile.error_name}`
+        }}
+    />
+</Module>

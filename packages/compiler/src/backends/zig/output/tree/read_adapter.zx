@@ -1,0 +1,36 @@
+import readBool from "core/column_view/bool"
+import memory from "memory"
+
+import type {
+    Bootstrap as Output
+} from
+"../../../../genz/analysis/host/bindings/reexports/model"
+import type { Adapters as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { public: facade, row } = in
+
+    return {
+        member: (memory.readTextColumn(facade.member, row, false) ?? ""),
+        value_entry: readBool({
+            column: facade.value_entry,
+            row
+        }),
+        state_entry: readBool({
+            column: facade.state_entry,
+            row
+        }),
+        allocator_entry: readBool({
+            column: facade.allocator_entry,
+            row
+        }),
+        pending_entry: readBool({
+            column: facade.pending_entry,
+            row
+        }),
+        constant_only: readBool({
+            column: facade.constant_only,
+            row
+        })
+    }
+}

@@ -1,15 +1,14 @@
 import strings from "std:string"
-import memory from "memory"
 
 import { field_separator, indent, line_end } from "./const"
 import quote from "./json/quote"
 import section from "./section"
 
-import type { Dependencies } from "./model"
+import type { YamlDependency } from "package_workspace_host"
 
 export type Input = {
     key: string,
-    rows: Dependencies
+    rows: YamlDependency[]
 }
 
 export type Output = string
@@ -17,41 +16,20 @@ export type Output = string
 export default function (in: Input): Output {
     const { key, rows } = in
 
-    if (rows.count == 0) {
+    if (rows.length == 0) {
         return ""
     }
 
-    const initial: string[] = [section(key)]
+    const heading: string[] = [section(key)]
 
-    const parts = loop({
-        row: 0,
-        out: initial
-    }, {
-        while: state => state.row < rows.count,
-        next: state => {
-            const name =
-                quote((
-                    memory.readTextColumn(rows.name, state.row, false) ?? ""
-                ))
-            const requirement =
-                quote(
-                    (
-                        memory.readTextColumn(
-                            rows.requirement,
-                            state.row,
-                            false
-                        ) ?? ""
-                    )
-                )
+    const lines = rows.map(
+        row => {
+            const name = quote(row.name)
+            const requirement = quote(row.requirement)
 
-            state.out =
-                state.out.push(
-                    `${indent}${name}${field_separator}${requirement}${line_end}`
-                )[0]
-            state.row += 1
-        },
-        return: state => state.out
-    })
+            return `${indent}${name}${field_separator}${requirement}${line_end}`
+        }
+    )[0]
 
-    return strings.join("", parts)
+    return strings.join("", heading.concat(lines)[0])
 }

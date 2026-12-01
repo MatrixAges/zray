@@ -11,7 +11,6 @@ import layoutTuple from "../aggregate/execute/layout_tuple"
 import emitDereference from "../read/emit_dereference"
 import conditional from "./conditional"
 import endianness from "./endianness"
-import endiannessCandidate from "./endianness/candidate"
 
 import type { AstWriter } from "ast_rows"
 import type { State as Cache } from "core/integer/map/model"
@@ -50,12 +49,7 @@ export default function (in: Input): Output {
     const type_id = integers.widen(expressions.types[row])
     const payload = integers.widen(expressions.payloads[row])
 
-    if (kind == ExpressionKind.Binary && endiannessCandidate({
-        operator: expressions.binary_operators[payload],
-        kinds: expressions.kinds,
-        left: expressions.binary_left[payload],
-        right: expressions.binary_right[payload]
-    })) {
+    if (kind == ExpressionKind.Binary) {
         const folded = endianness({
             writer,
             expressions: expressions.pick([
@@ -70,7 +64,7 @@ export default function (in: Input): Output {
             ]),
             functions: in.functions,
             native_names: in.native_names,
-            payload
+            id
         })
 
         if (folded != null) {
@@ -170,8 +164,7 @@ export default function (in: Input): Output {
                 "conditional_yes",
                 "conditional_no"
             ]),
-            id,
-            value: true
+            id
         })
         case Expression.Invocation: return host.lowerTerm(
             frame,

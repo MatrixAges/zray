@@ -1,74 +1,78 @@
 <Module>
     <Type from="workflow" as="Scopes" />
+    <Type from="model" as="Publication" />
     <Type from="index" as="Host" />
 
-    <Args in={Scopes.Input} out={Scopes.Input} />
+    <Args
+        in={{
+            scope: Scopes.Input,
+            manifest: Scopes.ScopeManifest,
+            binding: Scopes.Binding,
+            declarations: Publication.DeclarationsPlan
+        }}
+        out={Scopes.Input}
+    />
 
     <Store from="publication" as="session" />
 
-    <If on={$in.window != null && $in.binding != null && $in.declarations != null}>
-        <Call
-            fn="paths"
-            in={{
-                root: $in.window.scope.owner,
-                source: $in.window.library_paths
-            }}
-        />
+    <Call
+        module="modules"
+        in={{
+            binding: $in.binding,
+            manifest: $in.manifest,
+            declarations: $in.declarations,
+            row: 0,
+            status: Host.Admission.Valid,
+            published: []
+        }}
+    />
 
-        <Call
-            module="modules"
-            in={{
-                binding: $in.binding,
-                sources: $in.workspace.sources,
-                row: 0,
-                status: Host.Admission.Valid,
-                aliases: $in.workspace.aliases,
-                published: []
-            }}
-        />
-
-        <If on={$ctx.modules.status != Host.Admission.Valid}>
-            <Return
-                value={{
-                    ...$in,
-                    phase: Scopes.Phase.Done,
-                    status: $ctx.modules.status
-                }}
-            />
-        </If>
-
-        <Call
-            fn="settings"
-            in={{
-                names: $in.declarations.names,
-                root: $in.window.scope.owner,
-                includes: $in.workspace.sources.default_includes
-            }}
-        />
-
-        <Call
-            fn="record_results"
-            in={{
-                paths: $ctx.paths,
-                settings: $ctx.settings,
-                modules: $ctx.modules.published
-            }}
-            setter={[$store.session.result]}
-        />
-
+    <If on={$ctx.modules.status != Host.Admission.Valid}>
         <Return
             value={{
-                ...$in,
-                phase: Scopes.Phase.Next,
-                row: $in.row + 1
+                ...$in.scope,
+                phase: Scopes.Phase.Done,
+                status: $ctx.modules.status
             }}
         />
     </If>
 
-    <Return
-        value={{
-            ...$in,
-            phase: Scopes.Phase.Done
+    <Call
+        fn="paths"
+        in={{
+            root: $in.binding.window.scope.owner,
+            source: $in.manifest.library_paths
         }}
     />
+
+    <Call
+        fn="settings"
+        in={{
+            names: $in.declarations.names,
+            root: $in.binding.window.scope.owner,
+            includes: $in.manifest.include_paths
+        }}
+    />
+
+    <Call
+        fn="record_results"
+        in={{
+            row: $in.scope.row,
+            declarations: $in.declarations,
+            paths: $ctx.paths,
+            settings: $ctx.settings,
+            modules: $ctx.modules.published
+        }}
+        setter={[$store.session.result]}
+    />
+
+    <Call
+        fn="record_publication"
+        in={{
+            current: $in.scope,
+            owned: $store.session.result.owned
+        }}
+    />
+
+    <Return value={$ctx.record_publication} />
 </Module>

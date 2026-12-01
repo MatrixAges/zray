@@ -2,10 +2,14 @@ import probe from "../index_slots/probe"
 import compatible from "../validation/names"
 import { Status } from "./model"
 
-import type { Input, Output } from "./model"
+import type { Admission as Output, Cursor, Publication } from "./model"
+
+export type Input = [Cursor, Publication]
 
 export default function (in: Input): Output {
-    const { plan, candidate, buckets } = in
+    const [cursor, publication] = in
+    const { plan, buckets } = cursor
+    const { candidate } = publication
 
     if (candidate == null || !compatible({
         actual: candidate.names,
@@ -13,14 +17,14 @@ export default function (in: Input): Output {
     })) {
         return {
             status: Status.InvalidInitializer,
-            capacity: 0
+            type_id: 0
         }
     }
 
     if (buckets.length == 0) {
         return {
             status: Status.Ready,
-            capacity: 0
+            type_id: candidate.type_id
         }
     }
 
@@ -32,7 +36,7 @@ export default function (in: Input): Output {
 
     return {
         status: slot.row == null ? Status.Ready : Status.DuplicateInitializer,
-        capacity: 0,
+        type_id: candidate.type_id,
         slot: slot.index
     }
 }

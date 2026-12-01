@@ -52,9 +52,9 @@ independent verification, and completion accounting.
 
 ## Defaults & Hard Constraints
 
-- **Default command**: `codex exec --yolo -m gpt-6.2-sol -c 'model_reasoning_effort="high"' -c 'service_tier="default"' --disable sleep_tool --disable goals --disable multi_agent --disable multi_agent_v2`
+- **Default command**: `codex exec --yolo -m gpt-6.2-sol -c 'model_reasoning_effort="high"' -c 'service_tier="<CODEX_SPEED_TIER>"' --disable sleep_tool --disable goals --disable multi_agent --disable multi_agent_v2` (both `CODEX_SPEED_TIER` and `CODEX_CONCURRENT` are read automatically from `AGENTS.md`; currently `fast` and `6`)
 - **Model tiering & token budget**:
-    - **Default (`gpt-6.2-sol`, `high`, `default`)**: mandatory default for all
+    - **Default (`gpt-6.2-sol`, `high`, `CODEX_SPEED_TIER` from `AGENTS.md`, currently `fast`)**: mandatory default for all
       routine implementation, bulk refactoring, migration, debugging, builds,
       tests, cleanup, and wave docs.
     - **High-order research only (`gpt-6.2-astra`, `high`, `service_tier="default"`,
@@ -66,8 +66,8 @@ independent verification, and completion accounting.
       **Forbidden** for routine coding, mechanical refactors, boilerplate, or
       standard verification because it consumes significantly more tokens; always
       reuse its `-t <topic>` session and keep briefs tightly scoped.
-- **Wrapper & shared rulebook**: [run_codex.sh](./scripts/run_codex.sh) and [RULES.md](./RULES.md). Always keep task briefs concise: reference `skills/codex-executor/RULES.md` by path instead of repeating shared boilerplate (parallel/solo gates, `ZXC_RESIDENT_GENERATOR=0`, repo gotchas, 7-step closeout checklist, `OUTCOME` format) in every prompt.
-- **Concurrency cap**: max **4 concurrent executor sessions** (`MAX_CONCURRENT=4`),
+- **Wrapper & shared rulebook**: [run_codex.sh](./scripts/run_codex.sh), [run_codex_batch.py](./scripts/run_codex_batch.py), [ORCHESTRATOR.md](./ORCHESTRATOR.md), and [RULES.md](./RULES.md). Always keep task briefs concise: reference `skills/codex-executor/RULES.md` by path instead of repeating shared boilerplate (parallel/solo gates, `ZXC_RESIDENT_GENERATOR=0`, repo gotchas, 7-step closeout checklist, `OUTCOME` format) in every prompt.
+- **Concurrency cap**: read automatically from `CODEX_CONCURRENT` in `AGENTS.md` (currently **6 concurrent executor sessions**),
   enforced via slot/topic/session/ownership `flock` locks.
 - **Full-delegation safety redlines (no leaked daemons / infinite waits / no concurrent heavy runs)**:
   Codex workers are authorized to run `zig build`, full test suites
@@ -119,24 +119,28 @@ Every initial task brief references [RULES.md](./RULES.md) by path and passes on
 
 Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return formatting is defined in [RULES.md](./RULES.md).
 
-## Canonical Wave Loop (Low-Token Batch Mode, Up to 4 Concurrent Sessions)
+## Canonical Wave Loop (Low-Token Batch Mode, Up to `CODEX_CONCURRENT` Sessions)
 
 1. **Pre-flight**: inspect `--list-sessions -C <workdir>` and `--list-active`.
-2. **Dispatch wave via `run_codex_batch.py` (preferred — dynamic 4-slot queue, 1 wakeup, local watchdog, compact output)**:
-   Launch 1–16 queued tasks (keeping up to `--concurrency 4` active simultaneously,
-   automatically backfilling freed slots as soon as any worker finishes without
-   waiting for stragglers, while respecting topic and `--owns` disjointness) inside a
-   **single** background `run_command` using [run_codex_batch.py](./scripts/run_codex_batch.py).
-   Target **1 queued batch of 4–6 balanced tasks (~15–25m coding, at most 1 follow-up
-   fix pass)** before solo closeout so waves stay fast (~45–60m) and avoid 300-file
-   blind-edit conflict pileups. Set `WaitMsBeforeAsync: 5000` and
-   `NotificationTimeoutSeconds` to the batch ceiling (`2700` for parallel waves,
-   `5400` for solo full closeout) — **do NOT set 10–15m `schedule` LLM polls**:
+2. **Dispatch wave via `run_codex_batch.py` (preferred — dynamic queue, local watchdog, append-only `status.md`)**:
+   Launch 1–24 queued tasks (default `--concurrency` reads `CODEX_CONCURRENT` from
+   `AGENTS.md`, currently `6`, automatically backfilling freed slots as soon as any
+   worker finishes without waiting for stragglers, while respecting topic and `--owns`
+   disjointness) inside a **single** background `run_command` using
+   [run_codex_batch.py](./scripts/run_codex_batch.py).
+   **Upfront PoW task sizing (3,000+ net effective RX/ZX lines)**: size the wave queue
+   _before_ dispatching so the batch clears `EFF_RX_ZX >= +3000`, `PROD_ZIG_NET <= -1000`,
+   and `DELETED_PROD_ZIG >= 2` in one dynamic queue run (typically **6–10 balanced
+   disjoint tasks** at ~500–800 net effective RX/ZX lines each, keeping 6 slots saturated
+   on `fast` tier for ~15–25m, rather than dispatching small tasks and missing the gate). Set
+   `WaitMsBeforeAsync: 5000` and `NotificationTimeoutSeconds` to the batch ceiling
+   (`2700` for parallel waves, `5400` for solo full closeout) — **do NOT set 10–15m
+   `schedule` LLM polls**:
     ```bash
     # Option A: Event-driven append-only status.md queue (real-time delta notice, zero prefix break)
     python3 skills/codex-executor/scripts/run_codex_batch.py start \
-      -C /path/to/repo --concurrency 4 --stall-sec 900 --max-sec 2700 \
-      --status-md /tmp/wave137_queue.md \
+      -C /path/to/repo --stall-sec 900 --max-sec 2700 \
+      --status-md /tmp/wave138_queue.md \
       --job 'topic=worker-a,prompt=/tmp/brief_a.md,owns=src/auth:src/session' \
       --job 'topic=worker-b,prompt=/tmp/brief_b.md,owns=src/billing' \
       --job 'topic=worker-c,prompt=/tmp/brief_c.md,owns=src/cli' \
@@ -151,9 +155,9 @@ Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return f
     python3 skills/codex-executor/scripts/run_codex_batch.py enqueue \
       --queue-dir /tmp/codex-q-... --job 'topic=worker-e,prompt=/tmp/brief_e.md,owns=src/lint'
 
-    # Option B: Direct one-shot dynamic 4-slot queue (1 wakeup when all finish)
+    # Option B: Direct one-shot dynamic queue (1 wakeup when all finish; concurrency from AGENTS.md)
     python3 skills/codex-executor/scripts/run_codex_batch.py \
-      -C /path/to/repo --concurrency 4 --stall-sec 900 --max-sec 2700 \
+      -C /path/to/repo --stall-sec 900 --max-sec 2700 \
       --job 'topic=worker-a,prompt=/tmp/brief_a.md,owns=src/auth:src/session' \
       --job 'topic=worker-b,prompt=/tmp/brief_b.md,owns=src/billing'
 
@@ -167,16 +171,24 @@ Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return f
    (or a raw `run_codex.sh` call hits timeout), inspect `run_codex.sh --list-active`
    and `--inspect <slot|RUN_DIR>` before deciding to retry or resume. Never launch a
    duplicate editor on the same files while a slot is active.
-4. **Self-Hosting Compliance Audit & Prompt Correction**: run the persistent compact
-   auditor instead of pasting inline `python3 -c` snippets (enforces `RATIO <= 0.25`,
-   `MAX_SINGLE <= +50`, `SEED_NET <= 0`, governance escapes, protected dirs, and
-   `git diff --check`):
+4. **Self-Hosting Compliance & Proof-of-Work Release Gate (不达标不放行)**: run the
+   persistent compact auditor instead of pasting inline `python3 -c` snippets:
     ```bash
+    # Mid-wave progress check (shows live POW progress without blocking mid-wave):
     python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --check-serve
+
+    # Mandatory pre-closeout & pre-commit release gate (MUST return AUDIT=PASS POW=PASS):
+    python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --wave-gate --check-serve
     ```
-    If any hard gate fails or compile errors appear, **never let the Orchestrator
-    hand-debug via dozens of `edit_file`/`zig build` turns** — dispatch a focused
-    Codex fix worker via `run_codex_batch.py` until `AUDIT=PASS`.
+    `--wave-gate` enforces `RATIO <= 0.25`, `MAX_SINGLE <= +50`, `SEED_NET <= 0`,
+    zero new escapes, **effective RX/ZX PoW (`EFF_RX_ZX >= +3000` net, `unref=0`)**,
+    **`PROD_ZIG_NET <= -1000`**, and **whole-file retirement (`DELETED_PROD_ZIG >= 2`,
+    exempt only for monolith assault `PROD_ZIG_NET <= -1800` & `EFF_RX_ZX >= +3000`)**.
+    Prioritize whole-file `.zig` retirement per worker and queue 6–8 balanced disjoint
+    jobs in `run_codex_batch.py` (`--concurrency 4`) instead of peeling 20 lines across
+    60 files. If any gate fails or compile errors appear, **never let the Orchestrator
+    hand-debug via dozens of `edit_file`/`zig build` turns** — dispatch/enqueue a focused
+    Codex worker until `--wave-gate` passes 100%.
 5. **Fixed 1-Wave `/goal` Session Relay (`HANDOFF.md`)**: after committing and pushing
    the wave (overwriting `docs/自举执行计划/HANDOFF.md`, clean git working tree, 0
    unpushed commits, 0 active Codex slots, 0 `--serve` processes), launch a fresh

@@ -47,13 +47,34 @@
         }}
     />
 
+    <If on={$in.indexed}>
+        <Call
+            module="reference_index"
+            in={{
+                source: $in.source,
+                tree: $in.tree,
+                root: $in.root,
+                slots: $ctx.slots.node_slots,
+                value_extent: $ctx.text.extent
+            }}
+        />
+
+        <Return
+            value={{
+                attributes: $ctx.attributes.items,
+                text: $ctx.text.items,
+                nodes: $ctx.nodes,
+                references: $ctx.reference_index
+            }}
+        />
+    </If>
+
     <Return
         value={{
-            extent: $ctx.text.extent,
-            node_slots: $ctx.slots.node_slots,
             attributes: $ctx.attributes.items,
             text: $ctx.text.items,
-            nodes: $ctx.nodes
+            nodes: $ctx.nodes,
+            references: null
         }}
     />
 </Module>

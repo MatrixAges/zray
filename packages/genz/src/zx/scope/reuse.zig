@@ -3,14 +3,8 @@ const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const Self = @This();
-const generated = @import("genz_options").generated_analysis;
-const Seed = @import("reuse/seed.zig");
 const entry = @import("generated_scope_reuse");
 const Input = std.meta.Child(entry.Input);
-const names_entry = @import("generated_scope_reuse_names");
-const NamesInput = std.meta.Child(names_entry.Input);
-const Plan = std.meta.Child(entry.Output);
 const Environment = std.meta.Child(@FieldType(Input, "matching"));
 
 pub const Matching = struct {
@@ -48,95 +42,12 @@ pub const Matching = struct {
     }
 };
 
-variables: []const bool,
-state: if (generated) Plan else Seed,
-pub fn create(lowering: *Lower, scope: ir.ScopeRow, scratch: std.mem.Allocator) Lower.Error!?Self {
-    if (!generated) {
-        const plan = (try Seed.create(lowering, scope)) orelse return null;
-
-        return .{ .variables = plan.variables, .state = plan };
-    }
-
-    var storage: Matching = undefined;
-    const matching = storage.view(lowering);
-
-    const input: Input = .{
-        .matching = &matching,
-        .bindings = scope.bindings.values,
-        .symbols = scope.bindings.symbols,
-        .result = @backingInt(scope.result),
-        .names = lowering.names,
-    };
-
-    const result = entry.executeIn(scratch, &input) catch |err| switch (err) {
-        error.OutOfMemory, error.IntegerOverflow => return error.OutOfMemory,
-        else => unreachable,
-    };
-
-    const plan = result orelse return null;
-
-    for (plan.updates) |update| {
-        lowering.names[@intCast(update.symbol)] = update.name;
-    }
-
-    return .{ .variables = plan.variables, .state = plan };
+pub fn applyNames(lowering: *Lower, updates: anytype) void {
+    for (updates) |update| lowering.names[@intCast(update.symbol)] = update.name;
 }
 
-pub const Names = struct {
-    symbols: []const u32,
-    saved: []const []const u8,
-    pub fn restore(self: Names, lowering: *Lower) void {
-        restoreNames(lowering, self);
-    }
-};
-
-pub fn setNames(lowering: *Lower, symbols: []const u32, replacements: []const []const u8) void {
-    applyNames(lowering, symbols, &.{}, replacements, .Replace);
-}
-
-pub fn restore(self: *const Self, lowering: *Lower) void {
-    if (!generated) return self.state.restore(lowering);
-
-    restoreNames(lowering, .{ .symbols = self.state.alias_symbols, .saved = self.state.saved });
-}
-
-fn restoreNames(lowering: *Lower, names: Names) void {
-    applyNames(lowering, names.symbols, names.saved, &.{}, .Restore);
-}
-
-pub fn publishSeed(self: *const Self, lowering: *Lower, output: *std.ArrayList(node.Statement), index: usize) Lower.Error!?node.Block {
-    if (!(try self.state.append(lowering, output, index))) return null;
+pub fn publishSeed(self: *const @import("reuse/seed.zig"), lowering: *Lower, output: *std.ArrayList(node.Statement), index: usize) Lower.Error!?node.Block {
+    if (!(try self.append(lowering, output, index))) return null;
 
     return try lowering.builder.statements(output.items);
-}
-
-fn applyNames(
-    lowering: *Lower,
-    symbols: []const u32,
-    saved: []const []const u8,
-    replacements: []const []const u8,
-    action: @FieldType(NamesInput, "action"),
-) void {
-    if (symbols.len == 0) return;
-
-    const input: NamesInput = .{
-        .symbols = symbols,
-        .sources = &.{},
-        .replacements = replacements,
-        .names = lowering.names,
-        .saved = saved,
-        .action = action,
-    };
-
-    var buffer: [1024]u8 = undefined;
-    var arena = std.heap.ArenaAllocator.init(lowering.workspace);
-
-    defer arena.deinit();
-
-    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-    const output = names_entry.executeIn(scratch.allocator(), &input) catch unreachable;
-
-    for (output.updates) |update| {
-        lowering.names[@intCast(update.symbol)] = update.name;
-    }
 }

@@ -3,38 +3,28 @@
 
     <Args in={Snapshot.ContentInput} out={Snapshot.Reading} />
 
+    <If on={$in.directory}>
+        <Call
+            module="directory/read"
+            in={$in.pick([
+                "path",
+                "directory_entries"
+            ])}
+        />
+
+        <Return value={$ctx.read} />
+    </If>
+
     <Call
         fn="index.observe"
         in={{
             operation: Snapshot.Operation.Read,
             path: $in.path,
-            started: $in.started,
-            directory: $in.directory
+            started: $in.started
         }}
     />
 
     <If on={$ctx.observe.physical_path != null}>
-        <If on={$ctx.observe.entries != null}>
-            <Call
-                module="directory/digest"
-                in={{
-                    ...$ctx.observe.entries,
-                    all_entries: $in.directory_entries
-                }}
-            />
-
-            <Return
-                value={{
-                    fact: {
-                        kind: Snapshot.FactKind.Directory,
-                        tag: 0,
-                        digest: $ctx.digest,
-                        physical_path: $ctx.observe.physical_path
-                    }
-                }}
-            />
-        </If>
-
         <Call
             fn="verified_version"
             in={[

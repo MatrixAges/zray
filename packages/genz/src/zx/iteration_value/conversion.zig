@@ -7,18 +7,14 @@ const Lower = @import("../lower.zig");
 pub fn convert(self: *Context, id: ir.TypeId, value: node.ExpressionId, output: bool) Lower.Error!node.ExpressionId {
     if (!@import("genz_options").generated_analysis) return @import("conversion_seed.zig").convert(self, id, value, output);
 
-    return Emission.lower(self, id, value, output, null);
-}
-
-pub fn borrow(self: *Context, body: *Context.Statements, id: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-    return Emission.lower(self, id, value, false, body);
+    return Emission.lower(self, id, value, output);
 }
 
 const Emission = struct {
     const std = @import("std");
     const zx = @import("zx");
 
-    pub fn lower(context: *Context, id: ir.TypeId, value: node.ExpressionId, output: bool, body: ?*Context.Statements) Lower.Error!node.ExpressionId {
+    pub fn lower(context: *Context, id: ir.TypeId, value: node.ExpressionId, output: bool) Lower.Error!node.ExpressionId {
         const self = context.lowering;
         const preparation = @import("generated_conversion_emit");
         const Prepare = std.meta.Child(preparation.Input);
@@ -46,7 +42,6 @@ const Emission = struct {
             .frame = @ptrCast(self),
             .writer = @ptrCast(&writer),
             .value = @backingInt(value),
-            .borrowed = body != null,
             .returned = if (output) &.{
                 .active = self.state_active,
                 .selected = self.state_plan.selected,
@@ -66,7 +61,7 @@ const Emission = struct {
 
         const unpackSpan = @import("../construction/publication.zig").unpackSpan;
 
-        try (body orelse context.declarations).append(unpackSpan(published.span));
+        try context.declarations.append(unpackSpan(published.span));
 
         return @fromBackingInt(published.root);
     }

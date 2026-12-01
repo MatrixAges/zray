@@ -65,23 +65,11 @@ fn analyze(allocator: std.mem.Allocator, program: ir.Program, roots: []const ir.
     unreachable;
 }
 
-pub fn buffers(allocator: std.mem.Allocator, program: ir.Program, iteration: ir.Iteration, safe: []const bool, flags: []const @import("uniqueness/root.zig").Flags) std.mem.Allocator.Error!bool {
-    if (comptime !@import("genz_options").generated_analysis) return false;
-
-    _ = allocator;
-    _ = program;
-    _ = iteration;
-    _ = safe;
-    _ = flags;
-    unreachable;
-}
-
 pub const Generated = struct {
     const zx = @import("zx");
 
     pub const Type = if (@import("genz_options").generated_analysis)
-        std.meta.Child(@FieldType(std.meta.Child(@import("generated_function_facts").Output), "layout_types"))
-
+        @FieldType(std.meta.Child(@import("generated_layout_query").Input), "value")
     else
         u8;
 
@@ -119,7 +107,7 @@ pub const SelectionPlan = struct {
     const generated = @import("genz_options").generated_analysis;
     const Mode = @import("iteration.zig").Mode;
     pub const Initial = if (generated) std.meta.Child(@FieldType(std.meta.Child(@import("generated_lower_loop").Input), "initial_plan")) else @import("iteration/initial_seed.zig").Plan;
-    pub const Representation = if (generated) @FieldType(std.meta.Child(entry.Output), "representation") else enum { plain, stack, state, deep, buffered, dereference, reject };
+    pub const Representation = if (generated) @FieldType(std.meta.Child(entry.Output), "representation") else enum { plain, stack, state, deep, dereference, reject };
 
     pub const Selection = if (generated) struct {
         representation: Representation,

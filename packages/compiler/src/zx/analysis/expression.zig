@@ -88,10 +88,6 @@ pub fn compile(allocator: std.mem.Allocator, parsed: Parsed, options: Options) s
     return compileStage(allocator, parsed, options, false);
 }
 
-pub fn compileForLinking(allocator: std.mem.Allocator, parsed: Parsed, options: Options) std.mem.Allocator.Error!ProgramResult {
-    return compileStage(allocator, parsed, options, true);
-}
-
 pub fn compileInput(allocator: std.mem.Allocator, input: *const @import("../frontend/parse_expression.zig").ExpressionInput.Result, options: Options, comptime linking: bool) std.mem.Allocator.Error!ProgramResult {
     return switch (input.*) {
         .native => |result| compileStage(allocator, result.value.parsed, options, linking),

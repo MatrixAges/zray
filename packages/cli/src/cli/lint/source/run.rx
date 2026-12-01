@@ -3,6 +3,18 @@
 
     <Args in={Lint.SourceInput} out={Lint.SourceStep} />
 
+    <If on={$in.read_diagnostic != null}>
+        <Return
+            value={{
+                stage: Lint.SourceStage.Done,
+                result: {
+                    status: Lint.SourceOutcome.Invalid,
+                    diagnostic: $in.read_diagnostic
+                }
+            }}
+        />
+    </If>
+
     <If on={$in.issue != null}>
         <Call
             fn="issue_text"

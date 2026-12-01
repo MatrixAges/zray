@@ -93,7 +93,8 @@ flowchart TD
 | [Wave 133](waves/wave-133.md)（`a0ed10bc3` · 已验收） |                2 |        1 |                51 |           0 |      136（106） |                    0 |                  154（154 / 0） |
 | [Wave 134](waves/wave-134.md)（`c70af3364` · 已验收） |                2 |        1 |                51 |           0 |      136（106） |                    0 |                  155（154 / 1） |
 | [Wave 135](waves/wave-135.md)（`f2dafa396` · 已验收） |                2 |        1 |                51 |           0 |      132（102） |                    0 |                  155（154 / 1） |
-| [Wave 136](waves/wave-136.md)（CPU 目标未达）         |                2 |        1 |                51 |           0 |      132（102） |                    0 |                  156（155 / 1） |
+| [Wave 136](waves/wave-136.md)（`7cb684c9a` · 已验收） |                2 |        1 |                51 |           0 |      132（102） |                    0 |                  156（155 / 1） |
+| [Wave 137](waves/wave-137.md)（已验收 · 里程碑全验）  |                2 |        1 |                53 |           0 |      132（104） |                    0 |                  160（159 / 1） |
 
 ### 历史 5 波归档（Waves 1–100）
 
@@ -144,4 +145,5 @@ flowchart TD
 - [Wave 122](waves/wave-122.md)（`100f3dda3` · 已验收）
 - [Wave 123](waves/wave-123.md)（已验收）
 - [Wave 135](waves/wave-135.md)（`f2dafa396` · 已验收）
-- [Wave 136](waves/wave-136.md)（CPU 目标未达）
+- [Wave 136](waves/wave-136.md)（`7cb684c9a` · 已验收）
+- [Wave 137](waves/wave-137.md)（已验收 · 里程碑全验 · `PROD_ZIG -3,214` / `EFF_RX_ZX +3,092` / 冷 `main` CPU `17.19s`）

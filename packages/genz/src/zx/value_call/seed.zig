@@ -25,7 +25,7 @@ pub fn expression(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .list_operation => @import("../collections_seed.zig").lower(self, id, try self.layoutExpr(self.program.expression(id).type_id), false),
         .scope => |scope| @import("../scope.zig").lowerValue(self, scope),
         .iteration => |iteration| @import("../iteration.zig").lowerValue(self, id, iteration),
-        .match_expr => |selection| @import("../expressions/evaluate.zig").lowerMatch(self, selection, true),
+        .match_expr => |selection| @import("../match/seed.zig").lowerValue(self, selection),
         .conditional => |value| self.builder.expression(.{ .conditional = .{
             .condition = try self.expr(value.condition),
             .yes = try expression(self, value.yes),

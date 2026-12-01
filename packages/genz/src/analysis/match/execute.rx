@@ -1,11 +1,13 @@
 <Module>
     <Type from="workflow" as="Lower" />
 
-    <Args in={Lower.Input} out={Lower.Output} />
+    <Args in={Lower.Request} out={Lower.Output} />
+
+    <Call fn="match_request" in={$in} />
 
     <Call
         module="subject"
-        in={$in.pick([
+        in={$ctx.match_request.pick([
             "source",
             "frame",
             "writer"
@@ -14,23 +16,23 @@
 
     <Call
         fn="fallback"
-        in={$in.pick([
+        in={$ctx.match_request.pick([
             "frame",
             "fallback",
             "layout"
         ])}
     />
 
-    <If on={$in.source.conditions.length == 0}>
-        <If on={$in.source.subject == null}>
+    <If on={$ctx.match_request.source.conditions.length == 0}>
+        <If on={$ctx.match_request.source.subject == null}>
             <Return value={$ctx.fallback} />
         </If>
 
         <Call
             fn="../aggregate/execute/finish_spans"
             in={{
-                frame: $in.frame,
-                writer: $in.writer,
+                frame: $ctx.match_request.frame,
+                writer: $ctx.match_request.writer,
                 value: $ctx.fallback,
                 spans: $ctx.subject
             }}
@@ -39,13 +41,13 @@
         <Return value={$ctx.finish_spans} />
     </If>
 
-    <Call fn="mode" in={$in.layout} />
+    <Call fn="mode" in={$ctx.match_request.layout} />
 
     <Call
         module="plan"
         in={{
-            source: $in.source,
-            results: $in.results,
+            source: $ctx.match_request.source,
+            results: $ctx.match_request.results,
             result: $ctx.mode
         }}
     />
@@ -58,10 +60,10 @@
             operations: $ctx.plan.operations,
             first: $ctx.plan.first,
             second: $ctx.plan.second,
-            frame: $in.frame,
-            writer: $in.writer,
-            binary_expressions: $in.binary_expressions,
-            types: $in.source.types
+            frame: $ctx.match_request.frame,
+            writer: $ctx.match_request.writer,
+            binary_expressions: $ctx.match_request.binary_expressions,
+            types: $ctx.match_request.source.types
         }}
     />
 
@@ -69,7 +71,7 @@
         fn="emission"
         in={[
             $ctx.plan,
-            $in.writer,
+            $ctx.match_request.writer,
             $ctx.evaluate,
             $ctx.fallback
         ]}
@@ -82,20 +84,20 @@
     <Call
         fn="publish"
         in={[
-            $in.writer,
+            $ctx.match_request.writer,
             $ctx.emit
         ]}
     />
 
-    <If on={$in.source.subject == null}>
+    <If on={$ctx.match_request.source.subject == null}>
         <Return value={$ctx.publish} />
     </If>
 
     <Call
         fn="../aggregate/execute/finish_spans"
         in={{
-            frame: $in.frame,
-            writer: $in.writer,
+            frame: $ctx.match_request.frame,
+            writer: $ctx.match_request.writer,
             value: $ctx.publish,
             spans: $ctx.subject
         }}

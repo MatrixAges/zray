@@ -1,0 +1,69 @@
+<Module>
+    <Type from="model" as="Format" />
+
+    <Args in={Format.Input} out={Format.Prepared} />
+
+    <Call
+        module="../parse"
+        in={{
+            source: $in.source,
+            expressions: true
+        }}
+    />
+
+    <If on={$ctx.parse.control.message != ""}>
+        <Return
+            value={{
+                source: $in.source,
+                syntax: $ctx.parse,
+                first: [],
+                next: [],
+                decoded: []
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../document/links"
+        in={{
+            nodes: $ctx.parse.tree.nodes
+        }}
+    />
+
+    <Call
+        fn="decoded"
+        in={{
+            length: $ctx.parse.control.decoded_length,
+            schema: $in.schema,
+            text: $ctx.parse.tree.text
+        }}
+    />
+
+    <If on={$ctx.decoded}>
+        <Call
+            fn="../document/value/decode"
+            in={{
+                source: $ctx.parse.source,
+                parts: $ctx.parse.tree.parts
+            }}
+        />
+
+        <Return
+            value={{
+                ...$ctx.links,
+                source: $in.source,
+                syntax: $ctx.parse,
+                decoded: $ctx.decode
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$ctx.links,
+            source: $in.source,
+            syntax: $ctx.parse,
+            decoded: []
+        }}
+    />
+</Module>

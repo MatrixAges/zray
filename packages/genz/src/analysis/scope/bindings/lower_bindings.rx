@@ -1,0 +1,75 @@
+<Module>
+    <Type from="model" as="Scope" />
+
+    <Args in={Scope.Input} out={u32} />
+
+    <Call fn="stacked" in={$in} />
+
+    <Call module="prepare" in={$in} />
+
+    <If on={!$in.selection.iteration}>
+        <Call
+            fn="collect"
+            in={[
+                $in,
+                $ctx.stacked,
+                $ctx.prepare
+            ]}
+        />
+
+        <Loop on={$in.running}>
+            <Call module="collect_binding" />
+        </Loop>
+
+        <Call
+            fn="workflow.collectAstSpans"
+            in={[
+                $in.writer,
+                [],
+                [],
+                $ctx.collect_binding.spans,
+                0,
+                true,
+                false
+            ]}
+        />
+
+        <Call
+            fn="../../aggregate/execute/finish_stored"
+            in={[
+                $in.frame,
+                $in.writer,
+                $ctx.collectAstSpans,
+                $ctx.prepare.value,
+                null
+            ]}
+        />
+
+        <Return value={$ctx.finish_stored} />
+    </If>
+
+    <Call
+        fn="iteration"
+        in={[
+            $in,
+            $ctx.stacked,
+            $ctx.prepare.count
+        ]}
+    />
+
+    <Call fn="workflow.readAstOrigin" in={$in.writer} />
+
+    <Call
+        fn="iteration_input"
+        in={[
+            $in,
+            $ctx.iteration,
+            $ctx.readAstOrigin,
+            $ctx.prepare.value
+        ]}
+    />
+
+    <Call module="../../iteration/scope/build" />
+
+    <Return value={$ctx.build} />
+</Module>

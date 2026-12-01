@@ -1,0 +1,44 @@
+<Module>
+    <Type from="function_import" as="Import" />
+
+    <Args in={Import.Source} out={void} />
+
+    <Store from="../emission" as="emission" />
+
+    <Call fn="../../../../../ast/rows/origin" in={$in.writer} />
+    <Call fn="../../../../../ast/rows/count/declarations" in={$in.writer} />
+
+    <Call
+        fn="function_import"
+        in={{
+            ...$in,
+            origin: $ctx.origin,
+            first: $ctx.declarations
+        }}
+    />
+
+    <Call
+        fn="../../../exports/source.requireAllocation"
+        in={$ctx.function_import.rows.valid}
+    />
+
+    <Call fn="../../../exports/publication" in={$ctx.function_import.rows} />
+
+    <Call
+        fn="../../../exports/source.publishAstRows"
+        in={[
+            $in.writer,
+            $ctx.publication
+        ]}
+    />
+
+    <Call
+        fn="../publish_declarations"
+        in={{
+            rows: $ctx.function_import.rows.declarations,
+            borrow_text: true,
+            native_aliases: $ctx.function_import.aliases
+        }}
+        setter={[$store.emission.operation]}
+    />
+</Module>

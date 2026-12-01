@@ -1,12 +1,17 @@
 import type { Columns } from "../../../../ast/declarations/model"
+import type { Input as FieldRows } from "../../../entry/public/field_columns"
+import type { Output as Span } from "../../../tasks/worker/execute/reference"
+
+export type { Output as Span } from "../../../tasks/worker/execute/reference"
 
 export enum Step {
-    Imports,
     Types,
     Declarations,
     Store,
     Entry,
-    ValueEntry,
+    ForwardState,
+    ViewReferences,
+    WrapperSpan,
     Suffix,
     Auxiliary,
     OpenFunction,
@@ -35,7 +40,25 @@ export enum Request {
 export type DeclarationBatch = {
     rows: Columns,
     borrow_text: bool,
-    native_aliases?: u32[]
+    native_aliases?: u32?[]
+}
+
+export type Wrapper = {
+    name: u8[],
+    parameters: FieldRows,
+    return_type: u32,
+    inlined: bool,
+    errors?: u8[][],
+    inferred: bool
+}
+
+export type PublicBody = {
+    name: u8[],
+    aggregate: bool,
+    exported: bool,
+    public_value_output: bool,
+    wrapper: bool,
+    state: bool
 }
 
 export type State = {
@@ -45,5 +68,10 @@ export type State = {
     comparisons: u32[],
     scalars: u32[],
     named: bool,
-    declarations?: DeclarationBatch
+    declarations?: DeclarationBatch,
+    public_body?: PublicBody,
+    forward?: u32,
+    wrapper?: Wrapper,
+    references?: u64[],
+    span?: Span
 }

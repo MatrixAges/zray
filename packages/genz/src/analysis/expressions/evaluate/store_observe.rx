@@ -1,0 +1,13 @@
+<Module>
+    <Type from="store_source" as="Store" />
+
+    <Args in={Store.Observation} out={u32} />
+
+    <If on={$in.ephemeral}>
+        <Return value={$in.value} />
+    </If>
+
+    <Call fn="../../store/claim/read" in={$in.omit(["ephemeral"])} />
+
+    <Return value={$ctx.read} />
+</Module>

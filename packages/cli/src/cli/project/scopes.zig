@@ -1,6 +1,5 @@
 const std = @import("std");
 const compiler = @import("compiler");
-const model = @import("../../package/manifest/model.zig");
 const Inputs = @import("watch_inputs").Inputs;
 const State = @import("scopes/state.zig");
 const rule = @import("cli_source").native_scope_load;
@@ -14,27 +13,27 @@ const StoreHost = struct {
     state: *State,
     store_0: *Registry,
     store_1: *State.Publication,
-    pub fn commit(self: *StoreHost, pending: anytype) std.mem.Allocator.Error!void {
+    reply: std.meta.Child(State.Publication) = undefined,
+    pub fn commit(self: *StoreHost, pending: anytype) !void {
         if (pending.store_0) |next| self.store_0.* = next;
 
         if (pending.store_1) |next| {
-            try self.state.publish(next);
-
-            self.store_1.* = next;
+            self.reply = next.*;
+            self.reply.owned = try self.state.publish(next);
+            self.store_1.* = &self.reply;
 
             self.state.finishScope();
         }
     }
 };
 
-pub fn load(io: std.Io, allocator: std.mem.Allocator, scopes: []compiler.project.PackageScope, manifests: []const model.Manifest, owner: usize, inputs: ?*Inputs) !Result {
+pub fn load(io: std.Io, allocator: std.mem.Allocator, scopes: []compiler.project.PackageScope, manifests: []const *const State.Manifest, owner: usize, inputs: ?*Inputs) !Result {
     var state: State = .{
         .io = io,
         .allocator = allocator,
         .inputs = inputs,
         .scopes = scopes,
         .manifests = manifests,
-        .entry_root = scopes[owner].root,
     };
 
     defer state.close();
@@ -46,20 +45,17 @@ pub fn load(io: std.Io, allocator: std.mem.Allocator, scopes: []compiler.project
 
     defer scratch.deinit();
 
-    state.workspace = .{
-        .externals = &state.external_rows,
-        .external_modules = @ptrCast(&state.external_modules),
-        .interfaces = &state.interface_rows,
-        .modules = &state.module_rows,
-        .library = &state.compiled_view,
-        .sources = &state.module_sources,
-        .aliases = &state.alias_rows,
-    };
-
-    var publication: State.Publication = &.{ .paths = &.{}, .settings = &.{}, .modules = &.{} };
+    var publication: State.Publication = &.{ .owned = null, .row = 0, .declarations = null, .paths = &.{}, .settings = &.{}, .modules = &.{} };
     var registry: Registry = &.{ .index = &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} } };
     var host: StoreHost = .{ .state = &state, .store_0 = &registry, .store_1 = &publication };
-    var input = (try @import("cli_source").initial_native_scope.executeIn(active.allocator(), &.{ .count = scopes.len, .workspace = &state.workspace })).*;
+    const roots = memory.borrowTextColumn("root", scopes);
+    const initial = @import("cli_source").initial_native_scope;
+
+    var input = (try initial.executeIn(active.allocator(), &.{
+        .roots = @ptrCast(&roots),
+        .manifests = manifests,
+        .entry_root = scopes[owner].root,
+    })).*;
 
     const status = run: while (true) {
         const step = rule.executeIn(active.allocator(), &input, &host) catch |err| {
@@ -72,17 +68,15 @@ pub fn load(io: std.Io, allocator: std.mem.Allocator, scopes: []compiler.project
         input.waiting = false;
 
         switch (input.phase) {
-            .Open => input.window = state.openNativeScope(input.row),
-            .Artifact => try state.openNativeScopeArtifact(input.path.?),
-            .Read => input.source = try state.readNativeScopeInterface(active.allocator(), input.interface_row, input.path.?),
-            .FinishDeclarations => try state.finishNativeScopeDeclarations(input.declarations.?),
+            .Artifact => input.library = try state.openNativeScopeArtifact(input.window.?.scope.owner, input.path.?),
+            .Read => input.source = try state.readNativeScopeInterface(active.allocator(), input.manifest.?.native_interfaces[@intCast(input.interface_row)], input.path.?),
             .Done => break :run input.status,
-            .Next, .Interfaces, .Bind => unreachable,
+            .Next, .Open, .Interfaces, .Bind => unreachable,
         }
     };
 
     switch (status) {
-        .Valid => return state.take(manifests[owner]),
+        .Valid => return state.take(manifests[owner], input.published),
         inline else => |failure| return @field(anyerror, @tagName(failure)),
     }
 }

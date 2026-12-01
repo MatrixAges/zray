@@ -1,21 +1,48 @@
 <Module>
-    <Type from="model" as="Identity" />
+    <Type from="select_body" as="Selection" />
 
-    <Args in={Identity.Input} out={u8[]} />
+    <Args in={Selection.Input} out={u8[]} />
 
-    <Call fn="symbols" in={$in} />
-    <Call fn="expressions" in={$in} />
+    <Call fn="select_body" in={$in} />
+
+    <If on={$ctx.select_body.empty != null}>
+        <Return value={$ctx.select_body.empty} />
+    </If>
+
+    <If on={$ctx.select_body.known != null && $ctx.select_body.shared != null}>
+        <Call
+            fn="../combine"
+            in={{
+                shared: $ctx.select_body.shared,
+                suffix: $ctx.select_body.known
+            }}
+        />
+
+        <Return value={$ctx.combine} />
+    </If>
+
+    <Call
+        fn="source"
+        in={$in.pick([
+            "program",
+            "index"
+        ])}
+    />
+
+    <Call fn="symbols" />
+
+    <Call fn="expressions" in={$ctx.source} />
 
     <Call
         fn="block"
         in={{
-            control: $in.control,
-            first: $in.first,
-            count: $in.count
+            control: $ctx.source.control,
+            first: $ctx.source.first,
+            count: $ctx.source.count
         }}
     />
 
-    <Call fn="signature" in={$in} />
+    <Call fn="signature" in={$ctx.source} />
 
     <Call
         fn="assemble"
@@ -26,6 +53,18 @@
             signature: $ctx.signature
         }}
     />
+
+    <If on={$ctx.select_body.shared != null}>
+        <Call
+            fn="../combine"
+            in={{
+                shared: $ctx.select_body.shared,
+                suffix: $ctx.assemble
+            }}
+        />
+
+        <Return value={$ctx.combine} />
+    </If>
 
     <Return value={$ctx.assemble} />
 </Module>

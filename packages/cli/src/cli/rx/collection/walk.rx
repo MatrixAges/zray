@@ -20,11 +20,29 @@
             fn="index.resolvePathParts"
             in={[
                 $in.root,
-                $in.index == 0 ? $in.entry : $ctx.pending_path
+                $in.index == 0 ? $in.entry : $ctx.pending_path.path
             ]}
         />
 
         <Call fn="kind" />
+
+        <If on={$ctx.pending_path.owner != null && $ctx.kind != IO.Kind.Zx}>
+            <Call
+                fn="files/type_reference_issue"
+                in={{
+                    reference: $ctx.pending_path,
+                    problem: "Type requires a ZX source module"
+                }}
+            />
+
+            <Return
+                value={{
+                    ...$in,
+                    phase: Collection.Phase.Done,
+                    issue: $ctx.type_reference_issue
+                }}
+            />
+        </If>
 
         <Return
             value={{
@@ -32,7 +50,8 @@
                 phase: Collection.Phase.ChoosePath,
                 waiting: true,
                 candidate: $ctx.resolvePathParts,
-                select_zx: $ctx.kind == IO.Kind.Zx,
+                reference: $ctx.pending_path,
+                select_zx: $ctx.kind == IO.Kind.Zx && $ctx.pending_path.owner == null,
                 selected: null,
                 kind: null,
                 physical: null,

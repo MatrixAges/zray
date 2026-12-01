@@ -5,26 +5,32 @@
 
     <Call fn="member_plan" in={$in} />
 
-    <If on={$ctx.member_plan.semantic}>
+    <If on={$ctx.member_plan.options != null}>
         <Return
             value={{
                 stage: Workspace.Stage.CheckMember,
-                path: $ctx.member_plan.path
+                member_options: $ctx.member_plan.options
             }}
         />
     </If>
 
-    <Call module="../../configuration/run" in={$ctx.member_plan.configuration} />
+    <If on={$ctx.member_plan.configuration != null}>
+        <Call module="../../configuration/report" in={$ctx.member_plan.configuration} />
 
-    <If
-        on={$ctx.run.error_name != null || $ctx.run.diagnostic != null ||
-            $ctx.run.output != null}
-    >
+        <If on={$ctx.report.diagnostic != null || $ctx.report.output != null}>
+            <Return
+                value={{
+                    stage: Workspace.Stage.ReportMember,
+                    path: $ctx.member_plan.path,
+                    configuration: $ctx.report
+                }}
+            />
+        </If>
+
         <Return
             value={{
-                stage: Workspace.Stage.ReportMember,
-                path: $ctx.member_plan.path,
-                configuration: $ctx.run
+                stage: Workspace.Stage.Done,
+                valid: $ctx.report.valid
             }}
         />
     </If>
@@ -32,7 +38,7 @@
     <Return
         value={{
             stage: Workspace.Stage.Done,
-            valid: $ctx.run.valid
+            valid: false
         }}
     />
 </Module>

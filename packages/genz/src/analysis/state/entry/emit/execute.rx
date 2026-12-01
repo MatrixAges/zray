@@ -1,25 +1,26 @@
 <Module>
     <Type from="execute_model" as="Entry" />
 
-    <Args in={Entry.Execute} out={u32} />
+    <Args in={Entry.Execute} out={Entry.Converted} />
 
-    <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+    <Call fn="../schedule" in={$in.facts} />
 
     <Call
-        module="build"
+        fn="begin"
         in={{
-            ...$in.entry,
-            context: $ctx.origin
+            source: $in.source,
+            jobs: $ctx.schedule
         }}
     />
 
-    <Call
-        fn="../../conversion/emit/publish_ast"
-        in={{
-            writer: $in.writer,
-            output: $ctx.build
+    <Loop on={$in.running}>
+        <Call module="step" />
+    </Loop>
+
+    <Return
+        value={{
+            slots: $ctx.schedule.slots,
+            values: $ctx.step.converted
         }}
     />
-
-    <Return value={$ctx.publish_ast.root} />
 </Module>

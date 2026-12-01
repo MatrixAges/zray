@@ -1,0 +1,110 @@
+import integers from "std:integer"
+import memory from "memory"
+
+import represented from "../../state/list/selected"
+import { CollectionKind } from "./model"
+import sourceFlags from "./source_flags"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Capacity as Limit } from "../../iteration/fields/model"
+import type { Capacity, Input as Operation } from "./model"
+
+export type Rows = Expressions.Pick(
+    "types",
+    "payloads",
+    "collection_kinds",
+    "collection_targets",
+    "collection_first",
+    "collection_count",
+    "collection_arguments"
+)
+
+export type LoopFields = {
+    type_id: u32,
+    seed: u32,
+    capacity?: Limit
+}
+
+export type Input = Operation.Omit(
+    "represented",
+    "kind",
+    "target",
+    "source_type",
+    "expression_types",
+    "result_type",
+    "arguments",
+    "frontier",
+    "in_place",
+    "grow",
+    "lazy",
+    "retract",
+    "capacity",
+    "state_active",
+    "result_selected"
+) & {
+    rows: Rows,
+    flags: u8[],
+    loop_fields?: LoopFields
+}
+
+export type Output = Operation
+
+export default function (in: Input): Output {
+    const id = integers.widen(in.id)
+    const payload = integers.widen(in.rows.payloads[id])
+    const kind = in.rows.collection_kinds[payload]
+    const target = in.rows.collection_targets[payload]
+    const source_type = in.rows.types[integers.widen(target)]
+    const result_type = in.rows.types[id]
+    const elements = in.ast.elements
+    const source_index = integers.widen(source_type)
+    const chosen = elements.active && elements.selected[source_index]
+
+    const flags = sourceFlags({
+        id: in.id,
+        flags: in.flags
+    })
+
+    const fields = in.loop_fields
+    const needs_capacity = kind == CollectionKind.Push || kind == CollectionKind.Concat
+
+    const capacity: Capacity? = match {
+        fields != null && needs_capacity => {
+            types: elements.types,
+            type_id: fields.type_id,
+            value: fields.seed,
+            capacity: fields.capacity,
+            active: elements.active,
+            selected: elements.selected
+        },
+        _ => null
+    }
+
+    return {
+        ...in.omit([
+            "rows",
+            "flags",
+            "loop_fields"
+        ]),
+        represented: chosen && represented({
+            active: true,
+            chosen,
+            kind: elements.types.kinds[source_index]
+        }),
+        kind,
+        target,
+        source_type,
+        expression_types: in.rows.types,
+        result_type,
+        arguments: memory.borrowU32Range(
+            in.rows.collection_arguments,
+            integers.widen(in.rows.collection_first[payload]),
+            integers.widen(in.rows.collection_count[payload])
+        ),
+        ...flags,
+        capacity,
+        state_active: elements.active,
+        result_selected: elements.active &&
+            elements.selected[integers.widen(result_type)]
+    }
+}

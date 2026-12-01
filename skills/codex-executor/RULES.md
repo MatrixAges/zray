@@ -10,8 +10,8 @@ Shared operational, architecture, governance, verification, and response rules f
 - **Bold End-to-End Subsystem Batching (No Merging, No Early Stop)**: Migrate ALL unblocked logic/state/orchestration in your enumerated subsystem targets **end-to-end into RX/ZX/`<Store>`** to achieve **genuine net Zig line reduction** BEFORE running narrow checks once at the end — NEVER chase "deleted `.zig` file count" by merging Zig into Zig, NEVER stop after shallow stubs, and NEVER re-run narrow generation after every 1–2 edits. Leave genuine cross-owner blockers untouched and report exact progress.
 - **Multi-Pass Parallel Accumulation Gate**: Do not run solo closeout after partial parallel passes; the Orchestrator resumes unfinished `-t <topic>` parallel slots across 2–3 passes until mega-batch volume lands before solo serial integration/verification.
 - **Parallel vs. Solo Heavy-Build Gate**:
-    - **During parallel waves (2–4 concurrent slots)**: ONLY edit code inside your `--owns` scope and run fast narrow static checks (`zig ast-check`, per-file `zxc fmt "$f" --check`, per-file `zxc lint "$f"`, `git diff --check`). **NEVER** run full `zig build`, `bootstrap-stage`, `zig build test`, `test-verification`, 3-stage bootstraps, or benchmarks concurrently while other workers are active.
-    - **Solo (single active slot, after all parallel workers finish)**: Full builds, full test suites, 3-stage bootstraps, cold benchmarks, and full-wave closeouts are allowed ONLY when running solo in an uncontended slot.
+    - **During parallel waves (2–6 concurrent slots, per `CODEX_CONCURRENT` in `AGENTS.md`)**: ONLY edit code inside your `--owns` scope and BEFORE exiting run `zig ast-check` (on modified/new `.zig` files), per-file `zxc fmt --write "$f"` & `zxc lint "$f"` (on every modified/new `.rx`/`.zx` file outside `docs/`), and `git diff --check` so zero formatting or syntax lint issues leak into closeout. **NEVER** run full `zig build`, `bootstrap-stage`, `zig build test`, `test-verification`, 3-stage bootstraps, or benchmarks concurrently while other workers are active.
+    - **Solo (single active slot, after all parallel workers finish)**: Full builds, full test suites, bootstraps, cold benchmarks, and full-wave closeouts are allowed ONLY when running solo in an uncontended slot.
 - **Always Non-Resident (`ZXC_RESIDENT_GENERATOR=0`)**:
     - Set `export ZXC_RESIDENT_GENERATOR=0` before running any `zig`, `zxc`, or `zxc-bootstrap` command so no `--serve` daemon leaks.
 - **Process & Workspace Hygiene**:
@@ -46,16 +46,32 @@ Shared operational, architecture, governance, verification, and response rules f
 
 ---
 
-## 3. Standard Solo Wave Closeout Checklist (7 Steps)
+## 3. Tiered Solo Wave Closeout Checklists (Fast Iteration)
 
-When assigned a full-wave closeout verification task (running solo, with baseline commit `<BASE_SHA>` and wave number `NNN`), execute all 7 steps sequentially with `export ZXC_RESIDENT_GENERATOR=0`:
+Unless the task brief explicitly requests Tier 2 Milestone Closeout (every 5th wave, e.g. Wave 137 -> 142 -> 147, or changes touching allocators/perf/`<Store>` runtime/ABI), default to **Section 3.1 (Tier 1 Fast-Track)** (`ZXC_RESIDENT_GENERATOR=0` always set).
+
+### 3.1 Tier 1 Fast-Track Solo Closeout (Default Normal Waves, ~3–5 min)
+
+1. **Static & Hygiene Checks**: `git diff --check`, `zig ast-check` on changed/new `.zig`, per-file `zxc fmt "$f" --check` & `zxc lint "$f"` (or `zxc fmt --write` if needed) outside `docs/`.
+2. **Governance & PoW Gate**: Run `python3 skills/codex-executor/scripts/audit_wave.py --base <BASE_SHA> --wave-gate --check-serve` and require `AUDIT=PASS POW=PASS`. Record exact `audit_wave.py` stats for `wave-NNN.md`.
+3. **Incremental Bootstrap (ONLY if `packages/{compiler,genz,core,lint}` changed)**:
+    - Clean stale `.zig-cache/verification-tmp/waveNNN` and reuse warm compiler cache to build `waveNNN/stage1` -> 30s-bounded `main.json` smoke probe -> optionally `waveNNN/stage2` (if advancing pinned `stage0`).
+    - Skip `stage3`, skip 8-manifest x 3-stage byte parity, skip 3-round cold `main` benchmark, and skip `stage0=""` seed build. (If only `cli`/`pkgs` changed, skip bootstrap builds completely.)
+4. **Targeted Package Tests (`-Dgenerated-partitions=4`, warm cache)**:
+    - Run ONLY affected package suites: `packages/compiler` (`zig build test -Doptimize=ReleaseSafe -Dgenerated-partitions=4 -Dstage0="$STAGE"`), `packages/pkgs` (`zig build ...`), `packages/cli` (`zig build test ...`).
+    - Skip root `zig build`, `cli ReleaseSmall`, 0-partition `test-verification`, and the 3 Store suites unless `<Store>` runtime internals, public ABI, or external CLI commands changed.
+5. **Cleanup & Docs**: Update `.zig-cache/.cleanup-keep` if a new `stage2` was pinned, clean temp wave dirs except pinned `stage2`, confirm zero `--serve` processes, write `docs/自举执行计划/waves/wave-NNN.md` and update overview indexes in `README.md` / `越界写法治理清单.md`.
+
+### 3.2 Tier 2 Full Milestone Closeout (Every 5 Waves or Runtime/Perf Changes, 7 Steps)
+
+When assigned a Milestone closeout verification task (running solo, with baseline commit `<BASE_SHA>` and wave number `NNN`), execute all 7 steps sequentially with `export ZXC_RESIDENT_GENERATOR=0`:
 
 1. **Static & Lint Checks**:
     - `git diff --check`
     - `zig ast-check` on all modified/new `.zig` files under `packages/`
     - Per-file `zxc fmt "$f" --check` and `zxc lint "$f"` on all modified/new `.rx`/`.zx` files outside `docs/` (confirm zero new lint errors; verify any `rc=134` panics are pre-existing at `<BASE_SHA>`).
-2. **Exact Apples-to-Apples Governance & Anti-Merge Audit (`<BASE_SHA>` vs working tree)**:
-    - Measure across `packages/{cli,compiler,genz,core,pkgs,std}`: `TOTAL_ZIG_NET` (non-test & seed `.zig` net line delta vs `<BASE_SHA>`), `MAX_SINGLE_ZIG_NET_ADD` (per retained non-test `.zig` file — must be `<= +50`), `SEED_ZIG_NET` (`<= 0`), `mutable_opaque` (total & per-package), `opaque` (total & per-package), business `.d.zx` `export declare function` decls (excl. `packages/std`), RX `fn="host.*"`, `.store.rx` (total & non-cli), `.zx` `U32Buffer` (total & per-package), `void` ZX (authorized `$store` setters vs non-setter), zeroed invariants, and empty diff on protected directories. Fail immediately with `OUTCOME: failed` on any regression or single-file Zig bloat violation.
+2. **Exact Apples-to-Apples Governance, Anti-Merge & Proof-of-Work Release Gate (`<BASE_SHA>` vs working tree)**:
+    - Run `python3 skills/codex-executor/scripts/audit_wave.py --base <BASE_SHA> --wave-gate --check-serve` FIRST and require **`AUDIT=PASS POW=PASS`** (enforces `PROD_ZIG_NET <= -1000`, `RATIO <= 0.25`, `MAX_SINGLE_ZIG_NET_ADD <= +50`, `SEED_ZIG_NET <= 0`, `EFF_RX_ZX >= +3000` net, `unref=0`, and `DELETED_PROD_ZIG >= 2` [or monolith exempt `PROD_ZIG_NET <= -1800` & `EFF_RX_ZX >= +3000`]). Also measure across `packages/{cli,compiler,genz,core,pkgs,std}`: `mutable_opaque` (total & per-package), `opaque` (total & per-package), business `.d.zx` `export declare function` decls (excl. `packages/std`), RX `fn="host.*"`, `.store.rx` (total & non-cli), `.zx` `U32Buffer` (total & per-package), `void` ZX (authorized `$store` setters vs non-setter), zeroed invariants, and empty diff on protected directories. Fail immediately with `OUTCOME: failed` on any governance regression, single-file Zig bloat violation, or unmet PoW release gate.
 3. **3-Stage Self-Compilation (`ReleaseSmall -Dgenerated-partitions=4`)**:
     - Clean stale `.zig-cache/verification-tmp/waveNNN/{stage1,stage2,stage3}`.
     - Build `stage1` from previous pinned `stage2`; run a 30s-bounded `packages/compiler/build/manifests/main.json` smoke probe on `waveNNN/stage1` BEFORE starting `stage2`.
@@ -64,14 +80,9 @@ When assigned a full-wave closeout verification task (running solo, with baselin
 4. **Uncontested Cold `main` Benchmark & `PARITY_EXACT`**:
     - Benchmark previous `stage2` vs `waveNNN/stage2` sequentially (uncontested) on `packages/compiler/build/manifests/main.json`, recording wall/user/sys times and comparing against fixed baseline tolerance (single-stage <= +1.0s wall/CPU; cumulative <= +3.0s).
     - Diff all generated `.zig` files (excluding `.zxc-inputs`) and verify `PARITY_EXACT` (or report exact codegen diffs).
-5. **Sequential 6-Suite Verification** (`STAGE2=".../waveNNN/stage2/bin/zxc-bootstrap"`):
-    - Suite 1 (`packages/compiler`): `zig build -Doptimize=ReleaseSafe -Dstage0=""`
-    - Suite 2 (`packages/compiler`): `zig build test -Doptimize=ReleaseSafe -Dgenerated-partitions=4 -Dstage0="$STAGE2"`
-    - Suite 3 (`packages/pkgs`): `zig build -Doptimize=ReleaseSafe -Dgenerated-partitions=4 -Dstage0="$STAGE2"`
-    - Suite 4 (`packages/cli`): `zig build test -Doptimize=ReleaseSafe -Dgenerated-partitions=4 -Dstage0="$STAGE2"` (0 leaks)
-    - Suite 5 (`packages/cli`): `zig build -Doptimize=ReleaseSmall -Dgenerated-partitions=4 -Dstage0="$STAGE2"` (also refresh per-file `zxc fmt --check` & `zxc lint` with this CLI)
-    - Suite 6 (`packages/test`): `zig build test-verification -Doptimize=ReleaseSafe -Dstage0="$STAGE2"` (NO `-Dgenerated-partitions=4`!; verify public 8/8, enum 74/74, CLI 20/20)
-6. **Artifact Cleanup (only after all 6 suites & parity pass)**:
+5. **Sequential Regression Suites** (`STAGE2=".../waveNNN/stage2/bin/zxc-bootstrap"`):
+    - Root (`zig build -Doptimize=ReleaseSafe -Dgenerated-partitions=4 -Dstage0="$STAGE2"`), Suite 1 (`packages/compiler` `stage0=""`), Suite 2 (`packages/compiler` `test`), Suite 3 (`packages/pkgs` `zig build`), Suite 4 (`packages/cli` `test`, 0 leaks), Suite 5 (`packages/cli` `ReleaseSmall`, refresh `fmt --check` & `lint`), Suite 6 (`packages/test` `test-verification`, NO `-Dgenerated-partitions=4`!; public 8/8, enum 74/74, CLI 20/20), and Store suites (`test-rx-store-loop`, `test-rx-memory-state`, `test-store-reclamation`).
+6. **Artifact Cleanup (only after all suites & parity pass)**:
     - Update `.zig-cache/.cleanup-keep` to pin `.zig-cache/verification-tmp/waveNNN/stage2/bin/zxc-bootstrap` (replacing previous wave's `stage2`, preserving any fixed baseline entry).
     - Remove superseded wave dir and temporary `waveNNN` subdirs except `waveNNN/stage2` (NEVER delete `/tmp/codex-executor-runs`).
     - Confirm no `zxc-bootstrap --serve` processes remain (`NO_SERVE`).

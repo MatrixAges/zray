@@ -3,31 +3,6 @@
 
     <Args in={Cache.Request} out={Cache.Result} />
 
-    <If on={$in.renamed != null}>
-        <If on={$in.renamed.status == Cache.RenameStatus.Moved}>
-            <Return
-                value={{
-                    status: Cache.Status.Ready
-                }}
-            />
-        </If>
-
-        <Call
-            module="verify_published"
-            in={{
-                root: $in.renamed.destination,
-                expected: $in.renamed.hex,
-                allow_missing: true
-            }}
-        />
-
-        <Return
-            value={{
-                status: $ctx.verify_published
-            }}
-        />
-    </If>
-
     <If on={$in.staged != null}>
         <Call module="publish" in={$in.staged} />
 

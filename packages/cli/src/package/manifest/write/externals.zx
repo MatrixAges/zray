@@ -1,5 +1,4 @@
 import strings from "std:string"
-import memory from "memory"
 
 import {
     export_name_key,
@@ -13,71 +12,42 @@ import object from "./json/object"
 import textField from "./json/text_field"
 import section from "./section"
 
-import type { Externals, Implementations } from "./model"
+import type { YamlExternal } from "package_workspace_host"
 
-export type Input = {
-    rows: Externals,
-    implementations: Implementations
-}
+export type Input = YamlExternal[]
 
 export type Output = string
 
 export default function (in: Input): Output {
-    const { rows, implementations } = in
-
-    if (rows.count == 0) {
+    if (in.length == 0) {
         return ""
     }
 
-    const initial: string[] = [section(externals_key)]
+    const heading: string[] = [section(externals_key)]
 
-    const parts = loop({
-        row: 0,
-        out: initial
-    }, {
-        while: state => state.row < rows.count,
-        next: state => {
-            const base: string[] = [textField({
-                key: specifier_key,
-                value: (
-                    memory.readTextColumn(
-                        rows.specifier,
-                        state.row,
-                        false
-                    ) ?? ""
-                )
-            })]
+    const lines = in.map(entry => {
+        const base: string[] = [textField({
+            key: specifier_key,
+            value: entry.specifier
+        })]
 
-            const export_name =
-                memory.readTextColumn(rows.export_name, state.row, true)
-
-            const with_export: string[] = match {
-                export_name == null => base,
-                _ => base.push(textField({
-                    key: export_name_key,
-                    value: export_name
-                }))[0]
-            }
-
-            const fields = with_export.push(textField({
-                key: signature_key,
-                value: (
-                    memory.readTextColumn(
-                        rows.signature,
-                        state.row,
-                        false
-                    ) ?? ""
-                )
-            }))[0].push(implementation({
-                rows: implementations,
-                row: state.row
+        const with_export = match {
+            entry.export_name == null => base,
+            _ => base.push(textField({
+                key: export_name_key,
+                value: entry.export_name
             }))[0]
+        }
 
-            state.out = state.out.push(`${list_item}${object(fields)}${line_end}`)[0]
-            state.row += 1
-        },
-        return: state => state.out
-    })
+        const fields = with_export.push(textField({
+            key: signature_key,
+            value: entry.signature
+        }))[0].push(implementation(
+            entry.implementation
+        ))[0]
 
-    return strings.join("", parts)
+        return `${list_item}${object(fields)}${line_end}`
+    })[0]
+
+    return strings.join("", heading.concat(lines)[0])
 }

@@ -1,0 +1,17 @@
+<Module>
+    <Type from="model" as="Config" />
+
+    <Args in={Config.Input} out={Config.Report} />
+
+    <Call module="run" in={$in} />
+
+    <Call
+        fn="format_report"
+        in={{
+            path: $in.path,
+            result: $ctx.run
+        }}
+    />
+
+    <Return value={$ctx.format_report} />
+</Module>

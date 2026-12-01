@@ -1,0 +1,70 @@
+<Module>
+    <Type from="conditional_operands" as="Conditional" />
+
+    <Args in={Conditional.Input} out={u32} />
+
+    <Call fn="conditional_operands" in={$in} />
+
+    <Task name="condition" out={$ctx.lowerExpression}>
+        <Call
+            fn="conditional_operands.lowerExpression"
+            in={[
+                $in.frame,
+                $ctx.conditional_operands.test,
+                false,
+                null,
+                null,
+                null
+            ]}
+        />
+    </Task>
+
+    <Task name="accepted" out={$ctx.lowerExpression}>
+        <Call
+            fn="conditional_operands.lowerExpression"
+            in={[
+                $in.frame,
+                $ctx.conditional_operands.yes,
+                false,
+                null,
+                null,
+                null
+            ]}
+        />
+    </Task>
+
+    <Task name="declined" out={$ctx.lowerExpression}>
+        <Call
+            fn="conditional_operands.lowerExpression"
+            in={[
+                $in.frame,
+                $ctx.conditional_operands.no,
+                false,
+                null,
+                null,
+                null
+            ]}
+        />
+    </Task>
+
+    <Call fn="../../../ast/rows/counts.astExpressionCount" in={$in.writer} />
+
+    <Call
+        fn="conditional_publication"
+        in={{
+            condition: $ctx.task.condition,
+            yes: $ctx.task.accepted,
+            no: $ctx.task.declined
+        }}
+    />
+
+    <Call
+        fn="conditional_publication.publishAstRows"
+        in={[
+            $in.writer,
+            $ctx.conditional_publication
+        ]}
+    />
+
+    <Return value={$ctx.astExpressionCount} />
+</Module>

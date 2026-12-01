@@ -1,0 +1,41 @@
+import integers from "std:integer"
+import { borrowU32Range } from "memory"
+
+import type { Input as Output, Request as Input } from "./workflow"
+
+export default function (in: Input): Output {
+    const { expressions, id } = in
+
+    const payload = integers.widen(expressions.payloads[integers.widen(id)])
+    const first = integers.widen(expressions.match_first[payload])
+    const count = integers.widen(expressions.match_count[payload])
+
+    return {
+        ...in.pick([
+            "frame",
+            "writer",
+            "layout"
+        ]),
+        source: {
+            expressions: expressions.pick([
+                "kinds",
+                "types",
+                "payloads",
+                "integers",
+                "negative_integers",
+                "booleans",
+                "enumerations",
+                "errors"
+            ]),
+            types: in.types,
+            subject: expressions.match_subjects[payload],
+            conditions: borrowU32Range(expressions.match_conditions, first, count)
+        },
+        binary_expressions: expressions.pick([
+            "kinds",
+            "types"
+        ]),
+        fallback: expressions.match_fallbacks[payload],
+        results: borrowU32Range(expressions.match_results, first, count)
+    }
+}

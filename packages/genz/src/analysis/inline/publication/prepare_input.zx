@@ -1,0 +1,29 @@
+import type { Functions } from "../../model"
+import type { Output as Rebuilt } from "../apply"
+import type { Input as Publication } from "./model"
+
+export type Input = {
+    functions: Functions,
+    rebuilt: Rebuilt
+}
+
+export type Output = Publication?
+
+export default function (in: Input): Output {
+    const { functions, rebuilt } = in
+
+    if (rebuilt.entry == null && rebuilt.functions.length == 0) {
+        return null
+    }
+
+    return {
+        source: {
+            symbols: functions.symbols,
+            expressions: functions.expressions,
+            control: functions.control,
+            roots: functions.roots
+        },
+        changes: rebuilt.functions,
+        entry: rebuilt.entry
+    }
+}

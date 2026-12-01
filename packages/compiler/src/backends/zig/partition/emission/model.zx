@@ -1,17 +1,31 @@
+import type { Index } from "core/bytes/index/model"
+import type { TextColumn } from "memory"
 import type { Input as Layout } from "../layout/model"
 import type { State, Output as Placement } from "../placement/model"
-import type { Batch } from "../scanning/model"
+import type { Row } from "../scanning/model"
 
 export { Status } from "../scanning/model"
 
 export type Scan = Layout.Pick("callees", "variants", "inline_names")
 
-export type Input = Layout.Pick("paths", "sizes", "count") & {
+export type Batches = Row[][]
+
+export type Input = Layout.Pick("sizes", "count") & {
     files: State,
-    support: Batch
+    support: TextColumn
 }
 
-export type Operation = {
-    scan: Scan,
+export type ScanRequest = {
+    index: Index,
+    length: u64,
+    batches: u64
+}
+
+export type Request = {
+    scan?: ScanRequest,
     placement?: Placement
+}
+
+export type Operation = Request & {
+    scan_result: Batches
 }

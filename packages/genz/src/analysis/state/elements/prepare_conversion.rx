@@ -1,0 +1,22 @@
+<Module>
+    <Type from="execute_model" as="Element" />
+
+    <Args in={Element.Prepare} out={Element.Prepared} />
+
+    <If on={$in.choice.stored}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        module="../conversion/prepare/run"
+        in={{
+            source: $in.source,
+            value: $in.value,
+            type_id: $in.choice.type_id,
+            mode: $in.choice.mode,
+            check_view: false
+        }}
+    />
+
+    <Return value={$ctx.run} />
+</Module>

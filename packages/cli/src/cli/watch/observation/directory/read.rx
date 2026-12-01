@@ -1,0 +1,70 @@
+<Module>
+    <Type from="../model" as="Snapshot" />
+
+    <Args
+        in={Snapshot.ReadInput.Pick("path", "directory_entries")}
+        out={Snapshot.Reading}
+    />
+
+    <Call
+        fn="../index.observe"
+        in={{
+            operation: Snapshot.Operation.List,
+            path: $in.path,
+            capture_failure: true
+        }}
+    />
+
+    <If on={$ctx.observe.entries != null}>
+        <Call
+            fn="../index.resolve"
+            in={{
+                operation: Snapshot.Operation.Resolve,
+                path: $in.path
+            }}
+        />
+
+        <If on={$ctx.resolve.physical_path != null}>
+            <Call
+                module="digest"
+                in={{
+                    ...$ctx.observe.entries,
+                    all_entries: $in.directory_entries
+                }}
+            />
+
+            <Return
+                value={{
+                    fact: {
+                        kind: Snapshot.FactKind.Directory,
+                        tag: 0,
+                        digest: $ctx.digest,
+                        physical_path: $ctx.resolve.physical_path
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            fn="../probe_fact"
+            in={$ctx.resolve.pick([
+                "kind",
+                "tag",
+                "failure"
+            ])}
+        />
+
+        <Return value={$ctx.probe_fact} />
+    </If>
+
+    <Call
+        fn="../probe_fact"
+        in={$ctx.observe.pick([
+            "kind",
+            "tag",
+            "failure"
+        ])}
+    />
+
+    <Return value={$ctx.probe_fact} />
+</Module>

@@ -1,3 +1,9 @@
+export enum RenameStatus {
+    Moved,
+    AlreadyExists,
+    DirectoryNotEmpty
+}
+
 export declare function writeTarEntry(
     io,
     directory: u64,
@@ -12,3 +18,9 @@ export declare function writeTarEntry(
     ProcessFdQuotaExceeded, ReadOnlyFileSystem, Streaming, SymLinkLoop, SystemFdQuotaExceeded,
     SystemResources, Unexpected, WouldBlock
 }
+
+export declare function renameStaging(
+    io,
+    staging: string,
+    destination: string
+): RenameStatus throws

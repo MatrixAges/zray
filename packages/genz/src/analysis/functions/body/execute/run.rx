@@ -1,11 +1,28 @@
 <Module>
     <Type from="model" as="Function" />
-    <Type from="index" as="AST" />
     <Type from="phase" as="Phase" />
 
     <Args in={Function.Input} out={Function.Output} />
 
     <Store from="body" as="body" />
+
+    <If on={$in.prototype_only}>
+        <Call
+            module="signature"
+            in={{
+                source: $in,
+                errors: $in.prototype_errors
+            }}
+        />
+
+        <Return
+            value={{
+                ...$ctx.signature,
+                start: 0,
+                count: 0
+            }}
+        />
+    </If>
 
     <Call
         module="placement"
@@ -34,67 +51,17 @@
     <Call module="sections" in={$in} />
 
     <Call
-        fn="resolve_types"
-        in={$in.pick([
-            "frame",
-            "input_id",
-            "output_id",
-            "value",
-            "public_value"
-        ])}
-    />
-
-    <Call fn="index.readAstOrigin" in={$in.writer} />
-
-    <Call
-        fn="signature_request"
-        in={[
-            $in,
-            $ctx.resolve_types,
-            $ctx.receipt.errors,
-            $ctx.readAstOrigin
-        ]}
-    />
-
-    <Call module="../../signature/build" />
-
-    <Call fn="index.requireAllocation" in={$ctx.build.valid} />
-    <Call fn="index.emptyForms" in={{}} />
-    <Call fn="../../../../ast/expressions/empty_extensions" in={{}} />
-
-    <Call
-        fn="index.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
-                expression: {
-                    source: $ctx.build.expressions,
-                    forms: {
-                        ...$ctx.emptyForms,
-                        ...$ctx.build.forms
-                    },
-                    ownership: AST.AstPayloadOwnership.BorrowingText,
-                    details: {
-                        extensions: {
-                            ...$ctx.empty_extensions,
-                            ...$ctx.build.extra
-                        }
-                    }
-                }
-            }
-        ]}
+        module="signature"
+        in={{
+            source: $in,
+            errors: $ctx.receipt.errors
+        }}
     />
 
     <Return
         value={{
             ...$ctx.sections,
-            ...$ctx.build.pick([
-                "name",
-                "parameters",
-                "return_type",
-                "exported",
-                "inlined"
-            ])
+            ...$ctx.signature
         }}
     />
 </Module>

@@ -1,0 +1,34 @@
+import memory from "memory"
+
+import hasSeen from "../../../sources/discovery/has_seen"
+import resolve from "../../../standard/path/resolve"
+
+import type { Input } from "./model"
+
+export type Output = Input
+
+export default function (in: Input): Output {
+    const path = resolve([
+        in.root,
+        memory.readTextColumn(in.paths, in.index, false) ?? ""
+    ])
+
+    if (hasSeen({
+        paths: in.seen,
+        path
+    })) {
+        return {
+            ...in,
+            index: in.index + 1,
+            path: null,
+            source: null
+        }
+    }
+
+    return {
+        ...in,
+        index: in.index + 1,
+        path,
+        source: memory.readTextColumn(in.sources, in.index, false)
+    }
+}

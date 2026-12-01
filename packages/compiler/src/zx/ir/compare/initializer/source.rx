@@ -1,0 +1,36 @@
+<Module>
+    <Type from="model" as="Initializer" />
+
+    <Args in={Initializer.Input} out={bool} />
+
+    <Call
+        fn="header"
+        in={{
+            ...$in.omit([
+                "types",
+                "body"
+            ]),
+            mapping: $in.types.mapping
+        }}
+    />
+
+    <If on={!$ctx.header}>
+        <Return value={false} />
+    </If>
+
+    <Call fn="../../../../library/initializers/compare/types" in={$in.types} />
+
+    <If on={!$ctx.types}>
+        <Return value={false} />
+    </If>
+
+    <Call
+        fn="body"
+        in={{
+            ...$in.body,
+            row: $in.row
+        }}
+    />
+
+    <Return value={$ctx.body} />
+</Module>

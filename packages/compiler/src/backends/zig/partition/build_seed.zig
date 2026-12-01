@@ -1,5 +1,6 @@
 const std = @import("std");
 const generation = @import("../output.zig").Partition;
+const render = @import("../partition_seed.zig");
 const scanning_seed = @import("scanning_seed.zig");
 const parallel = @import("../output.zig").Workers;
 pub const File = generation.File;
@@ -75,12 +76,12 @@ pub fn plan(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocat
 
             try files.append(allocator, .{
                 .path = try directory(allocator, @intCast(index), count, function.path),
-                .source = try generation.stubBacked(allocator, workspace, function.path, names, index == count),
+                .source = try render.stub(allocator, function.path, names, index == count),
             });
         }
     }
 
-    const roots = Roots{ .workspace = workspace, .functions = functions, .partitions = partitions, .exports = exports, .sources = try allocator.alloc([]const u8, count), .modules = try allocator.alloc([]const u8, count) };
+    const roots = Roots{ .functions = functions, .partitions = partitions, .exports = exports, .sources = try allocator.alloc([]const u8, count), .modules = try allocator.alloc([]const u8, count) };
 
     try parallel.each(arenas, count, &roots);
 
@@ -94,7 +95,6 @@ pub fn plan(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocat
 
 /// The root of each partition, exporting its functions called from outside it in name order.
 const Roots = struct {
-    workspace: std.mem.Allocator,
     functions: []const File,
     partitions: []const u32,
     exports: []const Exported,
@@ -115,8 +115,8 @@ const Roots = struct {
             for (exported.variants) |variant| try entries.append(allocator, .{ .file = name, .variant = variant });
         }
 
-        self.sources[index] = try generation.exportsBacked(allocator, self.workspace, entries.items);
-        self.modules[index] = try generation.rootBacked(allocator, self.workspace, modules.items, false);
+        self.sources[index] = try render.exports(allocator, entries.items);
+        self.modules[index] = try render.root(allocator, modules.items, false);
     }
 };
 

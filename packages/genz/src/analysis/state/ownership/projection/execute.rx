@@ -3,18 +3,47 @@
 
     <Args in={Projection.Execute} out={Projection.Published} />
 
-    <Call module="build" in={$in.projection} />
-
     <Call
-        fn="publish_ast"
-        in={{
-            ...$in.pick([
-                "frame",
-                "writer"
-            ]),
-            output: $ctx.build
-        }}
+        module="prepare/run"
+        in={$in.omit([
+            "value",
+            "declaration_base"
+        ])}
     />
 
-    <Return value={$ctx.publish_ast} />
+    <If on={$ctx.run != null}>
+        <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+
+        <Call
+            fn="build_input"
+            in={[
+                $in,
+                $ctx.run,
+                $ctx.origin
+            ]}
+        />
+
+        <Call module="build" />
+
+        <Call
+            fn="publish_ast"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer"
+                ]),
+                output: $ctx.build
+            }}
+        />
+
+        <Return value={$ctx.publish_ast} />
+    </If>
+
+    <Return
+        value={{
+            root: $in.value,
+            binding: 0,
+            body: 0
+        }}
+    />
 </Module>

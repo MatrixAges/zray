@@ -1,13 +1,15 @@
 <Module>
     <Type from="evaluate_model" as="Literal" />
 
-    <Args in={Literal.Input} out={u32} />
+    <Args in={Literal.Source} out={u32} />
 
     <Store from="../../aggregate/operands/observation" as="observation" />
 
+    <Call fn="select_literal" in={$in} />
+
     <Call
         fn="prepare_layout"
-        in={$in.pick([
+        in={$ctx.select_literal.pick([
             "frame",
             "mode",
             "types",
@@ -18,19 +20,19 @@
     <Call
         module="../../aggregate/operands/evaluate"
         in={{
-            ...$in.pick([
+            ...$ctx.select_literal.pick([
                 "frame",
                 "writer",
                 "operands"
             ]),
             buffered: true,
-            observe: $in.mode == Literal.Mode.Object
+            observe: $ctx.select_literal.mode == Literal.Mode.Object
         }}
     />
 
     <Call
         fn="../../expressions/aggregate/execute/iteration"
-        in={$in.pick([
+        in={$ctx.select_literal.pick([
             "frame",
             "fields"
         ])}
@@ -39,13 +41,13 @@
     <Call
         fn="layout"
         in={{
-            frame: $in.frame,
-            type_id: $in.type_id,
+            frame: $ctx.select_literal.frame,
+            type_id: $ctx.select_literal.type_id,
             prepared: $ctx.prepare_layout.layout
         }}
     />
 
-    <Call fn="../../../ast/rows/origin" in={$in.writer} />
+    <Call fn="../../../ast/rows/origin" in={$ctx.select_literal.writer} />
 
     <Call
         fn="../../aggregate/operands/record"
@@ -56,7 +58,7 @@
     <Call
         fn="publication_input"
         in={[
-            $in,
+            $ctx.select_literal,
             $ctx.evaluate,
             $ctx.layout,
             $ctx.prepare_layout.element,

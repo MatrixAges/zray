@@ -1,0 +1,24 @@
+<Module>
+    <Type from="execute_model" as="Entry" />
+    <Type from="../../conversion/model" as="Conversion" />
+    <Type from="../../conversion/prepare/model" as="Preparation" />
+
+    <Args in={Entry.Row} out={Preparation.Output} />
+
+    <If on={$in.layout != null}>
+        <Call
+            module="../../conversion/prepare/run"
+            in={{
+                source: $in.source,
+                type_id: $in.layout,
+                value: $in.value,
+                mode: Conversion.Mode.Value,
+                check_view: false
+            }}
+        />
+
+        <Return value={$ctx.run} />
+    </If>
+
+    <Return value={null} />
+</Module>

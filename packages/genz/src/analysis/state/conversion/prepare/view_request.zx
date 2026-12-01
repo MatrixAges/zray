@@ -1,0 +1,19 @@
+import type { Input as Facts } from "../model"
+import type { Input as Output } from "../view/walk"
+import type { Source } from "./model"
+
+export type Input = {
+    source: Source,
+    facts: Facts
+}
+
+export default function (in: Input): Output {
+    return {
+        frame: in.source.frame,
+        source: {
+            source: in.facts,
+            states: in.source.tables.state_types,
+            views: in.source.tables.views
+        }
+    }
+}

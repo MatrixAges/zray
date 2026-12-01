@@ -29,15 +29,11 @@ const ArgumentHost = struct {
             return;
         }
 
-        try body.append(@import("../construction/publication.zig").unpackSpan(next.span));
+        const unpackSpan = @import("../construction/publication.zig").unpackSpan;
 
-        try install(
-            context,
-            body,
-            @fromBackingInt(next.operand),
-            @fromBackingInt(next.operand_type),
-            @fromBackingInt(next.value),
-        );
+        try body.append(unpackSpan(next.parts[0]));
+        try body.append(unpackSpan(next.last));
+        try install(context, @fromBackingInt(next.operand), @fromBackingInt(next.value));
 
         self.store_0.* = next;
     }
@@ -45,8 +41,6 @@ const ArgumentHost = struct {
 
 pub fn lower(self: *Context, id: ir.ExprId, row: ir.ExpressionRow, value_call: bool) Lower.Error!node.ExpressionId {
     const lowering = self.lowering;
-    const operand = row.value.call.argument;
-    const operand_type = lowering.program.expressions.types[@backingInt(operand)];
     const previous = self.argument;
     const previous_binding = self.argument_binding;
     const previous_body = self.active_body;
@@ -65,10 +59,13 @@ pub fn lower(self: *Context, id: ir.ExprId, row: ir.ExpressionRow, value_call: b
     defer if (generated) body.deinit();
 
     if (!generated) {
+        const operand = row.value.call.argument;
+        const operand_type = lowering.program.expressions.types[@backingInt(operand)];
         const value = try lowering.expr(operand);
         const bound = try aggregate.bind(lowering, &body, value);
+        const borrowed = try @import("borrow_seed.zig").lower(self, &body, @fromBackingInt(operand_type), bound);
 
-        try install(self, &body, operand, @fromBackingInt(operand_type), bound);
+        try install(self, operand, borrowed);
 
         const invocation = if (value_call)
             try @import("../invocation/execute.zig").Value.invocation(lowering, row.value.call)
@@ -84,14 +81,17 @@ pub fn lower(self: *Context, id: ir.ExprId, row: ir.ExpressionRow, value_call: b
     const entry = @import("generated_lower_iteration_call");
     const ast_writer = AstWriterStorage.init(lowering);
     const writer = ast_writer.bind();
+    const Input = std.meta.Child(entry.Input);
+    const expressions = zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), @as(*const ir.ExpressionTable, &lowering.program.expressions));
+    const Borrow = std.meta.Child(@FieldType(Input, "borrow"));
+    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Borrow, "types")), lowering.program.types);
 
-    const input: std.meta.Child(entry.Input) = .{
+    const input: Input = .{
+        .borrow = &.{ .types = &types, .layouts = zx.columns.slice(@FieldType(Borrow, "layouts"), lowering.layout_types) },
         .frame = @ptrCast(lowering),
         .writer = @ptrCast(&writer),
         .call_id = @backingInt(id),
-        .operand = @backingInt(operand),
-        .operand_type = operand_type,
-        .result_type = @backingInt(row.type_id),
+        .expressions = &expressions,
         .value_call = value_call,
     };
 
@@ -101,7 +101,7 @@ pub fn lower(self: *Context, id: ir.ExprId, row: ir.ExpressionRow, value_call: b
 
     defer scratch.deinit();
 
-    var slot: ArgumentHost.Binding = &.{ .operand = 0, .operand_type = 0, .value = 0, .span = 0, .read = false, .parts = &.{}, .last = 0 };
+    var slot: ArgumentHost.Binding = &std.mem.zeroes(std.meta.Child(ArgumentHost.Binding));
     var host: ArgumentHost = .{ .context = self, .store_0 = &slot };
 
     const lowered = entry.executeIn(memory.allocator(), &input, &host) catch |err|
@@ -110,16 +110,9 @@ pub fn lower(self: *Context, id: ir.ExprId, row: ir.ExpressionRow, value_call: b
     return @fromBackingInt(lowered);
 }
 
-fn install(context: *Context, body: *Context.Statements, argument: ir.ExprId, type_id: ir.TypeId, value: node.ExpressionId) Lower.Error!void {
+fn install(context: *Context, argument: ir.ExprId, value: node.ExpressionId) Lower.Error!void {
     const self = context.lowering;
-    const input = try borrowArgument(context, body, type_id, value);
 
-    context.argument = .{ .id = argument, .value = input };
-    context.argument_binding = try self.cache.bind(self.allocator, argument, input);
-}
-
-fn borrowArgument(self: *Context, body: *Context.Statements, id: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-    if (!@import("genz_options").generated_analysis) return @import("borrow_seed.zig").lower(self, body, id, value);
-
-    return @import("conversion.zig").borrow(self, body, id, value);
+    context.argument = .{ .id = argument, .value = value };
+    context.argument_binding = try self.cache.bind(self.allocator, argument, value);
 }

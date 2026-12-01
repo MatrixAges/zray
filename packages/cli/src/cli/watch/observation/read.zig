@@ -42,7 +42,6 @@ fn classify(allocator: std.mem.Allocator, io: std.Io, path: []const u8, started:
 
 const ReadResult = struct {
     result: layouts.ObservationResult,
-    directory: layouts.DirectoryRows = undefined,
     digest: [32]u8 = undefined,
 };
 
@@ -98,12 +97,16 @@ pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts
             return result;
         },
         .List => {
-            const rows = try allocator.create(layouts.DirectoryRows);
-
-            rows.* = try directoryRows(io, allocator, request.path.?);
             const result = try allocator.create(layouts.ObservationResult);
             result.* = empty_result;
-            result.entries = rows;
+
+            result.entries = listDirectory(allocator, io, request.path.?) catch |err| failed: {
+                if (request.capture_failure != true) return err;
+
+                result.failure = @intFromError(err);
+
+                break :failed null;
+            };
 
             return result;
         },
@@ -156,15 +159,6 @@ fn readObservationContent(allocator: std.mem.Allocator, io: std.Io, request: *co
 fn readContent(io: std.Io, allocator: std.mem.Allocator, request: *const layouts.ObservationRequest, result: *ReadResult) !void {
     const path = request.path.?;
 
-    if (request.directory orelse false) {
-        result.directory = try directoryRows(io, allocator, path);
-        result.result.physical_path = try physicalPath(io, allocator, path);
-        result.result.kind = .Directory;
-        result.result.entries = &result.directory;
-
-        return;
-    }
-
     const file = std.Io.Dir.cwd().openFile(io, path, .{}) catch |err| switch (err) {
         error.FileNotFound, error.NotDir => return,
         else => return err,
@@ -197,7 +191,7 @@ fn readContent(io: std.Io, allocator: std.mem.Allocator, request: *const layouts
     result.result.physical_path = physical;
 }
 
-fn directoryRows(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !layouts.DirectoryRows {
+fn listDirectory(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !*const layouts.DirectoryRows {
     const directory = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
 
     defer directory.close(io);
@@ -212,11 +206,15 @@ fn directoryRows(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !la
         });
     }
 
-    return .{
+    const view = try allocator.create(layouts.DirectoryRows);
+
+    view.* = .{
         .names = rows.items(.name),
         .tags = rows.items(.tag),
         .directory_tag = @backingInt(std.Io.File.Kind.directory),
     };
+
+    return view;
 }
 
 pub const VersionFields = struct {

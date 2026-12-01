@@ -29,7 +29,9 @@ export type Input = {
     public_value: bool,
     placement: Placement,
     contracts: Contracts,
-    transaction: Transaction
+    transaction: Transaction,
+    prototype_only: bool,
+    prototype_errors?: u8[][]
 }
 
 export type Sections = {
@@ -42,10 +44,17 @@ export type Block = {
     count: u32
 }
 
-export type Output = Block & {
+export type SignatureRequest = {
+    source: Input,
+    errors?: u8[][]
+}
+
+export type Signature = {
     name: u8[],
     parameters: FieldRows,
     return_type: u32,
     exported: bool,
     inlined: bool
 }
+
+export type Output = Block & Signature

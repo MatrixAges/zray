@@ -31,7 +31,6 @@ pub const State = struct {
     root: []const u8 = undefined,
     owner: []const u8 = undefined,
     loaded: ?collection.Result = null,
-    functions: []const rx.TextSource = &.{},
     sources: []compiler.project.Source = &.{},
     graph_result: ?graph.Result = null,
     call_edges: zx.memory.ReadFields(call_edge_fields) = undefined,
@@ -105,7 +104,6 @@ fn execute(state: *State) !bool {
             .FunctionSources => input.has_rx = try loadFunctionSources(state),
             .FunctionSignatures => input.signatures = try analyzeFunctionSignatures(state),
             .FunctionAnalyze => input.valid = try analyzeCheckedFunction(state),
-            .Compiled => input.valid = try checkCompiledModules(state),
             .Paths => input.valid = try checkModulePaths(state),
             .Done => {
                 const outcome = step.result.?;
@@ -136,12 +134,17 @@ fn loadCheckProject(self: *State) !?[]const u8 {
 }
 
 fn collectCheckDocuments(self: *State) !bool {
+    var libraries: Libraries = .{ .allocator = self.allocator };
+
+    defer libraries.deinit();
+
     self.loaded = try collection.load(self.allocator, .{
         .io = self.io,
         .root = self.root,
         .entry = self.owner,
         .writer = self.writer,
         .project = self.project,
+        .libraries = &libraries,
     });
 
     return self.loaded != null;
@@ -150,24 +153,15 @@ fn collectCheckDocuments(self: *State) !bool {
 fn collectCheckTypes(self: *State) !?*const CheckRows {
     const loaded = &self.loaded.?.data;
 
-    self.functions = (try @import("type_sources.zig").collect(self.allocator, .{
-        .io = self.io,
-        .project = self.project,
-        .modules = loaded.modules,
-        .stores = loaded.stores,
-        .functions = loaded.functions,
-        .writer = self.writer,
-    })) orelse return null;
-
-    return try @import("cli_source").rx_check_rows.executeIn(self.allocator, &.{ .source_count = self.functions.len, .gateway = loaded.gateway != null, .owner = self.owner, .paths = @ptrCast(&zx.memory.borrowTextColumn("path", loaded.modules)) });
+    return try @import("cli_source").rx_check_rows.executeIn(self.allocator, &.{ .source_count = loaded.functions.len, .gateway = loaded.gateway != null, .owner = self.owner, .paths = @ptrCast(&zx.memory.borrowTextColumn("path", loaded.modules)) });
 }
 
 fn buildCheckGraph(self: *State, entry_path: []const u8, roots: []const []const u8) !bool {
     const loaded = &self.loaded.?.data;
 
-    self.sources = try self.allocator.alloc(compiler.project.Source, self.functions.len);
+    self.sources = try self.allocator.alloc(compiler.project.Source, loaded.functions.len);
 
-    for (self.functions, self.sources) |function, *source| {
+    for (loaded.functions, self.sources) |function, *source| {
         source.* = .{ .path = function.path, .source = function.source };
     }
 
@@ -244,7 +238,7 @@ fn readCheckCallModule(self: *State, index: u64) !*const ModuleCalls {
 fn checkStoreTypes(self: *State) !bool {
     self.closeGraph();
 
-    return @import("store_types.zig").validate(self.io, self.allocator, self.loaded.?.data, self.functions, self.project, self.writer);
+    return @import("store_types.zig").validate(self.io, self.allocator, self.loaded.?.data, self.project, self.writer);
 }
 
 fn prepareCheckFunction(self: *State, index: u64, calls: []const SelectedCall) ![]const u8 {
@@ -258,7 +252,7 @@ fn prepareCheckFunction(self: *State, index: u64, calls: []const SelectedCall) !
     }
 
     const allocator = scratch.allocator();
-    const function = self.functions[@intCast(index)];
+    const function = self.loaded.?.data.functions[@intCast(index)];
     const path = try std.fs.path.resolve(allocator, &.{ self.root, function.path });
     const selections = try allocator.alloc(Selection, calls.len);
 
@@ -269,24 +263,9 @@ fn prepareCheckFunction(self: *State, index: u64, calls: []const SelectedCall) !
     return path;
 }
 
-fn checkCompiledModules(self: *State) !bool {
+fn checkModulePaths(self: *State) !bool {
     self.closeFunctions();
 
-    var libraries = @import("../library/inputs.zig"){ .allocator = self.allocator };
-
-    defer libraries.deinit();
-
-    return @import("type_sources.zig").collectCompiled(self.allocator, .{
-        .io = self.io,
-        .modules = self.loaded.?.data.modules,
-        .project = self.project,
-        .libraries = &libraries,
-        .inputs = null,
-        .writer = self.writer,
-    });
-}
-
-fn checkModulePaths(self: *State) !bool {
     const modules = self.loaded.?.data.modules;
     var result = try rx.validateModulePaths(self.result_allocator, modules);
 

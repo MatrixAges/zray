@@ -1,0 +1,45 @@
+<Module>
+    <Type from="reference_model" as="Publication" />
+
+    <Args in={Publication.Input} out={Publication.Output} />
+
+    <Call
+        fn="project_flow"
+        in={{
+            source: $in.source,
+            root: $in.tree.nodes[$in.root]
+        }}
+    />
+
+    <Call
+        fn="../../../dependency_graph/reference/scan"
+        in={{
+            source: $in.source,
+            root: $in.root,
+            nodes: $in.tree.nodes,
+            attributes: $in.tree.attributes,
+            slots: $in.slots,
+            project_flow: $ctx.project_flow
+        }}
+    />
+
+    <Call
+        fn="references"
+        in={{
+            rows: $ctx.scan.references,
+            slots: $in.slots
+        }}
+    />
+
+    <Call
+        fn="reference_result"
+        in={{
+            scanned: $ctx.scan,
+            entries: $ctx.references,
+            slots: $in.slots,
+            value_extent: $in.value_extent
+        }}
+    />
+
+    <Return value={$ctx.reference_result} />
+</Module>

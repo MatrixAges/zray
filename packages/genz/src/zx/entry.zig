@@ -1,266 +1,56 @@
 const Lower = @import("lower.zig");
-const emit = Emission;
+const node = @import("../node.zig");
+const Declarations = @import("../node/blocks.zig").DeclarationSequence.Batch;
 
-pub fn declarations(lowering: *Lower, output: *@import("../node/blocks.zig").DeclarationSequence.Output) Lower.Error!void {
-    if (!emit.generated) return @import("entry/seed.zig").declarations(lowering, output);
-
-    const route = Policy.base(lowering);
-    var inner = try lowering.function(route.name, route.exported);
-
-    inner.function.exported = true;
-
-    try output.append(lowering.allocator, inner);
-    if (route.forward) try emit.arena(lowering, output, inner.function);
-}
-
-const State = struct {
-    const node = @import("../node.zig");
-    const types = @import("types.zig");
-    const aggregate = @import("aggregate.zig");
-    const conversion = @import("state_value/conversion.zig");
-
-    pub fn declarations(self: *Lower, output: *@import("../node/blocks.zig").DeclarationSequence.Output, name: []const u8) Lower.Error!bool {
-        if (!emit.generated) return @import("entry/state_seed.zig").declarations(self, output);
-
-        if (Policy.forwarded(self)) |function| {
-            try emit.alias(self, output, true, try self.requestFunction(function, .value));
-
-            return false;
-        }
-
-        var state = try self.functionValue(name);
-
-        state.function.exported = true;
-
-        try output.append(self.allocator, state);
-        try view(self, output, state.function);
-
-        return true;
-    }
-    fn view(self: *Lower, output: *@import("../node/blocks.zig").DeclarationSequence.Batch, state: node.Function) Lower.Error!void {
-        const saved = try @import("state_value/root.zig").enter(self);
-
-        defer if (saved) |scope| scope.restore();
-
-        @import("functions/context.zig").reset(self, .StateView);
-
-        const input_type = try types.get(self, self.view_types, self.program.input_type);
-        const prepared = try emit.prepare(self, state.parameters, input_type);
-        const arguments = prepared.arguments;
-        var body = self.builder.statementSequence(self.workspace);
-
-        defer body.deinit();
-
-        arguments[1] = try conversion.convert(self, &body, self.program.input_type, arguments[1], .view_value);
-
-        const result = try aggregate.bind(self, &body, try emit.call(self, state.name, arguments));
-        const returned = try conversion.convert(self, &body, self.program.output_type, result, .view_layout);
-        const output_type = try types.get(self, self.view_types, self.program.output_type);
-        const references = try self.referenceBlock();
-        const values = try body.block(self.allocator);
-
-        const statements = try @import("../node/blocks.zig").tail(
-            self.allocator,
-            self.builder.nodes,
-            &.{ references.start, values.start },
-            &.{ references.len, values.len },
-        );
-
-        try emit.finish(self, output, .{
-            .state = state,
-            .value = returned,
-            .output_type = output_type,
-            .parameters = prepared.parameters,
-            .body = statements,
-        });
-    }
-};
-
-pub const Values = struct {
-    pub fn declarations(lowering: *Lower, output: *@import("../node/blocks.zig").DeclarationSequence.Output) Lower.Error!void {
-        if (!emit.generated) return @import("entry/values_seed.zig").declarations(lowering, output);
-        if (!lowering.entry_flags.value) return;
-
-        const route = Policy.value(lowering);
-
-        if (route.state and try State.declarations(lowering, output, route.state_name)) return;
-        if (route.value == .Alias) return emit.alias(lowering, output, false, null);
-
-        lowering.public_value_output = route.public_value_output;
-        defer lowering.public_value_output = false;
-        var value = if (route.value == .Aggregate) try lowering.functionValue(route.name) else try lowering.function(route.name, false);
-
-        value.function.exported = true;
-
-        try output.append(lowering.allocator, value);
-    }
-};
-
-const Emission = struct {
+pub const Emission = struct {
+    const state_value = @import("state_value/root.zig");
+    pub const ViewScope = ?state_value.Scope.Frame(.Represented);
     const std = @import("std");
     const zx = @import("zx");
-    const node = @import("../node.zig");
-    const rows = @import("../node/import_payloads.zig").Dense;
-    const field_rows = @import("../node/import_payloads.zig").Plain;
-    const view = @import("../node/view.zig");
-    const Declarations = @import("../node/blocks.zig").DeclarationSequence.Batch;
-    const StoredFields = @import("../node/stored.zig").Fields;
-    pub const generated = @import("genz_options").generated_analysis;
-    pub const Prepared = struct { parameters: StoredFields, arguments: []node.ExpressionId };
 
-    pub fn arena(self: *Lower, target_declarations: *Declarations, inner: node.Function) Lower.Error!void {
-        const entry = @import("generated_public_entry_arena");
-        const Input = std.meta.Child(entry.Input);
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [std.heap.page_size_min]u8 = undefined;
-        var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+    pub fn body(comptime Wrapper: type, self: *Lower, output: *Declarations, temporary: std.mem.Allocator, scope: *ViewScope, request: anytype) Lower.Error!?*const Wrapper {
+        self.public_value_output = request.public_value_output;
+        defer self.public_value_output = false;
 
-        defer scratch.deinit();
+        var declaration = if (request.aggregate) try self.functionValue(request.name) else try self.function(request.name, request.exported);
 
-        const parameters = try fields(std.meta.Child(@FieldType(Input, "parameters")), memory.allocator(), inner.parameters);
-        const bases = context(std.meta.Child(@FieldType(Input, "bases")), self);
+        declaration.function.exported = true;
 
-        const input: Input = .{
+        try output.append(self.allocator, declaration);
+
+        return if (request.wrapper) try wrapper(Wrapper, self, temporary, scope, declaration.function, request.state) else null;
+    }
+
+    fn wrapper(comptime Wrapper: type, self: *Lower, temporary: std.mem.Allocator, scope: *ViewScope, inner: node.Function, view: bool) Lower.Error!*const Wrapper {
+        const result = try temporary.create(Wrapper);
+
+        if (view) {
+            scope.* = try state_value.enter(self);
+
+            @import("functions/context.zig").reset(self, .StateView);
+        }
+
+        const errors = if (view) self.builder.nodes.get(inner.return_type).error_union else null;
+
+        result.* = .{
             .name = inner.name,
-            .parameters = &parameters,
+            .parameters = try fields(std.meta.Child(@FieldType(Wrapper, "parameters")), temporary, inner.parameters),
             .return_type = @backingInt(inner.return_type),
-            .bases = &bases,
-            .declaration_base = @intCast(self.builder.nodes.declaration_rows.tags.items.len),
+            .inlined = inner.inlined,
+            .errors = if (errors) |value| value.errors else null,
+            .inferred = if (errors) |value| value.inferred else false,
         };
 
-        const output = entry.executeIn(memory.allocator(), &input) catch |err| return failure(err);
-        const expressions = view.join(output.expressions.*, output.forms.*);
-
-        try append(self, &expressions);
-
-        _ = field_rows.appendFields(self.allocator, &self.builder.nodes.field_columns, output.parameters, true) catch |err| return failure(err);
-        _ = try self.builder.publishStatements(output.statements);
-
-        target_declarations.appendColumns(self.allocator, output.declarations, true) catch |err| return failure(err);
+        return result;
     }
-    pub fn alias(self: *Lower, target_declarations: *Declarations, state: bool, target: ?node.ExpressionId) Lower.Error!void {
-        const entry = @import("generated_public_entry_alias");
-        const Input = std.meta.Child(entry.Input);
-        const bases = context(std.meta.Child(@FieldType(Input, "bases")), self);
-        const input: Input = .{ .state = state, .target = if (target) |id| @backingInt(id) else null, .bases = &bases };
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [std.heap.page_size_min]u8 = undefined;
-        var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-        defer scratch.deinit();
-
-        const output = entry.executeIn(memory.allocator(), &input) catch |err| return failure(err);
-
-        try append(self, output.expressions);
-
-        target_declarations.appendColumns(self.allocator, output.declarations, true) catch |err| return failure(err);
-    }
-    pub fn prepare(self: *Lower, original: []const node.Field, input_type: node.ExpressionId) Lower.Error!Prepared {
-        const entry = @import("generated_public_entry_prepare");
-        const Input = std.meta.Child(entry.Input);
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [std.heap.page_size_min]u8 = undefined;
-        var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-        defer scratch.deinit();
-
-        const parameters = try fields(std.meta.Child(@FieldType(Input, "parameters")), memory.allocator(), original);
-        const bases = context(std.meta.Child(@FieldType(Input, "bases")), self);
-        const input: Input = .{ .parameters = &parameters, .input_type = @backingInt(input_type), .bases = &bases };
-        const output = entry.executeIn(memory.allocator(), &input) catch |err| return failure(err);
-
-        try append(self, output.expressions);
-
-        const arguments = try self.allocator.alloc(node.ExpressionId, output.arguments.len);
-
-        for (arguments, output.arguments) |*argument, id| argument.* = @fromBackingInt(id);
-
-        return .{
-            .parameters = field_rows.appendFields(self.allocator, &self.builder.nodes.field_columns, output.parameters, true) catch |err| return failure(err),
-            .arguments = arguments,
-        };
-    }
-    pub fn call(self: *Lower, name: []const u8, arguments: []const node.ExpressionId) Lower.Error!node.ExpressionId {
-        const entry = @import("generated_public_entry_call");
-        const Input = std.meta.Child(entry.Input);
-        var bases = context(std.meta.Child(@FieldType(Input, "bases")), self);
-        bases.capture = if (self.capture) |capture| &.{ .name = capture.name, .label = capture.label, .failure = @backingInt(capture.failure) } else null;
-        const input: Input = .{ .name = name, .arguments = view.slice(@FieldType(Input, "arguments"), arguments), .bases = &bases };
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [std.heap.page_size_min]u8 = undefined;
-        var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-        defer scratch.deinit();
-
-        const output = entry.executeIn(memory.allocator(), &input) catch |err| return failure(err);
-
-        try append(self, output.expressions);
-
-        return @fromBackingInt(output.root);
-    }
-
-    pub const View = struct {
-        state: node.Function,
-        value: node.ExpressionId,
-        output_type: node.ExpressionId,
-        parameters: StoredFields,
-        body: node.Block,
-    };
-    pub fn finish(self: *Lower, target_declarations: *Declarations, args: View) Lower.Error!void {
-        const entry = @import("generated_public_entry_finish");
-        const Input = std.meta.Child(entry.Input);
-        const errors = self.builder.nodes.get(args.state.return_type).error_union;
-        const bases = context(std.meta.Child(@FieldType(Input, "bases")), self);
-
-        const input: Input = .{
-            .value = @backingInt(args.value),
-            .output_type = @backingInt(args.output_type),
-            .errors = errors.errors,
-            .inferred = errors.inferred,
-            .inlined = args.state.inlined,
-            .bases = &bases,
-            .parameters_start = args.parameters.start,
-            .parameters_count = args.parameters.len,
-            .body_start = args.body.start,
-            .body_count = args.body.len,
-            .declaration_base = @intCast(self.builder.nodes.declaration_rows.tags.items.len),
-        };
-
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [std.heap.page_size_min]u8 = undefined;
-        var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-        defer scratch.deinit();
-
-        const output = entry.executeIn(memory.allocator(), &input) catch |err| return failure(err);
-        const expressions = view.join(output.expressions.*, output.extra.*);
-
-        try append(self, &expressions);
-
-        _ = try self.builder.publishStatements(output.statements);
-
-        target_declarations.appendColumns(self.allocator, output.declarations, true) catch |err| return failure(err);
-    }
-    fn fields(comptime Fields: type, allocator: std.mem.Allocator, original: []const node.Field) Lower.Error!Fields {
+    fn fields(comptime Fields: type, allocator: std.mem.Allocator, original: []const node.Field) Lower.Error!*const Fields {
         const mapping = .{ .name = "name", .value = "value", .default_value = "default_value", .comptime_parameter = "comptime_parameter" };
         const columns = try allocator.create(zx.memory.ReadFields(mapping));
         columns.* = zx.memory.borrowReadFields(mapping, original);
+        const view = try allocator.create(Fields);
+        view.* = columns.bind(Fields);
 
-        return columns.bind(Fields);
-    }
-    fn context(comptime Bases: type, self: *const Lower) Bases {
-        return .{ .capture = null, .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len), .statement_base = @intCast(self.builder.nodes.statements.tags.items.len), .field_base = @intCast(self.builder.nodes.field_columns.count()), .serial = self.serial };
-    }
-
-    fn append(self: *Lower, source: anytype) Lower.Error!void {
-        rows.appendBorrowingText(self.allocator, &self.builder.nodes.expressions, source) catch |err| return failure(err);
-    }
-
-    fn failure(err: anyerror) Lower.Error {
-        return switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-            else => unreachable,
-        };
+        return view;
     }
 };
 
@@ -268,30 +58,6 @@ pub const Policy = struct {
     const std = @import("std");
     const zx = @import("zx");
     const ir = zx.ir;
-
-    pub fn base(self: *const Lower) std.meta.Child(@import("generated_public_entry_base").Output) {
-        const entry = @import("generated_public_entry_base");
-        const input: std.meta.Child(entry.Input) = .{ .tasks = self.entry_flags.tasks };
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-        const output = zx.columns.invoke(entry.executeValue, empty.allocator(), &input) catch unreachable;
-
-        return zx.columns.view(std.meta.Child(entry.Output), output);
-    }
-
-    pub fn value(self: *const Lower) std.meta.Child(@import("generated_public_entry_policy").Output) {
-        const entry = @import("generated_public_entry_policy");
-
-        const input: std.meta.Child(entry.Input) = .{
-            .tasks = self.entry_flags.tasks,
-            .enabled = self.entry_flags.value,
-            .type_only = self.program.type_only,
-            .represented_input = self.state_plan.represented(self.program, self.program.input_type) or self.state_plan.inlineRows(self.program, self.program.input_type),
-            .represented_output = self.state_plan.represented(self.program, self.program.output_type),
-            .output_kind = @fromBackingInt(@intCast(self.program.types.kinds[@backingInt(self.program.output_type)])),
-        };
-
-        return select(input);
-    }
 
     pub fn select(input: std.meta.Child(@import("generated_public_entry_policy").Input)) std.meta.Child(@import("generated_public_entry_policy").Output) {
         const entry = @import("generated_public_entry_policy");
@@ -308,7 +74,7 @@ pub const Policy = struct {
 
         return output.forward;
     }
-    pub fn forwarded(self: *const Lower) ?ir.FunctionId {
+    pub fn forwardReference(self: *Lower) Lower.Error!?u32 {
         const entry = @import("generated_public_entry_forward");
         const Input = std.meta.Child(entry.Input);
         const Functions = std.meta.Child(@FieldType(Input, "functions"));
@@ -333,7 +99,7 @@ pub const Policy = struct {
             .represented_output = self.state_plan.represented(self.program, self.program.output_type),
             .control = zx.columns.pointer(@FieldType(Input, "control"), self.program.body.control),
             .root = if (self.program.body.root) |id| @backingInt(id) else null,
-            .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &self.program.expressions),
+            .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions)),
             .stores = self.program.stores.count(),
             .contracts = self.program.contracts.count(),
             .functions = &functions,
@@ -349,6 +115,6 @@ pub const Policy = struct {
         var empty = std.heap.FixedBufferAllocator.init(&.{});
         const output = zx.columns.invoke(entry.executeValue, empty.allocator(), &input) catch unreachable;
 
-        return if (output) |id| @fromBackingInt(id) else null;
+        return if (output) |id| @backingInt(try self.requestFunction(@fromBackingInt(id), .value)) else null;
     }
 };

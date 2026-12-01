@@ -1,20 +1,65 @@
 <Module>
+    <Type from="model" as="Loop" />
     <Type from="spans" as="Fields" />
 
-    <Args in={bool} out={Fields.FieldProjection?} />
+    <Args in={Loop.PrepareFields} out={Fields.FieldProjection?} />
 
     <Store from="state" as="loop_state" />
 
-    <If on={$in}>
+    <If on={!$in.initial_plan.project_fields}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        fn="request_fields"
+        in={$store.loop_state.state}
+        setter={[$store.loop_state.state]}
+    />
+
+    <Call fn="read_fields" in={$store.loop_state.state} />
+
+    <If on={$ctx.read_fields != null}>
         <Call
-            fn="request_fields"
-            in={$store.loop_state.state}
-            setter={[$store.loop_state.state]}
+            fn="field_input"
+            in={[
+                $in,
+                $ctx.read_fields
+            ]}
         />
 
-        <Call fn="read_fields" in={$store.loop_state.state} />
+        <Call module="../../fields/prepare/plan" />
 
-        <Return value={$ctx.read_fields} />
+        <If on={$ctx.plan != null}>
+            <Call fn="project_fields" in={$ctx.plan} />
+
+            <Call
+                fn="record_spans"
+                in={{
+                    state: $store.loop_state.state,
+                    target: Fields.Target.Body,
+                    spans: [$ctx.project_fields.span]
+                }}
+                setter={[$store.loop_state.state]}
+            />
+
+            <Call
+                fn="install_fields"
+                in={{
+                    state: $store.loop_state.state,
+                    plan: $ctx.plan,
+                    type_id: $in.type_id,
+                    seed: $in.seed
+                }}
+                setter={[$store.loop_state.state]}
+            />
+
+            <Return
+                value={{
+                    borrowed: $ctx.project_fields.borrowed,
+                    layout: $ctx.project_fields.layout
+                }}
+            />
+        </If>
     </If>
 
     <Return value={null} />

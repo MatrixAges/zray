@@ -1,6 +1,5 @@
 import type { Complete } from "core/function_table/complete"
-import type { ReferenceColumn } from "memory/columns"
-import type { ColumnGroups, Nested } from "../referenced/model"
+import type { Group, Nested } from "../referenced/model"
 
 export type Headers = Complete.Omit(
     "stores",
@@ -12,12 +11,13 @@ export type Headers = Complete.Omit(
 
 export type Part = {
     headers: Headers,
-    bodies: ReferenceColumn[]
+    table: u8[],
+    stored: bool
 }
 
 export type Functions = {
     prefix: Part,
     local: Part,
-    columns: ColumnGroups,
+    groups: Group[],
     contract_layout: Nested
 }

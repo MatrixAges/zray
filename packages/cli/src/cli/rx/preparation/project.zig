@@ -10,6 +10,16 @@ const Libraries = @import("../../library/inputs.zig");
 const rule = @import("cli_source").prepare_rx_project;
 const Inferred = analysis.module.Result;
 const host = @import("cli_abi").layouts.@"zig:rx_preparation_host";
+const zx = @import("zx");
+const Input = std.meta.Child(rule.Input);
+const SourceColumns = std.meta.Child(std.meta.Child(@FieldType(Input, "source_columns")));
+const LoadedRoot = std.meta.Child(std.meta.Child(@FieldType(Input, "discovered")));
+const Paths = @FieldType(SourceColumns, "paths");
+
+fn initialKnown(comptime Pointer: type) std.meta.Child(Pointer) {
+    return .{ .paths = &.{}, .index = &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} } };
+}
+
 pub const Result = struct { analysis: compiler.AnalysisResult, sources: []const compiler.project.Source, store_definitions: []const analysis.store.Definition };
 
 pub const Options = struct {
@@ -25,13 +35,16 @@ pub const Options = struct {
 const State = struct {
     allocator: std.mem.Allocator,
     options: *const Options,
-    root: []const u8,
-    owner: []const u8,
+    owner: []const u8 = undefined,
     libraries: Libraries,
     traversal: Sources.Traversal,
     loaded: ?collection.Result = null,
-    functions: host.FunctionSources = undefined,
-    loaded_root: host.LoadedRoot = undefined,
+    module_paths: zx.memory.TextColumn = undefined,
+    function_paths: zx.memory.TextColumn = undefined,
+    function_sources: zx.memory.TextColumn = undefined,
+    discovered_paths: zx.memory.TextColumn = undefined,
+    functions: SourceColumns = undefined,
+    loaded_root: LoadedRoot = undefined,
     inferred: ?Inferred = null,
     fn deinit(self: *State) void {
         if (self.inferred) |*result| result.deinit();
@@ -68,38 +81,14 @@ const State = struct {
 
         return result;
     }
-    fn validatePath(self: *State, path: []const u8, physical_root: []const u8) !void {
-        const io = self.options.io;
-        const allocator = self.allocator;
-        const inputs = self.options.inputs;
-
-        if (inputs) |observed| try observed.add(io, path);
-
-        const real = try std.Io.Dir.cwd().realPathFileAlloc(io, path, allocator);
-
-        defer allocator.free(real);
-
-        const relative = try std.fs.path.relative(allocator, physical_root, null, physical_root, real);
-
-        defer allocator.free(relative);
-
-        if (collection.outside(relative)) return error.RxSourceOutsideProject;
-        try @import("../../../package/project.zig").validateWithInputs(io, allocator, path, self.options.project.package_scopes, inputs);
-    }
 };
 
 pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
     const project = options.project;
-    const root = try std.fs.path.resolve(allocator, &.{project.root_dir});
-    const owner = try std.fs.path.relative(allocator, root, null, root, project.entry);
-
-    if (collection.outside(owner)) return error.RxEntryOutsideProject;
 
     var state: State = .{
         .allocator = allocator,
         .options = &options,
-        .root = root,
-        .owner = owner,
         .libraries = .{ .allocator = allocator },
         .traversal = undefined,
     };
@@ -116,41 +105,50 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
 
     defer state.deinit();
 
-    var initialization = std.heap.ArenaAllocator.init(allocator);
-    var stores: @import("cli_source").@"prepare_rx_project.State" = .{ .arena = &initialization };
+    const registration = if (options.inputs) |inputs| inputs.context() else undefined;
+    const execution = Inputs.executionAllocator(options.inputs, allocator);
+    var stores = try Inputs.StoreHost(rule, initialKnown).init(execution, options.inputs);
+    const roots = zx.memory.borrowTextColumn("root", project.package_scopes);
 
-    defer initialization.deinit();
-    defer stores.deinit();
-
-    try stores.initialize();
-
-    var input = (try @import("cli_source").initial_rx_preparation.executeIn(allocator, &.{ .root = root, .scoped = project.package_scopes.len != 0 })).*;
+    var input = (try @import("cli_source").initial_rx_preparation.executeIn(allocator, &.{
+        .root = project.root_dir,
+        .entry = project.entry,
+        .scope_roots = zx.columns.pointer(Paths, &roots),
+        .registration = if (options.inputs != null) &registration else null,
+    })).*;
 
     while (true) {
-        const step = try rule.executeIn(allocator, &input, &stores, options.io);
+        const step = try rule.executeIn(execution, &input, &stores, options.io);
 
         input = step.*;
         input.waiting = false;
 
         switch (input.phase) {
-            .Documents => input.paths = try loadPreparationDocuments(&state),
-            .ValidateModule, .ValidateDiscovered => try state.validatePath(input.path.?, input.physical_root),
-            .Types => input.functions = try collectPreparationTypes(&state),
-            .LoadRoot => input.discovered = try loadPreparationRoot(&state, input.path.?, input.bytes.?, input.known.?, input.physical_root, input.scoped),
-            .Libraries => input.valid = try collectPreparationLibraries(&state),
+            .Documents => {
+                state.owner = input.owner.?;
+                input.paths = try loadPreparationDocuments(&state, input.root);
+            },
+            .Types => input.source_columns = preparationTypes(&state),
+            .LoadRoot => input.discovered = try loadPreparationRoot(&state, input.path.?, input.bytes.?, input.known.?),
             .Infer => input.valid = try inferPreparedProject(&state),
-            .Done => return try state.finish(input.evidence orelse return null),
+            .Done => {
+                if (input.failure) |failure| return switch (failure) {
+                    inline else => |reason| @field(anyerror, @tagName(reason)),
+                };
+
+                return try state.finish(input.evidence orelse return null);
+            },
             .Start, .ModulePaths, .Roots, .DiscoveredPaths => unreachable,
         }
     }
 }
 
-fn loadPreparationDocuments(self: *State) !?[]const []const u8 {
+fn loadPreparationDocuments(self: *State, root: []const u8) !?Paths {
     const options = self.options;
 
     self.loaded = try collection.load(self.allocator, .{
         .io = options.io,
-        .root = self.root,
+        .root = root,
         .entry = self.owner,
         .writer = options.writer,
         .inputs = options.inputs,
@@ -162,72 +160,30 @@ fn loadPreparationDocuments(self: *State) !?[]const []const u8 {
     });
 
     const modules = if (self.loaded) |*loaded| loaded.data.modules else return null;
-    const paths = try self.allocator.alloc([]const u8, modules.len);
 
-    for (modules, paths) |module, *path| path.* = module.path;
+    self.module_paths = zx.memory.borrowTextColumn("path", modules);
 
-    return paths;
+    return zx.columns.pointer(Paths, @as(*const zx.memory.TextColumn, &self.module_paths));
 }
 
-fn collectPreparationTypes(self: *State) !?*const host.FunctionSources {
-    const options = self.options;
-    const loaded = &self.loaded.?.data;
+fn preparationTypes(self: *State) *const SourceColumns {
+    const functions = self.loaded.?.data.functions;
 
-    const functions = (try @import("../type_sources.zig").collect(self.allocator, .{
-        .io = options.io,
-        .project = options.project,
-        .modules = loaded.modules,
-        .stores = loaded.stores,
-        .functions = loaded.functions,
-        .writer = options.writer,
-        .inputs = options.inputs,
-        .texts = options.texts,
-    })) orelse return null;
-
-    const paths = try self.allocator.alloc([]const u8, functions.len);
-    const rows = try self.allocator.alloc([]const u8, functions.len);
-
-    for (functions, paths, rows) |item, *path, *source| {
-        path.* = item.path;
-        source.* = item.source;
-    }
-
-    self.functions = .{ .paths = paths, .rows = rows };
+    self.function_paths = zx.memory.borrowTextColumn("path", functions);
+    self.function_sources = zx.memory.borrowTextColumn("source", functions);
+    self.functions = .{ .paths = zx.columns.pointer(Paths, @as(*const zx.memory.TextColumn, &self.function_paths)), .bytes = zx.columns.pointer(Paths, @as(*const zx.memory.TextColumn, &self.function_sources)) };
 
     return &self.functions;
 }
 
-fn loadPreparationRoot(self: *State, path: []const u8, source: []const u8, known: *const host.KnownSources, physical_root: []const u8, scoped: bool) !*const host.LoadedRoot {
-    try self.validatePath(path, physical_root);
-
+fn loadPreparationRoot(self: *State, path: []const u8, source: []const u8, known: *const host.KnownSources) !*const LoadedRoot {
     const first = self.traversal.sources.items.len;
 
     _ = try self.traversal.readEntry(path, source, true, known);
-    self.loaded_root = .{ .paths = &.{}, .seen = self.traversal.seen_paths };
-
-    if (!scoped) {
-        const discovered = self.traversal.sources.items[first + 1 ..];
-        const paths = try self.allocator.alloc([]const u8, discovered.len);
-
-        for (discovered, paths) |item, *entry| entry.* = item.path;
-
-        self.loaded_root.paths = paths;
-    }
+    self.discovered_paths = zx.memory.borrowTextColumn("path", self.traversal.sources.items[first + 1 ..]);
+    self.loaded_root = .{ .paths = zx.columns.pointer(Paths, @as(*const zx.memory.TextColumn, &self.discovered_paths)), .seen = self.traversal.seen_paths };
 
     return &self.loaded_root;
-}
-
-fn collectPreparationLibraries(self: *State) !bool {
-    const options = self.options;
-
-    return @import("../type_sources.zig").collectCompiled(self.allocator, .{
-        .io = options.io,
-        .modules = self.loaded.?.data.modules,
-        .project = options.project,
-        .libraries = &self.libraries,
-        .inputs = options.inputs,
-        .writer = options.writer,
-    });
 }
 
 fn inferPreparedProject(self: *State) !bool {

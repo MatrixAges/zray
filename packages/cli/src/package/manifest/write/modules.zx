@@ -1,55 +1,32 @@
 import strings from "std:string"
-import memory from "memory"
 
 import { native_modules_key } from "../schema/const"
-import aliasField from "./aliases"
+import configured from "./configured_aliases"
 import nativeLine from "./native_line"
 import section from "./section"
 
-import type { AbiAliases, NativeModules } from "./model"
+import type { YamlNativeModule } from "package_workspace_host"
 
-export type Input = {
-    rows: NativeModules,
-    aliases: AbiAliases
-}
+export type Input = YamlNativeModule[]
 
 export type Output = string
 
 export default function (in: Input): Output {
-    const { rows, aliases } = in
-
-    if (rows.count == 0) {
+    if (in.length == 0) {
         return ""
     }
 
-    const initial: string[] = [section(native_modules_key)]
+    const heading: string[] = [section(native_modules_key)]
 
-    const parts = loop({
-        row: 0,
-        out: initial
-    }, {
-        while: state => state.row < rows.count,
-        next: state => {
-            const row = state.row
+    const lines = in.map(row => nativeLine({
+        name: row.name,
+        path: row.path,
+        header: row.header,
+        dependencies: row.dependencies,
+        bundle_files: row.bundle_files,
+        includes: row.include_paths,
+        alias: configured(row.abi_aliases)
+    }))[0]
 
-            state.out = state.out.push(nativeLine({
-                name: memory.readTextColumn(rows.name, row, false) ?? "",
-                path: memory.readTextColumn(rows.path, row, true),
-                header: memory.readTextColumn(rows.header, row, true),
-                dependencies:
-                    memory.readTextListColumn(rows.dependencies, row, false) ?? [],
-                bundle_files:
-                    memory.readTextListColumn(rows.bundle_files, row, false) ?? [],
-                includes: memory.readTextListColumn(rows.include_paths, row, true),
-                alias: aliasField({
-                    aliases,
-                    row
-                })
-            }))[0]
-            state.row += 1
-        },
-        return: state => state.out
-    })
-
-    return strings.join("", parts)
+    return strings.join("", heading.concat(lines)[0])
 }

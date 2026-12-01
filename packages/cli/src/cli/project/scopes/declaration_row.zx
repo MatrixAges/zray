@@ -1,20 +1,21 @@
-import memory from "memory"
-
 import type { DeclarationBinding as Output } from "./model"
 import type { BindingWalk as Input } from "./workflow"
 
 export default function (in: Input): Output {
-    const { index } = in
+    const { index, manifest } = in
     const { declarations } = in.binding.window
 
-    const external = index >= declarations
+    if (index < declarations) {
+        return manifest.native_interfaces[index].pick([
+            "specifier",
+            "module"
+        ])
+    }
 
-    const row = external ? index - declarations : index
-    const specifiers = external ? in.externals.items : in.interfaces.specifiers
-    const modules = external ? in.external_modules : in.interfaces.modules
+    const external = manifest.externals[index - declarations]
 
     return {
-        specifier: (memory.readTextColumn(specifiers, row, false) ?? ""),
-        module: (memory.readTextColumn(modules, row, false) ?? "")
+        specifier: external.specifier,
+        module: external.implementation.module
     }
 }

@@ -4,11 +4,42 @@
 
     <Args in={Plan.Input} out={Plan.Output} />
 
-    <If on={$in.review != null}>
+    <Call module="../../../publication/library/publish" in={$in.publication} />
+
+    <If on={$ctx.publish.status == Publication.StatusCode.Retirement}>
+        <Call
+            fn="../../../library/retirement/inventory_source"
+            in={$in.publication.destination}
+        />
+
+        <Call
+            fn="../../../sources/read_file"
+            in={[
+                $ctx.inventory_source,
+                16 * 1024 * 1024
+            ]}
+        />
+
+        <If
+            on={$ctx.read_file.error_name != "" &&
+                $ctx.read_file.error_name != "FileNotFound"}
+        >
+            <Call
+                fn="inventory_error"
+                in={{
+                    path: $in.input_path,
+                    reason: $ctx.read_file.error_name
+                }}
+            />
+
+            <Return value={$ctx.inventory_error} />
+        </If>
+
         <Call
             module="../../../library/retirement/read"
             in={{
-                ...$in.review,
+                bytes: $ctx.read_file.bytes,
+                managed: $in.managed,
                 directory: $in.publication.destination,
                 observed: {
                     cwd: $in.publication.inputs.cwd,
@@ -23,24 +54,7 @@
             value={{
                 published: false,
                 retain: false,
-                retirement: $ctx.read
-            }}
-        />
-    </If>
-
-    <Call module="../../../publication/library/publish" in={$in.publication} />
-
-    <If on={$ctx.publish.status == Publication.StatusCode.Retirement}>
-        <Call
-            fn="../../../library/retirement/inventory_source"
-            in={$in.publication.destination}
-        />
-
-        <Return
-            value={{
-                published: false,
-                inventory_path: $ctx.inventory_source,
-                retain: false,
+                retirement: $ctx.read,
                 scan: $ctx.publish.scan
             }}
         />

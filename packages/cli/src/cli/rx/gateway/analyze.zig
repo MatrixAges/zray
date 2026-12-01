@@ -6,9 +6,8 @@ const services = @import("../../library/analyze.zig");
 const Loaded = @import("../../project.zig").Loaded;
 const Inputs = @import("watch_inputs").Inputs;
 const Export = @import("../../../package/manifest/model.zig").Export;
-const abi = @import("cli_abi");
-const GatewayRoutes = abi.layouts.@"zig:rx_execution_host".GatewayRoutes;
-const GatewayService = abi.native.@"zig:rx_execution_host".GatewayService;
+const GatewayRoutes = @import("cli_abi").layouts.@"zig:rx_collection_host".GatewayRoutes;
+const Services = std.meta.Child(@FieldType(std.meta.Child(@import("cli_source").analyze_gateway_application.Output), "services"));
 pub const Options = struct { io: std.Io, loaded: Loaded, writer: *std.Io.Writer, inputs: ?*Inputs = null, parse_cache: ?*compiler.project.ParseCache = null };
 
 pub const Result = struct {
@@ -33,17 +32,13 @@ const State = struct {
     allocator: std.mem.Allocator,
     options: *const Options,
     loaded: ?collection.Result = null,
-    gateway: ?gateway.Result = null,
     services: ?services.Result = null,
     fn deinit(self: *State) void {
         if (self.services) |*service| service.deinit();
-        if (self.gateway) |*analyzed| analyzed.deinit();
         if (self.loaded) |*loaded| loaded.deinit();
     }
-
     fn take(self: *State) Result {
-        const result: Result = .{ .gateway = self.gateway.?, .services = self.services };
-        self.gateway = null;
+        const result: Result = .{ .gateway = self.loaded.?.takeGateway().?, .services = self.services };
         self.services = null;
 
         return result;
@@ -67,7 +62,7 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
             .Collect => {
                 const paths = step.paths.?;
 
-                input.routes = try collectDocuments(&state, arena.allocator(), paths.root, paths.owner);
+                input.routes = try collectDocuments(&state, paths.root, paths.owner);
                 input.phase = .Documents;
             },
             .AnalyzeServices => {
@@ -82,7 +77,7 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
     }
 }
 
-fn collectDocuments(self: *State, allocator: std.mem.Allocator, root: []const u8, owner: []const u8) !?*const GatewayRoutes {
+fn collectDocuments(self: *State, root: []const u8, owner: []const u8) !?*const GatewayRoutes {
     const options = self.options;
 
     self.loaded = try collection.load(self.allocator, .{
@@ -93,41 +88,21 @@ fn collectDocuments(self: *State, allocator: std.mem.Allocator, root: []const u8
         .inputs = options.inputs,
         .project = options.loaded.project,
         .parse_cache = options.parse_cache,
+        .gateway_execution = true,
     });
 
     const loaded = if (self.loaded) |*result| result else return null;
-    const source = loaded.data.gateway orelse return error.ExpectedGateway;
 
-    if (loaded.takeGateway()) |analyzed| {
-        self.gateway = analyzed;
+    if (loaded.data.gateway == null) return error.ExpectedGateway;
 
-        return loaded.gateway_routes.?;
-    }
-
-    self.gateway = try gateway.analyze(self.allocator, .{ .owner = source.path, .node = source.node });
-
-    const result = &self.gateway.?.value;
-
-    if (result.* == .diagnostic) {
-        const issue = result.diagnostic;
-
-        try self.options.writer.print("{s}:{d}:{d}: {s}: {s}\n", .{ issue.path, issue.location.line, issue.location.column, issue.code, issue.message });
-
-        return null;
-    }
-
-    return try collection.gatewayRoutes(allocator, &result.definition);
+    return loaded.gateway_routes.?;
 }
 
-fn analyzeServices(self: *State, service_rows: []const GatewayService) !bool {
+fn analyzeServices(self: *State, service_rows: Services) !bool {
     const options = self.options;
-    const exports = try self.allocator.alloc(Export, service_rows.len);
+    const exports = try @import("zx").columns.bridge([]const Export, self.allocator, service_rows);
 
     defer self.allocator.free(exports);
-
-    for (service_rows, 0..) |service, index| {
-        exports[index] = .{ .path = service.name, .source = service.source };
-    }
 
     var configured = options.loaded;
 

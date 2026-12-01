@@ -5,6 +5,7 @@ import type {
     GatewayRoutes,
     Kind,
     PhysicalResolution,
+    SourceReference,
     XmlValidation
 } from "rx_collection_host"
 import type { Issue, Records } from "./model"
@@ -29,8 +30,10 @@ export type Input = {
     entry: string,
     root: string,
     physical_root: string,
+    gateway_execution: bool,
     index: u64,
     candidate?: string,
+    reference?: SourceReference,
     select_zx: bool,
     chosen?: string,
     selected?: CollectionPath,
@@ -39,7 +42,7 @@ export type Input = {
     physical?: PhysicalResolution,
     file?: FileRead,
     document?: CollectionDocument,
-    references?: string[],
+    references?: SourceReference[],
     parsed: bool,
     validation?: XmlValidation,
     routes?: GatewayRoutes,

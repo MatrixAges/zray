@@ -3,7 +3,9 @@ import { field_separator, indent, line_end } from "./const"
 import quoteStrings from "./json/strings"
 import section from "./section"
 
-export type Input = string[]?
+import type { Workspace } from "../decode/materialization"
+
+export type Input = Workspace?
 
 export type Output = string
 
@@ -12,5 +14,5 @@ export default function (in: Input): Output {
         return ""
     }
 
-    return `${section(workspace_key)}${indent}${packages_key}${field_separator}${quoteStrings(in)}${line_end}`
+    return `${section(workspace_key)}${indent}${packages_key}${field_separator}${quoteStrings(in.packages)}${line_end}`
 }

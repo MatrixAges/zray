@@ -1,21 +1,42 @@
+import type { ReadColumn } from "memory"
+import type {
+    Module as RootModule,
+    Indexed
+} from
+"../../../../genz/analysis/partition/root/model"
+
 export type Input = {
-    public_count: u64,
-    partitioned: bool
+    public: Public,
+    adapter_first: u64,
+    partitioned: bool,
+    modules: RootModule[],
+    original?: Indexed,
+    root: u64,
+    original_root: u64
 }
 
 export enum Step {
-    Adapter,
-    Originals,
-    Root,
+    Render,
     Place
 }
 
 export type Operation = {
     step: Step,
-    row?: u64
+    row?: u64,
+    chunks?: u8[][]
+}
+
+export type Public = {
+    member: ReadColumn,
+    value_entry: ReadColumn,
+    state_entry: ReadColumn,
+    allocator_entry: ReadColumn,
+    pending_entry: ReadColumn,
+    constant_only: ReadColumn
 }
 
 export type Adapters = {
     row: u64,
-    count: u64
+    first: u64,
+    public: Public
 }

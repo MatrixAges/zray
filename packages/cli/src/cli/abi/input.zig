@@ -58,11 +58,3 @@ pub const Borrowed = struct {
         return .{ .modules = &self.modules, .root = loaded.project.root_dir, .scopes = &self.scopes, .natives = &self.natives, .settings = &self.settings, .file_count = self.files.count, .files = @ptrCast(&self.files) };
     }
 };
-
-pub fn requireValid(status: anytype) error{ ConflictingNativeAbiAlias, NativeModuleNameConflict }!void {
-    switch (status) {
-        .Valid => {},
-        .ConflictingAlias => return error.ConflictingNativeAbiAlias,
-        .NameConflict => return error.NativeModuleNameConflict,
-    }
-}

@@ -1,0 +1,25 @@
+import type { Report, Result } from "./model"
+
+export type Input = {
+    path: string,
+    result: Result
+}
+
+export type Output = Report
+
+export default function (in: Input): Output {
+    const { path, result } = in
+
+    if (result.error_name != null) {
+        return {
+            valid: false,
+            diagnostic: `${path}: configuration: ${result.error_name}\n`
+        }
+    }
+
+    return {
+        valid: result.valid,
+        diagnostic: result.diagnostic,
+        output: result.output
+    }
+}

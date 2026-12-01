@@ -43,10 +43,14 @@ pub fn validateAt(expression: anytype, offset: usize) ?zx.Diagnostic {
 }
 
 pub fn keys(allocator: std.mem.Allocator, expression: anytype, reporter: *zx.Reporter) zx.Error![]const []const u8 {
-    return if (comptime @typeInfo(@TypeOf(expression)) == .@"struct" and @hasDecl(@TypeOf(expression), "selectionKeys")) expression.selectionKeys(allocator, reporter) else keysAt(allocator, expression, reporter, 0);
+    return keysAt(allocator, expression, reporter, 0);
 }
 
 pub fn keysAt(allocator: std.mem.Allocator, expression: anytype, reporter: *zx.Reporter, offset: usize) zx.Error![]const []const u8 {
+    if (comptime @typeInfo(@TypeOf(expression)) == .@"struct" and @hasDecl(@TypeOf(expression), "selectionKeys")) {
+        if (offset == 0) return expression.selectionKeys(allocator, reporter);
+    }
+
     if (validateAt(expression, offset)) |diagnostic| return reporter.fail(diagnostic.code, diagnostic.span, diagnostic.message);
 
     const values = syntax.value(syntax.item(syntax.value(expression).call.arguments, offset)).list;

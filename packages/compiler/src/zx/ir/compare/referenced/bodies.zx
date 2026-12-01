@@ -2,8 +2,8 @@ import bytes from "std:bytes"
 import rowList from "core/column_view/row_list"
 import { borrowU8Range } from "memory"
 
-import borrow from "./borrow"
 import contracts from "./contracts"
+import groupView from "./group_view"
 import table from "./table"
 
 import type { Range as Input } from "../range"
@@ -12,7 +12,8 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const { earlier, current, first, end, layout } = in
-    const { earlier_offsets, current_offsets, row_sizes, columns } = layout.bodies
+
+    const groups = layout.bodies
 
     if (first == end) {
         return true
@@ -26,19 +27,19 @@ export default function (in: Input): Output {
         index: 0,
         equal: true
     }, {
-        while: state => state.equal && state.index < earlier_offsets.length,
+        while: state => state.equal && state.index < groups.length,
         next: state => {
-            const index = state.index
+            const group = groups[state.index]
             const left =
                 rowList({
                     row: earlier,
-                    offset: earlier_offsets[index],
+                    offset: group.earlier,
                     width: pointer_size
                 })
             const right =
                 rowList({
                     row: current,
-                    offset: current_offsets[index],
+                    offset: group.current,
                     width: pointer_size
                 })
             const lhs = borrowU8Range(left, start, count)
@@ -54,17 +55,19 @@ export default function (in: Input): Output {
         return true
     }
 
-    const left_contracts = borrow({
-        row: earlier,
-        offset: layout.contract_offsets.earlier,
-        row_size: layout.contract_size,
+    const contract = groups[groups.length - 1]
+
+    const left_contracts = groupView({
+        table: earlier,
+        stored: false,
+        group: contract,
         pointer_size
     })
 
-    const right_contracts = borrow({
-        row: current,
-        offset: layout.contract_offsets.current,
-        row_size: layout.contract_size,
+    const right_contracts = groupView({
+        table: current,
+        stored: true,
+        group: contract,
         pointer_size
     })
 
@@ -80,32 +83,27 @@ export default function (in: Input): Output {
                 index: 0,
                 equal: true
             }, {
-                while: item => item.equal && item.index < earlier_offsets.length,
+                while: item => item.equal && item.index < groups.length,
                 next: item => {
-                    const index = item.index
-                    const left = borrow({
-                        row: earlier,
-                        offset: earlier_offsets[index],
-                        row_size: row_sizes[index],
+                    const group = groups[item.index]
+                    const left = groupView({
+                        table: earlier,
+                        stored: false,
+                        group,
                         pointer_size
                     })
 
-                    const right = borrow({
-                        row: current,
-                        offset: current_offsets[index],
-                        row_size: row_sizes[index],
+                    const right = groupView({
+                        table: current,
+                        stored: true,
+                        group,
                         pointer_size
                     })
 
                     item.equal = table({
                         left,
                         right,
-                        columns: {
-                            offsets: columns.offsets[index],
-                            widths: columns.widths[index],
-                            masks: columns.masks[index],
-                            storage: columns.storage[index]
-                        },
+                        columns: group.columns,
                         left_row: row,
                         right_row: row
                     })

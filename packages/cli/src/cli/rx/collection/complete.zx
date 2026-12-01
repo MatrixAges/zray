@@ -1,3 +1,4 @@
+import typeReferenceIssue from "./files/type_reference_issue"
 import { Readiness } from "./model"
 import { Phase } from "./workflow"
 
@@ -32,12 +33,22 @@ export default function (in: Input): Output {
         }
     }
 
+    const reference = walk.reference
+
+    const issue = match {
+        reference != null && reference.owner != null => typeReferenceIssue({
+            reference,
+            problem
+        }),
+        _ => ({
+            path: selected.relative,
+            message: problem
+        })
+    }
+
     return {
         ...walk,
         phase: Phase.Done,
-        issue: {
-            path: selected.relative,
-            message: problem
-        }
+        issue
     }
 }

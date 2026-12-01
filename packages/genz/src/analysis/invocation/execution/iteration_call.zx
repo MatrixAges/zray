@@ -1,0 +1,18 @@
+import integers from "std:integer"
+
+import type { Iteration as Output, IterationSource as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { call_id, expressions } = in
+
+    const row = integers.widen(call_id)
+    const payload = integers.widen(expressions.payloads[row])
+    const operand = expressions.call_arguments[payload]
+
+    return {
+        ...in.omit(["expressions"]),
+        operand,
+        operand_type: expressions.types[integers.widen(operand)],
+        result_type: expressions.types[row]
+    }
+}

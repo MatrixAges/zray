@@ -1,0 +1,17 @@
+import slice from "../write/json/slice"
+
+export type Input = [string?, string]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [value, indent] = in
+
+    return match {
+        value != null => slice({
+            value,
+            indent
+        }),
+        _ => "null"
+    }
+}

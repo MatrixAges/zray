@@ -4,7 +4,9 @@ import type {
     StateValueMode,
     StatementValue
 } from "ast_rows"
+import type { Expressions } from "core/expression_table/model"
 import type { State as Cache } from "core/integer/map/model"
+import type { Stores } from "core/store_table/model"
 import type { Table } from "core/type_table/model"
 import type {
     CallArgument,
@@ -17,6 +19,7 @@ import type {
     SequenceColumns
 } from "../../expressions/aggregate/execute/sequence_source"
 import type { Source as Reference } from "../../functions/requests/reference/model"
+import type { Input as BorrowSource } from "../../iteration/borrow/model"
 import type { Query } from "../../state/queries/model"
 import type { Input as StoreAdapter } from "../../store/adapter/execute"
 import type { Output as ValuePolicy } from "../../value/call/model"
@@ -81,6 +84,11 @@ export type Source = Policy.Omit(
 
 export type StoreAccess = StoreAdapter.Omit("frame", "writer")
 
+export type StoreSource = StoreAccess.Pick("mapping", "pending_name") & {
+    functions: Stores[],
+    paths: string[]
+}
+
 export type Request = Input.Pick(
     "frame",
     "writer",
@@ -93,7 +101,7 @@ export type Request = Input.Pick(
     borrowed: bool,
     pointer?: bool,
     scratch?: bool,
-    store: StoreAccess
+    store: StoreSource
 }
 
 export type Selection = Request.Pick("pointer") & {
@@ -141,23 +149,26 @@ export type Converted = Finish & {
     converted: StateConversion
 }
 
-export type Iteration = {
+export type IterationSource = {
     frame: Lowering,
     writer: AstWriter,
     call_id: u32,
+    value_call: bool,
+    expressions: Expressions.Pick("payloads", "types", "call_arguments"),
+    borrow: BorrowSource.Pick("types", "layouts")
+}
+
+export type Iteration = IterationSource.Omit("expressions") & {
     operand: u32,
     operand_type: u32,
-    result_type: u32,
-    value_call: bool
+    result_type: u32
 }
 
 export { ExpressionAccess } from "lowering_host"
 
 export type ArgumentBinding = {
     operand: u32,
-    operand_type: u32,
     value: u32,
-    span: u64,
     read: bool,
     parts: u64[],
     last: u64

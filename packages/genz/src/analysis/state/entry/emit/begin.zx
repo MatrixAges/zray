@@ -1,0 +1,12 @@
+import type { Cursor as Output } from "./execute_model"
+
+export type Input = Output.Pick("source", "jobs")
+
+export default function (in: Input): Output {
+    return {
+        ...in,
+        converted: [],
+        index: 0,
+        running: in.jobs.slots.length != 0
+    }
+}

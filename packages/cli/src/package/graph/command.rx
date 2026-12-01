@@ -3,6 +3,12 @@
 
     <Args in={Command.Input} out={Command.Output} />
 
+    <If on={$in.inspect}>
+        <Call module="presentation/inspect" in={$in.path} />
+
+        <Return value={$ctx.inspect} />
+    </If>
+
     <Call
         module="../workspace/collection/run"
         in={{
@@ -54,6 +60,7 @@
                     members: $ctx.members,
                     loaded: $ctx.load,
                     row_count: $ctx.count,
+                    body: $ctx.count == 0 ? "[]\n" : null,
                     diagnostic: $ctx.graph_diagnostic
                 }}
             />
@@ -62,7 +69,8 @@
         <Return
             value={{
                 members: $ctx.members,
-                row_count: $ctx.members.paths.length
+                row_count: $ctx.members.paths.length,
+                body: $ctx.members.paths.length == 0 ? "[]\n" : null
             }}
         />
     </If>
@@ -70,6 +78,7 @@
     <Return
         value={{
             row_count: 0,
+            body: "[]\n",
             diagnostic: $ctx.run.diagnostic
         }}
     />

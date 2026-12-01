@@ -77,8 +77,7 @@ export type ManifestIssue = {
 
 export type ParsedManifest = {
     data?: ManifestData,
-    diagnostic?: ManifestIssue,
-    layout?: LayoutColumns
+    diagnostic?: ManifestIssue
 }
 
 export type LayoutColumns = {
@@ -90,6 +89,7 @@ export type LayoutColumns = {
 
 export declare function parsePackageManifest(
     allocator,
-    bytes: u8[],
-    with_layout: bool
+    bytes: u8[]
 ): ParsedManifest throws
+
+export declare function scanManifestLayout(allocator, bytes: u8[]): LayoutColumns throws

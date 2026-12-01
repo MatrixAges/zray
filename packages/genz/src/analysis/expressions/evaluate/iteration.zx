@@ -8,21 +8,18 @@ import read from "../read/evaluate"
 import { ReadAction } from "../read/model"
 import readReference from "../read/reference"
 import requireRow from "../require_row"
-import conditional from "./conditional"
-import unpack from "./unpack"
 
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Output as Plan } from "../../iteration/evaluation/model"
-import type { Members, SpliceSource } from "../read/model"
+import type { Members, ReadExpressions, SpliceSource } from "../read/model"
 import type { Environment as References } from "../read/reference"
-import type { IterationExpressions } from "./model"
 
 export type Input = Plan & {
     frame: Lowering,
     writer: AstWriter,
     references: References,
-    expressions: IterationExpressions,
+    expressions: ReadExpressions,
     members: Members,
     splice: SpliceSource,
     id: u32,
@@ -61,19 +58,6 @@ export default function (in: Input): Output {
         }
     }
 
-    const read_expressions = expressions.omit([
-        "conditional_conditions",
-        "conditional_yes",
-        "conditional_no"
-    ])
-
-    const conditional_expressions = expressions.pick([
-        "payloads",
-        "conditional_conditions",
-        "conditional_yes",
-        "conditional_no"
-    ])
-
     const expression = match in.route {
         Route.Argument => requireRow(in.argument),
         Route.Cached => requireRow(in.value),
@@ -93,27 +77,13 @@ export default function (in: Input): Output {
             ExpressionAccess.Regular,
             null
         ),
-        Route.Unpack => unpack({
-            frame,
-            writer,
-            type_id: expressions.types[integers.widen(id)],
-            value:
-                host.lowerExpression(
-                    frame,
-                    id,
-                    probe.checked,
-                    probe.value,
-                    ExpressionAccess.Regular,
-                    null
-                )
-        }),
         Route.Field => read({
             frame,
             writer,
             projection: null,
             members: in.members,
             splice: in.splice,
-            expressions: read_expressions,
+            expressions,
             row: id,
             action: ReadAction.Field,
             iteration: true,
@@ -125,7 +95,7 @@ export default function (in: Input): Output {
             projection: null,
             members: in.members,
             splice: in.splice,
-            expressions: read_expressions,
+            expressions,
             row: id,
             action: ReadAction.Unwrap,
             iteration: true,
@@ -137,7 +107,7 @@ export default function (in: Input): Output {
             projection: null,
             members: in.members,
             splice: in.splice,
-            expressions: read_expressions,
+            expressions,
             row: id,
             action: ReadAction.TupleField,
             iteration: true,
@@ -149,7 +119,7 @@ export default function (in: Input): Output {
             projection: null,
             members: in.members,
             splice: in.splice,
-            expressions: read_expressions,
+            expressions,
             row: id,
             action: ReadAction.Index,
             iteration: true,
@@ -161,7 +131,7 @@ export default function (in: Input): Output {
             projection: null,
             members: in.members,
             splice: in.splice,
-            expressions: read_expressions,
+            expressions,
             row: id,
             action: ReadAction.Length,
             iteration: true,
@@ -173,7 +143,7 @@ export default function (in: Input): Output {
             projection: null,
             members: in.members,
             splice: in.splice,
-            expressions: read_expressions,
+            expressions,
             row: id,
             action: ReadAction.Wrap,
             iteration: true,
@@ -185,7 +155,7 @@ export default function (in: Input): Output {
             projection: null,
             members: in.members,
             splice: in.splice,
-            expressions: read_expressions,
+            expressions,
             row: id,
             action: ReadAction.Empty,
             iteration: true,
@@ -201,13 +171,6 @@ export default function (in: Input): Output {
                 id,
                 in.value_call ? LowerTerm.BufferedValueCall : LowerTerm.BufferedCall
             ),
-        Route.Conditional => conditional({
-            frame,
-            writer,
-            expressions: conditional_expressions,
-            id,
-            value: false
-        }),
         Route.Match => host.lowerTerm(frame, id, LowerTerm.Match),
         _ => requireRow(null)
     }

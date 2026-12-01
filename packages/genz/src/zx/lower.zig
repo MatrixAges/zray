@@ -167,10 +167,6 @@ pub fn hoistReferences(self: *Self, source: anytype) Error!void {
     return References.append(self, source);
 }
 
-pub fn referenceBatches(self: *const Self) usize {
-    return self.reference_storage.items.len;
-}
-
 pub fn referenceBlock(self: *const Self) Error!node.Block {
     if (!generated) return self.builder.statements(self.reference_storage.items);
 
@@ -245,7 +241,7 @@ fn lowerUncached(self: *Self, id: ir.ExprId) Error!node.ExpressionId {
         .length => |child| projection_read.length(self, child, value_type, false),
         .unary => |unary| self.builder.expression(.{ .unary = .{ .operator = if (unary.operator == .not) .not else .negate, .operand = try self.expr(unary.operand) } }),
         .binary => |operation| self.binary(operation),
-        .match_expr => |selection| @import("expressions/evaluate.zig").lowerMatch(self, selection, false),
+        .match_expr => |selection| @import("match/seed.zig").lower(self, selection),
         .conditional => |conditional| Conditional.lower(self, conditional),
         .object => |object| @import("aggregate.zig").object(self, id, object),
         .list, .tuple, .template => |items| @import("aggregate/binding_seed.zig").sequence(self, value, items, false),

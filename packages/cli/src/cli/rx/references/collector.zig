@@ -3,6 +3,7 @@ const rx = @import("rx");
 const zx = @import("zx");
 const compiler = @import("compiler");
 const Reference = @import("rx_analysis").project.source_graph.Reference;
+pub const SourceReference = @import("cli_abi").layouts.@"zig:rx_collection_host".SourceReference;
 const Self = @This();
 pub const Error = anyerror;
 
@@ -11,7 +12,8 @@ temporary: *std.heap.ArenaAllocator,
 options: compiler.project.Options,
 owner: []const u8,
 package_scope: ?compiler.project.ImportScope = null,
-paths: *std.ArrayList([]const u8),
+paths: *std.ArrayList(*const SourceReference),
+document: ?[]const u8 = null,
 path_allocator: std.mem.Allocator,
 io: std.Io,
 inputs: ?*@import("watch_inputs").Inputs,
@@ -32,19 +34,22 @@ pub fn dependencies(self: *Self) []const compiler.project.Package {
 }
 
 pub fn fail(self: *Self, location: rx.ast.Location, message: []const u8) Error {
-    try self.writer.print("{s}:{d}:{d}: module: {s}\n", .{ self.owner, location.line, location.column, message });
+    try self.writer.print("{s}:{d}:{d}: module: {s}\n", .{ self.document orelse self.owner, location.line, location.column, message });
 
     return error.InvalidSourceGraph;
 }
 
-pub fn local(self: *Self, path: []const u8, _: rx.ast.Location, _: Reference) Error!void {
-    return self.enqueue(path);
+pub fn local(self: *Self, path: []const u8, location: rx.ast.Location, _: Reference) Error!void {
+    return self.enqueue(path, null, location);
 }
 
-pub fn enqueue(self: *Self, path: []const u8) Error!void {
+fn enqueue(self: *Self, path: []const u8, owner: ?[]const u8, location: rx.ast.Location) Error!void {
     const absolute = try std.fs.path.resolve(self.allocator, &.{ self.options.root_dir, path });
+    const row = try self.allocator.create(SourceReference);
 
-    try self.paths.append(self.path_allocator, absolute);
+    row.* = .{ .path = absolute, .owner = owner, .line = location.line, .column = location.column };
+
+    try self.paths.append(self.path_allocator, row);
 }
 
 pub fn qualified(self: *Self, path: []const u8, member: []const u8, location: rx.ast.Location) Error!void {
@@ -77,14 +82,28 @@ pub fn import(self: *Self, reference: []const u8, location: rx.ast.Location, rol
         return self.fail(location, reporter.diagnostic.?.message);
     };
 
+    const required_type = role == .type_import and self.document != null;
+
     switch (target) {
         .source => |path| {
             defer temporary.free(path);
 
-            try self.local(path, location, role);
+            try self.enqueue(path, if (required_type) self.document else null, location);
         },
-        .compiled => |compiled| if (self.libraries) |libraries| {
-            _ = try libraries.add(self.io, compiled, self.options, self.inputs);
+        .compiled => |compiled| {
+            const executable: ?bool = if (required_type) null else if (self.libraries) |libraries|
+                (try libraries.add(self.io, compiled, self.options, self.inputs)).function != null
+
+            else
+                null;
+
+            const issue = try @import("cli_source").rx_compiled_reference_issue.executeIn(temporary, &.{
+                .type_import = required_type,
+                .module_call = self.document != null and role == .call,
+                .executable = executable,
+            });
+
+            if (issue) |message| return self.fail(location, message);
         },
     }
 }

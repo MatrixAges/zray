@@ -1,6 +1,3 @@
-import readBool from "core/column_view/bool"
-import memory from "memory"
-
 import {
     allocator_argument_key,
     concurrent_key,
@@ -19,65 +16,43 @@ import quote from "./json/quote"
 import stringsField from "./json/strings_field"
 import textField from "./json/text_field"
 
-import type { Implementations } from "./model"
-
-export type Input = {
-    rows: Implementations,
-    row: u64
-}
+import type { YamlExternalImplementation as Input } from "package_workspace_host"
 
 export type Output = string
 
 export default function (in: Input): Output {
-    const { rows, row } = in
-
     const base: string[] = [
         textField({
             key: module_key,
-            value: (memory.readTextColumn(rows.module, row, false) ?? "")
+            value: in.module
         }),
         textField({
             key: member_key,
-            value: (memory.readTextColumn(rows.member, row, false) ?? "")
+            value: in.member
         }),
         boolField({
             key: allocator_argument_key,
-            value: readBool({
-                column: rows.allocator_argument,
-                row
-            })
+            value: in.allocator_argument
         }),
         boolField({
             key: io_argument_key,
-            value: readBool({
-                column: rows.io_argument,
-                row
-            })
+            value: in.io_argument
         }),
         boolField({
             key: process_argument_key,
-            value: readBool({
-                column: rows.process_argument,
-                row
-            })
+            value: in.process_argument
         }),
         boolField({
             key: expand_tuple_key,
-            value: readBool({
-                column: rows.expand_tuple,
-                row
-            })
+            value: in.expand_tuple
         }),
         boolField({
             key: fallible_key,
-            value: readBool({
-                column: rows.fallible,
-                row
-            })
+            value: in.fallible
         })
     ]
 
-    const errors = memory.readTextListColumn(rows.errors, row, true)
+    const errors = in.errors
 
     const with_errors: string[] = match {
         errors == null => base,
@@ -89,10 +64,7 @@ export default function (in: Input): Output {
 
     const fields = with_errors.push(boolField({
         key: concurrent_key,
-        value: readBool({
-            column: rows.concurrent,
-            row
-        })
+        value: in.concurrent
     }))[0]
 
     return `${quote(implementation_key)}:${object(fields)}`

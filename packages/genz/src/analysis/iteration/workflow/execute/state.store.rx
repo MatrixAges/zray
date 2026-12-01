@@ -1,20 +1,21 @@
 <Store name="iteration_execute_state" version={1}>
     <Type from="spans" as="Statements" />
     <Type from="../../result/projection/model" as="Projection" />
+    <Type from="core/integer/map/model" as="Cache" />
 
     <Object name="state">
         <Field name="projection" type={Projection.Request?} value={null} />
         <Field name="projected" type={u32?} value={null} />
         <Field name="projected_spans" type={Statements.Snapshot?} value={null} />
         <Field name="update_spans" type={Statements.Snapshot?} value={null} />
-        <Field name="has_seed" type={bool} value={false} />
         <Field name="seed" type={u32} value={0} />
         <Field name="changed_name" type={u8[]?} value={null} />
         <Field name="parts" type={u64[]} value={[]} />
         <Field name="last" type={u64} value={0} />
         <Field name="publication" type={Statements.Publication?} value={null} />
         <Field name="prepare_fields" type={bool?} value={null} />
-        <Field name="fields" type={Statements.FieldProjection?} value={null} />
+        <Field name="fields_cache" type={Cache.State?} value={null} />
+        <Field name="fields" type={Statements.FieldPlan?} value={null} />
     </Object>
 
     <Object name="parameters">

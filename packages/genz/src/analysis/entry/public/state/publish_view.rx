@@ -1,0 +1,65 @@
+<Module>
+    <Type from="view_model" as="Entry" />
+
+    <Args in={Entry.Publish} out={u64} />
+
+    <Call fn="../../../../ast/rows/uncaptured_origin" in={$in.writer} />
+    <Call fn="../../../../ast/rows/count/declarations" in={$in.writer} />
+    <Call fn="../../../tasks/worker/execute/reference" in={$in.body} />
+
+    <Call
+        fn="finish_input"
+        in={[
+            $in,
+            $ctx.uncaptured_origin,
+            $ctx.declarations,
+            $ctx.reference
+        ]}
+    />
+
+    <Call fn="finish" />
+
+    <Call fn="../../../../ast/expressions/empty_extensions" in={{}} />
+
+    <Call
+        fn="view_model.publishExpressions"
+        in={[
+            $in.writer,
+            {
+                expression: {
+                    source: $ctx.finish.expressions,
+                    ownership: Entry.AstPayloadOwnership.BorrowingText,
+                    details: {
+                        extensions: {
+                            ...$ctx.empty_extensions,
+                            ...$ctx.finish.extra
+                        }
+                    }
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="view_model.publishStatements"
+        in={[
+            $in.writer,
+            {
+                statement: {
+                    source: $ctx.finish.statements,
+                    ownership: Entry.AstPayloadOwnership.Borrowed
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="../publish_wrapper"
+        in={{
+            writer: $in.writer,
+            declarations: $ctx.finish.declarations
+        }}
+    />
+
+    <Return value={$ctx.publish_wrapper} />
+</Module>

@@ -1,16 +1,17 @@
-import type { Request, Result as Retirement } from "../../../library/retirement/model"
+import type { Result as Retirement } from "../../../library/retirement/model"
 import type { ScanResult } from "../../../observation/model"
 import type { Input as Publication } from "../../../publication/library/model"
 
 export type Input = {
     publication: Publication,
-    review?: Request.Pick("managed", "bytes")
+    managed: string[],
+    input_path: string
 }
 
 export type Output = {
     published: bool,
     failure?: Failure,
-    inventory_path?: string,
+    diagnostic?: string,
     retain: bool,
     scan?: ScanResult,
     retirement?: Retirement
@@ -19,5 +20,7 @@ export type Output = {
 export enum Failure {
     OutputOverlapsInput,
     MissingLibraryInventory,
-    FileNotFound
+    FileNotFound,
+    OutOfMemory,
+    Canceled
 }

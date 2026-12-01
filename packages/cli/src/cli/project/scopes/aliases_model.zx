@@ -1,0 +1,16 @@
+import type { Compiled } from "compiler_rules/compiled/identity/aliases/model"
+import type { YamlAbiAlias } from "package_workspace_host"
+import type { DeclarationsPlan } from "./model"
+
+export type Input = {
+    library?: Compiled,
+    declarations: DeclarationsPlan,
+    configured?: YamlAbiAlias[]
+}
+
+export type Source = Input.Omit("library")
+
+export type Explicit = {
+    library: Compiled,
+    configured: YamlAbiAlias[]
+}

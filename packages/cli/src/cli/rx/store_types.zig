@@ -2,26 +2,22 @@ const std = @import("std");
 const compiler = @import("compiler");
 const analysis = @import("rx_analysis");
 const zx = @import("zx");
-const rx = @import("rx");
 const graph = analysis.project.source_graph;
 const Collection = @import("collection.zig").Data;
 const Libraries = @import("../library/inputs.zig");
-const rule = @import("cli_source").check_store_types;
-const Paths = std.meta.Child(@FieldType(std.meta.Child(rule.Input), "paths"));
-const StoreImport = @import("cli_abi").native.@"zig:rx_checking_host".StoreImport;
+const rules = @import("cli_source");
+const rule = rules.check_store_types;
+const Column = @FieldType(std.meta.Child(rules.initial_store_type_check.Input), "paths");
 
 const State = struct {
-    io: std.Io,
     allocator: std.mem.Allocator,
     collection: Collection,
-    functions: []const rx.TextSource,
     project: compiler.project.Options,
     writer: *std.Io.Writer,
     cache: compiler.project.ParseCache,
     libraries: Libraries,
+    traversal: @import("../sources.zig").Traversal = undefined,
     sources: []const compiler.project.Source = &.{},
-    batches: [][]const compiler.project.Source,
-    import_paths: zx.memory.TextColumn = undefined,
     paths: compiler.project.source_index.Map = .empty,
     prefetched: compiler.project.ParseCache.Prefetched = .{},
     graph_result: ?graph.Result = null,
@@ -34,91 +30,63 @@ const State = struct {
         if (self.graph_result) |*result| result.deinit();
 
         self.paths.deinit(self.allocator);
-        for (self.batches) |batch| self.allocator.free(batch);
-
-        self.allocator.free(self.batches);
-        self.allocator.free(self.sources);
+        self.traversal.deinit();
         self.libraries.deinit();
         self.cache.deinit();
     }
 };
 
-pub fn validate(io: std.Io, allocator: std.mem.Allocator, collection: Collection, functions: []const rx.TextSource, project: compiler.project.Options, writer: *std.Io.Writer) !bool {
+pub fn validate(io: std.Io, allocator: std.mem.Allocator, collection: Collection, project: compiler.project.Options, writer: *std.Io.Writer) !bool {
     if (collection.stores.len == 0) return true;
 
-    const batches = try allocator.alloc([]const compiler.project.Source, functions.len);
-
-    @memset(batches, &.{});
-
     var state: State = .{
-        .io = io,
         .allocator = allocator,
         .collection = collection,
-        .functions = functions,
-        .batches = batches,
         .project = project,
         .writer = writer,
         .cache = .{ .allocator = allocator },
         .libraries = .{ .allocator = allocator },
     };
 
-    defer state.deinit();
-
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
+    defer state.deinit();
 
-    var stores: @import("cli_source").@"check_store_types.State" = .{ .arena = &arena };
+    const temporary = arena.allocator();
 
-    defer stores.deinit();
+    state.traversal = .{ .io = io, .allocator = temporary, .project = project, .cache = &state.cache, .inputs = null, .libraries = &state.libraries };
 
-    try stores.initialize();
+    const paths = zx.memory.borrowTextColumn("path", collection.functions);
+    const sources = zx.memory.borrowTextColumn("source", collection.functions);
 
-    var input = (try @import("cli_source").initial_store_type_check.executeIn(arena.allocator(), functions.len)).*;
+    var input = (try rules.initial_store_type_check.executeIn(temporary, &.{
+        .root = project.root_dir,
+        .paths = zx.columns.pointer(Column, &paths),
+        .sources = zx.columns.pointer(Column, &sources),
+    })).*;
 
     while (true) {
-        const step = try rule.execute(&arena, &input, &stores);
+        input = (try rule.executeIn(temporary, &input)).*;
 
-        input.phase = step.phase;
-
-        switch (step.phase) {
+        switch (input.phase) {
             .ReadRoot => {
-                input.index = step.index.?;
-                input.paths = try loadStoreCheckRoot(&state, input.index);
+                _ = try state.traversal.readEntry(input.path.?, input.source.?, true, null);
+                input.seen = state.traversal.seen_paths;
             },
-            .Graph => input.valid = try buildStoreCheckGraph(&state, step.imports.?),
+            .Graph => input.valid = try buildStoreCheckGraph(&state),
             .Signatures => input.valid = try analyzeStoreCheckSignatures(&state),
             .Registry => input.valid = try checkStoreRegistry(&state),
-            .Done => return step.valid.?,
-            .Start => unreachable,
+            .Done => return input.valid,
+            .Start, .FindRoot => unreachable,
         }
     }
 }
 
-fn loadStoreCheckRoot(self: *State, index: u64) !Paths {
-    const allocator = self.allocator;
-    const function = self.functions[@intCast(index)];
-    var options = self.project;
-    options.entry = try std.fs.path.resolve(allocator, &.{ options.root_dir, function.path });
-
-    const sources = try @import("../sources.zig").readWithLibraries(self.io, allocator, function.source, options, &self.cache, null, &self.libraries);
-
-    self.batches[@intCast(index)] = sources;
-
-    self.import_paths = zx.memory.borrowTextColumn("path", sources);
-
-    return zx.columns.pointer(Paths, @as(*const zx.memory.TextColumn, &self.import_paths));
-}
-
-fn buildStoreCheckGraph(self: *State, imports: []const StoreImport) !bool {
+fn buildStoreCheckGraph(self: *State) !bool {
     const collection = self.collection;
-    const sources = try self.allocator.alloc(compiler.project.Source, imports.len);
 
-    for (imports, sources) |selected, *source| {
-        source.* = self.batches[@intCast(selected.@"0")][@intCast(selected.@"1")];
-    }
-
-    self.sources = sources;
+    self.sources = self.traversal.sources.items;
     self.project.compiled_libraries = self.libraries.libraries.items;
 
     self.graph_result = try graph.build(self.allocator, .{

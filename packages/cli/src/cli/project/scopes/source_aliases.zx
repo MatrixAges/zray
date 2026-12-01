@@ -1,0 +1,65 @@
+import { Status } from "compiler_rules/compiled/identity/aliases/model"
+
+import check from "../compiler_rules/compiled/identity/aliases/source/check"
+import find from "./find_alias"
+
+import type { Result as Output } from "compiler_rules/compiled/identity/aliases/model"
+import type { YamlAbiAlias } from "package_workspace_host"
+import type { Source as Input } from "./aliases_model"
+
+export default function (in: Input): Output {
+    const { configured } = in
+
+    const bindings = in.declarations.bindings
+    const declarations = in.declarations.specifiers
+    const count = configured == null ? bindings.length : configured.length
+    const empty: string[] = []
+
+    return loop({
+        row: 0,
+        names: empty,
+        specifiers: empty,
+        status: Status.Done
+    }, {
+        while: state => state.row < count && state.status == Status.Done,
+        next: state => {
+            const alias: YamlAbiAlias? = match {
+                configured != null => configured[state.row],
+                _ => null
+            }
+            const name = alias == null ? declarations[state.row] : alias.name
+
+            const target: string? = match {
+                alias != null => find({
+                    names: declarations,
+                    bindings,
+                    requested: alias.specifier
+                }),
+                _ => bindings[state.row].identity
+            }
+
+            if (target == null) {
+                state.status = Status.Unknown
+            } else {
+                const checked = check({
+                    published: state.pick([
+                        "names",
+                        "specifiers"
+                    ]),
+                    name,
+                    specifier: target
+                })
+
+                if (checked == Status.Ready) {
+                    state.names = state.names.push(name)[0]
+                    state.specifiers = state.specifiers.push(target)[0]
+                } else {
+                    state.status = checked
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.omit(["row"])
+    })
+}

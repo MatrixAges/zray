@@ -1,12 +1,12 @@
 <Module>
     <Type from="../model" as="Model" />
-    <Type from="apply" as="Apply" />
+    <Type from="publication/prepare_input" as="Publication" />
 
     <Args
         in={{
             program: Model.Program
         }}
-        out={Apply.Output}
+        out={Publication.Output}
     />
 
     <Call
@@ -26,12 +26,7 @@
     />
 
     <If on={!$ctx.plan.available}>
-        <Return
-            value={{
-                functions: [],
-                entry: null
-            }}
-        />
+        <Return value={null} />
     </If>
 
     <Call
@@ -42,5 +37,13 @@
         }}
     />
 
-    <Return value={$ctx.apply} />
+    <Call
+        fn="publication/prepare_input"
+        in={{
+            functions: $in.program.functions,
+            rebuilt: $ctx.apply
+        }}
+    />
+
+    <Return value={$ctx.prepare_input} />
 </Module>

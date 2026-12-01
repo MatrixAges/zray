@@ -1,11 +1,11 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
-import type { Input, Output } from "./model"
+import type { Output } from "./model"
+import type { Input as Prepare } from "./prepare/model"
 
-export type Execute = {
-    frame: Lowering,
-    writer: AstWriter,
-    projection: Input
+export type Execute = Prepare & {
+    value: u32,
+    declaration_base: u32
 }
 
 export type PublishAst = {

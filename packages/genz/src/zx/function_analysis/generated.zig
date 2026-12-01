@@ -3,7 +3,8 @@ const zx = @import("zx");
 const ir = zx.ir;
 const columns = zx.columns;
 const generated = @import("generated_function_facts");
-const Input = std.meta.Child(generated.Input);
+const Job = std.meta.Child(generated.Input);
+const Input = std.meta.Child(@FieldType(Job, "source"));
 const Program = std.meta.Child(@FieldType(Input, "program"));
 const Functions = std.meta.Child(@FieldType(Program, "functions"));
 const Boundaries = std.meta.Child(@FieldType(Input, "boundaries"));
@@ -47,44 +48,22 @@ pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
         .boundaries = &boundaries,
     };
 
-    const output = generated.executeIn(temporary, &input) catch |err| switch (err) {
+    const collected = try execute(temporary, &.{ .source = &input, .finalize = null });
+    const retained = (try execute(allocator, &.{ .source = &input, .finalize = collected.collected })).retained.?;
+    const join = @import("../../node/view.zig").join;
+    const state = join(retained.state.*, .{ .keys = std.mem.bytesAsSlice([32]u8, retained.keys) });
+    const value = .{ .pure = retained.pure, .local = retained.local, .values = retained.values, .state = state };
+
+    return columns.view(Analysis, join(retained.*, .{
+        .value = value,
+        .basis = basis,
+        .uniqueness = @as(Analysis.Uniqueness.Result, undefined),
+    }));
+}
+
+fn execute(allocator: std.mem.Allocator, input: generated.Input) std.mem.Allocator.Error!generated.Output {
+    return generated.executeIn(allocator, input) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
-    };
-
-    const groups = try temporary.alloc([]const []const u8, output.groups.len);
-
-    for (groups, output.groups) |*target, group| target.* = try allocator.dupe([]const u8, group);
-
-    const errors = try allocator.alloc(?[]const []const u8, output.error_groups.len);
-
-    for (errors, output.error_groups) |*target, group| target.* = if (group) |index| groups[index] else null;
-
-    return .{
-        .entry_flags = columns.view(Analysis.Entry.Flags, output.entry_flags),
-        .value = .{
-            .pure = try allocator.dupe(bool, output.pure),
-            .local = try allocator.dupe(bool, output.local),
-            .values = try allocator.dupe(bool, output.values),
-            .state = .{
-                .element_storage = try allocator.dupe(bool, output.element_storage),
-                .selected = try allocator.dupe(bool, output.selected),
-                .borrowed = try allocator.dupe(bool, output.borrowed),
-                .queries = try allocator.dupe(std.meta.Elem(@TypeOf(output.state_queries)), output.state_queries),
-                .keys = std.mem.bytesAsSlice([32]u8, try allocator.dupe(u8, output.keys)),
-            },
-        },
-        .io = try allocator.dupe(bool, output.io),
-        .process = try allocator.dupe(bool, output.process),
-        .tasks = try allocator.dupe(bool, output.tasks),
-        .grows = try allocator.dupe(bool, output.grows),
-        .fresh_outputs = try allocator.dupe(bool, output.fresh_outputs),
-        .constructed_outputs = try allocator.dupe(bool, output.constructed_outputs),
-        .identity_free = try allocator.dupe(bool, output.identity_free),
-        .errors = errors,
-        .return_allocations = try allocator.dupe(bool, output.return_allocations),
-        .layout_types = try allocator.dupe(std.meta.Elem(@TypeOf(output.layout_types)), output.layout_types),
-        .uniqueness = undefined,
-        .basis = basis,
     };
 }

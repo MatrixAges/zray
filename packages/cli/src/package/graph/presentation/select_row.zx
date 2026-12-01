@@ -1,0 +1,70 @@
+import dependencies from "./dependencies"
+
+import type { ManifestData } from "package_workspace_host"
+import type { Output as Members } from "../../project/members"
+import type { Loaded } from "../model"
+
+export type Input = {
+    members: Members,
+    graph?: Loaded,
+    index: u64
+}
+
+export type Output = {
+    path: string,
+    manifest?: ManifestData,
+    dependencies?: string
+}
+
+export default function (in: Input): Output {
+    const { members, graph, index } = in
+
+    if (graph == null) {
+        return {
+            path: members.paths[index],
+            manifest: members.manifests[index]
+        }
+    }
+
+    const { installed, origins, workspace } = graph.result
+
+    if (installed != null && origins != null) {
+        const row = installed[index]
+
+        const manifest =
+            row.member == null ? row.manifest : members.manifests[row.member]
+
+        const targets = origins.locked.edges.targets.values ?? []
+        const locked = targets[index]
+
+        return {
+            path: row.path,
+            manifest,
+            dependencies: dependencies({
+                workspace: [],
+                locked,
+                start: 0,
+                end: locked.length
+            })
+        }
+    }
+
+    if (workspace == null) {
+        return {
+            path: members.paths[index],
+            manifest: members.manifests[index],
+            dependencies: "[]"
+        }
+    }
+
+    return {
+        path: members.paths[index],
+        manifest: members.manifests[index],
+        dependencies: dependencies({
+            workspace: workspace.edges,
+            locked: [],
+            start: workspace.offsets[index],
+            end: workspace.offsets[index + 1]
+        })
+    }
+}

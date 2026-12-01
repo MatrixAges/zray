@@ -71,22 +71,32 @@
         </Case>
 
         <Case value={Fpga.Stage.Encode}>
-            <Call
-                module="publish"
-                in={{
-                    output: $in.output,
-                    publication: $in.publication,
-                    verilog: $in.verilog,
-                    manifest: $in.manifest_json
-                }}
-            />
+            <If on={$in.publication != null && $in.evidence_json != null}>
+                <Call
+                    fn="manifest"
+                    in={{
+                        metadata: $in.publication.manifest,
+                        evidence: $in.evidence_json
+                    }}
+                />
 
-            <Return
-                value={{
-                    stage: Fpga.Stage.Done,
-                    notice: $ctx.publish
-                }}
-            />
+                <Call
+                    module="publish"
+                    in={{
+                        output: $in.output,
+                        publication: $in.publication,
+                        verilog: $in.verilog,
+                        manifest: $ctx.manifest
+                    }}
+                />
+
+                <Return
+                    value={{
+                        stage: Fpga.Stage.Done,
+                        notice: $ctx.publish
+                    }}
+                />
+            </If>
         </Case>
     </Switch>
 

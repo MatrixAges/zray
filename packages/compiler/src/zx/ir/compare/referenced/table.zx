@@ -1,12 +1,7 @@
-import bytes from "std:bytes"
 import readReferencedBytes from "core/column_view/referenced_bytes"
-import rowList from "core/column_view/row_list"
 import memory from "memory/columns"
 
-import tags from "../tags"
-import { Storage } from "./model"
-import optionalIds from "./optional_ids"
-import texts from "./texts"
+import rows from "./rows"
 
 import type { RowIndices, Table } from "./model"
 
@@ -31,47 +26,9 @@ export default function (in: Input): Output {
         return true
     }
 
-    return loop({
-        index: 0,
-        equal: true
-    }, {
-        while: state => state.equal && state.index < columns.storage.length,
-        next: state => {
-            const index = state.index
-            const offset = columns.offsets[index]
-            const width = columns.widths[index]
-
-            const left = rowList({
-                row: a,
-                offset,
-                width
-            })
-            const right = rowList({
-                row: b,
-                offset,
-                width
-            })
-
-            state.equal = match columns.storage[index] {
-                Storage.Bytes => bytes.equals(left, right),
-                Storage.Tags => tags({
-                    left,
-                    right,
-                    mask: columns.masks[index]
-                }),
-                Storage.OptionalIds => optionalIds({
-                    left,
-                    right,
-                    width
-                }),
-                _ => texts({
-                    left,
-                    right,
-                    width
-                })
-            }
-            state.index += 1
-        },
-        return: state => state.equal
+    return rows({
+        left: a,
+        right: b,
+        columns
     })
 }

@@ -3,9 +3,11 @@ set -euo pipefail
 
 MODEL="gpt-6.2-sol"
 EFFORT="high"
-SERVICE_TIER="default"
+SERVICE_TIER="fast"
 SERVICE_TIER_EXPLICIT=0
-MAX_CONCURRENT=4
+MAX_CONCURRENT=6
+CODEX_DELEGATION="on"
+SCRIPT_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 MAX_SESSION_REUSE="${CODEX_EXECUTOR_MAX_REUSE:-1}"
 SESSION_ROTATED=0
 WORKDIR="$(pwd)"
@@ -36,7 +38,7 @@ usage() {
 Usage: run_codex.sh [OPTIONS]
 
 Run local codex-cli non-interactively with --yolo as an orchestrator executor.
-Supports up to 4 concurrent executor sessions (slot/topic/session/ownership locks),
+Supports configurable concurrent executor sessions (declared via CODEX_CONCURRENT in AGENTS.md, default 6),
 bounded same-topic session reuse via ~/.cache/codex-executor/sessions.json
 (default max 1 resume per session via CODEX_EXECUTOR_MAX_REUSE; rotates automatically),
 layered liveness inspection, structured run receipts, supports full-delegation
@@ -59,7 +61,7 @@ Options:
       --forget-topic <SLUG>   Remove saved session mapping for (workdir, slug)
   -m, --model <MODEL>         Codex model (default: gpt-6.2-sol)
   -e, --effort <EFFORT>       Reasoning effort (default: high)
-      --service-tier <TIER>   Service tier (default: default)
+      --service-tier <TIER>   Service tier (default: CODEX_SPEED_TIER in AGENTS.md, fallback fast)
       --research              High-order thinking/research preset (gpt-6.2-astra, high, default tier)
   -o, --output-file <FILE>    Path to save last agent message
       --events-file <FILE>    Path to save JSONL event stream
@@ -185,6 +187,43 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+AGENTS_CFG_RAW="$(python3 - "$WORKDIR" "$SCRIPT_REPO_ROOT" <<'AGENTS_CFG_PY'
+import os, re, sys
+candidates = [os.path.join(sys.argv[1], "AGENTS.md"), os.path.join(sys.argv[2], "AGENTS.md")]
+text = ""
+for c in candidates:
+    if c and os.path.isfile(c):
+        try:
+            text = open(c, "r", encoding="utf-8", errors="replace").read()
+            break
+        except OSError:
+            pass
+deleg = "on"
+tier = "fast"
+conc = 6
+m = re.search(r"\bCODEX_DELEGATION\s*=\s*(on|off)\b", text, re.I)
+if m:
+    deleg = m.group(1).lower()
+m = re.search(r"\bCODEX_SPEED_TIER\s*=\s*([A-Za-z0-9_-]+)\b", text, re.I)
+if m:
+    tier = m.group(1).lower()
+m = re.search(r"\bCODEX_CONCURRENT\s*=\s*(\d+)\b", text, re.I)
+if m:
+    conc = max(1, min(12, int(m.group(1))))
+print(f"{deleg}|{tier}|{conc}")
+AGENTS_CFG_PY
+)"
+IFS='|' read -r _CFG_DELEG _CFG_TIER _CFG_CONC <<< "$AGENTS_CFG_RAW"
+if [[ -n "${_CFG_DELEG:-}" ]]; then
+  CODEX_DELEGATION="$_CFG_DELEG"
+fi
+if [[ "$SERVICE_TIER_EXPLICIT" -eq 0 && -n "${_CFG_TIER:-}" ]]; then
+  SERVICE_TIER="$_CFG_TIER"
+fi
+if [[ -n "${_CFG_CONC:-}" ]]; then
+  MAX_CONCURRENT="$_CFG_CONC"
+fi
 
 if [[ "$SERVICE_TIER_EXPLICIT" -eq 0 && "$MODEL" == *-astra* ]]; then
   SERVICE_TIER="default"
@@ -576,6 +615,11 @@ with open(lock_path, "a+", encoding="utf-8") as lf:
 print(f"FORGOT_TOPIC={topic} WORKDIR={workdir} removed={'yes' if removed else 'no'}")
 PY
   exit 0
+fi
+
+if [[ "$CODEX_DELEGATION" == "off" ]]; then
+  echo "ERROR: CODEX_DELEGATION=off in AGENTS.md; Codex delegation is disabled." >&2
+  exit 2
 fi
 
 if ! command -v codex >/dev/null 2>&1; then

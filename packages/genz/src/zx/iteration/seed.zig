@@ -11,8 +11,6 @@ const renew_seed = @import("renewal_seed.zig");
 const Initial = @import("../iteration_layout.zig").SelectionPlan.Initial;
 const Layout = @FieldType(Initial, "parameters");
 const Error = Lower.Error;
-const Consumer = @import("../iteration_consumer.zig").Consumer;
-const state_scope = @import("../state_value/root.zig").Scope;
 
 pub fn run(frame: *Frame) Lower.Error!?node.ExpressionId {
     const self = frame.lowering;
@@ -68,7 +66,6 @@ pub fn run(frame: *Frame) Lower.Error!?node.ExpressionId {
     const span = try lowerFrame(self, if (projected) .{} else prefix.growth, written, .{
         .condition = frame.next.condition,
         .after_step = frame.schedule.after_step,
-        .guarded_initial = !projected and frame.guard != null,
     });
 
     const recovered = try recoverLoweredLoop(frame);
@@ -180,7 +177,7 @@ fn finishLoweredLoop(frame: *Frame, state: u32, spans: result_seed.Prefix) Error
         return @backingInt(try aggregate.finish(frame.lowering, &frame.body, @fromBackingInt(value)));
     }
 
-    return if (frame.guard) |*guard| @backingInt(try guard.finish(frame.lowering, @fromBackingInt(value))) else value;
+    return value;
 }
 
 fn resultConfig(frame: *Frame, initial: node.ExpressionId, changed_name: []const u8) result_seed.Result {
@@ -233,7 +230,6 @@ fn declare(self: *Lower, body: *std.ArrayList(node.Statement), args: Declaration
 const Check = struct {
     condition: node.ExpressionId,
     after_step: bool,
-    guarded_initial: bool = false,
 };
 
 fn lowerFrame(
@@ -247,7 +243,7 @@ fn lowerFrame(
     std.debug.assert(@as(usize, body.start) + body.len == nodes.statements.tags.items.len);
 
     const renewed = prefix.len != 0;
-    const trailing = check.after_step or renewed or check.guarded_initial;
+    const trailing = check.after_step or renewed;
     var statements = body;
     var condition = check.condition;
 
@@ -279,46 +275,3 @@ fn lowerFrame(
 
     return entered;
 }
-
-pub const InitialGuard = struct {
-    const Self = @This();
-    const Guard = @FieldType(Initial, "guard");
-    body: node.Block,
-    condition: node.ExpressionId,
-    result: node.ExpressionId,
-    pub fn create(lowering: *Lower, body: *@import("../iteration_value/root.zig").Statements, iteration: ir.Iteration, selected: ?Consumer, initial: node.ExpressionId, guard: Guard) Lower.Error!Self {
-        const outer = try lowering.builder.statements(body.items);
-
-        body.clearRetainingCapacity();
-
-        const name = lowering.builder.nodes.get(initial).identifier;
-        const index = @backingInt(iteration.condition_parameter);
-        const previous = lowering.names[index];
-        lowering.names[index] = name;
-        defer lowering.names[index] = previous;
-
-        const view = state_scope.activate(lowering, .Iteration, .{ .iteration_value = null });
-
-        defer view.restore();
-
-        const condition = try lowering.expr(iteration.condition);
-
-        const result = switch (guard) {
-            .Consumer => try @import("../iteration_value/result.zig").lower(lowering, selected.?, initial),
-            .Unit => try lowering.builder.expression(.unit),
-            .None => unreachable,
-        };
-
-        return .{ .body = outer, .condition = condition, .result = result };
-    }
-    pub fn finish(self: *Self, lowering: *Lower, result: node.ExpressionId) Lower.Error!node.ExpressionId {
-        const body = try @import("../../node/blocks.zig").tail(
-            lowering.allocator,
-            lowering.builder.nodes,
-            &.{self.body.start},
-            &.{self.body.len},
-        );
-
-        return aggregate.finishStored(lowering, body, result, .{ .condition = self.condition, .fallback = self.result });
-    }
-};

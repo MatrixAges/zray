@@ -2,10 +2,10 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const seed = @import("list_seed.zig");
+const representation = @import("list_seed.zig");
 
 pub fn selected(self: *const Lower, id: ir.TypeId) bool {
-    if (!@import("genz_options").generated_analysis) return seed.selected(self, id);
+    if (!@import("genz_options").generated_analysis) return representation.selected(self, id);
 
     const generated = @import("generated_state_list_selected");
     const Input = std.meta.Child(generated.Input);
@@ -22,7 +22,7 @@ pub fn selected(self: *const Lower, id: ir.TypeId) bool {
     return @import("zx").columns.invoke(generated.executeValue, fixed.allocator(), &input) catch unreachable;
 }
 
-const representation = if (@import("genz_options").generated_analysis) Emission else seed;
+const uses_generated = @import("genz_options").generated_analysis;
 pub const tag = representation.tag;
 pub const headered = representation.headered;
 pub const exclusive = representation.exclusive;
@@ -32,9 +32,9 @@ pub const create = representation.create;
 pub const proven = representation.proven;
 pub const owned = representation.owned;
 pub const borrowed = representation.borrowed;
-pub const items = representation.items;
-pub const wrap = representation.wrap;
-pub const reserve = seed.reserve;
+pub const items = if (uses_generated) Emission.items else representation.items;
+pub const wrap = if (uses_generated) Emission.wrap else representation.wrap;
+pub const reserve = representation.reserve;
 
 pub fn expression(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     return items(self, self.program.expression(id).type_id, try self.expr(id));
@@ -47,24 +47,15 @@ pub const Emission = struct {
     const Query = std.meta.Child(@FieldType(Call, "request"));
     const Operation = @FieldType(Query, "operation");
     pub const Ast = std.meta.Child(@FieldType(Query, "ast"));
-    const StorageKind = @FieldType(Call, "storage");
     const publication = @import("../construction/publication.zig");
 
-    const Request = struct {
-        value: node.ExpressionId = @fromBackingInt(0),
-        condition: node.ExpressionId = @fromBackingInt(0),
-        unique: node.ExpressionId = @fromBackingInt(0),
-        storage: StorageKind = .Plain,
-        selected: bool = false,
-        flag: bool = false,
-    };
-    pub fn lower(self: *Lower, id: ?ir.TypeId, operation: Operation, request: Request) Lower.Error!node.ExpressionId {
+    fn lower(self: *Lower, id: ir.TypeId, operation: Operation, value: node.ExpressionId, flag: bool) Lower.Error!node.ExpressionId {
         const ast = borrow(self);
 
         const query: Query = .{
             .operation = operation,
-            .selected = request.selected,
-            .value = @backingInt(request.value),
+            .selected = selected(self, id),
+            .value = @backingInt(value),
             .ast = &ast,
         };
 
@@ -74,12 +65,9 @@ pub const Emission = struct {
         const call: Call = .{
             .lower = @ptrCast(self),
             .writer = @ptrCast(&writer),
-            .type_id = if (id) |type_id| @backingInt(type_id) else null,
+            .type_id = @backingInt(id),
             .request = &query,
-            .condition = @backingInt(request.condition),
-            .unique = @backingInt(request.unique),
-            .storage = request.storage,
-            .flag = request.flag,
+            .flag = flag,
         };
 
         var scratch = std.heap.ArenaAllocator.init(self.workspace);
@@ -106,41 +94,11 @@ pub const Emission = struct {
         };
     }
 
-    pub fn tag(self: *Lower, storage: @import("list_seed.zig").Storage) Lower.Error!node.ExpressionId {
-        return lower(self, null, .Tag, .{ .storage = @fromBackingInt(@backingInt(storage)) });
-    }
-    pub fn headered(self: *Lower, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-        return lower(self, null, .Headered, .{ .value = value });
-    }
-    pub fn exclusive(self: *Lower, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-        return lower(self, null, .Exclusive, .{ .value = value });
-    }
-    pub fn writable(self: *Lower, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-        return lower(self, null, .Writable, .{ .value = value });
-    }
-
-    pub fn weakened(self: *Lower, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-        return lower(self, null, .Weakened, .{ .value = value });
-    }
-    pub fn create(self: *Lower, id: ir.TypeId, slice: node.ExpressionId, has_header: node.ExpressionId) Lower.Error!node.ExpressionId {
-        return lower(self, id, .Create, .{ .value = slice, .condition = has_header });
-    }
-
-    pub fn proven(self: *Lower, id: ir.TypeId, slice: node.ExpressionId, has_header: node.ExpressionId, is_unique: node.ExpressionId) Lower.Error!node.ExpressionId {
-        return lower(self, id, .Proven, .{ .value = slice, .condition = has_header, .unique = is_unique });
-    }
-    pub fn owned(self: *Lower, id: ir.TypeId, slice: node.ExpressionId, has_header: node.ExpressionId) Lower.Error!node.ExpressionId {
-        return lower(self, id, .Owned, .{ .value = slice, .condition = has_header, .selected = selected(self, id) });
-    }
-
-    pub fn borrowed(self: *Lower, id: ir.TypeId, slice: node.ExpressionId) Lower.Error!node.ExpressionId {
-        return lower(self, id, .Borrowed, .{ .value = slice });
-    }
     pub fn items(self: *Lower, id: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-        return lower(self, id, .Items, .{ .value = value, .selected = selected(self, id) });
+        return lower(self, id, .Items, value, false);
     }
 
     pub fn wrap(self: *Lower, id: ir.TypeId, value: node.ExpressionId, has_header: bool) Lower.Error!node.ExpressionId {
-        return lower(self, id, .Wrap, .{ .value = value, .flag = has_header, .selected = selected(self, id) });
+        return lower(self, id, .Wrap, value, has_header);
     }
 };

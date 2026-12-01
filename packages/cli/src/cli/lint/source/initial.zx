@@ -1,22 +1,41 @@
-import { SourceStage } from "../model"
+import { FatalRead, SourceStage } from "../model"
 
 import type { Options } from "../../options"
 import type { SourceInput } from "../model"
 
-export type Input = {
+export type LoadRequest = {
     options: Options,
-    source: u8[],
     formatting_notice: string
+}
+
+export type Input = LoadRequest & {
+    source?: u8[],
+    error_name: string
 }
 
 export type Output = SourceInput
 
 export default function (in: Input): Output {
+    const path = in.options.input
+
+    const fatal_read: FatalRead? = match in.error_name {
+        "OutOfMemory" => FatalRead.OutOfMemory,
+        "Canceled" => FatalRead.Canceled,
+        _ => null
+    }
+
+    const read_diagnostic: string? = match {
+        in.source != null => null,
+        _ => `${path}: ${in.error_name}\n`
+    }
+
     return {
-        input_path: in.options.input,
-        source: in.source,
+        input_path: path,
+        source: in.source ?? [],
         maximum_lines: in.options.max_lines,
         formatting_notice: in.formatting_notice,
+        read_diagnostic,
+        fatal_read,
         stage: SourceStage.Start
     }
 }

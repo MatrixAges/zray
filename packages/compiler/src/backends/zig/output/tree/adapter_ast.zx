@@ -1,0 +1,39 @@
+import integers from "std:integer"
+
+import emptyDeclarations from "../../../../genz/ast/snapshot/empty_declarations"
+import emptyExpressions from "../../../../genz/ast/snapshot/empty_expressions"
+import emptyStatements from "../../../../genz/ast/snapshot/empty_statements"
+
+import type {
+    Output as Input
+} from
+"../../../../genz/analysis/host/bindings/reexports/model"
+import type { Published as Output } from "../../../../genz/printer/model"
+
+export default function (in: Input): Output {
+    return {
+        expressions: {
+            ...emptyExpressions({}),
+            ...in.expressions
+        },
+        declarations: {
+            ...emptyDeclarations({}),
+            ...in.declarations
+        },
+        statements: emptyStatements({}),
+        fields: {
+            name: [],
+            value: [],
+            default_value: [],
+            comptime_parameter: []
+        },
+        arms: {
+            value: [],
+            capture: [],
+            result: []
+        },
+        first: 0,
+        count: integers.narrow(in.declarations.tags.length),
+        valid: in.valid
+    }
+}

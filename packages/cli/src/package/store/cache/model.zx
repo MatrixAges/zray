@@ -1,8 +1,8 @@
-import type { RenameStatus } from "package_cache_host"
+import type { Staged } from "package_cache_host"
 import type { ResponseHead } from "package_download_host"
 import type { Archive as TarArchive } from "../../package/archive/extract/model"
 
-export { RenameStatus } from "package_cache_host"
+export type { Staged } from "package_cache_host"
 
 export enum Status {
     Ready,
@@ -27,8 +27,7 @@ export type Request = {
     base: string,
     nonce: u8[],
     download?: Download,
-    staged?: Staged,
-    renamed?: Renamed
+    staged?: Staged
 }
 
 export type Result = {
@@ -36,8 +35,7 @@ export type Result = {
     package?: string,
     remote?: Target,
     body_limit?: u64,
-    extract?: Staged,
-    rename?: Rename
+    extract?: Staged
 }
 
 export type Paths = {
@@ -77,17 +75,7 @@ export type Stage = Target & {
     downloaded: bool
 }
 
-export type Staged = Stage.Omit("root", "digest", "nonce") & {
-    staging: string
-}
-
 export type Extraction = {
     archive: TarArchive,
     staged: Staged
-}
-
-export type Rename = Staged.Pick("staging", "destination", "hex")
-
-export type Renamed = Rename.Omit("staging") & {
-    status: RenameStatus
 }

@@ -1,0 +1,71 @@
+<Module>
+    <Type from="operation" as="Operation" />
+    <Type from="public_model" as="Entry" />
+
+    <Args in={Entry.StateEntry} out={void} />
+
+    <Store from="emission" as="emission" />
+
+    <Call
+        fn="submit"
+        in={Operation.Step.ForwardState}
+        setter={[$store.emission.operation]}
+    />
+
+    <Call fn="receipt" in={$store.emission.operation} />
+
+    <If on={$ctx.receipt.forward != null}>
+        <Call
+            module="public_alias"
+            in={{
+                writer: $in.writer,
+                state: true,
+                target: $ctx.receipt.forward
+            }}
+        />
+
+        <Call
+            module="public_value"
+            in={$in.pick([
+                "writer",
+                "route"
+            ])}
+        />
+
+        <Else>
+            <Call
+                fn="publish_public_body"
+                in={{
+                    name: $in.route.state_name,
+                    aggregate: true,
+                    exported: false,
+                    public_value_output: false,
+                    wrapper: true,
+                    state: true
+                }}
+                setter={[$store.emission.operation]}
+            />
+
+            <Call fn="public_model.wrapperReceipt" in={$store.emission.operation} />
+
+            <If on={$ctx.wrapperReceipt.wrapper != null}>
+                <Call
+                    module="../../../entry/public/state/view"
+                    in={{
+                        ...$in.omit(["route"]),
+                        inner: $ctx.wrapperReceipt.wrapper
+                    }}
+                />
+
+                <Call
+                    fn="publish_wrapper_span"
+                    in={{
+                        state: $store.emission.operation,
+                        span: $ctx.view
+                    }}
+                    setter={[$store.emission.operation]}
+                />
+            </If>
+        </Else>
+    </If>
+</Module>

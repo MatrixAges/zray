@@ -1,0 +1,25 @@
+import object from "./object"
+import text from "./text"
+
+import type { YamlExport } from "package_workspace_host"
+
+export type Input = [YamlExport, string]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [entry, indent] = in
+
+    const child = `${indent}  `
+
+    const fields = [
+        `"path": ${text([entry.path, child])}`,
+        `"source": ${text([entry.source, child])}`,
+        `"module": ${text([entry.module, child])}`
+    ]
+
+    return object([
+        fields,
+        indent
+    ])
+}

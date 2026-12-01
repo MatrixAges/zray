@@ -10,25 +10,18 @@
     </If>
 
     <Call
-        fn="resolve_known"
-        in={{
-            request: $in.request,
-            condition: $in.condition,
-            unique: $in.unique
-        }}
-    />
-
-    <Call
         module="emit"
         in={{
-            ...$in.omit([
-                "request",
-                "type_id"
-            ]),
-            type_id: $in.type_id ?? 0,
+            ...$in.omit(["request"]),
             operation: $in.request.operation,
             value: $in.request.value,
-            known: $ctx.resolve_known
+            known: {
+                condition: null,
+                unique: null
+            },
+            condition: 0,
+            unique: 0,
+            storage: List.Storage.Plain
         }}
     />
 

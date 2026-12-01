@@ -1,0 +1,40 @@
+<Module>
+    <Type from="endianness" as="Endianness" />
+    <Type from="endianness/model" as="Fields" />
+
+    <Args in={Fields.Input} out={Endianness.Output} />
+
+    <Call fn="endianness/recognize" in={$in.omit(["writer"])} />
+
+    <If on={$ctx.recognize != null}>
+        <Call fn="../../../ast/rows/counts.astExpressionCount" in={$in.writer} />
+
+        <Call
+            fn="endianness/rows"
+            in={{
+                base: $ctx.astExpressionCount,
+                comparison: $ctx.recognize
+            }}
+        />
+
+        <Call fn="endianness.requireAllocation" in={$ctx.rows.valid} />
+
+        <Call
+            fn="endianness.publishAstRows"
+            in={[
+                $in.writer,
+                {
+                    expression: {
+                        source: $ctx.rows.rows,
+                        forms: $ctx.rows.forms,
+                        ownership: Endianness.AstPayloadOwnership.BorrowingText
+                    }
+                }
+            ]}
+        />
+
+        <Return value={$ctx.rows.root} />
+    </If>
+
+    <Return value={null} />
+</Module>

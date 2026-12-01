@@ -1,43 +1,26 @@
 import type { TextColumn } from "memory"
-import type { StoreImport } from "rx_checking_host"
-
-export type Visited = {
-    paths: string[],
-    imports: StoreImport[]
-}
 
 export enum Phase {
     Start,
     ReadRoot,
+    FindRoot,
     Graph,
     Signatures,
     Registry,
     Done
 }
 
-export type Input = {
+export type Roots = {
+    root: string,
+    paths: TextColumn,
+    sources: TextColumn
+}
+
+export type Input = Roots & {
     phase: Phase,
-    root_count: u64,
     index: u64,
-    paths?: TextColumn,
+    seen: string[],
+    path?: string,
+    source?: string,
     valid: bool
-}
-
-export type RootStep = {
-    root_count: u64,
-    index: u64,
-    paths?: TextColumn
-}
-
-export type Step = {
-    phase: Phase,
-    index?: u64,
-    imports?: StoreImport[],
-    valid?: bool
-}
-
-export type AdmitInput = {
-    batch: u64,
-    visited: Visited,
-    paths: TextColumn
 }

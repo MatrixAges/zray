@@ -1,0 +1,51 @@
+import type { YamlExternal, YamlNativeModule } from "package_workspace_host"
+import type { Declaration, NativeDeclaration } from "./own_declarations"
+import type { Output as Owned, Settings } from "./own_module"
+
+export type Input = Owned[]
+
+export type Output = {
+    declarations: Declaration[],
+    interfaces: NativeDeclaration[],
+    externals: YamlExternal[],
+    libraries: string[],
+    library_paths: string[],
+    modules: YamlNativeModule[],
+    settings: Settings[]
+}
+
+export default function (in: Input): Output {
+    const result: Output = {
+        declarations: [],
+        interfaces: [],
+        externals: [],
+        libraries: [],
+        library_paths: [],
+        modules: [],
+        settings: []
+    }
+
+    return loop({
+        row: 0,
+        result
+    }, {
+        while: state => state.row < in.length,
+        next: state => {
+            const scope = in[state.row]
+
+            state.result.declarations =
+                state.result.declarations.concat(scope.declarations.declarations)[0]
+            state.result.interfaces =
+                state.result.interfaces.concat(scope.declarations.native)[0]
+            state.result.externals =
+                state.result.externals.concat(scope.declarations.published_externals)[0]
+            state.result.libraries = state.result.libraries.concat(scope.libraries)[0]
+            state.result.library_paths =
+                state.result.library_paths.concat(scope.library_paths)[0]
+            state.result.modules = state.result.modules.concat(scope.modules)[0]
+            state.result.settings = state.result.settings.concat(scope.settings)[0]
+            state.row += 1
+        },
+        return: state => state.result
+    })
+}

@@ -1,4 +1,6 @@
 import type { AstWriter } from "ast_rows"
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { BinaryExpressions } from "../expressions/evaluate/model"
 import type { Input as PlanInput } from "./model"
@@ -9,6 +11,29 @@ export type Input = PlanInput.Omit("result") & {
     binary_expressions: BinaryExpressions,
     fallback: u32,
     layout: bool
+}
+
+export type Columns = Expressions.Pick(
+    "kinds",
+    "types",
+    "payloads",
+    "integers",
+    "negative_integers",
+    "booleans",
+    "enumerations",
+    "errors",
+    "match_first",
+    "match_count",
+    "match_subjects",
+    "match_conditions",
+    "match_results",
+    "match_fallbacks"
+)
+
+export type Request = Input.Pick("frame", "writer", "layout") & {
+    expressions: Columns,
+    types: Table,
+    id: u32
 }
 
 export type Fallback = Input.Pick("frame", "fallback", "layout")

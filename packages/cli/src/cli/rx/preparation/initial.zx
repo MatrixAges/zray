@@ -1,8 +1,10 @@
+import os from "std:os"
+
 import { Phase } from "./workflow"
 
 import type { Input as Preparation } from "./workflow"
 
-export type Input = Preparation.Pick("root", "scoped")
+export type Input = Preparation.Pick("root", "entry", "scope_roots", "registration")
 
 export type Output = Preparation
 
@@ -10,6 +12,7 @@ export default function (in: Input): Output {
     return {
         ...in,
         phase: Phase.Start,
+        windows: os.platform() == "win32",
         waiting: false,
         physical_root: "",
         index: 0,

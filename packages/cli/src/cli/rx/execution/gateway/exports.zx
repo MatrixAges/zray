@@ -1,13 +1,14 @@
 import integer from "std:integer"
 
-import type { GatewayRoutes, GatewayService } from "rx_execution_host"
+import type { GatewayRoutes } from "rx_collection_host"
+import type { Export } from "../../../package/manifest/decode/model"
 
 export type Input = GatewayRoutes
 
-export type Output = GatewayService[]
+export type Output = Export[]
 
 export default function (in: Input): Output {
-    const empty: GatewayService[] = []
+    const empty: Export[] = []
 
     return loop({
         index: 0,
@@ -20,7 +21,7 @@ export default function (in: Input): Output {
             const service = in.route_services[route]
 
             row.services = row.services.push({
-                name: service,
+                path: service,
                 source: service
             })[0]
             row.index += 1

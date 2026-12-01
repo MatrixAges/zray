@@ -200,18 +200,7 @@ pub fn runFpga(context: @import("state.zig").Context, program: *const compiler.i
             .Encode => {
                 input.publication = step.publication;
 
-                const metadata = input.publication.?.manifest;
-
-                input.manifest_json = try std.json.Stringify.valueAlloc(allocator, .{
-                    .format_version = metadata.format_version,
-                    .source_ir_version = metadata.source_ir_version,
-                    .top = metadata.top,
-                    .clocked = metadata.clocked,
-                    .latency_cycles = metadata.latency_cycles,
-                    .initiation_interval = metadata.initiation_interval,
-                    .handshake = metadata.handshake,
-                    .reset = metadata.reset,
-                    .fault = metadata.fault,
+                input.evidence_json = try std.json.Stringify.valueAlloc(allocator, .{
                     .sources = sources,
                     .hardware = circuit.?.value.module,
                 }, .{ .whitespace = .indent_2 });
@@ -229,7 +218,7 @@ const publication = rules.library_publish_step;
 const PublicationStore = std.meta.Child(@FieldType(publication.zx_pending, "store_0"));
 const PublicationHost = @import("watch_inputs").Inputs.StoreHost(publication, null);
 
-pub fn publishLibrary(self: *State) !bool {
+pub fn publishLibrary(self: *State) !?bool {
     const context = &self.context;
     const build = &self.library_build.?;
     const inputs = self.inputs().?;
@@ -263,7 +252,7 @@ pub fn publishLibrary(self: *State) !bool {
         .separator = std.fs.path.sep,
     };
 
-    var result = try publication.executeIn(allocator, &.{ .publication = &request, .review = null }, &effects, io);
+    var result = try publication.executeIn(allocator, &.{ .publication = &request, .managed = build.managed_paths, .input_path = context.options.input }, &effects, io);
 
     if (result.scan) |scan| {
         if (scan.failure) |err| return observation.read.failure(err);
@@ -271,21 +260,14 @@ pub fn publishLibrary(self: *State) !bool {
         snapshot.applyUpdates(scan.updates);
     }
 
-    if (result.inventory_path) |inventory_path| {
-        const constants = rules.library_publication_constants.@"zx.constants";
+    if (result.diagnostic) |message| {
+        try context.stderr.writeAll(message);
+        try context.stderr.flush();
 
-        const bytes = std.Io.Dir.cwd().readFileAlloc(io, inventory_path, allocator, .limited(constants.inventory_limit)) catch |err| switch (err) {
-            error.FileNotFound => null,
-            else => return err,
-        };
+        return null;
+    }
 
-        const planned = try publication.executeIn(allocator, &.{ .publication = &request, .review = &.{
-            .managed = build.managed_paths,
-            .bytes = bytes,
-        } }, &effects, io);
-
-        const retirement = planned.retirement.?;
-
+    if (result.retirement) |retirement| {
         if (retirement.failure) |failure| switch (failure) {
             inline else => |reason| return @field(anyerror, @tagName(reason)),
         };
@@ -295,7 +277,7 @@ pub fn publishLibrary(self: *State) !bool {
         defer staged.close(io);
 
         request.staged = &.{ .directory = host.handleValue(staged), .retired = retirement.paths };
-        result = try publication.executeIn(allocator, &.{ .publication = &request, .review = null }, &effects, io);
+        result = try publication.executeIn(allocator, &.{ .publication = &request, .managed = build.managed_paths, .input_path = context.options.input }, &effects, io);
     }
 
     if (result.retain) {

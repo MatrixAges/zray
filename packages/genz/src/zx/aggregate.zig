@@ -171,11 +171,7 @@ fn ObjectHost(comptime entry: type) type {
     };
 }
 
-pub fn bind(self: *Lower, body: anytype, expression: node.ExpressionId) Lower.Error!node.ExpressionId {
-    if (!@import("genz_options").generated_analysis) return @import("aggregate/binding_seed.zig").bind(self, body, expression);
-
-    return Binding.bind(self, body, expression);
-}
+pub const bind = @import("aggregate/binding_seed.zig").bind;
 
 pub fn finish(self: *Lower, body: anytype, result: node.ExpressionId) Lower.Error!node.ExpressionId {
     const span = try self.builder.finishStatements(body);
@@ -189,23 +185,19 @@ pub fn finishGuarded(self: *Lower, body: anytype, condition: node.ExpressionId, 
     return finishStored(self, span, value, .{ .condition = condition, .fallback = fallback });
 }
 
-pub const Guard = Binding.Guard;
+pub const Guard = struct { condition: node.ExpressionId, fallback: node.ExpressionId };
 
 /// The block ends at the current statement tail.
 pub fn finishStored(self: *Lower, body: node.Block, value: node.ExpressionId, guard: ?Guard) Lower.Error!node.ExpressionId {
     std.debug.assert(@as(usize, body.start) + body.len == self.builder.nodes.statements.tags.items.len);
 
-    if (!@import("genz_options").generated_analysis) {
-        const result = if (guard) |check| try self.builder.expression(.{ .conditional = .{
-            .condition = check.condition,
-            .yes = value,
-            .no = check.fallback,
-        } }) else value;
+    const result = if (guard) |check| try self.builder.expression(.{ .conditional = .{
+        .condition = check.condition,
+        .yes = value,
+        .no = check.fallback,
+    } }) else value;
 
-        return @import("aggregate/binding_seed.zig").finish(self, body, result);
-    }
-
-    return Binding.finish(self, body, value, guard);
+    return @import("aggregate/binding_seed.zig").finish(self, body, result);
 }
 
 pub const Operands = struct {
@@ -303,57 +295,5 @@ pub const ObjectLayout = struct {
             .plain = if (self.state_active and !selected) .Pointer else .Direct,
             .construct = !request.layout_only and context == null,
         };
-    }
-};
-
-pub const Binding = struct {
-    const failure = @import("construction/publication.zig").failure;
-    const Sequence = @import("../node/blocks.zig").Sequence;
-    pub const Guard = struct { condition: node.ExpressionId, fallback: node.ExpressionId };
-
-    pub fn bind(self: *Lower, body: *Sequence, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-        const entry = @import("generated_operand_binding");
-        const ast_writer = AstWriterStorage.init(self);
-        const writer = ast_writer.bind();
-
-        const input: std.meta.Child(entry.Input) = .{
-            .writer = @ptrCast(&writer),
-            .frame = @ptrCast(self),
-            .value = @backingInt(value),
-        };
-
-        return execute(self, entry, &input, body);
-    }
-    pub fn finish(self: *Lower, body: node.Block, value: node.ExpressionId, guard: ?Binding.Guard) Lower.Error!node.ExpressionId {
-        const entry = @import("generated_result_block");
-        const ast_writer = AstWriterStorage.init(self);
-        const writer = ast_writer.bind();
-
-        const input: std.meta.Child(entry.Input) = .{
-            .writer = @ptrCast(&writer),
-            .frame = @ptrCast(self),
-            .value = @backingInt(value),
-            .statement_base = body.start,
-            .body_count = body.len,
-            .guard = if (guard) |check| &.{
-                .condition = @backingInt(check.condition),
-                .fallback = @backingInt(check.fallback),
-            } else null,
-        };
-
-        return execute(self, entry, &input, null);
-    }
-    fn execute(self: *Lower, comptime entry: type, input: entry.Input, body: anytype) Lower.Error!node.ExpressionId {
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [std.heap.page_size_min]u8 = undefined;
-        var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-        defer scratch.deinit();
-
-        const result = entry.executeIn(buffered.allocator(), input) catch |err| return failure(err);
-
-        if (@TypeOf(body) != @TypeOf(null)) try body.append(@import("construction/publication.zig").unpackSpan(result.span));
-
-        return @fromBackingInt(if (entry.Output == u32) result else result.root);
     }
 };

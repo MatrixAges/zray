@@ -1,0 +1,51 @@
+import integers from "std:integer"
+
+import represented from "../../state/list/selected"
+import sourceFlags from "../workflow/source_flags"
+
+import type { Buffer, Input as Update } from "./workflow"
+
+export type Input = Update.Pick("ast", "shared") & {
+    id: u32,
+    may_grow: bool,
+    flags: u8[],
+    buffer: Buffer.Omit("types", "in_place", "grow")
+}
+
+export type Output = Update
+
+export default function (in: Input): Output {
+    const expressions = in.buffer.table
+    const payload = integers.widen(expressions.payloads[integers.widen(in.id)])
+    const target = expressions.update_targets[payload]
+    const source_type = expressions.types[integers.widen(target)]
+    const source_index = integers.widen(source_type)
+    const elements = in.ast.elements
+    const chosen = elements.active && elements.selected[source_index]
+
+    const flags = sourceFlags({
+        id: in.id,
+        flags: in.flags
+    })
+
+    return {
+        ast: in.ast,
+        represented: chosen && represented({
+            active: true,
+            chosen,
+            kind: elements.types.kinds[source_index]
+        }),
+        exact: !in.may_grow,
+        shared: in.shared,
+        source_type,
+        target,
+        index: expressions.update_indices[payload],
+        value: expressions.update_values[payload],
+        buffer: {
+            ...in.buffer,
+            types: elements.types,
+            in_place: flags.in_place,
+            grow: flags.grow
+        }
+    }
+}

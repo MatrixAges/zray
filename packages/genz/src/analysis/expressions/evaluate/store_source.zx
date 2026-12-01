@@ -1,0 +1,56 @@
+import integers from "std:integer"
+
+import type { AstWriter } from "ast_rows"
+import type { Table } from "core/type_table/model"
+import type { Lowering } from "lowering_host"
+import type { Input as Access } from "../../access/store"
+import type { Input as Read } from "../../store/claim/read"
+import type { Expressions, StoreContext } from "./model"
+
+export { AstPayloadOwnership, publishAstRows } from "ast_rows"
+export { requireAllocation } from "memory"
+
+export { Result } from "../../access/model"
+
+export type Input = {
+    frame: Lowering,
+    writer: AstWriter,
+    store: StoreContext,
+    types: Table,
+    id: u32,
+    type_id: u32,
+    expressions: Expressions.Pick("payloads", "stores")
+}
+
+export type Output = {
+    slot: u32,
+    ephemeral: bool,
+    access: Access.Omit("expression_base")
+}
+
+export type Observation = Read & {
+    ephemeral: bool
+}
+
+export default function (in: Input): Output {
+    const { expressions, types, store: context } = in
+
+    const row = integers.widen(in.id)
+    const slot = expressions.stores[integers.widen(expressions.payloads[row])]
+    const type_index = integers.widen(in.type_id)
+    const getters = context.ephemeral_getters
+
+    return {
+        slot,
+        ephemeral: getters.length != 0 && getters[row],
+        access: {
+            writer: in.writer,
+            slot: integers.widen(slot),
+            type_kind: types.kinds[type_index],
+            query: context.queries[type_index],
+            active: context.active,
+            store_count: context.count,
+            store_mode: context.mode
+        }
+    }
+}

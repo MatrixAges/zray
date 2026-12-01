@@ -1,0 +1,30 @@
+import integers from "std:integer"
+import { publishAstRows } from "ast_rows"
+
+import count from "../../../ast/rows/count/declarations"
+import { word_radix } from "../../node_headers/block/const"
+
+import type { AstWriter } from "ast_rows"
+import type { Columns } from "../../../ast/declarations/function"
+
+export type Input = {
+    writer: AstWriter,
+    declarations: Columns
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const first = count(in.writer)
+
+    const published = publishAstRows(
+        in.writer,
+        {
+            declaration: {
+                functions: in.declarations
+            }
+        }
+    )
+
+    return integers.widen(first) * word_radix + in.declarations.tags.length
+}

@@ -1,0 +1,33 @@
+<Module>
+    <Type from="aliases_model" as="Aliases" />
+    <Type from="../compiler_rules/compiled/identity/aliases/model" as="Resolved" />
+
+    <Args in={Aliases.Input} out={Resolved.Result} />
+
+    <If on={$in.library != null}>
+        <If on={$in.configured != null}>
+            <Call
+                fn="compiled_aliases"
+                in={{
+                    library: $in.library,
+                    configured: $in.configured
+                }}
+            />
+
+            <Return value={$ctx.compiled_aliases} />
+        </If>
+
+        <Call
+            fn="../compiler_rules/compiled/identity/aliases/publish_compiled"
+            in={{
+                library: $in.library
+            }}
+        />
+
+        <Return value={$ctx.publish_compiled} />
+    </If>
+
+    <Call fn="source_aliases" in={$in.omit(["library"])} />
+
+    <Return value={$ctx.source_aliases} />
+</Module>

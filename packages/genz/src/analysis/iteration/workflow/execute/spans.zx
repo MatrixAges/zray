@@ -1,3 +1,5 @@
+import type { State as Cache } from "core/integer/map/model"
+import type { Capacity } from "../../fields/model"
 import type { Request } from "../../result/projection/model"
 
 export enum Target {
@@ -24,17 +26,25 @@ export type FieldProjection = {
     layout: u32
 }
 
+export type FieldPlan = FieldProjection & {
+    states: bool[],
+    symbols: bool[],
+    capacity?: Capacity,
+    type_id: u32,
+    seed: u32
+}
+
 export type FieldRequest = {
     projected_spans?: Snapshot,
     update_spans?: Snapshot,
     projection?: Request,
     projected?: u32,
-    has_seed: bool,
     seed: u32,
     changed_name?: u8[],
     parts: u64[],
     last: u64,
     publication?: Publication,
     prepare_fields?: bool,
-    fields?: FieldProjection
+    fields_cache?: Cache,
+    fields?: FieldPlan
 }

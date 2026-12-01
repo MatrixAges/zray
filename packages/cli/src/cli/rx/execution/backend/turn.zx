@@ -54,6 +54,8 @@ export type Invocation = ProcessContext & CacheContext & {
     node_sources?: NodeSources,
     cli_options: CliOptions,
     abi_input: AbiInput,
+    abi?: AbiOutput,
+    entry_source: string,
     workspace?: WorkspaceRendering,
     observed_result?: ObservedBuild,
     observation?: ObservedResult,
@@ -128,8 +130,6 @@ export type Active = Invocation.Omit("target", "workspace") & {
 }
 
 export type WorkspaceRendering = {
-    entry: string,
-    abi: AbiOutput,
     runner: string,
     result: string,
     configuration: string,

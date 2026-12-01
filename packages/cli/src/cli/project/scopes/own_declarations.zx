@@ -1,6 +1,12 @@
 import strings from "std:string"
 
-import type { DeclarationsPlan as Input } from "./workflow"
+import type { YamlExternal } from "package_workspace_host"
+import type { DeclarationsPlan } from "./model"
+
+export type Input = {
+    plan: DeclarationsPlan,
+    configured: YamlExternal[]
+}
 
 export type Declaration = {
     specifier: string,
@@ -14,20 +20,18 @@ export type NativeDeclaration = Declaration & {
     source: u8[]
 }
 
-export type ExternalBinding = {
-    identity: string,
-    module: string
-}
-
 export type Output = {
     names: string[],
     native: NativeDeclaration[],
     declarations: Declaration[],
-    externals: ExternalBinding[]
+    externals: YamlExternal[],
+    published_externals: YamlExternal[]
 }
 
 export default function (in: Input): Output {
-    const names = strings.copyList(in.names)
+    const { plan, configured } = in
+
+    const names = strings.copyList(plan.names)
 
     const empty: string[] = []
 
@@ -35,9 +39,9 @@ export default function (in: Input): Output {
         row: 0,
         values: empty
     }, {
-        while: state => state.row < in.bindings.length,
+        while: state => state.row < plan.bindings.length,
         next: state => {
-            const binding = in.bindings[state.row]
+            const binding = plan.bindings[state.row]
             const { local_module, module } = binding
 
             const value = match {
@@ -51,7 +55,7 @@ export default function (in: Input): Output {
         return: state => state.values
     })
 
-    const declarations = in.declarations.map((entry, row) => ({
+    const declarations = plan.declarations.map((entry, row) => ({
         specifier: strings.copy(entry.identity),
         path: entry.source.path,
         module: modules[row],
@@ -63,21 +67,34 @@ export default function (in: Input): Output {
 
         return {
             ...entry.omit(["specifier"]),
-            specifier: in.declarations[row].source.specifier,
+            specifier: plan.declarations[row].source.specifier,
             identity,
-            source: in.declarations[row].source.source
+            source: plan.declarations[row].source.source
         }
     })[0]
 
-    const externals = in.externals.map((identity, row) => ({
-        identity: strings.copy(identity),
-        module: modules[in.declarations.length + row]
+    const externals: YamlExternal[] = configured.map((entry, row) => ({
+        ...entry,
+        identity: strings.copy(plan.externals[row]),
+        implementation: {
+            ...entry.implementation,
+            module: modules[plan.declarations.length + row]
+        }
+    }))[0]
+
+    const empty_identity: string? = null
+
+    const published_externals: YamlExternal[] = externals.map(entry => ({
+        ...entry,
+        specifier: entry.identity ?? entry.specifier,
+        identity: empty_identity
     }))[0]
 
     return {
         names,
         native,
         declarations,
-        externals
+        externals,
+        published_externals
     }
 }

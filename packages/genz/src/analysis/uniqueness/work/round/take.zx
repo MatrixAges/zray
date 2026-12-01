@@ -1,6 +1,6 @@
 import { Phase } from "../../program/model"
 
-import type { Take as Input, Visit as Output } from "./model"
+import type { Prefetch, Take as Input, Visit as Output } from "./model"
 
 export default function (in: Input): Output {
     const { state, additions } = in
@@ -11,14 +11,13 @@ export default function (in: Input): Output {
 
     if (count == 0) {
         return {
-            body: null,
+            claim: {
+                body: null,
+                exhausted: false,
+                grew: cursor.grew
+            },
             dequeued: null,
-            exhausted: false,
-            pending_start: head,
-            pending_first: 0,
-            pending_second: 0,
-            grew: cursor.grew,
-            prefetch: false,
+            prefetch: null,
             cursor
         }
     }
@@ -33,16 +32,27 @@ export default function (in: Input): Output {
     const budget = cursor.budget
     const exhausted = limited && budget == 0
     const next_budget = limited && !exhausted ? budget - 1 : budget
+    const available_workers = in.workers != 0 && prefix != 0
+
+    const prefetch: Prefetch? = match {
+        !exhausted && !in.following && available_workers => ({
+            start: head,
+            first: prefix,
+            second: count - prefix,
+            workers: in.workers,
+            probe: in.phase != Phase.Plan || in.persistent
+        }),
+        _ => null
+    }
 
     return {
-        body: exhausted ? null : index,
+        claim: {
+            body: exhausted ? null : index,
+            exhausted,
+            grew: false
+        },
         dequeued: index,
-        exhausted,
-        pending_start: head,
-        pending_first: prefix,
-        pending_second: count - prefix,
-        grew: false,
-        prefetch: !exhausted && !in.following,
+        prefetch,
         cursor: {
             ...cursor,
             head: first,

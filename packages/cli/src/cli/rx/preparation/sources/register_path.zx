@@ -1,14 +1,16 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
+import memory from "memory"
 
 import insert from "../../../core/bytes/index/insert"
 import resolve from "../../../standard/path/resolve"
 
+import type { TextColumn } from "memory"
 import type { Registered } from "../model"
 
 export type Input = {
     root: string,
-    path: string,
+    paths: TextColumn,
     row: u64,
     registered: Registered
 }
@@ -20,7 +22,7 @@ export default function (in: Input, {
 }): Output {
     const path = resolve([
         in.root,
-        in.path
+        memory.readTextColumn(in.paths, in.row, false) ?? ""
     ])
 
     const index = insert({

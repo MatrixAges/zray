@@ -1,39 +1,82 @@
 <Module>
     <Type from="execute_model" as="Element" />
+    <Type from="../conversion/model" as="Conversion" />
 
     <Args in={Element.Execute} out={Element.Published} />
 
-    <If on={$in.choice.discard || $in.choice.passthrough}>
+    <Call
+        fn="../conversion/prepare/facts"
+        in={{
+            source: $in.source,
+            type_id: $in.list,
+            mode: Conversion.Mode.Value
+        }}
+    />
+
+    <Call
+        fn="query"
+        in={{
+            source: $ctx.facts,
+            ...$in.pick([
+                "operation",
+                "active",
+                "used"
+            ])
+        }}
+    />
+
+    <If on={$ctx.query.discard || $ctx.query.passthrough}>
         <Call
             fn="named_result"
             in={[
                 $in.value,
                 0,
                 0,
-                $in.choice.discard ? $in.choice.discard_name : $in.name
+                $ctx.query.discard ? $ctx.query.discard_name : $in.name
             ]}
         />
 
         <Return value={$ctx.named_result} />
     </If>
 
-    <Call fn="prepare_input" in={$in} />
+    <Call
+        module="prepare_conversion"
+        in={{
+            source: $in.source,
+            choice: $ctx.query,
+            value: $in.value
+        }}
+    />
+
+    <Call
+        fn="prepare_input"
+        in={{
+            frame: $in.source.frame,
+            writer: $in.source.writer,
+            choice: $ctx.query,
+            conversion: $ctx.prepare_conversion,
+            ...$in.pick([
+                "value",
+                "name"
+            ])
+        }}
+    />
 
     <Call module="build" />
 
     <Call
         fn="../conversion/emit/publish_ast"
         in={{
-            writer: $in.writer,
+            writer: $in.source.writer,
             output: $ctx.build.result
         }}
     />
 
-    <If on={$in.choice.capture}>
+    <If on={$ctx.query.capture}>
         <Call
             fn="execute_model.retainText"
             in={[
-                $in.writer,
+                $in.source.writer,
                 $ctx.build.name
             ]}
         />

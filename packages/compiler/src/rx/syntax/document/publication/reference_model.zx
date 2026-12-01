@@ -1,0 +1,35 @@
+import type { Scanned } from "../../../dependency_graph/reference/model"
+import type { Tree } from "../model"
+import type { PublishedReference } from "./references"
+
+export type Input = {
+    source: string,
+    tree: Tree,
+    root: u64,
+    slots: u64[],
+    value_extent: u64
+}
+
+export type Capacity = {
+    steps: u32,
+    calls: u32,
+    results: u32,
+    tasks: u32,
+    groups: u32,
+    selections: u32
+}
+
+export type Output = Scanned.Omit(
+    "references",
+    "missing_input",
+    "steps",
+    "calls",
+    "results",
+    "tasks",
+    "groups",
+    "selections"
+) & {
+    capacity: Capacity,
+    entries: PublishedReference[],
+    missing_slot?: u64
+}

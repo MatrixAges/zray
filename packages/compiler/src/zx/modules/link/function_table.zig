@@ -33,10 +33,6 @@ pub const Shared = struct {
 
 pub const Extension = struct { tail: ir.FunctionTable, total: u64, types: usize };
 
-pub fn hasPrefix(table: ir.FunctionTable, prefix: ir.FunctionTable) bool {
-    return appendTail(table, prefix, null) != null;
-}
-
 pub fn appendTail(table: ir.FunctionTable, prefix: ir.FunctionTable, separate: ?*const ir.FunctionTable) ?ir.FunctionTable {
     return (extend(table, prefix, separate, null) catch return null).tail;
 }

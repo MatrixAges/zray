@@ -1,0 +1,43 @@
+import integers from "std:integer"
+import { StoreMode } from "core/function_table/complete"
+
+import type { Input as Source } from "./model"
+
+export type Input = Source.Omit("types", "body") & {
+    mapping?: u32[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { headers, row, mapping } = in
+
+    const same_mode = headers.store_modes[row] == StoreMode.transaction
+    const same_name = headers.files[row] == in.identity
+    const same_ownership = headers.ownership[row] == in.ownership
+    const same_root = headers.roots[row] == in.root
+    const native = headers.native_modules[row] != null
+
+    const different_header = (
+        - native
+        - or !same_mode
+        - or !same_name
+        - or !same_ownership
+        - or !same_root
+    )
+
+    if (different_header) {
+        return false
+    }
+
+    if (mapping == null) {
+        return headers.input_types[row] == in.input_type &&
+            headers.output_types[row] == in.output_type
+    }
+
+    const input_type = mapping[integers.widen(in.input_type)]
+    const output_type = mapping[integers.widen(in.output_type)]
+
+    return headers.input_types[row] == input_type && headers.output_types[row] ==
+        output_type
+}

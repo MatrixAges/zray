@@ -5,9 +5,34 @@
 
     <Switch on={$in.phase}>
         <Case value={Preparation.Phase.Start}>
+            <Call
+                module="../collection/files/project_paths"
+                in={{
+                    root: $in.root,
+                    entry: $in.entry
+                }}
+            />
+
+            <Call
+                fn="../collection/files/escape_diagnostic"
+                in={$ctx.project_paths.owner}
+            />
+
+            <If on={$ctx.escape_diagnostic != null}>
+                <Return
+                    value={{
+                        ...$in,
+                        phase: Preparation.Phase.Done,
+                        failure: Preparation.PathFailure.RxEntryOutsideProject
+                    }}
+                />
+            </If>
+
             <Return
                 value={{
                     ...$in,
+                    root: $ctx.project_paths.root,
+                    owner: $ctx.project_paths.owner,
                     phase: Preparation.Phase.Documents,
                     waiting: true
                 }}
@@ -42,17 +67,8 @@
             <Return value={$ctx.validate_modules} />
         </Case>
 
-        <Case value={Preparation.Phase.ValidateModule}>
-            <Return
-                value={{
-                    ...$in,
-                    phase: Preparation.Phase.ModulePaths
-                }}
-            />
-        </Case>
-
         <Case value={Preparation.Phase.Types}>
-            <If on={$in.functions != null}>
+            <If on={$in.source_columns != null}>
                 <Call module="sources/prepare" in={$in} />
 
                 <Return value={$ctx.prepare} />
@@ -69,7 +85,7 @@
 
         <Case value={Preparation.Phase.LoadRoot}>
             <If on={$in.discovered != null}>
-                <If on={$in.scoped}>
+                <If on={$in.scope_roots.count > 0}>
                     <Return
                         value={{
                             ...$in,
@@ -96,27 +112,6 @@
             </Loop>
 
             <Return value={$ctx.check} />
-        </Case>
-
-        <Case value={Preparation.Phase.ValidateDiscovered}>
-            <Return
-                value={{
-                    ...$in,
-                    phase: Preparation.Phase.DiscoveredPaths
-                }}
-            />
-        </Case>
-
-        <Case value={Preparation.Phase.Libraries}>
-            <If on={$in.valid}>
-                <Return
-                    value={{
-                        ...$in,
-                        phase: Preparation.Phase.Infer,
-                        waiting: true
-                    }}
-                />
-            </If>
         </Case>
 
         <Case value={Preparation.Phase.Infer}>

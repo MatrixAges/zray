@@ -1,27 +1,22 @@
-import type {
-    Compiled,
-    Declarations
-} from "compiler_rules/compiled/identity/aliases/model"
-import type { Rows } from "compiler_rules/project/target/select"
-import type { OptionalListColumn, ReadColumn, TextColumn } from "memory"
+import type { Compiled } from "compiler_rules/compiled/identity/aliases/model"
+import type { TextColumn } from "memory"
 import type {
     Admission,
     LoadedInterface,
     Resolved,
     ScopeWindow
 } from "native_scope_host"
-import type { Published, PublishedModule } from "./model"
-import type { Modules } from "./rules/admission/model"
+import type { ManifestData } from "package_workspace_host"
+import type { DeclarationsPlan, PublishedModule } from "./model"
+import type { Output as Owned } from "./own_module"
 import type { Registry } from "./rules/naming/model"
 
+export type ScopeManifest = ManifestData
+
 export type Workspace = {
-    externals: Rows,
-    external_modules: TextColumn,
-    interfaces: InterfacePaths,
-    modules: Modules,
-    library: Compiled,
-    sources: ModuleSources,
-    aliases: AliasRows
+    roots: TextColumn,
+    manifests: ManifestData[],
+    entry_root: string
 }
 
 export enum Phase {
@@ -31,50 +26,37 @@ export enum Phase {
     Interfaces,
     Read,
     Bind,
-    FinishDeclarations,
     Done
 }
 
 export type Input = {
     phase: Phase,
     waiting: bool,
-    count: u64,
     row: u64,
     status: Admission,
     workspace: Workspace,
     window?: ScopeWindow,
+    manifest?: ManifestData,
+    library?: Compiled,
     interface_row: u64,
     interfaces: LoadedInterface[],
     source?: LoadedInterface,
-    path?: string,
-    declarations?: DeclarationsPlan,
-    binding?: Binding
-}
-
-export type DeclarationsPlan = Published & {
-    bindings: Resolved[],
-    names: string[]
+    published: Owned[],
+    path?: string
 }
 
 export type Binding = {
     window: ScopeWindow,
     registry: Registry,
-    library: Compiled
-}
-
-export type ModuleSources = {
-    paths: ReadColumn,
-    includes: ReadColumn,
-    dependencies: ReadColumn,
-    default_includes: string[]
+    library?: Compiled
 }
 
 export type Traversal = {
     binding: Binding,
-    sources: ModuleSources,
+    manifest: ManifestData,
+    declarations: DeclarationsPlan,
     row: u64,
     status: Admission,
-    aliases: AliasRows,
     published: PublishedModule[]
 }
 
@@ -83,34 +65,10 @@ export type TraversalResult = {
     published: PublishedModule[]
 }
 
-export type InterfacePaths = {
-    specifiers: TextColumn,
-    paths: TextColumn,
-    modules: TextColumn
-}
-
-export type InterfaceRead = {
-    window: ScopeWindow,
-    interfaces: InterfacePaths,
-    loaded: LoadedInterface[],
-    row: u64,
-    status: Admission
-}
-
-export type BindingWalk =
-    Workspace.Pick("externals", "external_modules", "interfaces") & {
-        binding: Binding,
-        index: u64,
-        status: Admission,
-        resolved: Resolved[]
-    }
-
-export type AliasRows = {
-    source: Declarations,
-    configured: ConfiguredAliases
-}
-
-export type ConfiguredAliases = {
-    names: OptionalListColumn,
-    requests: OptionalListColumn
+export type BindingWalk = {
+    manifest: ManifestData,
+    binding: Binding,
+    index: u64,
+    status: Admission,
+    resolved: Resolved[]
 }

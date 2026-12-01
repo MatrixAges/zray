@@ -1,0 +1,24 @@
+<Module>
+    <Type from="initial" as="Source" />
+
+    <Args in={Source.LoadRequest} out={Source.Output} />
+
+    <Call
+        fn="../index.readInput"
+        in={[
+            $in.options.input,
+            16 * 1024 * 1024
+        ]}
+    />
+
+    <Call
+        fn="initial"
+        in={{
+            ...$in,
+            source: $ctx.readInput.bytes,
+            error_name: $ctx.readInput.error_name
+        }}
+    />
+
+    <Return value={$ctx.initial} />
+</Module>

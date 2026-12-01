@@ -1,0 +1,45 @@
+import bytes from "std:bytes"
+
+import tags from "../tags"
+import { Storage } from "./model"
+import optionalIds from "./optional_ids"
+import textLists from "./text_lists"
+import texts from "./texts"
+
+import type { Column, ColumnPair } from "./model"
+
+export type Input = ColumnPair & Column.Pick("mask", "storage")
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { left, right, width, mask, storage } = in
+
+    return match storage {
+        Storage.Bytes => bytes.equals(left, right),
+        Storage.Tags => tags({
+            left,
+            right,
+            mask
+        }),
+        Storage.OptionalIds => optionalIds({
+            left,
+            right,
+            width
+        }),
+        _ => match {
+            storage == Storage.Texts || storage == Storage.OptionalTexts => texts({
+                left,
+                right,
+                width,
+                nullable: storage == Storage.OptionalTexts
+            }),
+            _ => textLists({
+                left,
+                right,
+                width,
+                storage
+            })
+        }
+    }
+}

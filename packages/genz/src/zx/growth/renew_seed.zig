@@ -4,8 +4,6 @@ const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 
 pub fn renew(self: *Lower, body: *std.ArrayList(node.Statement), type_id: ir.TypeId, state: node.ExpressionId, path: []const u32, writable: bool) Lower.Error!void {
-    if (self.iteration_value) |context| if (context.bufferedPath(type_id, path)) return;
-
     const steps = try self.allocator.alloc(node.ExpressionId, path.len);
     const text = try self.builder.expression(.{ .const_slice = try self.builder.expression(.{ .primitive = .u8 }) });
     var current = type_id;

@@ -1,35 +1,26 @@
 import integers from "std:integer"
 import memory from "memory"
 
-import render from "../../partition/emission/render"
 import scanBatch from "../../partition/scanning/batch"
 import { batch_size } from "../../partition/scanning/const"
 import mark from "../assembly/mark"
 
-import type {
-    File as PartitionFile,
-    Input as Render
-} from "../../partition/emission/render"
 import type { File, Marked, Scanned, Work } from "./model"
 
 export type Input = {
     jobs: Work,
-    row: u64,
-    render?: Render
+    row: u64
 }
 
 export type Output = {
     marked?: Marked,
     scanned?: Scanned,
-    file?: File,
-    partition?: PartitionFile[]
+    file?: File
 }
 
 export default function (in: Input): Output {
     const { jobs, row } = in
     const { scan, hash, write } = jobs
-
-    const rendering = in.render
 
     if (hash != null) {
         return {
@@ -37,12 +28,6 @@ export default function (in: Input): Output {
                 plan: hash,
                 block: row
             })
-        }
-    }
-
-    if (rendering != null) {
-        return {
-            partition: render(rendering)
         }
     }
 
@@ -60,10 +45,7 @@ export default function (in: Input): Output {
         })
 
         return {
-            scanned: {
-                ...batch,
-                offset: first
-            }
+            scanned: batch
         }
     }
 

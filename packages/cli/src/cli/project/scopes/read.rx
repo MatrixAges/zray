@@ -4,17 +4,11 @@
 
     <Args in={Scopes.Input} out={Scopes.Input} />
 
-    <If on={$in.window != null && $in.interface_row < $in.window.declarations}>
-        <Call
-            fn="interface_row"
-            in={{
-                window: $in.window,
-                interfaces: $in.workspace.interfaces,
-                loaded: $in.interfaces,
-                row: $in.interface_row,
-                status: $in.status
-            }}
-        />
+    <If
+        on={$in.window != null && $in.manifest != null &&
+            $in.interface_row < $in.window.declarations}
+    >
+        <Call fn="interface_row" in={$in.manifest.native_interfaces[$in.interface_row]} />
 
         <Call fn="rules/admission/interface" />
 

@@ -1,75 +1,69 @@
 <Module>
     <Type from="model" as="Scope" />
 
-    <Args in={Scope.Input} out={u32} />
+    <Args in={Scope.Request} out={u32} />
 
-    <Call fn="stacked" in={$in} />
+    <Store from="aliases" as="aliases" />
 
-    <Call module="prepare" in={$in} />
-
-    <If on={!$in.selection.iteration}>
+    <If on={$in.iteration_locals != null && $in.selection.symbols.length != 0}>
         <Call
-            fn="collect"
-            in={[
-                $in,
-                $ctx.stacked,
-                $ctx.prepare
-            ]}
-        />
-
-        <Loop on={$in.running}>
-            <Call module="collect_binding" />
-        </Loop>
-
-        <Call
-            fn="workflow.collectAstSpans"
-            in={[
-                $in.writer,
-                [],
-                [],
-                $ctx.collect_binding.spans,
-                0,
-                true,
-                false
-            ]}
+            fn="../../iteration/scope/locals"
+            in={{
+                ...$in.iteration_locals,
+                symbols: $in.selection.symbols,
+                symbol_types: $in.symbol_types,
+                type_kinds: $in.types.kinds
+            }}
         />
 
         <Call
-            fn="../../aggregate/execute/finish_stored"
-            in={[
-                $in.frame,
-                $in.writer,
-                $ctx.collectAstSpans,
-                $ctx.prepare.value,
-                null
-            ]}
+            fn="bind_locals"
+            setter={[$store.aliases.scope]}
+        />
+    </If>
+
+    <If on={$in.matching != null}>
+        <Call
+            module="../reuse/create"
+            in={{
+                matching: $in.matching,
+                bindings: $in.selection.values,
+                symbols: $in.selection.symbols,
+                result: $in.result,
+                names: $in.names
+            }}
         />
 
-        <Return value={$ctx.finish_stored} />
+        <If on={$ctx.create != null}>
+            <Call
+                fn="bind_aliases"
+                in={$ctx.create}
+                setter={[$store.aliases.scope]}
+            />
+        </If>
+
+        <Call
+            fn="prepare_bindings"
+            in={{
+                source: $in,
+                aliases: $ctx.create
+            }}
+        />
+
+        <Call module="lower_bindings" />
+
+        <Return value={$ctx.lower_bindings} />
     </If>
 
     <Call
-        fn="iteration"
-        in={[
-            $in,
-            $ctx.stacked,
-            $ctx.prepare.count
-        ]}
+        fn="prepare_bindings"
+        in={{
+            source: $in,
+            aliases: null
+        }}
     />
 
-    <Call fn="workflow.readAstOrigin" in={$in.writer} />
+    <Call module="lower_bindings" />
 
-    <Call
-        fn="iteration_input"
-        in={[
-            $in,
-            $ctx.iteration,
-            $ctx.readAstOrigin,
-            $ctx.prepare.value
-        ]}
-    />
-
-    <Call module="../../iteration/scope/build" />
-
-    <Return value={$ctx.build} />
+    <Return value={$ctx.lower_bindings} />
 </Module>

@@ -1,10 +1,11 @@
 import contracts from "../referenced/contracts"
+import groupView from "../referenced/group_view"
 import compare from "../referenced/table"
 
 import type { RowIndices } from "../referenced/model"
 import type { Functions, Part } from "./model"
 
-export type Input = RowIndices & Functions.Pick("columns", "contract_layout") & {
+export type Input = RowIndices & Functions.Pick("groups", "contract_layout") & {
     left: Part,
     right: Part
 }
@@ -12,25 +13,34 @@ export type Input = RowIndices & Functions.Pick("columns", "contract_layout") & 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { left, right, left_row, right_row, columns } = in
+    const { left, right, left_row, right_row, groups, contract_layout } = in
 
     const equal = loop({
         index: 0,
         equal: true
     }, {
-        while: state => state.equal && state.index < columns.offsets.length,
+        while: state => state.equal && state.index < groups.length,
         next: state => {
-            const index = state.index
+            const group = groups[state.index]
 
             state.equal = compare({
-                left: left.bodies[index],
-                right: right.bodies[index],
-                columns: {
-                    offsets: columns.offsets[index],
-                    widths: columns.widths[index],
-                    masks: columns.masks[index],
-                    storage: columns.storage[index]
-                },
+                left: groupView({
+                    ...left.pick([
+                        "table",
+                        "stored"
+                    ]),
+                    pointer_size: contract_layout.pointer_size,
+                    group
+                }),
+                right: groupView({
+                    ...right.pick([
+                        "table",
+                        "stored"
+                    ]),
+                    pointer_size: contract_layout.pointer_size,
+                    group
+                }),
+                columns: group.columns,
                 left_row,
                 right_row
             })
@@ -39,12 +49,26 @@ export default function (in: Input): Output {
         return: state => state.equal
     })
 
-    const contract_group = columns.offsets.length - 1
+    const group = groups[groups.length - 1]
 
     return equal && contracts({
-        left: left.bodies[contract_group],
-        right: right.bodies[contract_group],
-        layout: in.contract_layout,
+        left: groupView({
+            ...left.pick([
+                "table",
+                "stored"
+            ]),
+            pointer_size: contract_layout.pointer_size,
+            group
+        }),
+        right: groupView({
+            ...right.pick([
+                "table",
+                "stored"
+            ]),
+            pointer_size: contract_layout.pointer_size,
+            group
+        }),
+        layout: contract_layout,
         left_row,
         right_row
     })

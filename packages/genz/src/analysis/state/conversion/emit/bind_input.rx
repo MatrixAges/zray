@@ -1,0 +1,32 @@
+<Module>
+    <Type from="execute_model" as="Conversion" />
+
+    <Args in={Conversion.Execute} out={Conversion.Bound} />
+
+    <If on={$in.bind}>
+        <Call
+            module="../../../aggregate/binding/operand"
+            in={{
+                ...$in.source.pick([
+                    "frame",
+                    "writer"
+                ]),
+                value: $in.value
+            }}
+        />
+
+        <Return
+            value={{
+                value: $ctx.operand.root,
+                span: $ctx.operand.span
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            value: $in.value,
+            span: 0
+        }}
+    />
+</Module>

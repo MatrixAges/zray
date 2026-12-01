@@ -1,0 +1,22 @@
+<Module>
+    <Type from="legacy" as="Legacy" />
+
+    <Args in={string} out={Legacy.File} />
+
+    <Call
+        fn="index.readFile"
+        in={{
+            path: $in,
+            max_bytes: 16 * 1024 * 1024 - 1
+        }}
+    />
+
+    <Call fn="legacy" />
+
+    <Return
+        value={{
+            bytes: $ctx.readFile,
+            output: $ctx.legacy
+        }}
+    />
+</Module>

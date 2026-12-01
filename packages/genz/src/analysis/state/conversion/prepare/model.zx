@@ -1,17 +1,29 @@
-import type { Capture } from "../../../../ast/expressions/fallible"
-import type { Input as Resolve, Output as Resolved } from "../../resources/resolve"
+import type { AstWriter } from "ast_rows"
+import type { Table } from "core/type_table/model"
+import type { Lowering } from "lowering_host"
+import type { Query } from "../../queries/model"
+import type { Types } from "../../resources/cache"
 import type { Input as Emission } from "../emit/model"
-import type { Input as View } from "../view/walk"
+import type { Mode } from "../model"
 
-export type Resources = Resolve.Omit("plan")
+export type Source = {
+    frame: Lowering,
+    writer: AstWriter,
+    types: Table,
+    queries: Query[],
+    selected: bool[],
+    element_storage: bool[],
+    referenced: bool[],
+    tables: Types,
+    shared: bool
+}
 
 export type Input = {
-    view: View,
-    resources: Resources,
+    source: Source,
+    type_id: u32,
+    mode: Mode,
     check_view: bool,
-    value: u32,
-    shared: bool,
-    capture?: Capture
+    value: u32
 }
 
 export type Output = Emission?

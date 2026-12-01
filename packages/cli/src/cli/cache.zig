@@ -116,18 +116,16 @@ fn loadEntry(self: *Self, allocator: std.mem.Allocator, entries: *SemanticCache.
     return .Loaded;
 }
 
-pub fn dirtyDiskSemanticEntries(allocator: Allocator, self: *Compilation) Allocator.Error!*const layouts.SemanticCacheDirty {
+pub fn dirtyDiskSemanticEntries(allocator: Allocator, self: *Compilation) Allocator.Error!struct { source: []const bool, native: []const bool } {
     const cache = &self.semantic.?;
-    const flags = try allocator.create(layouts.SemanticCacheDirty);
-    const source_values = cache.entries.values.items;
-    const native_values = cache.native.items.values.items;
-    const source_dirty = try allocator.alloc(bool, source_values.len);
-    const native_dirty = try allocator.alloc(bool, native_values.len);
 
-    for (source_values, source_dirty) |entry, *dirty| dirty.* = entry.dirty;
-    for (native_values, native_dirty) |entry, *dirty| dirty.* = entry.dirty;
+    return .{ .source = try dirtyFlags(allocator, cache.entries.values.items), .native = try dirtyFlags(allocator, cache.native.items.values.items) };
+}
 
-    flags.* = .{ .source = source_dirty, .native = native_dirty };
+fn dirtyFlags(allocator: Allocator, items: anytype) Allocator.Error![]const bool {
+    const flags = try allocator.alloc(bool, items.len);
+
+    for (items, flags) |entry, *flag| flag.* = entry.dirty;
 
     return flags;
 }

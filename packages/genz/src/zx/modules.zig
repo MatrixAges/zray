@@ -24,17 +24,8 @@ pub const Error = std.mem.Allocator.Error || error{ InvalidNames, InvalidFunctio
 pub const PublicMember = struct { name: []const u8, function: ir.FunctionId };
 pub const TypeScratch = @import("types.zig").TypeScratch;
 
-/// Function types for separately compiled files. Bodies are deliberately absent: importing a type
-/// must not pull the owning function and its dependency graph into another compilation unit.
-pub fn signatures(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, units: []const Unit) Error![]u8 {
-    return signatureFiles(allocator, backing, program, names, facts, units);
-}
-
+/// Function types for separately compiled files, with no dependency on their bodies.
 pub fn functionSignatures(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, units: []const FunctionUnit) Error![]u8 {
-    return signatureFiles(allocator, backing, program, names, facts, units);
-}
-
-fn signatureFiles(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, units: anytype) Error![]u8 {
     var arena = std.heap.ArenaAllocator.init(backing);
 
     defer arena.deinit();
@@ -57,18 +48,12 @@ fn signatureFiles(allocator: std.mem.Allocator, backing: std.mem.Allocator, prog
     return @import("../render.zig").renderStored(allocator, lower.builder.nodes, try publication.finish(&output, lower.builder.nodes, temporary));
 }
 
-fn signatureSeed(lower: *Lower, output: *publication.Output, names: Names, units: anytype) Error!void {
+fn signatureSeed(lower: *Lower, output: *publication.Output, names: Names, units: []const FunctionUnit) Error!void {
     const temporary = lower.allocator;
     var emitted: std.StringHashMapUnmanaged(void) = .empty;
 
-    for (units) |item| {
-        const unit = if (@TypeOf(item) == FunctionUnit) item.unit() else item;
-
-        const id = switch (unit) {
-            .function, .regular => |id| id,
-            else => continue,
-        };
-
+    for (units) |unit| {
+        const id = unit.id;
         const path = names.functions[@backingInt(id)];
         const name = std.fs.path.stem(path);
 
@@ -84,7 +69,7 @@ fn signatureSeed(lower: *Lower, output: *publication.Output, names: Names, units
         const value = !native and selected.value_functions[index];
         var variants: std.ArrayList(node.Declaration) = .empty;
 
-        if (!value or unit == .regular) {
+        if (!value or unit.regular) {
             const prototype = if (native) native_prototype: {
                 const signature = ir.SignatureTable.read(&selected.program.functions, index);
 
@@ -312,31 +297,14 @@ const AbiView = struct {
 
         return @import("../render.zig").render(allocator, builder.nodes, declarations.items);
     }
-    /// Renders a generated alias list while its row pointers are still borrowed.
-    pub fn renderBorrowed(allocator: std.mem.Allocator, type_names: []const []const u8, aliases: anytype, imported: bool) std.mem.Allocator.Error![]u8 {
-        if (comptime generated) return renderGenerated(allocator, type_names, aliases, imported);
-
-        const values = try allocator.alloc(Alias, aliases.len);
-
-        defer allocator.free(values);
-
-        for (aliases, values) |source, *target| target.* = .{ .name = source.name, .identity = source.identity };
-
-        return render(allocator, type_names, values, imported);
-    }
-    fn renderGenerated(allocator: std.mem.Allocator, type_names: []const []const u8, source: anytype, imported: bool) std.mem.Allocator.Error![]u8 {
+    fn renderGenerated(allocator: std.mem.Allocator, type_names: []const []const u8, source: []const Alias, imported: bool) std.mem.Allocator.Error![]u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();
 
         const temporary = arena.allocator();
         const Rows = @FieldType(AbiInput, "aliases");
-
-        const aliases = if (comptime @TypeOf(source) == []const Alias)
-            try zx.columns.pointers(Rows, temporary, source)
-        else
-            zx.columns.slice(Rows, source);
-
+        const aliases = try zx.columns.pointers(Rows, temporary, source);
         const input: AbiInput = .{ .names = type_names, .aliases = aliases, .imported = imported };
 
         const output = abi_generator.executeIn(temporary, &input) catch |err| switch (err) {

@@ -5,32 +5,51 @@
 
     <Store from="operation" as="tree" />
 
-    <Call
-        fn="adapter_cursor"
-        in={[
-            0,
-            $in.public_count
-        ]}
-    />
+    <Call fn="adapter_cursor" in={$in} />
 
-    <Loop on={$in.row < $in.count}>
+    <Loop on={$in.row < $in.public.member.count}>
         <Call module="adapter" />
     </Loop>
 
-    <If on={$in.partitioned}>
+    <If on={$in.original != null}>
+        <Call
+            module="../../../../genz/analysis/partition/root/indexed"
+            in={$in.original}
+        />
+
+        <Call fn="../../partition/print" />
+
+        <Call module="../../../../genz/printer/render_checked" />
+
         <Call
             fn="submit"
             in={{
-                step: Tree.Step.Originals
+                step: Tree.Step.Render,
+                row: $in.original_root,
+                chunks: $ctx.render_checked
             }}
             setter={[$store.tree.operation]}
         />
     </If>
 
     <Call
+        module="../../../../genz/analysis/partition/root/build"
+        in={{
+            modules: $in.modules,
+            panic_handler: $in.partitioned
+        }}
+    />
+
+    <Call fn="../../partition/print" />
+
+    <Call module="../../../../genz/printer/render_checked" />
+
+    <Call
         fn="submit"
         in={{
-            step: Tree.Step.Root
+            step: Tree.Step.Render,
+            row: $in.root,
+            chunks: $ctx.render_checked
         }}
         setter={[$store.tree.operation]}
     />

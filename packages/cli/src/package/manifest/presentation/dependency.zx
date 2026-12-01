@@ -1,0 +1,24 @@
+import object from "./object"
+import text from "./text"
+
+import type { YamlDependency } from "package_workspace_host"
+
+export type Input = [YamlDependency, string]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [entry, indent] = in
+
+    const child = `${indent}  `
+
+    const fields = [
+        `"name": ${text([entry.name, child])}`,
+        `"requirement": ${text([entry.requirement, child])}`
+    ]
+
+    return object([
+        fields,
+        indent
+    ])
+}

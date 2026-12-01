@@ -1,0 +1,68 @@
+<Module>
+    <Type from="model" as="Function" />
+    <Type from="index" as="AST" />
+
+    <Args in={Function.SignatureRequest} out={Function.Signature} />
+
+    <Call
+        fn="resolve_types"
+        in={$in.source.pick([
+            "frame",
+            "input_id",
+            "output_id",
+            "value",
+            "public_value"
+        ])}
+    />
+
+    <Call fn="index.readAstOrigin" in={$in.source.writer} />
+
+    <Call
+        fn="signature_request"
+        in={[
+            $in.source,
+            $ctx.resolve_types,
+            $in.errors,
+            $ctx.readAstOrigin
+        ]}
+    />
+
+    <Call module="../../signature/build" />
+
+    <Call fn="index.requireAllocation" in={$ctx.build.valid} />
+    <Call fn="index.emptyForms" in={{}} />
+    <Call fn="../../../../ast/expressions/empty_extensions" in={{}} />
+
+    <Call
+        fn="index.appendExpressionRows"
+        in={[
+            $in.source.writer,
+            {
+                expression: {
+                    source: $ctx.build.expressions,
+                    forms: {
+                        ...$ctx.emptyForms,
+                        ...$ctx.build.forms
+                    },
+                    ownership: AST.AstPayloadOwnership.BorrowingText,
+                    details: {
+                        extensions: {
+                            ...$ctx.empty_extensions,
+                            ...$ctx.build.extra
+                        }
+                    }
+                }
+            }
+        ]}
+    />
+
+    <Return
+        value={$ctx.build.pick([
+            "name",
+            "parameters",
+            "return_type",
+            "exported",
+            "inlined"
+        ])}
+    />
+</Module>

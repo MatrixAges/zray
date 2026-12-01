@@ -1,0 +1,27 @@
+import object from "./object"
+import text from "./text"
+import textArray from "./text_array"
+
+import type { YamlNativeInterface } from "package_workspace_host"
+
+export type Input = [YamlNativeInterface, string]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [entry, indent] = in
+
+    const child = `${indent}  `
+
+    const fields = [
+        `"specifier": ${text([entry.specifier, child])}`,
+        `"path": ${text([entry.path, child])}`,
+        `"module": ${text([entry.module, child])}`,
+        `"namespace": ${textArray([entry.namespace, child])}`
+    ]
+
+    return object([
+        fields,
+        indent
+    ])
+}

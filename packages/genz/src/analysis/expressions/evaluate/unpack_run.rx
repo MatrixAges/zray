@@ -1,0 +1,66 @@
+<Module>
+    <Type from="unpack" as="Unpack" />
+
+    <Args in={Unpack.Input} out={u32} />
+
+    <Call fn="unpack" in={$in} />
+
+    <Call
+        fn="unpack.lowerExpression"
+        in={[
+            $in.frame,
+            $in.id,
+            $in.probe.checked,
+            $in.probe.value,
+            Unpack.ExpressionAccess.Regular,
+            null
+        ]}
+    />
+
+    <Call
+        fn="../../aggregate/execute/publish_operand"
+        in={{
+            frame: $in.frame,
+            writer: $in.writer,
+            value: $ctx.lowerExpression
+        }}
+    />
+
+    <Call
+        fn="unpack.convertStateValue"
+        in={[
+            $in.writer,
+            $ctx.unpack,
+            $ctx.publish_operand.root,
+            Unpack.StateValueMode.IterationCall,
+            false,
+            null
+        ]}
+    />
+
+    <Call
+        fn="../../../ast/rows/collect_spans"
+        in={[
+            $in.writer,
+            [],
+            [],
+            [$ctx.publish_operand.span],
+            0,
+            true,
+            false
+        ]}
+    />
+
+    <Call
+        fn="../../aggregate/execute/finish_stored"
+        in={[
+            $in.frame,
+            $in.writer,
+            $ctx.collect_spans,
+            $ctx.convertStateValue.root,
+            null
+        ]}
+    />
+
+    <Return value={$ctx.finish_stored} />
+</Module>

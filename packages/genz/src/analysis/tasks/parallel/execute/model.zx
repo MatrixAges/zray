@@ -1,5 +1,7 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
+import type { Buffered } from "../../../expressions/evaluate/buffered_model"
+import type { Expressions } from "../../../expressions/evaluate/model"
 import type { Input as RegularInput } from "../../../expressions/evaluate/regular"
 import type { Sequence } from "../../../node_headers/block/sequence/model"
 
@@ -21,8 +23,14 @@ export type Source = {
     object_names?: string[]
 }
 
-export type Evaluation = RegularInput.Omit("kind", "type_id", "result_type") & {
-    parallel: ParallelColumns
+export type Evaluation = RegularInput.Omit(
+    "kind",
+    "type_id",
+    "result_type",
+    "expressions"
+) & {
+    expressions: Expressions & ParallelColumns,
+    buffered?: Buffered
 }
 
 export type Input = Source & {

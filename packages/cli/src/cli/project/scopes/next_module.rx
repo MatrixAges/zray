@@ -11,23 +11,15 @@
 
     <If on={$ctx.prepare_module != null}>
         <Call
-            fn="configured_aliases"
+            module="module_aliases"
             in={{
-                aliases: $in.aliases.configured,
-                row: $in.row
+                library: $in.binding.library,
+                declarations: $in.declarations,
+                configured: $in.manifest.native_modules[$in.row].abi_aliases
             }}
         />
 
-        <Call
-            module="../compiler_rules/compiled/identity/aliases/build"
-            in={{
-                compiled: $in.binding.window.scope.compiled ? $in.binding.library : null,
-                source: $in.binding.window.scope.compiled ? null : $in.aliases.source,
-                configured: $ctx.configured_aliases
-            }}
-        />
-
-        <Switch on={$ctx.build.status}>
+        <Switch on={$ctx.module_aliases.status}>
             <Case value={Alias.Status.Conflict}>
                 <Return
                     value={{
@@ -72,10 +64,11 @@
                 next: {
                     index: $in.row,
                     compiled: $in.binding.window.scope.compiled,
-                    implicit_aliases: $ctx.configured_aliases == null,
+                    implicit_aliases:
+                        $in.manifest.native_modules[$in.row].abi_aliases == null,
                     prepared: $ctx.prepare_module,
-                    alias_names: $ctx.build.names,
-                    alias_specifiers: $ctx.build.specifiers
+                    alias_names: $ctx.module_aliases.names,
+                    alias_specifiers: $ctx.module_aliases.specifiers
                 }
             }}
         />

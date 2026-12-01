@@ -1,0 +1,27 @@
+import type { Ownership } from "core/symbol_table/model"
+import type { Types } from "../../../../library/initializers/compare/model"
+import type { Headers } from "../linked/model"
+import type { Group } from "../referenced/model"
+
+export type Body = {
+    table: u8[],
+    pointer_size: u64,
+    right: u8[][],
+    groups: Group[]
+}
+
+export type BodyRow = Body & {
+    row: u64
+}
+
+export type Input = {
+    headers: Headers,
+    row: u64,
+    identity: string,
+    ownership: Ownership,
+    input_type: u32,
+    output_type: u32,
+    root?: u32,
+    types: Types,
+    body: Body
+}

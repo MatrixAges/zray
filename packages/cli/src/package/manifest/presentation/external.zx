@@ -1,0 +1,27 @@
+import implementation from "./implementation"
+import object from "./object"
+import text from "./text"
+
+import type { YamlExternal } from "package_workspace_host"
+
+export type Input = [YamlExternal, string]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [entry, indent] = in
+
+    const child = `${indent}  `
+
+    const fields = [
+        `"specifier": ${text([entry.specifier, child])}`,
+        `"export_name": ${text([entry.export_name, child])}`,
+        `"signature": ${text([entry.signature, child])}`,
+        `"implementation": ${implementation([entry.implementation, child])}`
+    ]
+
+    return object([
+        fields,
+        indent
+    ])
+}

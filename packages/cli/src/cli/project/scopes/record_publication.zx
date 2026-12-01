@@ -1,0 +1,29 @@
+import { Phase } from "./workflow"
+
+import type { Output as Owned } from "./own_module"
+import type { Input as Scope } from "./workflow"
+
+export type Input = {
+    current: Scope,
+    owned?: Owned
+}
+
+export type Output = Scope
+
+export default function (in: Input): Output {
+    const { current, owned } = in
+
+    if (owned == null) {
+        return {
+            ...current,
+            phase: Phase.Done
+        }
+    }
+
+    return {
+        ...current,
+        phase: Phase.Next,
+        row: current.row + 1,
+        published: current.published.push(owned)[0]
+    }
+}

@@ -45,15 +45,17 @@ comptime {
     std.debug.assert(@sizeOf(Kind) == 1 and @backingInt(Kind.string) == 0 and @backingInt(Kind.expression) == 1);
 }
 
-pub fn convert(comptime rules: anytype, allocator: std.mem.Allocator, temporary: std.mem.Allocator, source: []const u8, input: anytype) !Document {
+pub fn convert(comptime rules: anytype, allocator: std.mem.Allocator, temporary: std.mem.Allocator, source: []const u8, input: anytype, comptime indexed: bool) !Document {
     const tree = input.tree;
+
+    if (indexed and tree.nodes.len > std.math.maxInt(u32)) return error.OutOfMemory;
+
     const decoded = try values.materialize(rules.decode, allocator, source, tree.parts, input.control.decoded_length);
     const nodes = try allocator.alloc(ast.Node, tree.nodes.len);
     const attributes = try allocator.alloc(ast.Attribute, tree.attributes.len);
     const text = try allocator.alloc(ast.Text, tree.text.len);
     const Parameter = @typeInfo(@TypeOf(rules.publish)).@"fn".param_types[1].?;
     const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
-    const indexed = @TypeOf(rules.scan) != @TypeOf(null);
 
     const publication: Input = .{
         .source = source,
@@ -68,11 +70,8 @@ pub fn convert(comptime rules: anytype, allocator: std.mem.Allocator, temporary:
         .indexed = indexed,
     };
 
-    const published = (if (comptime @typeInfo(Parameter) == .pointer)
-        rules.publish(temporary, &publication)
-    else
-        rules.publish(temporary, publication)) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
+    const published = rules.publish(temporary, if (@typeInfo(Parameter) == .pointer) &publication else publication) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
 
@@ -113,7 +112,7 @@ pub fn convert(comptime rules: anytype, allocator: std.mem.Allocator, temporary:
 
     return .{
         .node = nodes[0],
-        .references = if (comptime indexed) try references.build(rules.scan, rules.references, allocator, temporary, source, input, published.node_slots, nodes, attributes, @intCast(published.extent)) else null,
+        .references = if (published.references) |result| try references.build(allocator, result, nodes, attributes) else null,
     };
 }
 
@@ -285,33 +284,9 @@ pub const references = struct {
 
         return if (ast.sameStorage(node, storage.root)) .{ .attributes = storage.attributes } else null;
     }
-    pub fn build(comptime scan: anytype, comptime publish: anytype, allocator: std.mem.Allocator, temporary: std.mem.Allocator, source: []const u8, input: anytype, slots: []const u64, nodes: []const ast.Node, attributes: []const ast.Attribute, value_extent: usize) std.mem.Allocator.Error!*const Index {
-        const Parameter = @typeInfo(@TypeOf(scan)).@"fn".param_types[1].?;
-        const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
-        const project_flow = nodes[0].children.len != 0 and std.mem.eql(u8, nodes[0].name, "Module");
-        const count = if (project_flow) nodes.len else 0;
-
-        if (count > std.math.maxInt(u32)) return error.OutOfMemory;
-
+    fn build(allocator: std.mem.Allocator, result: anytype, nodes: []const ast.Node, attributes: []const ast.Attribute) std.mem.Allocator.Error!*const Index {
+        const count = result.facts.len;
         const column_words = std.math.mul(usize, count, 4 * @sizeOf(u32) / @sizeOf(u64)) catch return error.OutOfMemory;
-        var arena = std.heap.ArenaAllocator.init(temporary);
-
-        defer arena.deinit();
-
-        const scan_input: Input = .{
-            .source = source,
-            .nodes = input.tree.nodes,
-            .attributes = input.tree.attributes,
-            .root = input.control.result,
-            .slots = slots,
-            .project_flow = project_flow,
-        };
-
-        const result = scan(arena.allocator(), if (@typeInfo(Parameter) == .pointer) &scan_input else scan_input) catch |err| switch (err) {
-            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        };
-
         const event_count: usize = result.events.len;
         const length = std.math.add(usize, column_words, event_count) catch return error.OutOfMemory;
         const data = try allocator.alloc(u64, length);
@@ -331,21 +306,9 @@ pub const references = struct {
 
         if (event_count != 0) @memcpy(events, result.events);
 
-        const entries = try allocator.alloc(Entry, result.references.len);
-        const PublishParameter = @typeInfo(@TypeOf(publish)).@"fn".param_types[1].?;
-        const Publication = if (@typeInfo(PublishParameter) == .pointer) std.meta.Child(PublishParameter) else PublishParameter;
+        const entries = try allocator.alloc(Entry, result.entries.len);
 
-        const publication: Publication = .{
-            .rows = result.references,
-            .slots = slots,
-        };
-
-        const published = zx.columns.invoke(publish, arena.allocator(), &publication) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        for (published, 0..) |item, i| {
+        for (result.entries, 0..) |item, i| {
             entries[i] = .{
                 .node = &nodes[@intCast(item.node_slot)],
                 .attribute = if (item.attribute) |attr| &attributes[@intCast(attr)] else null,
@@ -362,7 +325,7 @@ pub const references = struct {
             .root = &nodes[0],
             .entries = entries,
             .graph_references = @intCast(result.graph_references),
-            .missing_input = if (result.missing_input) |row| &nodes[@intCast(slots[@intCast(row)])] else null,
+            .missing_input = if (result.missing_slot) |slot| &nodes[@intCast(slot)] else null,
             .attributes = attributes,
             .flow = @ptrCast(facts),
             .unit_firsts = unit_firsts,
@@ -370,15 +333,8 @@ pub const references = struct {
             .step_rows = step_rows,
             .events = @ptrCast(events[0..event_count]),
             .parallel_tasks = @intCast(result.parallel_tasks),
-            .capacity = .{
-                .steps = std.math.cast(u32, result.steps) orelse return error.OutOfMemory,
-                .calls = std.math.cast(u32, result.calls) orelse return error.OutOfMemory,
-                .results = std.math.cast(u32, result.results) orelse return error.OutOfMemory,
-                .tasks = std.math.cast(u32, result.tasks) orelse return error.OutOfMemory,
-                .groups = std.math.cast(u32, result.groups) orelse return error.OutOfMemory,
-                .selections = std.math.cast(u32, result.selections) orelse return error.OutOfMemory,
-            },
-            .source_extent = @max(value_extent, @as(usize, @intCast(result.source_extent))),
+            .capacity = zx.columns.view(Capacity, result.capacity),
+            .source_extent = @intCast(result.source_extent),
         };
 
         return @ptrCast(index);

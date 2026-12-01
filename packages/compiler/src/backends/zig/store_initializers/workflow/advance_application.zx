@@ -1,0 +1,16 @@
+import type { Admission, Cursor as Output } from "./model"
+
+export type Input = [Output, Admission]
+
+export default function (in: Input): Output {
+    const [cursor, admission] = in
+    const { row, buckets } = cursor
+    const { slot } = admission
+
+    return {
+        ...cursor,
+        row: row + 1,
+        values: cursor.values.push(admission.type_id)[0],
+        buckets: slot == null ? buckets : buckets.with(slot, row + 1)
+    }
+}

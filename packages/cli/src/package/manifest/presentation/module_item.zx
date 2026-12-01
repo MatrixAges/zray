@@ -1,0 +1,46 @@
+import renderAlias from "./abi_alias"
+import array from "./array"
+import object from "./object"
+import text from "./text"
+import textArray from "./text_array"
+
+import type { YamlNativeModule } from "package_workspace_host"
+
+export type Input = [YamlNativeModule, string]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [entry, indent] = in
+
+    const child = `${indent}  `
+
+    const alias_indent = `${child}  `
+    const configured = entry.abi_aliases
+
+    const aliases = match {
+        configured == null => "null",
+        _ => array([
+            configured.map(alias => renderAlias([
+                alias,
+                alias_indent
+            ]))[0],
+            child
+        ])
+    }
+
+    const fields = [
+        `"name": ${text([entry.name, child])}`,
+        `"path": ${text([entry.path, child])}`,
+        `"header": ${text([entry.header, child])}`,
+        `"dependencies": ${textArray([entry.dependencies, child])}`,
+        `"bundle_files": ${textArray([entry.bundle_files, child])}`,
+        `"include_paths": ${textArray([entry.include_paths, child])}`,
+        `"abi_aliases": ${aliases}`
+    ]
+
+    return object([
+        fields,
+        indent
+    ])
+}

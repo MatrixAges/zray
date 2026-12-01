@@ -29,7 +29,16 @@
         setter={[$store.loop_state.state]}
     />
 
-    <Call module="prepare_fields" in={$in.initial_plan.project_fields} />
+    <Call
+        module="prepare_fields"
+        in={{
+            ...$in.omit([
+                "name",
+                "membership"
+            ]),
+            seed: $ctx.create_identifier.expression
+        }}
+    />
 
     <If on={$in.initial_plan.track}>
         <Call

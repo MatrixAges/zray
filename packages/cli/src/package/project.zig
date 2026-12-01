@@ -1,8 +1,7 @@
 const std = @import("std");
 const Inputs = @import("watch_inputs").Inputs;
 const compiler = @import("compiler");
-const source = @import("manifest.zig");
-const Manifest = @import("manifest/model.zig").Manifest;
+const Manifest = @import("cli_abi").layouts.@"zig:package_workspace_host".ManifestData;
 const memory = @import("zx").memory;
 const rules = @import("cli_source");
 const Entry = rules.workspace_project;
@@ -10,7 +9,7 @@ const Pending = Entry.zx_pending;
 
 pub const Result = struct {
     scopes: []compiler.project.PackageScope = &.{},
-    manifests: []const Manifest = &.{},
+    manifests: []const *const Manifest = &.{},
     entry: ?[]const u8 = null,
     owner: ?usize = null,
     diagnostic: ?[]const u8 = null,
@@ -60,19 +59,14 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem
 
     const owner = outcome.owner orelse return .{};
     const bindings = outcome.bindings.?;
-    const planned = try rules.workspace_project_scopes.executeIn(allocator, &.{ .surfaces = bindings.surfaces, .plans = bindings.plans });
-    const scopes = try allocator.alloc(compiler.project.PackageScope, planned.len);
+    const planned = try rules.workspace_project_scopes.executeIn(allocator, &.{ .surfaces = bindings.surfaces, .plans = bindings.plans, .manifests = outcome.manifests.? });
+    const scopes = try allocator.alloc(compiler.project.PackageScope, planned.scopes.len);
 
-    for (planned, scopes) |scope, *target| {
+    for (planned.scopes, scopes) |scope, *target| {
         target.* = .{ .root = scope.root, .packages = try @import("zx").columns.bridge([]const compiler.project.Package, allocator, scope.packages) };
     }
 
-    const data = outcome.manifests.?;
-    const manifests = try scratch.alloc(Manifest, data.len);
-
-    for (data, manifests) |manifest, *target| target.* = try source.materialize(allocator, manifest, true);
-
-    return .{ .scopes = scopes, .manifests = manifests, .entry = try allocator.dupe(u8, outcome.entry.?), .owner = @intCast(owner) };
+    return .{ .scopes = scopes, .manifests = planned.manifests, .entry = try allocator.dupe(u8, outcome.entry.?), .owner = @intCast(owner) };
 }
 
 pub fn validateWithInputs(io: std.Io, allocator: std.mem.Allocator, path: []const u8, scopes: []const compiler.project.PackageScope, inputs: ?*Inputs) !void {

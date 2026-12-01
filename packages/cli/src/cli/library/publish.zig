@@ -127,20 +127,10 @@ pub fn write(request: Request) ![]const []const u8 {
             .Resources => {},
             .Bundle => {
                 const bundle_request = input.cursor.pending.?;
-                const row: usize = @intCast(bundle_request.index);
-                const native = modules[row];
 
                 cursor = input.cursor.*;
                 cursor.pending = null;
-
-                cursor.response = try native_sources.write(request.io, request.allocator, request.directory, bundle_request.root, .{
-                    .name = native.name,
-                    .path = native.path,
-                    .header = native.header,
-                    .bundle_files = native.bundle_files,
-                    .include_paths = bundle_request.includes,
-                }, request.inputs);
-
+                cursor.response = try native_sources.write(request.io, request.allocator, request.directory, bundle_request.root, bundle_request.options.*, request.inputs);
                 input.cursor = &cursor;
                 input.phase = .Resources;
             },

@@ -10,7 +10,6 @@ const Fields = @import("../fields/root.zig");
 const Mode = @import("../../iteration.zig").Mode;
 const state_scope = @import("../../state_value/root.zig").Scope;
 const Represented = @typeInfo(@TypeOf(@import("../../state_value/root.zig").enter)).@"fn".return_type.?;
-const InitialGuard = if (generated) void else @import("../seed.zig").InitialGuard;
 const Initial = @import("../../iteration_layout.zig").SelectionPlan.Initial;
 const Selection = @import("../../iteration_layout.zig").SelectionPlan.Selection;
 const Step = @import("../step_seed.zig");
@@ -41,7 +40,6 @@ context: Context = undefined,
 initial_scope: ?state_scope.Frame(.Iteration) = null,
 guard_name: ?[]const u8 = null,
 initial_value: node.ExpressionId = undefined,
-guard: ?InitialGuard = null,
 representation: @typeInfo(Represented).error_union.payload = null,
 seed: node.ExpressionId = undefined,
 fields: ?Fields = null,
@@ -185,13 +183,11 @@ pub const Preparation = struct {
                 .mode = frame.mode,
                 .state_active = self.state_active,
                 .direct_initial = frame.selection.direct_initial,
-                .postcondition = frame.iteration.postcondition,
-                .consumer = frame.consumer != null,
                 .pure = frame.selection.pure,
                 .forwarded = frame.selection.forwarded != null,
             });
 
-            frame.context = .{ .lowering = self, .declarations = &frame.body, .inline_lists = frame.initial.buffered };
+            frame.context = .{ .lowering = self, .declarations = &frame.body, .inline_lists = generated and frame.initial.buffered };
         }
 
         return switch (frame.selection.representation) {
@@ -213,19 +209,7 @@ pub const Preparation = struct {
 
     pub fn saveLoopInitial(frame: *Frame, value: u32) Error!void {
         frame.initial_value = if (frame.initial.local) try aggregate.bind(frame.lowering, &frame.body, @fromBackingInt(value)) else @fromBackingInt(value);
-
-        if (frame.initial.guard != .None) {
-            frame.guard = try @import("../seed.zig").InitialGuard.create(
-                frame.lowering,
-                &frame.body,
-                frame.iteration,
-                frame.consumer,
-                frame.initial_value,
-                frame.initial.guard,
-            );
-        }
     }
-
     pub fn prepareLoopState(frame: *Frame) Error!void {
         if (frame.initial.state_scope) try enterLoopRepresentation(frame);
 

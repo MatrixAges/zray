@@ -48,22 +48,6 @@ pub fn buffered(self: *const Self, id: ir.TypeId) bool {
     return self.inline_lists and self.lowering.program.typeOf(id) == .list;
 }
 
-pub fn bufferedPath(self: *const Self, id: ir.TypeId, path: []const u32) bool {
-    var current = id;
-
-    for (path) |step| {
-        while (self.lowering.program.typeOf(current) == .optional) current = self.lowering.program.typeOf(current).optional;
-
-        current = switch (self.lowering.program.typeOf(current)) {
-            .object => |fields| fields.at(step).type_id,
-            .tuple => |items| items.at(step),
-            else => return false,
-        };
-    }
-
-    return self.buffered(current);
-}
-
 pub const Evaluation = struct {
     const aggregate = @import("../aggregate.zig");
 
@@ -82,36 +66,8 @@ pub const Evaluation = struct {
 };
 
 pub const Literals = struct {
+    const zx = @import("zx");
     const entry = @import("generated_iteration_literals");
-
-    pub fn lowerList(context: *Self, id: ir.TypeId, items: []const ir.ExprId) Lower.Error!node.ExpressionId {
-        return emit(context, id, .List, items, null, &.{});
-    }
-
-    pub fn lowerAggregate(context: *Self, id: ir.ExprId) Lower.Error!node.ExpressionId {
-        const self = context.lowering;
-        const expression = self.program.expression(id);
-
-        if (expression.value == .tuple) {
-            return emit(context, expression.type_id, .Tuple, expression.value.tuple, null, &.{});
-        }
-
-        const object = expression.value.object;
-        var arena = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [1024]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-        defer arena.deinit();
-
-        const saved = try context.cache.snapshot(scratch.allocator(), object.evaluation);
-
-        defer context.cache.restore(self.allocator, object.evaluation, saved);
-
-        const fields = object.fields.values[0..object.fields.len];
-
-        return emit(context, expression.type_id, .Object, object.evaluation, fields, object.fields.indices);
-    }
-
     const Input = std.meta.Child(entry.Input);
     const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
 
@@ -125,21 +81,19 @@ pub const Literals = struct {
             self.store_0.* = try self.observation.commit(self.lowering, operand);
         }
     };
-    fn emit(context: *Self, id: ir.TypeId, mode: @FieldType(Input, "mode"), operands: []const ir.ExprId, fields: ?[]const u32, indices: []const u32) Lower.Error!node.ExpressionId {
+    pub fn lower(context: *Self, id: ir.ExprId, row: ir.ExpressionRow) Lower.Error!node.ExpressionId {
         const self = context.lowering;
         const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
+        const table: *const ir.ExpressionTable = &self.program.expressions;
         const ast_writer = AstWriterStorage.init(self);
         const writer = ast_writer.bind();
 
         const input: Input = .{
             .frame = @ptrCast(self),
             .writer = @ptrCast(&writer),
-            .mode = mode,
             .types = &types,
-            .type_id = @backingInt(id),
-            .operands = @ptrCast(operands),
-            .fields = fields,
-            .field_indices = indices,
+            .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), table),
+            .id = @backingInt(id),
         };
 
         var arena = std.heap.ArenaAllocator.init(self.workspace);
@@ -147,6 +101,11 @@ pub const Literals = struct {
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
         defer arena.deinit();
+
+        const keys = if (row.value == .object) row.value.object.evaluation else &.{};
+        const saved = try context.cache.snapshot(scratch.allocator(), keys);
+
+        defer context.cache.restore(self.allocator, keys, saved);
 
         var state: Store = undefined;
         var publisher: Publisher = .{ .lowering = self, .store_0 = &state };
@@ -160,21 +119,17 @@ pub const Literals = struct {
 const TransferHistory = struct {
     const zx = @import("zx");
     const writing = @import("generated_transfer_append");
-    const State = if (generated) @typeInfo(@typeInfo(@TypeOf(writing.executeState)).@"fn".return_type.?).error_union.payload else std.ArrayList(Record);
+    const State = if (generated) @typeInfo(@typeInfo(@TypeOf(writing.executeState)).@"fn".return_type.?).error_union.payload else void;
     const History = @This();
-    pub const Record = struct { type_id: ir.TypeId, owner: node.ExpressionId, value: node.ExpressionId, ready: node.ExpressionId };
 
     state: State = if (generated) .{
         .types = .{ .items = &.{}, .storage = .plain },
         .owners = .{ .items = &.{}, .storage = .plain },
         .values = .{ .items = &.{}, .storage = .plain },
         .ready = .{ .items = &.{}, .storage = .plain },
-    } else .empty,
+    } else {},
     pub const empty: History = .{};
 
-    pub fn append(self: *History, allocator: std.mem.Allocator, record: Record) std.mem.Allocator.Error!void {
-        return self.state.append(allocator, record);
-    }
     pub fn retain(self: *History, allocator: std.mem.Allocator, type_id: u32, owner: u32, value: u32, ready: u32) std.mem.Allocator.Error!void {
         const Input = @typeInfo(@TypeOf(writing.executeState)).@"fn".param_types[1].?;
         const Target = std.meta.Child(@FieldType(Input, "record"));
@@ -198,28 +153,4 @@ const TransferHistory = struct {
     pub fn view(self: *const History, comptime Target: type) Target {
         return std.mem.zeroInit(Target, .{ .types = self.state.types.items, .owners = self.state.owners.items, .values = self.state.values.items, .ready = self.state.ready.items });
     }
-
-    pub fn len(self: *const History) usize {
-        return if (generated) self.state.types.items.len else self.state.items.len;
-    }
-
-    pub fn at(self: *const History, index: usize) Record {
-        return self.state.items[index];
-    }
-    pub fn iterator(self: *const History) Iterator {
-        return .{ .owner = self };
-    }
-    pub const Iterator = struct {
-        owner: *const History,
-        index: usize = 0,
-        pub fn next(self: *@This()) ?Record {
-            if (self.index == self.owner.len()) return null;
-
-            const value = self.owner.at(self.index);
-
-            self.index += 1;
-
-            return value;
-        }
-    };
 };

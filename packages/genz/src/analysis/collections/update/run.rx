@@ -1,23 +1,25 @@
 <Module>
-    <Type from="workflow" as="Update" />
+    <Type from="read_row" as="Source" />
 
-    <Args in={Update.Input} out={u32} />
+    <Args in={Source.Input} out={u32} />
+
+    <Call fn="read_row" in={$in} />
 
     <Call
         fn="buffer"
         in={{
-            ...$in.buffer,
-            target: $in.target,
-            represented: $in.represented
+            ...$ctx.read_row.buffer,
+            target: $ctx.read_row.target,
+            represented: $ctx.read_row.represented
         }}
     />
 
-    <Call module="evaluate" in={$in.omit(["buffer"])} />
+    <Call module="evaluate" in={$ctx.read_row.omit(["buffer"])} />
 
     <Call
         fn="prepare_input"
         in={{
-            ...$in.pick([
+            ...$ctx.read_row.pick([
                 "ast",
                 "represented",
                 "source_type",
@@ -32,8 +34,8 @@
     <Call
         module="execute"
         in={{
-            frame: $in.ast.lower,
-            writer: $in.ast.writer,
+            frame: $ctx.read_row.ast.lower,
+            writer: $ctx.read_row.ast.writer,
             update: $ctx.prepare_input
         }}
     />
@@ -43,8 +45,8 @@
     <Call
         module="../workflow/finish_block"
         in={{
-            frame: $in.ast.lower,
-            writer: $in.ast.writer,
+            frame: $ctx.read_row.ast.lower,
+            writer: $ctx.read_row.ast.writer,
             value: $ctx.execute.root
         }}
     />

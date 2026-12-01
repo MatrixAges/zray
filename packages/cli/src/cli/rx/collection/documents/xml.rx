@@ -18,24 +18,34 @@
         </Case>
 
         <Case value={Collection.Phase.ValidateXml}>
-            <If on={$in.validation == IO.XmlValidation.HttpGateway}>
-                <Return
-                    value={{
-                        ...$in,
-                        phase: Collection.Phase.Gateway,
-                        waiting: true
+            <If on={$in.validation != null}>
+                <Call
+                    fn="analyze_gateway"
+                    in={{
+                        validation: $in.validation,
+                        execution: $in.gateway_execution
                     }}
                 />
-            </If>
 
-            <If on={$in.validation == IO.XmlValidation.Valid}>
-                <Return
-                    value={{
-                        ...$in,
-                        phase: Collection.Phase.XmlReferences,
-                        waiting: true
-                    }}
-                />
+                <If on={$ctx.analyze_gateway}>
+                    <Return
+                        value={{
+                            ...$in,
+                            phase: Collection.Phase.Gateway,
+                            waiting: true
+                        }}
+                    />
+                </If>
+
+                <If on={$in.validation != IO.XmlValidation.Invalid}>
+                    <Return
+                        value={{
+                            ...$in,
+                            phase: Collection.Phase.XmlReferences,
+                            waiting: true
+                        }}
+                    />
+                </If>
             </If>
         </Case>
 

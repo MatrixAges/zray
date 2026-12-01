@@ -1,0 +1,28 @@
+import { Failure } from "./publication"
+
+import type { Output } from "./publication"
+
+export type Input = {
+    path: string,
+    reason: string
+}
+
+export default function (in: Input): Output {
+    const { path, reason } = in
+
+    const failure: Failure? = match reason {
+        "OutOfMemory" => Failure.OutOfMemory,
+        "Canceled" => Failure.Canceled,
+        _ => null
+    }
+
+    return {
+        published: false,
+        retain: false,
+        failure,
+        diagnostic: match {
+            failure == null => `${path}: library build: ${reason}\n`,
+            _ => null
+        }
+    }
+}

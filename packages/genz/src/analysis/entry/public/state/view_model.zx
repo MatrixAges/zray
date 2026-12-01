@@ -1,0 +1,45 @@
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+import type { Wrapper } from "../../../module/workflow/execute/operation"
+
+export type Target = {
+    writer: AstWriter,
+    frame: Lowering,
+    input_type: u32,
+    output_type: u32
+}
+
+export type Input = Target & {
+    inner: Wrapper
+}
+
+export type Arena = Input.Pick("writer", "inner")
+
+export type Publish = Arena & {
+    value: u32,
+    output_type: u32,
+    parameters_start: u32,
+    parameters_count: u64,
+    body: u64
+}
+
+export {
+    default as collectReferences,
+    default as collectBody,
+    default as joinBody
+} from "../../../../ast/rows/collect_spans"
+
+export {
+    AstPayloadOwnership,
+    StateValueMode,
+    convertStateValue,
+    publishAstRows as publishExpressions,
+    publishAstRows as publishFields,
+    publishAstRows as publishStatements,
+    publishAstRows as publishCall
+} from "ast_rows"
+export {
+    StoredType,
+    materializeType as materializeInput,
+    materializeType as materializeOutput
+} from "lowering_host"

@@ -1,0 +1,21 @@
+import strings from "std:string"
+
+import { abi_aliases_key } from "../schema/const"
+import alias from "./alias_object"
+import quote from "./json/quote"
+
+import type { YamlAbiAlias } from "package_workspace_host"
+
+export type Input = YamlAbiAlias[]?
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    if (in == null) {
+        return null
+    }
+
+    const items = in.map(entry => alias(entry))[0]
+
+    return `${quote(abi_aliases_key)}:[${strings.join(",", items)}]`
+}

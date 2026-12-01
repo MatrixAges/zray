@@ -1,0 +1,44 @@
+import object from "./object"
+import text from "./text"
+import textArray from "./text_array"
+
+import type { YamlExternalImplementation } from "package_workspace_host"
+
+export type Input = [YamlExternalImplementation, string]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [entry, indent] = in
+
+    const child = `${indent}  `
+
+    const allocator_argument = entry.allocator_argument ? "true" : "false"
+    const io_argument = entry.io_argument ? "true" : "false"
+    const process_argument = entry.process_argument ? "true" : "false"
+    const expand_tuple = entry.expand_tuple ? "true" : "false"
+    const fallible = entry.fallible ? "true" : "false"
+    const concurrent = entry.concurrent ? "true" : "false"
+
+    const errors = textArray([
+        entry.errors,
+        child
+    ])
+
+    const fields = [
+        `"module": ${text([entry.module, child])}`,
+        `"member": ${text([entry.member, child])}`,
+        `"allocator_argument": ${allocator_argument}`,
+        `"io_argument": ${io_argument}`,
+        `"process_argument": ${process_argument}`,
+        `"expand_tuple": ${expand_tuple}`,
+        `"fallible": ${fallible}`,
+        `"errors": ${errors}`,
+        `"concurrent": ${concurrent}`
+    ]
+
+    return object([
+        fields,
+        indent
+    ])
+}

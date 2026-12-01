@@ -1,8 +1,13 @@
 import strings from "std:string"
 
+import ownManifest from "../../manifest/decode/own"
+
+import type { ManifestData } from "package_workspace_host"
 import type { Result } from "./bind/model"
 
-export type Input = Result.Pick("surfaces", "plans")
+export type Input = Result.Pick("surfaces", "plans") & {
+    manifests: ManifestData[]
+}
 
 export type Compiled = {
     instance: string,
@@ -21,7 +26,10 @@ export type Scope = {
     packages: Package[]
 }
 
-export type Output = Scope[]
+export type Output = {
+    scopes: Scope[],
+    manifests: ManifestData[]
+}
 
 export default function (in: Input): Output {
     const groups: Scope[] = in.surfaces.map(surface => {
@@ -55,11 +63,16 @@ export default function (in: Input): Output {
         }
     })[0]
 
-    return groups.map((scope, row) => ({
+    const scopes = groups.map((scope, row) => ({
         root: scope.root,
         packages: in.plans[row].map(entry => ({
             ...groups[entry.target].packages[entry.row],
             specifier: strings.copy(entry.specifier)
         }))[0]
     }))[0]
+
+    return {
+        scopes,
+        manifests: in.manifests.map(manifest => ownManifest(manifest))[0]
+    }
 }

@@ -1,21 +1,24 @@
 <Module>
     <Type from="model" as="Cache" />
+    <Type from="index" as="IO" />
 
     <Args in={Cache.Staged} out={Cache.Result} />
 
-    <Call
-        module="verify_published"
-        in={{
-            root: $in.staging,
-            expected: $in.hex,
-            allow_missing: true
-        }}
-    />
+    <Task name="verify_staging" out={$ctx.verify_published}>
+        <Call
+            module="verify_published"
+            in={{
+                root: $in.staging,
+                expected: $in.hex,
+                allow_missing: true
+            }}
+        />
+    </Task>
 
-    <If on={$ctx.verify_published != Cache.Status.Ready}>
+    <If on={$ctx.task.verify_staging != Cache.Status.Ready}>
         <Return
             value={{
-                status: $ctx.verify_published
+                status: $ctx.task.verify_staging
             }}
         />
     </If>
@@ -30,14 +33,34 @@
         />
     </If>
 
+    <Call
+        fn="index.renameStaging"
+        in={[
+            $in.staging,
+            $in.destination
+        ]}
+    />
+
+    <If on={$ctx.renameStaging == IO.RenameStatus.Moved}>
+        <Return
+            value={{
+                status: Cache.Status.Ready
+            }}
+        />
+    </If>
+
+    <Call
+        module="verify_published"
+        in={{
+            root: $in.destination,
+            expected: $in.hex,
+            allow_missing: true
+        }}
+    />
+
     <Return
         value={{
-            status: Cache.Status.Ready,
-            rename: $in.pick([
-                "staging",
-                "destination",
-                "hex"
-            ])
+            status: $ctx.verify_published
         }}
     />
 </Module>

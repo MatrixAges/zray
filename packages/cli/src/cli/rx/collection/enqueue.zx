@@ -1,12 +1,14 @@
 import bytes from "std:bytes"
 
 import claim from "../../core/bytes/index/claim"
+import get from "../../core/bytes/index/get"
 
+import type { SourceReference } from "rx_collection_host"
 import type { Work } from "./model"
 
 export type Input = {
     work: Work,
-    paths: string[]
+    paths: SourceReference[]
 }
 
 export type Output = void
@@ -20,18 +22,27 @@ export default function (in: Input, {
     }, {
         while: state => state.index < in.paths.length,
         next: state => {
-            const path = in.paths[state.index]
+            const entry = in.paths[state.index]
+            const key = bytes.fromText(entry.path)
+            const required = entry.owner != null
 
-            const claimed = claim({
-                index: state.work.seen,
-                key: bytes.fromText(path),
-                value: 0
-            })
+            if (get({
+                index: state.work.required,
+                key
+            }) == null) {
+                const index = required ? state.work.required : state.work.seen
+                const claimed = claim({
+                    index,
+                    key,
+                    value: 0
+                })
 
-            if (claimed.previous == null) {
-                state.work = {
-                    paths: state.work.paths.push(path)[0],
-                    seen: claimed.index
+                if (claimed.previous == null) {
+                    state.work = {
+                        paths: state.work.paths.push(entry)[0],
+                        seen: required ? state.work.seen : claimed.index,
+                        required: required ? claimed.index : state.work.required
+                    }
                 }
             }
 

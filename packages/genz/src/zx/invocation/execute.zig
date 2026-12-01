@@ -11,6 +11,7 @@ const entry = @import("generated_lower_invocation");
 const Input = std.meta.Child(entry.Input);
 const Error = Lower.Error;
 const PlanInput = std.meta.Child(@FieldType(Input, "source"));
+const StoreSource = std.meta.Child(@FieldType(Input, "store"));
 const requests = @import("../functions/requests.zig");
 
 pub fn value(lowering: *Lower, body: ?*Sequence, operation: anytype, pointer: ?bool) Error!node.ExpressionId {
@@ -32,7 +33,6 @@ pub fn value(lowering: *Lower, body: ?*Sequence, operation: anytype, pointer: ?b
 
 fn execute(self: *Lower, allocator: std.mem.Allocator, source_call: anytype, borrowed_argument: bool, pointer: ?bool) Error!Ast.StateConversion {
     const invocation = if (@TypeOf(source_call) == Operation) source_call else source_call.invocation;
-    const index = @backingInt(invocation.function);
     const functions = &self.program.functions;
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(PlanInput, "types")), self.program.types);
     const argument = @backingInt(invocation.argument);
@@ -71,8 +71,8 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, source_call: anytype, bor
         .scratch = self.scratchFor(if (@TypeOf(source_call) == Operation) null else source_call.id),
         .store = &.{
             .mapping = invocation.stores,
-            .readable = functions.stores[index].readable,
-            .store_count = self.program.stores.count(),
+            .functions = zx.columns.slice(@FieldType(StoreSource, "functions"), functions.stores),
+            .paths = self.program.stores.paths,
             .pending_name = self.pending_name,
         },
     };

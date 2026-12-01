@@ -1,0 +1,26 @@
+import bytes from "std:bytes"
+import memory from "memory"
+
+import type { TextColumn } from "memory"
+
+export type Input = TextColumn
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    const rows: u8[][] = []
+
+    return loop({
+        index: 0,
+        rows
+    }, {
+        while: state => state.index < in.count,
+        next: state => {
+            const text = memory.readTextColumn(in, state.index, false) ?? ""
+
+            state.rows = state.rows.push(bytes.fromText(text))[0]
+            state.index += 1
+        },
+        return: state => state.rows
+    })
+}

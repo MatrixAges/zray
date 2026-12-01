@@ -48,13 +48,16 @@
     />
 
     <If on={$in.form == Workflow.ModuleFunctionForm.Native}>
-        <Task name="imports">
-            <Call
-                fn="submit"
-                in={Workflow.Step.Imports}
-                setter={[$store.emission.operation]}
-            />
-        </Task>
+        <Call
+            module="native_imports/function_module"
+            in={{
+                writer: $in.writer,
+                native: {
+                    modules: $in.native_modules,
+                    index: $in.native_module
+                }
+            }}
+        />
 
         <Call
             fn="submit"

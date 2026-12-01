@@ -1,0 +1,52 @@
+<Module>
+    <Type from="model" as="Application" />
+
+    <Args in={Application.Cursor} out={Application.Cursor} />
+
+    <Store from="application_publication" as="application" />
+
+    <Call fn="select" in={$in} />
+
+    <Call
+        fn="publish_application"
+        in={{
+            request: $ctx.select
+        }}
+        setter={[$store.application.publication]}
+    />
+
+    <Call
+        fn="admit"
+        in={[
+            $in,
+            $store.application.publication
+        ]}
+    />
+
+    <If on={$ctx.admit.status != Application.Status.Ready}>
+        <Return
+            value={{
+                ...$in,
+                status: $ctx.admit.status
+            }}
+        />
+    </If>
+
+    <Call
+        fn="publish_application"
+        in={{
+            row: $in.row
+        }}
+        setter={[$store.application.publication]}
+    />
+
+    <Call
+        fn="advance_application"
+        in={[
+            $in,
+            $ctx.admit
+        ]}
+    />
+
+    <Return value={$ctx.advance_application} />
+</Module>

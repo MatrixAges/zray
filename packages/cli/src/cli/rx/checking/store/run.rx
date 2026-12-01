@@ -1,15 +1,28 @@
 <Module>
     <Type from="model" as="Store" />
 
-    <Args in={Store.Input} out={Store.Step} />
+    <Args in={Store.Input} out={Store.Input} />
 
-    <Store from="seen" as="seen" />
+    <If on={$in.phase == Store.Phase.Start || $in.phase == Store.Phase.ReadRoot}>
+        <Loop on={$in.phase == Store.Phase.FindRoot}>
+            <Call
+                module="roots"
+                in={{
+                    ...$in,
+                    phase: Store.Phase.FindRoot
+                }}
+            />
+        </Loop>
+
+        <Return value={$ctx.roots} />
+    </If>
 
     <Switch on={$in.phase}>
         <Case value={Store.Phase.Graph}>
             <If on={$in.valid}>
                 <Return
                     value={{
+                        ...$in,
                         phase: Store.Phase.Signatures
                     }}
                 />
@@ -20,52 +33,18 @@
             <If on={$in.valid}>
                 <Return
                     value={{
+                        ...$in,
                         phase: Store.Phase.Registry
                     }}
                 />
             </If>
         </Case>
-
-        <Case value={Store.Phase.Registry}>
-            <Return
-                value={{
-                    phase: Store.Phase.Done,
-                    valid: $in.valid
-                }}
-            />
-        </Case>
-
-        <Case value={Store.Phase.Start}>
-            <Call
-                module="roots"
-                in={$in.pick([
-                    "root_count",
-                    "index",
-                    "paths"
-                ])}
-            />
-
-            <Return value={$ctx.roots} />
-        </Case>
-
-        <Case value={Store.Phase.ReadRoot}>
-            <Call
-                module="roots"
-                in={$in.pick([
-                    "root_count",
-                    "index",
-                    "paths"
-                ])}
-            />
-
-            <Return value={$ctx.roots} />
-        </Case>
     </Switch>
 
     <Return
         value={{
-            phase: Store.Phase.Done,
-            valid: false
+            ...$in,
+            phase: Store.Phase.Done
         }}
     />
 </Module>

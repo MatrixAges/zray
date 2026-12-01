@@ -1,0 +1,37 @@
+import type { Active } from "../reuse/model"
+import type { Input as Bindings, Request } from "./model"
+
+export type Input = {
+    source: Request,
+    aliases?: Active
+}
+
+export type Output = Bindings
+
+export default function (in: Input): Output {
+    const { source, aliases } = in
+
+    const changes = match {
+        aliases != null => aliases.changes,
+        _ => []
+    }
+
+    const variables = match {
+        aliases != null => aliases.variables,
+        _ => []
+    }
+
+    return {
+        ...source.omit([
+            "matching",
+            "iteration_locals"
+        ]),
+        selection: {
+            ...source.selection,
+            changes,
+            iteration: source.iteration_locals != null
+        },
+        candidates: aliases == null ? null : aliases.candidates,
+        variables
+    }
+}

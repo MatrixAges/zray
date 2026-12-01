@@ -1,0 +1,86 @@
+<Module>
+    <Type from="operation" as="Operation" />
+    <Type from="public_model" as="Entry" />
+
+    <Args in={Entry.Entry} out={void} />
+
+    <Store from="emission" as="emission" />
+
+    <Call
+        fn="../../../entry/public/base"
+        in={{
+            tasks: $in.facts.tasks
+        }}
+    />
+
+    <Call
+        fn="publish_public_body"
+        in={{
+            name: $ctx.base.name,
+            aggregate: false,
+            exported: $ctx.base.exported,
+            public_value_output: false,
+            wrapper: $ctx.base.forward,
+            state: false
+        }}
+        setter={[$store.emission.operation]}
+    />
+
+    <Call fn="receipt" in={$store.emission.operation} />
+
+    <If on={$ctx.receipt.wrapper != null}>
+        <Call
+            module="../../../entry/public/arena/execute"
+            in={{
+                writer: $in.writer,
+                inner: $ctx.receipt.wrapper
+            }}
+        />
+
+        <Call
+            fn="publish_wrapper_span"
+            in={{
+                state: $store.emission.operation,
+                span: $ctx.execute
+            }}
+            setter={[$store.emission.operation]}
+        />
+    </If>
+
+    <If on={$in.facts.enabled}>
+        <Call
+            fn="public_policy"
+            in={{
+                ...$in.facts,
+                ...$in.pick([
+                    "kinds",
+                    "input_type",
+                    "output_type"
+                ])
+            }}
+        />
+
+        <If on={$ctx.public_policy.state}>
+            <Call
+                module="public_state"
+                in={{
+                    ...$in.omit([
+                        "facts",
+                        "kinds"
+                    ]),
+                    route: $ctx.public_policy
+                }}
+            />
+
+            <Else>
+                <Call
+                    module="public_value"
+                    in={{
+                        writer: $in.writer,
+                        route: $ctx.public_policy
+                    }}
+                />
+            </Else>
+        </If>
+    </If>
+</Module>

@@ -1,0 +1,24 @@
+<Module>
+    <Type from="execute_model" as="Entry" />
+
+    <Args in={Entry.Cursor} out={Entry.Cursor} />
+
+    <Call
+        module="row"
+        in={{
+            source: $in.source,
+            value: $in.jobs.values[$in.index],
+            layout: $in.jobs.layouts[$in.index]
+        }}
+    />
+
+    <Call
+        fn="advance"
+        in={[
+            $in,
+            $ctx.row
+        ]}
+    />
+
+    <Return value={$ctx.advance} />
+</Module>

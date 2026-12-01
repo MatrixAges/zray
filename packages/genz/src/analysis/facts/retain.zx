@@ -1,0 +1,46 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import type { Query } from "../state/queries/model"
+import type { Layout } from "../types/layout"
+import type { Collected as Input, Retained as Output } from "./model"
+
+export default function (in: Input): Output {
+    const empty_bools: bool[] = []
+    const empty_groups: string[] = []
+    const empty_layouts: Layout[] = []
+    const empty_queries: Query[] = []
+    const groups = in.groups.map(group => empty_groups.concat(group)[0])[0]
+
+    const errors = in.error_groups.map(
+        group => {
+            const unknown: string[]? = null
+
+            return group == null ? unknown : groups[integers.widen(group)]
+        }
+    )[0]
+
+    return {
+        entry_flags: in.entry_flags,
+        return_allocations: empty_bools.concat(in.return_allocations)[0],
+        fresh_outputs: empty_bools.concat(in.fresh_outputs)[0],
+        constructed_outputs: empty_bools.concat(in.constructed_outputs)[0],
+        grows: empty_bools.concat(in.grows)[0],
+        identity_free: empty_bools.concat(in.identity_free)[0],
+        io: empty_bools.concat(in.io)[0],
+        layout_types: empty_layouts.concat(in.layout_types)[0],
+        process: empty_bools.concat(in.process)[0],
+        tasks: empty_bools.concat(in.tasks)[0],
+        errors,
+        pure: empty_bools.concat(in.pure)[0],
+        local: empty_bools.concat(in.local)[0],
+        values: empty_bools.concat(in.values)[0],
+        state: {
+            element_storage: empty_bools.concat(in.element_storage)[0],
+            selected: empty_bools.concat(in.selected)[0],
+            borrowed: empty_bools.concat(in.borrowed)[0],
+            queries: empty_queries.concat(in.state_queries)[0]
+        },
+        keys: bytes.readU8s(in.keys, 0, in.keys.length)
+    }
+}

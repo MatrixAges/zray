@@ -1,15 +1,14 @@
 import { AstPayloadOwnership, publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
-import empty from "../../../ast/expressions/empty"
-import emptyForms from "../../../ast/expressions/forms/empty"
 import { astExpressionCount } from "../../../ast/rows/counts"
-import { ExpressionsKind } from "../../../printer/model/expressions"
-import { big_endian, little_endian } from "./endianness/const"
-import emit from "./endianness/emit"
 import recognize from "./endianness/recognize"
+import rows from "./endianness/rows"
 
 import type { Input } from "./endianness/model"
+
+export { AstPayloadOwnership, publishAstRows } from "ast_rows"
+export { requireAllocation } from "memory"
 
 export type Output = u32?
 
@@ -20,34 +19,9 @@ export default function (in: Input): Output {
         return null
     }
 
-    const base = astExpressionCount(in.writer)
-    const little = comparison.literal == little_endian
-
-    if (!little && comparison.literal != big_endian) {
-        const published = publishAstRows(
-            in.writer,
-            {
-                expression: {
-                    source: {
-                        ...empty({}),
-                        tags: [ExpressionsKind.Boolean],
-                        offsets: [0]
-                    },
-                    forms: {
-                        ...emptyForms({}),
-                        boolean: [!comparison.equal]
-                    },
-                    ownership: AstPayloadOwnership.BorrowingText
-                }
-            }
-        )
-
-        return base
-    }
-
-    const folded = emit({
-        base,
-        little: little == comparison.equal
+    const folded = rows({
+        base: astExpressionCount(in.writer),
+        comparison
     })
 
     requireAllocation(folded.valid)

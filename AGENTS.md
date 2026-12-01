@@ -35,40 +35,35 @@
 - [文档分工](rules/文档分工.md)：用户文档（`packages/skills`）与内部规范（`rules/`）边界。
 - [RX 开发约定](rules/RX开发约定.md)：标签实现、无环约束、校验接口与回归要求。
 - [构建产物清理](skills/build-artifact-cleanup/SKILL.md)：核验产物的保留与清理规范。
-- [Codex 执行者调度](skills/codex-executor/SKILL.md)：Orchestrator 模式下委托本机 `codex-cli`（`gpt-6.2-sol` `high` `default` 常规速度，高阶思考/研究限用 `gpt-6.2-astra` `high`）并发执行与有限度 session 复用规范（每个 session 最多复用 1 次，避免上下文过长消耗过多 token）；所有执行者公共规则集中于 [RULES.md](skills/codex-executor/RULES.md)（启动提示词只需引用其路径并仅传本次任务差异）。
 
 ## 4. 自举执行与验收
 
-- **迁移方法与步长**：按 [WAY.md](WAY.md) 以完整子系统或端到端调用链为单位推进，**移除 3,000 行上限，要求每波变更尽可能多、步子尽可能大**，整批贯通后集中验收、提交并推送（提交不设硬行数门槛，且**提交的 `.md` 文档变更不参与任何变更行数统计**）。局部受阻先推进其余路径；无新代码或新证据时停止重复试错。
-- **全权委托 Codex 执行者模式**：在 `goal` 或多步自举任务中，优先以当前会话作为主控 Orchestrator（仅负责大方向拆解、波次与归属协调、独立终验收与 Git 提交推送），将具体编码、重构、排错复现、`zig build` / `zig build test` / 三阶段自编译 / 冷基准 / 越界审计 / 清理与波次文档编写尽可能全权委托本机 Codex（常规执行使用 `gpt-6.2-sol` `high` `default` 常规速度，`service_tier="default"`，`--yolo`；仅高阶思考/深度研究任务允许经 `run_codex.sh --research` 或 `-m gpt-6.2-astra` 选用 `gpt-6.2-astra` `high`，默认 `service_tier="default"`（**无论使用何种模型（`gpt-6.2-sol` / `gpt-6.2-astra` 等），所有 Codex 执行者一律强制关闭 Codex 自带 `multi_agent` 与 `multi_agent_v2`（严禁派生内置子 agent）**；`astra` 仅做单代理深度研究，落地由主控调度外部 `gpt-6.2-sol`；**`astra` 严禁用于常规编码、机械批量重构或常规构建/回归以控 token 消耗**）；均经 `skills/codex-executor/scripts/run_codex_batch.py`（优先，自带零 token 本机看门狗与精简汇总）或 `run_codex.sh` 调用）端到端自治完成；不再由主控执行模型手改大段业务源码。**提示词精简原则**：所有公共执行红线、架构约定、标准 7 步收口清单与 `OUTCOME` 返回格式已沉淀在 [RULES.md](skills/codex-executor/RULES.md)，每次派发 Codex 只需在启动提示词中注明阅读 `skills/codex-executor/RULES.md`，仅传本次任务差异目标、`--owns` 范围与特殊验收点，严禁每次重复发送大段公共规则文本。严格遵守同主题 `-t <topic>` 有限度复用（**单个 session 最多复用 1 次，即 1 次新建 + 最多 1 次 resume = 2 轮，避免上下文过长消耗过多 token；达到上限后自动轮换新 session 或使用 `--new-session` / `--forget-topic`**）、最多 4 并发 + `--owns` 互不重叠、禁用 `--worktree`、显式 `ZXC_RESIDENT_GENERATOR=0`、禁止遗留常驻守护进程/watcher、以及**禁止在并发开发波次中同时跑全量构建或全量测试（全量构建/测试/三阶段自编译/基准必须等所有并发 worker 结束后再单独串行运行）**（详见 [Codex 执行者调度](skills/codex-executor/SKILL.md)）。
-- **主控上下文与额度节流规范**：
-    1. **本机动态队列 + Append-Only 状态 `.md` 事件推送（替代 LLM 定时轮询）**：派发 Codex worker 时，优先通过 `run_codex_batch.py`（支持 1–16 任务动态 4 槽位队列 `--concurrency 4`，任一槽位提前完成本机立刻零延迟补上下一个不冲突任务，消除木桶效应）并维护一份**严格 Append-Only 的临时状态 `.md`**（默认 `/tmp/codex-q-.../status.md` 或 `--status-md /tmp/<wave>_queue.md`，只追加新事件行、永不改写旧行）：
-        - **实时事件通知模式（需中途观察或动态加单时）**：先 `run_codex_batch.py start ...` 启动有限期队列管理器，再用后台 `run_codex_batch.py wait --queue-dir <DIR> --after-seq <N> --on change|fail-or-done --coalesce-sec 15` 零 token 阻塞等待；状态变更时 `wait` 立即退出并只输出 4 行尾部摘要及新增行号范围（`STATUS_MD=... READ_LINES=L1-L2`），主控用 `read_file(StartLine=L1, EndLine=L2)` **只读新增行**（不破坏前缀缓存），可按需 `enqueue` 补单或继续 `wait --after-seq <NEW_SEQ>`。
-        - **整批单次收口模式（简单批或串行收口）**：直接单条后台 `run_codex_batch.py -C ... --job ...` 运行，整批完成或异常卡死时仅唤醒主控 1 次并输出精简汇总 + `STATUS_MD`。
-        - **严禁再为受看门狗托管的 Codex 批次设置 10–15 分钟 `schedule` 定时轮询**，也避免把 4 个并发拆成 4 个独立后台任务错峰反复唤醒。
-    2. **固化审计脚本与禁主控手修**：独立合规审核统一运行 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --check-serve`（已内置 `RATIO <= 0.25`、`MAX_SINGLE <= 50`、`SEED_NET <= 0` 与越界硬门禁，禁止粘贴内联 `python3 -c` 审计代码）；写提示词优先用 `write_file` 到 `/tmp/`。**发现编译错误或增删比超限时，严禁主控自己下场 `edit_file` + 反复 `zig build` 排错**，一律直接派 1 个 Codex worker 修复。
-    3. **一波一会话自动接力 + MD 交接文档驱动（防上下文膨胀与停摆）**：每个自举主控 `/goal` 会话**固定负责 1 波**，并保持快节奏高质量闭环（目标单波 ~45–60 分钟：1 批动态队列并发或至多 2 轮并发，避免盲攒 3–4 轮未编译改动把串行收口拖成 70 分钟排错马拉松）；完成该波验收、覆写更新固定交接文档 [HANDOFF.md](docs/自举执行计划/HANDOFF.md)（单文件覆写不堆叠，记录最新基线与下一波执行计划）、全量提交并推送后（确认工作区干净、无未推送提交、无活跃 Codex 槽位与 `--serve` 残留），必须立即运行 `python3 skills/codex-executor/scripts/relay_goal_session.py` 自动新开一个干净的 `/goal` 会话（首条提示词仅极简指向 `AGENTS.md` 与 `docs/自举执行计划/HANDOFF.md`）；核验 `RELAY_STATUS=ok` 与新 `NEW_CONVERSATION_ID` 后，**本会话任务即告圆满完成，必须立即停止**（严禁继续开第 2 波或设置新定时器，避免双会话并发冲突）。同时纯 Codex 编排期减少无意义的 `enter_plan_mode`/`exit_plan_mode` 频繁往返切换，且上下文 >200K 时切勿切换高成本模型（如 Opus）做常规调度。
-- **Codex 大步累积波次调度（禁刷文件数 + 明确枚举返工/迁移清单 + 禁半途早停 + 防盲攒拖慢）**：
-    1. **明确枚举完整子系统清单（禁配额凑数）**：严禁给 Codex 执行者下达“删除 N 个 `.zig` 文件”的机械数量配额（以防触发把 A.zig 拼进 B.zig 的假删除）；每个并发 worker 启动提示词必须按**完整调用链或大型子系统**明确枚举具体大批量待迁入 RX/ZX 的业务逻辑（包含优先拆解此前被拼胖的巨型 `.zig` 文件），以**真实净删 Zig 行数、增删比 ≤ 0.25、消除 `.d.zx`/`opaque` 及扩大 RX/ZX 职责**为准绳。
-    2. **禁半途早停与先改后查**：执行者必须先一次性完成枚举清单中所有无阻塞目标的 RX/ZX 迁移，最后再统一运行一次窄范围静态/生成检查，不得每改 1–2 个文件就反复跑窄生成耗时，更不得改完少数文件或浅尝辄止即停手退出。
-    3. **快节奏闭环（1 批动态队列或至多 2 轮并发即进串行收口）**：严禁仅改少数文件就跑全量验收，同时也**严禁在未编译状态下盲目叠加 3–4 轮以上并发（300+ 文件）**导致跨文件接口冲突堆积、把串行收口拖成 60–70 分钟排错。优先把 4–6 个均衡、不相交的子系统任务放进单次 `run_codex_batch.py` 动态 4 槽位队列（编码 ~15–25 分钟，必要时至多补 1 轮纠偏），`audit_wave.py` 通过（含 `RATIO <= 0.25`）后立即进入单槽串行全量验收与提交。
-- **正向自举、禁 Zig 拼文件与主控验收审核闭环（硬红线）**：
-    1. **正向迁移与禁 Zig→Zig 拼文件**：自举只能把**手写 Zig 的算法、编排与状态端到端迁入 RX/ZX/`<Store>` 并直接消除对应 Zig 代码**；**严禁通过把 A.zig 代码合并/内联/搬运到 B.zig 或 `*_seed.zig` 来刷“删除 `.zig` 文件数”，严禁通过删除已有 RX/ZX 编排或退回手写 Zig 来压低 `.d.zx`/`entries.zig`/`@ptrCast` 计数，也严禁在 Zig 侧新造“外层 Zig + Store 操作码解释循环”的双向胶水膨胀**。消除“乒乓跳板”的唯一合法方向是让 RX `<Loop>`/`<Store>` + ZX 端到端闭环吞下整段逻辑与状态，而不是从中间切半截造双向桥接。
-    2. **单文件 Zig 净增上限与真实净删行硬指标**：每次自举收口必须用 `git diff --numstat` 逐文件核查——**任意单个保留非测试 `.zig` 文件净增不得超过 `50` 行**（极少数不可避免的跨模块接线或平台 ABI 调整须有明确源码证据，禁止百行级搬运），**全部 `*_seed.zig` 文件净变必须 `≤ 0`**（严禁向 seed 塞回业务或扩写 seed），**全仓非测试 Zig 总行数必须显著净减少且删行远超增行**；阶段文档须同步登记 `总 Zig 净删行`、`单文件最大 Zig 净增` 与 `seed Zig 净变`。
-    3. **主控验收审核与持续矫正提示词闭环**：每轮 Codex 产出后及进入串行收口前，主控 **禁止轻信执行者自报 `OUTCOME`**，必须执行独立代码级自举规范审核（核查单文件 Zig 净增 `≤ 50`、`seed` 净变 `≤ 0`、总 Zig 显著净删，并抽查 `.zig`/`.rx`/`.zx` diff 确认无搬运拼文件、无假编排、无逻辑回流 Zig、四类越界零新增、受保护目录零改动）。**一旦发现违背自举规范，严禁带病推进或带病合入**，必须指明具体违规文件、增删行数与违规原因，持续矫正提示词派回 Codex 返工（遵循单 session 最多复用 1 次，超限轮换新 session 并传入精简纠偏要点），直至复审 100% 合规。
-    4. **多维联合判据**：同步核查（1）正式调用链中 RX/ZX 承担的职责是否净扩大、（2）手写 Zig 业务行数与状态是否真实减少而非在文件间搬运、（3）`.d.zx` / 入口数 / `@ptrCast` 下降是否源自 RX/ZX 吸收、（4）行为回归、三阶段自编译与性能表现、（5）`memory` 写/原子/Arena 操作、`packages/std` `mutable_opaque`/原子原语、`zig:*` 导入与副作用 `void` ZX 是否满足“零新增且存量净收敛”。
+- **Codex 委托执行配置**：
+    - `CODEX_DELEGATION=on`（`on` / `off`；**仅当设为 `on` 时**，执行任务前必须先阅读 [Codex 委托编排指南](skills/codex-executor/ORCHESTRATOR.md) 及配套 [SKILL.md](skills/codex-executor/SKILL.md) / [RULES.md](skills/codex-executor/RULES.md) 并按其全权委托本机 Codex 执行；设为 `off` 时跳过且不要读取任何 Codex 委托文档，直接由当前会话执行）
+    - `CODEX_SPEED_TIER=fast`（`fast` / `default`；常规 `gpt-6.2-sol` 执行速度档位，`--research` 的 `gpt-6.2-astra` 保持 `default`；脚本自动读取本声明）
+    - `CODEX_CONCURRENT=6`（最大并发执行槽位数，脚本自动读取本声明）
+- **迁移方法与步长**：按 [WAY.md](WAY.md) 以完整子系统或端到端调用链为单位推进，**移除 3,000 行上限，要求每波变更尽可能多、步子尽可能大**，优先锁定可整文件物理删除（`git rm`）的目标 `.zig` 文件或完整子目录（禁止 60 文件各削 20 行碎片化剥洋葱，同时保留主攻轨道拆解 `analyzer`/`parser`/`uniqueness` 等千行核心大文件），整批贯通后集中验收、提交并推送（**提交的 `.md` 文档变更不参与任何变更行数统计**）。局部受阻先推进其余路径；无新代码或新证据时停止重复试错。
+- **工作量证明与正向自举硬门禁（不达标不放行）**：
+    1. **固化审计脚本与工作量证明（PoW）**：每波进入收口验收前及提交前必须运行 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --wave-gate --check-serve`（禁止粘贴内联 `python3 -c` 审计代码），必须返回 **`AUDIT=PASS POW=PASS`** 才允许放行：
+        - 有效 RX/ZX 代码（非测试、非 `.d.zx`、非 `index.zx`，剔除空行、注释、纯括号标点、`import`/纯再导出）净增须满足 **`EFF_RX_ZX >= +3,000`**，且新增文件**零无引用僵尸代码**；
+        - 生产 Zig 须满足 **`PROD_ZIG_NET <= -1,000`**、`RATIO <= 0.25`、任意单个保留非测试 `.zig` 净增 **`≤ 50` 行**、全部 `*_seed.zig` 净变 **`≤ 0`**；
+        - 整文件物理删除须满足 **`DELETED_PROD_ZIG >= 2`**（主攻千行核心大文件时须达到 `PROD_ZIG_NET <= -1,800` 且 `EFF_RX_ZX >= +3,000` 才可豁免整文件数）；
+        - 阶段文档须同步登记 `总 Zig 净删行`、`单文件最大 Zig 净增` 与 `seed Zig 净变`。
+    2. **正向迁移与禁 Zig→Zig 拼文件**：自举只能把手写 Zig 的算法、编排与状态端到端迁入 RX/ZX/`<Store>` 并直接消除对应 Zig 代码；**严禁把 A.zig 代码合并/内联/搬运到 B.zig 或 `*_seed.zig` 来刷“删除 `.zig` 文件数”，严禁删除已有 RX/ZX 编排或退回手写 Zig 来压低 `.d.zx`/`entries.zig`/`@ptrCast` 计数，也严禁在 Zig 侧新造“外层 Zig + Store 操作码解释循环”的双向胶水膨胀**。消除“乒乓跳板”的唯一合法方向是让 RX `<Loop>`/`<Store>` + ZX 端到端闭环吞下整段逻辑与状态。
+    3. **多维联合判据**：同步核查（1）正式调用链中 RX/ZX 承担的职责是否净扩大、（2）手写 Zig 业务行数与状态是否真实减少而非在文件间搬运、（3）`.d.zx` / 入口数 / `@ptrCast` 下降是否源自 RX/ZX 吸收、（4）行为回归、三阶段自编译与性能表现、（5）四类越界写法满足“零新增且存量净收敛”且受保护目录零改动。
+- **一波一会话自动接力 + MD 交接文档驱动**：无论 `CODEX_DELEGATION` 为 `on` 还是 `off`，每个自举 `/goal` 会话均**固定负责 1 波**（目标单波 ~45–60 分钟，并达到同等工作量证明硬门禁）；完成该波全量验收、覆写更新固定交接文档 [HANDOFF.md](docs/自举执行计划/HANDOFF.md)（单文件覆写不堆叠，记录最新基线与下一波执行计划）、全量提交并推送后（确认工作区干净、无未推送提交、无活跃子进程与 `--serve` 残留），立即运行 `python3 skills/codex-executor/scripts/relay_goal_session.py` 自动新开干净的 `/goal` 会话（首条提示词仅极简指向 `AGENTS.md` 与 `HANDOFF.md`）；核验 `RELAY_STATUS=ok` 与 `NEW_CONVERSATION_ID` 后**本会话立即停止**（严禁继续开第 2 波或设新定时器）。上下文 >200K 时切勿切换高成本模型（如 Opus）做常规调度。
 - **语义与能力对齐**：迁移前核对原算法、数据结构、所有权、求值顺序与分配成本；常量通过静态导出直接引用，禁止加函数包装。遇到通用语言/标准库/生成器能力缺失时，先补齐并独立验收，再迁移消费代码，不得用专用 Zig 桥、额外复制或改写算法凑合迁移。生成质量缺陷修生成器，语义错误修逻辑。遵循“先实现、再优化”，不得因性能退化撤回自举实现。
-- **进度汇报与排查**：按“已完成 / 进行中 / 未完成”及可运行结果和提交记录汇报；**仅当用户明确要求时统计代码行数**。缺少优化方向时先检索近期编译器/LLVM/PL 论文提炼假设并小范围实测；长时间未解难题可创建一个 `gpt-6.2-astra` 子智能体（`high` 推理强度）或经 `run_codex.sh --research` 委派 `gpt-6.2-astra`（`high`）协助定位根因。
-- **启动前状态判定与后台检查点（防卡死硬门禁）**：
-    1. **启动前核态**：每次启动构建、测试或 Codex 执行者前，先检查 `manage_task(list)`、`run_codex.sh --list-active` 与残留 `zxc-bootstrap --serve`/孤儿进程，清干净后再启动；同一槽位/进程未退出不得重复派发或盲杀。
+- **进度汇报与排查**：按“已完成 / 进行中 / 未完成”及可运行结果和提交记录汇报；**仅当用户明确要求时统计代码行数**。缺少优化方向时先检索近期编译器/LLVM/PL 论文提炼假设并小范围实测；长时间未解难题可创建一个 `gpt-6.2-astra` 子智能体（`high` 推理强度）协助定位根因。
+- **启动前状态判定与防卡死硬门禁**：
+    1. **启动前核态**：每次启动构建或测试前，先检查 `manage_task(list)` 与残留 `zxc-bootstrap --serve`/孤儿进程，清干净后再启动；同一任务未退出不得重复派发或盲杀。
     2. **强制非驻留**：所有 `zig build`、`zxc` 与 `zxc-bootstrap` 命令必须显式设置 `export ZXC_RESIDENT_GENERATOR=0`，防止无超时 `--serve` 守护进程泄漏。
     3. **新产物短探活再跑长链**：刚编出的新 `stage1` 先跑短限时单 manifest 冒烟探活（判定无死循环），再串接 `stage2`/`stage3`（三阶段构建 `NotificationTimeoutSeconds ≤ 300`）；禁止无超时保护运行 `sample` 等系统诊断命令。
-    4. **后台超时防卡死（优先本机看门狗，减少 LLM 轮询唤醒）**：
-        - **Codex 执行批次（优先）**：用 `skills/codex-executor/scripts/run_codex_batch.py` 单条后台命令托管 1–4 个 worker，由本机看门狗每 30 秒检查进程/事件与子构建 CPU 活性，并设置合理 `--stall-sec`（并发波次默认 `900`–`1200`s，串行全量收口 `1500`s）与 `--max-sec`（并发 `2700`s / 串行收口 `5400`s）；`run_command` 的 `NotificationTimeoutSeconds` 设为整批硬上限附近（如并发 `2400`–`2700`s、串行收口 `3600`–`5400`s），**期间不再用 `schedule` 每 10–15 分钟唤醒主控 LLM 查活**。
-        - **其他无看门狗的原始后台长命令**：仍须设置超时提醒（`NotificationTimeoutSeconds ≤ 900`），提醒触发后核查活性并按需终止或补设一次性 `schedule` 复查；严禁无保护无限等待，且禁止直接执行含 `--listen=-` 的 `.zig-cache/args/*` 响应文件。
-    5. **Codex 执行者全权执行安全红线**：全权委托模式下允许 Codex 执行者自主执行代码修改、复现排错、`zig build`、全包测试（`zig build test`/`test-verification`）、三阶段自编译与性能基准，但必须始终设置 `export ZXC_RESIDENT_GENERATOR=0`、禁止遗留 `--serve`/daemon/watcher/孤儿后台进程或无限等待循环；**严禁在并发开发波次（2–4 worker 并行）期间同时执行全量 `zig build`、全包测试、三阶段自编译或冷基准（并发阶段仅允许改代码与快速窄范围静态检查），所有全量构建、全包测试、三阶段自编译与性能基准必须等并发波次全部完成后，在单一无竞争槽位中单独串行执行**，并由本机看门狗监督活性、主控用 `audit_wave.py` 独立核验结果并收口推送。
+    4. **后台长命令超时保护**：无本机看门狗托管的原始后台长命令必须设置超时提醒（`NotificationTimeoutSeconds ≤ 900`），提醒触发后核查活性并按需终止或补设一次性 `schedule` 复查；严禁无保护无限等待，且禁止直接执行含 `--listen=-` 的 `.zig-cache/args/*` 响应文件。
 - **性能验收**：文档、格式、命名及等价写法调整不做性能测试；实际开销变化只测受影响路径，并注明工具自身生成阶段与运行后端（不能将 seed 工具产物与自编译工具直接混比）。同时记录单阶段变化（墙钟与 CPU 波动容差各 1s）及相对固定可比基线的累计变化（累计退化 >3s 必须定位；固定基线不可重置）。冷构建墙钟未增或下降时允许 CPU 小幅增加；内存独立评估。
-- **构建产物与清理**：固定并复用实验与验收目录，不按次累积副本；阶段收口、磁盘不足或连续工作约 6 小时按[清理 Skill](skills/build-artifact-cleanup/SKILL.md)清理（保持 Codex 清理定时任务禁用）。使用中的引导器和固定基线逐行登记于 `.zig-cache/.cleanup-keep`，用完即删。
+- **分层验收提速（尽可能快迭代：常规波快验 + 每 5 波里程碑全验）**：
+    - **Tier 1 常规快迭代波（默认，目标验收 3–5 分钟）**：worker 退出前自跑 `zxc fmt --write` / `zxc lint` / `zig ast-check` 消除收口返工；收口必过 `audit_wave.py --base HEAD --wave-gate --check-serve`（`AUDIT=PASS POW=PASS`）与 `git diff --check`；仅改动触及 `compiler`/`genz`/`core`/`lint` 时复用缓存增量编译 `stage1`（+ 30s 单 manifest 冒烟；必要时编 `stage2` 钉选新 `stage0`，跳过 `stage3`、8 清单 × 3 阶段对照、3 轮冷基准与 `stage0=""` 种子构建；纯 `cli`/`pkgs` 改动直接跳过 bootstrap 构建）；测试按改动包精准跑（均带 `-Dgenerated-partitions=4` 复用缓存：`compiler` `zig build test` / `cli` `zig build test` / `pkgs` `zig build`），跳过根 `zig build`、`cli ReleaseSmall`、0 分区 `test-verification` 与 3 个 Store 套件（除非改动触及 `<Store>` 运行时、公开 ABI 或 CLI 外部命令行为）。
+    - **Tier 2 里程碑全验波（每 5 波一次，如 Wave 137 → 142 → 147，或涉及性能/分配器/Store 底座大改时触发）**：执行清缓存 3 阶段自编译（`stage1 == stage2 == stage3`）、8 清单 + `standard_abi` 逐字节对照、3 轮交错冷 `main` 基准及全部 10 项串行回归套件，并刷新固定 `stage2` 引导器。
+- **构建产物与清理**：固定并复用实验与验收目录，不按次累积副本；阶段收口、磁盘不足或连续工作约 6 小时按[清理 Skill](skills/build-artifact-cleanup/SKILL.md)清理。使用中的引导器和固定基线逐行登记于 `.zig-cache/.cleanup-keep`，用完即删。
 
 ## 5. 代码规范
 

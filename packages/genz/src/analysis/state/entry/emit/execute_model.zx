@@ -1,7 +1,26 @@
-import type { AstWriter } from "ast_rows"
-import type { Input } from "./model"
+import type { Source } from "../../conversion/prepare/model"
+import type { Facts, Jobs } from "../model"
 
 export type Execute = {
-    writer: AstWriter,
-    entry: Input.Omit("context")
+    source: Source,
+    facts: Facts
+}
+
+export type Cursor = {
+    source: Source,
+    jobs: Jobs,
+    converted: u32[],
+    index: u64,
+    running: bool
+}
+
+export type Row = {
+    source: Source,
+    value: u32,
+    layout?: u32
+}
+
+export type Converted = {
+    slots: u64[],
+    values: u32[]
 }

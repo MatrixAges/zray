@@ -1,17 +1,44 @@
 <Module>
     <Type from="execute_model" as="Conversion" />
 
-    <Args in={Conversion.Execute} out={Conversion.Published} />
+    <Args in={Conversion.Execute} out={Conversion.Emitted} />
 
-    <Call module="build" in={$in.conversion} />
+    <Call module="bind_input" in={$in} />
 
     <Call
-        fn="publish_ast"
+        module="../prepare/run"
         in={{
-            writer: $in.writer,
-            output: $ctx.build
+            ...$in.omit(["bind"]),
+            value: $ctx.bind_input.value,
+            check_view: true
         }}
     />
 
-    <Return value={$ctx.publish_ast} />
+    <If on={$ctx.run != null}>
+        <Call module="build" in={$ctx.run} />
+
+        <Call
+            fn="publish_ast"
+            in={{
+                writer: $in.source.writer,
+                output: $ctx.build
+            }}
+        />
+
+        <Return
+            value={{
+                ...$ctx.publish_ast,
+                prefix: $ctx.bind_input.span
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            root: $ctx.bind_input.value,
+            prefix: $ctx.bind_input.span,
+            binding: 0,
+            body: 0
+        }}
+    />
 </Module>

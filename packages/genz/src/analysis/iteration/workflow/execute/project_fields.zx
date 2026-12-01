@@ -1,0 +1,15 @@
+import type { Prepared as Input } from "../../fields/prepare/model"
+
+export type Output = {
+    borrowed: bool[],
+    layout: u32,
+    span: u64
+}
+
+export default function (in: Input): Output {
+    return {
+        borrowed: in.borrowed,
+        layout: in.layout.root,
+        span: in.layout.span
+    }
+}

@@ -1,0 +1,46 @@
+import { Status } from "compiler_rules/compiled/identity/aliases/model"
+import declaration from "compiler_rules/compiled/identity/declaration"
+import own from "compiler_rules/compiled/identity/own_declaration"
+
+import type { Result as Output } from "compiler_rules/compiled/identity/aliases/model"
+import type { Explicit as Input } from "./aliases_model"
+
+export default function (in: Input): Output {
+    const { library, configured } = in
+
+    const empty: string[] = []
+
+    return loop({
+        row: 0,
+        names: empty,
+        specifiers: empty,
+        status: Status.Done
+    }, {
+        while: state => state.row < configured.length && state.status == Status.Done,
+        next: state => {
+            const alias = configured[state.row]
+            const found = declaration({
+                modules: library.modules,
+                requested: alias.specifier
+            })
+
+            if (found.conflict) {
+                state.status = Status.Conflict
+            } else if (found.identity != null) {
+                const identity = own({
+                    instance: library.instance,
+                    value: found.identity,
+                    shared: found.shared
+                })
+
+                state.names = state.names.push(alias.name)[0]
+                state.specifiers = state.specifiers.push(identity)[0]
+            } else {
+                state.status = Status.Unknown
+            }
+
+            state.row += 1
+        },
+        return: state => state.omit(["row"])
+    })
+}

@@ -1,0 +1,91 @@
+import { readTextListColumn } from "memory"
+
+import texts from "../texts"
+import { Storage } from "./model"
+import equalOptionalItems from "./optional_text_list_items"
+
+import type { ListColumn, ReadColumn } from "memory"
+import type { Column, ColumnPair } from "./model"
+
+export type Input = ColumnPair & Column.Pick("storage")
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { left, right, width, storage } = in
+
+    if (left.length != right.length) {
+        return false
+    }
+
+    const count = left.length / width
+
+    if (storage == Storage.OptionalInputLists) {
+        const a: ListColumn = {
+            bytes: left,
+            count,
+            list_offset: 0,
+            list_stride: width,
+            offset: 0,
+            stride: width
+        }
+
+        const b: ListColumn = {
+            ...a,
+            bytes: right
+        }
+
+        return loop({
+            row: 0,
+            equal: true
+        }, {
+            while: state => state.equal && state.row < count,
+            next: state => {
+                state.equal = equalOptionalItems({
+                    left: a,
+                    right: b,
+                    row: state.row
+                })
+                state.row += 1
+            },
+            return: state => state.equal
+        })
+    }
+
+    const a: ReadColumn = {
+        bytes: left,
+        count,
+        offset: 0,
+        stride: width
+    }
+
+    const b: ReadColumn = {
+        ...a,
+        bytes: right
+    }
+
+    const nullable = storage == Storage.OptionalTextLists
+
+    return loop({
+        row: 0,
+        equal: true
+    }, {
+        while: state => state.equal && state.row < count,
+        next: state => {
+            const lhs = readTextListColumn(a, state.row, nullable)
+            const rhs = readTextListColumn(b, state.row, nullable)
+
+            if (lhs == null || rhs == null) {
+                state.equal = lhs == null && rhs == null
+            } else {
+                state.equal = texts({
+                    left: lhs,
+                    right: rhs
+                })
+            }
+
+            state.row += 1
+        },
+        return: state => state.equal
+    })
+}

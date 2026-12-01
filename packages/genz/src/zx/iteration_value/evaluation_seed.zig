@@ -40,11 +40,6 @@ pub fn lower(self: *Context, id: ir.ExprId) Lower.Error!?node.ExpressionId {
             return try lowering.field(try lowering.expr(field.target), try std.fmt.allocPrint(lowering.allocator, "{d}", .{field.index}));
         },
         .scope => |scope| return try @import("scope_seed.zig").lower(self, scope),
-        .index => |item| if (self.buffered(lowering.program.expression(item.target).type_id)) return try @import("../intrinsics/seed.zig").index(lowering, try lowering.field(try lowering.expr(item.target), "items"), try lowering.expr(item.index)),
-        .length => |child| if (self.buffered(lowering.program.expression(child).type_id)) return try lowering.cast(try lowering.typeExpr(value.type_id), try lowering.field(try lowering.field(try lowering.expr(child), "items"), "len")),
-        .list_update => |write| if (self.buffered(lowering.program.expression(write.target).type_id)) return try @import("mutation_seed.zig").update(self, id),
-        .list_operation => |operation| if (self.buffered(lowering.program.expression(operation.target).type_id)) return try @import("mutation_seed.zig").operation(self, id),
-        .list => |items| if (self.buffered(value.type_id)) return try @import("list_seed.zig").lower(self, value.type_id, items),
         .call => |call| {
             if (analysis.represented(lowering, lowering.program.expression(call.argument).type_id)) return try @import("invocation.zig").lower(self, id, value, lowering.value_functions[@backingInt(call.function)]);
         },
@@ -64,7 +59,7 @@ pub fn lower(self: *Context, id: ir.ExprId) Lower.Error!?node.ExpressionId {
             .yes = try lowering.expr(conditional.yes),
             .no = try lowering.expr(conditional.no),
         } }),
-        .match_expr => |selection| try @import("../expressions/evaluate.zig").lowerMatch(lowering, selection, false),
+        .match_expr => |selection| try @import("../match/seed.zig").lower(lowering, selection),
         else => try unpack(self, id, try lowering.regular(id)),
     };
 }

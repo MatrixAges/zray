@@ -1,0 +1,28 @@
+<Module>
+    <Type from="execute_model" as="Entry" />
+
+    <Args in={Entry.Row} out={u32} />
+
+    <Call module="prepare" in={$in} />
+
+    <Call fn="../../../../ast/rows/origin" in={$in.source.writer} />
+
+    <Call
+        module="build"
+        in={{
+            value: $in.value,
+            conversion: $ctx.prepare,
+            context: $ctx.origin
+        }}
+    />
+
+    <Call
+        fn="../../conversion/emit/publish_ast"
+        in={{
+            writer: $in.source.writer,
+            output: $ctx.build
+        }}
+    />
+
+    <Return value={$ctx.publish_ast.root} />
+</Module>

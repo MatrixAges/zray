@@ -35,14 +35,30 @@
         </If>
     </If>
 
-    <Call fn="index.checkExternals" in={$in.workspace.externals} />
+    <If on={$in.manifest != null && $in.window != null}>
+        <Call fn="index.checkExternals" in={$in.manifest.externals} />
 
-    <If on={$ctx.checkExternals != Host.Admission.Valid}>
+        <If on={$ctx.checkExternals != Host.Admission.Valid}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Scopes.Phase.Done,
+                    status: $ctx.checkExternals
+                }}
+            />
+        </If>
+
         <Return
             value={{
                 ...$in,
-                phase: Scopes.Phase.Done,
-                status: $ctx.checkExternals
+                phase: Scopes.Phase.Interfaces,
+                window: {
+                    ...$in.window,
+                    scope: {
+                        ...$in.window.scope,
+                        compiled: $in.library != null
+                    }
+                }
             }}
         />
     </If>
@@ -50,7 +66,7 @@
     <Return
         value={{
             ...$in,
-            phase: Scopes.Phase.Interfaces
+            phase: Scopes.Phase.Done
         }}
     />
 </Module>

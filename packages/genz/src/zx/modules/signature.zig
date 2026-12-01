@@ -1,11 +1,11 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const Module = @import("../modules.zig");
-const workflow = Module.Workflow;
 const Output = @import("../../node/blocks.zig").DeclarationSequence.Output;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const rows = @import("../../node/import_payloads.zig").Dense;
+const borrow = @import("zx").memory;
 
 pub const Prototypes = struct {
     name: []const u8,
@@ -13,18 +13,21 @@ pub const Prototypes = struct {
     value: ?node.Function,
 };
 
-pub fn append(lower: *Lower, output: *@import("../../node/blocks.zig").DeclarationSequence.Output, prototypes: Prototypes, parameter_name: []const u8) Lower.Error!void {
+fn append(lower: *Lower, output: *@import("../../node/blocks.zig").DeclarationSequence.Output, prototypes: Prototypes) Lower.Error!void {
     const entry = @import("generated_signature_module_build");
     const Input = std.meta.Child(entry.Input);
     const Prototype = std.meta.Child(@typeInfo(@FieldType(Input, "regular")).optional.child);
     const nodes = lower.builder.nodes;
     var regular: Prototype = undefined;
     var value: Prototype = undefined;
+    var parameters: [2]std.meta.Child(@FieldType(Prototype, "parameters")) = undefined;
+    var columns: [2]borrow.ReadFields(parameter_fields) = undefined;
 
     const input: Input = .{
         .name = prototypes.name,
-        .regular = if (prototypes.regular) |function| try prepare(lower, function, parameter_name, &regular) else null,
-        .value = if (prototypes.value) |function| try prepare(lower, function, parameter_name, &value) else null,
+        .regular = if (prototypes.regular) |function| prepare(function, &columns[0], &parameters[0], &regular) else null,
+        .value = if (prototypes.value) |function| prepare(function, &columns[1], &parameters[1], &value) else null,
+        .field_base = nodes.field_columns.count(),
         .expression_base = @intCast(nodes.expressions.tags.items.len),
         .declaration_base = @intCast(nodes.declaration_rows.tags.items.len),
         .statement_base = @intCast(nodes.statements.tags.items.len),
@@ -40,6 +43,8 @@ pub fn append(lower: *Lower, output: *@import("../../node/blocks.zig").Declarati
 
     if (!result.valid) return error.OutOfMemory;
 
+    _ = @import("../../node/import_payloads.zig").Plain.appendFields(lower.allocator, &nodes.field_columns, result.fields, true) catch |err| return failure(err);
+
     try import(lower, &nodes.expressions, result.expressions);
     try import(lower, &nodes.statements, result.statements);
     try import(lower, &nodes.declaration_rows, result.functions);
@@ -47,25 +52,14 @@ pub fn append(lower: *Lower, output: *@import("../../node/blocks.zig").Declarati
     output.appendColumns(lower.allocator, result.roots, true) catch |err| return failure(err);
 }
 
-fn prepare(lower: *Lower, function: node.Function, name: []const u8, result: anytype) Lower.Error!@TypeOf(result) {
-    const fields = &lower.builder.nodes.field_columns;
+const parameter_fields = .{ .name = "name", .value = "value", .default_value = "default_value", .comptime_parameter = "comptime_parameter" };
 
-    if (function.parameters.len > std.math.maxInt(u32) - fields.count()) return error.OutOfMemory;
-
-    const first: u32 = @intCast(fields.count());
-
-    try fields.reserve(lower.allocator, function.parameters.len);
-
-    for (function.parameters) |field| {
-        var parameter = field;
-        parameter.name = name;
-
-        fields.append(parameter);
-    }
+fn prepare(function: node.Function, columns: *borrow.ReadFields(parameter_fields), parameters: anytype, result: anytype) @TypeOf(result) {
+    columns.* = borrow.borrowReadFields(parameter_fields, function.parameters);
+    parameters.* = columns.bind(@TypeOf(parameters.*));
 
     result.* = .{
-        .parameters_start = first,
-        .parameters_count = @intCast(function.parameters.len),
+        .parameters = parameters,
         .return_type = @backingInt(function.return_type),
         .abi_export = function.abi_export,
         .calling_convention = if (function.calling_convention) |id| @backingInt(id) else null,
@@ -85,84 +79,34 @@ fn failure(err: anyerror) Lower.Error {
     };
 }
 
-const Units = union(enum) {
-    mixed: []const Module.Unit,
-    functions: []const Module.FunctionUnit,
-};
-
-const Frame = struct {
-    lowering: *Lower,
-    output: *Output,
-    names: []const []const u8,
-    units: Units,
-    emitted: std.StringHashMapUnmanaged(void) = .empty,
-    selected: Lower = undefined,
-    id: ir.FunctionId = undefined,
-    prototypes: Prototypes = undefined,
-};
-
-pub fn lowerUnits(self: *Lower, output: *Output, names: []const []const u8, units: anytype) Module.Error!void {
-    const source: Units = if (std.meta.Elem(@TypeOf(units)) == Module.FunctionUnit)
-        .{ .functions = units }
-
-    else
-        .{ .mixed = units };
-
-    var frame: Frame = .{ .lowering = self, .output = output, .names = names, .units = source };
+pub fn lowerUnits(self: *Lower, output: *Output, names: []const []const u8, units: []const Module.FunctionUnit) Module.Error!void {
     const entry = @import("generated_lower_module_signatures");
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
+    const Input = std.meta.Child(entry.Input);
+    const columns = borrow.borrowReadFields(.{ .ids = "id", .regular = "regular" }, units);
 
-    for (0..units.len) |row| {
-        const form = (try open(&frame, row)) orelse continue;
-        const plan = try entry.executeValue(empty.allocator(), form);
+    const input: Input = .{
+        .units = &columns.bind(std.meta.Child(@FieldType(Input, "units"))),
+        .names = names,
+        .native_modules = self.program.functions.native_modules,
+        .value_functions = self.value_functions,
+    };
 
-        if (plan.native) {
-            try emitNative(&frame);
+    const plan = (entry.executeIn(self.allocator, &input) catch |err| return failure(err)) orelse return error.InvalidFunction;
+
+    for (plan) |row| {
+        var selected = @import("../functions/scope.zig").inherit(self, .Signature);
+        var prototypes: Prototypes = .{ .name = row.name, .regular = null, .value = null };
+
+        if (row.native) {
+            const declaration = ir.SignatureTable.read(&selected.program.functions, row.id);
+
+            prototypes.regular = try @import("../external.zig").prototype(&selected, &declaration, row.id);
         } else {
-            try frame.selected.selectFunction(frame.id);
-            if (plan.regular) frame.prototypes.regular = try frame.selected.prototype("signature", false);
-            if (plan.value) frame.prototypes.value = try frame.selected.valuePrototype("signature");
+            try selected.selectFunction(@fromBackingInt(row.id));
+            if (row.regular) prototypes.regular = try selected.prototype("signature", false);
+            if (row.value) prototypes.value = try selected.valuePrototype("signature");
         }
 
-        try append(&frame.selected, frame.output, frame.prototypes, plan.parameter_name);
+        try append(&selected, output, prototypes);
     }
-}
-
-fn open(frame: *Frame, row: usize) (Lower.Error || error{InvalidFunction})!?workflow.FunctionForm {
-    const self = frame.lowering;
-
-    const unit = switch (frame.units) {
-        .mixed => |units| units[row],
-        .functions => |units| units[row].unit(),
-    };
-
-    const id = switch (unit) {
-        .function, .regular => |id| id,
-        else => return null,
-    };
-
-    const function_row = @backingInt(id);
-
-    if (function_row >= self.program.functions.count()) return error.InvalidFunction;
-
-    const name = std.fs.path.stem(frame.names[function_row]);
-
-    if ((try frame.emitted.getOrPut(self.allocator, name)).found_existing) return null;
-
-    frame.selected = @import("../functions/scope.zig").inherit(self, .Signature);
-    frame.id = id;
-    frame.prototypes = .{ .name = name, .regular = null, .value = null };
-
-    return workflow.functionForm(
-        self.program.functions.native_modules[function_row] != null,
-        self.value_functions[function_row],
-        unit == .regular,
-    );
-}
-
-fn emitNative(frame: *Frame) Lower.Error!void {
-    const row = @backingInt(frame.id);
-    const declaration = ir.SignatureTable.read(&frame.selected.program.functions, row);
-
-    frame.prototypes.regular = try @import("../external.zig").prototype(&frame.selected, &declaration, row);
 }

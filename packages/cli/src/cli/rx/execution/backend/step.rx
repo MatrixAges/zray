@@ -18,11 +18,13 @@
         </Case>
 
         <Case value={Backend.Phase.WorkspaceReady}>
-            <If on={$in.target != null && $in.workspace != null}>
+            <If on={$in.target != null && $in.workspace != null && $in.abi != null}>
                 <Call
                     fn="workspace"
                     in={{
                         separator: $in.separator,
+                        entry: $in.entry_source,
+                        abi: $in.abi,
                         generated: $in.generated,
                         rendered: $in.workspace
                     }}

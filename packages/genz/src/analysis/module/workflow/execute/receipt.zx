@@ -2,7 +2,7 @@ import { ModuleRequestForm } from "lowering_host"
 
 import { Request } from "./operation"
 
-import type { State as Input } from "./operation"
+import type { State as Input, Wrapper } from "./operation"
 
 export type Output = {
     request: ModuleRequestForm,
@@ -10,7 +10,10 @@ export type Output = {
     comparisons: u32[],
     scalars: u32[],
     named: bool,
-    running: bool
+    running: bool,
+    wrapper?: Wrapper,
+    forward?: u32,
+    references?: u64[]
 }
 
 export default function (in: Input): Output {
@@ -29,6 +32,9 @@ export default function (in: Input): Output {
         comparisons: in.comparisons,
         scalars: in.scalars,
         named: in.named,
-        running: in.request != Request.Done
+        running: in.request != Request.Done,
+        wrapper: in.wrapper,
+        forward: in.forward,
+        references: in.references
     }
 }

@@ -319,23 +319,19 @@ fn legacySingle(allocator: std.mem.Allocator, options: Options) !bool {
         else => return err,
     };
 
-    const bytes = std.Io.Dir.cwd().readFileAlloc(options.io, path, options.backing, .limited(constants.inventory_limit)) catch |err| switch (err) {
-        error.FileNotFound => return false,
-        else => return err,
-    };
-
-    defer options.backing.free(bytes);
-
-    if (options.inputs) |inputs| try inputs.record(options.io, path, bytes);
-
     var scratch = std.heap.ArenaAllocator.init(options.backing);
 
     defer scratch.deinit();
 
-    const result = try rules.library_legacy_output.executeIn(scratch.allocator(), bytes);
+    const read = rules.library_legacy_output.executeIn(scratch.allocator(), path, options.io) catch |err| switch (err) {
+        error.FileNotFound => return false,
+        else => return err,
+    };
 
-    return switch (result.status) {
-        .Ready => result.legacy,
+    if (options.inputs) |inputs| try inputs.record(options.io, path, read.bytes);
+
+    return switch (read.output.status) {
+        .Ready => read.output.legacy,
         inline else => |failure| @field(anyerror, @tagName(failure)),
     };
 }

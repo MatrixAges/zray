@@ -1,0 +1,62 @@
+import encoding from "std:encoding"
+
+import block from "../../library/inventory/write/block"
+import text from "../../library/inventory/write/text"
+
+import type { ManifestInput as Input } from "./model"
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { metadata, evidence } = in
+    const { clocked, initiation_interval, handshake, reset } = metadata
+
+    const synchronous = clocked ? "true" : "false"
+
+    const interval = match {
+        initiation_interval != null => `${initiation_interval}`,
+        _ => "null"
+    }
+
+    const top = text({
+        value: metadata.top,
+        indent: "  "
+    })
+
+    const handshake_json = text({
+        value: handshake,
+        indent: "  "
+    })
+
+    const reset_json = text({
+        value: reset,
+        indent: "  "
+    })
+
+    const fault = text({
+        value: metadata.fault,
+        indent: "  "
+    })
+
+    const fields = block({
+        items: [
+            `"format_version": ${metadata.format_version}`,
+            `"source_ir_version": ${metadata.source_ir_version}`,
+            `"top": ${top}`,
+            `"clocked": ${synchronous}`,
+            `"latency_cycles": ${metadata.latency_cycles}`,
+            `"initiation_interval": ${interval}`,
+            `"handshake": ${handshake_json}`,
+            `"reset": ${reset_json}`,
+            `"fault": ${fault}`
+        ],
+        indent: "",
+        array: false
+    })
+
+    // Both fragments use the same outer-object indentation.
+    const prefix = encoding.sliceBytes(fields, 0, fields.length - 2)
+    const suffix = encoding.sliceBytes(evidence, 1, evidence.length)
+
+    return `${prefix},${suffix}`
+}

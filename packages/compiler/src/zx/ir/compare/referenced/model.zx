@@ -4,21 +4,26 @@ export enum Storage {
     Bytes,
     Tags,
     OptionalIds,
-    Texts
+    Texts,
+    OptionalTexts,
+    TextLists,
+    OptionalTextLists,
+    OptionalInputLists
 }
 
-export type Columns = {
-    offsets: u64[],
-    widths: u64[],
-    masks: u8[],
-    storage: Storage[]
+export type Column = {
+    offset: u64,
+    current: u64,
+    width: u64,
+    mask: u8,
+    storage: Storage
 }
 
-export type ColumnGroups = {
-    offsets: u64[][],
-    widths: u64[][],
-    masks: u8[][],
-    storage: Storage[][]
+export type Group = {
+    earlier: u64,
+    current: u64,
+    width: u64,
+    columns: Column[]
 }
 
 export type Pair = {
@@ -32,7 +37,7 @@ export type RowIndices = {
 }
 
 export type Table = Pair & {
-    columns: Columns
+    columns: Column[]
 }
 
 export type Nested = {
@@ -41,8 +46,8 @@ export type Nested = {
     pointer_size: u64,
     symbol_size: u64,
     expression_size: u64,
-    symbol_columns: Columns,
-    expression_columns: Columns
+    symbol_columns: Column[],
+    expression_columns: Column[]
 }
 
 export type Contracts = Pair & {

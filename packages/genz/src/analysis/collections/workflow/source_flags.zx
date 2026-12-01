@@ -1,0 +1,35 @@
+import integers from "std:integer"
+
+import {
+    frontier_flag,
+    grow_flag,
+    in_place_flag,
+    lazy_flag,
+    retract_flag
+} from "../../uniqueness/function/plan/const"
+
+export type Input = {
+    id: u32,
+    flags: u8[]
+}
+
+export type Output = {
+    frontier: bool,
+    in_place: bool,
+    grow: bool,
+    lazy: bool,
+    retract: bool
+}
+
+export default function (in: Input): Output {
+    const index = integers.widen(in.id)
+    const flags = index < in.flags.length ? integers.widenByte(in.flags[index]) : 0
+
+    return {
+        frontier: integers.andBits(flags, frontier_flag) != 0,
+        in_place: integers.andBits(flags, in_place_flag) != 0,
+        grow: integers.andBits(flags, grow_flag) != 0,
+        lazy: integers.andBits(flags, lazy_flag) != 0,
+        retract: integers.andBits(flags, retract_flag) != 0
+    }
+}

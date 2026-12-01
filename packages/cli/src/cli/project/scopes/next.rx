@@ -5,20 +5,10 @@
 
     <Switch on={$in.phase}>
         <Case value={Scopes.Phase.Next}>
-            <If on={$in.row < $in.count}>
-                <Return
-                    value={{
-                        ...$in,
-                        phase: Scopes.Phase.Open,
-                        waiting: true,
-                        window: null,
-                        path: null,
-                        declarations: null,
-                        binding: null,
-                        interfaces: [],
-                        interface_row: 0
-                    }}
-                />
+            <If on={$in.row < $in.workspace.manifests.length}>
+                <Call fn="open" in={$in} />
+
+                <Return value={$ctx.open} />
             </If>
         </Case>
 
@@ -68,12 +58,6 @@
             <Call module="bind_scope" in={$in} />
 
             <Return value={$ctx.bind_scope} />
-        </Case>
-
-        <Case value={Scopes.Phase.FinishDeclarations}>
-            <Call module="publish_scope" in={$in} />
-
-            <Return value={$ctx.publish_scope} />
         </Case>
     </Switch>
 

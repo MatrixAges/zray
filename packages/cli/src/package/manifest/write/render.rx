@@ -3,14 +3,23 @@
 
     <Args in={Manifest.Input} out={string} />
 
-    <Call fn="identity" in={$in.identity} />
+    <Call
+        fn="identity"
+        in={$in.pick([
+            "name",
+            "version",
+            "entry",
+            "library"
+        ])}
+    />
+
     <Call fn="exports" in={$in.exports} />
 
     <Call
         fn="visibility"
         in={{
             private: $in.private,
-            has_exports: $in.exports.count != 0
+            has_exports: $in.exports.length != 0
         }}
     />
 
@@ -23,23 +32,9 @@
     />
 
     <Call fn="workspace" in={$in.workspace} />
-    <Call fn="interfaces" in={$in.interfaces} />
-
-    <Call
-        fn="externals"
-        in={{
-            rows: $in.externals,
-            implementations: $in.implementations
-        }}
-    />
-
-    <Call
-        fn="modules"
-        in={{
-            rows: $in.modules,
-            aliases: $in.aliases
-        }}
-    />
+    <Call fn="interfaces" in={$in.native_interfaces} />
+    <Call fn="externals" in={$in.externals} />
+    <Call fn="modules" in={$in.native_modules} />
 
     <Call
         fn="paths"

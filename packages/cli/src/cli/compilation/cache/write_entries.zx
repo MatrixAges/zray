@@ -1,0 +1,26 @@
+import { Operation } from "./model"
+
+import type { Effect, WriteWalk } from "./model"
+
+export type Input = WriteWalk
+
+export type Output = WriteWalk
+
+export default function (in: Input): Output {
+    const { dirty, index, is_native } = in
+
+    const pending: Effect? = match {
+        dirty[index] => {
+            operation: Operation.Save,
+            is_native,
+            index
+        },
+        _ => null
+    }
+
+    return {
+        ...in,
+        index: index + 1,
+        pending
+    }
+}

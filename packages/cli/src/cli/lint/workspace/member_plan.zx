@@ -4,12 +4,13 @@ import resolvePathParts from "../../standard/path/resolve"
 import { manifest_file } from "../const"
 
 import type { Input as Configuration } from "../../configuration/model"
+import type { Options } from "../../options"
 import type { Member as Input } from "./model"
 
 export type Output = {
     path: string,
-    semantic: bool,
-    configuration: Configuration
+    options?: Options,
+    configuration?: Configuration
 }
 
 export default function (in: Input): Output {
@@ -23,9 +24,21 @@ export default function (in: Input): Output {
         manifest_file
     ])
 
+    if (member.entry || member.has_exports) {
+        return {
+            path,
+            options: {
+                ...in.options,
+                input: path,
+                project: plan.root_manifest,
+                workspace_lint: false,
+                semantic_lint: true
+            }
+        }
+    }
+
     return {
         path,
-        semantic: member.entry || member.has_exports,
         configuration: {
             ...in.configuration,
             path,

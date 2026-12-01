@@ -9,7 +9,6 @@ const seed = @import("result_seed.zig");
 pub const eligible = @import("result_seed.zig").eligible;
 pub const candidate = @import("result_seed.zig").candidate;
 pub const lower = seed.lower;
-pub const buffered = seed.buffered;
 
 pub fn applyProjection(lowering: *Lower, request: anytype) Lower.Error!u32 {
     var scratch = std.heap.ArenaAllocator.init(lowering.workspace);

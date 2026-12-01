@@ -1,21 +1,110 @@
-import { ModuleFunctionForm } from "lowering_host"
+import bytes from "std:bytes"
+import integers from "std:integer"
+import path from "std:path"
+import claim from "core/bytes/index/claim"
+import readBool from "core/column_view/bool"
+import readU32 from "core/column_view/u32"
+import memory from "memory"
 
-import { unnamed_parameter } from "../module/const"
+import { FunctionForm } from "../../../module/workflow/model"
+import select from "../module/select"
 
-export type Input = ModuleFunctionForm
+import type { Index } from "core/bytes/index/model"
+import type { ReadColumn } from "memory"
 
-export type Output = {
-    native: bool,
-    regular: bool,
-    value: bool,
-    parameter_name: string
+export type Units = {
+    ids: ReadColumn,
+    regular: ReadColumn,
+    count: u64
 }
 
+export type Input = {
+    units: Units,
+    names: string[],
+    native_modules: u32?[],
+    value_functions: bool[]
+}
+
+export type Signature = {
+    id: u32,
+    name: u8[],
+    native: bool,
+    regular: bool,
+    value: bool
+}
+
+export type Output = Signature[]?
+
 export default function (in: Input): Output {
-    return {
-        native: in == ModuleFunctionForm.Native,
-        regular: in != ModuleFunctionForm.Value,
-        value: in != ModuleFunctionForm.Regular,
-        parameter_name: unnamed_parameter
+    const dot = bytes.fromText(".")[0]
+
+    const seen: Index = {
+        keys: [],
+        values: [],
+        buckets: []
     }
+
+    const signatures: Signature[] = []
+
+    return loop({
+        index: 0,
+        seen,
+        signatures,
+        valid: true
+    }, {
+        while: state => state.valid && state.index < in.units.count,
+        next: state => {
+            const id = readU32({
+                ...in.units.ids,
+                row: state.index
+            })
+            const index = integers.widen(id)
+
+            if (index >= in.names.length) {
+                state.valid = false
+            } else {
+                const basename = bytes.fromText(path.basename(in.names[index]))
+                const last = bytes.lastIndexOfScalar(basename, dot) ?? 0
+                const name = match {
+                    last == 0 => basename,
+                    _ => memory.borrowU8Range(basename, 0, last)
+                }
+
+                const named = claim({
+                    index: state.seen,
+                    key: name,
+                    value: id
+                })
+
+                state.seen = named.index
+
+                if (named.previous == null) {
+                    const form = select({
+                        external: in.native_modules[index] != null,
+                        value_function: in.value_functions[index],
+                        pointer_variant: readBool({
+                            column: in.units.regular,
+                            row: state.index
+                        })
+                    })
+
+                    state.signatures = state.signatures.push({
+                        id,
+                        name,
+                        native: form == FunctionForm.Native,
+                        regular: form != FunctionForm.Value,
+                        value: form == FunctionForm.RegularAndValue ||
+                            form == FunctionForm.Value
+                    })[0]
+                }
+            }
+
+            state.index += 1
+        },
+        return: state => {
+            const invalid: Signature[]? = null
+
+            return state.valid ? state.signatures : invalid
+        }
+    })
 }

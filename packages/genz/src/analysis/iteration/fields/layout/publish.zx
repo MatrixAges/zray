@@ -1,6 +1,7 @@
-import { publishAstRows } from "ast_rows"
+import { AstPayloadOwnership, publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import empty from "../../../../ast/expressions/empty"
 import effects from "../../../../ast/rows/effects"
 import publishBinding from "../../../../ast/statements/publish_binding"
 
@@ -38,9 +39,36 @@ export default function (in: Input): Output {
         }
     })
 
-    const published_effects = publishAstRows(
+    const expressions = built.expressions
+
+    const published_expressions = publishAstRows(
         writer,
         {
+            expression: {
+                source: {
+                    ...empty({}),
+                    ...expressions.pick([
+                        "tags",
+                        "offsets",
+                        "identifier"
+                    ])
+                },
+                details: {
+                    layouts: {
+                        ...expressions.pick([
+                            "optional_type",
+                            "struct_type_start",
+                            "struct_type_len",
+                            "const_pointer"
+                        ]),
+                        pointer: [],
+                        const_slice: [],
+                        primitive: [],
+                        tuple_type: []
+                    }
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            },
             effects: effects([
                 built.serial,
                 false
@@ -49,7 +77,6 @@ export default function (in: Input): Output {
     )
 
     return {
-        expressions: built.expressions,
         root: built.root,
         span
     }

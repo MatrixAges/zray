@@ -1,6 +1,6 @@
-import { Origin, Status } from "./model"
+import { Origin } from "./model"
 
-import type { Input, Output } from "./model"
+import type { Cursor as Input, Request as Output } from "./model"
 
 export default function (in: Input): Output {
     const { plan, row } = in
@@ -12,15 +12,11 @@ export default function (in: Input): Output {
     }
 
     return {
-        status: Status.Ready,
-        capacity: 0,
-        request: {
-            origin,
-            index: match origin {
-                Origin.Owned => row,
-                Origin.Borrowed => row - plan.owned,
-                _ => plan.linked[row - plan.source_end]
-            }
+        origin,
+        index: match origin {
+            Origin.Owned => row,
+            Origin.Borrowed => row - plan.owned,
+            _ => plan.linked[row - plan.source_end]
         }
     }
 }

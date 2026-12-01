@@ -1,0 +1,32 @@
+<Module>
+    <Type from="workflow" as="Preparation" />
+    <Type from="../../package/workspace/source/model" as="Ownership" />
+
+    <Args in={Preparation.ScopeCheck} out={Preparation.PathFailure?} />
+
+    <Call
+        module="../../package/workspace/source/scoped"
+        in={{
+            registration: $in.registration,
+            path: $in.source_path,
+            roots: $in.scope_roots,
+            windows: $in.windows
+        }}
+    />
+
+    <Switch on={$ctx.scoped}>
+        <Case value={Ownership.Status.Outside}>
+            <Return value={Preparation.PathFailure.UndeclaredPackageSource} />
+        </Case>
+
+        <Case value={Ownership.Status.Alias}>
+            <Return value={Preparation.PathFailure.PackageSourceMustUsePhysicalPath} />
+        </Case>
+
+        <Case value={Ownership.Status.Undeclared}>
+            <Return value={Preparation.PathFailure.SourceBelongsToUndeclaredPackage} />
+        </Case>
+    </Switch>
+
+    <Return value={null} />
+</Module>

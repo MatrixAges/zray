@@ -1,7 +1,9 @@
 import type { Input as StoreAdapter } from "../../store/adapter/execute"
-import type { Request } from "./model"
+import type { Request, StoreAccess } from "./model"
 
-export type Input = Request.Pick("frame", "writer", "store", "pointer")
+export type Input = Request.Pick("frame", "writer", "pointer") & {
+    store: StoreAccess
+}
 
 export type Output = StoreAdapter?
 

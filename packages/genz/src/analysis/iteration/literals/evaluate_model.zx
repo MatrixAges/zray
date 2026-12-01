@@ -1,3 +1,5 @@
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
 import type { Target } from "../../aggregate/binding/publication"
 import type { Input as Literal } from "./model"
 
@@ -8,3 +10,25 @@ export type Input = Target &
         operands: u32[],
         fields?: u32[]
     }
+
+export type Columns = Expressions.Pick(
+    "kinds",
+    "types",
+    "payloads",
+    "sequence_first",
+    "sequence_count",
+    "sequence_items",
+    "object_count",
+    "object_first",
+    "object_field_indices",
+    "object_field_values",
+    "object_evaluation_first",
+    "object_evaluation_count",
+    "object_evaluation_values"
+)
+
+export type Source = Target & {
+    types: Table,
+    expressions: Columns,
+    id: u32
+}

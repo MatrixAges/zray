@@ -163,35 +163,34 @@ pub const Represent = struct {
         return Scope.activate(self, .Represented, .{ .cache = cache, .state_active = true });
     }
     fn represent(self: *Lower) Lower.Error!Cache {
-        const entry = @import("generated_convert_represented_cache");
+        const entry = @import("generated_state_entry_emit");
         const Input = std.meta.Child(entry.Input);
+        const Facts = std.meta.Child(@FieldType(Input, "facts"));
         var arena = std.heap.ArenaAllocator.init(self.workspace);
         var storage: [1024]u8 = undefined;
         var memory = std.heap.BufferFirstAllocator.init(&storage, arena.allocator());
 
         defer arena.deinit();
 
-        const scratch = memory.allocator();
         const map = self.cache.state;
+        var types: emission.Types = undefined;
+        var tables: emission.Tables = undefined;
+        const ast_writer = AstWriterStorage.init(self);
+        const writer = ast_writer.bind();
+        const source = emission.borrowSource(self, &writer, &types, &tables);
 
-        const source: Input = .{
+        const facts: Facts = .{
             .count = map.count,
             .metadata = map.metadata.items,
             .keys = map.keys.items,
             .values = map.values.items,
             .types = self.program.expressions.types,
-            .queries = zx.columns.slice(@FieldType(Input, "queries"), self.state_plan.queries),
+            .queries = source.queries,
         };
 
-        const jobs = entry.executeIn(scratch, &source) catch |err| return failure(err);
-        const converted = try scratch.alloc(u32, jobs.slots.len);
+        const result = entry.executeIn(memory.allocator(), &.{ .source = &source, .facts = &facts }) catch |err| return failure(err);
 
-        for (jobs.values, jobs.layouts, converted) |value, layout, *result| {
-            const id: ?ir.TypeId = if (layout) |row| @fromBackingInt(row) else null;
-            result.* = @backingInt(try emit(self, id, @fromBackingInt(value)));
-        }
-
-        return publish(self.allocator, source.keys, jobs.slots, converted);
+        return publish(self.allocator, facts.keys, result.slots, result.values);
     }
     fn publish(allocator: std.mem.Allocator, keys: []const u32, slots: []const u64, values: []const u32) Lower.Error!Cache {
         const entry = @import("generated_state_entry_publish");
@@ -199,33 +198,6 @@ pub const Represent = struct {
         const output = entry.executeState(allocator, &input) catch |err| return failure(err);
 
         return .{ .state = zx.columns.view(@FieldType(Cache, "state"), output) };
-    }
-    fn emit(self: *Lower, layout: ?ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-        const entry = @import("generated_state_entry_emit");
-        const EmitCall = std.meta.Child(entry.Input);
-        const EmitInput = std.meta.Child(@FieldType(EmitCall, "entry"));
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [std.heap.page_size_min]u8 = undefined;
-        var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-        defer scratch.deinit();
-
-        const allocator = buffered.allocator();
-        var boundary: emission.Capture = undefined;
-        const capture = emission.captureBoundary(self, &boundary);
-        const common = if (layout) |id| try emission.prepareMode(self, allocator, id, value, .Value, capture) else null;
-        const input: EmitInput = .{ .conversion = if (common) |*prepared| prepared else null, .value = @backingInt(value) };
-        const ast_writer = AstWriterStorage.init(self);
-        const writer = ast_writer.bind();
-
-        const call: EmitCall = .{
-            .writer = @ptrCast(&writer),
-            .entry = &input,
-        };
-
-        const root = entry.executeIn(allocator, &call) catch |err| return failure(err);
-
-        return @fromBackingInt(root);
     }
     fn failure(err: anyerror) Lower.Error {
         return switch (err) {

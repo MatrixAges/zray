@@ -6,7 +6,6 @@ const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const Iteration = @import("../iteration_value/root.zig");
 const regular_entry = @import("generated_lower_parallel");
-const buffered_entry = @import("generated_lower_buffered");
 const value_entry = @import("generated_lower_value");
 const Probe = @import("../expression_map.zig").Probe;
 
@@ -68,46 +67,19 @@ pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Low
 
     defer scratch.deinit();
 
-    if (active) |context| {
-        const Input = std.meta.Child(buffered_entry.Input);
-        const Buffered = std.meta.Child(@FieldType(Input, "buffered"));
-        const symbols = context.symbols.view(std.meta.Child(@FieldType(Buffered, "symbols")));
-
-        const input: Input = .{
-            .frame = @ptrCast(self),
-            .writer = @ptrCast(&writer),
-            .references = zx.columns.pointer(@FieldType(Input, "references"), &references),
-            .splice = zx.columns.pointer(@FieldType(Input, "splice"), &splice),
-            .id = @backingInt(id),
-            .buffered = &.{
-                .regular = &self.cache.view(std.meta.Child(@FieldType(Buffered, "regular"))),
-                .value_functions = self.value_functions,
-                .field_names = self.program.types.field_names,
-                .type_kinds = self.program.types.kinds,
-                .type_first = self.program.types.first,
-                .plan_expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Buffered, "plan_expressions")), table),
-                .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Buffered, "expressions")), table),
-                .mutation = &zx.columns.borrow(std.meta.Child(@FieldType(Buffered, "mutation")), table),
-                .layouts = zx.columns.slice(@FieldType(Buffered, "layouts"), self.layout_types),
-                .inline_lists = context.inline_lists,
-                .symbols = &symbols,
-                .probe = &probe.view(std.meta.Child(@FieldType(Buffered, "probe"))),
-                .cache = &context.cache.view(ActiveCache),
-                .argument_id = if (context.argument) |argument| @backingInt(argument.id) else null,
-                .argument_value = if (context.argument) |argument| @backingInt(argument.value) else null,
-                .store_backed = self.placement.store_backed,
-            },
-        };
-
-        const output = buffered_entry.executeIn(memory.allocator(), &input) catch |err| return executionFailure(err);
-
-        if (output.reused) try context.reads.increment(self.allocator, id);
-        if (output.used_symbol) |symbol| self.used[symbol] = true;
-
-        return @fromBackingInt(output.expression);
-    }
-
     const Input = std.meta.Child(regular_entry.Input);
+    const Buffered = std.meta.Child(std.meta.Child(@FieldType(Input, "buffered")));
+
+    const buffered: Buffered = if (active) |context| .{
+        .layouts = zx.columns.slice(@FieldType(Buffered, "layouts"), self.layout_types),
+        .inline_lists = context.inline_lists,
+        .symbols = &context.symbols.view(std.meta.Child(@FieldType(Buffered, "symbols"))),
+        .probe = &probe.view(std.meta.Child(@FieldType(Buffered, "probe"))),
+        .argument_id = if (context.argument) |argument| @backingInt(argument.id) else null,
+        .argument_value = if (context.argument) |argument| @backingInt(argument.value) else null,
+        .store_backed = self.placement.store_backed,
+    } else undefined;
+
     const Store = std.meta.Child(@FieldType(Input, "store"));
     const Expressions = std.meta.Child(@FieldType(Input, "expressions"));
     const expressions = zx.columns.borrow(Expressions, table);
@@ -140,7 +112,7 @@ pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Low
         .references = &references,
         .types = &types,
         .id = @backingInt(id),
-        .parallel = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "parallel")), table),
+        .buffered = if (active != null) &buffered else null,
     };
 
     var launch: RegularStore = undefined;
@@ -148,6 +120,8 @@ pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Low
     launch = &host.launch.state;
 
     const output = regular_entry.executeIn(memory.allocator(), &input, &host) catch |err| return executionFailure(err);
+
+    if (output.reused orelse false) try active.?.reads.increment(self.allocator, id);
 
     self.uses_context = self.uses_context or output.uses_context;
     self.uses_io = self.uses_io or output.uses_io;
@@ -202,13 +176,13 @@ fn executionFailure(err: anyerror) Lower.Error {
     };
 }
 
-pub fn lowerMatch(self: *Lower, selection: ir.MatchRow, layout: bool) Lower.Error!node.ExpressionId {
-    if (!@import("genz_options").generated_analysis) return if (layout) @import("../match/seed.zig").lowerValue(self, selection) else @import("../match/seed.zig").lower(self, selection);
+pub fn lowerMatch(self: *Lower, id: ir.ExprId, layout: bool) Lower.Error!node.ExpressionId {
+    const table: *const ir.ExpressionTable = &self.program.expressions;
+    const subject = if (table.match_subjects[table.payloads[@backingInt(id)]]) |row| @as(ir.ExprId, @fromBackingInt(row)) else null;
+    const previous = if (subject) |key| self.cache.get(key) else null;
 
-    const previous = if (selection.subject) |id| self.cache.get(id) else null;
-
-    defer if (selection.subject) |id| {
-        if (self.cache.get(id) != previous) self.cache.restoreEntry(self.allocator, id, previous);
+    defer if (subject) |key| {
+        if (self.cache.get(key) != previous) self.cache.restoreEntry(self.allocator, key, previous);
     };
 
     var scratch = std.heap.ArenaAllocator.init(self.workspace);
@@ -217,37 +191,23 @@ pub fn lowerMatch(self: *Lower, selection: ir.MatchRow, layout: bool) Lower.Erro
 
     defer scratch.deinit();
 
-    const allocator = buffered.allocator();
     const entry = @import("generated_lower_match_result");
     const Input = std.meta.Child(entry.Input);
-    const Labels = std.meta.Child(@FieldType(Input, "source"));
-    const Binary = std.meta.Child(@FieldType(Input, "binary_expressions"));
-    const expressions = zx.columns.borrow(std.meta.Child(@FieldType(Labels, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions));
-    const binary_expressions = zx.columns.borrow(Binary, @as(*const ir.ExpressionTable, &self.program.expressions));
-    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Labels, "types")), self.program.types);
-
-    const labels: Labels = .{
-        .expressions = &expressions,
-        .types = &types,
-        .subject = if (selection.subject) |id| @backingInt(id) else null,
-        .conditions = selection.arms.conditions[0..selection.arms.len],
-    };
-
+    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
     const ast_writer = AstWriterStorage.init(self);
     const writer = ast_writer.bind();
 
     const input: Input = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(&writer),
-        .binary_expressions = &binary_expressions,
-        .source = &labels,
-        .results = selection.arms.results[0..selection.arms.len],
-        .fallback = @backingInt(selection.fallback),
+        .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), table),
+        .types = &types,
+        .id = @backingInt(id),
         .layout = layout,
     };
 
     const publisher: CachePublisher = .{ .lowering = self };
-    const output = entry.executeIn(allocator, &input, publisher) catch |err| return executionFailure(err);
+    const output = entry.executeIn(buffered.allocator(), &input, publisher) catch |err| return executionFailure(err);
 
     return @fromBackingInt(output);
 }
@@ -292,12 +252,10 @@ pub const Native = struct {
         const row = self.program.expression(expression);
 
         return @backingInt(switch (operation) {
-            .Match => try lowerMatch(self, row.value.match_expr, false),
-            .ValueMatch => try lowerMatch(self, row.value.match_expr, true),
+            .Match, .ValueMatch => try lowerMatch(self, expression, operation == .ValueMatch),
             .Object => try aggregate.object(self, expression, row.value.object),
             .ValueObject => try aggregate.objectValue(self, expression),
-            .BufferedList => try @import("../iteration_value/root.zig").Literals.lowerList(self.iteration_value.?, row.type_id, row.value.list),
-            .BufferedAggregate => try @import("../iteration_value/root.zig").Literals.lowerAggregate(self.iteration_value.?, expression),
+            .BufferedList, .BufferedAggregate => try Iteration.Literals.lower(self.iteration_value.?, expression, row),
             .Collection => try collections.run(self, expression, null, false),
             .CollectionLayout => try collections.run(self, expression, try self.layoutExpr(row.type_id), false),
             .BufferedCollection => try collections.run(self, expression, try mode_types.get(self.iteration_value.?, row.type_id), false),

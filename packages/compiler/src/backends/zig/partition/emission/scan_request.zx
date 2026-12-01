@@ -1,0 +1,21 @@
+import { batch_size } from "../scanning/const"
+
+import type { Index } from "core/bytes/index/model"
+import type { ScanRequest as Output } from "./model"
+
+export type Input = {
+    length: u64,
+    index: Index
+}
+
+export default function (in: Input): Output {
+    const { index, length } = in
+
+    const partial: u64 = length % batch_size == 0 ? 0 : 1
+
+    return {
+        index,
+        length,
+        batches: length / batch_size + partial
+    }
+}

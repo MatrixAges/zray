@@ -1,0 +1,28 @@
+import type { Resolved } from "native_scope_host"
+
+export type Input = {
+    names: string[],
+    bindings: Resolved[],
+    requested: string
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const missing: string? = null
+
+    return loop({
+        row: in.names.length,
+        target: missing
+    }, {
+        while: state => state.row != 0 && state.target == null,
+        next: state => {
+            state.row -= 1
+
+            if (in.names[state.row] == in.requested) {
+                state.target = in.bindings[state.row].identity
+            }
+        },
+        return: state => state.target
+    })
+}

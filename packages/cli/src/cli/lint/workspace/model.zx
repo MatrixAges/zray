@@ -1,7 +1,8 @@
 import type {
     Input as ConfigurationInput,
-    Result as ConfigurationResult
+    Report as ConfigurationReport
 } from "../../configuration/model"
+import type { Options } from "../../options"
 import type { Snapshot } from "../../package/workspace/collection/model"
 import type { WorkspacePlan } from "../data"
 import type { WorkspaceOutcome } from "../model"
@@ -13,6 +14,7 @@ export enum Stage {
 }
 
 export type Input = {
+    options: Options,
     configuration: ConfigurationInput,
     plan: WorkspacePlan,
     index: u64,
@@ -24,12 +26,14 @@ export type Step = {
     stage: Stage,
     status?: WorkspaceOutcome,
     path?: string,
-    configuration?: ConfigurationResult,
+    member_options?: Options,
+    configuration?: ConfigurationReport,
     index?: u64,
     valid?: bool
 }
 
 export type Member = {
+    options: Options,
     plan: WorkspacePlan,
     configuration: ConfigurationInput,
     index: u64

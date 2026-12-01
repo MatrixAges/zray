@@ -1,4 +1,3 @@
-const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
@@ -7,7 +6,7 @@ const Context = @import("../iteration_value/root.zig");
 const Consumer = @import("../iteration_consumer.zig").Consumer;
 
 const Plan = struct {
-    preparation: enum { BufferedConsumer, DeepConsumer, Consumer, ConvertedConsumer, Unit, Reserve, Block, Layout, Pointer },
+    preparation: enum { DeepConsumer, Consumer, ConvertedConsumer, Unit, Block, Layout, Pointer },
     completion: enum { Prepared, State, GuardPrepared, GuardState, GuardDeep, GuardConstruct },
 };
 
@@ -61,7 +60,7 @@ pub const Result = struct {
     fn seedPlan(config: Result) Plan {
         if (config.consumer != null) {
             const action: Preparation = if (config.deep)
-                if (config.context.inline_lists) .BufferedConsumer else .DeepConsumer
+                .DeepConsumer
 
             else if (config.converted)
                 .ConvertedConsumer
@@ -104,31 +103,20 @@ const Publication = struct {
     prefix: Prefix,
     fn prepare(self: *const Publication, action: Preparation) Lower.Error!node.ExpressionId {
         return switch (action) {
-            .BufferedConsumer => self.deep(true),
-            .DeepConsumer => self.deep(false),
+            .DeepConsumer => self.deep(),
             .Consumer => self.project(false),
             .ConvertedConsumer => self.project(true),
             .Unit => self.lowering.builder.expression(.unit),
-            .Reserve => self.reserve(),
             .Block, .Layout, .Pointer => self.wrap(action),
         };
     }
-    fn deep(self: *const Publication, buffered: bool) Lower.Error!node.ExpressionId {
+    fn deep(self: *const Publication) Lower.Error!node.ExpressionId {
         const consumer = self.config.consumer.?;
 
-        return if (buffered)
-            @import("../iteration_value/result.zig").buffered(self.config.context, self.body, consumer, self.state)
-        else
-            @import("../iteration_value/result.zig").lower(self.lowering, consumer, self.state);
+        return @import("../iteration_value/result.zig").lower(self.lowering, consumer, self.state);
     }
     fn project(self: *const Publication, converted: bool) Lower.Error!node.ExpressionId {
         return readProjection(self.lowering, self.body, self.config.consumer.?, self.state, converted);
-    }
-    fn reserve(self: *const Publication) Lower.Error!node.ExpressionId {
-        const lowering = self.lowering;
-        lowering.serial = std.math.add(usize, lowering.serial, 1) catch return error.OutOfMemory;
-
-        return self.state;
     }
     fn wrap(self: *const Publication, action: Preparation) Lower.Error!node.ExpressionId {
         return wrapResult(self.lowering, self.config.type_id, self.state, action);
@@ -170,7 +158,7 @@ fn readProjection(lowering: *Lower, body: *Context.Statements, consumer: Consume
 }
 
 fn wrapResult(lowering: *Lower, type_id: ir.TypeId, state: node.ExpressionId, action: Preparation) Lower.Error!node.ExpressionId {
-    var inner: Context.Statements =  .empty;
+    var inner: Context.Statements = .empty;
     const value = if (action == .Block) state else try @import("../state_value/conversion.zig").convert(lowering, &inner, type_id, state, if (action == .Layout) .layout else .pointer);
 
     return aggregate.finish(lowering, &inner, value);

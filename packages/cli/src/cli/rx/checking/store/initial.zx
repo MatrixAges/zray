@@ -1,16 +1,17 @@
 import { Phase } from "./model"
 
-import type { Input as Request } from "./model"
+import type { Input as Check, Roots } from "./model"
 
-export type Input = u64
+export type Input = Roots
 
-export type Output = Request
+export type Output = Check
 
 export default function (in: Input): Output {
     return {
+        ...in,
         phase: Phase.Start,
-        root_count: in,
         index: 0,
+        seen: [],
         valid: false
     }
 }

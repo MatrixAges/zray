@@ -8,12 +8,8 @@ import read from "../read/evaluate"
 import { ReadAction } from "../read/model"
 import readReference from "../read/reference"
 import requireRow from "../require_row"
-import conditional from "./conditional"
-import endianness from "./endianness"
-import endiannessCandidate from "./endianness/candidate"
 import operator from "./operator"
 import prepareRead from "./read_request"
-import store from "./store"
 
 import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
@@ -48,54 +44,6 @@ export default function (in: Input): Output {
 
     const payload = integers.widen(expressions.payloads[integers.widen(id)])
 
-    if (kind == ExpressionKind.Binary && endiannessCandidate({
-        operator: expressions.binary_operators[payload],
-        kinds: expressions.kinds,
-        left: expressions.binary_left[payload],
-        right: expressions.binary_right[payload]
-    })) {
-        const folded = endianness({
-            writer,
-            expressions: expressions.pick([
-                "kinds",
-                "payloads",
-                "strings",
-                "binary_operators",
-                "binary_left",
-                "binary_right",
-                "call_functions",
-                "call_arguments"
-            ]),
-            functions: in.functions,
-            native_names: in.native_names,
-            payload
-        })
-
-        if (folded != null) {
-            return {
-                expression: folded,
-                uses_context: false,
-                uses_io: false
-            }
-        }
-    }
-
-    if (kind == ExpressionKind.StoreGet) {
-        return {
-            expression: store({
-                frame,
-                writer,
-                store: in.store,
-                types,
-                slot: expressions.stores[payload],
-                id,
-                type_id
-            }),
-            uses_context: true,
-            uses_io: false
-        }
-    }
-
     if (kind == ExpressionKind.Reference) {
         const symbol = expressions.references[payload]
 
@@ -113,13 +61,6 @@ export default function (in: Input): Output {
             uses_io: false
         }
     }
-
-    const conditional_expressions = expressions.pick([
-        "payloads",
-        "conditional_conditions",
-        "conditional_yes",
-        "conditional_no"
-    ])
 
     if (kind == ExpressionKind.Capture) {
         return {
@@ -192,13 +133,6 @@ export default function (in: Input): Output {
             types,
             id,
             binary: true
-        }),
-        ExpressionKind.Conditional => conditional({
-            frame,
-            writer,
-            expressions: conditional_expressions,
-            id,
-            value: false
         }),
         ExpressionKind.Match => host.lowerTerm(frame, id, LowerTerm.Match),
         ExpressionKind.Object => host.lowerTerm(frame, id, LowerTerm.Object),

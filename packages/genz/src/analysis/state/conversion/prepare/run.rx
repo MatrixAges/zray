@@ -3,25 +3,42 @@
 
     <Args in={Preparation.Input} out={Preparation.Output} />
 
+    <Call
+        fn="facts"
+        in={{
+            source: $in.source,
+            type_id: $in.type_id,
+            mode: $in.mode
+        }}
+    />
+
     <If on={$in.check_view}>
-        <Call fn="represented" in={$in.view.source.source} />
+        <Call fn="represented" in={$ctx.facts} />
 
         <If on={!$ctx.represented}>
             <Return value={null} />
         </If>
     </If>
 
-    <Call fn="../is_view" in={$in.view.source.source.mode} />
+    <Call fn="../is_view" in={$in.mode} />
 
     <If on={$ctx.is_view}>
+        <Call
+            fn="view_request"
+            in={{
+                source: $in.source,
+                facts: $ctx.facts
+            }}
+        />
+
         <If on={$in.check_view}>
             <Call
                 fn="../view/satisfy"
                 in={{
-                    frame: $in.view.frame,
-                    source: $in.view.source,
-                    type_id: $in.view.source.source.root,
-                    mode: $in.view.source.source.mode
+                    frame: $in.source.frame,
+                    source: $ctx.view_request.source,
+                    type_id: $in.type_id,
+                    mode: $in.mode
                 }}
             />
 
@@ -30,7 +47,7 @@
             </If>
         </If>
 
-        <Call fn="../view/walk" in={$in.view} />
+        <Call fn="../view/walk" in={$ctx.view_request} />
 
         <Call
             fn="finish"
@@ -43,7 +60,7 @@
         <Return value={$ctx.finish} />
     </If>
 
-    <Call module="../plan/build" in={$in.view.source.source} />
+    <Call module="../plan/build" in={$ctx.facts} />
 
     <Call
         fn="finish"

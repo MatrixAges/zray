@@ -1,31 +1,19 @@
 <Module>
     <Type from="model" as="Application" />
 
-    <Args in={Application.Input} out={Application.Output} />
+    <Args in={Application.Input} out={Application.Status} />
 
-    <Switch on={$in.phase}>
-        <Case value={Application.Phase.Prepare}>
-            <Call fn="capacity" in={$in.plan.count} />
+    <Call fn="start_application" in={$in} />
 
-            <Return value={$ctx.capacity} />
-        </Case>
+    <Loop on={$in.row < $in.plan.count && $in.status == Application.Status.Ready}>
+        <Call module="application_next" />
+    </Loop>
 
-        <Case value={Application.Phase.Select}>
-            <Call fn="select" in={$in} />
+    <If on={$ctx.application_next.status != Application.Status.Ready}>
+        <Return value={$ctx.application_next.status} />
+    </If>
 
-            <Return value={$ctx.select} />
-        </Case>
+    <Call fn="coverage" in={$ctx.application_next} />
 
-        <Case value={Application.Phase.Admit}>
-            <Call fn="admit" in={$in} />
-
-            <Return value={$ctx.admit} />
-        </Case>
-
-        <Default>
-            <Call fn="coverage" in={$in} />
-
-            <Return value={$ctx.coverage} />
-        </Default>
-    </Switch>
+    <Return value={$ctx.coverage} />
 </Module>

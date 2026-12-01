@@ -1,0 +1,73 @@
+<Module>
+    <Type from="store_source" as="Store" />
+
+    <Args in={Store.Input} out={u32} />
+
+    <Call fn="store_source" in={$in} />
+    <Call fn="../../../ast/rows/counts.astExpressionCount" in={$in.writer} />
+
+    <Call
+        fn="../../access/store"
+        in={{
+            ...$ctx.store_source.access,
+            expression_base: $ctx.astExpressionCount
+        }}
+    />
+
+    <Call fn="store_source.requireAllocation" in={$ctx.store.valid} />
+
+    <Call
+        fn="store_source.publishAstRows"
+        in={[
+            $in.writer,
+            {
+                expression: {
+                    source: $ctx.store.nodes,
+                    ownership: Store.AstPayloadOwnership.Borrowed
+                }
+            }
+        ]}
+    />
+
+    <Call
+        module="store_observe"
+        in={{
+            writer: $in.writer,
+            slot: $ctx.store_source.slot,
+            ephemeral: $ctx.store_source.ephemeral,
+            value: $ctx.store.root
+        }}
+    />
+
+    <If on={$ctx.store.result == Store.Result.Direct}>
+        <Return value={$ctx.store_observe} />
+    </If>
+
+    <If on={$ctx.store.result == Store.Result.BorrowedList}>
+        <Call
+            fn="../../state/list/emit_borrowed"
+            in={{
+                lower: $in.frame,
+                writer: $in.writer,
+                type_id: $in.type_id,
+                value: $ctx.store_observe
+            }}
+        />
+
+        <Return value={$ctx.emit_borrowed} />
+    </If>
+
+    <Call
+        fn="../read/represented"
+        in={{
+            ...$in.pick([
+                "frame",
+                "writer",
+                "type_id"
+            ]),
+            value: $ctx.store_observe
+        }}
+    />
+
+    <Return value={$ctx.represented} />
+</Module>

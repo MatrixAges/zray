@@ -4,8 +4,8 @@
 
     <Args in={Scopes.Input} out={Scopes.Input} />
 
-    <If on={$in.window != null}>
-        <Call fn="index.checkModules" in={$in.workspace.modules} />
+    <If on={$in.window != null && $in.manifest != null}>
+        <Call fn="index.checkModules" in={$in.manifest.native_modules} />
 
         <If on={$ctx.checkModules.status != Host.Admission.Valid}>
             <Return
@@ -21,10 +21,7 @@
             fn="resolve_names"
             in={{
                 window: $in.window,
-                local: {
-                    items: $in.workspace.modules.names,
-                    length: $in.workspace.modules.count
-                }
+                modules: $in.manifest.native_modules
             }}
         />
 
@@ -36,22 +33,12 @@
             <Call
                 module="bind_row"
                 in={{
-                    ...$in.workspace.pick([
-                        "externals",
-                        "external_modules",
-                        "interfaces"
-                    ]),
+                    manifest: $in.manifest,
                     binding: {
                         window: $in.window,
-                        library: $in.workspace.library,
+                        library: $in.library,
                         registry: {
-                            index: {
-                                names: $in.workspace.modules.names,
-                                buckets: {
-                                    values: $ctx.checkModules.buckets
-                                },
-                                capacity: $ctx.checkModules.buckets.length
-                            },
+                            index: $ctx.checkModules.index,
                             names: $ctx.resolve_names
                         }
                     },
@@ -80,19 +67,24 @@
             }}
         />
 
-        <Return
-            value={{
-                ...$in,
-                phase: Scopes.Phase.FinishDeclarations,
-                waiting: true,
+        <Call fn="declaration_specifiers" in={$in.manifest} />
+
+        <Call
+            module="publish_scope"
+            in={{
+                scope: $in,
+                manifest: $in.manifest,
                 binding: $ctx.bind_row.binding,
                 declarations: {
                     ...$ctx.publish,
                     bindings: $ctx.bind_row.resolved,
-                    names: $ctx.resolve_names
+                    names: $ctx.resolve_names,
+                    specifiers: $ctx.declaration_specifiers
                 }
             }}
         />
+
+        <Return value={$ctx.publish_scope} />
     </If>
 
     <Return

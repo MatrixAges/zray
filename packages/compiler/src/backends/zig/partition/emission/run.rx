@@ -5,14 +5,38 @@
 
     <Store from="operation" as="partition" />
 
+    <Call fn="path_keys" in={$in.files.paths} />
+
+    <Call fn="../../path_index" />
+
+    <Call
+        fn="scan_request"
+        in={{
+            length: $in.files.bodies.count,
+            index: $ctx.path_index
+        }}
+    />
+
     <Call
         fn="submit"
-        in={null}
+        in={{
+            scan: $ctx.scan_request
+        }}
         setter={[$store.partition.operation]}
     />
 
     <Call fn="scanned" in={$store.partition.operation} />
-    <Call fn="../scanning/batch" in={$in.support} />
+
+    <Call
+        fn="../scanning/batch"
+        in={{
+            sources: $in.support,
+            index: $ctx.path_index,
+            first: 0,
+            end: $in.support.count,
+            need_inline_names: false
+        }}
+    />
 
     <If on={$ctx.batch.status != Partition.Status.Valid}>
         <Return value={$ctx.batch.status} />
@@ -25,8 +49,8 @@
         in={{
             ...$ctx.scanned,
             ...$ctx.support,
+            paths: $ctx.path_keys,
             ...$in.pick([
-                "paths",
                 "sizes",
                 "count"
             ])
@@ -43,6 +67,9 @@
 
     <Call
         fn="submit"
+        in={{
+            placement: $ctx.publish
+        }}
         setter={[$store.partition.operation]}
     />
 

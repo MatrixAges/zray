@@ -5,12 +5,6 @@ const Libraries = @import("library/inputs.zig");
 const Text = @import("sources/text.zig");
 const zx = @import("zx");
 
-pub fn readWithLibraries(io: std.Io, allocator: std.mem.Allocator, source: []const u8, project: compiler.project.Options, cache: *compiler.project.ParseCache, inputs: ?*Inputs, libraries: ?*Libraries) ![]const compiler.project.Source {
-    var traversal: Traversal = .{ .io = io, .allocator = allocator, .project = project, .cache = cache, .inputs = inputs, .libraries = libraries };
-
-    return (try readInternal(&traversal, source, false)).sources;
-}
-
 pub const Detected = struct { sources: []const compiler.project.Source, has_rx: bool };
 
 pub fn readDetectingRx(io: std.Io, allocator: std.mem.Allocator, source: []const u8, project: compiler.project.Options, cache: *compiler.project.ParseCache, inputs: ?*Inputs, libraries: ?*Libraries) !Detected {

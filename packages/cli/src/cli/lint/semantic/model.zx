@@ -1,6 +1,6 @@
 import type {
     Input as ConfigurationInput,
-    Result as ConfigurationResult
+    Report as ConfigurationReport
 } from "../../configuration/model"
 import type { LintItem, SemanticProject } from "../data"
 import type {
@@ -18,7 +18,6 @@ export enum Stage {
     Load,
     AnalyzeLibrary,
     CollectStore,
-    CollectTypes,
     CheckTypes,
     AnalyzeGateway,
     CheckSource,
@@ -28,7 +27,7 @@ export enum Stage {
 }
 
 export type Deferred = {
-    result?: ConfigurationResult
+    result?: ConfigurationReport
 }
 
 export type Input = SourceOptions & {
@@ -48,7 +47,7 @@ export type Step = {
     stage: Stage,
     outcome?: SemanticOutcome,
     failure?: ReachableFailure,
-    configuration?: ConfigurationResult,
+    configuration?: ConfigurationReport,
     manifest?: bool,
     path?: string,
     root?: string,

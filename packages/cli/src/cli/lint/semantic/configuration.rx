@@ -2,12 +2,12 @@
     <Type from="../model" as="Lint" />
     <Type from="../../configuration/model" as="Config" />
 
-    <Args in={Lint.SemanticConfiguration} out={Config.Result?} />
+    <Args in={Lint.SemanticConfiguration} out={Config.Report?} />
 
     <If on={$in.manifest}>
-        <Call module="../../configuration/run" in={$in.request} />
+        <Call module="../../configuration/report" in={$in.request} />
 
-        <Return value={$ctx.run} />
+        <Return value={$ctx.report} />
     </If>
 
     <Return value={null} />

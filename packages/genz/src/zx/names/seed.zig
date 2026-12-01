@@ -6,10 +6,6 @@ pub const Error = @import("../names.zig").Error;
 /// Which functions take `std.Io` and the process arguments, when the caller already has them.
 pub const Capabilities = @import("../names.zig").Capabilities;
 
-pub fn create(allocator: std.mem.Allocator, program: ir.Program, origins: anytype) Error!Names {
-    return createWith(allocator, program, origins, null);
-}
-
 pub fn createWith(allocator: std.mem.Allocator, program: ir.Program, origins: anytype, known: ?Capabilities) Error!Names {
     const type_names = try typeNamesIn(allocator, program, origins);
     const functions = try allocator.alloc([]const u8, program.functions.count());

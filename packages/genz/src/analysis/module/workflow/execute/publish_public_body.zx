@@ -1,0 +1,19 @@
+import { Request, Step } from "./operation"
+
+import type { PublicBody as Input } from "./operation"
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.emission.operation = {
+        step: Step.Entry,
+        request: Request.Done,
+        uses_parallel: false,
+        comparisons: [],
+        scalars: [],
+        named: false,
+        public_body: in
+    }
+}

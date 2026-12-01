@@ -3,10 +3,10 @@ import read from "core/integer/map/read"
 import count from "./count"
 
 import type { Key } from "core/integer/map/model"
-import type { Input as Count } from "./count"
 import type { Probe } from "./model"
 
-export type Input = Key & Count & {
+export type Input = Key & {
+    reads?: u64[],
     probe: Probe
 }
 
@@ -24,18 +24,16 @@ export default function (in: Input): Output {
         ]))
     }
 
-    if (value != null) {
-        return {
-            value,
-            reads: count(in.pick([
-                "key",
-                "reads"
-            ]))
-        }
-    }
+    const reads = in.reads
 
     return {
-        value: null,
-        reads: null
+        value,
+        reads: match {
+            value != null && reads != null => count({
+                key: in.key,
+                reads
+            }),
+            _ => null
+        }
     }
 }

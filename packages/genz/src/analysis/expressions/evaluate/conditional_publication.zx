@@ -1,0 +1,32 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import emptyExpressions from "../../../ast/expressions/empty"
+import emptyForms from "../../../ast/expressions/forms/empty"
+import emitConditional from "../../selection/conditional"
+
+import type { AstPublication as Output } from "ast_rows"
+import type { Input } from "../../selection/conditional"
+
+export { publishAstRows } from "ast_rows"
+
+export default function (in: Input): Output {
+    const emitted = emitConditional(in)
+
+    return {
+        expression: {
+            source: {
+                ...emptyExpressions({}),
+                tags: emitted.tags,
+                offsets: emitted.offsets
+            },
+            forms: {
+                ...emptyForms({}),
+                ...emitted.omit([
+                    "tags",
+                    "offsets"
+                ])
+            },
+            ownership: AstPayloadOwnership.Borrowed
+        }
+    }
+}

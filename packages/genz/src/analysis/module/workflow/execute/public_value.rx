@@ -1,0 +1,33 @@
+<Module>
+    <Type from="public_model" as="Entry" />
+
+    <Args in={Entry.ValueEntry} out={void} />
+
+    <Store from="emission" as="emission" />
+
+    <If on={$in.route.value == Entry.Value.Alias}>
+        <Call
+            module="public_alias"
+            in={{
+                writer: $in.writer,
+                state: false,
+                target: null
+            }}
+        />
+
+        <Else>
+            <Call
+                fn="publish_public_body"
+                in={{
+                    name: $in.route.name,
+                    aggregate: $in.route.value == Entry.Value.Aggregate,
+                    exported: false,
+                    public_value_output: $in.route.public_value_output,
+                    wrapper: false,
+                    state: false
+                }}
+                setter={[$store.emission.operation]}
+            />
+        </Else>
+    </If>
+</Module>

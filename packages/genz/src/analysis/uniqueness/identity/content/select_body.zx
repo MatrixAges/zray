@@ -1,0 +1,54 @@
+import bytes from "std:bytes"
+import { sha256_digest_width } from "core/const"
+import memory from "memory"
+
+import choose from "../worker"
+import { IdentityRow } from "../worker"
+
+import type { Program } from "./source"
+
+export type Memo = {
+    active: bool[],
+    shared: u8[],
+    known: u8[]
+}
+
+export type Input = {
+    program: Program,
+    index: u64,
+    memo?: Memo
+}
+
+export type Output = {
+    empty?: u8[],
+    shared?: u8[],
+    known?: u8[]
+}
+
+export default function (in: Input): Output {
+    const { memo, index } = in
+
+    const offset = index * sha256_digest_width
+
+    const route = choose({
+        contents: memo == null,
+        native: memo == null && in.program.functions.native_modules[index] != null,
+        active: memo != null && memo.active[index],
+        known: memo != null && offset < memo.known.length
+    })
+
+    const known: u8[]? = match {
+        memo != null && route == IdentityRow.Known => memory.borrowU8Range(
+            memo.known,
+            offset,
+            sha256_digest_width
+        ),
+        _ => null
+    }
+
+    return {
+        empty: route == IdentityRow.Zero ? bytes.repeat(sha256_digest_width, 0) : null,
+        shared: memo == null ? null : memo.shared,
+        known
+    }
+}

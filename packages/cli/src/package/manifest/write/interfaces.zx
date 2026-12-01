@@ -1,5 +1,4 @@
 import strings from "std:string"
-import memory from "memory"
 
 import {
     module_key,
@@ -14,67 +13,41 @@ import stringsField from "./json/strings_field"
 import textField from "./json/text_field"
 import section from "./section"
 
-import type { Interfaces } from "./model"
+import type { YamlNativeInterface } from "package_workspace_host"
 
-export type Input = Interfaces
+export type Input = YamlNativeInterface[]
 
 export type Output = string
 
 export default function (in: Input): Output {
-    if (in.count == 0) {
+    if (in.length == 0) {
         return ""
     }
 
-    const initial: string[] = [section(native_interfaces_key)]
+    const heading: string[] = [section(native_interfaces_key)]
 
-    const parts = loop({
-        row: 0,
-        out: initial
-    }, {
-        while: state => state.row < in.count,
-        next: state => {
-            const fields: string[] = [
-                textField({
-                    key: specifier_key,
-                    value:
-                        (
-                            memory.readTextColumn(
-                                in.specifier,
-                                state.row,
-                                false
-                            ) ?? ""
-                        )
-                }),
-                textField({
-                    key: path_key,
-                    value: (
-                        memory.readTextColumn(in.path, state.row, false) ?? ""
-                    )
-                }),
-                textField({
-                    key: module_key,
-                    value: (
-                        memory.readTextColumn(in.module, state.row, false) ?? ""
-                    )
-                }),
-                stringsField({
-                    key: namespace_key,
-                    values:
-                        (
-                            memory.readTextListColumn(
-                                in.namespace,
-                                state.row,
-                                false
-                            ) ?? []
-                        )
-                })
-            ]
+    const lines = in.map(entry => {
+        const fields = [
+            textField({
+                key: specifier_key,
+                value: entry.specifier
+            }),
+            textField({
+                key: path_key,
+                value: entry.path
+            }),
+            textField({
+                key: module_key,
+                value: entry.module
+            }),
+            stringsField({
+                key: namespace_key,
+                values: entry.namespace
+            })
+        ]
 
-            state.out = state.out.push(`${list_item}${object(fields)}${line_end}`)[0]
-            state.row += 1
-        },
-        return: state => state.out
-    })
+        return `${list_item}${object(fields)}${line_end}`
+    })[0]
 
-    return strings.join("", parts)
+    return strings.join("", heading.concat(lines)[0])
 }

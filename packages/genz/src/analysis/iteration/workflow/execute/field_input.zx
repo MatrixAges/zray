@@ -1,0 +1,36 @@
+import integers from "std:integer"
+
+import type { State as Cache } from "core/integer/map/model"
+import type { Request as Output } from "../../fields/prepare/model"
+import type { PrepareFields } from "./model"
+
+export type Input = [PrepareFields, Cache]
+
+export default function (in: Input): Output {
+    const [source, cached] = in
+    const { types, selected } = source.ownership_facts
+    const { expressions, symbol_types, flags } = source
+
+    return {
+        frame: source.frame,
+        writer: source.writer,
+        postcondition: source.postcondition,
+        types,
+        selected,
+        cached,
+        flags,
+        loop: {
+            expressions,
+            symbol_types,
+            parameter: source.parameters.step,
+            condition_parameter: source.parameters.condition,
+            initial: source.initial,
+            body: source.body,
+            condition: source.condition,
+            state_type: source.type_id,
+            field_count:
+                integers.widen(types.second[integers.widen(source.type_id)]),
+            candidates: []
+        }
+    }
+}

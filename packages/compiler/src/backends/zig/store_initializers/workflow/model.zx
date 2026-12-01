@@ -7,13 +7,6 @@ export enum Status {
     InvalidInitializer
 }
 
-export enum Phase {
-    Prepare,
-    Select,
-    Admit,
-    Coverage
-}
-
 export enum Origin {
     Owned,
     Borrowed,
@@ -43,17 +36,24 @@ export type Candidate = {
 export type Input = {
     plan: Plan,
     paths: string[],
-    types: u32[],
-    phase: Phase,
-    row: u64,
-    candidate?: Candidate,
-    values: u32[],
-    buckets: u64[]
+    types: u32[]
 }
 
-export type Output = {
+export type Cursor = Input & {
+    row: u64,
+    values: u32[],
+    buckets: u64[],
+    status: Status
+}
+
+export type Admission = {
     status: Status,
-    capacity: u64,
+    slot?: u64,
+    type_id: u32
+}
+
+export type Publication = {
     request?: Request,
-    slot?: u64
+    row?: u64,
+    candidate?: Candidate
 }

@@ -47,8 +47,6 @@ pub fn types(value: ir.TypeTable) [32]u8 {
 
 /// A body by itself, apart from the program it sits in.
 fn content(symbols: *const ir.SymbolTable, expressions: *const ir.ExpressionTable, block: ir.Block, input_type: ir.TypeId, output_type: ir.TypeId) [32]u8 {
-    if (@import("genz_options").generated_analysis) return generatedContentDigest(symbols, expressions, block, input_type, output_type);
-
     var self = Self{};
 
     self.write(.{ .symbols = symbols.*, .expressions = expressions.*, .block = block, .input_type = input_type, .output_type = output_type });
@@ -88,27 +86,32 @@ const Hashing = struct {
             return;
         }
 
-        const entry = @import("generated_uniqueness_identity_worker");
-        const memo = if (self.mode == .memo) self.mode.memo else null;
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        const entry = @import("generated_uniqueness_content_identity");
+        const Input = std.meta.Child(entry.Input);
+        const Program = std.meta.Child(@FieldType(Input, "program"));
+        const Entry = std.meta.Child(@FieldType(Program, "entry"));
+        const value = self.program;
+
+        const program_view: Program = .{
+            .functions = &zx.columns.borrow(std.meta.Child(@FieldType(Program, "functions")), &value.functions),
+            .entry = &.{
+                .expressions = zx.columns.pointer(@FieldType(Entry, "expressions"), &value.expressions),
+                .symbols = zx.columns.pointer(@FieldType(Entry, "symbols"), &value.symbols),
+                .control = zx.columns.pointer(@FieldType(Entry, "control"), value.body.control),
+                .input_type = @backingInt(value.input_type),
+                .output_type = @backingInt(value.output_type),
+                .root = if (value.body.root) |root| @backingInt(root) else null,
+            },
+        };
+
+        const memo = if (self.mode == .memo) &self.mode.memo else null;
+        const Retained = std.meta.Child(std.meta.Child(@FieldType(Input, "memo")));
+        const retained: Retained = if (memo) |rows| .{ .active = rows.active, .shared = rows.shared, .known = std.mem.sliceAsBytes(rows.known) } else undefined;
 
         while (self.claim()) |row| {
-            const input: std.meta.Child(entry.Input) = .{
-                .contents = memo == null,
-                .native = memo == null and self.program.functions.native_modules[row] != null,
-                .active = if (memo) |rows| rows.active[row] else false,
-                .known = if (memo) |rows| row < rows.known.len else false,
-            };
-
-            self.result[row] = switch (entry.executeIn(empty.allocator(), &input) catch unreachable) {
-                .Zero => @splat(0),
-                .Content => hashBody(self.program, row),
-                .Known => combine(self.mode.memo.shared, &self.mode.memo.known[row]),
-                .Body => self.hashAndCombine(row),
-            };
+            self.result[row] = generatedDigest(entry, &.{ .program = &program_view, .index = row, .memo = if (memo != null) &retained else null });
         }
     }
-
     fn seed(self: *Hashing, comptime only_contents: bool) void {
         while (self.claim()) |row| {
             self.result[row] = if (only_contents)
@@ -152,16 +155,7 @@ fn hashBody(program_view: *const ir.Program, index: usize) [32]u8 {
 /// Combines the program digest with a body digest or the raw exported function IDs.
 pub fn combine(shared: *const [32]u8, suffix: []const u8) [32]u8 {
     if (@import("genz_options").generated_analysis) {
-        const entry = @import("generated_uniqueness_identity_combine");
-        const Input = std.meta.Child(entry.Input);
-        const input: Input = .{ .shared = shared, .suffix = suffix };
-        var pending: [256]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&pending);
-        const digest = zx.columns.invoke(entry.executeValue, scratch.allocator(), &input) catch |err| std.debug.panic("identity combine failed: {s}", .{@errorName(err)});
-
-        std.debug.assert(digest.len == 32);
-
-        return digest[0..32].*;
+        return generatedDigest(@import("generated_uniqueness_identity_combine"), &.{ .shared = shared, .suffix = suffix });
     }
 
     var hash: Hash = .init(.{});
@@ -242,36 +236,6 @@ fn bytes(self: *Self, value: []const u8) void {
     self.hash.update(value);
 }
 
-fn generatedContentDigest(symbols: *const ir.SymbolTable, expressions: *const ir.ExpressionTable, block: ir.Block, input_type: ir.TypeId, output_type: ir.TypeId) [32]u8 {
-    const generated = @import("generated_uniqueness_content_identity");
-    const Input = std.meta.Child(generated.Input);
-    const borrowed_symbols = zx.columns.borrow(std.meta.Child(@FieldType(Input, "symbols")), symbols);
-    const borrowed_expressions = zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), expressions);
-    const control = zx.columns.borrow(std.meta.Child(@FieldType(Input, "control")), block.control);
-
-    const input: Input = .{
-        .symbols = &borrowed_symbols,
-        .expressions = &borrowed_expressions,
-        .control = &control,
-        .first = block.first,
-        .count = block.len,
-        .input_type = @backingInt(input_type),
-        .output_type = @backingInt(output_type),
-    };
-
-    var pending: [4096]u8 = undefined;
-    var backing = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-
-    defer backing.deinit();
-
-    var scratch = std.heap.BufferFirstAllocator.init(&pending, backing.allocator());
-    const digest = generated.executeIn(scratch.allocator(), &input) catch |err| std.debug.panic("content identity failed: {s}", .{@errorName(err)});
-
-    std.debug.assert(digest.len == 32);
-
-    return digest[0..32].*;
-}
-
 fn generatedProgramDigest(value: ir.Program, basis: *const Basis, return_allocations: []const bool) [32]u8 {
     const generated = @import("generated_uniqueness_program_identity");
     const Input = std.meta.Child(generated.Input);
@@ -287,17 +251,7 @@ fn generatedProgramDigest(value: ir.Program, basis: *const Basis, return_allocat
         .return_allocations = std.mem.sliceAsBytes(return_allocations),
     };
 
-    var pending: [4096]u8 = undefined;
-    var backing = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-
-    defer backing.deinit();
-
-    var scratch = std.heap.BufferFirstAllocator.init(&pending, backing.allocator());
-    const digest = generated.executeIn(scratch.allocator(), &input) catch |err| std.debug.panic("program identity failed: {s}", .{@errorName(err)});
-
-    std.debug.assert(digest.len == 32);
-
-    return digest[0..32].*;
+    return generatedDigest(generated, &input);
 }
 
 fn generatedTypesDigest(value: ir.TypeTable) [32]u8 {
@@ -309,13 +263,17 @@ fn generatedTypesDigest(value: ir.TypeTable) [32]u8 {
         .types = &borrowed_types,
     };
 
+    return generatedDigest(generated, &input);
+}
+
+fn generatedDigest(comptime entry: type, input: entry.Input) [32]u8 {
     var pending: [4096]u8 = undefined;
-    var backing = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var backing = std.heap.ArenaAllocator.init(if (@import("builtin").link_libc) std.heap.c_allocator else std.heap.smp_allocator);
 
     defer backing.deinit();
 
     var scratch = std.heap.BufferFirstAllocator.init(&pending, backing.allocator());
-    const digest = generated.executeIn(scratch.allocator(), &input) catch |err| std.debug.panic("types identity failed: {s}", .{@errorName(err)});
+    const digest = entry.executeIn(scratch.allocator(), input) catch |err| std.debug.panic("ownership identity failed: {s}", .{@errorName(err)});
 
     std.debug.assert(digest.len == 32);
 

@@ -5,8 +5,6 @@ const Lower = @import("../lower.zig");
 const aggregate = @import("../aggregate.zig");
 
 pub fn normalize(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-    if (self.iteration_value) |context| if (context.buffered(self.program.expression(id).type_id)) return value;
-
     var body: std.ArrayList(node.Statement) = .empty;
     const type_id = self.program.expression(id).type_id;
     const child = self.program.typeOf(type_id).list;

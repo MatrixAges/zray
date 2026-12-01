@@ -79,6 +79,10 @@ const Host = struct {
 };
 
 pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declaration {
+    return build(self, name, exported, false, null);
+}
+
+fn build(self: *Lower, name: []const u8, exported: bool, prototype_only: bool, errors: ?[]const []const u8) Error!node.Declaration {
     const Input = std.meta.Child(entry.Input);
     const Contracts = std.meta.Child(@FieldType(Input, "contracts"));
     const Transaction = std.meta.Child(@FieldType(Input, "transaction"));
@@ -119,13 +123,18 @@ pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declarat
         .value = self.value_output,
         .public_value = self.public_value_output,
         .placement = &.{
-            .expressions = zx.columns.pointer(@FieldType(Placement, "expressions"), @as(*const zx.ir.ExpressionTable, &self.program.expressions)), .symbols = self.program.symbols.count(),
+            .expressions = zx.columns.pointer(@FieldType(Placement, "expressions"), @as(*const zx.ir.ExpressionTable, &self.program.expressions)),
+            .symbols = self.program.symbols.count(),
             .types = &zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Placement, "types")), self.program.types),
-            .native_modules = self.program.functions.native_modules, .pure = self.pure_functions, .tasks = self.entry_flags.tasks,
+            .native_modules = self.program.functions.native_modules,
+            .pure = self.pure_functions,
+            .tasks = self.entry_flags.tasks,
             .functions = &zx.columns.borrow(std.meta.Child(@FieldType(Placement, "functions")), @as(*const zx.ir.FunctionTable, &self.program.functions)),
         },
         .contracts = &contracts,
         .transaction = &transaction,
+        .prototype_only = prototype_only,
+        .prototype_errors = errors,
     };
 
     var scratch = std.heap.ArenaAllocator.init(self.workspace);
@@ -134,7 +143,9 @@ pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declarat
 
     defer scratch.deinit();
 
-    defer self.placement = .{};
+    defer if (!prototype_only) {
+        self.placement = .{};
+    };
 
     const temporary = memory.allocator();
     var first = initial("store_0");
@@ -155,54 +166,7 @@ pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declarat
 pub fn prototype(self: *Lower, name: []const u8, exported: bool, errors: ?[]const []const u8) Lower.Error!node.Function {
     if (!@import("genz_options").generated_analysis) return @import("../signature/seed.zig").build(self, name, exported, errors);
 
-    const selection = @import("generated_function_signature_mode");
-    const ModeInput = std.meta.Child(selection.Input);
-    const mode_input: ModeInput = .{ .public_value = self.public_value_output, .value = self.value_output };
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
-    const mode = zx.columns.invoke(selection.executeValue, fixed.allocator(), &mode_input) catch unreachable;
-    const input_type = try typeExpression(self, self.program.input_type, mode.input);
-    const output_type = try typeExpression(self, self.program.output_type, mode.output);
-    const signature = @import("generated_function_signature");
-    const Input = std.meta.Child(signature.Input);
-
-    const bases: std.meta.Child(@FieldType(Input, "bases")) = .{
-        .capture = null,
-        .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
-        .statement_base = @intCast(self.builder.nodes.statements.tags.items.len),
-        .field_base = @intCast(self.builder.nodes.field_columns.count()),
-        .serial = self.serial,
-    };
-
-    const input: Input = .{
-        .name = name,
-        .input_type = @backingInt(input_type),
-        .output_type = @backingInt(output_type),
-        .store_count = self.program.stores.count(),
-        .io = self.entry_flags.io,
-        .process = self.entry_flags.process,
-        .errors = errors,
-        .exported = exported,
-        .inlined = self.entry_flags.inlined,
-        .bases = &bases,
-    };
-
-    var scratch = std.heap.ArenaAllocator.init(self.workspace);
-    var buffer: [std.heap.page_size_min]u8 = undefined;
-    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-    defer scratch.deinit();
-
-    const result = signature.executeIn(memory.allocator(), &input) catch |err| return publication.failure(err);
-
-    return publication.publishPrototype(self, result, false);
-}
-
-fn typeExpression(self: *Lower, id: zx.ir.TypeId, representation: anytype) Lower.Error!node.ExpressionId {
-    return switch (representation) {
-        .Abi => self.typeExpr(id),
-        .Layout => self.layoutExpr(id),
-        .View => @import("../types.zig").get(self, self.view_types, id),
-    };
+    return (try build(self, name, exported, true, errors)).function;
 }
 
 pub const Prelude = struct {

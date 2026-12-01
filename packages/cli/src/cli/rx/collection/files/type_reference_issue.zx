@@ -1,0 +1,19 @@
+import type { SourceReference } from "rx_collection_host"
+import type { Issue } from "../model"
+
+export type Input = {
+    reference: SourceReference,
+    problem: string
+}
+
+export type Output = Issue
+
+export default function (in: Input): Output {
+    const { reference, problem } = in
+    const { owner, line, column } = reference
+
+    return {
+        path: `${owner ?? reference.path}:${line}:${column}`,
+        message: `module: ${problem}`
+    }
+}

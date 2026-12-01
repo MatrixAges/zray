@@ -3,21 +3,50 @@
 
     <Args in={Preparation.Input} out={Preparation.Input} />
 
-    <If on={$in.paths != null && $in.index < $in.paths.length}>
+    <If on={$in.paths != null && $in.index < $in.paths.count}>
+        <Call
+            fn="index.readTextColumn"
+            in={[
+                $in.paths,
+                $in.index,
+                false
+            ]}
+        />
+
         <Call
             fn="index.resolvePathParts"
             in={[
                 $in.root,
-                $in.paths[$in.index]
+                $ctx.readTextColumn ?? ""
             ]}
         />
+
+        <Call
+            module="validate_path"
+            in={{
+                ...$in.pick([
+                    "registration",
+                    "scope_roots",
+                    "physical_root",
+                    "windows"
+                ]),
+                source_path: $ctx.resolvePathParts
+            }}
+        />
+
+        <If on={$ctx.validate_path != null}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Preparation.Phase.Done,
+                    failure: $ctx.validate_path
+                }}
+            />
+        </If>
 
         <Return
             value={{
                 ...$in,
-                phase: Preparation.Phase.ValidateModule,
-                waiting: true,
-                path: $ctx.resolvePathParts,
                 index: $in.index + 1
             }}
         />

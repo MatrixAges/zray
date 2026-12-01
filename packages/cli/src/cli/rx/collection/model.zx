@@ -1,6 +1,7 @@
 import type {
     GatewayRoutes,
-    Kind
+    Kind,
+    SourceReference
 } from "rx_collection_host"
 import type { Index } from "../../core/bytes/index/model"
 
@@ -50,6 +51,7 @@ export type ServicesInput = {
 export type Unavailable = {
     kind: Kind,
     first: bool,
+    required: bool,
     problem: string
 }
 
@@ -71,6 +73,17 @@ export type RecordInput = {
 }
 
 export type Work = {
-    paths: string[],
-    seen: Index
+    paths: SourceReference[],
+    seen: Index,
+    required: Index
+}
+
+export type ProjectEntry = {
+    root: string,
+    entry: string
+}
+
+export type ProjectPaths = {
+    root: string,
+    owner: string
 }

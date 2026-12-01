@@ -1,11 +1,22 @@
 <Store name="rx_collection_work" version={1}>
     <Type from="../../core/bytes/index/model" as="Index" />
+    <Type from="index" as="IO" />
 
     <Object name="pending">
-        <Field name="paths" type={string[]} value={[]} />
+        <Field name="paths" type={IO.SourceReference[]} value={[]} />
 
         <Field
             name="seen"
+            type={Index.Index}
+            value={{
+                keys: [],
+                values: [],
+                buckets: []
+            }}
+        />
+
+        <Field
+            name="required"
             type={Index.Index}
             value={{
                 keys: [],

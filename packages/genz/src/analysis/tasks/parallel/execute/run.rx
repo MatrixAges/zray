@@ -5,6 +5,39 @@
 
     <Args in={Parallel.Evaluation} out={Regular.Output} />
 
+    <If on={$in.buffered != null && $in.splice.iteration != null}>
+        <Call
+            module="../../../expressions/evaluate/buffered"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer",
+                    "references",
+                    "splice",
+                    "types",
+                    "id"
+                ]),
+                expressions: $in.expressions.omit([
+                    "parallel_first",
+                    "parallel_count",
+                    "parallel_tasks",
+                    "parallel_fields"
+                ]),
+                buffered: $in.buffered,
+                cache: $in.splice.iteration,
+                value_functions: $in.projection.value_functions
+            }}
+        />
+
+        <Return
+            value={{
+                ...$ctx.buffered,
+                uses_context: false,
+                uses_io: false
+            }}
+        />
+    </If>
+
     <Call
         fn="model.header"
         in={{
@@ -55,8 +88,13 @@
                 ...$in.pick([
                     "frame",
                     "writer",
-                    "id",
-                    "expressions"
+                    "id"
+                ]),
+                expressions: $in.expressions.pick([
+                    "payloads",
+                    "kinds",
+                    "cancellations",
+                    "awaits"
                 ]),
                 kind: $ctx.header.kind
             }}
@@ -79,8 +117,14 @@
             in={{
                 ...$in.pick([
                     "id",
-                    "parallel",
                     "types"
+                ]),
+                parallel: $in.expressions.pick([
+                    "payloads",
+                    "parallel_first",
+                    "parallel_count",
+                    "parallel_tasks",
+                    "parallel_fields"
                 ]),
                 type_id: $ctx.header.type_id
             }}
@@ -196,10 +240,108 @@
         />
     </If>
 
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.StoreGet}>
+        <Call
+            module="../../../expressions/evaluate/store_read"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer",
+                    "store",
+                    "types",
+                    "id"
+                ]),
+                type_id: $ctx.header.type_id,
+                expressions: $in.expressions.pick([
+                    "payloads",
+                    "stores"
+                ])
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.store_read,
+                uses_context: true,
+                uses_io: false
+            }}
+        />
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Binary}>
+        <Call
+            module="../../../expressions/evaluate/endianness_run"
+            in={{
+                ...$in.pick([
+                    "writer",
+                    "functions",
+                    "native_names",
+                    "id"
+                ]),
+                expressions: $in.expressions.pick([
+                    "kinds",
+                    "payloads",
+                    "strings",
+                    "binary_operators",
+                    "binary_left",
+                    "binary_right",
+                    "call_functions",
+                    "call_arguments"
+                ])
+            }}
+        />
+
+        <If on={$ctx.endianness_run != null}>
+            <Return
+                value={{
+                    expression: $ctx.endianness_run,
+                    uses_context: false,
+                    uses_io: false
+                }}
+            />
+        </If>
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Conditional}>
+        <Call
+            module="../../../expressions/evaluate/conditional_run"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer",
+                    "id"
+                ]),
+                expressions: $in.expressions.pick([
+                    "payloads",
+                    "conditional_conditions",
+                    "conditional_yes",
+                    "conditional_no"
+                ])
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.conditional_run,
+                uses_context: false,
+                uses_io: false
+            }}
+        />
+    </If>
+
     <Call
         fn="../../../expressions/evaluate/regular"
         in={{
-            ...$in.omit(["parallel"]),
+            ...$in.omit([
+                "buffered",
+                "expressions"
+            ]),
+            expressions: $in.expressions.omit([
+                "parallel_first",
+                "parallel_count",
+                "parallel_tasks",
+                "parallel_fields"
+            ]),
             ...$ctx.header,
             result_type: $ctx.type_expression
         }}

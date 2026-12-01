@@ -1,26 +1,42 @@
 import type { Columns as Functions } from "../../../../ast/declarations/function"
 import type { Columns as Constants } from "../../../../ast/declarations/model"
+import type { Columns as Fields } from "../../../../ast/fields/model"
+import type { Rows as FieldRows } from "../../../../ast/fields/read"
 import type {
     ExpressionsKind,
     ExpressionsBuiltinName
 } from "../../../../printer/model/expressions"
 import type { StatementsKind } from "../../../../printer/model/statements"
 
-export type Prototype = {
-    parameters_start: u32,
-    parameters_count: u32,
+export type Routine = {
     return_type: u32,
     abi_export: bool,
     calling_convention?: u32
 }
 
+export type Source = Routine & {
+    parameters: FieldRows
+}
+
+export type Prototype = Routine & {
+    parameters_start: u32,
+    parameters_count: u32
+}
+
 export type Input = {
     name: u8[],
-    regular?: Prototype,
-    value?: Prototype,
+    regular?: Source,
+    value?: Source,
+    field_base: u64,
     expression_base: u32,
     declaration_base: u32,
     statement_base: u32
+}
+
+export type Prepared = Input.Omit("field_base", "regular", "value") & {
+    regular?: Prototype,
+    value?: Prototype,
+    fields: Fields
 }
 
 export type Expressions = {
@@ -35,7 +51,7 @@ export type Expressions = {
 }
 
 export type State = {
-    source: Input,
+    source: Prepared,
     expressions: Expressions,
     functions: Functions,
     aliases: Constants,
@@ -53,5 +69,6 @@ export type Output = {
     aliases: Constants,
     roots: Constants,
     statements: Statements,
+    fields: Fields,
     valid: bool
 }

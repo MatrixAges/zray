@@ -1,181 +1,23 @@
 <Module>
-    <Type from="../entry/model" as="Entry" />
-    <Type from="../model" as="Model" />
-    <Type from="../types/layout" as="Layout" />
-    <Type from="../state/queries/build" as="StateQueries" />
-    <Type from="core/function_table/model" as="Functions" />
+    <Type from="model" as="Facts" />
 
-    <Args
-        in={{
+    <Args in={Facts.Job} out={Facts.Result} />
 
-            boundaries: Model.Boundaries,
-            error_functions: Functions.Table,
-            program: Model.Program
-        }}
-        out={{
-            groups: string[][],
-            error_groups: u32?[],
-            entry_flags: Entry.Flags,
-            return_allocations: bool[],
-            fresh_outputs: bool[],
-            constructed_outputs: bool[],
-            grows: bool[],
-            identity_free: bool[],
-            io: bool[],
-            keys: u8[],
-            local: bool[],
-            layout_types: Layout.Output,
-            process: bool[],
-            pure: bool[],
-            selected: bool[],
-            element_storage: bool[],
-            borrowed: bool[],
-            state_queries: StateQueries.Output,
-            tasks: bool[],
-            values: bool[]
-        }}
-    />
+    <If on={$in.finalize != null}>
+        <Call fn="retain" in={$in.finalize} />
 
-    <Call
-        fn="../value/local"
-        in={{
-            program: $in.program
-        }}
-    />
+        <Return
+            value={{
+                retained: $ctx.retain
+            }}
+        />
+    </If>
 
-    <Call
-        module="../state/select"
-        in={{
-            program: $in.program,
-            boundaries: $in.boundaries,
-            local: $ctx.local
-        }}
-    />
-
-    <Call
-        fn="../state/queries/build"
-        in={{
-            types: $in.program.types,
-            selected: $ctx.select.selected
-        }}
-    />
-
-    <Call fn="../types/layout" in={$in.program.types} />
-
-    <Call
-        fn="../value/summary"
-        in={{
-            program: $in.program,
-            queries: $ctx.build,
-            local: $ctx.local
-        }}
-    />
-
-    <Call
-        fn="../capability/io"
-        in={{
-            functions: $in.program.functions
-        }}
-    />
-
-    <Call
-        fn="../capability/process"
-        in={{
-            functions: $in.program.functions
-        }}
-    />
-
-    <Call
-        fn="../capability/tasks"
-        in={{
-            functions: $in.program.functions
-        }}
-    />
-
-    <Call
-        fn="../capability/growth/evaluate"
-        in={{
-            functions: $in.program.functions
-        }}
-    />
-
-    <Call
-        fn="../types/fresh_outputs"
-        in={{
-            program: $in.program
-        }}
-    />
-
-    <Call
-        fn="../value/constructed_outputs"
-        in={{
-            functions: $in.program.functions
-        }}
-    />
-
-    <Call
-        fn="../identity/free"
-        in={{
-            types: $in.program.types,
-            functions: $in.program.functions,
-            pure: $ctx.summary.pure
-        }}
-    />
-
-    <Call
-        fn="sources/collect"
-        in={{
-            types: $in.program.types,
-            functions: $in.error_functions
-        }}
-    />
-
-    <Call module="core/error_effects/functions" />
-
-    <Call
-        fn="function_errors"
-        in={{
-            source: $ctx.functions,
-            native_modules: $in.program.functions.native_modules
-        }}
-    />
-
-    <Call
-        module="../entry/analyze"
-        in={{
-            ...$in.program.pick([
-                "types",
-                "stores",
-                "expressions",
-                "contracts",
-                "control",
-                "root",
-                "output_type"
-            ]),
-            input_type: $in.boundaries.input_type,
-            local: $ctx.summary.local,
-            pure: $ctx.summary.pure,
-            io: $ctx.io,
-            process: $ctx.process,
-            tasks: $ctx.tasks
-        }}
-    />
+    <Call module="collect" in={$in.source} />
 
     <Return
         value={{
-            ...$ctx.summary,
-            ...$ctx.select,
-            state_queries: $ctx.build,
-            layout_types: $ctx.layout,
-            io: $ctx.io,
-            process: $ctx.process,
-            tasks: $ctx.tasks,
-            grows: $ctx.evaluate,
-            fresh_outputs: $ctx.fresh_outputs,
-            constructed_outputs: $ctx.constructed_outputs,
-            identity_free: $ctx.free,
-            ...$ctx.function_errors,
-            entry_flags: $ctx.analyze
+            collected: $ctx.collect
         }}
     />
 </Module>

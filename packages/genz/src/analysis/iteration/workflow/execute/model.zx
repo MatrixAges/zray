@@ -1,6 +1,7 @@
 export { StoredType } from "lowering_host"
 
 import type { AstWriter } from "ast_rows"
+import type { Expressions } from "core/expression_table/model"
 import type {
     LoopConsumer,
     LoopProjection,
@@ -48,7 +49,10 @@ export type Input = {
     postcondition: bool,
     discard: bool,
     renewal_source?: RenewalSource,
-    growth_facts: GrowthFacts
+    growth_facts: GrowthFacts,
+    expressions: Expressions,
+    symbol_types: u32[],
+    flags: u8[]
 }
 
 export type InitialInput = Input & {
@@ -66,7 +70,16 @@ export type Parameters =
         "frame",
         "writer",
         "parameters",
-        "initial_plan"
+        "initial_plan",
+        "initial",
+        "condition",
+        "body",
+        "type_id",
+        "ownership_facts",
+        "postcondition",
+        "expressions",
+        "symbol_types",
+        "flags"
     ) & {
         name: u8[],
         membership: Membership
@@ -75,6 +88,10 @@ export type Parameters =
 export type ParametersOutcome = {
     seed_name: u8[],
     fields?: LoopProjection
+}
+
+export type PrepareFields = Parameters.Omit("name", "membership") & {
+    seed: u32
 }
 
 export type Output = {

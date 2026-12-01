@@ -1,40 +1,22 @@
 import strings from "std:string"
-import memory from "memory"
 
 import { exports_key } from "../schema/const"
 import exportLine from "./export_line"
 import section from "./section"
 
-import type { Exports } from "./model"
+import type { YamlExport } from "package_workspace_host"
 
-export type Input = Exports
+export type Input = YamlExport[]
 
 export type Output = string
 
 export default function (in: Input): Output {
-    if (in.count == 0) {
+    if (in.length == 0) {
         return ""
     }
 
-    const initial: string[] = [section(exports_key)]
+    const heading: string[] = [section(exports_key)]
+    const lines = in.map(row => exportLine(row))[0]
 
-    const parts = loop({
-        row: 0,
-        out: initial
-    }, {
-        while: state => state.row < in.count,
-        next: state => {
-            const row = state.row
-
-            state.out = state.out.push(exportLine({
-                path: memory.readTextColumn(in.path, row, false) ?? "",
-                source: memory.readTextColumn(in.source, row, false) ?? "",
-                module: memory.readTextColumn(in.module, row, true)
-            }))[0]
-            state.row += 1
-        },
-        return: state => state.out
-    })
-
-    return strings.join("", parts)
+    return strings.join("", heading.concat(lines)[0])
 }

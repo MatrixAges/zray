@@ -1,5 +1,6 @@
 const std = @import("std");
-const ir = @import("zx").ir;
+const zx = @import("zx");
+const ir = zx.ir;
 const node = @import("../../node.zig");
 const view = @import("../../node/view.zig");
 const Lower = @import("../lower.zig");
@@ -11,9 +12,6 @@ const entry = @import("generated_execute_task_worker");
 pub fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!node.ExpressionId {
     if (!@import("genz_options").generated_analysis) return @import("worker_seed.zig").lower(self, id, process);
 
-    const expression = self.program.expression(id);
-    const task = expression.value.task;
-    const task_type = self.program.typeOf(expression.type_id).task;
     const Input = std.meta.Child(entry.Input);
     var scratch: std.heap.ArenaAllocator = .init(self.workspace);
     var buffer: [std.heap.page_size_min]u8 = undefined;
@@ -33,11 +31,10 @@ pub fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!node.Expres
         .lower = @ptrCast(self),
         .writer = @ptrCast(&writer),
         .auxiliary_base = self.task_declarations.count(),
-        .captures = view.slice(@FieldType(Input, "captures"), task.captures),
+        .task = @backingInt(id),
+        .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions)),
+        .types = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "types")), @as(*const ir.TypeTable, &self.program.types)),
         .symbol_types = self.program.symbols.types,
-        .body_expr = @backingInt(task.body),
-        .result_type = @backingInt(task_type.result),
-        .errors = self.program.typeOf(task_type.errors).error_set,
         .process = process,
     };
 
@@ -59,7 +56,7 @@ fn execute(comptime fragment: type, parent: *Lower, worker: *Lower, allocator: s
     var observed: Snapshot = &state;
     var host: Publisher(Binding, Snapshot) = .{ .parent = parent, .worker = worker, .store_0 = &observed, .store_1 = &bindings, .state = &state };
 
-    defer (reuse.Names{ .symbols = bindings.symbols, .saved = bindings.saved }).restore(parent);
+    defer reuse.applyNames(parent, bindings.restore);
 
     return fragment.executeIn(allocator, input, &host) catch |err| return rows.failure(err);
 }
@@ -87,7 +84,7 @@ fn Publisher(comptime Binding: type, comptime Snapshot: type) type {
                     break :captured columns[next.first..][0..next.symbols.len];
                 };
 
-                reuse.setNames(self.parent, next.symbols, names);
+                for (next.symbols, names) |symbol, name| self.parent.names[@intCast(symbol)] = name;
 
                 self.store_1.* = next;
             }
@@ -111,9 +108,7 @@ fn snapshot(comptime SnapshotType: type, worker: *const Lower, body: *SnapshotTy
 pub const Comparator = struct { declaration: u32, io: bool, process: bool };
 
 pub fn lowerComparator(self: *Lower, id: u32, child: u32, errors: ?[]const []const u8) Lower.Error!Comparator {
-    const zx = @import("zx");
     const fragment = @import("generated_execute_sort_worker");
-    const value = self.program.expression(@fromBackingInt(id)).value.transform;
     var worker = scope.inherit(self, .Sort);
 
     try scope.reserve(&worker, self.allocator, .Sort);
@@ -142,13 +137,11 @@ pub fn lowerComparator(self: *Lower, id: u32, child: u32, errors: ?[]const []con
         .lower = @ptrCast(self),
         .worker = @ptrCast(&worker),
         .worker_writer = @ptrCast(&worker_ast),
-        .parameters = @import("../../node/view.zig").slice([]const u32, value.parameters),
+        .transform = id,
+        .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions)),
         .facts = &facts,
         .state_active = worker.state_active,
-        .list_type = @backingInt(self.program.expression(value.target).type_id),
         .child = child,
-        .body_expr = @backingInt(value.body),
-        .output_type = @backingInt(self.program.expression(value.body).type_id),
         .errors = errors,
     };
 

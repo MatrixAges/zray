@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
+import candidate from "./candidate"
 import { endianness_member, platform_namespace, standard_module } from "./const"
 
 import type { Comparison, Input as Source } from "./model"
@@ -10,7 +11,24 @@ export type Input = Source.Omit("writer")
 export type Output = Comparison?
 
 export default function (in: Input): Output {
-    const { expressions, functions, native_names, payload } = in
+    const { expressions, functions, native_names } = in
+
+    const row = integers.widen(in.id)
+
+    if (expressions.kinds[row] != ExpressionKind.Binary) {
+        return null
+    }
+
+    const payload = integers.widen(expressions.payloads[row])
+
+    if (!candidate({
+        operator: expressions.binary_operators[payload],
+        kinds: expressions.kinds,
+        left: expressions.binary_left[payload],
+        right: expressions.binary_right[payload]
+    })) {
+        return null
+    }
 
     const left = integers.widen(expressions.binary_left[payload])
     const right = integers.widen(expressions.binary_right[payload])
