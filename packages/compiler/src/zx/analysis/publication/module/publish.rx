@@ -3,30 +3,6 @@
 
     <Args in={Publication.Input} out={Publication.Output} />
 
-    <Store from="pending" as="publication" />
-
-    <Call
-        fn="types"
-        in={$in.pick([
-            "mode",
-            "borrow_body"
-        ])}
-    />
-
-    <If on={$ctx.types != null}>
-        <Call
-            fn="stage"
-            in={$ctx.types}
-            setter={[$store.publication.state]}
-        />
-    </If>
-
-    <Call
-        fn="stage"
-        in={Publication.Action.AppendTypes}
-        setter={[$store.publication.state]}
-    />
-
     <If on={$in.borrow_body}>
         <Return
             value={{

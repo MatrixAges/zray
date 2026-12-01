@@ -1,0 +1,19 @@
+import type {
+    Output as ReferenceIndex
+} from "../syntax/document/publication/reference_model"
+import type { ReferenceLayout } from "./model"
+
+export type Input = ReferenceIndex
+
+export type Output = ReferenceLayout
+
+export default function (in: Input): Output {
+    // Facts, unit starts, unit counts and step rows use four u32s per node.
+    const column_words = in.facts.length * 2
+
+    return {
+        ...in,
+        column_words,
+        total_words: column_words + in.events.length
+    }
+}

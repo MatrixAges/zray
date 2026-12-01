@@ -1,0 +1,34 @@
+<Module>
+    <Type from="model" as="Index" />
+    <Type from="native_model" as="Native" />
+
+    <Args in={Native.Input} out={Index.SelectedRelease} />
+
+    <If on={$in.query != null}>
+        <Call
+            module="select"
+            in={{
+                ...$in.columns,
+                ...$in.query,
+                limit: $in.limit
+            }}
+        />
+
+        <Return value={$ctx.select} />
+    </If>
+
+    <Call
+        fn="validate"
+        in={{
+            ...$in.columns,
+            format: $in.format,
+            limit: $in.limit
+        }}
+    />
+
+    <Return
+        value={{
+            status: $ctx.validate
+        }}
+    />
+</Module>

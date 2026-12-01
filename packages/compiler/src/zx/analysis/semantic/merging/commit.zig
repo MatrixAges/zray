@@ -47,17 +47,6 @@ pub fn columns(allocator: std.mem.Allocator, table: ir.TypeTable) std.mem.Alloca
     return snapshot(allocator, table, false);
 }
 
-const RegisterPlan = struct {
-    temporary: std.mem.Allocator,
-    preparation: *const Preparation,
-    mapping_allocator: std.mem.Allocator,
-};
-
-const RegistrationResult = struct {
-    status: @FieldType(std.meta.Child(Merge.Output), "status"),
-    mapping: []const ir.TypeId = &.{},
-};
-
 pub fn appendTypes(allocator: std.mem.Allocator, target: *ir.TypeStorage, delta: anytype) std.mem.Allocator.Error!void {
     try append(allocator, target, null, delta, @as(Origins.Table, .{}));
 }
@@ -88,14 +77,17 @@ pub fn appendWithPayload(allocator: std.mem.Allocator, payload: std.mem.Allocato
     }, zx.columns.view(ir.TypeTable, delta), bindings);
 }
 
-pub fn appendConstructed(allocator: std.mem.Allocator, target: *ir.TypeStorage, table: ir.TypeTable, owns_names: bool) std.mem.Allocator.Error!void {
-    try write(.{
+pub fn appendConstructed(allocator: std.mem.Allocator, target: *ir.TypeStorage, plan: anytype) std.mem.Allocator.Error!void {
+    var view: View = undefined;
+
+    view.init(.{
         .allocator = allocator,
         .payload = allocator,
         .types = target,
         .origins = null,
-        .text_mode = if (owns_names) .OwnNames else .Borrow,
-    }, table, @as(Origins.Table, .{}));
+    });
+
+    try view.commit(plan);
 }
 
 pub fn snapshot(allocator: std.mem.Allocator, table: ir.TypeTable, comptime own_text: bool) std.mem.Allocator.Error!ir.TypeStorage {
@@ -140,31 +132,36 @@ fn snapshotSeed(allocator: std.mem.Allocator, table: ir.TypeTable, comptime own_
     return target;
 }
 
-fn registerPlan(allocator: std.mem.Allocator, target: *ir.TypeStorage, origins: *Origins.Storage, registration: RegisterPlan) Error!RegistrationResult {
-    var view: View = undefined;
+pub fn merge(request: Request) MergeError![]const ir.TypeId {
+    var arena = std.heap.ArenaAllocator.init(request.temporary);
 
-    view.init(.{
-        .allocator = allocator,
-        .payload = allocator,
-        .types = target,
-        .origins = origins,
-    });
+    defer arena.deinit();
 
-    const input: MergeInput = .{ .preparation = registration.preparation, .publication = &view.target };
+    var registration: Registration = undefined;
 
-    const result = Merge.executeIn(registration.temporary, &input) catch |err| switch (@as(anyerror, err)) {
+    registration.init(&request);
+
+    const input = registration.bind(MergeInput);
+
+    const result = Merge.executeIn(arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => return error.InvalidModule,
     };
 
-    const plan = result.publication orelse return .{ .status = result.status };
-    const mapping = try registration.mapping_allocator.dupe(u32, result.mapping);
+    const plan = result.publication orelse return switch (result.status) {
+        .Ready => unreachable,
+        .MissingOrigin => error.MissingNominalOrigin,
+        .Conflict => error.ConflictingNominalType,
+        .Invalid => error.InvalidModule,
+    };
 
-    errdefer registration.mapping_allocator.free(mapping);
+    const mapping = try request.mapping_allocator.dupe(u32, result.mapping);
 
-    try view.commit(plan);
+    errdefer request.mapping_allocator.free(mapping);
 
-    return .{ .status = result.status, .mapping = @ptrCast(mapping) };
+    try registration.output.commit(plan);
+
+    return @ptrCast(mapping);
 }
 
 pub fn write(options: Options, table: ir.TypeTable, bindings: anytype) std.mem.Allocator.Error!void {
@@ -257,26 +254,3 @@ pub const Registration = struct {
         };
     }
 };
-
-pub fn merge(request: Request) MergeError![]const ir.TypeId {
-    var arena = std.heap.ArenaAllocator.init(request.temporary);
-
-    defer arena.deinit();
-
-    var preparation: MergePreparation = undefined;
-
-    preparation.init(&request);
-
-    const result = try registerPlan(request.allocator, request.items, request.nominal, .{
-        .temporary = arena.allocator(),
-        .preparation = &preparation.input,
-        .mapping_allocator = request.mapping_allocator,
-    });
-
-    return switch (result.status) {
-        .Ready => result.mapping,
-        .MissingOrigin => error.MissingNominalOrigin,
-        .Conflict => error.ConflictingNominalType,
-        .Invalid => error.InvalidModule,
-    };
-}

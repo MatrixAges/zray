@@ -1,0 +1,90 @@
+<Module>
+    <Type from="model" as="Signature" />
+
+    <Args in={Signature.Selected} out={void} />
+
+    <Store from="../emission" as="emission" />
+
+    <Call fn="../../../../../ast/rows/origin" in={$in.writer} />
+    <Call fn="../../../../../ast/rows/count/declarations" in={$in.writer} />
+
+    <Call
+        fn="source"
+        in={{
+            origin: $ctx.origin,
+            declaration_base: $ctx.declarations,
+            name: $in.name,
+            prototypes: $in.prototypes
+        }}
+    />
+
+    <Call module="../../../../functions/signature/module/build" />
+
+    <Call fn="source.requireAllocation" in={$ctx.build.valid} />
+
+    <Call
+        fn="source.publishFields"
+        in={[
+            $in.writer,
+            {
+                field: {
+                    source: $ctx.build.fields,
+                    borrow_text: true
+                }
+            }
+        ]}
+    />
+
+    <Call fn="expression_publication" in={$ctx.build.expressions} />
+
+    <Call
+        fn="source.publishExpressions"
+        in={[
+            $in.writer,
+            $ctx.expression_publication
+        ]}
+    />
+
+    <Call fn="statement_publication" in={$ctx.build.statements} />
+
+    <Call
+        fn="source.publishStatements"
+        in={[
+            $in.writer,
+            $ctx.statement_publication
+        ]}
+    />
+
+    <Call
+        fn="source.publishFunctions"
+        in={[
+            $in.writer,
+            {
+                declaration: {
+                    functions: $ctx.build.functions
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="source.publishAliases"
+        in={[
+            $in.writer,
+            {
+                declaration: {
+                    module_constants: $ctx.build.aliases
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="../publish_declarations"
+        in={{
+            rows: $ctx.build.roots,
+            borrow_text: true
+        }}
+        setter={[$store.emission.operation]}
+    />
+</Module>

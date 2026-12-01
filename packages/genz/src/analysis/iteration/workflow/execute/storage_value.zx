@@ -1,0 +1,41 @@
+import projectStateOwnership from "../../../../ast/rows/project_ownership"
+import withoutStatements from "../../../../ast/statements/without_statements"
+import emitDereference from "../../../expressions/read/emit_dereference"
+import { Storage } from "../../initial/model"
+
+import type { StateConversion } from "ast_rows"
+import type { StorageInput } from "./update_model"
+
+export type Input =
+    StorageInput.Pick("writer", "initial_plan", "initial", "initial_value")
+
+export type Output = StateConversion
+
+export default function (in: Input): Output {
+    const { writer, initial_plan, initial_value } = in
+
+    if (initial_plan.storage == Storage.Clip) {
+        const clipped =
+            projectStateOwnership([
+                writer,
+                in.initial,
+                initial_value,
+                null,
+                null
+            ])
+
+        return {
+            root: clipped.root,
+            parts: [clipped.binding],
+            last: clipped.body
+        }
+    }
+
+    return match initial_plan.storage {
+        Storage.Dereference => withoutStatements(emitDereference({
+            writer,
+            value: initial_value
+        })),
+        _ => withoutStatements(initial_value)
+    }
+}

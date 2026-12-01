@@ -1,5 +1,5 @@
 import type { Table } from "core/type_table/model"
-import type { ListColumn } from "memory"
+import type { ListColumn, ReadColumn } from "memory"
 import type { Aliases, Cache, Diagnostic, State } from "../model"
 import type { Indexed } from "../source/model"
 
@@ -22,6 +22,18 @@ export type Input = {
     aliases: Aliases,
     grouping?: Grouping,
     store?: Store
+}
+
+export type ImportRows = {
+    owners: u64[],
+    rows: ReadColumn,
+    name_offset: u64,
+    id_offset: u64,
+    stride: u64
+}
+
+export type HostInput = Input.Omit("grouping") & {
+    grouping?: ImportRows
 }
 
 export type Update = {

@@ -8,11 +8,11 @@
     <If on={!$ctx.render_request.edit.remove}>
         <Call
             fn="../../../../lint/layout/attribute_required"
-            in={{
-                source: $ctx.render_request.bytes,
-                level: $ctx.render_request.edit.level,
-                prefix: $ctx.render_request.edit.prefix
-            }}
+            in={[
+                $ctx.render_request.bytes,
+                $ctx.render_request.edit.level,
+                $ctx.render_request.edit.prefix
+            ]}
         />
 
         <If on={$ctx.attribute_required}>
@@ -20,19 +20,19 @@
 
             <Call
                 fn="render_ready"
-                in={{
-                    source: $ctx.render_request.bytes,
-                    lexical: $ctx.scan
-                }}
+                in={[
+                    $ctx.render_request.bytes,
+                    $ctx.scan
+                ]}
             />
 
             <If on={$ctx.render_ready}>
                 <Call
                     module="render_marks"
-                    in={{
-                        source: $ctx.render_request.bytes,
-                        parse: $ctx.render_request.edit.parse
-                    }}
+                    in={[
+                        $ctx.render_request.bytes,
+                        $ctx.render_request.edit.parse
+                    ]}
                 />
 
                 <Call
@@ -45,29 +45,22 @@
                 />
 
                 <Call
-                    module="../../../../lint/layout/entry"
-                    in={{
-                        source: $ctx.render_request.bytes,
-                        newline: $in.newline,
-                        layout: {
-                            tokens: [],
-                            width: 0,
-                            level: $ctx.render_request.edit.level,
-                            indent_only: false,
-                            prefix: $ctx.render_request.edit.prefix,
-                            suffix: 1
-                        },
-                        check_attribute: false,
-                        projection: $ctx.render_projection
-                    }}
+                    fn="attribute_layout"
+                    in={[
+                        $ctx.render_request,
+                        $in.newline,
+                        $ctx.render_projection
+                    ]}
                 />
+
+                <Call module="../../../../lint/layout/entry" />
 
                 <Call
                     fn="render_edit"
-                    in={{
-                        render: $in,
-                        formatted: $ctx.entry.formatted
-                    }}
+                    in={[
+                        $in,
+                        $ctx.entry.formatted
+                    ]}
                 />
 
                 <Return value={$ctx.render_edit} />
@@ -77,9 +70,10 @@
 
     <Call
         fn="render_edit"
-        in={{
-            render: $in
-        }}
+        in={[
+            $in,
+            null
+        ]}
     />
 
     <Return value={$ctx.render_edit} />

@@ -1,0 +1,92 @@
+import rowList from "core/column_view/row_list"
+import memory from "memory"
+
+import { Tag } from "../../../../schema/execution/model"
+import findAttribute from "../../../../schema/tree/attribute_row"
+import scan from "../../../call/attributes/scan"
+import role from "../flow/raw/role"
+
+import type { Layout } from "../../../../syntax/tree/layout"
+
+export type Input = {
+    node: u8[],
+    layout: Layout
+}
+
+export type Source = {
+    node: u8[],
+    predicate?: u8[],
+    argument?: u8[],
+    target?: u8[],
+    module?: u8[],
+    setter?: u8[]
+}
+
+export type Output = Source
+
+export default function (in: Input): Output {
+    const { layout, node } = in
+
+    const loop_call = role([
+        layout,
+        node
+    ]) == Tag.Loop
+
+    const invocation = match {
+        loop_call => memory.borrowU8Range(rowList({
+            row: node,
+            offset: layout.node_children,
+            width: layout.node_width
+        }), 0, layout.node_width),
+        _ => node
+    }
+
+    const predicate = match {
+        loop_call => findAttribute({
+            layout,
+            node,
+            key: "on"
+        }),
+        _ => null
+    }
+
+    const attributes = rowList({
+        row: invocation,
+        offset: layout.node_attributes,
+        width: layout.attribute_width
+    })
+
+    const width = layout.attribute_width
+    const count = attributes.length / width
+
+    const slots = scan({
+        names: {
+            bytes: attributes,
+            count,
+            offset: layout.attribute_name,
+            stride: width
+        },
+        count
+    })
+
+    return {
+        node: invocation,
+        predicate,
+        argument: match {
+            slots.argument == null => null,
+            _ => memory.borrowU8Range(attributes, slots.argument * width, width)
+        },
+        target: match {
+            slots.function == null => null,
+            _ => memory.borrowU8Range(attributes, slots.function * width, width)
+        },
+        module: match {
+            slots.module == null => null,
+            _ => memory.borrowU8Range(attributes, slots.module * width, width)
+        },
+        setter: match {
+            slots.setter == null => null,
+            _ => memory.borrowU8Range(attributes, slots.setter * width, width)
+        }
+    }
+}

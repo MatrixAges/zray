@@ -41,10 +41,10 @@ export default function (in: Input): Output {
                     if (kind == dependencies.source_kind) {
                         const path =
                             memory.readListText(dependencies.paths, owner, offset)
-                        const target = locate({
+                        const target = locate([
                             index,
-                            key: bytes.fromText(path)
-                        })
+                            bytes.fromText(path)
+                        ])
 
                         member.targets = member.targets.push(target ?? count)[0]
                     }

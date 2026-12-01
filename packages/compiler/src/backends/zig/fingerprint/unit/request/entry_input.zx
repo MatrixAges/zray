@@ -1,0 +1,44 @@
+import type { Context } from "../../body/model"
+import type { Plan } from "../../model"
+import type { Entry as Output } from "../model"
+import type { Entry } from "./model"
+
+export type Input = {
+    entry: Entry,
+    context: Context,
+    plan: Plan,
+    version: u32
+}
+
+export default function (in: Input): Output {
+    const { entry, context, plan, version } = in
+    const { prefix } = context
+
+    return {
+        context,
+        plan,
+        version,
+        symbols: entry.symbols,
+        expressions: entry.expressions,
+        control: entry.control,
+        root: entry.root,
+        entry_flags: entry.entry_flags,
+        members: entry.members.count == 0 ? null : entry.members,
+        ports: {
+            prefix,
+            file: entry.file,
+            input_type: entry.input_type,
+            output_type: entry.output_type
+        },
+        exported: {
+            prefix,
+            rows: entry.exports,
+            count: entry.exports.count
+        },
+        constants: entry.constants,
+        contracts: entry.contracts,
+        stores: entry.stores,
+        mode: entry.mode,
+        type_only: entry.type_only
+    }
+}

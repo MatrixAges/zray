@@ -1,0 +1,25 @@
+import type { LoadedInterface } from "native_scope_host"
+import type { YamlNativeInterface } from "package_workspace_host"
+
+export type Request = {
+    declaration: YamlNativeInterface,
+    path: string
+}
+
+export type Loaded = LoadedInterface
+
+export type Input = string
+
+export type Output = {
+    path: string,
+    max_bytes: u64
+}
+
+export default function (in: Input): Output {
+    const max_interface_bytes = 16 * 1024 * 1024
+
+    return {
+        path: in,
+        max_bytes: max_interface_bytes - 1
+    }
+}

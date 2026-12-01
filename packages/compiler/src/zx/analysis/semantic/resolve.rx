@@ -33,6 +33,8 @@
         />
 
         <Else>
+            <Call fn="merging/empty_origins" in={{}} />
+
             <Return
                 value={{
                     delta: $ctx.resolve.delta,
@@ -40,12 +42,7 @@
                     id: $ctx.resolve.id,
                     diagnostic: $ctx.resolve.diagnostic,
                     publish: true,
-                    origins: {
-                        ids: [],
-                        kinds: [],
-                        owners: [],
-                        members: []
-                    }
+                    origins: $ctx.empty_origins
                 }}
             />
         </Else>

@@ -104,22 +104,13 @@ fn boxed(lowering: *Lower, change: Change, parent: *std.ArrayList(node.Statement
     return lowering.builder.expression(.{ .object = .{ .type_expr = try lowering.layoutExpr(change.type_id), .fields = fields } });
 }
 
-pub fn match(lowering: *const Lower, id: ir.ExprId) ?Change {
-    return matchMode(lowering, id, false);
-}
-
 pub fn matchEvaluated(lowering: *const Lower, id: ir.ExprId) ?Change {
-    return matchMode(lowering, id, true);
-}
-
-fn matchMode(lowering: *const Lower, id: ir.ExprId, evaluated: bool) ?Change {
     if (!lowering.state_active or lowering.iteration_value != null or lowering.loop_fields != null) return null;
 
     const row = lowering.program.expression(id);
 
     if (row.value != .object or lowering.program.typeOf(row.type_id) != .object) return null;
     if (lowering.state_plan.referenced(row.type_id)) return null;
-    if (!lowering.state_plan.selected[@backingInt(row.type_id)] and !evaluated) return null;
     if (!plain(lowering, id) or lowering.cache.contains(id)) return null;
 
     const object = row.value.object;
@@ -139,7 +130,7 @@ fn matchMode(lowering: *const Lower, id: ir.ExprId, evaluated: bool) ?Change {
         if (target.type_id != row.type_id) continue;
 
         if (target.value != .reference) {
-            if (!evaluated or target.value != .field or !lowering.cache.contains(projection.field.target)) continue;
+            if (target.value != .field or !lowering.cache.contains(projection.field.target)) continue;
         }
 
         reference = projection.field.target;
@@ -152,12 +143,6 @@ fn matchMode(lowering: *const Lower, id: ir.ExprId, evaluated: bool) ?Change {
 
     if (!lowering.state_symbols.contains(previous) or lowering.stack_symbols.contains(previous)) return null;
 
-    if (!evaluated) for (object.evaluation) |item| {
-        const value = lowering.program.expression(item).value;
-
-        if (value != .reference or value.reference != previous or !plain(lowering, item)) return null;
-    };
-
     var changed: ?ir.ObjectField = null;
     var multiple = false;
 
@@ -165,12 +150,7 @@ fn matchMode(lowering: *const Lower, id: ir.ExprId, evaluated: bool) ?Change {
         const field = object.fields.at(index);
 
         if (unchanged(lowering, source, field)) continue;
-
-        if (changed != null) {
-            if (!evaluated) return null;
-
-            multiple = true;
-        } else changed = field;
+        if (changed != null) multiple = true else changed = field;
     }
 
     return .{

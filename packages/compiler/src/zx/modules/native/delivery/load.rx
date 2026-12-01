@@ -3,29 +3,18 @@
 
     <Args in={Delivery.LoadInput} out={Delivery.LoadOutput} />
 
-    <Call fn="../origin" in={$in.owner_key} />
+    <Call fn="load_request" in={$in} />
 
-    <Call
-        module="../load"
-        in={{
-            base: $in.base,
-            origins: $in.origins,
-            source: $in.source,
-            namespace: $in.namespace_bytes,
-            origin: $ctx.origin,
-            shared: $in.shared
-        }}
-    />
+    <Call module="../load" />
 
-    <If on={!$in.shared && $ctx.load.diagnostic.message == ""}>
+    <If on={!$ctx.load_request.shared && $ctx.load.diagnostic.message == ""}>
         <Call
             fn="../../../analysis/semantic/types/nominal/append_origins"
-            in={{
-                kinds: $ctx.load.delta.kinds,
-                first: 0,
-                origin: $ctx.origin,
-                bindings: $in.origins
-            }}
+            in={[
+                $ctx.load.delta.kinds,
+                $ctx.load_request.origin,
+                $ctx.load_request.origins
+            ]}
         />
 
         <Return

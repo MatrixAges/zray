@@ -4,24 +4,15 @@
     <Args in={Delivery.Input} out={Delivery.Output} />
 
     <Call
-        fn="origin"
-        in={{
-            owner: $in.identity ?? $in.implementation.specifier,
-            member: $in.implementation.member,
-            export_name: $in.implementation.export_name
-        }}
+        fn="request"
+        in={$in.pick([
+            "analysis",
+            "implementation",
+            "identity"
+        ])}
     />
 
-    <Call
-        module="../load"
-        in={{
-            ...$in.analysis,
-            nominal_origin: $ctx.origin,
-            expand_tuple: $in.implementation.expand_tuple,
-            fallible: $in.implementation.fallible,
-            errors: $in.implementation.errors
-        }}
-    />
+    <Call module="../load" />
 
     <Call
         module="publication"

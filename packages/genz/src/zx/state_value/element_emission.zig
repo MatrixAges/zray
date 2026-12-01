@@ -6,28 +6,28 @@ const ir = zx.ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const conversion = @import("conversion.zig").Emission;
-const querying = @import("generated_state_element_query");
-const Query = std.meta.Child(querying.Input);
-const Facts = std.meta.Child(@FieldType(Query, "source"));
-const Operation = @FieldType(Query, "operation");
 const emitter = @import("generated_state_element_emit");
 const Call = std.meta.Child(emitter.Input);
-const Decision = @typeInfo(@typeInfo(@TypeOf(querying.executeValue)).@"fn".return_type.?).error_union.payload;
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
-pub const StoredTable = @FieldType(Decision, "table");
-
 const File = @This();
 
 pub fn typeExpr(self: *Lower, list: ir.TypeId) Lower.Error!node.ExpressionId {
-    const decision = choice(self, list, .Type, false);
+    const entry = @import("generated_state_element_type");
+    const Source = std.meta.Child(@FieldType(std.meta.Child(entry.Input), "source"));
+    var types: std.meta.Child(@FieldType(Source, "types")) = undefined;
+    const source = borrowSource(Source, self, &types);
 
-    return @import("../types.zig").resource(self, @fromBackingInt(decision.type_id), decision.table);
+    return @fromBackingInt(entry.executeIn(.failing, &.{
+        .frame = @ptrCast(self),
+        .source = &source,
+        .list = @backingInt(list),
+    }) catch |err| return failure(err));
 }
 
 pub fn publishCollectionElement(allocator: std.mem.Allocator, frame: *const Ast.AstWriter, list: u32, action: Ast.ElementAction, value: u32, symbol: ?u32) Lower.Error!*const Ast.ElementStatements {
     const self = @import("../expressions/evaluate.zig").borrow(frame.sink);
 
-    const operation: Operation = switch (action) {
+    const operation: @FieldType(Call, "operation") = switch (action) {
         .Read => .Read,
         .Write => .Write,
         .Capture => .Capture,
@@ -41,25 +41,7 @@ pub fn publishCollectionElement(allocator: std.mem.Allocator, frame: *const Ast.
     return result;
 }
 
-pub fn choice(self: *const Lower, list: ir.TypeId, operation: Operation, used: bool) Decision {
-    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Facts, "types")), self.program.types);
-
-    const facts: Facts = .{
-        .types = &types,
-        .queries = zx.columns.slice(@FieldType(Facts, "queries"), self.state_plan.queries),
-        .selected = self.state_plan.selected,
-        .element_storage = self.state_plan.element_storage,
-        .root = @backingInt(list),
-        .mode = .Value,
-    };
-
-    const input: Query = .{ .source = &facts, .operation = operation, .active = self.state_active, .used = used };
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-    return zx.columns.invoke(querying.executeValue, fixed.allocator(), &input) catch @panic("invalid element query");
-}
-
-fn run(self: *Lower, list: ir.TypeId, operation: Operation, value: u32, symbol: ?ir.SymbolId) Lower.Error!Ast.ElementStatements {
+fn run(self: *Lower, list: ir.TypeId, operation: @FieldType(Call, "operation"), value: u32, symbol: ?ir.SymbolId) Lower.Error!Ast.ElementStatements {
     const used = if (symbol) |id| self.used[@backingInt(id)] else false;
     var scratch = std.heap.ArenaAllocator.init(self.workspace);
     var buffer: [std.heap.page_size_min]u8 = undefined;
@@ -75,7 +57,7 @@ fn run(self: *Lower, list: ir.TypeId, operation: Operation, value: u32, symbol: 
     const call: Call = .{
         .source = &conversion.borrowSource(self, &writer, &types, &tables),
         .list = @backingInt(list),
-        .operation = zx.columns.view(@FieldType(Call, "operation"), operation),
+        .operation = operation,
         .active = self.state_active,
         .used = used,
         .value = value,

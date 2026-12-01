@@ -21,8 +21,6 @@
         ])}
     />
 
-    <Call fn="pack_flags" in={$in.flags} />
-
     <Call
         fn="publish_slots"
         in={{
@@ -31,12 +29,15 @@
         }}
     />
 
-    <Return
-        value={{
-            flags: $ctx.pack_flags,
-            renewals: $ctx.renewal_paths,
-            transfers: $ctx.build,
-            slot_first: $ctx.publish_slots
-        }}
+    <Call
+        fn="result"
+        in={[
+            $in.flags,
+            $ctx.renewal_paths,
+            $ctx.build,
+            $ctx.publish_slots
+        ]}
     />
+
+    <Return value={$ctx.result} />
 </Module>

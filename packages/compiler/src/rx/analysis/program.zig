@@ -368,7 +368,7 @@ pub const inlineValue = Linker.inlineValue;
 const Linker = struct {
     const entry = @import("generated_rx_inline_expression");
     const Request = std.meta.Child(entry.Input);
-    const PlanInput = std.meta.Child(@FieldType(Request, "plan"));
+    const Control = std.meta.Child(@FieldType(Request, "control"));
     const Publication = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(entry.Output), "publication")));
     const Error = Builder.Error;
 
@@ -377,9 +377,6 @@ const Linker = struct {
         const table = &program.expressions;
         const storage = &builder.expressions;
         const base = storage.count();
-        const block = program.body.block();
-        const control = block.control;
-        const Body = std.meta.Child(@FieldType(PlanInput, "body"));
         var operand_rows: operands.Frame = .{};
 
         operand_rows.initialize(storage, table);
@@ -390,16 +387,13 @@ const Linker = struct {
 
         const input: Request = .{
             .plan = &.{
-                .body = &.{
-                    .statement_kinds = zx.columns.slice(@FieldType(Body, "statement_kinds"), control.statement_kinds[block.first..][0..block.len]),
-                    .statement_payloads = control.statement_payloads[block.first..][0..block.len],
-                    .constant_symbols = control.constant_symbols,
-                    .constant_values = control.constant_values,
-                    .results = control.results,
-                },
                 .base = base,
                 .function_count = program.functions.count(),
                 .store_count = program.stores.count(),
+            },
+            .control = &.{
+                .root = if (program.body.root) |root| @backingInt(root) else null,
+                .control = zx.columns.pointer(@FieldType(Control, "control"), program.body.control),
             },
             .scope = &.{ .active = @ptrCast(builder.bindings.items), .target_names = target.names, .target_types = target.types },
             .source = &.{

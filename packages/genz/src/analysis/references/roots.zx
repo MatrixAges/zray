@@ -1,5 +1,5 @@
-import mark from "./mark"
 import markIds from "./mark_ids"
+import markRoot from "./root_rows"
 
 import type { Input, State as Output } from "./model"
 
@@ -26,10 +26,11 @@ export default function (in: Input): Output {
         needed: initial.needed,
         count: initial.count
     }, {
-        while: state => state.row < roots.length,
+        while: state => state.row < roots.programs.count,
         next: state => {
-            const next = mark({
-                body: roots[state.row],
+            const next = markRoot({
+                roots,
+                row: state.row,
                 needed: state.needed,
                 count: state.count
             })

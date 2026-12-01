@@ -1,13 +1,14 @@
 const std = @import("std");
 const compiler = @import("compiler");
-const rule = @import("cli_source").library_stage_write;
+const rule = @import("cli_source").advance_library_stage;
 const constants = @import("cli_source").library_publication_constants.@"zx.constants";
 const bundle_abi = @import("../abi/input.zig");
 const project = @import("../project.zig");
 const native_sources = @import("native_resource_host");
 const zx = @import("zx");
 const memory = zx.memory;
-const Input = std.meta.Child(rule.Input);
+const Turn = std.meta.Child(rule.Input);
+const Input = std.meta.Child(@FieldType(Turn, "stage"));
 const LayoutInput = std.meta.Child(@FieldType(Input, "layout"));
 const Modules = std.meta.Child(@FieldType(LayoutInput, "generated"));
 
@@ -54,7 +55,7 @@ pub fn write(request: Request) ![]const []const u8 {
     native_input.init(request.loaded);
 
     var initialization = std.heap.ArenaAllocator.init(request.backing);
-    var inventory: @import("cli_source").@"library_stage_write.State" = .{ .arena = &initialization };
+    var inventory: @import("cli_source").@"advance_library_stage.State" = .{ .arena = &initialization };
 
     defer initialization.deinit();
     defer inventory.deinit();
@@ -87,7 +88,6 @@ pub fn write(request: Request) ![]const []const u8 {
 
     const generated_sources = memory.borrowTextColumn("source", bundle.modules);
     const public_sources = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, bundle.public_modules);
-    var cursor: std.meta.Child(@FieldType(Input, "cursor")) = undefined;
     const native_columns = memory.borrowReadFields(.{ .names = "name", .headers = "header", .dependencies = "dependencies" }, modules);
     const alias_names = memory.borrowOptionalListColumn("abi_aliases", "name", modules);
     const specifiers = memory.borrowOptionalListColumn("abi_aliases", "specifier", modules);
@@ -95,7 +95,7 @@ pub fn write(request: Request) ![]const []const u8 {
     const build_native = native_columns.bind(std.meta.Child(@FieldType(Build, "native")));
     const AliasColumns = std.meta.Child(@FieldType(Input, "aliases"));
 
-    var input = (try @import("cli_source").initial_library_stage.executeIn(request.allocator, &.{
+    const initial = try @import("cli_source").initial_library_stage.executeIn(request.allocator, &.{
         .abi = &abi,
         .layout = &layout_input,
         .files = &.{
@@ -116,29 +116,26 @@ pub fn write(request: Request) ![]const []const u8 {
         },
         .ir_version = zx.ir_version,
         .initializers = try zx.columns.bridge(@FieldType(Input, "initializers"), request.allocator, bundle.store_initializers),
-    })).*;
+    });
+
+    var turn: Turn = .{ .stage = initial, .bundle = null };
 
     while (true) {
-        const step = try rule.executeIn(request.allocator, &input, &inventory, request.io);
+        const input = try rule.executeIn(request.allocator, &turn, &inventory, request.io);
 
-        input = step.*;
+        turn = .{ .stage = input, .bundle = null };
 
         switch (input.phase) {
-            .Resources => {},
             .Bundle => {
                 const bundle_request = input.cursor.pending.?;
 
-                cursor = input.cursor.*;
-                cursor.pending = null;
-                cursor.response = try native_sources.write(request.io, request.allocator, request.directory, bundle_request.root, bundle_request.options.*, request.inputs);
-                input.cursor = &cursor;
-                input.phase = .Resources;
+                turn.bundle = try native_sources.write(request.io, request.allocator, request.directory, bundle_request.root, bundle_request.options.*, request.inputs);
             },
             .Artifact => try writeStageArtifact(directory, request),
             .Done => return switch (input.failure orelse return input.managed_paths.?) {
                 inline else => |failure| @field(anyerror, @tagName(failure)),
             },
-            .Start => unreachable,
+            .Start, .Resources => unreachable,
         }
     }
 }

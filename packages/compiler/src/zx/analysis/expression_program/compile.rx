@@ -16,17 +16,15 @@
     />
 
     <Call
-        module="compile_program"
-        in={{
-            ...$in.omit([
-                "constant_rows",
-                "syntax",
-                "literal_end"
-            ]),
-            syntax: $ctx.syntax,
-            constant_values: $ctx.borrowed_values
-        }}
+        fn="compile_input"
+        in={[
+            $in,
+            $ctx.syntax,
+            $ctx.borrowed_values
+        ]}
     />
+
+    <Call module="compile_program" />
 
     <Return value={$ctx.compile_program} />
 </Module>

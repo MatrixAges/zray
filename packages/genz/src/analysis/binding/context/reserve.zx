@@ -1,0 +1,31 @@
+import { input_name } from "../../functions/symbol_names/const"
+import { Names } from "../scope/model"
+
+export type Input = {
+    symbols: u64,
+    expressions: u64,
+    program_expressions: u64,
+    name_source: Names
+}
+
+export type Output = {
+    names_count: u64,
+    initial_name?: string,
+    used_count: u64,
+    reads_count: u64
+}
+
+export default function (in: Input): Output {
+    const predicate = in.name_source == Names.Input
+
+    return {
+        names_count: match in.name_source {
+            Names.Own => in.symbols,
+            Names.Input => 1,
+            _ => 0
+        },
+        initial_name: predicate ? input_name : null,
+        used_count: predicate ? 1 : in.symbols,
+        reads_count: predicate ? in.program_expressions : in.expressions
+    }
+}

@@ -10,7 +10,7 @@
 - **主控（Orchestrator）**：仅负责大方向拆解、波次规划与 `--owns` 归属协调、独立合规审计（`audit_wave.py`）、必要时的提示词纠偏、更新 `docs/自举执行计划/HANDOFF.md`、Git 提交推送与会话接力（`relay_goal_session.py`）。**严禁主控自己下场手改大段业务源码，也严禁发现编译错误或门禁未通过时自己反复 `edit_file` + `zig build` 排错**——一律直接派 Codex worker 补足或修复。
 - **执行者（Codex Worker）**：端到端自治完成编码、重构、排错复现、`zig build` / `zig build test` / `test-verification` / 三阶段自编译 / 冷基准 / 越界审计 / 产物清理与波次文档编写。
 - **模型分档与严格限制**（参数自动读取自 `AGENTS.md` 中的 `CODEX_DELEGATION` / `CODEX_SPEED_TIER` / `CODEX_CONCURRENT`）：
-    - 常规执行默认 `gpt-6.2-sol`、`high`、`service_tier` 读取 `CODEX_SPEED_TIER`（当前 `fast`）、`--yolo`；
+    - 常规执行默认 `gpt-6.2-sol`、`high`、`service_tier` 读取 `CODEX_SPEED_TIER`（当前 `default`）、`--yolo`；
     - 仅高阶思考/深度研究任务（复杂架构、顽固根因定位、算法/论文综合）允许经 `run_codex.sh --research` 或 `-m gpt-6.2-astra` 使用 `gpt-6.2-astra` `high`（保持 `default` 档），且仅做单代理深度研究、由主控调度外部 `gpt-6.2-sol` 落地；**严禁将 `astra` 用于常规编码、机械重构或常规构建回归**；
     - **全模型强制关闭 `multi_agent` 与 `multi_agent_v2`**：无论 `gpt-6.2-sol` 或 `gpt-6.2-astra`，严禁派生 Codex 内置子 agent；
     - 禁用 `--worktree`；强制显式 `export ZXC_RESIDENT_GENERATOR=0`；禁止遗留常驻守护进程/watcher/孤儿进程；保持 Codex 清理定时任务禁用。
@@ -38,11 +38,11 @@
 
 ---
 
-## 3. 按 3,000+ 有效行目标前置排单与主控验收闭环
+## 3. 按绝对工作量底线与正确方向前置排单及主控验收闭环
 
 1. **整文件清零优先 + 前置倒推排单 + 大步均摊验证成本**：
     - 严禁“把 A.zig 拼进 B.zig”的假删文件配额，同时也**禁止把全部槽位分散到几十个大文件各抽 20 行导致整波 `0` 个 `.zig` 文件彻底退役**；每个并发 worker 启动提示词必须优先锁定 **1–3 个可彻底端到端迁入 RX/ZX 并 `git rm` 物理删除的目标 `.zig` 文件或完整子目录**（同时保留 1 条主攻轨道持续拆解 `analyzer`/`parser`/`uniqueness` 等千行核心大文件）。
-    - 在**波次规划与首轮派单时即按 `EFF_RX_ZX >= +3,000`、`PROD_ZIG_NET <= -1,000`、`DELETED_PROD_ZIG >= 2` 倒推任务量**（按单次 Codex worker 平均产出 ~500–800 有效净增行估算，首轮向动态 6 槽位队列一次排入 **8–12 个均衡、不相交且含整文件清零目标的任务**，进展顺畅时单波可争取净删 `4,000–6,000+` 行 Zig 均摊固定验收耗时）。
+    - 在**波次规划与派单时即按 `EFF_RX_ZX >= +1,500`（绝对值防过少底线）、`PROD_ZIG_NET <= -1,000`、`DELETED_PROD_ZIG >= 2` 倒推任务量**（不以 `add/del` 增删比一刀切否决深水区有效迁移；由主控结合各轨道实质迁移内容评估工作量是否充实、方向是否正确，做到既不为了凑多而注水，也不浅尝辄止交付过少）。
 2. **禁半途早停与先改后查 + 退出前自格式化**：执行者必须先一次性完成枚举清单中所有无阻塞目标的 RX/ZX 迁移，退出前自跑 `zig ast-check`、per-file `zxc fmt --write` 与 `zxc lint`，不得把简单排版返工留给串行收口。
 3. **主控独立审核与分层收口（Tier 1 快验 + 每 5 波 Tier 2 全验）**：
     - 每轮 Codex 产出后及进入串行收口前，**禁止轻信执行者自报 `OUTCOME`**，必须运行 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --wave-gate --check-serve` 并抽查 `.zig`/`.rx`/`.zx` diff（禁止粘贴内联 `python3 -c` 审计代码）；

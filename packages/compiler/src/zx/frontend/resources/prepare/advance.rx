@@ -1,0 +1,19 @@
+<Module>
+    <Type from="model" as="Prepare" />
+
+    <Args in={Prepare.State} out={Prepare.State} />
+
+    <Call fn="read" in={$in} />
+
+    <Call module="source" />
+
+    <Call
+        fn="record"
+        in={{
+            state: $in,
+            result: $ctx.source
+        }}
+    />
+
+    <Return value={$ctx.record} />
+</Module>

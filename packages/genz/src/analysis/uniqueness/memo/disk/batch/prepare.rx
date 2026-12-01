@@ -16,21 +16,22 @@
     <If on={$ctx.size.grow}>
         <Call
             module="../../table/reserve"
-            in={{
-                keys: $in.index.keys,
-                current: $ctx.size.count,
-                additional: $ctx.size.additional
-            }}
+            in={[
+                $in.index.keys,
+                {
+                    current: $ctx.size.count,
+                    additional: $ctx.size.additional
+                }
+            ]}
         />
 
         <Call
             fn="place"
-            in={{
-                keys: $in.index.keys,
-                count: $ctx.size.count,
-                buckets: $ctx.reserve.buckets,
-                digests: $in.digests
-            }}
+            in={[
+                $in,
+                $ctx.size.count,
+                $ctx.reserve.buckets
+            ]}
         />
 
         <Return
@@ -43,12 +44,11 @@
 
     <Call
         fn="place"
-        in={{
-            keys: $in.index.keys,
-            count: $ctx.size.count,
-            buckets: $in.index.buckets,
-            digests: $in.digests
-        }}
+        in={[
+            $in,
+            $ctx.size.count,
+            $in.index.buckets
+        ]}
     />
 
     <Return

@@ -1,17 +1,17 @@
 import type { Update } from "../../../scope/names"
 
-export type Input = [u32[], u32, Update[]]
+export type Input = [u32[], u8[][], Update[]]
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
-    const [symbols, first, restore] = in
+    const [symbols, names, restore] = in
 
     $store.captures.names = {
         symbols,
         restore,
-        first
+        names
     }
 }

@@ -2,14 +2,13 @@ import memory from "memory"
 
 import type { Edit } from "./model"
 
-export type Input = {
-    source: u8[],
-    edits: Edit[]
-}
+export type Input = [u8[], Edit[]]
 
 export type Output = u8[][]
 
 export default function (in: Input): Output {
+    const [source, edits] = in
+
     const empty_parts: u8[][] = []
 
     const applied = loop({
@@ -17,13 +16,13 @@ export default function (in: Input): Output {
         offset: 0,
         parts: empty_parts
     }, {
-        while: state => state.index < in.edits.length,
+        while: state => state.index < edits.length,
         next: state => {
-            const edit = in.edits[state.index]
+            const edit = edits[state.index]
 
             if (edit.start > state.offset) {
                 const kept = memory.borrowU8Range(
-                    in.source,
+                    source,
                     state.offset,
                     edit.start - state.offset
                 )
@@ -41,11 +40,11 @@ export default function (in: Input): Output {
         return: state => state
     })
 
-    const tail = match applied.offset < in.source.length {
+    const tail = match applied.offset < source.length {
         true => memory.borrowU8Range(
-            in.source,
+            source,
             applied.offset,
-            in.source.length - applied.offset
+            source.length - applied.offset
         ),
         _ => []
     }

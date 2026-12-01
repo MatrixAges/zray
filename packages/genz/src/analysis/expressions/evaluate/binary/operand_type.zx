@@ -1,0 +1,14 @@
+import integers from "std:integer"
+
+import type { Lowering } from "lowering_host"
+import type { Input } from "./model"
+
+export type Output = [Lowering, u32, bool]
+
+export default function (in: Input): Output {
+    return [
+        in.frame,
+        in.expressions.types[integers.widen(in.left_ir)],
+        false
+    ]
+}

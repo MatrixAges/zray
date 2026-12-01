@@ -1,4 +1,4 @@
-import type { TextColumn } from "memory"
+import type { ListColumn } from "memory"
 import type { Rows } from "../../modules/project/target/select"
 import type { Diagnostic, Result as Lexed } from "../lexer/model"
 
@@ -8,10 +8,7 @@ export type Reference = {
     path: u8[]
 }
 
-export type Input = {
-    source: u8[],
-    lexed: Lexed
-}
+export type Input = [u8[], Lexed]
 
 export type Output = {
     references: Reference[],
@@ -31,10 +28,10 @@ export type Resolved = {
     issue?: string
 }
 
-export type TemplateRows = {
-    paths: TextColumn,
-    contents: TextColumn,
-    count: u64
+export type TemplateList = {
+    paths: ListColumn,
+    contents: ListColumn,
+    source: u64
 }
 
 export type Template = {

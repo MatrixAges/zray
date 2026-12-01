@@ -44,10 +44,8 @@ pub fn validate(allocator: std.mem.Allocator, program: ir.Program) std.mem.Alloc
 
     if (!bindings(program, program.body.block(), uses)) return false;
 
-    for (0..program.expressions.count(), uses) |expression_index, count| {
-        const expression = program.expressions.at(expression_index);
-
-        if (program.typeOf(expression.type_id) == .task and count != 1) return false;
+    for (program.expressions.types, uses) |type_id, count| {
+        if (count != 1 and program.typeOf(@fromBackingInt(type_id)) == .task) return false;
     }
 
     return true;

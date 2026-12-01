@@ -2,7 +2,7 @@ const std = @import("std");
 const arguments = @import("cli_source").package_install;
 pub const Options = std.meta.Child(arguments.Output);
 pub const usage = "zxc pkg install [pkg.yaml] [--index index.json] [--offline] [--frozen-lockfile]\n";
-const rule = @import("cli_source").workflow;
+const rule = @import("cli_source").install_package;
 const cache_constants = @import("cli_source").toolchain_constants.@"zx.constants";
 const Inputs = @import("watch_inputs").Inputs;
 const StoreHost = Inputs.StoreHost(rule, emptyStore);
@@ -21,16 +21,6 @@ fn workspaceError(host: *const StoreHost) ?anyerror {
     }
 
     @compileError("Package publication review Store is missing");
-}
-
-fn execute(host: *StoreHost, io: std.Io, allocator: std.mem.Allocator, input: rule.Input) !rule.Output {
-    return rule.executeIn(allocator, input, host, io) catch |err| {
-        if (err != error.OutOfMemory) {
-            if (workspaceError(host)) |cause| return cause;
-        }
-
-        return err;
-    };
 }
 
 fn emptyStore(comptime State: type) std.meta.Child(State) {
@@ -63,23 +53,34 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8, e
         return false;
     }
 
-    const count = install(io, temporary, options.*, environment, errors) catch |err| {
+    const result = install(io, temporary, options.*, environment) catch |err| {
         if (err == error.OutOfMemory) return err;
-
         try errors.print("{s}: install: {s}\n", .{ options.path, @errorName(err) });
 
         return false;
-    } orelse return false;
+    };
 
-    try output.print("Installed {d} packages; pkg.lock.json is up to date.\n", .{count});
+    const name = result.error_name orelse switch (result.status) {
+        .Installed => {
+            try output.print("Installed {d} packages; pkg.lock.json is up to date.\n", .{result.count.?});
 
-    return true;
+            return true;
+        },
+        .CacheUnavailable => @tagName(result.cache_error.?),
+        .ArchiveRequired => unreachable,
+        .InstalledManifestMissing => "FileNotFound",
+        else => @tagName(result.status),
+    };
+
+    try errors.print("{s}: install: {s}\n", .{ options.path, name });
+
+    return false;
 }
 
-fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environment: *const std.process.Environ.Map, errors: *std.Io.Writer) !?usize {
+fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environment: *const std.process.Environ.Map) !rule.Output {
     var store = try StoreHost.init(allocator, null);
 
-    var request = (try @import("cli_source").initial_package_install.executeIn(allocator, &.{
+    return rule.executeIn(allocator, &.{
         .options = &options,
         .embedded_index = @import("bundle").index,
         .limit = std.math.maxInt(usize),
@@ -89,37 +90,11 @@ fn install(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
             .home = environment.get(cache_constants.user_home),
             .local_app_data = environment.get(cache_constants.windows_cache),
         },
-    })).*;
+    }, &store, io) catch |err| {
+        if (err != error.OutOfMemory) {
+            if (workspaceError(&store)) |cause| return cause;
+        }
 
-    var result = try execute(&store, io, allocator, &request);
-
-    while (result.archive) |turn| {
-        const next = turn.request;
-
-        const directory = try @import("package_store").prepare(io, allocator, .{
-            .version = next.release.version,
-            .archive = next.source,
-            .sha256 = next.release.sha256,
-        }, next.root, next.fetch.cache, next.fetch.offline);
-
-        request.resumed = &.{ .next = turn, .directory = directory };
-        result = try execute(&store, io, allocator, &request);
-    }
-
-    if (result.error_name) |name| {
-        try errors.print("{s}: install: {s}\n", .{ options.path, name });
-
-        return null;
-    }
-
-    return switch (result.status) {
-        .Installed => @as(usize, @intCast(result.count.?)),
-        .CacheUnavailable => switch (result.cache_error.?) {
-            .Ready => unreachable,
-            inline else => |failure| @field(anyerror, @tagName(failure)),
-        },
-        .ArchiveRequired => unreachable,
-        .InstalledManifestMissing => error.FileNotFound,
-        inline else => |failure| @field(anyerror, @tagName(failure)),
+        return err;
     };
 }

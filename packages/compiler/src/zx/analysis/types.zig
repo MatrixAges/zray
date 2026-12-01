@@ -216,21 +216,7 @@ const Construction = struct {
         };
 
         if (result.diagnostic.message.len != 0) return reportConstruction(types, .{ .start = 0, .end = 0 }, result.diagnostic.code, result.diagnostic.message);
-
-        if (result.row) |row| {
-            const table: ir.TypeTable = .{
-                .kinds = &.{row.layout.kind},
-                .first = &.{row.layout.first},
-                .second = &.{row.layout.second},
-                .labels = &.{row.label},
-                .children = row.children,
-                .field_types = row.fields.types,
-                .field_names = row.fields.names,
-                .names = row.names,
-            };
-
-            try @import("semantic/merging/commit.zig").appendConstructed(types.allocator, &types.items, table, row.own_names);
-        }
+        if (result.publication) |plan| try @import("semantic/merging/commit.zig").appendConstructed(types.allocator, &types.items, plan);
 
         return @fromBackingInt(result.id);
     }

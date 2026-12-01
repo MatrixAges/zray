@@ -5,18 +5,19 @@
 
     <Call
         fn="first"
-        in={{
-            kinds: $in.delta.kinds,
-            first: $in.delta.first,
-            offsets: $in.offsets
-        }}
+        in={[
+            $in.delta.kinds,
+            $in.delta.first,
+            $in.offsets
+        ]}
     />
 
     <Call
         fn="text"
         in={$in.pick([
             "text_mode",
-            "native_owner"
+            "native_owner",
+            "origins"
         ])}
     />
 
@@ -30,18 +31,15 @@
         }}
     />
 
-    <Return
-        value={{
-            delta: {
-                ...$in.delta,
-                first: $ctx.first
-            },
-            origins: {
-                ...$in.origins,
-                names: $ctx.names.values
-            },
-            label_rows: $ctx.names.label_rows,
-            text: $ctx.text
-        }}
+    <Call
+        fn="plan"
+        in={[
+            $in,
+            $ctx.first,
+            $ctx.names,
+            $ctx.text
+        ]}
     />
+
+    <Return value={$ctx.plan} />
 </Module>

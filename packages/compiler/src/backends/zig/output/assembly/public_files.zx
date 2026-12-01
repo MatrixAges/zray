@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import memory from "memory"
 
 import { zig_suffix } from "./const"
@@ -37,16 +38,16 @@ export default function (in: Input): Output {
                 source
             })[0]
             state.modules = state.modules.push({
-                name,
-                file: path
+                name: bytes.fromText(name),
+                file: bytes.fromText(path)
             })[0]
 
             const companion = memory.readTextColumn(in.companions, index, false) ?? ""
 
             if (companion != "") {
                 state.modules = state.modules.push({
-                    name: `${name}.State`,
-                    file: companion
+                    name: bytes.fromText(`${name}.State`),
+                    file: bytes.fromText(companion)
                 })[0]
             }
 

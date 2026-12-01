@@ -14,8 +14,7 @@ pub fn prepare(allocator: std.mem.Allocator, program: ir.Program) std.mem.Alloca
 }
 
 pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!ir.Program {
-    if (!@import("genz_options").generated_analysis) return @import("seed.zig").prepare(allocator, program);
-    if (program.functions.count() == 0) return program;
+    if (!@import("genz_options").generated_analysis) return program;
 
     var scratch = std.heap.ArenaAllocator.init(workspace);
 
@@ -56,8 +55,7 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
     if (output.entry) |body| {
         const entry = unwrap(body);
 
-        if (entry.symbols) |symbols| result.symbols = columns.columns(ir.SymbolTable, unwrap(symbols));
-
+        result.symbols = columns.columns(ir.SymbolTable, unwrap(entry.symbols));
         result.expressions = columns.columns(ir.ExpressionTable, unwrap(entry.expressions));
         result.body = .{ .control = columns.pointer(*const ir.ControlTable, entry.control), .root = @fromBackingInt(entry.root) };
     }

@@ -1,0 +1,38 @@
+import memory from "memory"
+
+import nextReference from "../../../../dependency_graph/reference/tree/next"
+
+import type { Locate as Input, Site as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { sources, result } = in
+    const { owner, reference } = result
+
+    if (reference == null) {
+        return {}
+    }
+
+    const entries = sources.indices[owner]
+
+    if (entries != null) {
+        return {
+            indexed: reference
+        }
+    }
+
+    const layout = sources.layout
+    const node = memory.readFixedBytes(sources.nodes, owner, layout.node_width)
+
+    const step = nextReference({
+        cursor: {
+            pending: [node],
+            layout
+        },
+        graph_only: true,
+        skip: reference
+    })
+
+    return {
+        raw: step.reference
+    }
+}

@@ -155,7 +155,7 @@ fn hashBody(program_view: *const ir.Program, index: usize) [32]u8 {
 /// Combines the program digest with a body digest or the raw exported function IDs.
 pub fn combine(shared: *const [32]u8, suffix: []const u8) [32]u8 {
     if (@import("genz_options").generated_analysis) {
-        return generatedDigest(@import("generated_uniqueness_identity_combine"), &.{ .shared = shared, .suffix = suffix });
+        return generatedDigest(@import("generated_uniqueness_identity_combine"), &.{ shared, suffix });
     }
 
     var hash: Hash = .init(.{});

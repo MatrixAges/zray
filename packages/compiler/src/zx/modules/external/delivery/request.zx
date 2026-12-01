@@ -1,0 +1,31 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import { ascii_dot } from "core/ascii/const"
+
+import { external_origin } from "./const"
+
+import type { ExternalInput as Output } from "../model"
+import type { Input as Delivery } from "./model"
+
+export type Input = Delivery.Pick("analysis", "implementation", "identity")
+
+export default function (in: Input): Output {
+    const { specifier, member, export_name, expand_tuple, fallible, errors } =
+        in.implementation
+
+    const raw = bytes.fromText(member)
+    const dot = bytes.lastIndexOfScalar(raw, ascii_dot)
+    const first: u64 = dot == null ? 0 : dot + 1
+
+    return {
+        ...in.analysis,
+        nominal_origin: {
+            kind: external_origin,
+            owner: in.identity ?? specifier,
+            member: export_name ?? encoding.sliceBytes(member, first, raw.length)
+        },
+        expand_tuple,
+        fallible,
+        errors
+    }
+}

@@ -1,0 +1,44 @@
+import { convertStateValue, StateValueMode } from "ast_rows"
+
+import { Completion } from "../../model"
+
+import type { Guard } from "../../../../../aggregate/binding/model"
+import type { Complete, Value as Output } from "../model"
+
+export type Input = [Complete, u32?, u32?]
+
+export default function (in: Input): Output {
+    const [completion_input, condition, converted] = in
+    const [request, completion, prepared] = completion_input
+    const { writer, type_id, state, initial } = request
+
+    const value = match completion {
+        Completion.Prepared => prepared.root,
+        Completion.GuardPrepared => prepared.root,
+        Completion.GuardDeep => converted ?? state,
+        Completion.GuardConstruct =>
+            convertStateValue(
+                writer,
+                type_id,
+                state,
+                StateValueMode.Construct,
+                false,
+                null
+            ).root,
+        _ => state
+    }
+
+    const guard: Guard? = match {
+        condition == null => null,
+        _ => {
+            condition,
+            yes: value,
+            no: initial
+        }
+    }
+
+    return {
+        root: value,
+        guard
+    }
+}

@@ -7,10 +7,14 @@ import { Kind } from "core/type_table/model"
 
 import allowed from "./forward/allowed"
 
+import type { AstWriter } from "ast_rows"
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Stores } from "core/store_table/model"
+import type { Environment } from "../../functions/requests/reference/model"
 import type { Facts } from "../../state/ownership/model"
+
+export { Variant } from "../../functions/requests/model"
 
 export type Functions = {
     input_types: u32[],
@@ -34,6 +38,12 @@ export type Input = {
 }
 
 export type Output = u32?
+
+export type Execute = {
+    source: Input,
+    target: Environment,
+    writer: AstWriter
+}
 
 export default function (in: Input): Output {
     if (!in.represented_output) {

@@ -230,8 +230,7 @@ fn loadImportText(self: *Discovery, path: []const u8, known: ?[]const u8) !bool 
 
 const resources = compiler.project.resources;
 const template_abi = @import("cli_abi").layouts.@"zig:source_loader_host";
-const TemplateFile = @import("cli_abi").native.@"zig:source_loader_host".TemplateFile;
-const template_rule = @import("cli_source").load_source_template;
+const template_rule = @import("cli_source").prepare_source_template;
 
 fn emptyTemplate(comptime State: type) std.meta.Child(State) {
     return .{ .paths = &.{}, .files = &.{} };
@@ -270,17 +269,14 @@ fn prepareTemplate(io: std.Io, allocator: std.mem.Allocator, source: compiler.pr
         .registration = if (inputs != null) &observation else null,
     }, &host, io);
 
-    if (outcome.ownership) |ownership| return switch (ownership) {
-        .Alias => error.PackageSourceMustUsePhysicalPath,
-        .Outside => error.UndeclaredPackageSource,
-        .Undeclared => error.SourceBelongsToUndeclaredPackage,
-        .Valid, .Missing => unreachable,
+    if (outcome.failure) |failure| return switch (failure) {
+        inline else => |value| @field(anyerror, @tagName(value)),
     };
 
-    if (outcome.expanded) |expanded| {
-        const origins = try allocator.alloc(resources.Origin, expanded.origins.len);
+    if (outcome.original) |original| {
+        const origins = try allocator.alloc(resources.Origin, outcome.origins.len);
 
-        for (expanded.origins, origins) |origin, *row| {
+        for (outcome.origins, origins) |origin, *row| {
             row.* = .{
                 .path = origin.path,
                 .source = origin.source,
@@ -289,23 +285,13 @@ fn prepareTemplate(io: std.Io, allocator: std.mem.Allocator, source: compiler.pr
             };
         }
 
-        return .{ .path = source.path, .source = expanded.source, .original = source.source, .template_origins = origins };
+        return .{ .path = source.path, .source = outcome.source, .original = original, .template_origins = origins };
     }
 
     var original = source;
-    original.templates = try templateFiles(allocator, outcome.files);
+    original.templates = try zx.columns.bridge([]const compiler.project.Resource, allocator, outcome.templates);
 
     return original;
-}
-
-fn templateFiles(allocator: std.mem.Allocator, files: []const TemplateFile) std.mem.Allocator.Error![]const compiler.project.Resource {
-    const templates = try allocator.alloc(compiler.project.Resource, files.len);
-
-    for (templates, files) |*target, file| {
-        target.* = .{ .path = file.path, .source = file.source };
-    }
-
-    return templates;
 }
 
 pub fn modulePath(io: std.Io, allocator: std.mem.Allocator, path: []const u8, entry: bool, member: ?[]const u8, inputs: ?*Inputs) ![]const u8 {

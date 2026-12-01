@@ -23,15 +23,14 @@
     </If>
 
     <Call
-        module="../../constants/declarations/analyze"
-        in={{
-            bytes: $in.module.bytes,
-            syntax: $in.module.syntax,
-            native: $in.module.native,
-            types: $in.analysis.state.types,
-            imports: $in.module.context.constant_imports
-        }}
+        fn="constant_input"
+        in={[
+            $in.module,
+            $in.analysis.state.types
+        ]}
     />
+
+    <Call module="../../constants/declarations/analyze" />
 
     <Return
         value={{

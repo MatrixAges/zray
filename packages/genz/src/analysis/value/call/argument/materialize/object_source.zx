@@ -1,0 +1,48 @@
+import integers from "std:integer"
+import { borrowStringRange, borrowU32Range } from "memory"
+
+import type { Object as Output, ObjectSource, Source } from "./model"
+
+export type Input = Source.Pick(
+    "lowering",
+    "writer",
+    "id",
+    "state_active",
+    "queries",
+    "expressions"
+) & {
+    object: ObjectSource
+}
+
+export default function (in: Input): Output {
+    const { expressions, object } = in
+
+    const id = integers.widen(in.id)
+    const type_id = expressions.types[id]
+    const type_index = integers.widen(type_id)
+    const payload = integers.widen(expressions.payloads[id])
+    const first = integers.widen(expressions.object_first[payload])
+    const count = integers.widen(expressions.object_count[payload])
+
+    return {
+        ...in.pick([
+            "lowering",
+            "writer",
+            "state_active",
+            "queries"
+        ]),
+        ...object.pick([
+            "evaluation",
+            "cache_reads"
+        ]),
+        expression_types: expressions.types,
+        type_id,
+        fields: borrowU32Range(expressions.object_field_values, first, count),
+        field_indices: borrowU32Range(expressions.object_field_indices, first, count),
+        field_names: borrowStringRange(
+            object.types.field_names,
+            integers.widen(object.types.first[type_index]),
+            integers.widen(object.types.second[type_index])
+        )
+    }
+}

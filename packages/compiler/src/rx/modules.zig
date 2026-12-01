@@ -236,8 +236,7 @@ fn registerGenerated(allocator: std.mem.Allocator, schemas: std.mem.Allocator, d
 const DependencyGraph = struct {
     pub const SelectedModules = struct {
         path: []const u8,
-        marks: ?[]const u32 = null,
-        count: usize = 0,
+        rows: ?[]const usize = null,
     };
     pub fn validateGraph(allocator: std.mem.Allocator, backing: std.mem.Allocator, registry: *const ModuleSet.Registry, sources: []const ModuleSet.Source, selection: ?*SelectedModules, source_index: *usize, reporter: *dsl.Reporter) dsl.Error![]const usize {
         var arena = std.heap.ArenaAllocator.init(backing);
@@ -288,17 +287,31 @@ const DependencyGraph = struct {
             else => unreachable,
         };
 
-        if (result.message) |message| return reportGraphFailure(temporary, sources, source_index, reporter, result.owner, result.reference.?, message);
+        if (result.diagnostic) |issue| {
+            source_index.* = @intCast(issue.owner);
+
+            const link = if (issue.indexed) |row|
+                sources[source_index.*].indexedGraphReferences().?.entries[@intCast(row)]
+            else
+                References.Tree.fromWire(issue.raw.?);
+
+            const attribute = link.attribute.?;
+
+            return reporter.fail(.{
+                .code = .context,
+                .location = attribute.value_location,
+                .element = link.node.name,
+                .attribute = attribute.name,
+                .message = issue.message,
+            });
+        }
 
         std.debug.assert(result.count == sources.len and result.order.len == sources.len);
 
         const native_width = @sizeOf(usize) == @sizeOf(u64) and @alignOf(u64) >= @alignOf(usize);
         const order = try copyOrder(allocator, result.order, native_width);
 
-        if (result.marks.len != 0) {
-            selection.?.marks = try allocator.dupe(u32, result.marks);
-            selection.?.count = @intCast(result.reachable_count);
-        }
+        if (result.selected) |rows| selection.?.rows = try copyOrder(allocator, rows, native_width);
 
         return order;
     }
@@ -310,31 +323,6 @@ const DependencyGraph = struct {
         for (order, rows) |*target, value| target.* = @intCast(value);
 
         return order;
-    }
-    fn reportGraphFailure(temporary: std.mem.Allocator, sources: []const ModuleSet.Source, source_index: *usize, reporter: *dsl.Reporter, owner: u64, row: u64, message: []const u8) dsl.Error![]const usize {
-        const owner_index: usize = @intCast(owner);
-        const source = &sources[owner_index];
-        var cursor: References.Tree.Cursor = .{};
-
-        defer cursor.deinit(temporary);
-
-        const link = if (source.indexedGraphReferences()) |index| index.entries[@intCast(row)] else raw: {
-            cursor.reset(&source.node);
-
-            break :raw (try cursor.seek(temporary, true, row)).?;
-        };
-
-        const attribute = link.attribute.?;
-
-        source_index.* = owner_index;
-
-        return reporter.fail(.{
-            .code = .context,
-            .location = attribute.value_location,
-            .element = link.node.name,
-            .attribute = attribute.name,
-            .message = message,
-        });
     }
 };
 
@@ -372,16 +360,10 @@ pub const Text = struct {
 
         if (result.value == .data) {
             const owned = result.arena.allocator();
-            const marks = selection.marks orelse return error.MissingParserEntry;
-            const selected = try owned.alloc(SourceRow, selection.count);
-            var count: usize = 0;
+            const rows = selection.rows orelse return error.MissingParserEntry;
+            const selected = try owned.alloc(SourceRow, rows.len);
 
-            for (result.inputs, marks) |*source, mark| {
-                if (mark == 0) continue;
-
-                selected[count] = source.*;
-                count += 1;
-            }
+            for (selected, rows) |*source, row| source.* = result.inputs[row];
 
             result.selected = selected;
         }

@@ -1,66 +1,64 @@
 <Module>
     <Type from="model" as="Tree" />
 
-    <Args in={Tree.Input} out={void} />
+    <Args in={Tree.Input} out={Tree.Output?} />
 
-    <Store from="operation" as="tree" />
+    <Call module="../assembly/prepare" in={$in.assembly} />
 
-    <Call fn="adapter_cursor" in={$in} />
+    <Call
+        fn="adapter_cursor"
+        in={{
+            first: $ctx.prepare.sections.adapters,
+            public: $in.public
+        }}
+    />
 
-    <Loop on={$in.row < $in.public.member.count}>
+    <Loop on={$in.valid && $in.row < $in.public.member.count}>
         <Call module="adapter" />
     </Loop>
 
-    <If on={$in.original != null}>
+    <If on={$ctx.adapter.valid}>
         <Call
-            module="../../../../genz/analysis/partition/root/indexed"
-            in={$in.original}
-        />
-
-        <Call fn="../../partition/print" />
-
-        <Call module="../../../../genz/printer/render_checked" />
-
-        <Call
-            fn="submit"
+            module="render_original"
             in={{
-                step: Tree.Step.Render,
-                row: $in.original_root,
-                chunks: $ctx.render_checked
+                files: $ctx.prepare.original,
+                row: $ctx.prepare.sections.original_root,
+                rendered: $ctx.adapter.rendered
             }}
-            setter={[$store.tree.operation]}
         />
+
+        <If on={$ctx.render_original != null}>
+            <Call
+                module="../../../../genz/analysis/partition/root/build"
+                in={{
+                    modules: $ctx.prepare.modules,
+                    panic_handler: $in.assembly.partitioned
+                }}
+            />
+
+            <Call fn="../../partition/print" />
+
+            <Call module="../../../../genz/printer/render_checked" />
+
+            <If on={$ctx.render_checked != null}>
+                <Call
+                    fn="record_file"
+                    in={{
+                        rendered: $ctx.render_original,
+                        row: $ctx.prepare.sections.root,
+                        chunks: $ctx.render_checked
+                    }}
+                />
+
+                <Return
+                    value={{
+                        assembled: $ctx.prepare,
+                        rendered: $ctx.record_file
+                    }}
+                />
+            </If>
+        </If>
     </If>
 
-    <Call
-        module="../../../../genz/analysis/partition/root/build"
-        in={{
-            modules: $in.modules,
-            panic_handler: $in.partitioned
-        }}
-    />
-
-    <Call fn="../../partition/print" />
-
-    <Call module="../../../../genz/printer/render_checked" />
-
-    <Call
-        fn="submit"
-        in={{
-            step: Tree.Step.Render,
-            row: $in.root,
-            chunks: $ctx.render_checked
-        }}
-        setter={[$store.tree.operation]}
-    />
-
-    <If on={$in.partitioned}>
-        <Call
-            fn="submit"
-            in={{
-                step: Tree.Step.Place
-            }}
-            setter={[$store.tree.operation]}
-        />
-    </If>
+    <Return value={null} />
 </Module>

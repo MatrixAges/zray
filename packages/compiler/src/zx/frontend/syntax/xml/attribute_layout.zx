@@ -1,0 +1,22 @@
+import type { EntryInput as Output, ProjectionInput } from "../../../../lint/layout/model"
+import type { Output as Request } from "./render_request"
+
+export type Input = [Request, u8[], ProjectionInput]
+
+export default function (in: Input): Output {
+    const [request, newline, projection] = in
+
+    return {
+        source: request.bytes,
+        newline,
+        layout: {
+            width: 0,
+            level: request.edit.level,
+            indent_only: false,
+            prefix: request.edit.prefix,
+            suffix: 1
+        },
+        check_attribute: false,
+        projection
+    }
+}

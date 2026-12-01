@@ -12,23 +12,14 @@
 
     <Task name="declarations" out={$ctx.initialized}>
         <Call
-            fn="../../analysis/analyzer/declarations/request"
-            in={{
-                bytes: $in.input.bytes,
-                syntax: $in.syntax,
-                native: null,
-                type_base: $in.input.type_base,
-                aliases: {
-                    rows: null,
-                    row_count: 0,
-                    names: [],
-                    ids: []
-                },
-                nominal_base: $in.input.nominal_base,
-                nominal_origin: $in.input.nominal_origin,
-                shared: true
-            }}
+            fn="signature/declaration_input"
+            in={[
+                $in.input,
+                $in.syntax
+            ]}
         />
+
+        <Call fn="../../analysis/analyzer/declarations/request" />
 
         <Call module="../../analysis/semantic/resolve" />
 

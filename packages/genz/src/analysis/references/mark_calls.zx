@@ -1,0 +1,27 @@
+import memory from "memory"
+
+import markIds from "./mark_ids"
+
+import type { State } from "./model"
+
+export type Input = State & {
+    bytes: u8[],
+    offset: u64
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const ids = memory.readColumnU32List({
+        bytes: in.bytes,
+        count: 1,
+        offset: in.offset,
+        stride: 0
+    }, 0)
+
+    return markIds({
+        ids,
+        needed: in.needed,
+        count: in.count
+    })
+}

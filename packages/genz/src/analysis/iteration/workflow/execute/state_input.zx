@@ -1,0 +1,20 @@
+import { Mode } from "../../../state/conversion/model"
+import { Storage } from "../../initial/model"
+
+import type { Execute as Output } from "../../../state/conversion/emit/execute_model"
+import type { StorageInput as Input } from "./update_model"
+
+export default function (in: Input): Output {
+    const mode = match in.initial_plan.storage {
+        Storage.State => Mode.Value,
+        _ => Mode.ValueLayout
+    }
+
+    return {
+        source: in.conversion.state,
+        type_id: in.type_id,
+        mode,
+        value: in.initial_value,
+        bind: false
+    }
+}

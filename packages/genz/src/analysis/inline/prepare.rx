@@ -9,6 +9,10 @@
         out={Publication.Output}
     />
 
+    <If on={$in.program.functions.roots.length == 0}>
+        <Return value={null} />
+    </If>
+
     <Call
         fn="../value/pure"
         in={{
@@ -40,7 +44,10 @@
     <Call
         fn="publication/prepare_input"
         in={{
-            functions: $in.program.functions,
+            program: $in.program.pick([
+                "functions",
+                "symbols"
+            ]),
             rebuilt: $ctx.apply
         }}
     />

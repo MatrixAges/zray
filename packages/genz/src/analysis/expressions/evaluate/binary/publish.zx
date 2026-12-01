@@ -1,0 +1,42 @@
+import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+
+import effects from "../../../../ast/rows/effects"
+
+import type { AstWriter } from "ast_rows"
+import type { Output as Rows } from "../../../operators/model"
+
+export type Input = [AstWriter, Rows]
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const [writer, output] = in
+
+    const published_expressions = publishAstRows(
+        writer,
+        {
+            expression: {
+                source: output.expressions,
+                forms: output.forms,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    )
+
+    const published_statements = publishAstRows(
+        writer,
+        {
+            effects: effects([
+                output.serial,
+                false
+            ]),
+            statement: {
+                source: output.statements,
+                variables: output.variables,
+                ownership: AstPayloadOwnership.Owned
+            }
+        }
+    )
+
+    return output.root
+}

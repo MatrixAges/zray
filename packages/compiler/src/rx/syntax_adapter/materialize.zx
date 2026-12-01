@@ -1,0 +1,22 @@
+import decode from "../syntax/document/value/decode"
+
+import type { Part } from "../syntax/model"
+
+export type Input = {
+    source: u8[],
+    parts: Part[],
+    length: u64
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    if (in.length == 0) {
+        return []
+    }
+
+    return decode([
+        in.source,
+        in.parts
+    ])
+}

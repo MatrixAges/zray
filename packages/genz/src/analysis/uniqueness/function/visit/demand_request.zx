@@ -1,0 +1,24 @@
+import type { DemandVisit as Output } from "../result/model"
+import type { Demand, Input as Visit } from "./model"
+
+export type Input = [Visit, Demand]
+
+export default function (in: Input): Output {
+    const [visit, demand] = in
+    const { body, view, types } = visit
+
+    return {
+        analysis: {
+            context: view.context,
+            repeated: body.facts.repeated.owner,
+            source: {
+                kinds: types.kinds,
+                exchange: demand.exchange,
+                function_index: body.index,
+                operations: body.facts.operations,
+                results: body.facts.results
+            }
+        },
+        restored_growth: demand.restored_growth
+    }
+}

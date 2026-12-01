@@ -1,0 +1,32 @@
+import integers from "std:integer"
+
+import type { AstOrigin } from "ast_rows"
+import type { Input as Output } from "../../../../functions/signature/module/model"
+import type { Prototypes } from "./model"
+
+export {
+    publishAstRows as publishFields,
+    publishAstRows as publishExpressions,
+    publishAstRows as publishStatements,
+    publishAstRows as publishFunctions,
+    publishAstRows as publishAliases
+} from "ast_rows"
+export { requireAllocation } from "memory"
+
+export type Input = {
+    name: u8[],
+    origin: AstOrigin,
+    declaration_base: u32,
+    prototypes: Prototypes
+}
+
+export default function (in: Input): Output {
+    return {
+        ...in.prototypes,
+        name: in.name,
+        declaration_base: in.declaration_base,
+        field_base: integers.widen(in.origin.field_base),
+        expression_base: in.origin.expression_base,
+        statement_base: in.origin.statement_base
+    }
+}

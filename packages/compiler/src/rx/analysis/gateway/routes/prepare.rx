@@ -1,9 +1,9 @@
 <Module>
     <Type from="model" as="Routes" />
 
-    <Args in={Routes.Request} out={Routes.Prepared} />
+    <Args in={[Routes.Nodes, string]} out={Routes.Prepared} />
 
-    <Call fn="flatten" in={$in} />
+    <Call fn="flatten" in={$in[0]} />
 
     <Call
         module="layout"
@@ -17,7 +17,7 @@
     <Call
         fn="services"
         in={{
-            owner: $in.owner,
+            owner: $in[1],
             references: $ctx.flatten.services,
             count: $ctx.layout.lengths.length
         }}

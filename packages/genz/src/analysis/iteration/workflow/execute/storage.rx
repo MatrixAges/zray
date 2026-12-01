@@ -1,0 +1,93 @@
+<Module>
+    <Type from="update_model" as="Loop" />
+    <Type from="spans" as="Statements" />
+    <Type from="../../initial/model" as="Initial" />
+
+    <Args in={Loop.StorageInput} out={u32} />
+
+    <Store from="state" as="loop_state" />
+
+    <If on={$in.initial_plan.storage == Initial.Storage.Deep}>
+        <Call
+            module="../../conversion/emit/execute"
+            in={{
+                frame: $in.frame,
+                writer: $in.writer,
+                source: {
+                    types: $in.conversion.state.types,
+                    layouts: $in.conversion.layouts,
+                    root: $in.type_id,
+                    inline_lists: $in.initial_plan.buffered
+                },
+                value: $in.initial_value
+            }}
+        />
+
+        <If on={$ctx.execute != null}>
+            <If on={$ctx.execute.span != 0}>
+                <Call
+                    fn="record_spans"
+                    in={{
+                        state: $store.loop_state.state,
+                        target: Statements.Target.Body,
+                        spans: [$ctx.execute.span]
+                    }}
+                    setter={[$store.loop_state.state]}
+                />
+            </If>
+
+            <Return value={$ctx.execute.root} />
+        </If>
+
+        <Return value={$in.initial_value} />
+    </If>
+
+    <If
+        on={$in.initial_plan.storage == Initial.Storage.State ||
+            $in.initial_plan.storage == Initial.Storage.StateValue}
+    >
+        <Call fn="state_input" in={$in} />
+
+        <Call module="../../../state/conversion/emit/execute" />
+
+        <If on={$ctx.execute.parts.length != 0 || $ctx.execute.last != 0}>
+            <Call
+                fn="record_spans"
+                in={{
+                    state: $store.loop_state.state,
+                    target: Statements.Target.Body,
+                    spans: $ctx.execute.parts,
+                    last: $ctx.execute.last
+                }}
+                setter={[$store.loop_state.state]}
+            />
+        </If>
+
+        <Return value={$ctx.execute.root} />
+    </If>
+
+    <Call
+        fn="storage_value"
+        in={$in.pick([
+            "writer",
+            "initial_plan",
+            "initial",
+            "initial_value"
+        ])}
+    />
+
+    <If on={$ctx.storage_value.parts.length != 0 || $ctx.storage_value.last != 0}>
+        <Call
+            fn="record_spans"
+            in={{
+                state: $store.loop_state.state,
+                target: Statements.Target.Body,
+                spans: $ctx.storage_value.parts,
+                last: $ctx.storage_value.last
+            }}
+            setter={[$store.loop_state.state]}
+        />
+    </If>
+
+    <Return value={$ctx.storage_value.root} />
+</Module>

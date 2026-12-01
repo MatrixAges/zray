@@ -5,7 +5,6 @@ const zx = @import("zx");
 const abi = @import("cli_abi").layouts;
 const rules = @import("cli_source");
 const model = @import("../../../package/manifest/model.zig");
-const manifest_input = @import("../../../package/manifest.zig");
 const Self = @This();
 const Entry = rules.native_scope_load;
 pub const Manifest = abi.@"zig:package_workspace_host".ManifestData;
@@ -13,7 +12,6 @@ pub const Publication = std.meta.Child(@FieldType(Entry.zx_pending, "store_1"));
 const Owned = std.meta.Child(@FieldType(std.meta.Child(Publication), "owned"));
 const Request = std.meta.Child(Entry.Input);
 const Compiled = std.meta.Child(std.meta.Child(@FieldType(Request, "library")));
-const Aggregate = rules.collect_native_scope_publication;
 const CompiledModules = std.meta.Child(@FieldType(Compiled, "modules"));
 pub const NativeSettings = struct { name: []const u8, root: []const u8, include_paths: []const []const u8 };
 pub const Result = struct { config: model.Manifest, interfaces: []const compiler.project.NativeInterface, settings: []const NativeSettings };
@@ -41,23 +39,10 @@ pub fn finishScope(self: *Self) void {
     self.compiled = null;
 }
 
-pub fn take(self: *Self, config_value: *const Manifest, published: Aggregate.Input) !Result {
-    const owner = self.allocator;
-    const aggregate = try Aggregate.executeIn(owner, published);
-    const bridge = zx.columns.bridge;
-    var config = try manifest_input.materialize(owner, config_value, false);
+pub fn take(self: *Self, config: *const Manifest, published: []const Owned) !Result {
+    const result = try rules.native_scope_finish.executeIn(self.allocator, &.{ .manifest = config, .published = published });
 
-    config.native_modules = try bridge([]const model.NativeModule, owner, aggregate.modules);
-    config.native_interfaces = try bridge([]const model.NativeInterface, owner, aggregate.declarations);
-    config.externals = try bridge([]const compiler.project.External, owner, aggregate.externals);
-    config.libraries = aggregate.libraries;
-    config.library_paths = aggregate.library_paths;
-
-    return .{
-        .config = config,
-        .interfaces = try bridge([]const compiler.project.NativeInterface, owner, aggregate.interfaces),
-        .settings = try bridge([]const NativeSettings, owner, aggregate.settings),
-    };
+    return zx.columns.bridge(Result, self.allocator, result);
 }
 
 pub fn publish(self: *Self, value: Publication) !Owned {
@@ -93,23 +78,14 @@ pub fn openNativeScopeArtifact(self: *Self, root: []const u8, path: []const u8) 
     return &self.compiled_view;
 }
 
-pub fn readNativeScopeInterface(self: *Self, allocator: std.mem.Allocator, declaration: *const abi.@"zig:package_workspace_host".YamlNativeInterface, absolute: []const u8) !*const abi.@"zig:native_scope_host".LoadedInterface {
+pub fn readNativeScopeInterface(self: *Self, declaration: *const abi.@"zig:package_workspace_host".YamlNativeInterface, absolute: []const u8) !*const abi.@"zig:native_scope_host".LoadedInterface {
     const path = try self.allocator.dupe(u8, absolute);
 
     if (self.inputs) |observed| try observed.add(self.io, path);
 
-    const source = try @import("../../sources/text.zig").read(self.io, self.allocator, path, null);
+    const loaded = try rules.native_scope_read_interface.executeIn(self.allocator, &.{ .declaration = declaration, .path = path }, self.io);
 
-    if (self.inputs) |observed| try observed.record(self.io, path, source.bytes);
-
-    const loaded = try allocator.create(abi.@"zig:native_scope_host".LoadedInterface);
-
-    loaded.* = .{
-        .specifier = declaration.specifier,
-        .path = path,
-        .source = source.bytes,
-        .namespace = declaration.namespace,
-    };
+    if (self.inputs) |observed| try observed.record(self.io, path, loaded.source);
 
     return loaded;
 }

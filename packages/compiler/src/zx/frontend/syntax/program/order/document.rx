@@ -32,22 +32,25 @@
     <If on={$ctx.same_bytes}>
         <Call
             module="document_spacing"
-            in={{
-                source: $ctx.document_source.source,
-                program: $ctx.document_syntax.program
-            }}
+            in={[
+                $ctx.document_source.source,
+                $ctx.document_syntax.program
+            ]}
         />
 
         <Return value={$ctx.document_spacing} />
     </If>
 
     <Call
-        module="../../../parser/program"
-        in={{
-            source: $ctx.document_layout,
-            omit_tokens: true
-        }}
+        fn="../../../parser/source_request"
+        in={[
+            $ctx.document_layout,
+            true,
+            false
+        ]}
     />
+
+    <Call module="../../../parser/program" />
 
     <If on={$ctx.program.diagnostic != null}>
         <Return value={null} />
@@ -55,10 +58,10 @@
 
     <Call
         module="document_spacing"
-        in={{
-            source: $ctx.document_layout,
-            program: $ctx.program
-        }}
+        in={[
+            $ctx.document_layout,
+            $ctx.program
+        ]}
     />
 
     <Return value={$ctx.document_spacing} />

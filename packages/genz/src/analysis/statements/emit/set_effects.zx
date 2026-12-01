@@ -5,14 +5,12 @@ export type Effects = {
 
 export type Input = [Effects, Effects]
 
-export type Output = void
+export type Output = Effects
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
     const [before, observed] = in
 
-    $store.traversal.effects = {
+    return {
         uses_context: before.uses_context || observed.uses_context,
         uses_parallel: before.uses_parallel || observed.uses_parallel
     }

@@ -1,0 +1,14 @@
+import bytes from "std:bytes"
+
+import jsonParts from "../../../backends/zig/state/publication/json_parts"
+
+export type Input = string
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    return bytes.join([], jsonParts({
+        text: in,
+        parts: []
+    }))
+}

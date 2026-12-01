@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.Run} out={u64?} />
+    <Args in={Execution.Run} out={Execution.Published} />
 
     <Call fn="init_state" in={$in} />
 
@@ -10,8 +10,24 @@
     </Loop>
 
     <If on={$ctx.next_action.index == $in.plan.actions.length}>
-        <Return value={$ctx.next_action.child} />
+        <Call
+            fn="publication"
+            in={[
+                $ctx.next_action.child,
+                $ctx.next_action.effects
+            ]}
+        />
+
+        <Return value={$ctx.publication} />
     </If>
 
-    <Return value={null} />
+    <Call
+        fn="publication"
+        in={[
+            null,
+            $ctx.next_action.effects
+        ]}
+    />
+
+    <Return value={$ctx.publication} />
 </Module>

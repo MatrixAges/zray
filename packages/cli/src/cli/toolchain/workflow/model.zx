@@ -1,8 +1,8 @@
-import type { CacheInput, Status } from "toolchain_host"
+import type { ArchiveRequest, CacheInput, Status } from "toolchain_host"
 
-export { Status } from "toolchain_host"
+export { ArchiveFormat, Status } from "toolchain_host"
 
-export type { CachePaths, CacheInput } from "toolchain_host"
+export type { ArchiveRequest, CachePaths, CacheInput } from "toolchain_host"
 
 import type { Input as CacheConfig } from "../cache/model"
 
@@ -59,18 +59,6 @@ export enum CachePhase {
     ProbeRoot,
     ProbeStaging,
     Done
-}
-
-export enum ArchiveFormat {
-    Zip,
-    Xz,
-    Gzip
-}
-
-export type ArchiveRequest = {
-    format: ArchiveFormat,
-    directory: string,
-    bytes: u8[]
 }
 
 export type ArchiveResult = {

@@ -5,19 +5,22 @@ import type { TextColumn } from "memory"
 export type Input = {
     prefix: string,
     modules: TextColumn,
-    count: u64
+    count: u64,
+    first?: u64
 }
 
 export type Output = string[]
 
 export default function (in: Input): Output {
     const empty: string[] = [in.prefix]
+    const first = in.first ?? 0
+    const end = first + in.count
 
     return loop({
-        row: 0,
+        row: first,
         items: empty
     }, {
-        while: state => state.row < in.count,
+        while: state => state.row < end,
         next: state => {
             state.items =
                 state.items.push(

@@ -1,0 +1,18 @@
+<Module>
+    <Type from="parse_model" as="Expression" />
+
+    <Args in={Expression.Input} out={Expression.Output} />
+
+    <Call
+        fn="../parser/source_request"
+        in={[
+            $in.source,
+            $in.indexed,
+            $in.indexed
+        ]}
+    />
+
+    <Call module="../parser/expression_text" />
+
+    <Return value={$ctx.expression_text} />
+</Module>

@@ -3,26 +3,8 @@ const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const representation = @import("list_seed.zig");
-
-pub fn selected(self: *const Lower, id: ir.TypeId) bool {
-    if (!@import("genz_options").generated_analysis) return representation.selected(self, id);
-
-    const generated = @import("generated_state_list_selected");
-    const Input = std.meta.Child(generated.Input);
-    const index = @backingInt(id);
-
-    const input: Input = .{
-        .active = self.state_active,
-        .chosen = if (self.state_active) self.state_plan.selected[index] else false,
-        .kind = if (self.state_active) self.program.types.kinds[index] else 0,
-    };
-
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-    return @import("zx").columns.invoke(generated.executeValue, fixed.allocator(), &input) catch unreachable;
-}
-
 const uses_generated = @import("genz_options").generated_analysis;
+pub const selected = representation.selected;
 pub const tag = representation.tag;
 pub const headered = representation.headered;
 pub const exclusive = representation.exclusive;
@@ -51,14 +33,6 @@ pub const Emission = struct {
 
     fn lower(self: *Lower, id: ir.TypeId, operation: Operation, value: node.ExpressionId, flag: bool) Lower.Error!node.ExpressionId {
         const ast = borrow(self);
-
-        const query: Query = .{
-            .operation = operation,
-            .selected = selected(self, id),
-            .value = @backingInt(value),
-            .ast = &ast,
-        };
-
         const ast_writer = publication.Writer.init(self);
         const writer = ast_writer.bind();
 
@@ -66,7 +40,10 @@ pub const Emission = struct {
             .lower = @ptrCast(self),
             .writer = @ptrCast(&writer),
             .type_id = @backingInt(id),
-            .request = &query,
+            .request = &.{ .operation = operation, .value = @backingInt(value), .ast = &ast },
+            .state_active = self.state_active,
+            .represented = self.state_plan.selected,
+            .type_kinds = self.program.types.kinds,
             .flag = flag,
         };
 

@@ -1,35 +1,46 @@
-import { OriginOwnership, OriginText, TextMode } from "./model"
+import { TextMode } from "./model"
 
-import type { Target, Text } from "./model"
+import type { Input as Publication, Text } from "./model"
 
-export type Input = Target.Pick("text_mode", "native_owner")
+export type Input = Publication.Pick("text_mode", "native_owner", "origins")
 
 export type Output = Text
 
 export default function (in: Input): Output {
-    const { text_mode, native_owner } = in
+    const { text_mode, native_owner, origins } = in
+
+    const count = origins.ids.length
 
     const own_labels = text_mode == TextMode.Own ||
         text_mode == TextMode.OwnSharedOrigin
 
-    const origin_text = match {
-        !own_labels => OriginText.Borrow,
-        native_owner != null => OriginText.Native,
-        text_mode == TextMode.OwnSharedOrigin => OriginText.Shared,
-        _ => OriginText.Own
+    const owned = own_labels && native_owner == null
+    const shared = owned && text_mode == TextMode.OwnSharedOrigin
+    const first_only = shared && count != 0
+
+    const owned_origins = match {
+        first_only => 1,
+        owned => count,
+        _ => 0
     }
 
-    const origins_owned = match origin_text {
-        OriginText.Own => OriginOwnership.All,
-        OriginText.Shared => OriginOwnership.Shared,
-        _ => OriginOwnership.None
+    const owner = match {
+        own_labels && native_owner != null => native_owner,
+        first_only => origins.owners[0],
+        _ => null
+    }
+
+    const member: string? = match {
+        own_labels && native_owner != null => "",
+        first_only => origins.members[0],
+        _ => null
     }
 
     return {
         own_labels,
         own_names: own_labels || text_mode == TextMode.OwnNames,
-        origin_text,
-        origins_owned,
-        native_owner
+        owned_origins,
+        owner,
+        member
     }
 }

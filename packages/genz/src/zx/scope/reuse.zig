@@ -1,11 +1,10 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const entry = @import("generated_scope_reuse");
+const entry = @import("generated_lower_scope_bindings");
 const Input = std.meta.Child(entry.Input);
-const Environment = std.meta.Child(@FieldType(Input, "matching"));
+const Environment = std.meta.Child(std.meta.Child(@FieldType(Input, "matching")));
 
 pub const Matching = struct {
     types: std.meta.Child(@FieldType(Environment, "types")),
@@ -44,10 +43,4 @@ pub const Matching = struct {
 
 pub fn applyNames(lowering: *Lower, updates: anytype) void {
     for (updates) |update| lowering.names[@intCast(update.symbol)] = update.name;
-}
-
-pub fn publishSeed(self: *const @import("reuse/seed.zig"), lowering: *Lower, output: *std.ArrayList(node.Statement), index: usize) Lower.Error!?node.Block {
-    if (!(try self.append(lowering, output, index))) return null;
-
-    return try lowering.builder.statements(output.items);
 }

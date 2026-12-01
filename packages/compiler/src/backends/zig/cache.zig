@@ -722,40 +722,14 @@ pub const Fingerprint = struct {
     program: ir.Program,
     current_function: ?ir.FunctionId = null,
     names: Names,
-    value_functions: []const bool,
-    pure_functions: []const bool,
-    local_functions: []const bool,
-    io_functions: []const bool,
-    process_functions: []const bool,
-    task_functions: []const bool,
-    uniqueness: @import("genz").zx.function_analysis.Uniqueness.Result,
-    entry_flags: @import("genz").zx.function_analysis.Entry.Flags,
-    /// A caller's signature lists the errors of the functions it calls, so a call covers the callee's set.
-    errors: []const ?[]const []const u8,
-    /// A loop that calls a function lowers in place only when the callee compares no aggregates by identity.
-    identity_free: []const bool,
-    fresh_outputs: []const bool,
-    constructed_outputs: []const bool,
-    state_plan: @import("genz").zx.state_value.Analysis,
+    facts: *const @import("genz").zx.modules.Analysis,
     public_members: []const @import("genz").zx.modules.PublicMember,
     pub fn createAnalyzed(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember) std.mem.Allocator.Error![32]u8 {
         var self = Fingerprint{
             .hash = Hash.init(.{}),
             .program = program,
             .names = names,
-            .value_functions = facts.value.values,
-            .pure_functions = facts.value.pure,
-            .local_functions = facts.value.local,
-            .io_functions = facts.io,
-            .process_functions = facts.process,
-            .task_functions = facts.tasks,
-            .uniqueness = facts.uniqueness,
-            .entry_flags = facts.entry_flags,
-            .errors = facts.errors,
-            .identity_free = facts.identity_free,
-            .fresh_outputs = facts.fresh_outputs,
-            .constructed_outputs = facts.constructed_outputs,
-            .state_plan = facts.value.state,
+            .facts = &facts,
             .public_members = public_members,
         };
 
@@ -770,59 +744,44 @@ pub const Fingerprint = struct {
         var local = std.heap.BufferFirstAllocator.init(&pending, arena.allocator());
         const allocator = local.allocator();
         const program = &self.program;
-        const value_functions = self.value_functions;
+        const value_functions = self.facts.value.values;
 
-        if (comptime !generated) {
-            self.bytes("zxc.zig.input.v93");
-            self.bytes(@tagName(unit));
-            self.write(program.version);
+        if (comptime generated) return Source.digest(allocator, self, unit);
 
-            if (unit == .entry) self.write(self.entry_flags);
-        }
+        self.bytes("zxc.zig.input.v93");
+        self.bytes(@tagName(unit));
+        self.write(program.version);
+
+        if (unit == .entry) self.write(self.facts.entry_flags);
 
         switch (unit) {
             .function, .regular => |id| {
                 self.current_function = id;
 
-                if (comptime !generated) self.write(value_functions[@backingInt(id)]);
-                if (comptime !generated) self.plan(self.uniqueness.functions[@backingInt(id)]);
-
-                if (comptime generated) {
-                    return Source.function(allocator, self, unit, @backingInt(id));
-                } else {
-                    self.write(program.functions.at(@backingInt(id)));
-                }
+                self.write(value_functions[@backingInt(id)]);
+                self.plan(self.facts.uniqueness.functions[@backingInt(id)]);
+                self.write(program.functions.at(@backingInt(id)));
             },
             .entry => {
-                if (comptime !generated) self.plan(self.uniqueness.entry);
+                self.plan(self.facts.uniqueness.entry);
 
-                if (comptime generated) {
-                    return Source.entry(allocator, self);
-                } else {
-                    self.write(.{
-                        .file_name = program.file_name,
-                        .input_type = program.input_type,
-                        .output_type = program.output_type,
-                        .symbols = program.symbols,
-                        .expressions = program.expressions,
-                        .body = program.body,
-                        .exports = program.exports,
-                        .contracts = program.contracts,
-                        .stores = program.stores,
-                        .store_mode = program.store_mode,
-                        .type_only = program.type_only,
-                    });
+                self.write(.{
+                    .file_name = program.file_name,
+                    .input_type = program.input_type,
+                    .output_type = program.output_type,
+                    .symbols = program.symbols,
+                    .expressions = program.expressions,
+                    .body = program.body,
+                    .exports = program.exports,
+                    .contracts = program.contracts,
+                    .stores = program.stores,
+                    .store_mode = program.store_mode,
+                    .type_only = program.type_only,
+                });
 
-                    if (program.constant_exports.len != 0) self.write(program.constant_exports);
-                }
+                if (program.constant_exports.len != 0) self.write(program.constant_exports);
             },
-            .types => {
-                if (comptime generated) {
-                    return Source.types(allocator, self);
-                } else {
-                    self.typesSeed();
-                }
-            },
+            .types => self.typesSeed(),
         }
 
         var result: [32]u8 = undefined;
@@ -833,7 +792,7 @@ pub const Fingerprint = struct {
     }
     fn typesSeed(self: *Fingerprint) void {
         const program = &self.program;
-        const keys = self.state_plan.keys;
+        const keys = self.facts.value.state.keys;
 
         self.write(keys.len);
 
@@ -901,7 +860,7 @@ pub const Fingerprint = struct {
 
         if (T == ir.TypeId) {
             self.bytes(self.names.types[@backingInt(value)]);
-            self.update(&self.state_plan.keys[@backingInt(value)]);
+            self.update(&self.facts.value.state.keys[@backingInt(value)]);
 
             return;
         }
@@ -911,21 +870,21 @@ pub const Fingerprint = struct {
 
             self.bytes(self.names.functions[@backingInt(value)]);
             self.write(self.program.functions.at(@backingInt(value)).stores);
-            self.write(self.value_functions[@backingInt(value)]);
-            self.write(self.pure_functions[@backingInt(value)]);
-            self.write(self.local_functions[@backingInt(value)]);
-            self.write(self.io_functions[@backingInt(value)]);
-            self.write(self.process_functions[@backingInt(value)]);
-            self.write(self.task_functions[@backingInt(value)]);
-            self.write(self.errors[@backingInt(value)]);
-            self.write(self.identity_free[@backingInt(value)]);
+            self.write(self.facts.value.values[@backingInt(value)]);
+            self.write(self.facts.value.pure[@backingInt(value)]);
+            self.write(self.facts.value.local[@backingInt(value)]);
+            self.write(self.facts.io[@backingInt(value)]);
+            self.write(self.facts.process[@backingInt(value)]);
+            self.write(self.facts.tasks[@backingInt(value)]);
+            self.write(self.facts.errors[@backingInt(value)]);
+            self.write(self.facts.identity_free[@backingInt(value)]);
 
             const function = self.program.functions.at(@backingInt(value));
 
             self.write(function.input_type);
             self.write(function.output_type);
-            self.write(self.fresh_outputs[@backingInt(value)]);
-            self.write(self.constructed_outputs[@backingInt(value)]);
+            self.write(self.facts.fresh_outputs[@backingInt(value)]);
+            self.write(self.facts.constructed_outputs[@backingInt(value)]);
 
             return;
         }
@@ -982,8 +941,6 @@ pub const Fingerprint = struct {
         self.hash.update(value);
     }
     pub const Source = struct {
-        const generating = @import("genz").zx.modules;
-
         fn PlanColumns(comptime Target: type) type {
             return struct {
                 const fields = .{ .owner = "owner", .path = "path", .value = "value" };
@@ -1008,7 +965,7 @@ pub const Fingerprint = struct {
             };
         }
 
-        const Flags = generating.Analysis.Entry.Flags;
+        const Flags = @import("genz").zx.modules.Analysis.Entry.Flags;
         const flag_fields = @typeInfo(Flags).@"struct".field_names;
 
         fn flagBytes(flags: Flags) [flag_fields.len]u8 {
@@ -1020,157 +977,77 @@ pub const Fingerprint = struct {
 
             return result;
         }
-        fn headerView(comptime Target: type, unit: generating.Unit, version: u32, flags: []const u8, value: ?bool) Target {
-            return .{
-                .unit = @fromBackingInt(@backingInt(std.meta.activeTag(unit))),
-                .version = version,
-                .entry_flags = flags,
-                .value_function = value,
-            };
-        }
-        pub fn function(allocator: std.mem.Allocator, state: *const Fingerprint, unit: generating.Unit, index: usize) std.mem.Allocator.Error![32]u8 {
-            const rule = @import("generated_generation_key_function");
+        fn digest(allocator: std.mem.Allocator, state: *const Fingerprint, unit: Unit) std.mem.Allocator.Error![32]u8 {
+            const rule = @import("generated_generation_fingerprint");
             const Input = std.meta.Child(rule.Input);
-            const Context = std.meta.Child(@FieldType(Input, "context"));
-            const facts: Facts(Context) = .init(state);
-            const context = facts.borrow();
-            const program: *const zx.ir.Program = &state.program;
-            const functions = zx.columns.columns(std.meta.Child(@FieldType(Input, "functions")), program.functions);
-            var borrowed_plan: PlanColumns(std.meta.Child(@FieldType(Input, "plan"))) = undefined;
-
-            return digest(rule, allocator, .{
-                .plan = &borrowed_plan.init(state.uniqueness.functions[index]),
-                .version = program.version,
-                .unit = @fromBackingInt(@backingInt(std.meta.activeTag(unit))),
-                .context = &context,
-                .functions = &functions,
-                .modules = zx.columns.pointer(@FieldType(Input, "modules"), &program.native_modules),
-                .index = index,
-            });
-        }
-        pub fn entry(allocator: std.mem.Allocator, state: *const Fingerprint) std.mem.Allocator.Error![32]u8 {
-            const rule = @import("generated_generation_key_entry");
-            const Input = std.meta.Child(rule.Input);
-            const Context = std.meta.Child(@FieldType(Input, "context"));
-            const Ports = std.meta.Child(@FieldType(Input, "ports"));
-            const Exported = std.meta.Child(@FieldType(Input, "exported"));
-            const facts: Facts(Context) = .init(state);
-            const context = facts.borrow();
-            const program: *const zx.ir.Program = &state.program;
-            const view = zx.memory.borrowNamedRows("type_id", program.exports);
-            const constant_rows = @import("frontend").ConstantRows.borrow(program.constant_exports);
-
-            const ports: Ports = .{
-                .prefix = context.prefix,
-                .file = program.file_name,
-                .input_type = @backingInt(program.input_type),
-                .output_type = @backingInt(program.output_type),
-            };
-
-            const exported: Exported = .{ .prefix = context.prefix, .rows = zx.columns.pointer(@FieldType(Exported, "rows"), &view), .count = view.count };
-            const encoded = flagBytes(state.entry_flags);
-            const Members = std.meta.Child(@typeInfo(@FieldType(Input, "members")).optional.child);
+            const EntryData = std.meta.Child(@typeInfo(@FieldType(Input, "entry")).optional.child);
+            const Members = std.meta.Child(@FieldType(EntryData, "members"));
+            const program = &state.program;
+            const keys = state.facts.value.state.keys;
+            const exports = zx.memory.borrowNamedRows("type_id", program.exports);
             const members = zx.memory.borrowNamedRows("function", state.public_members);
-            var borrowed_plan: PlanColumns(std.meta.Child(@FieldType(Input, "plan"))) = undefined;
-
-            return digest(rule, allocator, .{
-                .plan = &borrowed_plan.init(state.uniqueness.entry),
-                .version = program.version,
-                .entry_flags = &encoded,
-                .members = if (members.count == 0) null else &.{
-                    .count = members.count,
-                    .members = zx.columns.pointer(@FieldType(Members, "members"), &members),
-                    .names = state.names.functions,
-                    .word_width = @sizeOf(usize),
-                    .little_endian = @import("builtin").cpu.arch.endian() == .little,
-                },
-                .context = &context,
-                .ports = &ports,
-                .exported = &exported,
-                .constants = &constant_rows.view(std.meta.Child(@FieldType(Input, "constants"))),
-                .contracts = zx.columns.pointer(@FieldType(Input, "contracts"), &program.contracts),
-                .stores = zx.columns.pointer(@FieldType(Input, "stores"), &program.stores),
-                .symbols = zx.columns.pointer(@FieldType(Input, "symbols"), &program.symbols),
-                .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &program.expressions),
-                .control = zx.columns.pointer(@FieldType(Input, "control"), program.body.control),
-                .root = if (program.body.root) |id| @backingInt(id) else null,
-                .mode = @fromBackingInt(@backingInt(program.store_mode)),
-                .type_only = program.type_only,
-            });
-        }
-        fn Facts(comptime Context: type) type {
-            return struct {
-                const View = @This();
-                const Prefix = std.meta.Child(@FieldType(Context, "prefix"));
-                const Calls = std.meta.Child(@FieldType(Context, "calls"));
-                prefix: Prefix,
-                calls: Calls,
-                fn init(state: anytype) View {
-                    const functions = &state.program.functions;
-
-                    return .{
-                        .prefix = .{
-                            .key_count = state.state_plan.keys.len,
-                            .keys = std.mem.sliceAsBytes(state.state_plan.keys),
-                            .names = state.names.types,
-                        },
-                        .calls = .{
-                            .owner = if (state.current_function) |id| @backingInt(id) else null,
-                            .names = state.names.functions,
-                            .stores = zx.columns.slice(@FieldType(Calls, "stores"), functions.stores),
-                            .store_modes = zx.columns.slice(@FieldType(Calls, "store_modes"), functions.store_modes),
-                            .expressions = zx.columns.slice(@FieldType(Calls, "expressions"), functions.expressions),
-                            .input_types = functions.input_types,
-                            .output_types = functions.output_types,
-                            .errors = state.errors,
-                            .value = state.value_functions,
-                            .pure = state.pure_functions,
-                            .native_modules = functions.native_modules,
-                            .local = state.local_functions,
-                            .io = state.io_functions,
-                            .process = state.process_functions,
-                            .tasks = state.task_functions,
-                            .identity_free = state.identity_free,
-                            .fresh = state.fresh_outputs,
-                            .constructed = state.constructed_outputs,
-                        },
-                    };
-                }
-                fn borrow(self: *const View) Context {
-                    return .{ .prefix = &self.prefix, .calls = &self.calls };
-                }
-            };
-        }
-        pub fn types(allocator: std.mem.Allocator, state: *const Fingerprint) std.mem.Allocator.Error![32]u8 {
-            const rule = @import("generated_generation_key_types");
-            const Input = std.meta.Child(rule.Input);
-            const Prefix = std.meta.Child(@FieldType(Input, "prefix"));
-            const Table = std.meta.Child(@FieldType(Input, "table"));
-            const program: *const zx.ir.Program = &state.program;
-            const keys = state.state_plan.keys;
-            const prefix: Prefix = .{ .key_count = keys.len, .keys = std.mem.sliceAsBytes(keys), .names = state.names.types };
-            const header_input = headerView(std.meta.Child(@FieldType(Input, "header")), .types, program.version, &.{}, null);
-            const table = zx.ir.TypeTable.borrow(Table, program.types);
+            const constants = @import("frontend").ConstantRows.borrow(program.constant_exports);
+            const flags = if (unit == .entry) flagBytes(state.facts.entry_flags) else undefined;
             const functions = zx.columns.columns(std.meta.Child(@FieldType(Input, "functions")), program.functions);
+            const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), program.types);
+            const Plan = std.meta.Child(@FieldType(Input, "plan"));
+            var borrowed: PlanColumns(Plan) = undefined;
 
-            return digest(rule, allocator, .{
-                .header = &header_input,
-                .prefix = &prefix,
-                .table = &table,
+            const selected_plan = switch (unit) {
+                .entry => borrowed.init(state.facts.uniqueness.entry),
+                .function, .regular => |id| borrowed.init(state.facts.uniqueness.functions[@backingInt(id)]),
+                .types => Plan{ .flags = &.{}, .transfers = &.{}, .slot_first = &.{}, .keys = &.{}, .paths = &.{}, .rows = null },
+            };
+
+            const input: Input = .{
+                .unit = @fromBackingInt(@backingInt(std.meta.activeTag(unit))),
+                .version = program.version,
+                .index = switch (unit) {
+                    .function, .regular => |id| @backingInt(id),
+                    else => 0,
+                },
+                .prefix = &.{ .key_count = keys.len, .keys = std.mem.sliceAsBytes(keys), .names = state.names.types },
                 .modules = zx.columns.pointer(@FieldType(Input, "modules"), &program.native_modules),
                 .functions = &functions,
-            });
-        }
-        fn digest(comptime rule: type, allocator: std.mem.Allocator, input: std.meta.Child(rule.Input)) std.mem.Allocator.Error![32]u8 {
-            const digest_bytes = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| return fingerprintFailure(err);
+                .table = &table,
+                .names = state.names.functions,
+                .effects = &zx.columns.view(std.meta.Child(@FieldType(Input, "effects")), state.facts),
+                .value = &zx.columns.view(std.meta.Child(@FieldType(Input, "value")), state.facts.value),
+                .plan = &selected_plan,
+                .entry = if (unit == .entry) &.{
+                    .file = program.file_name,
+                    .input_type = @backingInt(program.input_type),
+                    .output_type = @backingInt(program.output_type),
+                    .symbols = zx.columns.pointer(@FieldType(EntryData, "symbols"), &program.symbols),
+                    .expressions = zx.columns.pointer(@FieldType(EntryData, "expressions"), &program.expressions),
+                    .control = zx.columns.pointer(@FieldType(EntryData, "control"), program.body.control),
+                    .root = if (program.body.root) |id| @backingInt(id) else null,
+                    .exports = zx.columns.pointer(@FieldType(EntryData, "exports"), &exports),
+                    .constants = &constants.view(std.meta.Child(@FieldType(EntryData, "constants"))),
+                    .contracts = zx.columns.pointer(@FieldType(EntryData, "contracts"), &program.contracts),
+                    .stores = zx.columns.pointer(@FieldType(EntryData, "stores"), &program.stores),
+                    .mode = @fromBackingInt(@backingInt(program.store_mode)),
+                    .type_only = program.type_only,
+                    .entry_flags = &flags,
+                    .members = &.{
+                        .count = members.count,
+                        .members = zx.columns.pointer(@FieldType(Members, "members"), &members),
+                        .names = state.names.functions,
+                        .word_width = @sizeOf(usize),
+                        .little_endian = @import("builtin").cpu.arch.endian() == .little,
+                    },
+                } else null,
+            };
 
-            return digest_bytes[0..32].*;
-        }
-        fn fingerprintFailure(err: anyerror) std.mem.Allocator.Error {
-            return switch (err) {
+            const bytes_out = (switch (unit) {
+                .entry, .types => zx.columns.invoke(rule.executeValue, allocator, &input),
+                .function, .regular => zx.columns.invoke(@import("generated_generation_key_function").executeValue, allocator, &input),
+            }) catch |err| return switch (@as(anyerror, err)) {
                 error.OutOfMemory => error.OutOfMemory,
                 else => std.debug.panic("generation fingerprint failed: {s}", .{@errorName(err)}),
             };
+
+            return bytes_out[0..32].*;
         }
     };
 };

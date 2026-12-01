@@ -8,11 +8,15 @@
 
     <Task name="infer_flow_task_output" out={$ctx.read_id}>
         <Call
-            fn="../stage"
+            fn="output_request"
             in={{
-                step: Operation.Step.InferTaskOutput,
+                parent: $in[0].returns,
                 parallel: $in[1]
             }}
+        />
+
+        <Call
+            fn="../stage"
             setter={[$store.operations.effect]}
         />
 

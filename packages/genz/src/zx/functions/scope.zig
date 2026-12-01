@@ -28,32 +28,10 @@ pub inline fn inherit(parent: *Lower, comptime form: entry.Input) Lower {
         .task_functions = parent.task_functions,
     };
 
-    inline for (.{
-        scope.type_views,
-        scope.type_storage,
-        scope.body_storage,
-        scope.function_effects,
-        scope.function_facts,
-        scope.value_facts,
-        scope.loop_facts,
-        scope.module_scope,
-        scope.module_names,
-        scope.publication,
-        scope.cached,
-        scope.represented,
-        scope.locals,
-        scope.loop_fields,
-        scope.references,
-        scope.serial,
-        scope.effects,
-        scope.process,
-        scope.borrowed_names,
-    }) |names| {
-        comptime var fields = std.mem.tokenizeScalar(u8, names, ' ');
+    const Inherited = std.meta.Child(@FieldType(std.meta.Child(entry.Output), "inherit"));
 
-        inline while (comptime fields.next()) |field| {
-            @field(child, field) = @field(parent.*, field);
-        }
+    inline for (@typeInfo(Inherited).@"struct".field_names) |field| {
+        if (comptime @field(scope.inherit, field)) @field(child, field) = @field(parent.*, field);
     }
 
     return child;
@@ -61,10 +39,8 @@ pub inline fn inherit(parent: *Lower, comptime form: entry.Input) Lower {
 
 pub fn reserve(self: *Lower, allocator: std.mem.Allocator, comptime form: entry.Input) Lower.Error!void {
     const scope = comptime rule(form);
-    const symbols = if (scope.names == .Input) 1 else self.used.len;
-    const expressions = if (scope.names == .Input) self.program.expressions.count() else self.cache_reads.len;
 
-    try context.allocate(self, allocator, @fromBackingInt(@backingInt(scope.names)), symbols, expressions);
+    try context.allocate(self, allocator, @fromBackingInt(@backingInt(scope.names)), self.used.len, self.cache_reads.len);
     try context.clear(self);
 }
 
@@ -95,36 +71,30 @@ pub inline fn publish(parent: *Lower, child: *const Lower, comptime form: entry.
     const entry_effects = @import("generated_function_scope_effects");
     const Input = std.meta.Child(entry_effects.Input);
     const Effects = std.meta.Child(@FieldType(Input, "parent"));
+    var before: Effects = undefined;
+    var after: Effects = undefined;
+    var enabled: Effects = undefined;
 
-    const before: Effects = .{
-        .input = flags.input and parent.used[0],
-        .uses_allocator = parent.uses_allocator,
-        .uses_io = parent.uses_io,
-        .uses_parallel = parent.uses_parallel,
-    };
-
-    const after: Effects = .{
-        .input = flags.input and child.used[0],
-        .uses_allocator = child.uses_allocator,
-        .uses_io = child.uses_io,
-        .uses_parallel = child.uses_parallel,
-    };
-
-    const enabled: Effects = .{
-        .input = flags.input,
-        .uses_allocator = flags.uses_allocator,
-        .uses_io = flags.uses_io,
-        .uses_parallel = flags.uses_parallel,
-    };
+    inline for (@typeInfo(Effects).@"struct".field_names) |field| {
+        @field(before, field) = if (comptime std.mem.eql(u8, field, "input")) flags.input and parent.used[0] else @field(parent.*, field);
+        @field(after, field) = if (comptime std.mem.eql(u8, field, "input")) flags.input and child.used[0] else @field(child.*, field);
+        @field(enabled, field) = @field(flags, field);
+    }
 
     var fixed = std.heap.FixedBufferAllocator.init(&.{});
     const request: Input = .{ .parent = &before, .child = &after, .publish = &enabled };
     const result = zx.columns.invoke(entry_effects.executeValue, fixed.allocator(), &request) catch unreachable;
 
-    if (flags.uses_allocator) parent.uses_allocator = result.uses_allocator;
-    if (flags.uses_io) parent.uses_io = result.uses_io;
-    if (flags.uses_parallel) parent.uses_parallel = result.uses_parallel;
-    if (flags.input) parent.used[0] = result.input;
+    inline for (@typeInfo(Effects).@"struct".field_names) |field| {
+        if (comptime @field(flags, field)) {
+            if (comptime std.mem.eql(u8, field, "input")) {
+                parent.used[0] = result.input;
+            } else {
+                @field(parent.*, field) = @field(result, field);
+            }
+        }
+    }
+
     if (flags.serial) parent.serial = child.serial;
     if (flags.references) parent.reference_storage = child.reference_storage;
 }

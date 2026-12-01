@@ -1,12 +1,27 @@
 <Module>
     <Type from="registration" as="Locals" />
 
-    <Args in={Locals.Block} out={Locals.Storage} />
+    <Args in={Locals.Request} out={Locals.Storage} />
+
+    <If on={$in.scope != null}>
+        <Call
+            module="scope/run"
+            in={{
+                source: {
+                    ...$in.scope,
+                    source: $in.source
+                },
+                storage: $in.storage
+            }}
+        />
+
+        <Return value={$ctx.run} />
+    </If>
 
     <Call
         fn="../../state/locals/statements"
         in={{
-            ...$in.pick([
+            ...$in.block.pick([
                 "control",
                 "first",
                 "count"
@@ -27,12 +42,12 @@
     <Call
         module="advance"
         in={{
-            ...$in.pick([
-                "source",
+            ...$in.block.pick([
                 "control",
                 "first",
                 "count"
             ]),
+            source: $in.source,
             state: {
                 index: {
                     count: $in.storage.stack_count,
@@ -43,7 +58,7 @@
                     "aliases",
                     "projected"
                 ]),
-                position: $in.first,
+                position: $in.block.first,
                 pending: false,
                 symbol: 0,
                 value: 0

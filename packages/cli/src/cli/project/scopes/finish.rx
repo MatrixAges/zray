@@ -1,0 +1,30 @@
+<Module>
+    <Type from="publication_result" as="Publication" />
+
+    <Args in={Publication.Input} out={Publication.Output} />
+
+    <Call fn="collect_publication" in={$in.published} />
+
+    <Call
+        module="../package/manifest/decode/materialize"
+        in={{
+            data: {
+                ...$in.manifest,
+                native_modules: $ctx.collect_publication.modules,
+                native_interfaces: $ctx.collect_publication.declarations,
+                externals: $ctx.collect_publication.externals,
+                libraries: $ctx.collect_publication.libraries,
+                library_paths: $ctx.collect_publication.library_paths
+            },
+            copy_text: false
+        }}
+    />
+
+    <Return
+        value={{
+            config: $ctx.materialize,
+            interfaces: $ctx.collect_publication.interfaces,
+            settings: $ctx.collect_publication.settings
+        }}
+    />
+</Module>

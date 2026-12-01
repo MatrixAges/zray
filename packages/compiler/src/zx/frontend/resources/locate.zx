@@ -1,0 +1,61 @@
+import memory from "memory"
+
+import type { ReadColumn } from "memory"
+
+export type Input = {
+    starts: ReadColumn,
+    ends: ReadColumn,
+    reference_ends: ReadColumn,
+    count: u64,
+    offset: u64
+}
+
+export type Output = {
+    row?: u64,
+    offset: u64
+}
+
+export default function (in: Input): Output {
+    const { offset, count, starts, ends, reference_ends } = in
+
+    const row: u64? = null
+
+    const located = loop({
+        index: 0,
+        row,
+        expanded_end: 0,
+        reference_end: 0,
+        stopped: false
+    }, {
+        while: state => state.index < count && !state.stopped,
+        next: state => {
+            const index = state.index
+            const start = memory.readColumnIndex(starts, index)
+            const end = memory.readColumnIndex(ends, index)
+
+            if (offset < start - 1) {
+                state.stopped = true
+            } else if (offset <= end) {
+                state.row = index
+                state.expanded_end = start
+                state.stopped = true
+            } else {
+                state.expanded_end = end + 1
+                state.reference_end = memory.readColumnIndex(reference_ends, index)
+            }
+
+            state.index += 1
+        }
+    })
+
+    if (located.row != null) {
+        return {
+            row: located.row,
+            offset: offset > located.expanded_end ? offset - located.expanded_end : 0
+        }
+    }
+
+    return {
+        offset: offset - located.expanded_end + located.reference_end
+    }
+}

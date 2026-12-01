@@ -3,35 +3,33 @@ import separation from "./boundary/separation"
 
 import type { BoundaryItem, Edit, Span } from "../source/model"
 
-export type Input = {
-    source: u8[],
-    comments: Span[],
-    boundaries: BoundaryItem[]
-}
+export type Input = [u8[], Span[], BoundaryItem[]]
 
 export type Output = Edit[]
 
 export default function (in: Input): Output {
+    const [source, comments, boundaries] = in
+
     const empty_edits: Edit[] = []
 
     return loop({
         index: 0,
         edits: empty_edits
     }, {
-        while: state => state.index < in.boundaries.length,
+        while: state => state.index < boundaries.length,
         next: state => {
-            const item = in.boundaries[state.index]
+            const item = boundaries[state.index]
 
             if (item.adjacent) {
                 const separate = separation({
-                    source: in.source,
+                    source: source,
                     item
                 })
 
                 if (separate != null) {
                     const edit = resolve({
-                        source: in.source,
-                        comments: in.comments,
+                        source: source,
+                        comments: comments,
                         left: item.left,
                         right: item.right,
                         separate
@@ -41,10 +39,10 @@ export default function (in: Input): Output {
                         state.edits = state.edits.push(edit)[0]
                     }
                 }
-            } else if (in.source[item.left_start] == 123) {
+            } else if (source[item.left_start] == 123) {
                 const opening = resolve({
-                    source: in.source,
-                    comments: in.comments,
+                    source: source,
+                    comments: comments,
                     left: item.left_start + 1,
                     right: item.left,
                     separate: false
@@ -55,8 +53,8 @@ export default function (in: Input): Output {
                 }
 
                 const closing = resolve({
-                    source: in.source,
-                    comments: in.comments,
+                    source: source,
+                    comments: comments,
                     left: item.right,
                     right: item.right_end - 1,
                     separate: false

@@ -2,16 +2,15 @@ import tick from "./tick"
 
 import type { State } from "./model"
 
-export type Input = {
-    source: u8[],
-    state: State
-}
+export type Input = [u8[], State]
 
 export type Output = State
 
 export default function (in: Input): Output {
-    return in.source.reduce((state, byte) => tick({
+    const [source, initial] = in
+
+    return source.reduce((state, byte) => tick({
         state,
         byte
-    }), in.state)[1]
+    }), initial)[1]
 }

@@ -3,7 +3,10 @@ import integers from "std:integer"
 import type { CountResult as Output, Layout as Input } from "./model"
 
 export default function (in: Input): Output {
-    const { tags, offsets, mask, limits } = in
+    const { tags, offsets, mask } = in[0]
+
+    const variants = in[2]
+    const limits = in[3]
 
     const empty: u32[] = []
     const zero: u32 = 0
@@ -12,7 +15,7 @@ export default function (in: Input): Output {
         index: 0,
         counts: empty
     }, {
-        while: state => state.index < in.variants,
+        while: state => state.index < variants,
         next: state => {
             state.counts = state.counts.push(zero)[0]
             state.index += 1
@@ -30,7 +33,7 @@ export default function (in: Input): Output {
             const byte = integers.widenByte(tags[state.index])
             const tag = integers.andBits(byte, mask)
 
-            if (tag >= in.variants) {
+            if (tag >= variants) {
                 state.valid = false
             } else if (
                 limits != null &&

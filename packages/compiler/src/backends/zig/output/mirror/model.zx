@@ -1,3 +1,5 @@
+import type { Sections, Work } from "../parallel/model"
+
 export enum Prune {
     None,
     Manifest,
@@ -5,16 +7,17 @@ export enum Prune {
 }
 
 export type Input = {
-    paths: string[],
-    path_bytes: u8[][],
-    hashes: u64[],
-    previous?: Manifest
+    sections: Sections,
+    previous?: string
 }
 
 export type Manifest = {
     paths: string[],
-    path_bytes: u8[][],
     hashes: u64[]
+}
+
+export type Comparison = Manifest & {
+    previous?: Manifest
 }
 
 export type Inventory = {
@@ -23,10 +26,11 @@ export type Inventory = {
 }
 
 export type Trimming = Inventory & {
-    paths: u8[][]
+    paths: string[]
 }
 
 export enum Step {
+    Hash,
     Write,
     List,
     Remove,
@@ -36,7 +40,8 @@ export enum Step {
 export type Operation = {
     step: Step,
     folders?: u8[][],
-    changed?: u32[],
+    work?: Work,
     paths: string[],
+    hashes: u64[],
     manifest?: string
 }

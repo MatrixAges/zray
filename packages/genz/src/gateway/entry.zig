@@ -29,7 +29,7 @@ fn renderGenerated(allocator: std.mem.Allocator, options: Options, bound: ?Servi
     defer arena.deinit();
 
     const workspace = arena.allocator();
-    const entry = @import("generated_gateway_entry");
+    const entry = @import("generated_gateway_entry_source");
     const Input = std.meta.Child(entry.Input);
     const Bound = std.meta.Child(@typeInfo(@FieldType(Input, "bound")).optional.child);
     const Types = std.meta.Child(@FieldType(Bound, "types"));
@@ -55,10 +55,6 @@ fn renderGenerated(allocator: std.mem.Allocator, options: Options, bound: ?Servi
         };
     }
 
-    var writer: zx.memory.ByteWriter = .{ .allocator = allocator };
-
-    defer writer.deinit();
-
     const input: Input = .{
         .services = if (bound == null) try services(@FieldType(Input, "services"), workspace, options.services) else &.{},
         .bound = if (bound != null) &source else null,
@@ -72,10 +68,10 @@ fn renderGenerated(allocator: std.mem.Allocator, options: Options, bound: ?Servi
     const output = entry.executeIn(workspace, &input) catch |err| return failure(err);
 
     if (output.invalid_route) @panic("invalid Gateway method group");
-    if (!output.valid) return error.OutOfMemory;
-    try @import("../render.zig").Generated.writeGroups(&writer, output.groups);
 
-    return writer.finish();
+    const batch = output.batch orelse return error.OutOfMemory;
+
+    return @import("../render.zig").measuredBytes(allocator, batch.chunks, batch.size);
 }
 
 fn services(comptime Target: type, allocator: std.mem.Allocator, values: []const model.Service) std.mem.Allocator.Error!Target {

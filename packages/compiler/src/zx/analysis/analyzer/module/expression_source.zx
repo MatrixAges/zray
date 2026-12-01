@@ -1,0 +1,17 @@
+import type { Values } from "core/constant/model"
+import type { ModuleInput } from "../context"
+import type { Source as Output } from "../expressions/request"
+
+export type Input = [ModuleInput, Values?]
+
+export default function (in: Input): Output {
+    const [module, constant_values] = in
+
+    return {
+        bytes: module.bytes,
+        tree: module.syntax.expressions,
+        blocks: module.syntax.blocks,
+        constant_values,
+        native: module.native
+    }
+}

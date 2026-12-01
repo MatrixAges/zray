@@ -2,7 +2,7 @@ import { ModuleRequestForm } from "lowering_host"
 
 import { Request } from "./operation"
 
-import type { State as Input, Wrapper } from "./operation"
+import type { PendingStore, State as Input, Wrapper } from "./operation"
 
 export type Output = {
     request: ModuleRequestForm,
@@ -13,7 +13,8 @@ export type Output = {
     running: bool,
     wrapper?: Wrapper,
     forward?: u32,
-    references?: u64[]
+    references?: u64[],
+    pending?: PendingStore
 }
 
 export default function (in: Input): Output {
@@ -35,6 +36,7 @@ export default function (in: Input): Output {
         running: in.request != Request.Done,
         wrapper: in.wrapper,
         forward: in.forward,
-        references: in.references
+        references: in.references,
+        pending: in.pending
     }
 }

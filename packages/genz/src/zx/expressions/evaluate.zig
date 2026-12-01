@@ -159,13 +159,17 @@ pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
 }
 
 pub fn invokeBuffered(self: *Lower, comptime entry: type, input: entry.Input, comptime capacity: usize) Lower.Error!node.ExpressionId {
+    return executeBuffered(self, entry, input, capacity, .{});
+}
+
+fn executeBuffered(self: *Lower, comptime entry: type, input: entry.Input, comptime capacity: usize, arguments: anytype) Lower.Error!node.ExpressionId {
     var scratch = std.heap.ArenaAllocator.init(self.workspace);
     var buffer: [capacity]u8 = undefined;
     var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
     defer scratch.deinit();
 
-    return @fromBackingInt(entry.executeIn(memory.allocator(), input) catch |err| return executionFailure(err));
+    return @fromBackingInt(@call(.auto, entry.executeIn, .{ memory.allocator(), input } ++ arguments) catch |err| return executionFailure(err));
 }
 
 fn executionFailure(err: anyerror) Lower.Error {
@@ -185,12 +189,6 @@ pub fn lowerMatch(self: *Lower, id: ir.ExprId, layout: bool) Lower.Error!node.Ex
         if (self.cache.get(key) != previous) self.cache.restoreEntry(self.allocator, key, previous);
     };
 
-    var scratch = std.heap.ArenaAllocator.init(self.workspace);
-    var buffer: [std.heap.page_size_min]u8 = undefined;
-    var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-    defer scratch.deinit();
-
     const entry = @import("generated_lower_match_result");
     const Input = std.meta.Child(entry.Input);
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
@@ -207,9 +205,8 @@ pub fn lowerMatch(self: *Lower, id: ir.ExprId, layout: bool) Lower.Error!node.Ex
     };
 
     const publisher: CachePublisher = .{ .lowering = self };
-    const output = entry.executeIn(buffered.allocator(), &input, publisher) catch |err| return executionFailure(err);
 
-    return @fromBackingInt(output);
+    return executeBuffered(self, entry, &input, std.heap.page_size_min, .{publisher});
 }
 
 pub const Native = struct {

@@ -1,0 +1,26 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import emptyStatements from "../../../ast/statements/empty"
+import { StatementsKind } from "../../../printer/model/statements"
+
+import type { AstWriter } from "ast_rows"
+import type { Input as Output } from "../../../ast/statements/publish_span"
+import type { Adapter } from "../body/execute/model"
+
+export type Input = {
+    writer: AstWriter,
+    adapter: Adapter
+}
+
+export default function (in: Input): Output {
+    return {
+        writer: in.writer,
+        ownership: AstPayloadOwnership.Borrowed,
+        rows: {
+            ...emptyStatements({}),
+            tags: [StatementsKind.Result],
+            offsets: [0],
+            result: [in.adapter.result]
+        }
+    }
+}

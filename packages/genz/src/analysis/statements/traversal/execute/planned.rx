@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.Planned} out={u64?} />
+    <Args in={Execution.Planned} out={Execution.Published} />
 
     <If on={$in.plan.flat}>
         <Call module="flat" in={$in} />
@@ -13,7 +13,8 @@
         module="walk"
         in={$in.pick([
             "context",
-            "plan"
+            "plan",
+            "effects"
         ])}
     />
 

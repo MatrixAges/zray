@@ -4,6 +4,7 @@ const bytes = @import("zx").bytes;
 pub fn update(read: versions.Read) versions.Update {
     const mark = if (read.borrowable) read.clock.current else 0;
     var counters = read.counters;
+    var retained: @FieldType(versions.Update, "previous") = null;
 
     if (read.previous) |previous| {
         if (bytes.equal(previous.text, read.text)) return .{
@@ -15,16 +16,15 @@ pub fn update(read: versions.Read) versions.Update {
 
         const keep = read.clock.classify(previous.mark);
 
-        counters.active = counters.active - previous.text.len + read.text.len;
+        counters.active -= previous.text.len;
         counters.publishable += @intFromBool(keep.keep_on_publish);
         counters.abortable += @intFromBool(keep.keep_on_abort);
-
-        return .{ .reuse = false, .mark = mark, .previous = keep, .counters = counters };
+        retained = keep;
     }
 
     counters.active += read.text.len;
 
-    return .{ .reuse = false, .mark = mark, .previous = null, .counters = counters };
+    return .{ .reuse = false, .mark = mark, .previous = retained, .counters = counters };
 }
 
 pub fn retire(pending: anytype, kept: [][]u8, published: bool) versions.Retired {

@@ -6,14 +6,6 @@ const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const Lower = @import("../lower.zig");
 const Error = Lower.Error;
 const entry = @import("generated_run_list_update");
-const Self = @This();
-const collection = @import("generated_run_collection_operation");
-pub const View = std.meta.Child(@FieldType(collection.zx_pending, "store_0"));
-const State = std.meta.Child(View);
-
-lowering: *Lower,
-
-state: State = .{ .construct = null, .result = 0, .parts = &.{}, .last = 0 },
 
 pub fn lowerUpdate(self: *Lower, id: ir.ExprId) Error!node.ExpressionId {
     const Input = std.meta.Child(entry.Input);
@@ -61,24 +53,4 @@ pub fn lowerUpdate(self: *Lower, id: ir.ExprId) Error!node.ExpressionId {
     defer request.deinit();
 
     return @fromBackingInt(request.execute(&input) catch |err| return @import("../construction/publication.zig").failure(err));
-}
-
-pub fn runCollectionWork(self: *Self, view: *View, pending: ?View) Lower.Error!void {
-    const next = pending orelse return;
-
-    const construct = next.construct orelse {
-        view.* = next;
-
-        return;
-    };
-
-    self.state = next.*;
-
-    self.state.result = @backingInt(try self.lowering.constructWithLayout(
-        @fromBackingInt(construct.type_id),
-        @fromBackingInt(construct.value),
-        @fromBackingInt(construct.layout),
-    ));
-
-    view.* = &self.state;
 }

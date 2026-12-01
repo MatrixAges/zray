@@ -1,0 +1,24 @@
+import type { Input as Output } from "../../../analysis/analyzer/declarations/request"
+import type { Program } from "../../../frontend/parser/syntax/model"
+import type { ExternalInput } from "../model"
+
+export type Input = [ExternalInput, Program]
+
+export default function (in: Input): Output {
+    const [external, syntax] = in
+    const { bytes, type_base, nominal_base, nominal_origin } = external
+
+    return {
+        bytes,
+        syntax,
+        type_base,
+        aliases: {
+            row_count: 0,
+            names: [],
+            ids: []
+        },
+        nominal_base,
+        nominal_origin,
+        shared: true
+    }
+}

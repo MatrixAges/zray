@@ -7,8 +7,6 @@
     <Store from="../invocation/invocation" as="invocation" />
 
     <If on={$in[1].header == null}>
-        <Call fn="diagnostic" in={$in[1].route} />
-
         <Call
             fn="tree"
             in={[
@@ -18,15 +16,19 @@
         />
 
         <Call
+            fn="diagnostic"
+            in={{
+                route: $in[1].route,
+                node: $ctx.tree,
+                layout: $in[0].body.tree.layout
+            }}
+        />
+
+        <Call
             fn="../invocation/stage"
             in={{
                 step: Effect.Step.RejectFlow,
-                issue: {
-                    node: $ctx.tree,
-                    at_output: $ctx.diagnostic.at_output,
-                    code: $ctx.diagnostic.code,
-                    message: $ctx.diagnostic.message
-                }
+                issue: $ctx.diagnostic
             }}
             setter={[$store.invocation.effect]}
         />
@@ -49,15 +51,6 @@
 
     <If on={$ctx.plan.node != null}>
         <Call
-            fn="../invocation/stage"
-            in={{
-                step: Effect.Step.Begin,
-                begin: $ctx.plan.node
-            }}
-            setter={[$store.invocation.effect]}
-        />
-
-        <Call
             fn="previous"
             in={[
                 $ctx.place.plan,
@@ -69,7 +62,11 @@
             module="../invocation/run"
             in={{
                 ...$in[0].invocation,
-                previous: $ctx.previous
+                previous: $ctx.previous,
+                source: {
+                    node: $ctx.plan.node,
+                    layout: $in[0].body.tree.layout
+                }
             }}
         />
 

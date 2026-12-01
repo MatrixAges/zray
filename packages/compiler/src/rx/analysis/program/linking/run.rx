@@ -4,10 +4,13 @@
 
     <Args in={Linking.Request} out={Linking.Output} />
 
+    <Call fn="body" in={$in.control} />
+
     <Call
         fn="admission"
         in={{
             ...$in.plan,
+            body: $ctx.body,
             symbol_count: $in.source.names.values.length,
             expression_count: $in.operands.data.kinds.length
         }}
@@ -26,7 +29,7 @@
         in={[
             $in.source,
             $in.scope,
-            $in.plan.body.statement_kinds.length
+            $ctx.body.count
         ]}
     />
 
@@ -34,6 +37,7 @@
         module="plan"
         in={{
             ...$in.plan,
+            body: $ctx.body,
             expressions: $in.operands.data.pick([
                 "kinds",
                 "payloads",

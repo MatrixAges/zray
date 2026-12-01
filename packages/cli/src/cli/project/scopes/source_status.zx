@@ -1,0 +1,23 @@
+import { SourceOwnership } from "snapshot_host"
+
+export enum Decision {
+    Valid,
+    Missing,
+    UndeclaredPackageSource,
+    PackageSourceMustUsePhysicalPath,
+    SourceBelongsToUndeclaredPackage
+}
+
+export type Input = SourceOwnership
+
+export type Output = Decision
+
+export default function (in: Input): Output {
+    return match in {
+        SourceOwnership.Valid => Decision.Valid,
+        SourceOwnership.Outside => Decision.UndeclaredPackageSource,
+        SourceOwnership.Alias => Decision.PackageSourceMustUsePhysicalPath,
+        SourceOwnership.Undeclared => Decision.SourceBelongsToUndeclaredPackage,
+        _ => Decision.Missing
+    }
+}

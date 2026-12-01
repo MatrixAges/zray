@@ -5,20 +5,17 @@
 
     <Call
         fn="allocate"
-        in={$in.pick([
-            "current",
-            "additional"
-        ])}
+        in={$in[1]}
     />
 
-    <If on={$in.current != 0}>
+    <If on={$in[1].current != 0}>
         <Call
             fn="rehash"
-            in={{
-                keys: $in.keys,
-                current: $in.current,
-                buckets: $ctx.allocate.buckets
-            }}
+            in={[
+                $in[0],
+                $in[1].current,
+                $ctx.allocate.buckets
+            ]}
         />
 
         <Return

@@ -33,10 +33,7 @@ pub fn call(program: ir.Program, invocation: @FieldType(@FieldType(ir.Expression
 
         if (available.type_id != required.type_id or !std.mem.eql(u8, available.path, required.path)) return false;
         if ((required.readable and !available.readable) or (required.writable and !available.writable)) return false;
-
-        for (invocation.stores[0..index]) |previous| if (previous == id) {
-            return false;
-        };
+        if (std.mem.indexOfScalar(@TypeOf(id), invocation.stores[0..index], id) != null) return false;
     }
 
     return true;

@@ -5,25 +5,41 @@
 
     <Store from="operation" as="mirror" />
 
+    <Call module="recorded" in={$in.previous} />
+
+    <Call fn="hash_work" in={$in.sections} />
+
+    <Call
+        fn="submit"
+        in={{
+            step: Mirror.Step.Hash,
+            work: $ctx.hash_work
+        }}
+        setter={[$store.mirror.operation]}
+    />
+
+    <Call fn="listed_paths" in={$store.mirror.operation} />
+
     <Call
         fn="../../../../genz/analysis/host/manifest/write"
-        in={$in.pick([
-            "paths",
-            "hashes"
-        ])}
     />
 
     <Call
         fn="compare"
-        in={$in.omit(["paths"])}
+        in={{
+            ...$ctx.listed_paths,
+            previous: $ctx.recorded
+        }}
     />
 
-    <If on={$ctx.compare.changed.length != 0}>
+    <Call module="../plan" />
+
+    <If on={$ctx.plan.changed.length != 0}>
         <Call
             fn="../parents"
             in={{
-                paths: $in.paths,
-                changed: $ctx.compare.changed
+                paths: $ctx.listed_paths.paths,
+                changed: $ctx.plan.changed
             }}
         />
 
@@ -32,7 +48,13 @@
             in={{
                 step: Mirror.Step.Write,
                 folders: $ctx.parents,
-                changed: $ctx.compare.changed
+                work: {
+                    count: $ctx.plan.changed.length,
+                    write: {
+                        sections: $in.sections,
+                        changed: $ctx.plan.changed
+                    }
+                }
             }}
             setter={[$store.mirror.operation]}
         />
@@ -41,8 +63,8 @@
     <Call
         fn="prune"
         in={{
-            aligned: $ctx.compare.aligned,
-            present: $in.previous != null
+            aligned: $ctx.plan.aligned,
+            present: $ctx.recorded != null
         }}
     />
 
@@ -51,7 +73,7 @@
             module="inventory"
             in={{
                 prune: $ctx.prune,
-                files: $ctx.compare.recorded_paths
+                files: $ctx.compare.previous_paths
             }}
         />
 
@@ -59,7 +81,7 @@
             module="trim"
             in={{
                 ...$ctx.inventory,
-                paths: $in.path_bytes
+                paths: $ctx.listed_paths.paths
             }}
         />
 

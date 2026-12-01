@@ -1,0 +1,21 @@
+import type { Input as Source, Plan as Output, Text } from "./model"
+import type { Output as Names } from "./names"
+
+export type Input = [Source, u32[], Names, Text]
+
+export default function (in: Input): Output {
+    const [source, first, names, text] = in
+
+    return {
+        delta: {
+            ...source.delta,
+            first
+        },
+        origins: {
+            ...source.origins,
+            names: names.values
+        },
+        label_rows: names.label_rows,
+        text
+    }
+}

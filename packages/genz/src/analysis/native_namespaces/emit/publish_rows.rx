@@ -1,0 +1,43 @@
+<Module>
+    <Type from="publication" as="Rows" />
+
+    <Args in={Rows.Input} out={u64} />
+
+    <Call fn="publication.requireAllocation" in={$in.rows.valid} />
+
+    <Call
+        fn="expression_publication"
+        in={$in.rows.expressions}
+    />
+
+    <Call
+        fn="publication.publishExpressions"
+        in={[
+            $in.writer,
+            $ctx.expression_publication
+        ]}
+    />
+
+    <Call
+        fn="publication.publishDeclarations"
+        in={[
+            $in.writer,
+            {
+                declaration: {
+                    module_constants: $in.rows.declarations.pick([
+                        "tags",
+                        "offsets",
+                        "constant_name",
+                        "constant_type_expr",
+                        "constant_value",
+                        "constant_exported"
+                    ])
+                }
+            }
+        ]}
+    />
+
+    <Call fn="root_span" in={$in.rows} />
+
+    <Return value={$ctx.root_span} />
+</Module>

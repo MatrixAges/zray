@@ -1,0 +1,34 @@
+import integers from "std:integer"
+
+import { Unit } from "../../model"
+
+import type { Context as Output } from "../../body/model"
+import type { Input } from "./model"
+
+export default function (in: Input): Output {
+    const { functions, effects, value } = in
+
+    return {
+        prefix: in.prefix,
+        calls: {
+            names: in.names,
+            errors: effects.errors,
+            value: value.values,
+            pure: value.pure,
+            local: value.local,
+            io: effects.io,
+            process: effects.process,
+            tasks: effects.tasks,
+            identity_free: effects.identity_free,
+            fresh: effects.fresh_outputs,
+            constructed: effects.constructed_outputs,
+            owner: in.unit == Unit.Entry ? null : integers.narrow(in.index),
+            stores: functions.stores,
+            store_modes: functions.store_modes,
+            expressions: functions.expressions,
+            input_types: functions.input_types,
+            output_types: functions.output_types,
+            native_modules: functions.native_modules
+        }
+    }
+}

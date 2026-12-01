@@ -4,35 +4,26 @@ import memory from "memory"
 
 import { current_directory } from "../../../const"
 
-import type { ListColumn, ReadColumn } from "memory"
-import type { ReferenceLayout } from "./model"
 import type { Source as Output } from "./scan"
-
-export type Input = {
-    nodes: ReadColumn,
-    packages: ListColumn,
-    entries?: u8[],
-    path: u8[],
-    node_width: u64,
-    attribute_value: u64,
-    references: ReferenceLayout,
-    row: u64
-}
+import type { State as Input } from "./state"
 
 export default function (in: Input): Output {
-    const { row, entries } = in
+    const { owner, layout, reference_layout } = in
 
-    const separator = bytes.lastIndexOfScalar(in.path, ascii_slash)
+    const entries = in.indices[owner]
+    const path = in.registry.keys[owner]
+
+    const separator = bytes.lastIndexOfScalar(path, ascii_slash)
 
     const directory = match {
         separator == null => bytes.fromText(current_directory),
-        _ => memory.borrowU8Range(in.path, 0, separator)
+        _ => memory.borrowU8Range(path, 0, separator)
     }
 
-    const root = memory.readFixedBytes(in.nodes, row, in.node_width)
-    const packages = memory.borrowListBytes(in.packages, row)
-    const length = memory.listLength(in.packages, row)
-    const width = in.references.width
+    const root = memory.readFixedBytes(in.nodes, owner, layout.node_width)
+    const packages = memory.borrowListBytes(in.packages, owner)
+    const length = memory.listLength(in.packages, owner)
+    const width = reference_layout.width
 
     return {
         directory,
@@ -53,21 +44,21 @@ export default function (in: Input): Output {
                 values: {
                     items: entries,
                     count: entries.length / width,
-                    offset: in.attribute_value,
-                    pointer_offset: in.references.attribute,
-                    size: in.references.value_width,
+                    offset: layout.attribute_value,
+                    pointer_offset: reference_layout.attribute,
+                    size: reference_layout.value_width,
                     stride: width
                 },
                 graph: {
                     bytes: entries,
                     count: entries.length / width,
-                    offset: in.references.graph,
+                    offset: reference_layout.graph,
                     stride: width
                 },
                 packages: {
                     bytes: entries,
                     count: entries.length / width,
-                    offset: in.references.packages,
+                    offset: reference_layout.packages,
                     stride: width
                 }
             })

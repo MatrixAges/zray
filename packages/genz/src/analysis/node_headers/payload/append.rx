@@ -14,11 +14,13 @@
     <If on={$in.layout == Payload.Layout.Selected}>
         <Call
             fn="../selected"
-            in={{
-                tags: $in.tags,
-                mask: $in.mask,
-                bases: $ctx.prepare
-            }}
+            in={[
+                $in.pick([
+                    "tags",
+                    "mask"
+                ]),
+                $ctx.prepare
+            ]}
         />
 
         <Call fn="copy_selected" in={$in} />
@@ -33,14 +35,14 @@
 
     <Call
         fn="../rebase"
-        in={{
-            ...$in.pick([
+        in={[
+            $in.pick([
                 "tags",
                 "offsets",
                 "mask"
             ]),
-            bases: $ctx.prepare
-        }}
+            $ctx.prepare
+        ]}
     />
 
     <Call fn="dense" in={$in} />

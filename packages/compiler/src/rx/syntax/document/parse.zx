@@ -4,16 +4,18 @@ import step from "./step"
 
 import type { State } from "./model"
 
-export type Input = {
-    source: u8[],
-    message: string,
-    expressions: bool
-}
+export type Input = [u8[], string, bool]
 
 export type Output = State
 
 export default function (in: Input): Output {
-    return loop(initial(in), {
+    const [source, message, expressions] = in
+
+    return loop(initial({
+        source,
+        message,
+        expressions
+    }), {
         while: value => value.control.phase != Phase.Done,
         next: value => {
             value = step(value)

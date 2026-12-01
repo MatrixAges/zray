@@ -3,30 +3,16 @@ const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const aggregate = @import("../aggregate.zig");
 pub const Mode = enum { value, value_layout, row_value, pointer, layout, row_layout, borrow, view_value, view_layout };
 
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 
 pub fn convertStateValue(allocator: std.mem.Allocator, frame: *const Ast.AstWriter, type_id: ?u32, value_id: u32, mode: Ast.StateValueMode, bind: bool, ownership: ?*const Ast.OwnershipRequest) Lower.Error!*const Ast.StateConversion {
     const self = @import("../expressions/evaluate.zig").borrow(frame.sink);
-    const expression: node.ExpressionId = @fromBackingInt(value_id);
-    const target: ir.TypeId = if (type_id) |id| @fromBackingInt(id) else self.program.expression(@fromBackingInt(ownership.?.origin.?)).type_id;
     const result = try allocator.create(Ast.StateConversion);
 
     if (mode == .ProjectOwnership) {
-        const request = ownership.?;
-        const origin: ir.ExprId = @fromBackingInt(request.origin orelse std.math.maxInt(u32));
-
-        const output = try @import("ownership.zig").Projection.publish(
-            self,
-            origin,
-            target,
-            expression,
-            request.slot orelse 0,
-            request.slot != null,
-        );
-
+        const output = try @import("ownership.zig").Projection.publish(self, type_id, value_id, ownership.?);
         const parts = try allocator.dupe(u64, &.{output.binding});
 
         result.* = .{ .root = output.root, .parts = parts, .last = output.body };
@@ -34,9 +20,8 @@ pub fn convertStateValue(allocator: std.mem.Allocator, frame: *const Ast.AstWrit
         return result;
     }
 
-    var scratch = self.builder.statementSequence(allocator);
-
-    errdefer scratch.deinit();
+    const expression: node.ExpressionId = @fromBackingInt(value_id);
+    const target: ir.TypeId = @fromBackingInt(type_id orelse self.program.expressions.types[ownership.?.origin.?]);
 
     const value = switch (mode) {
         .Construct => try self.construct(target, expression),
@@ -48,10 +33,14 @@ pub fn convertStateValue(allocator: std.mem.Allocator, frame: *const Ast.AstWrit
 
             break :value try @import("../iteration_value/conversion.zig").convert(context, target, expression, mode == .IterationOutput);
         },
-        else => try Emission.lower(self, &scratch, target, expression, mode, bind),
+        else => {
+            result.* = try Emission.lower(self, allocator, target, expression, mode, bind);
+
+            return result;
+        },
     };
 
-    result.* = .{ .root = @backingInt(value), .parts = scratch.parts.items, .last = scratch.last };
+    result.* = .{ .root = @backingInt(value), .parts = &.{}, .last = 0 };
 
     return result;
 }
@@ -59,6 +48,7 @@ pub fn convertStateValue(allocator: std.mem.Allocator, frame: *const Ast.AstWrit
 pub const convert = @import("conversion_seed.zig").convert;
 
 pub fn read(self: *Lower, id: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
+    const aggregate = @import("../aggregate.zig");
     var body: std.ArrayList(node.Statement) = .empty;
     const source = try aggregate.bind(self, &body, value);
     const converted = try convert(self, &body, id, source, .value);
@@ -75,7 +65,7 @@ pub const Emission = struct {
     pub const Types = std.meta.Child(@FieldType(Source, "types"));
     pub const Tables = std.meta.Child(@FieldType(Source, "tables"));
 
-    pub fn lower(self: *Lower, body: *@import("../../node/blocks.zig").Sequence, id: ir.TypeId, value: node.ExpressionId, mode: Ast.StateValueMode, bind: bool) Lower.Error!node.ExpressionId {
+    fn lower(self: *Lower, allocator: std.mem.Allocator, id: ir.TypeId, value: node.ExpressionId, mode: Ast.StateValueMode, bind: bool) Lower.Error!Ast.StateConversion {
         var scratch = std.heap.ArenaAllocator.init(self.workspace);
         var buffer: [std.heap.page_size_min]u8 = undefined;
         var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
@@ -95,14 +85,9 @@ pub const Emission = struct {
             .value = @backingInt(value),
         };
 
-        const published = emitter.executeIn(buffered.allocator(), &call) catch |err| return @import("../construction/publication.zig").failure(err);
-        const unpackSpan = @import("../construction/publication.zig").unpackSpan;
+        const published = emitter.executeIn(buffered.allocator(), &call) catch |err| return failure(err);
 
-        if (published.prefix != 0) try body.append(unpackSpan(published.prefix));
-        try body.append(unpackSpan(published.binding));
-        try body.append(unpackSpan(published.body));
-
-        return @fromBackingInt(published.root);
+        return .{ .root = published.root, .parts = try allocator.dupe(u64, published.parts), .last = published.last };
     }
     pub fn borrowSource(self: *Lower, writer: *const Ast.AstWriter, types: *Types, tables: *Tables) Source {
         types.* = ir.TypeTable.borrow(Types, self.program.types);

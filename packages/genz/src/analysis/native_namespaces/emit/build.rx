@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Emit" />
 
-    <Args in={Emit.Input} out={Emit.Output} />
+    <Args in={Emit.Target} out={u64} />
 
     <Call
         module="../plan"
@@ -11,10 +11,15 @@
         ])}
     />
 
+    <Call fn="../../../ast/rows/count/expressions" in={$in.writer} />
+    <Call fn="../../../ast/rows/count/declarations" in={$in.writer} />
+
     <Call
         fn="initialize"
         in={{
-            ...$in,
+            ...$in.omit(["writer"]),
+            expression_base: $ctx.expressions,
+            declaration_base: $ctx.declarations,
             plan: $ctx.plan
         }}
     />
@@ -52,5 +57,13 @@
         }}
     />
 
-    <Return value={$ctx.finish} />
+    <Call
+        module="publish_rows"
+        in={{
+            writer: $in.writer,
+            rows: $ctx.finish
+        }}
+    />
+
+    <Return value={$ctx.publish_rows} />
 </Module>

@@ -1,14 +1,13 @@
 import type { AstWriter } from "ast_rows"
 import type { Rows } from "core/constant/rows"
-import type { ModuleFunctionForm, Lowering } from "lowering_host"
+import type { Lowering } from "lowering_host"
 import type { Source as Shape } from "../../../shape/model"
 import type { Rows as Exports } from "../../exports/source"
 import type { Step } from "./operation"
 import type { Facts as PublicFacts } from "./public_model"
 
 export { Step } from "./operation"
-
-export { ModuleFunctionForm } from "lowering_host"
+export { FunctionForm } from "../model"
 
 export type Entry = {
     type_only: bool,
@@ -34,13 +33,21 @@ export type Finish = Target & {
 }
 
 export type Function = Target & {
-    form: ModuleFunctionForm,
+    value_function: bool,
+    pointer_variant: bool,
     native_modules: string[],
     native_module?: u32
 }
 
-export type Walk = {
-    steps: Step[],
+export type Requests = Target & {
+    running: bool
+}
+
+export type RequestWalk = Target & {
+    steps: Step[]
+}
+
+export type Walk = RequestWalk & {
     index: u64,
     running: bool
 }

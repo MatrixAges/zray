@@ -17,15 +17,17 @@
 
             <Call module="../analyze" />
 
-            <Return
-                value={{
-                    ...$in,
-                    facts: {
-                        ...$in.facts,
-                        pure: $ctx.analyze
-                    }
-                }}
+            <Call
+                fn="record"
+                in={[
+                    $in,
+                    $ctx.select,
+                    $ctx.analyze,
+                    null
+                ]}
             />
+
+            <Return value={$ctx.record} />
         </Case>
 
         <Case value={Layout.Action.CheckLocal}>
@@ -39,15 +41,17 @@
 
             <Call module="../analyze" />
 
-            <Return
-                value={{
-                    ...$in,
-                    facts: {
-                        ...$in.facts,
-                        local: $ctx.analyze
-                    }
-                }}
+            <Call
+                fn="record"
+                in={[
+                    $in,
+                    $ctx.select,
+                    $ctx.analyze,
+                    null
+                ]}
             />
+
+            <Return value={$ctx.record} />
         </Case>
 
         <Case value={Layout.Action.CheckForwarding}>
@@ -69,16 +73,17 @@
                 }}
             />
 
-            <Return
-                value={{
-                    ...$in,
-                    forwarded: $ctx.build,
-                    facts: {
-                        ...$in.facts,
-                        forwarded: $ctx.build != null
-                    }
-                }}
+            <Call
+                fn="record"
+                in={[
+                    $in,
+                    $ctx.select,
+                    $ctx.build != null,
+                    $ctx.build
+                ]}
             />
+
+            <Return value={$ctx.record} />
         </Case>
 
         <Case value={Layout.Action.CheckBuffers}>
@@ -102,15 +107,17 @@
                 }}
             />
 
-            <Return
-                value={{
-                    ...$in,
-                    facts: {
-                        ...$in.facts,
-                        buffered: $ctx.analyze
-                    }
-                }}
+            <Call
+                fn="record"
+                in={[
+                    $in,
+                    $ctx.select,
+                    $ctx.analyze,
+                    null
+                ]}
             />
+
+            <Return value={$ctx.record} />
         </Case>
 
         <Case value={Layout.Action.CheckDeep}>
@@ -124,15 +131,17 @@
 
             <Call module="../analyze" />
 
-            <Return
-                value={{
-                    ...$in,
-                    facts: {
-                        ...$in.facts,
-                        deep: $ctx.analyze
-                    }
-                }}
+            <Call
+                fn="record"
+                in={[
+                    $in,
+                    $ctx.select,
+                    $ctx.analyze,
+                    null
+                ]}
             />
+
+            <Return value={$ctx.record} />
         </Case>
 
         <Case value={Layout.Action.CheckAbi}>
@@ -152,15 +161,17 @@
                 }}
             />
 
-            <Return
-                value={{
-                    ...$in,
-                    facts: {
-                        ...$in.facts,
-                        abi: $ctx.build
-                    }
-                }}
+            <Call
+                fn="record"
+                in={[
+                    $in,
+                    $ctx.select,
+                    $ctx.build,
+                    null
+                ]}
             />
+
+            <Return value={$ctx.record} />
         </Case>
 
         <Case value={Layout.Action.CheckShallow}>
@@ -174,15 +185,17 @@
 
             <Call module="../analyze" />
 
-            <Return
-                value={{
-                    ...$in,
-                    facts: {
-                        ...$in.facts,
-                        shallow: $ctx.analyze
-                    }
-                }}
+            <Call
+                fn="record"
+                in={[
+                    $in,
+                    $ctx.select,
+                    $ctx.analyze,
+                    null
+                ]}
             />
+
+            <Return value={$ctx.record} />
         </Case>
 
         <Case value={Layout.Action.CheckInitial}>
@@ -196,15 +209,17 @@
 
             <Call module="../analyze" />
 
-            <Return
-                value={{
-                    ...$in,
-                    facts: {
-                        ...$in.facts,
-                        initial: $ctx.analyze
-                    }
-                }}
+            <Call
+                fn="record"
+                in={[
+                    $in,
+                    $ctx.select,
+                    $ctx.analyze,
+                    null
+                ]}
             />
+
+            <Return value={$ctx.record} />
         </Case>
 
         <Default>

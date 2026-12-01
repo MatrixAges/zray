@@ -1,13 +1,16 @@
-import type { AstWriter } from "ast_rows"
+import type { AstWriter, StateConversion } from "ast_rows"
 import type { LoopConsumer, Lowering } from "lowering_host"
 import type { Guard } from "../../../../aggregate/binding/model"
+import type { Conversion } from "../../../workflow/execute/model"
 import type { Target } from "../../../workflow/execute/spans"
-import type { Input as Facts } from "../model"
+import type { Completion, Input as Facts } from "../model"
 
 export type Input = {
     consumer?: LoopConsumer,
     frame: Lowering,
     writer: AstWriter,
+    conversion: Conversion,
+    state_active: bool,
     target: Target,
     changed_name: u8[],
     type_id: u32,
@@ -23,3 +26,5 @@ export type Value = {
     root: u32,
     guard?: Guard
 }
+
+export type Complete = [Input, Completion, StateConversion]

@@ -18,11 +18,9 @@ pub fn main(init: std.process.Init) !void {
     const cwd = std.Io.Dir.cwd();
     const manifest_path = try std.fs.path.join(allocator, &.{ request.generated, ".zxc-files" });
     const text = try cwd.readFileAlloc(init.io, manifest_path, allocator, .unlimited);
-    const listed = try rules.output_manifest_read.executeValue(allocator, &.{ .text = text });
 
     const selected = try rules.partition_cache_selection.executeValue(allocator, &.{
-        .paths = listed.paths,
-        .hashes = listed.hashes,
+        .text = text,
         .count = count,
     });
 
@@ -34,11 +32,11 @@ pub fn main(init: std.process.Init) !void {
         .arguments = request.arguments,
         .external = request.inputs,
         .generated = request.generated,
-        .hashes = listed.hashes,
+        .hashes = selected.hashes,
         .members = selected.members,
         .objects = request.objects,
         .offsets = selected.offsets,
-        .paths = listed.paths,
+        .paths = selected.paths,
         .modified = @bitCast(@as(i64, @truncate(executable.mtime.nanoseconds))),
         .signatures = signatures,
         .size = executable.size,

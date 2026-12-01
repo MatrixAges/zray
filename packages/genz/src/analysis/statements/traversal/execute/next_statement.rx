@@ -5,13 +5,28 @@
 
     <Call fn="statement_input" in={$in} />
 
-    <Call module="../../emit/run" />
+    <Call module="../../emit/prefix" />
+
+    <Call fn="../../emit/is_parallel" in={$ctx.statement_input.route} />
+
+    <Call
+        module="../../emit/run"
+        in={{
+            statement: $ctx.statement_input,
+            prefix: $ctx.prefix ?? 0,
+            parallel: $ctx.is_parallel
+        }}
+    />
 
     <Call
         fn="save_statement"
         in={[
             $in,
-            $ctx.run
+            $ctx.run,
+            {
+                uses_context: $ctx.prefix != null,
+                uses_parallel: $ctx.is_parallel
+            }
         ]}
     />
 

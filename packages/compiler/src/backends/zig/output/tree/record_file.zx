@@ -1,0 +1,18 @@
+import bytes from "std:bytes"
+
+import type { Rendered } from "./model"
+
+export type Input = {
+    row: u64,
+    chunks: u8[][],
+    rendered: Rendered[]
+}
+
+export type Output = Rendered[]
+
+export default function (in: Input): Output {
+    return in.rendered.push({
+        row: in.row,
+        source: bytes.join([], in.chunks)
+    })[0]
+}

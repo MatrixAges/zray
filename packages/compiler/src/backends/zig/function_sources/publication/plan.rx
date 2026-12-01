@@ -1,0 +1,47 @@
+<Module>
+    <Type from="model" as="Publication" />
+
+    <Args in={Publication.Input} out={Publication.Output?} />
+
+    <If on={$in.reuse != null}>
+        <Call
+            fn="layout"
+            in={{
+                items: $in.items,
+                positions: $in.reuse.positions,
+                offsets: $in.reuse.offsets,
+                size: $in.reuse.size,
+                contiguous: false
+            }}
+        />
+
+        <Return value={$ctx.layout} />
+    </If>
+
+    <Call
+        module="../plan"
+        in={{
+            count: $in.count,
+            limit: $in.limit,
+            sources: $in.items,
+            collect_lookup: false
+        }}
+    />
+
+    <If on={$ctx.plan.pending_count != 0}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        fn="layout"
+        in={{
+            items: $in.items,
+            positions: $in.positions,
+            offsets: $ctx.plan.offsets,
+            size: $ctx.plan.size,
+            contiguous: true
+        }}
+    />
+
+    <Return value={$ctx.layout} />
+</Module>

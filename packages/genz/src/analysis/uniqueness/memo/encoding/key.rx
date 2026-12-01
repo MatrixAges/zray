@@ -6,12 +6,12 @@
     <Task name="summary" out={$ctx.facts}>
         <Call
             fn="facts"
-            in={{
-                callees: $in.callees,
-                rows: $in.called_outputs,
-                own: $in.own_input,
-                trailing: false
-            }}
+            in={[
+                $in.callees,
+                $in.called_outputs,
+                $in.own_input,
+                false
+            ]}
         />
     </Task>
 
@@ -48,25 +48,27 @@
 
         <Call
             fn="facts"
-            in={{
-                callees: $in.callees,
-                rows: $in.called_input_wants,
-                own: $ctx.output_wants,
-                trailing: true
-            }}
+            in={[
+                $in.callees,
+                $in.called_input_wants,
+                $ctx.output_wants,
+                true
+            ]}
         />
 
         <Call
             fn="assemble"
-            in={{
-                identity: $in.identity,
-                index: $in.index,
-                summary: $ctx.task.summary,
-                normalized: $ctx.task.normalized,
-                renewed: $ctx.task.renewed,
-                demand: $ctx.facts,
-                kind: $in.kind
-            }}
+            in={[
+                $in.pick([
+                    "identity",
+                    "index",
+                    "kind"
+                ]),
+                $ctx.task.summary,
+                $ctx.task.normalized,
+                $ctx.task.renewed,
+                $ctx.facts
+            ]}
         />
 
         <Return value={$ctx.assemble} />
@@ -74,15 +76,17 @@
 
     <Call
         fn="assemble"
-        in={{
-            identity: $in.identity,
-            index: $in.index,
-            summary: $ctx.task.summary,
-            normalized: $ctx.task.normalized,
-            renewed: $ctx.task.renewed,
-            demand: [],
-            kind: $in.kind
-        }}
+        in={[
+            $in.pick([
+                "identity",
+                "index",
+                "kind"
+            ]),
+            $ctx.task.summary,
+            $ctx.task.normalized,
+            $ctx.task.renewed,
+            null
+        ]}
     />
 
     <Return value={$ctx.assemble} />

@@ -28,7 +28,9 @@ export type Request = {
     persistent: bool
 }
 
-export type Take = Request & {
+export type Take = Request.Omit("state") & {
+    capacity: u64,
+    cursor: Cursor,
     additions: Slot[]
 }
 
@@ -67,11 +69,7 @@ export type Feedback = {
     plan?: u8[]
 }
 
-export type Plan = {
-    count: u64,
-    body: u64,
-    fields: u8[]
-}
+export type Plan = [u64, u64, u8[]]
 
 export type Advance = Request & Notify.Pick("active") & {
     outputs: AtomicRows,

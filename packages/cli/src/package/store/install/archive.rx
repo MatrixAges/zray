@@ -1,0 +1,40 @@
+<Module>
+    <Type from="../../package/install/model" as="Install" />
+
+    <Args in={Install.Result} out={Install.Result} />
+
+    <If on={$in.archive != null}>
+        <Call
+            fn="../cache/index.preparePackage"
+            in={{
+                archive: $in.archive.request.source,
+                expected: $in.archive.request.release.sha256,
+                base: $in.archive.request.root,
+                cache: $in.archive.request.fetch.cache,
+                offline: $in.archive.request.fetch.offline
+            }}
+        />
+
+        <If on={$ctx.preparePackage.directory != null}>
+            <Call
+                module="../../package/install/resume"
+                in={{
+                    next: $in.archive,
+                    directory: $ctx.preparePackage.directory
+                }}
+            />
+
+            <Return value={$ctx.resume} />
+        </If>
+
+        <Return
+            value={{
+                ...$in,
+                archive: null,
+                error_name: $ctx.preparePackage.error_name
+            }}
+        />
+    </If>
+
+    <Return value={$in} />
+</Module>

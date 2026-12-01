@@ -25,20 +25,22 @@
             }}
         />
 
-        <Return
-            value={{
-                ...$ctx.publish_ast,
-                prefix: $ctx.bind_input.span
-            }}
+        <Call
+            fn="pack_spans"
+            in={[
+                $ctx.publish_ast,
+                $ctx.bind_input.span
+            ]}
         />
+
+        <Return value={$ctx.pack_spans} />
     </If>
 
     <Return
         value={{
             root: $ctx.bind_input.value,
-            prefix: $ctx.bind_input.span,
-            binding: 0,
-            body: 0
+            parts: [],
+            last: $ctx.bind_input.span
         }}
     />
 </Module>

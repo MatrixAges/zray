@@ -3,8 +3,6 @@
 
     <Args in={Result.PublishSettlement} out={Result.SettlementResult} />
 
-    <Call fn="levels" in={$in.result.levels} />
-
     <If on={$in.deferred}>
         <Call
             fn="reads"
@@ -15,20 +13,24 @@
             }}
         />
 
-        <Return
-            value={{
-                passed: $in.result.passed,
-                levels: $ctx.levels,
-                reads: $ctx.reads
-            }}
+        <Call
+            fn="settlement_result"
+            in={[
+                $in.result,
+                $ctx.reads
+            ]}
         />
+
+        <Return value={$ctx.settlement_result} />
     </If>
 
-    <Return
-        value={{
-            passed: $in.result.passed,
-            levels: $ctx.levels,
-            reads: []
-        }}
+    <Call
+        fn="settlement_result"
+        in={[
+            $in.result,
+            null
+        ]}
     />
+
+    <Return value={$ctx.settlement_result} />
 </Module>

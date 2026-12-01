@@ -2,7 +2,6 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
-const Reuse = @import("scope/reuse/seed.zig");
 const schedule = @import("scope/schedule_seed.zig");
 const generated = @import("genz_options").generated_analysis;
 
@@ -20,15 +19,13 @@ fn lowerMode(self: *Lower, scope: ir.ScopeRow, layout: bool) Lower.Error!node.Ex
 
     defer locals.release(self);
 
-    var scratch = std.heap.ArenaAllocator.init(self.workspace);
+    if (generated) {
+        var scratch = std.heap.ArenaAllocator.init(self.workspace);
 
-    defer scratch.deinit();
+        defer scratch.deinit();
 
-    if (generated) return GeneratedScope.regular(self, scratch.allocator(), scope, layout);
-
-    const reuse = try Reuse.create(self, scope);
-
-    defer if (reuse) |*aliases| aliases.restore(self);
+        return GeneratedScope.regular(self, scratch.allocator(), scope, layout);
+    }
 
     const plan = schedule.result(self, scope);
 
@@ -61,9 +58,7 @@ fn lowerMode(self: *Lower, scope: ir.ScopeRow, layout: bool) Lower.Error!node.Ex
         output.clearRetainingCapacity();
 
         offset -= 1;
-
-        const reused = if (reuse) |*active| try @import("scope/reuse.zig").publishSeed(active, self, &output, offset) else null;
-        const span = reused orelse try lowerBinding(self, &output, schedule.seedNext(self, scope, offset + 1), plan.type_id, &reuse);
+        const span = try lowerBinding(self, &output, schedule.seedNext(self, scope, offset), plan.type_id);
 
         starts[offset] = span.start;
         counts[offset] = span.len;
@@ -74,17 +69,15 @@ fn lowerMode(self: *Lower, scope: ir.ScopeRow, layout: bool) Lower.Error!node.Ex
     return @import("aggregate.zig").finishStored(self, body, result, null);
 }
 
-fn lowerBinding(self: *Lower, output: *std.ArrayList(node.Statement), binding: schedule.Binding, result_type: ir.TypeId, reuse: *const ?Reuse) Lower.Error!node.Block {
+fn lowerBinding(self: *Lower, output: *std.ArrayList(node.Statement), binding: schedule.Binding, result_type: ir.TypeId) Lower.Error!node.Block {
     return switch (binding.action) {
-        .Reuse => (try @import("scope/reuse.zig").publishSeed(&reuse.*.?, self, output, binding.position)).?,
         .Skip => .{},
         .Task => @import("tasks/root_seed.zig").bindBlock(self, self.names[@backingInt(binding.symbol.?)], binding.value, false),
-        .Discard, .Value, .Ordinary => publishBinding(self, output, binding, result_type, reuse.* != null and reuse.*.?.variables[binding.position]),
-        .Iteration => unreachable,
+        .Discard, .Value, .Ordinary => publishBinding(self, output, binding, result_type),
     };
 }
 
-fn publishBinding(self: *Lower, output: *std.ArrayList(node.Statement), binding: schedule.Binding, result_type: ir.TypeId, mutable: bool) Lower.Error!node.Block {
+fn publishBinding(self: *Lower, output: *std.ArrayList(node.Statement), binding: schedule.Binding, result_type: ir.TypeId) Lower.Error!node.Block {
     const borrowed = if (binding.symbol) |symbol| try @import("value_call/locals.zig").optionalCall(self, output, symbol, binding.value, result_type) else null;
 
     const value = borrowed orelse switch (binding.action) {
@@ -99,7 +92,6 @@ fn publishBinding(self: *Lower, output: *std.ArrayList(node.Statement), binding:
         .value = value,
         .by_value = binding.action == .Value,
         .scope = true,
-        .mutable = mutable,
     });
 }
 

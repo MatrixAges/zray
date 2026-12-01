@@ -43,54 +43,37 @@ pub const BootstrapEntries = struct {
 };
 
 pub fn reexports(allocator: std.mem.Allocator, module: []const u8, member: []const u8, names: []const []const u8) std.mem.Allocator.Error![]u8 {
-    const entry = @import("generated_host_reexports");
-    const input: std.meta.Child(entry.Input) = .{ .module = module, .member = member, .names = names };
-
-    return render(allocator, allocator, entry, &input);
+    return bindingSource(allocator, allocator, .{ .reexports = &.{ .module = module, .member = member, .names = names }, .bootstrap = null, .emit = null });
 }
 
 pub fn bootstrapReexports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, entries: BootstrapEntries) std.mem.Allocator.Error![]u8 {
     if (comptime !@import("genz_options").generated_analysis) return @import("bindings_seed.zig").bootstrapReexports(allocator, workspace, entries);
 
-    const entry = @import("generated_host_bootstrap_reexports");
+    const Bootstrap = std.meta.Child(@typeInfo(@FieldType(Binding, "bootstrap")).optional.child);
+    const input = zx.columns.view(Bootstrap, entries);
 
-    const input: std.meta.Child(entry.Input) = .{
-        .member = entries.member,
-        .value_entry = entries.value_entry,
-        .state_entry = entries.state_entry,
-        .allocator_entry = entries.allocator_entry,
-        .pending_entry = entries.pending_entry,
-        .constant_only = entries.constant_only,
-    };
-
-    return render(allocator, workspace, entry, &input);
+    return bindingSource(allocator, workspace, .{ .reexports = null, .bootstrap = &input, .emit = null });
 }
 
 pub fn result(allocator: std.mem.Allocator, emit: bool) std.mem.Allocator.Error![]u8 {
-    const entry = @import("generated_host_result");
-    const input: std.meta.Child(entry.Input) = .{ .emit = emit };
-
-    return render(allocator, allocator, entry, &input);
+    return bindingSource(allocator, allocator, .{ .reexports = null, .bootstrap = null, .emit = emit });
 }
 
 pub fn cAdapter(allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
-    const entry = @import("generated_host_c_adapter");
-    const input: std.meta.Child(entry.Input) = .{};
-
-    return render(allocator, allocator, entry, &input);
+    return bindingSource(allocator, allocator, .{ .reexports = null, .bootstrap = null, .emit = null });
 }
 
-fn render(allocator: std.mem.Allocator, workspace: std.mem.Allocator, comptime entry: type, input: anytype) std.mem.Allocator.Error![]u8 {
+const bindings = @import("generated_host_binding_source");
+const Binding = std.meta.Child(bindings.Input);
+
+fn bindingSource(allocator: std.mem.Allocator, workspace: std.mem.Allocator, input: Binding) std.mem.Allocator.Error![]u8 {
     var arena = std.heap.ArenaAllocator.init(workspace);
 
     defer arena.deinit();
 
-    const scratch = arena.allocator();
-    const output = zx.columns.invoke(entry.executeValue, scratch, input) catch |err| return failure(err);
+    const output = zx.columns.invoke(bindings.executeValue, arena.allocator(), &input) catch |err| return failure(err);
 
-    if (!output.valid) return error.OutOfMemory;
-
-    return Printing.Generated.render(allocator, scratch, std.meta.Child(entry.Output), output);
+    return Printing.chunkBytes(allocator, output orelse return error.OutOfMemory);
 }
 
 fn failure(err: anyerror) std.mem.Allocator.Error {
@@ -146,13 +129,13 @@ pub const library = struct {
 
 pub const catalog = struct {
     pub const Module = struct {
-        specifier: []const u8,
-        path: []const u8,
-        source: []const u8,
-        text: ?[]const u8 = null,
+        implementation_path: []const u8,
         module: []const u8,
         namespace: []const []const u8,
-        implementation_path: []const u8,
+        path: []const u8,
+        source: []const u8,
+        specifier: []const u8,
+        text: ?[]const u8 = null,
     };
     pub fn render(allocator: std.mem.Allocator, modules: []const Module) std.mem.Allocator.Error![]u8 {
         if (comptime !@import("genz_options").generated_analysis) return @import("catalog_seed.zig").render(allocator, modules);
@@ -162,17 +145,7 @@ pub const catalog = struct {
         defer arena.deinit();
 
         const entry = @import("generated_host_catalog");
-        const Input = entry.Input;
-        const Row = std.meta.Child(std.meta.Child(Input));
-        const headers = try arena.allocator().alloc(Row, modules.len);
-        const pointers = try arena.allocator().alloc(*const Row, modules.len);
-
-        for (modules, headers, pointers) |module, *header, *pointer| {
-            header.* = zx.columns.view(Row, module);
-            pointer.* = header;
-        }
-
-        const input: Input = pointers;
+        const input = try zx.columns.pointers(entry.Input, arena.allocator(), modules);
 
         const output = entry.executeValue(arena.allocator(), input) catch |err| return switch (err) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,

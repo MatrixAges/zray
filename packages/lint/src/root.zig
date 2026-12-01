@@ -539,7 +539,7 @@ pub const layout = struct {
         const output = generated.executeValue(fixed.allocator(), .{
             .source = text,
             .newline = "\n",
-            .layout = .{ .tokens = &.{}, .width = 0, .level = level, .indent_only = false, .prefix = prefix, .suffix = 0 },
+            .layout = .{ .width = 0, .level = level, .indent_only = false, .prefix = prefix, .suffix = 0 },
             .check_attribute = true,
             .projection = .{ .source_text = "", .raw_tokens = &.{}, .raw_comments = &.{}, .ops = &.{} },
         }) catch unreachable;
@@ -562,7 +562,7 @@ pub const layout = struct {
             },
             .source = text,
             .newline = newline,
-            .layout = .{ .tokens = &.{}, .width = options.width, .level = options.level, .indent_only = options.indent_only, .prefix = options.prefix, .suffix = options.suffix },
+            .layout = .{ .width = options.width, .level = options.level, .indent_only = options.indent_only, .prefix = options.prefix, .suffix = options.suffix },
             .check_attribute = false,
         }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,

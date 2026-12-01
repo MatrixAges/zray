@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
-const node = @import("../node.zig");
-const render = @import("../render.zig").render;
+const NodeId = @import("../node.zig").ExpressionId;
 const Lower = @import("lower.zig");
 pub const modules = @import("modules.zig");
 pub const state = @import("state.zig");
@@ -106,33 +105,13 @@ pub fn initializeAnalyzed(temporary: std.mem.Allocator, workspace: std.mem.Alloc
 
 fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, facts: Analysis, scratch: ?*TypeScratch, comptime reusable: bool, comptime body: bool) std.mem.Allocator.Error!Lower {
     const count = program.types.count();
-    var type_values: []node.ExpressionId = undefined;
-    var type_layouts: []node.ExpressionId = undefined;
-    var state_types: []node.ExpressionId = &.{};
-    var state_layouts: []node.ExpressionId = &.{};
-    var views: []node.ExpressionId = &.{};
-
-    if (generated and reusable) {
-        const columns = try scratch.?.prepare(count);
-
-        type_values = columns.abi_types;
-        type_layouts = columns.abi_layouts;
-        state_types = columns.state_types;
-        state_layouts = columns.state_layouts;
-        views = columns.views;
-    }
-
+    const borrowed: TypeScratch.Columns = if (generated and reusable) try scratch.?.prepare(count) else .{};
     const builder = try @import("../builder.zig").init(temporary);
 
-    if (!generated or !reusable) {
-        if (generated) {
-            type_values = &.{};
-            type_layouts = &.{};
-        } else {
-            type_values = try temporary.alloc(node.ExpressionId, count);
-            type_layouts = try temporary.alloc(node.ExpressionId, count);
-        }
-    }
+    const columns = if (generated) borrowed else TypeScratch.Columns{
+        .abi_types = try temporary.alloc(NodeId, count),
+        .abi_layouts = try temporary.alloc(NodeId, count),
+    };
 
     var lowering: Lower = .{
         .allocator = temporary,
@@ -140,12 +119,12 @@ fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocato
         .program = program,
         .entry_flags = facts.entry_flags,
         .builder = builder,
-        .types = type_values,
-        .layouts = type_layouts,
+        .types = columns.abi_types,
+        .layouts = columns.abi_layouts,
         .type_scratch = if (generated and reusable) scratch else null,
-        .state_types = state_types,
-        .state_layouts = state_layouts,
-        .view_types = views,
+        .state_types = columns.state_types,
+        .state_layouts = columns.state_layouts,
+        .view_types = columns.views,
         .state_plan = facts.value.state,
         .layout_types = facts.layout_types,
         .slot_counts = facts.basis.slots.counts,

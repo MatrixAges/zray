@@ -2,21 +2,19 @@ import integers from "std:integer"
 
 import plan from "../../block/plan"
 
-import type { Context, StackView } from "./model"
+import type { Context, Opened as Output, ScopeCheckpoint, StackView } from "./model"
 
 export type Input = {
     context: Context,
     first: u32,
     count: u32,
-    stack: StackView
+    stack: StackView & ScopeCheckpoint
 }
-
-export type Output = u8[]
 
 export default function (in: Input): Output {
     const { context, first, count, stack } = in
 
-    return plan({
+    const routes = plan({
         control: context.control.pick([
             "statement_kinds",
             "statement_payloads",
@@ -37,4 +35,12 @@ export default function (in: Input): Output {
         stack_keys: stack.keys,
         stack_buckets: stack.buckets
     })
+
+    return {
+        routes,
+        checkpoint: stack.pick([
+            "state_base",
+            "stack_base"
+        ])
+    }
 }

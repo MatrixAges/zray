@@ -1,0 +1,51 @@
+import integers from "std:integer"
+import { ascii_dot } from "core/ascii/const"
+import {
+    ascii_digit_first,
+    ascii_digit_last,
+    decimal_radix,
+    max_u8
+} from "core/const"
+
+import { ipv4_octets } from "./const"
+
+export type Input = u8[]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    return loop({
+        row: 0,
+        octets: 1,
+        digits: 0,
+        octet: 0,
+        valid: true
+    }, {
+        while: state => state.valid && state.row < in.length,
+        next: state => {
+            const byte = in[state.row]
+
+            if (byte == ascii_dot) {
+                state.valid = state.digits != 0 && state.octets < ipv4_octets
+                state.octets += 1
+                state.digits = 0
+                state.octet = 0
+            } else {
+                const decimal = byte >= ascii_digit_first && byte <= ascii_digit_last
+                const leading_zero = state.digits != 0 && state.octet == 0
+
+                if (decimal && !leading_zero) {
+                    const digit = integers.widenByte(byte - ascii_digit_first)
+                    state.octet = state.octet * decimal_radix + digit
+                    state.valid = state.octet <= integers.widenByte(max_u8)
+                    state.digits += 1
+                } else {
+                    state.valid = false
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.valid && state.digits != 0 && state.octets == ipv4_octets
+    })
+}

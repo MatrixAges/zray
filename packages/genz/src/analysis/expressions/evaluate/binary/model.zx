@@ -1,0 +1,20 @@
+import type { AstWriter } from "ast_rows"
+import type { BinaryOperator } from "core/expression_table/kinds"
+import type { Table } from "core/type_table/model"
+import type { Lowering } from "lowering_host"
+import type { BinaryExpressions } from "../model"
+
+export { lowerExpression } from "lowering_host"
+export { requireAllocation } from "memory"
+
+export type Input = {
+    frame: Lowering,
+    writer: AstWriter,
+    expressions: BinaryExpressions,
+    types: Table,
+    operator: BinaryOperator,
+    left_ir: u32,
+    right_ir: u32
+}
+
+export type Output = u32

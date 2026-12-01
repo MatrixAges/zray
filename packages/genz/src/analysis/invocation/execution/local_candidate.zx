@@ -1,0 +1,55 @@
+import integers from "std:integer"
+
+import { normalize_flag, renew_flag } from "../../uniqueness/function/plan/const"
+
+import type { Optional as Output } from "../../value/locals/model"
+import type { CallColumns, Local, Source } from "./model"
+
+export type Input = {
+    source: Source,
+    expressions: CallColumns,
+    local: Local
+}
+
+export default function (in: Input): Output {
+    const { source, local } = in
+
+    const position = integers.widen(local.value)
+
+    const flags = match {
+        position < local.flags.length => integers.widenByte(local.flags[position]),
+        _ => 0
+    }
+
+    return {
+        value: local.value,
+        boundary: local.boundary,
+        used: local.used[integers.widen(local.symbol)],
+        normalize: integers.andBits(flags, normalize_flag) != 0,
+        renew: integers.andBits(flags, renew_flag) != 0,
+        source: {
+            ...source.pick([
+                "types",
+                "queries",
+                "active",
+                "value_functions"
+            ]),
+            expressions: in.expressions.pick([
+                "types",
+                "kinds",
+                "payloads",
+                "call_functions"
+            ]),
+            scalar: local.scalar,
+            tasks: local.tasks
+        },
+        cache: {
+            ...source.cache.pick([
+                "count",
+                "metadata",
+                "keys"
+            ]),
+            key: local.value
+        }
+    }
+}

@@ -78,8 +78,6 @@ fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: 
         return failure(allocator, owner, .{ .code = .context, .location = location, .element = node.name, .message = issue.message });
     }
 
-    _ = std.Io.net.IpAddress.parseLiteral(endpoint) catch return failure(allocator, owner, .{ .code = .context, .location = options.node.location, .element = options.node.name, .message = "HTTP listen requires a numeric IP address and port" });
-
     const routes = try allocator.alloc(Route, plan.routes.len);
 
     for (routes, plan.routes, 0..) |*route, row, index| {

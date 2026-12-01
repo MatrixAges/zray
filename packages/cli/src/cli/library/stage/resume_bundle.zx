@@ -1,0 +1,29 @@
+import { Phase } from "./model"
+
+import type { BundleResponse } from "../resources/model"
+import type { Input as Stage } from "./model"
+
+export type Input = {
+    stage: Stage,
+    bundle?: BundleResponse
+}
+
+export type Output = Stage
+
+export default function (in: Input): Output {
+    const { stage, bundle } = in
+
+    if (bundle == null) {
+        return stage
+    }
+
+    return {
+        ...stage,
+        phase: Phase.Resources,
+        cursor: {
+            ...stage.cursor,
+            pending: null,
+            response: bundle
+        }
+    }
+}

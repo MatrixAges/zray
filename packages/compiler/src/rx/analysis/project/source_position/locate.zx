@@ -1,0 +1,34 @@
+import coordinates from "../../../syntax/attribute_position/coordinates"
+
+import type {
+    Output as Coordinates
+} from "../../../syntax/attribute_position/coordinates"
+
+export type Input = {
+    raw: u8[],
+    start: u64,
+    offset: u64,
+    line: u64,
+    column: u64,
+    from_source: bool,
+    xml_newlines: bool
+}
+
+export type Output = Coordinates
+
+export default function (in: Input): Output {
+    const { raw, start, offset } = in
+
+    const count = match {
+        in.from_source && offset > raw.length => raw.length,
+        _ => offset - start
+    }
+
+    return coordinates({
+        raw,
+        count,
+        line: in.line,
+        column: in.column,
+        xml_newlines: in.xml_newlines
+    })
+}

@@ -87,15 +87,6 @@ pub const Plain = struct {
     pub fn appendFields(allocator: std.mem.Allocator, target: anytype, source: anytype, comptime borrow_text: bool) Error!stored.Fields {
         const count = source.name.len;
 
-        if (generated) {
-            const first = target.count();
-            const columns = bindFields(target, source, borrow_text);
-
-            try Plain.append(allocator, &columns, count, first, borrow_text);
-
-            return .{ .start = @intCast(first), .len = @intCast(count) };
-        }
-
         if (source.value.len != count) return error.InvalidAst;
         if (source.default_value.len != 0 and source.default_value.len != count) return error.InvalidAst;
         if (source.comptime_parameter.len != 0 and source.comptime_parameter.len != count) return error.InvalidAst;
@@ -300,11 +291,7 @@ pub fn append(allocator: std.mem.Allocator, target: anytype, source: anytype, co
 
     appendHeaders(target, source.tags, result);
 
-    return switch (result.check) {
-        .Valid => {},
-        .Invalid => error.InvalidAst,
-        .Exhausted => error.OutOfMemory,
-    };
+    return status(result.check);
 }
 
 pub fn appendHeaders(target: anytype, tags: anytype, result: anytype) void {
@@ -373,7 +360,11 @@ fn invoke(comptime execute: anytype, input: anytype) Error!void {
     var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
     const result = execute(fallback.allocator(), input) catch |err| return failure(err);
 
-    return switch (result) {
+    return status(result);
+}
+
+pub fn status(check: anytype) Error!void {
+    return switch (check) {
         .Valid => {},
         .Invalid => error.InvalidAst,
         .Exhausted => error.OutOfMemory,

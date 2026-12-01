@@ -7,7 +7,9 @@ import type {
     LoopProjection,
     Lowering
 } from "lowering_host"
+import type { Source as StateConversion } from "../../../state/conversion/prepare/model"
 import type { Facts as OwnershipFacts } from "../../../state/ownership/model"
+import type { Layout } from "../../../types/layout"
 import type { Source as RenewalSource } from "../../deferred/model"
 import type { Output as InitialPlan } from "../../initial/model"
 import type { Membership, View } from "../../parameters/model"
@@ -30,10 +32,16 @@ export type GrowthFacts = {
     inline_lists: bool
 }
 
+export type Conversion = {
+    state: StateConversion,
+    layouts: Layout[]
+}
+
 export type Input = {
     admission: Admission,
     frame: Lowering,
     writer: AstWriter,
+    conversion: Conversion,
     consumer?: LoopConsumer,
     ownership_facts: OwnershipFacts,
     state_active: bool,

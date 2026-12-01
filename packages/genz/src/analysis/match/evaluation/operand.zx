@@ -1,0 +1,29 @@
+import { ExpressionAccess } from "lowering_host"
+
+import { Operation } from "../model"
+
+import type { Lowering, OperandCapture } from "lowering_host"
+import type { Cursor } from "./model"
+
+export type Input = Cursor
+
+export type Output =
+    [Lowering, u32, bool, u32?, ExpressionAccess?, OperandCapture?]
+
+export default function (in: Input): Output {
+    const operation = in.operations[in.index]
+
+    const access: ExpressionAccess? = match operation {
+        Operation.Value => ExpressionAccess.Value,
+        _ => null
+    }
+
+    return [
+        in.frame,
+        in.first[in.index],
+        false,
+        null,
+        access,
+        null
+    ]
+}

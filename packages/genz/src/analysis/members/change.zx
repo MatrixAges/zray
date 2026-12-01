@@ -1,0 +1,26 @@
+import remove from "../../../core/integer/index/remove"
+
+import type { Index, Key } from "core/integer/index/model"
+
+export type Input = Key
+
+export type Output = {
+    index: Index,
+    changed: bool
+}
+
+export default function (in: Input): Output {
+    if (in.index.count == 0) {
+        return {
+            index: in.index,
+            changed: false
+        }
+    }
+
+    const removed = remove(in)
+
+    return {
+        index: removed.index,
+        changed: removed.position != null
+    }
+}

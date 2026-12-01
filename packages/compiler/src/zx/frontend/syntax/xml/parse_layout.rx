@@ -5,10 +5,10 @@
 
     <Call
         module="../../../../rx/syntax/parse"
-        in={{
-            source: $in,
-            expressions: true
-        }}
+        in={[
+            $in,
+            true
+        ]}
     />
 
     <If on={$ctx.parse.control.message != ""}>
@@ -24,12 +24,12 @@
 
     <Call
         fn="layout_source"
-        in={{
-            source: $in,
-            tree: $ctx.parse.tree,
-            control: $ctx.parse.control,
-            links: $ctx.links
-        }}
+        in={[
+            $in,
+            $ctx.parse.tree,
+            $ctx.parse.control,
+            $ctx.links
+        ]}
     />
 
     <Return value={$ctx.layout_source} />

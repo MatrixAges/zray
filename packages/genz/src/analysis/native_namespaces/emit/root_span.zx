@@ -1,0 +1,14 @@
+import integers from "std:integer"
+
+import pack from "../../node_headers/block/span"
+
+import type { Output as Input } from "./model"
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return pack([
+        in.root_start,
+        integers.widen(in.root_count)
+    ])
+}

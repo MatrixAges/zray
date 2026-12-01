@@ -1,20 +1,41 @@
 <Module>
-    <Type from="work" as="Work" />
+    <Type from="model" as="Flow" />
 
-    <Args in={Work.Construct} out={u32} />
+    <Args in={Flow.LayoutResult} out={u32} />
 
-    <Store from="work" as="work" />
+    <If on={$in.result_selected}>
+        <Call
+            fn="model.convertStateValue"
+            in={[
+                $in.writer,
+                $in.result_type,
+                $in.value,
+                Flow.StateValueMode.TupleOrigin,
+                false,
+                null
+            ]}
+        />
+
+        <Call
+            fn="emit_cast"
+            in={{
+                writer: $in.writer,
+                layout: $in.layout,
+                value: $ctx.convertStateValue.root
+            }}
+        />
+
+        <Return value={$ctx.emit_cast} />
+    </If>
 
     <Call
-        fn="request_work"
-        in={{
-            construct: $in,
-            state: $store.work.pending
-        }}
-        setter={[$store.work.pending]}
+        fn="emit_cast"
+        in={$in.pick([
+            "writer",
+            "layout",
+            "value"
+        ])}
     />
 
-    <Call fn="work_result" in={$store.work.pending} />
-
-    <Return value={$ctx.work_result} />
+    <Return value={$ctx.emit_cast} />
 </Module>

@@ -5,21 +5,24 @@ import type { Insert as Input, Placement } from "./model"
 export type Output = Placement[]
 
 export default function (in: Input): Output {
+    const [batch, count, buckets] = in
+    const { index, digests } = batch
+
     const added: u8[][] = []
     const placements: Placement[] = []
 
     return loop({
-        buckets: in.buckets.slice(),
+        buckets: buckets.slice(),
         added,
         placements,
         next: 0
     }, {
-        while: state => state.next < in.digests.length,
+        while: state => state.next < digests.length,
         next: state => {
-            const digest = in.digests[state.next]
+            const digest = digests[state.next]
             const found = slot({
-                keys: in.keys,
-                count: in.count,
+                keys: index.keys,
+                count,
                 buckets: state.buckets,
                 added: state.added,
                 digest

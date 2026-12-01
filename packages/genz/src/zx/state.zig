@@ -45,10 +45,6 @@ pub fn renderColumns(allocator: std.mem.Allocator, objects: ObjectColumns, requi
 
     defer arena.deinit();
 
-    var writer: zx.memory.ByteWriter = .{ .allocator = allocator };
-
-    defer writer.deinit();
-
     const entry = @import("generated_store_state");
     const Input = std.meta.Child(entry.Input);
     const view = objects.bind(std.meta.Child(@FieldType(Input, "objects")));
@@ -61,18 +57,20 @@ pub fn renderColumns(allocator: std.mem.Allocator, objects: ObjectColumns, requi
         .process = requirements.process,
     };
 
-    const result = entry.executeIn(arena.allocator(), &input) catch |err| return failure(err);
+    const measured = entry.executeIn(arena.allocator(), &input) catch |err| return @import("construction/publication.zig").failure(err);
+    const result = measured orelse return error.OutOfMemory;
+    const output = try allocator.alloc(u8, std.math.cast(usize, result.size) orelse return error.OutOfMemory);
+    var remaining = output;
 
-    try @import("../render.zig").Generated.writeGroups(&writer, result orelse return error.OutOfMemory);
+    for (result.groups) |chunks| {
+        for (chunks) |chunk| {
+            @memcpy(remaining[0..chunk.len], chunk);
 
-    return writer.finish();
-}
+            remaining = remaining[chunk.len..];
+        }
+    }
 
-fn failure(err: anyerror) std.mem.Allocator.Error {
-    return switch (err) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-        else => @panic("invalid State module AST"),
-    };
+    return output;
 }
 
 pub const ObjectColumns = struct {

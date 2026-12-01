@@ -3,32 +3,16 @@ const zx = @import("zx");
 const ir = zx.ir;
 
 pub fn marshal(comptime Table: type, allocator: std.mem.Allocator, constants: []const ir.Constant) std.mem.Allocator.Error!?*const Table {
-    if (constants.len == 0) return null;
+    const rule = @import("generated_constant_input");
+    const rows = Rows.borrow(constants);
+    const input = rows.view(std.meta.Child(rule.Input));
 
-    const Literal = std.meta.Child(std.meta.Child(@FieldType(Table, "values")));
-    const names = try allocator.alloc([]const u8, constants.len);
+    const table = rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
 
-    errdefer allocator.free(names);
-
-    const values = try allocator.alloc(*const Literal, constants.len);
-
-    errdefer allocator.free(values);
-
-    const literals = try allocator.alloc(Literal, constants.len);
-
-    errdefer allocator.free(literals);
-
-    for (constants, names, values, literals) |constant, *name, *slot, *literal| {
-        name.* = constant.name;
-        literal.* = borrow(Literal, constant);
-        slot.* = literal;
-    }
-
-    const table = try allocator.create(Table);
-
-    table.* = .{ .names = names, .values = values };
-
-    return table;
+    return if (table) |published| zx.columns.pointer(*const Table, published) else null;
 }
 
 pub const borrow = ir.Constant.borrow;

@@ -1,14 +1,51 @@
 <Module>
     <Type from="model" as="Call" />
 
-    <Args in={Call.Request} out={Call.Invocation} />
+    <Args in={Call.Dispatch} out={Call.Invocation?} />
 
-    <Call module="plan" in={$in} />
+    <Call module="resolve" in={$in} />
 
-    <Call module="prepare" />
+    <If on={$ctx.resolve != null}>
+        <Call
+            fn="request"
+            in={{
+                source: $in,
+                operation: $ctx.resolve
+            }}
+        />
 
-    <If on={$ctx.plan.store != null}>
-        <Call module="../../store/adapter/build" in={$ctx.plan.store} />
+        <Call module="plan" />
+        <Call module="prepare" />
+
+        <If on={$ctx.plan.store != null}>
+            <Call module="../../store/adapter/build" in={$ctx.plan.store} />
+
+            <Call
+                module="emit"
+                in={{
+                    ...$ctx.plan.pick([
+                        "frame",
+                        "writer",
+                        "target",
+                        "output_type",
+                        "convert",
+                        "finish",
+                        "unwrap_empty"
+                    ]),
+                    argument: $ctx.prepare,
+                    store: $ctx.build.expression,
+                    uses_context: $ctx.build.uses_context
+                }}
+            />
+
+            <If on={$in.local != null}>
+                <Call fn="compact_borrowed" in={$ctx.emit} />
+
+                <Return value={$ctx.compact_borrowed} />
+            </If>
+
+            <Return value={$ctx.emit} />
+        </If>
 
         <Call
             module="emit"
@@ -23,31 +60,19 @@
                     "unwrap_empty"
                 ]),
                 argument: $ctx.prepare,
-                store: $ctx.build.expression,
-                uses_context: $ctx.build.uses_context
+                store: null,
+                uses_context: false
             }}
         />
+
+        <If on={$in.local != null}>
+            <Call fn="compact_borrowed" in={$ctx.emit} />
+
+            <Return value={$ctx.compact_borrowed} />
+        </If>
 
         <Return value={$ctx.emit} />
     </If>
 
-    <Call
-        module="emit"
-        in={{
-            ...$ctx.plan.pick([
-                "frame",
-                "writer",
-                "target",
-                "output_type",
-                "convert",
-                "finish",
-                "unwrap_empty"
-            ]),
-            argument: $ctx.prepare,
-            store: null,
-            uses_context: false
-        }}
-    />
-
-    <Return value={$ctx.emit} />
+    <Return value={null} />
 </Module>

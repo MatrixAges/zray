@@ -4,15 +4,12 @@ import memory from "memory"
 
 import type { Render } from "./render_model"
 
-export type Input = {
-    render: Render,
-    formatted?: u8[]
-}
+export type Input = [Render, u8[]?]
 
 export type Output = Render
 
 export default function (in: Input): Output {
-    const { render, formatted } = in
+    const [render, formatted] = in
 
     const edit = render.plan[render.row]
     const row = render.row + 1

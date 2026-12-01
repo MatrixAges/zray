@@ -4,18 +4,21 @@ import memory from "memory"
 import resolvePath from "../../modules/path/resolve"
 import { duplicate_template, missing_template } from "./const"
 
-import type { Template, TemplateRows } from "./model"
+import type { Template, TemplateList } from "./model"
 
 export type Input = {
     target: string,
     root: string,
-    templates: TemplateRows
+    templates: TemplateList
 }
 
 export type Output = Template
 
 export default function (in: Input): Output {
     const { target, root, templates } = in
+    const { paths, contents, source } = templates
+
+    const count = memory.listLength(paths, source)
 
     const missing: u64? = null
 
@@ -24,18 +27,13 @@ export default function (in: Input): Output {
         match_index: missing,
         duplicate: false
     }, {
-        while: state => state.index < templates.count && !state.duplicate,
+        while: state => state.index < count && !state.duplicate,
         next: state => {
+            const name = memory.readListText(paths, source, state.index)
+
             const path = resolvePath({
-                root: root,
-                path:
-                    (
-                        memory.readTextColumn(
-                            templates.paths,
-                            state.index,
-                            false
-                        ) ?? ""
-                    )
+                root,
+                path: name
             })
 
             if (path == target) {
@@ -63,16 +61,10 @@ export default function (in: Input): Output {
         }
     }
 
+    const content = memory.readListText(contents, source, selected.match_index)
+
     return {
         located: false,
-        content: bytes.fromText(
-            (
-                memory.readTextColumn(
-                    templates.contents,
-                    selected.match_index,
-                    false
-                ) ?? ""
-            )
-        )
+        content: bytes.fromText(content)
     }
 }

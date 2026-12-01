@@ -57,7 +57,7 @@ SUBCOMMANDS = {"start", "wait", "enqueue", "status", "stop", "_supervise"}
 
 def read_agents_codex_config(workdir: str) -> dict:
     """Read CODEX_DELEGATION, CODEX_SPEED_TIER, CODEX_CONCURRENT from AGENTS.md."""
-    cfg = {"delegation": "on", "speed_tier": "fast", "concurrent": 6}
+    cfg = {"delegation": "on", "speed_tier": "default", "concurrent": 6}
     for cand in (Path(workdir) / "AGENTS.md", REPO_ROOT / "AGENTS.md"):
         if cand.is_file():
             try:

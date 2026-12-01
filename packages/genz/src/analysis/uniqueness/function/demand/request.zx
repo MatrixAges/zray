@@ -1,0 +1,17 @@
+import type { State } from "../levels/model"
+import type { Input as Output, Visit } from "./model"
+
+export type Input = [Visit, State]
+
+export default function (in: Input): Output {
+    const [visit, closed] = in
+
+    return {
+        context: visit.context,
+        known: closed.known,
+        source: {
+            ...visit.source,
+            carried: closed.carried
+        }
+    }
+}

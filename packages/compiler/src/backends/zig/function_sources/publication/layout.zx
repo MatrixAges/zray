@@ -1,0 +1,22 @@
+import type { ReadColumn } from "memory"
+import type { Output, Span } from "./model"
+
+export type Input = Span & {
+    items: ReadColumn,
+    positions?: u64[],
+    contiguous: bool
+}
+
+export default function (in: Input): Output {
+    return {
+        size: in.size,
+        copy: {
+            items: in.items,
+            positions: in.positions,
+            offsets: in.offsets,
+            contiguous: in.contiguous,
+            first: 0,
+            end: 0
+        }
+    }
+}

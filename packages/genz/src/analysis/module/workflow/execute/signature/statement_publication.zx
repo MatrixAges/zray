@@ -1,0 +1,18 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import emptyStatements from "../../../../../ast/statements/empty"
+
+import type { AstPublication as Output } from "ast_rows"
+import type { Statements as Input } from "../../../../functions/signature/module/model"
+
+export default function (in: Input): Output {
+    return {
+        statement: {
+            source: {
+                ...emptyStatements({}),
+                ...in
+            },
+            ownership: AstPayloadOwnership.BorrowingText
+        }
+    }
+}

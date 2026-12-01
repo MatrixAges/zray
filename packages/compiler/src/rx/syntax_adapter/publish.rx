@@ -1,0 +1,82 @@
+<Module>
+    <Type from="model" as="Publication" />
+
+    <Args in={Publication.Input} out={Publication.Output} />
+
+    <Call
+        fn="../syntax/document/slots"
+        in={{
+            nodes: $in.tree.nodes,
+            text: $in.tree.text,
+            root: $in.root
+        }}
+    />
+
+    <Call
+        fn="../syntax/document/publication/attributes"
+        in={{
+            ...$in.pick([
+                "source",
+                "decoded",
+                "indexed"
+            ]),
+            rows: $in.tree.attributes
+        }}
+    />
+
+    <Call
+        fn="../syntax/document/publication/text"
+        in={{
+            ...$in.pick([
+                "source",
+                "decoded",
+                "indexed"
+            ]),
+            text_slots: $ctx.slots.text_slots,
+            rows: $in.tree.text,
+            extent: $ctx.attributes.extent
+        }}
+    />
+
+    <Call
+        fn="node_layout"
+        in={{
+            source: $in.source,
+            node_slots: $ctx.slots.node_slots,
+            rows: $in.tree.nodes
+        }}
+    />
+
+    <If on={$in.indexed}>
+        <Call
+            module="../syntax/document/publication/reference_index"
+            in={{
+                source: $in.source,
+                tree: $in.tree,
+                root: $in.root,
+                slots: $ctx.slots.node_slots,
+                value_extent: $ctx.text.extent
+            }}
+        />
+
+        <Call fn="reference_layout" />
+
+        <Return
+            value={{
+                attributes: $ctx.attributes.items,
+                text: $ctx.text.items,
+                nodes: $ctx.node_layout,
+                references: $ctx.reference_layout
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            attributes: $ctx.attributes.items,
+            text: $ctx.text.items,
+            nodes: $ctx.node_layout,
+            references: null
+        }}
+    />
+</Module>

@@ -227,11 +227,20 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
 
     const ast_writer = AstWriterStorage.init(self);
     const writer = ast_writer.bind();
+    const conversion = @import("state_value/conversion.zig").Emission;
+    const Conversion = std.meta.Child(@FieldType(Input, "conversion"));
+    var conversion_types: conversion.Types = undefined;
+    var conversion_tables: conversion.Tables = undefined;
+    const conversion_source = conversion.borrowSource(self, &writer, &conversion_types, &conversion_tables);
 
     const input: Input = .{
         .admission = admission,
         .frame = @ptrCast(self),
         .writer = @ptrCast(&writer),
+        .conversion = &.{
+            .state = zx.columns.pointer(@FieldType(Conversion, "state"), &conversion_source),
+            .layouts = zx.columns.slice(@FieldType(Conversion, "layouts"), self.layout_types),
+        },
         .consumer = if (frame.consumer) |consumer| &.{
             .symbol = @backingInt(consumer.symbol),
             .result = @backingInt(consumer.result),

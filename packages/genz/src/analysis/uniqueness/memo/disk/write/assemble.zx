@@ -7,11 +7,13 @@ import type { Sections as Input } from "./model"
 export type Output = u8[]
 
 export default function (in: Input): Output {
+    const [settled, demanded, planned, flowed] = in
+
     return bytes.join(bytes.fromText(""), [
         bytes.fromText(magic),
-        in.settled,
-        in.demanded,
-        in.planned,
-        in.flowed
+        settled,
+        demanded,
+        planned,
+        flowed
     ])
 }

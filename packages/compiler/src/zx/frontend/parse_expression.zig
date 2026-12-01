@@ -34,7 +34,17 @@ pub fn string(allocator: std.mem.Allocator, value: []const u8, file_name: []cons
 
     const temporary = arena.allocator();
     const node = try temporary.create(zx.ast.Expression);
-    node.* = .{ .span = .{ .start = 0, .end = value.len }, .depth = 1, .value = .{ .string = try std.json.Stringify.valueAlloc(temporary, value, .{}) } };
+
+    const quoted = if (generated_parser and std.unicode.utf8ValidateSlice(value))
+        @import("generated_expression_quote").executeValue(temporary, value) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        }
+
+    else
+        try std.json.Stringify.valueAlloc(temporary, value, .{});
+
+    node.* = .{ .span = .{ .start = 0, .end = value.len }, .depth = 1, .value = .{ .string = quoted } };
 
     const owned_source = try temporary.dupe(u8, value);
     const owned_name = try temporary.dupe(u8, file_name);
@@ -133,19 +143,10 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
 
         const output = generated.executeIn(scratch.allocator(), &.{
             .source = owned_source,
-            .omit_tokens = indexed,
-            .omit_comments = indexed,
-        }) catch |err| {
-            const issue = try diagnostic.generatedFailure(temporary, "expression parser", err);
+            .indexed = indexed,
+        }) catch |err| return failed(arena, try diagnostic.generatedFailure(temporary, "expression parser", err));
 
-            return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = issue } } };
-        };
-
-        if (output.diagnostic) |issue| {
-            const published = try diagnostic.publish(temporary, issue);
-
-            return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = published } } };
-        }
+        if (output.diagnostic) |issue| return failed(arena, try diagnostic.publish(temporary, issue));
 
         if (indexed) {
             const retained = try retention.retain(@import("generated_expression_retention"), allocator, output);
@@ -175,7 +176,7 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
     const lexed = lex(temporary, owned_source, &reporter) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
 
-        return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = reporter.diagnostic.? } } };
+        return failed(arena, reporter.diagnostic.?);
     };
 
     var parser = Parser{ .allocator = temporary, .source = owned_source, .tokens = lexed.tokens, .reporter = &reporter };
@@ -183,14 +184,14 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
     const expression = parser.expression(0) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
 
-        return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = reporter.diagnostic.? } } };
+        return failed(arena, reporter.diagnostic.?);
     };
 
-    if (parser.current().kind != .eof) return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = .{
+    if (parser.current().kind != .eof) return failed(arena, .{
         .code = .syntax,
         .span = parser.current().span,
         .message = "expected the end of the expression",
-    } } } };
+    });
 
     return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{
         .source = owned_source,
@@ -201,17 +202,12 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
     } } } };
 }
 
+fn failed(arena: std.heap.ArenaAllocator, issue: zx.Diagnostic) InputResult {
+    return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = issue } } };
+}
+
 pub fn parseInteger(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!?u64 {
-    if (@import("parser_options").generated_parser) {
-        var storage: [0]u8 = undefined;
-        var fixed = std.heap.FixedBufferAllocator.init(&storage);
-        var arena = std.heap.ArenaAllocator.init(fixed.allocator());
-
-        defer arena.deinit();
-
-        return @import("generated_integer").execute(&arena, source) catch unreachable;
-    }
-
+    if (comptime generated_parser) return @import("generated_integer").executeValue(.failing, source) catch unreachable;
     if (std.mem.indexOfScalar(u8, source, '_') == null) return std.fmt.parseInt(u64, source, 10) catch null;
 
     var clean: std.ArrayList(u8) = .empty;

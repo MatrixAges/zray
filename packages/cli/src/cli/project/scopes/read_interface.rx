@@ -1,0 +1,18 @@
+<Module>
+    <Type from="interface_source" as="Source" />
+
+    <Args in={Source.Request} out={Source.Loaded} />
+
+    <Call fn="interface_source" in={$in.path} />
+
+    <Call fn="index.readFile" />
+
+    <Return
+        value={{
+            specifier: $in.declaration.specifier,
+            namespace: $in.declaration.namespace,
+            path: $in.path,
+            source: $ctx.readFile
+        }}
+    />
+</Module>

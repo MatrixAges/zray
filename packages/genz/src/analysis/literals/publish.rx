@@ -1,0 +1,42 @@
+<Module>
+    <Type from="publication" as="Literal" />
+
+    <Args in={Literal.Source} out={u32} />
+
+    <Call fn="publication" in={$in} />
+
+    <Call fn="../types/type_expression" />
+
+    <Call fn="../../ast/rows/counts.astExpressionCount" in={$in.writer} />
+
+    <Call
+        fn="../expressions/evaluate/literal"
+        in={{
+            ...$in.pick([
+                "expressions",
+                "types",
+                "id"
+            ]),
+            type_expr: $ctx.type_expression,
+            base: $ctx.astExpressionCount
+        }}
+    />
+
+    <Call fn="publication.requireAllocation" in={$ctx.literal.valid} />
+
+    <Call
+        fn="publication.appendExpressionRows"
+        in={[
+            $in.writer,
+            {
+                expression: {
+                    source: $ctx.literal.rows,
+                    forms: $ctx.literal.forms,
+                    ownership: Literal.AstPayloadOwnership.BorrowingText
+                }
+            }
+        ]}
+    />
+
+    <Return value={$ctx.literal.root} />
+</Module>

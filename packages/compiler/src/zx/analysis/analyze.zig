@@ -258,25 +258,21 @@ const EntryPublication = struct {
     const checks = @import("../ir/validate.zig");
     const Initializer = @import("../modules/compiled.zig").StoreInitializer;
     const rule = @import("generated_analysis_finish_entry");
-    const StoreState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
 
     const Publication = struct {
         allocator: std.mem.Allocator,
         program: *ir.Program,
         verified: ?*const ir.FunctionTable,
-        store_0: *StoreState,
         issue: ?zx.Diagnostic = null,
         suffix: ?*const ir.FunctionTable = null,
-        pub fn commit(self: *Publication, pending: anytype) zx.Error!void {
-            const next = pending.store_0 orelse return;
-
+        fn commit(self: *Publication, next: anytype) zx.Error!void {
             if (next.split) |split| try self.register(split);
 
             if (next.own_natives == true) {
                 self.program.native_modules = try native_context.copy(self.allocator, self.program.native_modules);
             }
 
-            if (next.check_prefix == true) try self.validatePrefix();
+            if (checks.internal and self.verified != null) try self.validatePrefix();
 
             if (next.issue) |message| {
                 self.issue = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = message };
@@ -285,8 +281,6 @@ const EntryPublication = struct {
             if (next.forwarded) |body| {
                 try @import("../modules/function_body.zig").applyForward(self.allocator, self.program, body);
             }
-
-            self.store_0.* = next;
         }
         fn register(self: *Publication, split: bool) std.mem.Allocator.Error!void {
             const row = try function_body.single(self.allocator, self.program.*);
@@ -334,33 +328,27 @@ const EntryPublication = struct {
             .type_only = program.type_only,
             .resolved = resolved != null,
             .native_count = program.native_modules.count(),
-            .check_prefix = checks.internal and resolved != null,
             .initializers = @ptrCast(&column),
             .initializer_count = initializers.len,
         };
-
-        var store_value: std.meta.Child(StoreState) = .{
-            .split = null,
-            .own_natives = null,
-            .check_prefix = null,
-            .issue = null,
-            .forwarded = null,
-        };
-
-        var store_ptr: StoreState = &store_value;
 
         var publication: Publication = .{
             .allocator = allocator,
             .program = program,
             .verified = if (resolved) |bindings| &bindings.verified_functions else null,
-            .store_0 = &store_ptr,
         };
 
-        const entry = rule.executeIn(allocator, &input, &publication) catch |err| switch (@as(anyerror, err)) {
+        const plan = rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            error.InvalidSource => null,
             else => unreachable,
         };
+
+        publication.commit(plan) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.InvalidSource => {},
+        };
+
+        const entry = if (publication.issue == null) plan.entry else null;
 
         return .{
             .entry = if (entry) |id| @fromBackingInt(id) else null,

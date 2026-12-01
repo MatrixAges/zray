@@ -49,13 +49,26 @@ pub const Fixed = struct {
     pub fn bucketsFor(allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error![]u64 {
         if (count == 0) return &.{};
 
-        const desired = std.math.mul(usize, count, capacity_ratio) catch return error.OutOfMemory;
-        const capacity = std.math.ceilPowerOfTwo(usize, desired) catch return error.OutOfMemory;
+        const capacity = try fixedCapacity(count);
         const buckets = try allocator.alloc(u64, capacity);
 
         @memset(buckets, 0);
 
         return buckets;
+    }
+    fn fixedCapacity(count: usize) std.mem.Allocator.Error!usize {
+        if (comptime generated) {
+            const rule = @import("generated_source_index_fixed_capacity");
+            const input: std.meta.Child(rule.Input) = .{ .rows = count, .maximum = std.math.maxInt(usize) };
+            var scratch = std.heap.FixedBufferAllocator.init(&.{});
+            const capacity = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+
+            return @intCast(capacity orelse return error.OutOfMemory);
+        }
+
+        const desired = std.math.mul(usize, count, capacity_ratio) catch return error.OutOfMemory;
+
+        return std.math.ceilPowerOfTwo(usize, desired) catch return error.OutOfMemory;
     }
     pub fn borrowKeys(allocator: std.mem.Allocator, keys: [][]const u8) std.mem.Allocator.Error!Self {
         return .{ .keys = keys, .buckets = try bucketsFor(allocator, keys.len), .owns_keys = false };
@@ -219,23 +232,17 @@ pub fn Growing(comptime Value: type) type {
         pub fn append(self: *Self, slot: usize, key: []const u8, entry: Value) void {
             std.debug.assert(self.buckets[slot] == 0);
 
-            if (comptime generated) {
+            const entry_index = if (comptime generated) index: {
                 const rule = @import("generated_source_index_publish");
                 var scratch = std.heap.FixedBufferAllocator.init(&.{});
-                const entry_index = rule.executeValue(scratch.allocator(), &.{ .length = self.keys.items.len }) catch unreachable;
 
-                self.keys.appendAssumeCapacity(key);
-                self.values.appendAssumeCapacity(entry);
-
-                self.buckets[slot] = entry_index;
-
-                return;
-            }
+                break :index rule.executeValue(scratch.allocator(), &.{ .length = self.keys.items.len }) catch unreachable;
+            } else self.keys.items.len + 1;
 
             self.keys.appendAssumeCapacity(key);
             self.values.appendAssumeCapacity(entry);
 
-            self.buckets[slot] = self.keys.items.len;
+            self.buckets[slot] = entry_index;
         }
 
         /// Rebuilds the index after its owner compacts the retained rows in place.

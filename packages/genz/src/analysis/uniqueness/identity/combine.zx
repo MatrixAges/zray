@@ -1,15 +1,12 @@
 import crypto from "std:crypto"
 
-export type Input = {
-    shared: u8[],
-    suffix: u8[]
-}
+export type Input = [u8[], u8[]]
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
     return crypto.sha256Parts([
-        in.shared,
-        in.suffix
+        in[0],
+        in[1]
     ])
 }

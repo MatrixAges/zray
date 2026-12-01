@@ -6,6 +6,39 @@
 
     <Store from="body" as="body" />
 
+    <If on={$in.adapter != null}>
+        <Call
+            module="../../adapter/sections"
+            in={{
+                writer: $in.writer,
+                adapter: $in.adapter
+            }}
+        />
+
+        <Call
+            module="signature"
+            in={{
+                source: $in,
+                errors: $in.prototype_errors
+            }}
+        />
+
+        <Call
+            fn="join"
+            in={{
+                writer: $in.writer,
+                spans: $ctx.sections
+            }}
+        />
+
+        <Return
+            value={{
+                ...$ctx.join,
+                ...$ctx.signature
+            }}
+        />
+    </If>
+
     <If on={$in.prototype_only}>
         <Call
             module="signature"

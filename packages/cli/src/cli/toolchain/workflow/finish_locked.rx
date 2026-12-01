@@ -1,0 +1,11 @@
+<Module>
+    <Type from="model" as="Toolchain" />
+
+    <Args in={Toolchain.Locked} out={Toolchain.Status} />
+
+    <Loop on={$in.phase != Toolchain.CachePhase.Done}>
+        <Call module="perform_locked_step" in={$in} />
+    </Loop>
+
+    <Return value={$ctx.perform_locked_step.status} />
+</Module>

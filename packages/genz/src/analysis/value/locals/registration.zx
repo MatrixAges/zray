@@ -1,4 +1,5 @@
-import type { Cache, Input } from "./model"
+import type { Layout } from "../../types/layout"
+import type { Cache, Facts, Input } from "./model"
 
 export type Indices = {
     state_count: u64,
@@ -11,6 +12,20 @@ export type Indices = {
 
 export type Storage = Indices & Cache
 
-export type Block = Input.Omit("state") & {
-    storage: Storage
+export type BlockRows = Input.Pick("control", "first", "count")
+
+export type ScopeRows = {
+    layouts: Layout[],
+    symbols: u32?[],
+    values: u32[],
+    borrows: bool[],
+    result: u32,
+    layout: bool
+}
+
+export type Request = {
+    source: Facts,
+    storage: Storage,
+    block: BlockRows,
+    scope?: ScopeRows
 }

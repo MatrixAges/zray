@@ -3,15 +3,17 @@ import probe from "core/bytes/index/probe"
 
 import type { Index } from "core/bytes/index/model"
 
-export type Input = {
-    index: Index,
-    key: u8[]
-}
+export type Input = [Index, u8[]]
 
 export type Output = u64?
 
 export default function (in: Input): Output {
-    const row = in.index.buckets[probe(in)]
+    const [index, key] = in
+
+    const row = index.buckets[probe({
+        index,
+        key
+    })]
 
     return row == null ? null : integers.widen(row)
 }

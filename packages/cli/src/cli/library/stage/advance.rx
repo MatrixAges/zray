@@ -1,0 +1,13 @@
+<Module>
+    <Type from="model" as="Stage" />
+    <Type from="resume_bundle" as="Turn" />
+
+    <Args in={Turn.Input} out={Stage.Input} />
+
+    <Call fn="resume_bundle" in={$in} />
+
+    <Call module="write" />
+    <Call module="advance_resources" />
+
+    <Return value={$ctx.advance_resources} />
+</Module>

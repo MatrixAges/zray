@@ -17,42 +17,38 @@ export type Member = {
     concurrent: bool
 }
 
-export type Input = {
-    source: u8[],
-    functions: Function[],
-    errors: Span[],
-    signatures: Signature[]
-}
+export type Input = [u8[], Function[], Span[], Signature[]]
 
 export type Output = Member[]
 
 export default function (in: Input): Output {
+    const [source, functions, error_spans, signatures] = in
+
     const members: Member[] = []
 
     return loop({
-        input: in,
         members,
         index: 0
     }, {
-        while: current => current.index < current.input.functions.length,
+        while: current => current.index < functions.length,
         next: current => {
-            const declaration = current.input.functions[current.index]
+            const declaration = functions[current.index]
             const name = text({
-                source: current.input.source,
+                source,
                 span: declaration.name
             }).text
             const names: string[]? = match {
                 declaration.errors_present => errors({
-                    source: current.input.source,
+                    source,
                     declaration,
-                    errors: current.input.errors
+                    errors: error_spans
                 }),
                 _ => null
             }
 
             current.members = current.members.push({
                 name,
-                signature: current.input.signatures[current.index],
+                signature: signatures[current.index],
                 allocator_argument: declaration.allocator_argument,
                 io_argument: declaration.io_argument,
                 process_argument: declaration.process_argument,

@@ -3,30 +3,28 @@ import lineScan from "../indentation/line/scan"
 
 import type { Break, Edit, Token } from "./model"
 
-export type Input = {
-    source: u8[],
-    tokens: Token[],
-    breaks: Break[]
-}
+export type Input = [u8[], Token[], Break[]]
 
 export type Output = Edit[]
 
 export default function (in: Input): Output {
+    const [source, tokens, breaks] = in
+
     const edits: Edit[] = []
 
     return loop({
         edits,
         index: 0
     }, {
-        while: state => state.index < in.breaks.length,
+        while: state => state.index < breaks.length,
         next: state => {
-            const planned = in.breaks[state.index]
-            const token = in.tokens[planned.index]
+            const planned = breaks[state.index]
+            const token = tokens[planned.index]
             const offset = token.start
 
             if (planned.index == 0 || token.newline) {
                 const scanned = lineScan({
-                    source: in.source,
+                    source: source,
                     offset,
                     level: planned.level
                 })
@@ -48,7 +46,7 @@ export default function (in: Input): Output {
                     }
                 }
             } else {
-                const start = in.tokens[planned.index - 1].end
+                const start = tokens[planned.index - 1].end
 
                 const inline_gap = loop({
                     offset: start,
@@ -56,7 +54,7 @@ export default function (in: Input): Output {
                 }, {
                     while: gap => gap.valid && gap.offset < offset,
                     next: gap => {
-                        const byte = in.source[gap.offset]
+                        const byte = source[gap.offset]
 
                         gap.valid = byte == 32 || byte == 9 || byte == 13
                         gap.offset += 1

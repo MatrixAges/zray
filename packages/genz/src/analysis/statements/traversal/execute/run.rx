@@ -3,8 +3,6 @@
 
     <Args in={Execution.Input} out={Execution.Published} />
 
-    <Store from="selection" as="traversal" />
-
     <Call fn="schedule_input" in={$in} />
 
     <Call module="../build" />
@@ -13,17 +11,13 @@
         module="planned"
         in={{
             ...$in,
-            plan: $ctx.build
+            plan: $ctx.build,
+            effects: {
+                uses_context: false,
+                uses_parallel: false
+            }
         }}
     />
 
-    <Call
-        fn="publication"
-        in={[
-            $ctx.planned,
-            $store.traversal.effects
-        ]}
-    />
-
-    <Return value={$ctx.publication} />
+    <Return value={$ctx.planned} />
 </Module>

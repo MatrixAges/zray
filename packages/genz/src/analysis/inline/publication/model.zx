@@ -1,15 +1,25 @@
+import type { Symbols } from "core/symbol_table/model"
 import type { Functions } from "../../model"
 import type { Rebuilt } from "../apply"
 
 export type Columns = Functions.Pick("symbols", "expressions", "control", "roots")
 
 export type Output = {
-    entry?: Rebuilt,
+    entry?: Entry,
     functions?: Columns
+}
+
+export type Entry = Rebuilt.Pick("expressions", "control", "root") & {
+    symbols: Symbols
+}
+
+export type EntryPlan = {
+    rebuilt: Rebuilt,
+    source: Symbols
 }
 
 export type Input = {
     source: Columns,
     changes: Rebuilt[],
-    entry?: Rebuilt
+    entry?: EntryPlan
 }

@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const Ledger = @This();
 pub const available = @import("parser_options").generated_parser;
-pub const manifest_read = if (available) @import("generated_output_manifest_read") else null;
 pub const inventory = assembly.Inventory;
 pub const ManifestEntries = struct { paths: []const []const u8, hashes: []const u64 };
 
@@ -15,38 +14,6 @@ pub const Input = struct {
 };
 
 pub const Selection = struct { changed: []const u32, aligned: bool };
-
-pub const Changes = struct {
-    arena: std.heap.ArenaAllocator,
-    value: Selection,
-    pub fn deinit(self: *@This()) void {
-        self.arena.deinit();
-
-        self.* = undefined;
-    }
-};
-
-pub fn changes(workspace: std.mem.Allocator, input: Input) std.mem.Allocator.Error!Changes {
-    var arena = std.heap.ArenaAllocator.init(workspace);
-
-    errdefer arena.deinit();
-
-    const allocator = arena.allocator();
-
-    if (comptime !available) return .{ .arena = arena, .value = try @import("output_seed.zig").changes(allocator, input) };
-
-    const entry = @import("generated_output_changes");
-    const result = zx.columns.invoke(entry.executeValue, allocator, &input) catch |err| return failure(err);
-
-    return .{ .arena = arena, .value = .{ .changed = result.changed, .aligned = result.aligned } };
-}
-
-fn failure(err: anyerror) std.mem.Allocator.Error {
-    return switch (err) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-        else => @panic("invalid generated file ledger"),
-    };
-}
 
 pub fn renderModule(allocator: std.mem.Allocator, workspace: std.mem.Allocator, comptime Module: type, output: anytype) std.mem.Allocator.Error![]u8 {
     const genz = @import("genz");
@@ -74,103 +41,76 @@ fn renderFailure(err: anyerror) std.mem.Allocator.Error {
 }
 
 pub const tree = struct {
-    const genz = @import("genz");
-    const partition = Partition;
     const Bundle = @import("library.zig").Bundle;
-    const File = partition.File;
+    const File = Partition.File;
 
     pub fn write(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocator, output: []const u8, bundle: Bundle, partitions: u32) !void {
-        const prepared = try assembly.prepare(allocator, &bundle, partitions != 0);
         var scratch = std.heap.ArenaAllocator.init(workspace);
 
         defer scratch.deinit();
 
-        const functions = functions: {
-            var frame: Frame = .{
-                .io = io,
-                .allocator = allocator,
-                .workspace = workspace,
-                .scratch = scratch.allocator(),
-                .bundle = &bundle,
-                .tree = prepared,
-                .functions = prepared.functions,
-                .partitions = partitions,
-            };
-
-            if (comptime available) {
-                try Execution.run(&frame);
-            } else {
-                for (0..bundle.public_modules.len) |index| try frame.adapter(index);
-                if (partitions != 0) try frame.originals();
-                try frame.root(partitions != 0);
-                if (partitions != 0) try frame.place();
-            }
-
-            break :functions frame.functions;
-        };
-
-        try Mirror.write(io, allocator, workspace, output, .{ .head = prepared.files, .functions = functions });
+        const files = if (comptime available)
+            try generated(io, allocator, workspace, scratch.allocator(), &bundle, partitions)
+        else
+            try seed(io, allocator, workspace, scratch.allocator(), &bundle, partitions);
+        try Mirror.write(io, allocator, workspace, output, files);
     }
-
-    const Execution = struct {
+    fn generated(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocator, scratch: std.mem.Allocator, bundle: *const Bundle, partitions: u32) !Mirror.Files {
         const entry = @import("generated_bootstrap_tree");
-        const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+        const TreeInput = std.meta.Child(entry.Input);
+        const AssemblyInput = std.meta.Child(@FieldType(TreeInput, "assembly"));
+        const modules = zx.memory.borrowReadFields(.{ .names = "name", .bodies = "source" }, bundle.modules);
+        const paths = zx.memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, bundle.public_modules);
+        const bodies = zx.memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, bundle.public_modules);
+        const companions = zx.memory.borrowTextColumn("state_companion", bundle.public_modules);
 
-        const Host = struct {
-            frame: *Frame,
-            store_0: *Store,
-            pub fn commit(self: *Host, pending: anytype) anyerror!void {
-                const operation = pending.store_0 orelse return;
-                const frame = self.frame;
+        const public = zx.memory.borrowReadFields(.{
+            .member = "name",
+            .value_entry = "value_entry",
+            .state_entry = "state_entry",
+            .allocator_entry = "allocator_entry",
+            .pending_entry = "pending_entry",
+            .constant_only = "constant_only",
+        }, bundle.public_modules);
 
-                switch (operation.step) {
-                    .Render => frame.tree.files[operation.row.?].source = try std.mem.concat(frame.allocator, u8, operation.chunks orelse return error.OutOfMemory),
-                    .Place => try frame.place(),
-                }
-
-                self.store_0.* = operation;
-            }
+        const input: TreeInput = .{
+            .assembly = &.{
+                .partitioned = partitions != 0,
+                .public = &.{
+                    .paths = @ptrCast(&paths),
+                    .bodies = @ptrCast(&bodies),
+                    .count = bundle.public_modules.len,
+                    .names = @ptrCast(public.column("member")),
+                    .companions = @ptrCast(&companions),
+                },
+                .inventory = &modules.bind(std.meta.Child(@FieldType(AssemblyInput, "inventory"))),
+                .types = bundle.types,
+                .signatures = bundle.signatures orelse "",
+                .separator = std.fs.path.sep_str,
+            },
+            .public = &public.bind(std.meta.Child(@FieldType(TreeInput, "public"))),
         };
-        fn run(frame: *Frame) !void {
-            var operation: Store = &.{ .step = .Render, .row = null, .chunks = null };
-            var host: Host = .{ .frame = frame, .store_0 = &operation };
 
-            const modules = zx.memory.borrowReadFields(.{
-                .member = "name",
-                .value_entry = "value_entry",
-                .state_entry = "state_entry",
-                .allocator_entry = "allocator_entry",
-                .pending_entry = "pending_entry",
-                .constant_only = "constant_only",
-            }, frame.bundle.public_modules);
+        const published = (entry.executeIn(scratch, &input) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
+        const assembled = published.assembled;
+        const files = try zx.columns.bridge([]File, scratch, assembled.files);
+        const functions = try zx.columns.bridge([]File, scratch, assembled.functions);
 
-            const input: std.meta.Child(entry.Input) = .{
-                .partitioned = frame.partitions != 0,
-                .public = &modules.bind(std.meta.Child(@FieldType(std.meta.Child(entry.Input), "public"))),
-                .adapter_first = frame.tree.sections.adapters,
-                .modules = try zx.columns.pointers(@FieldType(std.meta.Child(entry.Input), "modules"), frame.scratch, frame.tree.modules),
-                .original = if (frame.tree.original) |original| &.{ .paths = original.paths, .names = original.names, .callees = null } else null,
-                .root = frame.tree.sections.root,
-                .original_root = frame.tree.sections.original_root,
-            };
+        for (published.rendered) |file| files[file.row].source = file.source;
 
-            entry.executeIn(frame.scratch, &input, &host) catch |err| return Mirror.generationFailure(err);
-        }
-    };
+        return .{
+            .head = files,
+            .functions = if (assembled.original) |columns| try Partition.planFiles(io, allocator, workspace, scratch, functions, zx.columns.view(Partition.layout.FunctionFiles, columns), files[assembled.sections.support..assembled.sections.signatures], partitions) else functions,
+        };
+    }
+    fn seed(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocator, scratch: std.mem.Allocator, bundle: *const Bundle, partitions: u32) !Mirror.Files {
+        const genz = @import("genz");
+        const printer = @import("partition_seed.zig");
+        const prepared = try assembly.prepareSeed(allocator, bundle, partitions != 0);
+        const slots = prepared.sections;
 
-    const Frame = struct {
-        io: std.Io,
-        allocator: std.mem.Allocator,
-        workspace: std.mem.Allocator,
-        scratch: std.mem.Allocator,
-        bundle: *const Bundle,
-        tree: assembly.Assembly,
-        functions: []const File,
-        partitions: u32,
-        fn adapter(self: *const Frame, index: usize) !void {
-            const module = &self.bundle.public_modules[index];
-
-            self.tree.files[self.tree.sections.adapters + index].source = try genz.host.bootstrapReexports(self.allocator, self.workspace, .{
+        for (bundle.public_modules, prepared.files[slots.adapters..slots.support]) |module, *file| {
+            file.source = try genz.host.bootstrapReexports(allocator, workspace, .{
                 .member = module.name,
                 .value_entry = module.value_entry,
                 .state_entry = module.state_entry,
@@ -179,31 +119,27 @@ pub const tree = struct {
                 .constant_only = module.constant_only,
             });
         }
-        fn originals(self: *Frame) !void {
-            const slots = self.tree.sections;
-            const modules = try inventory.originals(self.allocator, self.scratch, self.functions, self.tree.files[slots.originals..slots.original_root]);
-            self.tree.files[slots.original_root].source = try @import("partition_seed.zig").root(self.allocator, modules, false);
+
+        if (partitions != 0) {
+            const modules = try inventory.originals(allocator, scratch, prepared.functions, prepared.files[slots.originals..slots.original_root]);
+            prepared.files[slots.original_root].source = try printer.root(allocator, modules, false);
         }
 
-        fn root(self: *const Frame, partitioned: bool) !void {
-            self.tree.files[self.tree.sections.root].source = try @import("partition_seed.zig").root(self.allocator, self.tree.modules, partitioned);
-        }
-        fn place(self: *Frame) !void {
-            const slots = self.tree.sections;
+        prepared.files[slots.root].source = try printer.root(allocator, prepared.modules, partitions != 0);
 
-            self.functions = try partition.planFiles(self.io, self.allocator, self.workspace, self.scratch, self.functions, if (comptime available) self.tree.original.? else .{ .paths = &.{}, .names = &.{}, .sizes = &.{} }, self.tree.files[slots.support..slots.signatures], self.partitions);
-        }
-    };
+        return .{
+            .head = prepared.files,
+            .functions = if (partitions != 0) try Partition.planFiles(io, allocator, workspace, scratch, prepared.functions, .{ .paths = &.{}, .names = &.{}, .sizes = &.{} }, prepared.files[slots.support..slots.signatures], partitions) else prepared.functions,
+        };
+    }
 };
 
 pub const assembly = struct {
-    const memory = zx.memory;
     const File = Partition.File;
     const Module = Partition.Module;
     const Bundle = @import("library.zig").Bundle;
     const seed = @import("output/assembly_seed.zig");
-    const settings = if (available) @import("generated_output_assembly_constants").@"zx.constants" else seed;
-    pub const hash_batch = settings.hash_batch;
+    pub const hash_batch = seed.hash_batch;
     pub const Counts = struct { public_count: usize, support_count: usize, function_count: usize, partitioned: bool };
 
     pub const Sections = struct {
@@ -221,67 +157,24 @@ pub const assembly = struct {
         modules: []Module,
         functions: []File,
         sections: Sections,
-        original: ?Partition.layout.FunctionFiles = null,
     };
-    pub fn prepare(allocator: std.mem.Allocator, bundle: *const Bundle, partitioned: bool) !Assembly {
+
+    fn prepareSeed(allocator: std.mem.Allocator, bundle: *const Bundle, partitioned: bool) !Assembly {
         const public_count = bundle.public_modules.len;
+        const groups = try Inventory.seedGroup(allocator, bundle.modules);
+        const counts: Counts = .{ .public_count = public_count, .support_count = groups.support.len, .function_count = groups.functions.len, .partitioned = partitioned };
+        const sections = seed.positions(counts);
 
-        if (comptime !available) {
-            const groups = try Inventory.seedGroup(allocator, bundle.modules);
-            const counts: Counts = .{ .public_count = public_count, .support_count = groups.support.len, .function_count = groups.functions.len, .partitioned = partitioned };
-            const sections = seed.positions(counts);
-
-            const prepared: Assembly = .{
-                .files = try allocator.alloc(File, sections.length),
-                .modules = try allocator.alloc(Module, public_count),
-                .functions = groups.functions,
-                .sections = sections,
-            };
-
-            try seed.fill(allocator, bundle, groups.support, prepared, partitioned);
-
-            return prepared;
-        }
-
-        const entry = @import("generated_output_assembly");
-        const Request = std.meta.Child(entry.Input);
-        const modules = memory.borrowReadFields(.{ .names = "name", .bodies = "source" }, bundle.modules);
-        const public_paths = memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, bundle.public_modules);
-        const public_bodies = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, bundle.public_modules);
-        const public_names = memory.borrowTextColumn("name", bundle.public_modules);
-        const companions = memory.borrowTextColumn("state_companion", bundle.public_modules);
-
-        const input: Request = .{
-            .partitioned = partitioned,
-            .public = &.{
-                .paths = @ptrCast(&public_paths),
-                .bodies = @ptrCast(&public_bodies),
-                .count = public_count,
-                .names = @ptrCast(&public_names),
-                .companions = @ptrCast(&companions),
-            },
-            .inventory = &modules.bind(std.meta.Child(@FieldType(Request, "inventory"))),
-            .types = bundle.types,
-            .signatures = bundle.signatures orelse "",
-            .separator = std.fs.path.sep_str,
+        const prepared: Assembly = .{
+            .files = try allocator.alloc(File, sections.length),
+            .modules = try allocator.alloc(Module, public_count),
+            .functions = groups.functions,
+            .sections = sections,
         };
 
-        const output = try entry.executeIn(allocator, &input);
+        try seed.fill(allocator, bundle, groups.support, prepared, partitioned);
 
-        return .{
-            .files = try zx.columns.bridge([]File, allocator, output.files),
-            .modules = try zx.columns.bridge([]Module, allocator, output.modules),
-            .functions = try zx.columns.bridge([]File, allocator, output.functions),
-            .sections = sectionFields(Sections, output.sections),
-            .original = if (output.original) |columns| zx.columns.view(Partition.layout.FunctionFiles, columns) else null,
-        };
-    }
-    fn sectionFields(comptime Target: type, source: anytype) Target {
-        var result: Target = undefined;
-
-        inline for (@typeInfo(Target).@"struct".field_names) |name| @field(result, name) = @intCast(@field(source, name));
-
-        return result;
+        return prepared;
     }
     pub const Inventory = struct {
         const ModuleFile = @import("modules.zig").File;
@@ -343,34 +236,39 @@ const Mirror = struct {
 
         defer directory.close(io);
 
+        const text = try recorded(io, allocator, directory);
+
         var frame: Frame = .{
             .io = io,
             .allocator = allocator,
             .workspace = workspace,
             .directory = directory,
             .files = files,
-            .previous = try recorded(io, allocator, directory),
         };
 
         defer frame.deinit();
 
-        try remove(io, directory, manifest_name);
-        try frame.hash();
-        if (comptime Ledger.available) return frame.publish();
-        try frame.compare();
+        if (comptime Ledger.available) return frame.publish(text);
 
+        const previous = if (text) |source| try seed.readManifest(allocator, source) else null;
+
+        try remove(io, directory, manifest_name);
+        try frame.hash({});
+
+        var scratch = std.heap.ArenaAllocator.init(workspace);
+
+        defer scratch.deinit();
+
+        const selected = try frame.compare(scratch.allocator(), previous);
         var manifest = std.Io.Writer.Allocating.init(allocator);
 
         defer manifest.deinit();
 
         try manifest.writer.ensureUnusedCapacity(frame.hashing.paths.len * 64);
         try seed.writeManifest(&manifest.writer, frame.hashing.paths, frame.hashing.hashes);
-
-        const changed = frame.selected.?.value.changed;
-
-        if (changed.len != 0) try frame.parentsSeed();
-        try frame.writeChanged(changed);
-        if (!frame.selected.?.value.aligned) try frame.trimSeed();
+        if (selected.changed.len != 0) try frame.parentsSeed(selected.changed);
+        try frame.writeChanged(selected.changed);
+        if (!selected.aligned) try frame.trimSeed(previous);
         try frame.commit(manifest.written());
     }
 
@@ -380,30 +278,25 @@ const Mirror = struct {
         workspace: std.mem.Allocator,
         directory: std.Io.Dir,
         files: Files,
-        previous: ?ManifestEntries,
         arenas: ?parallel.Arenas = null,
         hashing: Hashing = undefined,
-        selected: ?Ledger.Changes = null,
-        fn publish(self: *Frame) !void {
+        fn publish(self: *Frame, previous: ?[]const u8) !void {
             var scratch = std.heap.ArenaAllocator.init(self.workspace);
 
             defer scratch.deinit();
 
             const allocator = scratch.allocator();
             const entry = Publication.entry;
-
-            const input: std.meta.Child(entry.Input) = .{
-                .paths = self.hashing.paths,
-                .path_bytes = self.hashing.paths,
-                .hashes = self.hashing.hashes,
-                .previous = if (self.previous) |previous| &.{ .paths = previous.paths, .path_bytes = previous.paths, .hashes = previous.hashes } else null,
-            };
+            var columns: FileColumns = undefined;
+            const view = columns.bind(self.files);
+            const input: std.meta.Child(entry.Input) = .{ .sections = &view, .previous = previous };
 
             var operation: Publication.Store = &.{
-                .step = .Write,
+                .step = .Hash,
                 .folders = null,
-                .changed = null,
+                .work = null,
                 .paths = &.{},
+                .hashes = &.{},
                 .manifest = null,
             };
 
@@ -418,28 +311,31 @@ const Mirror = struct {
             frame: *Frame,
             allocator: std.mem.Allocator,
             store_0: *Store,
-            listing: Operation = undefined,
+            reply: Operation = undefined,
             pub fn commit(self: *Publication, pending: entry.zx_pending) anyerror!void {
                 const operation = pending.store_0 orelse return;
                 const frame = self.frame;
 
+                self.reply = operation.*;
+
                 switch (operation.step) {
+                    .Hash => {
+                        try remove(frame.io, frame.directory, manifest_name);
+                        try frame.hash(operation.work.?.*);
+
+                        self.reply.paths = frame.hashing.paths;
+                        self.reply.hashes = frame.hashing.hashes;
+                    },
                     .Write => {
                         for (operation.folders.?) |folder| try frame.directory.createDirPath(frame.io, folder);
-                        try frame.writeChanged(operation.changed.?);
+                        try parallel.eachWrite(frame.arenas.?, operation.work.?.*, frame.directory);
                     },
-                    .List => {
-                        self.listing = operation.*;
-                        self.listing.paths = try frame.listFiles(self.allocator);
-                        self.store_0.* = &self.listing;
-
-                        return;
-                    },
+                    .List => self.reply.paths = try frame.listFiles(self.allocator),
                     .Remove => for (operation.paths) |path| try remove(frame.io, frame.directory, path),
                     .Commit => try frame.commit(operation.manifest.?),
                 }
 
-                self.store_0.* = operation;
+                self.store_0.* = &self.reply;
             }
         };
         fn listFiles(self: *const Frame, allocator: std.mem.Allocator) ![]const []const u8 {
@@ -461,10 +357,9 @@ const Mirror = struct {
             return files.items;
         }
         fn deinit(self: *Frame) void {
-            if (self.selected) |*selected| selected.deinit();
             if (self.arenas) |arenas| arenas.deinit();
         }
-        fn hash(self: *Frame) !void {
+        fn hash(self: *Frame, request: parallel.Request) !void {
             const count = self.files.len();
             const arenas = try parallel.Arenas.init(self.io, self.allocator, count);
 
@@ -476,53 +371,37 @@ const Mirror = struct {
                 .hashes = try self.allocator.alloc(u64, count),
             };
 
-            const head_blocks = blocks(self.files.head);
-            const batch_count = head_blocks + blocks(self.files.functions);
+            if (comptime Ledger.available) return parallel.eachHash(arenas, request, .{
+                .paths = self.hashing.paths,
+                .hashes = self.hashing.hashes,
+            });
 
-            if (comptime Ledger.available) {
-                try self.hashing.publish(arenas, head_blocks, batch_count);
-            } else {
-                try parallel.each(arenas, batch_count, &self.hashing);
-            }
+            try parallel.each(arenas, blocks(self.files.head) + blocks(self.files.functions), &self.hashing);
         }
-        fn compare(self: *Frame) !void {
-            const paths = self.hashing.paths;
-            const hashes = self.hashing.hashes;
-            const previous = self.previous;
-
-            self.selected = try Ledger.changes(self.workspace, .{
-                .paths = paths,
-                .hashes = hashes,
+        fn compare(self: *const Frame, allocator: std.mem.Allocator, previous: ?ManifestEntries) !Selection {
+            return seed.changes(allocator, .{
+                .paths = self.hashing.paths,
+                .hashes = self.hashing.hashes,
                 .previous_paths = if (previous) |known| known.paths else &.{},
                 .previous_hashes = if (previous) |known| known.hashes else &.{},
                 .present = previous != null,
             });
         }
-        fn parentsSeed(self: *Frame) !void {
+        fn parentsSeed(self: *Frame, changed: []const u32) !void {
             var temporary = std.heap.ArenaAllocator.init(self.workspace);
 
             defer temporary.deinit();
 
-            const folders = try @import("output_seed.zig").parents(temporary.allocator(), self.hashing.paths, self.selected.?.value.changed);
+            const folders = try seed.parents(temporary.allocator(), self.hashing.paths, changed);
 
             for (folders) |folder| try self.directory.createDirPath(self.io, folder);
         }
         fn writeChanged(self: *Frame, changed: []const u32) !void {
             const output: Writer = .{ .io = self.io, .directory = self.directory };
 
-            if (comptime !Ledger.available) return parallel.each(self.arenas.?, changed.len, &SeedWriting{ .output = output, .files = self.files, .changed = changed });
-
-            var columns: FileColumns = undefined;
-            const view = columns.bind(self.files);
-
-            try parallel.eachWrite(self.arenas.?, .{
-                .count = changed.len,
-                .hash = null,
-                .scan = null,
-                .write = &.{ .sections = &view, .changed = changed },
-            }, self.directory);
+            return parallel.each(self.arenas.?, changed.len, &SeedWriting{ .output = output, .files = self.files, .changed = changed });
         }
-        fn trimSeed(self: *Frame) !void {
+        fn trimSeed(self: *Frame, previous: ?ManifestEntries) !void {
             var scratch = std.heap.ArenaAllocator.init(self.workspace);
 
             defer scratch.deinit();
@@ -530,7 +409,7 @@ const Mirror = struct {
             const temporary = scratch.allocator();
             const wanted = try @import("output_seed.zig").wanted(temporary, self.hashing.paths);
 
-            if (self.previous) |known| {
+            if (previous) |known| {
                 var rows: std.ArrayList(u32) = .empty;
 
                 for (known.paths, 0..) |path, row| {
@@ -601,23 +480,6 @@ const Mirror = struct {
         files: Files,
         paths: [][]const u8,
         hashes: []u64,
-        fn publish(self: *Hashing, arenas: parallel.Arenas, head_blocks: usize, count: usize) !void {
-            var columns: FileColumns = undefined;
-            const view = columns.bind(self.files);
-
-            try parallel.eachHash(arenas, .{
-                .count = count,
-                .scan = null,
-                .write = null,
-                .hash = &.{
-                    .sections = &view,
-                    .head_blocks = head_blocks,
-                },
-            }, .{
-                .paths = self.paths,
-                .hashes = self.hashes,
-            });
-        }
         pub fn step(self: *const Hashing, _: std.mem.Allocator, index: usize) !void {
             const head_blocks = blocks(self.files.head);
 
@@ -627,7 +489,6 @@ const Mirror = struct {
                 self.mark(self.files.functions, self.files.head.len, index - head_blocks);
             }
         }
-
         fn mark(self: *const Hashing, files: []const File, output: usize, index: usize) void {
             const start = index * Ledger.assembly.hash_batch;
             const end = @min(start + Ledger.assembly.hash_batch, files.len);
@@ -639,8 +500,7 @@ const Mirror = struct {
         }
     };
     const FileColumns = struct {
-        const Hash = if (Ledger.available) std.meta.Child(@typeInfo(@FieldType(parallel.Request, "hash")).optional.child) else void;
-        const View = if (Ledger.available) std.meta.Child(@FieldType(Hash, "sections")) else void;
+        const View = if (Ledger.available) std.meta.Child(@FieldType(std.meta.Child(Frame.Publication.entry.Input), "sections")) else void;
         const Source = if (Ledger.available) std.meta.Child(@FieldType(View, "head")) else void;
         const fields = .{ .paths = "path", .bodies = "source" };
         const Columns = @TypeOf(memory.borrowReadFields(fields, @as([]const File, &.{})));
@@ -657,18 +517,13 @@ const Mirror = struct {
             return .{ .head = &self.head, .functions = &self.functions };
         }
     };
-    fn recorded(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir) !?ManifestEntries {
-        const text = directory.readFileAlloc(io, manifest_name, allocator, .unlimited) catch |err| switch (err) {
-            error.FileNotFound => return null,
+    fn recorded(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir) !?[]const u8 {
+        return directory.readFileAlloc(io, manifest_name, allocator, .unlimited) catch |err| switch (err) {
+            error.FileNotFound => null,
             else => return err,
         };
-
-        if (comptime !Ledger.available) return try seed.readManifest(allocator, text);
-
-        const listed = try Ledger.manifest_read.executeValue(allocator, &.{ .text = text });
-
-        return .{ .paths = listed.paths, .hashes = listed.hashes };
     }
+
     fn remove(io: std.Io, directory: std.Io.Dir, path: []const u8) !void {
         directory.deleteFile(io, path) catch |err| switch (err) {
             error.FileNotFound => {},

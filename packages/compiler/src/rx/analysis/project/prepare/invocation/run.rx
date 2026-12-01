@@ -3,22 +3,22 @@
     <Type from="../../../call/admission_model" as="Admission" />
     <Type from="effect" as="Effect" />
 
-    <Args in={Invocation.Run} out={bool} />
+    <Args in={Invocation.Invoke} out={bool} />
 
     <Store from="invocation" as="invocation" />
 
-    <Call fn="../../../call/attributes/scan" in={$in.attributes} />
+    <Call fn="source" in={$in.source} />
 
     <Call
         fn="stage"
         in={{
-            step: Effect.Step.ReadCall,
-            slots: $ctx.scan
+            step: Effect.Step.Begin,
+            begin: $ctx.source
         }}
         setter={[$store.invocation.effect]}
     />
 
-    <If on={$ctx.scan.argument != null}>
+    <If on={$ctx.source.argument != null}>
         <Call
             fn="stage"
             in={{
@@ -51,7 +51,7 @@
         </If>
     </If>
 
-    <If on={$ctx.scan.setter != null}>
+    <If on={$ctx.source.setter != null}>
         <Call
             fn="stage"
             in={{
@@ -136,11 +136,17 @@
         setter={[$store.invocation.effect]}
     />
 
-    <If on={$ctx.scan.argument == null && $in.previous != null}>
+    <If on={$ctx.source.argument == null && $in.previous != null}>
         <Call fn="accepts_previous" in={$store.invocation.effect} />
 
         <If on={$ctx.accepts_previous}>
-            <Call module="previous" in={$in.previous} />
+            <Call
+                module="previous"
+                in={[
+                    $in.previous,
+                    $in.source.layout
+                ]}
+            />
         </If>
     </If>
 

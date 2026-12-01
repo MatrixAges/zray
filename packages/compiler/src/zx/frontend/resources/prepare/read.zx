@@ -1,0 +1,27 @@
+import bytes from "std:bytes"
+import memory from "memory"
+
+import type { State as Input, Source as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { index, input } = in
+    const { sources, templates } = input
+
+    return {
+        ...input.pick([
+            "roots",
+            "root",
+            "windows"
+        ]),
+        references: input.references,
+        path: memory.readTextColumn(sources.paths, index, false) ?? "",
+        source:
+            bytes.fromText(
+                memory.readTextColumn(sources.contents, index, false) ?? ""
+            ),
+        templates: {
+            ...templates,
+            source: index
+        }
+    }
+}

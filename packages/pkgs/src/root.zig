@@ -58,51 +58,28 @@ pub const Index = struct {
 
         return parsed;
     }
+
+    const rule = rules.index_native;
+    const Input = std.meta.Child(rule.Input);
+    const Columns = std.meta.Child(@FieldType(Input, "columns"));
+
     pub fn validate(self: Index) !void {
-        const names = memory.borrowTextColumn("name", self.packages);
-        const versions = memory.borrowListColumn([]const u8, "versions", "version", self.packages);
-        const archives = memory.borrowListColumn([]const u8, "versions", "archive", self.packages);
-        const digests = memory.borrowListColumn([]const u8, "versions", "sha256", self.packages);
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        const result = self.run(.failing, null) catch unreachable;
 
-        const status = rules.index_validate.executeIn(empty.allocator(), &.{
-            .format = self.format_version,
-            .count = self.packages.len,
-            .limit = std.math.maxInt(usize),
-            .names = @ptrCast(&names),
-            .versions = @ptrCast(&versions),
-            .archives = @ptrCast(&archives),
-            .digests = @ptrCast(&digests),
-        }) catch unreachable;
-
-        switch (status) {
+        switch (result.status) {
             .Valid => {},
             .InvalidRange => unreachable,
             inline else => |failure| return @field(anyerror, @tagName(failure)),
         }
     }
     pub fn select(self: Index, package_name: []const u8, requirement: []const u8) !?Release {
-        const names = memory.borrowTextColumn("name", self.packages);
-        const versions = memory.borrowListColumn([]const u8, "versions", "version", self.packages);
-        const archives = memory.borrowListColumn([]const u8, "versions", "archive", self.packages);
-        const digests = memory.borrowListColumn([]const u8, "versions", "sha256", self.packages);
         var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer arena.deinit();
 
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-        const chosen = try rules.index_select.executeIn(scratch.allocator(), &.{
-            .name = package_name,
-            .range = requirement,
-            .count = self.packages.len,
-            .limit = std.math.maxInt(usize),
-            .names = @ptrCast(&names),
-            .versions = @ptrCast(&versions),
-            .archives = @ptrCast(&archives),
-            .digests = @ptrCast(&digests),
-        });
+        const chosen = try self.run(scratch.allocator(), &.{ .name = package_name, .range = requirement });
 
         switch (chosen.status) {
             .Valid => return if (chosen.value) |value| .{ .version = value.version, .archive = value.archive, .sha256 = value.sha256 } else null,
@@ -111,6 +88,24 @@ pub const Index = struct {
             .Overflow => return error.Overflow,
             else => unreachable,
         }
+    }
+
+    fn run(self: Index, allocator: std.mem.Allocator, query: @FieldType(Input, "query")) @typeInfo(@TypeOf(rule.executeValue)).@"fn".return_type.? {
+        const names = memory.borrowTextColumn("name", self.packages);
+        const releases = memory.borrowListFields(&.{"versions"}, .{ .versions = "version", .archives = "archive", .digests = "sha256" }, self.packages);
+
+        return rule.executeValue(allocator, &.{
+            .format = self.format_version,
+            .limit = std.math.maxInt(usize),
+            .query = query,
+            .columns = &Columns{
+                .count = self.packages.len,
+                .names = @ptrCast(&names),
+                .versions = @ptrCast(releases.column("versions")),
+                .archives = @ptrCast(releases.column("archives")),
+                .digests = @ptrCast(releases.column("digests")),
+            },
+        });
     }
 };
 

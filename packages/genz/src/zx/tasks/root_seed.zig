@@ -28,7 +28,7 @@ pub fn start(self: *Lower, id: ir.ExprId, concurrent: bool) Lower.Error!node.Exp
         try arguments.append(self.allocator, if (self.stack_symbols.contains(symbol)) try self.builder.expression(.{ .address_of = value }) else value);
     }
 
-    const worker = try @import("worker.zig").lower(self, id, process);
+    const worker = try @import("worker_seed.zig").lower(self, id, process);
 
     return self.call(try self.field(try self.builder.identifier("io"), if (concurrent) "concurrent" else "async"), &.{ try self.field(worker, "run"), try self.builder.expression(.{ .tuple = try arguments.toOwnedSlice(self.allocator) }) }, concurrent);
 }

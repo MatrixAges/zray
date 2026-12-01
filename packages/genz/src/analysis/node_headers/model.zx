@@ -4,11 +4,7 @@ export type Headers = {
     mask: u64
 }
 
-export type Layout = Headers & {
-    existing: u64,
-    variants: u64,
-    limits?: u64[]
-}
+export type Layout = [Headers, u64, u64, u64[]?]
 
 export enum Check {
     Valid,
@@ -26,14 +22,8 @@ export type CountResult = {
     counts: u32[]
 }
 
-export type Dense = Headers & {
-    counts: u32[]
-}
+export type Dense = [Headers, u32[]]
 
-export type Rebase = Headers & {
-    bases: u32[]
-}
+export type Rebase = [Headers, u32[]]
 
-export type Selected = Headers.Pick("tags", "mask") & {
-    bases: u32[]
-}
+export type Selected = [Headers.Pick("tags", "mask"), u32[]]

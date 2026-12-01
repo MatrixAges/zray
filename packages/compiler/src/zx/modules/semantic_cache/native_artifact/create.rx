@@ -5,14 +5,11 @@
 
     <Call
         module="../../native/delivery/load"
-        in={{
-            base: $in.base,
-            namespace_bytes: $in.namespace_bytes,
-            owner_key: $in.key,
-            origins: $in.origins,
-            shared: false,
-            source: $in.source
-        }}
+        in={[
+            $in.omit(["key"]),
+            $in.key,
+            false
+        ]}
     />
 
     <If on={$ctx.load.diagnostic.message != ""}>

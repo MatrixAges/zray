@@ -9,13 +9,17 @@ const Lower = @import("../lower.zig");
 const CacheHost = struct {
     owner: *Context,
     pub fn commit(self: *CacheHost, pending: anytype) Lower.Error!void {
-        const entry = pending.store_0 orelse return;
+        const entries = pending.store_0 orelse return;
+        const apply = @import("generated_iteration_type_cache_apply");
+        const Input = std.meta.Child(apply.Input);
+        const cache = &self.owner.types;
+        const state = cache.view(std.meta.Child(@FieldType(Input, "state")));
+        const input: Input = .{ .state = &state, .types = entries.types, .values = entries.values };
 
-        try self.owner.types.put(
-            self.owner.lowering.allocator,
-            @fromBackingInt(entry.type_id),
-            @fromBackingInt(entry.value),
-        );
+        const updated = apply.executeIn(self.owner.lowering.allocator, &input) catch |err|
+            return @import("../construction/publication.zig").failure(err);
+
+        cache.state = zx.columns.borrow(@TypeOf(cache.state), updated);
     }
 };
 
@@ -43,11 +47,6 @@ pub fn get(self: *Context, id: ir.TypeId) Lower.Error!node.ExpressionId {
 
     defer scratch.deinit();
 
-    var resources: Context.Resources = undefined;
-
-    resources.push(self);
-    defer resources.pop();
-
     const ast_writer = AstWriterStorage.init(lowering);
     const writer = ast_writer.bind();
 
@@ -65,10 +64,4 @@ pub fn get(self: *Context, id: ir.TypeId) Lower.Error!node.ExpressionId {
     try self.declarations.append(@import("../construction/publication.zig").unpackSpan(published.span));
 
     return @fromBackingInt(published.root);
-}
-
-pub fn element(lowering: *Lower, id: ir.TypeId) Lower.Error!node.ExpressionId {
-    if (lowering.iteration_value) |context| if (context.inline_lists and @import("../iteration_layout.zig").represented(lowering, id)) return get(context, id);
-
-    return try lowering.typeExpr(id);
 }

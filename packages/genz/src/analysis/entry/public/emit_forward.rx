@@ -1,0 +1,25 @@
+<Module>
+    <Type from="forward" as="Forward" />
+
+    <Args in={Forward.Execute} out={Forward.Output} />
+
+    <Call fn="forward" in={$in.source} />
+
+    <If on={$ctx.forward != null}>
+        <Call
+            module="../../functions/requests/reference/execute"
+            in={{
+                writer: $in.writer,
+                target: {
+                    ...$in.target,
+                    id: $ctx.forward,
+                    variant: Forward.Variant.Value
+                }
+            }}
+        />
+
+        <Return value={$ctx.execute} />
+    </If>
+
+    <Return value={null} />
+</Module>

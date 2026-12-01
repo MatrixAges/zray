@@ -1,0 +1,73 @@
+import readReferenced from "core/column_view/referenced_bytes"
+import rowList from "core/column_view/row_list"
+
+import markCalls from "./mark_calls"
+
+import type { RootRows, State } from "./model"
+
+export type Input = State & {
+    roots: RootRows,
+    row: u64
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { layout, programs } = in.roots
+
+    const program = readReferenced({
+        column: programs,
+        index: in.row
+    })
+
+    const initial = markCalls({
+        bytes: program,
+        offset: layout.calls,
+        needed: in.needed,
+        count: in.count
+    })
+
+    const items = rowList({
+        row: program,
+        offset: layout.contracts,
+        width: layout.pointer_width
+    })
+
+    const contracts = {
+        items,
+        count: items.length / layout.pointer_width,
+        offset: 0,
+        pointer_offset: 0,
+        size: layout.expression_width,
+        stride: layout.pointer_width
+    }
+
+    return loop({
+        row: 0,
+        needed: initial.needed,
+        count: initial.count
+    }, {
+        while: state => state.row < contracts.count,
+        next: state => {
+            const expression = readReferenced({
+                column: contracts,
+                index: state.row
+            })
+
+            const next = markCalls({
+                bytes: expression,
+                offset: layout.contract_calls,
+                needed: state.needed,
+                count: state.count
+            })
+
+            state.needed = next.needed
+            state.count = next.count
+            state.row += 1
+        },
+        return: state => ({
+            needed: state.needed,
+            count: state.count
+        })
+    })
+}

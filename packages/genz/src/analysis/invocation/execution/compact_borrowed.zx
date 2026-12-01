@@ -1,0 +1,45 @@
+import append from "../../node_headers/block/sequence/append"
+
+import type { StatementSpan } from "ast_rows"
+import type { Invocation as Input, Invocation as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { value, uses_context } = in
+
+    const parts: StatementSpan[] = []
+
+    const compacted = loop({
+        parts,
+        last: 0,
+        position: 0
+    }, {
+        while: state => state.position <= value.parts.length,
+        next: state => {
+            const span = match {
+                state.position < value.parts.length => value.parts[state.position],
+                _ => value.last
+            }
+            const next = append({
+                last: state.last,
+                span
+            })
+
+            if (next.emit != null) {
+                state.parts = state.parts.push(next.emit)[0]
+            }
+
+            state.last = next.last
+            state.position += 1
+        },
+        return: state => ({
+            root: value.root,
+            parts: state.parts,
+            last: state.last
+        })
+    })
+
+    return {
+        value: compacted,
+        uses_context
+    }
+}

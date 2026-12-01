@@ -5,10 +5,10 @@
 
     <Call
         fn="../../../../../lint/syntax/spacing_header"
-        in={{
-            source: $in.source,
-            header: $in.program
-        }}
+        in={[
+            $in[0],
+            $in[1]
+        ]}
     />
 
     <Call
@@ -24,7 +24,7 @@
 
     <Call
         module="syntax_order"
-        in={$in.program.pick([
+        in={$in[1].pick([
             "expressions",
             "blocks"
         ])}
@@ -33,13 +33,13 @@
     <Call
         fn="../../../../../lint/syntax/body_view"
         in={{
-            tables: $in.program.pick([
+            tables: $in[1].pick([
                 "types",
                 "type_order",
                 "expressions",
                 "blocks"
             ]),
-            root: $in.program.body,
+            root: $in[1].body,
             order: $ctx.syntax_order
         }}
     />
@@ -48,11 +48,11 @@
 
     <Call
         fn="../../../../../lint/spacing/body"
-        in={{
-            source: $in.source,
-            comments: $ctx.spacing_header.comments,
-            boundaries: $ctx.boundaries
-        }}
+        in={[
+            $in[0],
+            $ctx.spacing_header.comments,
+            $ctx.boundaries
+        ]}
     />
 
     <Call
@@ -66,10 +66,10 @@
 
     <Call
         fn="../../../../../lint/source/apply_edits"
-        in={{
-            source: $in.source,
-            edits: $ctx.merge
-        }}
+        in={[
+            $in[0],
+            $ctx.merge
+        ]}
     />
 
     <Return value={$ctx.apply_edits} />

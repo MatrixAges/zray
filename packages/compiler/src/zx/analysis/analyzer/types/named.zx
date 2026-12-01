@@ -2,7 +2,7 @@ import integers from "std:integer"
 
 import findAlias from "../../semantic/resolving/alias"
 import builtin from "../../semantic/resolving/builtin"
-import lookup from "../../semantic/resolving/lookup"
+import lookup from "../../semantic/resolving/publication/lookup"
 
 import type { Search } from "../../semantic/types/model"
 import type { Types } from "./model"
@@ -30,15 +30,18 @@ export default function (in: Input): Output {
     })
 
     const resolved = match {
-        cached.found => cached,
+        cached != null => cached,
         _ => lookup({
             cache: in.types.context.resolved,
             name: in.name
         })
     }
 
-    if (resolved.found) {
-        return resolved
+    if (resolved != null) {
+        return {
+            found: true,
+            id: resolved
+        }
     }
 
     const aliases = in.types.context.aliases

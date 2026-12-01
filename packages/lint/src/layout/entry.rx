@@ -6,27 +6,30 @@
     <If on={$in.check_attribute}>
         <Call
             fn="attribute_required"
-            in={{
-                source: $in.source,
-                level: $in.layout.level,
-                prefix: $in.layout.prefix
-            }}
+            in={[
+                $in.source,
+                $in.layout.level,
+                $in.layout.prefix
+            ]}
         />
 
-        <Return
-            value={{
-                required: $ctx.attribute_required,
-                formatted: []
-            }}
+        <Call
+            fn="result"
+            in={[
+                $ctx.attribute_required,
+                null
+            ]}
         />
+
+        <Return value={$ctx.result} />
 
         <Else>
             <Call
                 fn="projection"
-                in={{
-                    source: $in.source,
-                    input: $in.projection
-                }}
+                in={[
+                    $in.source,
+                    $in.projection
+                ]}
             />
 
             <Call
@@ -43,44 +46,43 @@
 
             <Call
                 fn="edits"
-                in={{
-                    source: $in.source,
-                    tokens: $ctx.projection,
-                    breaks: $ctx.layout
-                }}
+                in={[
+                    $in.source,
+                    $ctx.projection,
+                    $ctx.layout
+                ]}
             />
 
             <Call
                 fn="line_ending"
-                in={{
-                    source: $in.source,
-                    newline: $in.newline,
-                    indent_only: $in.layout.indent_only
-                }}
+                in={$in}
             />
 
             <Call
                 fn="render_edits"
-                in={{
-                    edits: $ctx.edits,
-                    newline: $ctx.line_ending
-                }}
+                in={[
+                    $ctx.edits,
+                    $ctx.line_ending
+                ]}
             />
 
             <Call
                 fn="../source/apply_edits"
-                in={{
-                    source: $in.source,
-                    edits: $ctx.render_edits
-                }}
+                in={[
+                    $in.source,
+                    $ctx.render_edits
+                ]}
             />
 
-            <Return
-                value={{
-                    required: false,
-                    formatted: $ctx.apply_edits
-                }}
+            <Call
+                fn="result"
+                in={[
+                    false,
+                    $ctx.apply_edits
+                ]}
             />
+
+            <Return value={$ctx.result} />
         </Else>
     </If>
 </Module>

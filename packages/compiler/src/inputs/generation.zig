@@ -83,88 +83,68 @@ pub fn report(allocator: std.mem.Allocator, counts: Counts, durations: Durations
 
 pub const Fingerprint = struct {
     pub const Digest = [zx.Sha256.digest_length]u8;
-    pub const Hash = struct {
-        state: std.Io.Writer.Hashing(zx.Sha256),
-        pub fn init(buffer: []u8) Hash {
-            return .{ .state = .init(buffer) };
-        }
-
-        pub fn finish(self: *Hash) Digest {
-            self.state.writer.flush() catch unreachable;
-
-            var result: Digest = undefined;
-
-            self.state.hasher.final(&result);
-
-            return result;
-        }
-    };
     pub const Frame = struct { content: Digest, shape: Digest };
 
     pub fn seedFrame(generator: *const Digest, manifest: []const u8, modules: anytype, interfaces: anytype) Frame {
-        var content_buffer: [1024]u8 = undefined;
-        var shape_buffer: [1024]u8 = undefined;
-        var content = Hash.init(&content_buffer);
-        var shape = Hash.init(&shape_buffer);
+        var content = zx.Sha256.init(.{});
+        var shape = zx.Sha256.init(.{});
 
         frameSeed(&content, generator, manifest, true, modules, interfaces);
         frameSeed(&shape, generator, manifest, false, modules, interfaces);
 
-        return .{ .content = content.finish(), .shape = shape.finish() };
+        return .{ .content = content.finalResult(), .shape = shape.finalResult() };
     }
-    fn frameSeed(hash: *Hash, generator: *const Digest, manifest: []const u8, texts: bool, modules: anytype, interfaces: anytype) void {
-        hash.state.hasher.update(generator);
-        field(&hash.state.hasher, if (texts) "frame" else "shape");
-        field(&hash.state.hasher, manifest);
+    fn frameSeed(hash: *zx.Sha256, generator: *const Digest, manifest: []const u8, texts: bool, modules: anytype, interfaces: anytype) void {
+        hash.update(generator);
+        field(hash, if (texts) "frame" else "shape");
+        field(hash, manifest);
 
         for (modules) |*module| {
-            field(&hash.state.hasher, module.path);
-            if (texts) hash.state.hasher.update(&module.digest);
+            field(hash, module.path);
+
+            if (texts) hash.update(&module.digest);
         }
 
-        for (interfaces) |interface| field(&hash.state.hasher, interface.source);
+        for (interfaces) |interface| field(hash, interface.source);
     }
 
     pub fn packages(_: std.mem.Allocator, records: anytype) std.mem.Allocator.Error!Digest {
-        var buffer: [1024]u8 = undefined;
-        var hash = Hash.init(&buffer);
+        var hash = zx.Sha256.init(.{});
 
         for (records) |record| {
-            field(&hash.state.hasher, record.specifier);
-            field(&hash.state.hasher, record.entry);
+            field(&hash, record.specifier);
+            field(&hash, record.entry);
         }
 
-        return hash.finish();
+        return hash.finalResult();
     }
 
     pub fn seedOutput(digest: *const Digest, partitions: u32, sources: anytype, templates: anytype, cache: anytype) Digest {
-        var buffer: [1024]u8 = undefined;
-        var hash = Hash.init(&buffer);
-        const out = &hash.state.hasher;
+        var hash = zx.Sha256.init(.{});
 
-        field(out, "zxc.bootstrap.inputs.v2");
-        out.update(digest);
-        integer(u32, out, partitions);
+        field(&hash, "zxc.bootstrap.inputs.v2");
+        hash.update(digest);
+        integer(u32, &hash, partitions);
 
         inline for (.{ sources, templates }) |rows| {
             for (rows) |row| {
-                field(out, row.path);
-                out.update(&cache.digest(row.path, row.source));
+                field(&hash, row.path);
+                hash.update(&cache.digest(row.path, row.source));
             }
         }
 
-        return hash.finish();
+        return hash.finalResult();
     }
+
     pub fn snapshot(generator: *const Digest, partitions: u32, directory: []const u8, manifest: []const u8) Digest {
-        var buffer: [1024]u8 = undefined;
-        var hash = Hash.init(&buffer);
+        var hash = zx.Sha256.init(.{});
 
-        hash.state.hasher.update(generator);
-        integer(u32, &hash.state.hasher, partitions);
-        field(&hash.state.hasher, directory);
-        hash.state.hasher.update(manifest);
+        hash.update(generator);
+        integer(u32, &hash, partitions);
+        field(&hash, directory);
+        hash.update(manifest);
 
-        return hash.finish();
+        return hash.finalResult();
     }
 
     fn field(hash: *zx.Sha256, bytes: []const u8) void {
@@ -396,8 +376,14 @@ pub const Snapshot = struct {
     }
     pub fn timestamp(value: i96) Time {
         const bits: u96 = @bitCast(value);
+        const high: u32 = @truncate(bits >> 64);
 
-        return .{ .high = @as(u32, @truncate(bits >> 64)) ^ (1 << 31), .low = @truncate(bits) };
+        if (comptime !source) return .{ .high = high ^ (1 << 31), .low = @truncate(bits) };
+
+        const rule = @import("generated_input_timestamp_order");
+        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+
+        return .{ .high = rule.executeValue(scratch.allocator(), high) catch unreachable, .low = @truncate(bits) };
     }
 
     pub const Borrow = struct { previous: u64 = 0, current: u64 = 0, borrowable: bool = false };
@@ -490,54 +476,31 @@ pub const SeedCollection = struct {
 
             std.mem.sort(u64, indices, files, struct {
                 fn less(items: []const Document, left: u64, right: u64) bool {
-                    return std.mem.lessThan(u8, items[@intCast(left)].path, items[@intCast(right)].path);
+                    const a = items[@intCast(left)];
+                    const b = items[@intCast(right)];
+
+                    if (a.kind != b.kind) return a.kind < b.kind;
+
+                    return std.mem.lessThan(u8, a.path, b.path);
                 }
             }.less);
 
-            var zxc: usize = 0;
-            var rxc: usize = 0;
-            var txc: usize = 0;
+            var counts: [std.enums.values(Kind).len]usize = @splat(0);
 
-            for (files) |file| {
-                switch (@as(Kind, @fromBackingInt(@intCast(file.kind)))) {
-                    .ZX => zxc += 1,
-                    .RX => rxc += 1,
-                    .Template => txc += 1,
-                    .Ignored => unreachable,
-                }
-            }
+            for (files) |file| counts[file.kind] += 1;
 
-            const source_rows = try allocator.alloc(u64, zxc);
-            const module_rows = try allocator.alloc(u64, rxc);
-            const template_rows = try allocator.alloc(u64, txc);
-            var si: usize = 0;
-            var mi: usize = 0;
-            var ti: usize = 0;
+            std.debug.assert(counts[@intFromEnum(Kind.Ignored)] == 0);
 
-            for (indices) |row| {
-                switch (@as(Kind, @fromBackingInt(@intCast(files[@intCast(row)].kind)))) {
-                    .ZX => {
-                        source_rows[si] = row;
-                        si += 1;
-                    },
-                    .RX => {
-                        module_rows[mi] = row;
-                        mi += 1;
-                    },
-                    .Template => {
-                        template_rows[ti] = row;
-                        ti += 1;
-                    },
-                    .Ignored => unreachable,
-                }
-            }
+            const sources = counts[@intFromEnum(Kind.ZX)];
+            const modules = counts[@intFromEnum(Kind.RX)];
+            const end = sources + modules;
 
             return .{
-                .source_rows = source_rows,
-                .module_rows = module_rows,
-                .template_rows = template_rows,
-                .sources = zxc,
-                .modules = rxc,
+                .source_rows = indices[0..sources],
+                .module_rows = indices[sources..end],
+                .template_rows = indices[end..],
+                .sources = sources,
+                .modules = modules,
             };
         }
     };

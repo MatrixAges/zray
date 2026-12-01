@@ -31,11 +31,11 @@ export default function (in: Input): Output {
     return {
         ...memo,
         keys: memo.keys.concat(bytes.repeat(padding, 0))[0],
-        buckets: rehash({
-            keys: memo.keys,
+        buckets: rehash([
+            memo.keys,
             current,
-            buckets: capacity.buckets
-        }),
+            capacity.buckets
+        ]),
         limit: capacity.limit
     }
 }

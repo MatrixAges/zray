@@ -1,0 +1,18 @@
+import type { Source as Output } from "../../literals/publication"
+import type { Cursor as Input } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        ...in.pick([
+            "frame",
+            "writer",
+            "types"
+        ]),
+        expressions: {
+            ...in.labels,
+            floats: [],
+            strings: []
+        },
+        id: in.first[in.index]
+    }
+}

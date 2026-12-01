@@ -431,7 +431,6 @@ const InvocationPreparation = struct {
     const memory = @import("zx").memory;
     const entry = if (generated) @import("generated_rx_prepare_flow") else void;
     const Input = if (generated) std.meta.Child(@FieldType(std.meta.Child(entry.Input), "invocation")) else void;
-    const AttributeView = if (generated) std.meta.Child(@FieldType(Input, "attributes")) else void;
     const EdgeView = if (generated) std.meta.Child(@FieldType(Input, "edges")) else void;
     const Reference = if (generated) std.meta.Child(std.meta.Child(@FieldType(EdgeView, "references"))) else void;
     const StoreState = if (generated) std.meta.Child(@FieldType(entry.zx_pending, "store_0")) else void;
@@ -466,8 +465,6 @@ const InvocationPreparation = struct {
         input: Input = undefined,
         reference: Reference = undefined,
         edges: EdgeView = undefined,
-        attribute_view: AttributeView = undefined,
-        names: if (generated) memory.TextColumn else void = undefined,
         admission: Admission = undefined,
         compiled: Libraries.Target = undefined,
         compiled_view: CompiledView = undefined,
@@ -480,7 +477,7 @@ const InvocationPreparation = struct {
         type_only: if (generated) memory.ReadColumn else void = undefined,
         members: MembersView = undefined,
         member_columns: if (generated) MemberColumns else void = undefined,
-        snapshot: Effect = if (generated) @import("../project.zig").execution.snapshot(Effect, .{ .step = .ReadCall }) else {},
+        snapshot: Effect = if (generated) @import("../project.zig").execution.snapshot(Effect, .{ .step = .Begin }) else {},
         store: StoreState = undefined,
         store_0: if (generated) *StoreState else void = undefined,
         pub fn commit(state: *Invocation, pending: anytype) Error!void {
@@ -491,16 +488,23 @@ const InvocationPreparation = struct {
                     state.loader.allocator,
                     std.math.cast(u32, effect.count.?) orelse return error.OutOfMemory,
                 ),
-                .Begin => state.open(borrowNode(effect.begin.?).*),
+                .Begin => {
+                    const source = effect.begin.?;
+
+                    state.open(Flow.borrow(rx.ast.Node, source.node).*, attributeAt(source.predicate), .{
+                        .argument = attributeAt(source.argument),
+                        .function = attributeAt(source.target),
+                        .module = attributeAt(source.module),
+                        .setter = attributeAt(source.setter),
+                    });
+
+                    state.edges.edge = state.loader.references.position;
+                },
                 .RejectFlow => {
                     const issue = effect.issue.?;
+                    const location = Flow.borrow(rx.ast.Location, issue.location);
 
-                    return rejectFlow(state, issue.node, issue.at_output, issue.code, issue.message);
-                },
-                .ReadCall => {
-                    const slots = effect.slots.?;
-
-                    readCall(state, slots.argument, slots.function, slots.module, slots.setter);
+                    return state.loader.fail(location.*, issue.code, issue.message);
                 },
                 .ReadArgument => {
                     try readArgument(state);
@@ -564,19 +568,13 @@ const InvocationPreparation = struct {
                     state.snapshot.port_type = try publishCall(state, call.edge.?, call.route, call.callee, call.module, call.signature, call.member);
                 },
                 .ReadPrevious => {
-                    const source = effect.previous.?;
+                    const row = effect.previous.?.call.?;
+                    const previous = state.loader.calls.get(row);
+                    const attr = previous.name_source;
                     state.snapshot = effect.*;
-
-                    const prior: PreviousResult = if (source.task) |node|
-                        .{ .name = result_names.resolve(borrowNode(node).*).name }
-
-                    else if (source.call) |row|
-                        previousCall(state.loader, row)
-                    else
-                        .{ .name = null };
-
-                    state.snapshot.name = prior.name;
-                    state.snapshot.port_type = prior.output_type;
+                    state.snapshot.name = attr.value;
+                    state.snapshot.flag = std.mem.eql(u8, attr.name, "fn");
+                    state.snapshot.port_type = if (previous.callee == .signature) @backingInt(previous.callee.signature.output_type) else null;
                 },
                 .PublishPrevious => try publishPrevious(state, effect.name.?),
             }
@@ -587,8 +585,6 @@ const InvocationPreparation = struct {
             self.store_0 = &self.store;
             self.reference = self.loader.references.view(Reference, .call);
             self.edges = .{ .references = &self.reference, .edge = 0 };
-            self.attribute_view = .{ .names = @ptrCast(&self.names), .count = 0 };
-
             const signatures = self.loader.signatures;
 
             self.sources = .{ .zx_count = signatures.graph.sources.zx_count, .rx_end = signatures.graph.sources.rx_end };
@@ -620,7 +616,6 @@ const InvocationPreparation = struct {
             self.store_scope = zx.columns.view(StoreScope, self.loader.stores);
 
             self.input = .{
-                .attributes = &self.attribute_view,
                 .store_scope = &self.store_scope,
                 .edges = &self.edges,
                 .admission = &self.admission,
@@ -671,19 +666,13 @@ const InvocationPreparation = struct {
 
             return self.loader.fail(rx.attributeLocation(attribute.*, offset) orelse attribute.value_location, "capability", message);
         }
-        pub fn open(self: *Invocation, source: rx.ast.Node) void {
-            const loop = std.mem.eql(u8, source.name, "Loop");
-            self.node = if (loop) source.children[0] else source;
-            self.loop_condition = if (loop) target.borrowAttribute(source, "on") else null;
+        fn open(self: *Invocation, node: rx.ast.Node, predicate: ?*const rx.ast.Attribute, attributes: Attributes) void {
+            self.node = node;
+            self.loop_condition = predicate;
+            self.attributes = attributes;
             self.parsed = null;
             self.getters = &.{};
             self.setter = null;
-
-            if (comptime generated) {
-                self.names = memory.borrowTextColumn("name", self.node.attributes);
-                self.attribute_view.count = self.names.count;
-                self.edges.edge = self.loader.references.position;
-            }
         }
     };
     pub fn bind(loader: *Loader, source: rx.ast.Node, previous_end: u32) Error!usize {
@@ -692,16 +681,25 @@ const InvocationPreparation = struct {
         const view = if (comptime generated) state.view() else {};
 
         defer state.closeSetter();
-        state.open(source);
 
         if (comptime generated) {
             var scratch = std.heap.ArenaAllocator.init(loader.backing);
 
             defer scratch.deinit();
 
-            loader.local_calls = (entry.executeIn(scratch.allocator(), &.{ .invocation = view, .body = null, .raw = null, .capacity = null }, &state) catch |err| return loadError(err)).local;
+            loader.local_calls = (entry.executeIn(scratch.allocator(), &.{
+                .invocation = view,
+                .body = null,
+                .capacity = null,
+                .source = &.{ .root = std.mem.asBytes(&source), .layout = &comptime rx.astLayout(FlowLayout) },
+                .shorthand = true,
+            }, &state) catch |err| return loadError(err)).local;
         } else {
-            state.attributes = Attributes.seed(state.node.attributes);
+            const loop = std.mem.eql(u8, source.name, "Loop");
+            const node = if (loop) source.children[0] else source;
+            const predicate = if (loop) target.borrowAttribute(source, "on") else null;
+
+            state.open(node, predicate, Attributes.seed(node.attributes));
 
             try readArgument(&state);
 
@@ -738,21 +736,8 @@ const InvocationPreparation = struct {
 
         return index;
     }
-    fn rejectFlow(state: *Invocation, bytes: []const u8, at_output: bool, code: []const u8, message: []const u8) Error!void {
-        const node = borrowNode(bytes);
-        const location = if (at_output) target.attribute(node.*, "out").value_location else node.location;
-
-        return state.loader.fail(location, code, message);
-    }
-    fn borrowNode(bytes: []const u8) *const rx.ast.Node {
-        return @ptrCast(@alignCast(bytes.ptr));
-    }
-    fn readCall(state: *Invocation, argument: ?u64, function: ?u64, module: ?u64, setter: ?u64) void {
-        const nodes = state.node.attributes;
-        state.attributes = .{ .argument = at(nodes, argument), .function = at(nodes, function), .module = at(nodes, module), .setter = at(nodes, setter) };
-    }
-    fn at(nodes: []const rx.ast.Attribute, slot: ?u64) ?*const rx.ast.Attribute {
-        return if (slot) |row| &nodes[@intCast(row)] else null;
+    fn attributeAt(row: ?[]const u8) ?*const rx.ast.Attribute {
+        return if (row) |bytes| Declarations.attribute(bytes) else null;
     }
     fn readArgument(state: *Invocation) Error!void {
         const loader = state.loader;
@@ -983,7 +968,7 @@ const InvocationPreparation = struct {
     const FlowTree = std.meta.Child(@FieldType(FlowInput, "tree"));
     const FlowLayout = std.meta.Child(@FieldType(FlowTree, "layout"));
     const Capacity = std.meta.Child(std.meta.Child(@FieldType(FlowRun, "capacity")));
-    const RawTree = std.meta.Child(std.meta.Child(@FieldType(FlowRun, "raw")));
+    const RawTree = std.meta.Child(@FieldType(FlowRun, "source"));
 
     fn prepareBody(loader: *Loader, source: *const rx.ModuleSource) Loader.Error!Flow.Plan {
         if (source.node.children.len == 0) return .{};
@@ -997,9 +982,10 @@ const InvocationPreparation = struct {
         var index: FlowIndex = undefined;
         var tree: FlowTree = undefined;
         var capacity: Capacity = undefined;
-        var raw: RawTree = undefined;
+        const raw: RawTree = .{ .root = std.mem.asBytes(&source.node), .layout = &comptime rx.astLayout(FlowLayout) };
+        var input: FlowRun = .{ .invocation = view, .body = null, .capacity = null, .source = &raw, .shorthand = false };
 
-        const input: FlowRun = if (source.indexedFlow()) |layout| indexed: {
+        if (source.indexedFlow()) |layout| {
             index = .{
                 .facts = @ptrCast(layout.facts),
                 .events = @ptrCast(layout.events),
@@ -1016,13 +1002,9 @@ const InvocationPreparation = struct {
             }
 
             block = .{ .index = &index, .tree = &tree };
-
-            break :indexed .{ .invocation = view, .body = &block, .capacity = &capacity, .raw = null };
-        } else borrowed: {
-            raw = .{ .root = std.mem.asBytes(&source.node), .layout = &comptime rx.astLayout(FlowLayout) };
-
-            break :borrowed .{ .invocation = view, .body = null, .capacity = null, .raw = &raw };
-        };
+            input.body = &block;
+            input.capacity = &capacity;
+        }
 
         var scratch = std.heap.ArenaAllocator.init(loader.backing);
 
@@ -1187,9 +1169,7 @@ pub const Declarations = struct {
         }
     }
     pub inline fn attribute(bytes: []const u8) *const rx.ast.Attribute {
-        std.debug.assert(bytes.len == @sizeOf(rx.ast.Attribute));
-
-        return @ptrCast(@alignCast(bytes.ptr));
+        return Flow.borrow(rx.ast.Attribute, bytes);
     }
     fn seedMatches(node: rx.ast.Node, kind: Kind) bool {
         return std.mem.eql(u8, node.name, switch (kind) {

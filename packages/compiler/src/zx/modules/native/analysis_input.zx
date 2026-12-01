@@ -1,0 +1,43 @@
+import type { NativeOutput } from "../../frontend/parser/native/model"
+import type { Analysis as Output, Load } from "./load_model"
+
+export type Input = [Load, NativeOutput]
+
+export default function (in: Input): Output {
+    const [load, parsed] = in
+
+    return {
+        ...load.omit([
+            "base",
+            "source"
+        ]),
+        ...parsed.pick([
+            "functions",
+            "parameters",
+            "errors"
+        ]),
+        context: {
+            source: {
+                indexed: {
+                    bytes: load.source,
+                    types: parsed.types,
+                    order: parsed.type_order,
+                    declarations: parsed.declarations,
+                    members: parsed.members
+                }
+            },
+            base: load.base,
+            resolved: {
+                names: [],
+                ids: []
+            },
+            aliases: {
+                row_count: 0,
+                names: [],
+                ids: []
+            },
+            visiting: [],
+            native_interface: true
+        }
+    }
+}

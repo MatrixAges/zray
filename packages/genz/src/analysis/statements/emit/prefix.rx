@@ -1,35 +1,17 @@
 <Module>
     <Type from="model" as="Emit" />
 
-    <Args in={Emit.Input} out={u64} />
-
-    <Store from="../traversal/execute/selection" as="traversal" />
+    <Args in={Emit.Input} out={u64?} />
 
     <Call fn="prefix" in={$in} />
 
     <If on={!$ctx.prefix}>
-        <Return value={0} />
+        <Return value={null} />
     </If>
 
     <Call fn="prefix_input" in={$in} />
 
     <Call module="../../store/begin/build" />
 
-    <If on={$ctx.build != null}>
-        <Call
-            fn="set_effects"
-            in={[
-                $store.traversal.effects,
-                {
-                    uses_context: true,
-                    uses_parallel: false
-                }
-            ]}
-            setter={[$store.traversal.effects]}
-        />
-
-        <Return value={$ctx.build} />
-    </If>
-
-    <Return value={0} />
+    <Return value={$ctx.build} />
 </Module>

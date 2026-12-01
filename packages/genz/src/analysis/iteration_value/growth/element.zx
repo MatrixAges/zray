@@ -1,0 +1,30 @@
+import integers from "std:integer"
+import { StoredType } from "lowering_host"
+
+import type { Input as Source } from "./model"
+
+export type Input = Source.Pick("types", "selected", "type_id", "state_active")
+
+export type Output = {
+    type_id: u32,
+    representation: StoredType,
+    project: bool
+}
+
+export default function (in: Input): Output {
+    const row = integers.widen(in.type_id)
+
+    if (in.state_active) {
+        return {
+            type_id: in.type_id,
+            representation: StoredType.ListElement,
+            project: in.selected[row]
+        }
+    }
+
+    return {
+        type_id: in.types.first[row],
+        representation: StoredType.Type,
+        project: false
+    }
+}

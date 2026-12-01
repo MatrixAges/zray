@@ -1,0 +1,38 @@
+import type { SourceResult, State } from "./model"
+
+export type Input = {
+    state: State,
+    result: SourceResult
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { state, result } = in
+    const { index } = state
+
+    if (result.diagnostic != null) {
+        return {
+            ...state,
+            failure: {
+                index,
+                issue: result.diagnostic
+            }
+        }
+    }
+
+    const editions = match {
+        result.origins.length == 0 => state.editions,
+        _ => state.editions.push({
+            index,
+            source: result.source,
+            origins: result.origins
+        })[0]
+    }
+
+    return {
+        ...state,
+        editions,
+        index: index + 1
+    }
+}

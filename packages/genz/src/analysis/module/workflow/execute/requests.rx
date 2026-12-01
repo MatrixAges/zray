@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Workflow" />
 
-    <Args in={bool} out={bool} />
+    <Args in={Workflow.Requests} out={Workflow.Requests} />
 
     <Store from="emission" as="emission" />
 
@@ -19,8 +19,21 @@
             in={$ctx.receipt.request}
         />
 
-        <Call module="publish_request" />
+        <Call
+            module="publish_request"
+            in={{
+                writer: $in.writer,
+                frame: $in.frame,
+                steps: $ctx.request
+            }}
+        />
     </If>
 
-    <Return value={$ctx.receipt.running} />
+    <Return
+        value={{
+            writer: $in.writer,
+            frame: $in.frame,
+            running: $ctx.receipt.running
+        }}
+    />
 </Module>

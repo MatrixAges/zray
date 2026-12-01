@@ -1,9 +1,10 @@
-import type { Adapters as Output, Input } from "./model"
+import type { AdapterCursor as Input, Adapters as Output } from "./model"
 
 export default function (in: Input): Output {
     return {
+        ...in,
         row: 0,
-        first: in.adapter_first,
-        public: in.public
+        rendered: [],
+        valid: true
     }
 }

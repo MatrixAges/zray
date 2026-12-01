@@ -4,11 +4,15 @@
     <Args in={Model.ExternalInput} out={Model.Result} />
 
     <Call
-        module="../../frontend/parser/program"
-        in={{
-            source: $in.bytes
-        }}
+        fn="../../frontend/parser/source_request"
+        in={[
+            $in.bytes,
+            false,
+            false
+        ]}
     />
+
+    <Call module="../../frontend/parser/program" />
 
     <Call fn="declaration_only" />
 

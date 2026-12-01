@@ -1,25 +1,21 @@
 import tag from "./tag"
 import word from "./word"
 
-import type { Kind, State as Output } from "./model"
+import type { Key, State as Output } from "./model"
 
-export type Input = {
-    identity: u8[],
-    index: u64,
-    summary: u8[],
-    normalized: u8[],
-    renewed: u8[],
-    demand: u8[],
-    kind: Kind
-}
+export type Input =
+    [Key.Pick("identity", "index", "kind"), u8[], u8[], u8[], u8[]?]
 
 export default function (in: Input): Output {
+    const [key, summary, normalized, renewed, demand] = in
+
     return {
-        ...in.omit([
-            "index",
-            "kind"
-        ]),
-        index: word(in.index),
-        suffix: tag(in.kind)
+        identity: key.identity,
+        index: word(key.index),
+        summary,
+        normalized,
+        renewed,
+        demand: demand ?? [],
+        suffix: tag(key.kind)
     }
 }

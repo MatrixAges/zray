@@ -1,0 +1,25 @@
+import type { Raw as Input, Output } from "./document_model"
+
+export default function (in: Input): Output {
+    const [syntax, source] = in
+    const { message, issue } = syntax.control
+
+    if (message != "") {
+        return {
+            issue: {
+                location: issue,
+                message
+            }
+        }
+    }
+
+    return {
+        document: {
+            syntax,
+            source,
+            first: [],
+            next: [],
+            decoded: []
+        }
+    }
+}

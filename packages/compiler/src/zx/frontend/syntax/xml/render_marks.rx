@@ -2,25 +2,24 @@
     <Type from="../program/order/syntax_marks" as="Marks" />
 
     <Args
-        in={{
-            source: u8[],
-            parse: bool
-        }}
+        in={[u8[], bool]}
         out={Marks.Mark[]}
     />
 
-    <If on={!$in.parse}>
+    <If on={!$in[1]}>
         <Return value={[]} />
     </If>
 
     <Call
-        module="../../parser/expression_text"
-        in={{
-            source: $in.source,
-            omit_tokens: true,
-            omit_comments: true
-        }}
+        fn="../../parser/source_request"
+        in={[
+            $in[0],
+            true,
+            true
+        ]}
     />
+
+    <Call module="../../parser/expression_text" />
 
     <If on={$ctx.expression_text.diagnostic == null}>
         <Call

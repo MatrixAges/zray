@@ -5,22 +5,24 @@
 
     <Call
         module="../parse"
-        in={{
-            source: $in.source,
-            expressions: true
-        }}
+        in={[
+            $in[0],
+            true
+        ]}
     />
 
     <If on={$ctx.parse.control.message != ""}>
-        <Return
-            value={{
-                source: $in.source,
-                syntax: $ctx.parse,
-                first: [],
-                next: [],
-                decoded: []
-            }}
+        <Call
+            fn="prepared"
+            in={[
+                $in[0],
+                $ctx.parse,
+                null,
+                null
+            ]}
         />
+
+        <Return value={$ctx.prepared} />
     </If>
 
     <Call
@@ -34,7 +36,7 @@
         fn="decoded"
         in={{
             length: $ctx.parse.control.decoded_length,
-            schema: $in.schema,
+            schema: $in[1],
             text: $ctx.parse.tree.text
         }}
     />
@@ -42,28 +44,34 @@
     <If on={$ctx.decoded}>
         <Call
             fn="../document/value/decode"
-            in={{
-                source: $ctx.parse.source,
-                parts: $ctx.parse.tree.parts
-            }}
+            in={[
+                $ctx.parse.source,
+                $ctx.parse.tree.parts
+            ]}
         />
 
-        <Return
-            value={{
-                ...$ctx.links,
-                source: $in.source,
-                syntax: $ctx.parse,
-                decoded: $ctx.decode
-            }}
+        <Call
+            fn="prepared"
+            in={[
+                $in[0],
+                $ctx.parse,
+                $ctx.links,
+                $ctx.decode
+            ]}
         />
+
+        <Return value={$ctx.prepared} />
     </If>
 
-    <Return
-        value={{
-            ...$ctx.links,
-            source: $in.source,
-            syntax: $ctx.parse,
-            decoded: []
-        }}
+    <Call
+        fn="prepared"
+        in={[
+            $in[0],
+            $ctx.parse,
+            $ctx.links,
+            null
+        ]}
     />
+
+    <Return value={$ctx.prepared} />
 </Module>

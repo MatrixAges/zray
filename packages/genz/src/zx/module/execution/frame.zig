@@ -9,7 +9,7 @@ const Auxiliary = @import("../../auxiliary.zig");
 const generated = @import("genz_options").generated_analysis;
 const Self = @This();
 const Frame = Self;
-const Form = @import("../../modules.zig").Workflow.FunctionForm;
+const Form = enum { Native, Regular, RegularAndValue, Value };
 
 pub const RequestsFrame = struct {
     queue: Requests,
@@ -58,6 +58,12 @@ pub fn finishSeed(self: *Self, type_only: bool) Lower.Error!Stored {
 }
 
 pub fn execute(self: *Self, comptime entry: type, input: entry.Input) Lower.Error!Stored {
+    try self.run(entry, input);
+
+    return self.output.spans.finish(self.lowering.allocator);
+}
+
+pub fn run(self: *Self, comptime entry: type, input: entry.Input) Lower.Error!entry.Output {
     const State = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
     var receipt = std.mem.zeroInit(std.meta.Child(State), .{ .request = .Done });
     var state: State = &receipt;
@@ -71,19 +77,18 @@ pub fn execute(self: *Self, comptime entry: type, input: entry.Input) Lower.Erro
 
     defer if (host.view_scope) |scope| scope.restore();
 
-    const suffix = entry.executeIn(memory.allocator(), input, &host) catch |err| return @import("../../construction/publication.zig").failure(err);
-    const span = @import("../../construction/publication.zig").unpackSpan(suffix);
-
-    try self.output.spans.append(.{ .start = span.start, .len = span.len });
-
-    return self.output.spans.finish(self.lowering.allocator);
+    return entry.executeIn(memory.allocator(), input, &host) catch |err| return @import("../../construction/publication.zig").failure(err);
 }
 
 fn Delivery(comptime State: type) type {
     const emission = @import("emission.zig");
     const failure = @import("../../construction/publication.zig").failure;
     const requests = RequestDelivery;
+    const signatures = @import("../../modules/signature.zig");
     const public_entry = @import("../../entry.zig").Emission;
+    const Signature = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(State), "signature")).optional.child);
+    const Prototypes = std.meta.Child(@typeInfo(@FieldType(Signature, "prototypes")).optional.child);
+    const Pending = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(State), "pending")).optional.child);
     const Wrapper = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(State), "wrapper")));
 
     return struct {
@@ -92,6 +97,9 @@ fn Delivery(comptime State: type) type {
         store_0: *State,
         temporary: std.mem.Allocator,
         view_scope: public_entry.ViewScope = null,
+        prototypes: signatures.Buffers(Prototypes) = undefined,
+        signature: Signature = undefined,
+        pending_store: Pending = undefined,
         pub fn commit(host: *@This(), pending: anytype) Lower.Error!void {
             const operation = pending.store_0 orelse return;
             const frame = host.frame;
@@ -99,6 +107,12 @@ fn Delivery(comptime State: type) type {
 
             switch (operation.step.?) {
                 .Types => try emission.emitModuleTypes(frame),
+                .SignaturePrototype => {
+                    const selected = receipt.signature.?;
+
+                    host.signature = .{ .row = selected.row, .prototypes = try host.prototypes.read(frame.lowering, selected.row) };
+                    receipt.signature = &host.signature;
+                },
                 .Declarations => {
                     const batch = operation.declarations.?;
                     const owner = frame.lowering.allocator;
@@ -107,11 +121,15 @@ fn Delivery(comptime State: type) type {
                         inline else => |borrow| frame.output.appendColumns(owner, batch.rows, borrow) catch |err| return failure(err),
                     }
 
-                    if (batch.native_aliases) |rows| try emission.bindNativeNames(frame.lowering, rows);
+                    if (batch.native_aliases) |names| frame.lowering.native_names = try owner.dupe([]const u8, names);
 
                     receipt.declarations = null;
                 },
-                .Store => try emission.emitModuleStore(frame),
+                .Store, .RequestedStore => {
+                    const owner = if (operation.step.? == .Store) frame.lowering else &frame.requests.?.selected;
+                    host.pending_store = .{ .ids = owner.program.stores.types, .name = owner.pending_name };
+                    receipt.pending = &host.pending_store;
+                },
                 .Entry => receipt.wrapper = try public_entry.body(Wrapper, frame.lowering, &frame.output, host.temporary, &host.view_scope, operation.public_body.?),
                 .ForwardState => receipt.forward = try @import("../../entry.zig").Policy.forwardReference(frame.lowering),
                 .ViewReferences => {
@@ -121,7 +139,7 @@ fn Delivery(comptime State: type) type {
 
                     host.view_scope = null;
                 },
-                .WrapperSpan => try frame.output.spans.append(.{ .start = operation.span.?.start, .len = operation.span.?.count }),
+                .OutputSpan => try frame.output.spans.append(.{ .start = operation.span.?.start, .len = operation.span.?.count }),
                 .Suffix => {
                     receipt.uses_parallel = frame.lowering.uses_parallel;
                     receipt.comparisons = @ptrCast(frame.comparisons.rows.items);
@@ -129,15 +147,22 @@ fn Delivery(comptime State: type) type {
                     receipt.named = frame.lowering.type_names != null;
                 },
                 .Auxiliary => try frame.output.spans.append(try frame.tasks.store(frame.lowering.allocator, frame.lowering.builder.nodes)),
-                .OpenFunction => try openFunctionModule(frame),
-                .OpenNative => openNativeFunctionModule(frame),
+                .OpenFunction, .OpenValue => {
+                    frame.lowering.local_regular_function = operation.step.? == .OpenFunction;
+
+                    try openFunctionModule(frame);
+                },
+                .OpenNative => {
+                    frame.lowering.local_regular_function = true;
+
+                    openNativeFunctionModule(frame);
+                },
                 .NativeBody => try emitFunctionModuleBody(frame, .Native),
                 .RegularBody => try emitFunctionModuleBody(frame, .Regular),
                 .ValueBody => try emitFunctionModuleBody(frame, .Value),
                 .TakeRequest => receipt.request = @fromBackingInt(@backingInt(requests.takeModuleFunction(frame))),
                 .RequestedNative => try requests.emitRequestedNative(frame),
                 .RequestedOpen => try requests.openRequestedFunction(frame),
-                .RequestedStore => try requests.emitRequestedStore(frame),
                 .RequestedRegular => try requests.emitRequestedBody(frame, false),
                 .RequestedValue => try requests.emitRequestedBody(frame, true),
                 .RequestedPublish => requests.publishRequestedFunction(frame),
@@ -203,7 +228,7 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
     return frame.finishSeed(type_only);
 }
 
-pub fn lowerFunction(self: *Lower, id: ir.FunctionId, form: Form) Lower.Error!Stored {
+pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error!Stored {
     var frame = Frame.init(self);
 
     defer frame.deinit();
@@ -212,7 +237,9 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, form: Form) Lower.Error!St
 
     frame.install();
 
-    self.local_regular_function = form != .Value;
+    const index = @backingInt(id);
+    const native_module = self.program.functions.native_modules[index];
+    const value = self.value_functions[index];
 
     if (generated) {
         const entry = @import("generated_lower_function_declarations");
@@ -220,13 +247,18 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, form: Form) Lower.Error!St
         const writer = ast_writer.bind();
 
         return frame.execute(entry, &.{
-            .form = form,
+            .value_function = value,
+            .pointer_variant = regular,
             .writer = @ptrCast(&writer),
             .frame = @ptrCast(self),
             .native_modules = self.program.native_modules.import_names,
-            .native_module = self.program.functions.native_modules[@backingInt(id)],
+            .native_module = native_module,
         });
     }
+
+    const form: Form = if (native_module != null) .Native else if (!value) .Regular else if (regular) .RegularAndValue else .Value;
+
+    self.local_regular_function = form != .Value;
 
     try seedFunction(&frame, form);
 

@@ -1,0 +1,34 @@
+import { ascii_lower_f, ascii_upper_f } from "core/ascii/const"
+import {
+    ascii_digit_first,
+    ascii_digit_last,
+    ascii_lower_first,
+    ascii_upper_first
+} from "core/const"
+
+import { ipv6_word_digits } from "../const"
+
+export type Input = [u8[], u64]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [source, start] = in
+
+    const end = start + ipv6_word_digits + 1
+
+    return loop(start, {
+        while: row => {
+            const inside = row < end && row < source.length
+            const byte = inside ? source[row] : 0
+            const decimal = byte >= ascii_digit_first && byte <= ascii_digit_last
+            const upper = byte >= ascii_upper_first && byte <= ascii_upper_f
+            const lower = byte >= ascii_lower_first && byte <= ascii_lower_f
+
+            return decimal || upper || lower
+        },
+        next: row => {
+            row += 1
+        }
+    })
+}

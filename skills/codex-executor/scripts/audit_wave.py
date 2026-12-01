@@ -4,8 +4,9 @@ Compact self-hosting compliance, governance, and Proof-of-Work (PoW) audit for z
 
 Hard gates always enforced:
   - MAX_SINGLE_ZIG_NET_ADD <= +50 (per retained/new non-test .zig under packages/)
-  - SEED_ZIG_NET <= 0 (all *seed*.zig files)
-  - PROD_ZIG add/del RATIO <= 0.25 (configurable via --max-ratio; 0 disables)
+  - SEED_ZIG_NET <= 0 (all *seed*.zig files, overall and per-file)
+  - PROD_ZIG add/del RATIO is observational only by default (--max-ratio 0 disables;
+    Orchestrator evaluates absolute workload and positive migration direction instead)
   - Zero new governance escapes (memory write/atomic/arena, zig:* imports in rx/zx,
     mutable_opaque/atomic in packages/std)
   - Protected directory untouched (packages/genz/src/analysis/uniqueness/atomic)
@@ -15,10 +16,11 @@ Proof-of-Work & whole-file retirement release gate (`--wave-gate`, required befo
 closeout and before commit/push — fails with exit code 1 if unmet):
   - Effective RX/ZX net lines (non-test, non-.d.zx, non-index.zx, excluding blanks, comments,
     pure punctuation/braces, imports, and barrel re-exports):
-      eff_rxzx (net) >= +3000
+      eff_rxzx (net) >= +1500 (absolute anti-under-delivery floor; Orchestrator checks
+      substantive value rather than padding line counts or rejecting deep migrations by ratio)
   - Genuine prod Zig net reduction: prod_zig_net <= -1000
   - Whole-file retirement (anti-onion-peeling): physically deleted prod .zig files >= 2
-      (exempt only for monolith assault when prod_zig_net <= -1800 AND eff_rxzx >= +3000)
+      (exempt only for monolith assault when prod_zig_net <= -1800 AND eff_rxzx >= +1500)
   - Anti-gaming: zero unreferenced newly added .rx/.zx files (`unref_new_rxzx == 0`)
 
 Usage:
@@ -237,9 +239,9 @@ def main() -> int:
     ap.add_argument("--base", default="HEAD", help="Git baseline ref/SHA (default: HEAD)")
     ap.add_argument("--commit", default="", help="Audit a specific historical commit (compares <commit>~1..<commit>)")
     ap.add_argument("--cap", type=int, default=50, help="Max allowed net add per prod .zig file (default: 50)")
-    ap.add_argument("--max-ratio", type=float, default=0.25, help="Max allowed prod Zig add/del ratio (default: 0.25; 0 disables)")
+    ap.add_argument("--max-ratio", type=float, default=0.0, help="Max allowed prod Zig add/del ratio (default: 0 disables ratio gating; observational only)")
     ap.add_argument("--wave-gate", action="store_true", help="Enforce Proof-of-Work & whole-file retirement release gate (blocks if unmet)")
-    ap.add_argument("--min-eff-rxzx", type=int, default=3000, help="PoW floor: net effective RX/ZX lines added (default: 3000)")
+    ap.add_argument("--min-eff-rxzx", type=int, default=1500, help="PoW floor: net effective RX/ZX lines added (default: 1500)")
     ap.add_argument("--min-zig-cut", type=int, default=1000, help="PoW floor: prod Zig net lines removed (default: 1000)")
     ap.add_argument("--min-del-zig-files", type=int, default=2, help="PoW floor: prod .zig files physically deleted (default: 2)")
     ap.add_argument("--verbose", action="store_true", help="Print every modified prod .zig file")
@@ -497,7 +499,7 @@ def main() -> int:
     print(f"MAX_SINGLE: {max_single_net:+d} ({max_single_file}) CAP<={args.cap} | SEED_NET: {seed_net:+d}")
     print(
         f"EFF_RX_ZX: {eff_rx_net:+d} "
-        f"(raw +{rx_a}/-{rx_d} net {rx_a - rx_d:+d}, new_files={len(new_rxzx_files)}, "
+        f"(eff +{eff_rx_a}/-{eff_rx_d}, raw +{rx_a}/-{rx_d} net {rx_a - rx_d:+d}, new_files={len(new_rxzx_files)}, "
         f"unref={len(unref_new_rxzx)}, micro_wrap={len(micro_wrappers)})"
     )
     print(

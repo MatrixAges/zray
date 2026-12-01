@@ -18,7 +18,10 @@ import type {
 import type {
     SequenceColumns
 } from "../../expressions/aggregate/execute/sequence_source"
-import type { Source as Reference } from "../../functions/requests/reference/model"
+import type {
+    Environment,
+    Source as Reference
+} from "../../functions/requests/reference/model"
 import type { Input as BorrowSource } from "../../iteration/borrow/model"
 import type { Query } from "../../state/queries/model"
 import type { Input as StoreAdapter } from "../../store/adapter/execute"
@@ -102,6 +105,44 @@ export type Request = Input.Pick(
     pointer?: bool,
     scratch?: bool,
     store: StoreSource
+}
+
+export type Operation = {
+    function: u32,
+    operand: u32,
+    mapping: u32[]
+}
+
+export type CallColumns = SequenceColumns & Expressions.Pick(
+    "call_functions",
+    "call_arguments",
+    "call_store_first",
+    "call_store_count",
+    "call_stores"
+)
+
+export type Local = {
+    value: u32,
+    boundary: u32,
+    symbol: u32,
+    used: bool[],
+    flags: u8[],
+    scalar: bool,
+    tasks: bool
+}
+
+export type Dispatch = Request.Omit(
+    "operand",
+    "reference",
+    "store",
+    "tuple_expressions"
+) & {
+    environment: Environment,
+    store: StoreSource.Omit("mapping"),
+    expressions: CallColumns,
+    operation?: Operation,
+    expression?: u32,
+    local?: Local
 }
 
 export type Selection = Request.Pick("pointer") & {

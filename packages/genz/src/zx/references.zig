@@ -1,6 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
+const failure = @import("construction/publication.zig").failure;
 const seed = @import("references/seed.zig");
 
 comptime {
@@ -18,12 +19,11 @@ pub fn discover(allocator: std.mem.Allocator, workspace: std.mem.Allocator, func
 pub const Reachability = struct { needed: []const bool, count: usize };
 
 pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, functions: ir.FunctionTable, roots: []const *const ir.Program, members: []const ir.FunctionId) std.mem.Allocator.Error!Reachability {
-    const needed = try allocator.alloc(bool, functions.count());
-
-    errdefer allocator.free(needed);
-
     if (!@import("genz_options").generated_analysis) {
+        const needed = try allocator.alloc(bool, functions.count());
+
         @memset(needed, false);
+
         for (roots) |program| seed.markRoot(needed, program.*);
         for (members) |id| needed[@backingInt(id)] = true;
 
@@ -35,20 +35,20 @@ pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, function
     const generated = @import("generated_reference_graph");
     const Input = std.meta.Child(generated.Input);
     const Functions = std.meta.Child(@FieldType(Input, "functions"));
-    const Roots = @FieldType(Input, "roots");
-    const Element = std.meta.Elem(Roots);
-    const Body = if (@typeInfo(Element) == .pointer) std.meta.Child(Element) else Element;
+    const Roots = std.meta.Child(@FieldType(Input, "roots"));
     var scratch = std.heap.ArenaAllocator.init(workspace);
 
     defer scratch.deinit();
 
-    const temporary = scratch.allocator();
-    const bodies = try temporary.alloc(Body, roots.len);
+    const programs = zx.columns.view(std.meta.Child(@FieldType(Roots, "programs")), zx.memory.borrowReferenceRows(roots));
 
-    for (bodies, roots) |*body, program| body.* = .{
-        .expressions = zx.columns.pointer(@FieldType(Body, "expressions"), &program.expressions),
-        .contracts = zx.columns.pointer(@FieldType(Body, "contracts"), &program.contracts),
-    };
+    const root_rows: Roots = .{ .programs = &programs, .layout = &.{
+        .calls = @offsetOf(ir.Program, "expressions") + @offsetOf(ir.ExpressionTable, "call_functions"),
+        .contracts = @offsetOf(ir.Program, "contracts") + @offsetOf(ir.ContractTable, "expressions"),
+        .contract_calls = @offsetOf(ir.ExpressionTable, "call_functions"),
+        .expression_width = @sizeOf(ir.ExpressionTable),
+        .pointer_width = @sizeOf(*const ir.ExpressionTable),
+    } };
 
     const table = Functions{
         .expressions = zx.columns.slice(@FieldType(Functions, "expressions"), functions.expressions),
@@ -57,27 +57,18 @@ pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, function
 
     const input = Input{
         .functions = &table,
-        .roots = if (@typeInfo(Element) == .pointer) try zx.columns.pointers(Roots, temporary, bodies) else bodies,
-        .members = @as([*]const u32, @ptrCast(members.ptr))[0..members.len],
+        .roots = &root_rows,
+        .members = @as([]const u32, @ptrCast(members)),
     };
 
-    const result = zx.columns.invoke(generated.executeValue, temporary, &input) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => unreachable,
-    };
+    const result = generated.executeIn(scratch.allocator(), &input) catch |err| return failure(err);
 
-    @memcpy(needed, result.needed);
-
-    return .{ .needed = needed, .count = @intCast(result.count) };
+    return .{ .needed = try allocator.dupe(bool, result.needed), .count = @intCast(result.count) };
 }
 
 pub fn imports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, expressions: ir.ExpressionTable, contracts: ir.ContractTable, names: []const []const u8, members: []const ir.FunctionId) std.mem.Allocator.Error![]const []const u8 {
     if (!@import("genz_options").generated_analysis) return seed.importsWithMembers(allocator, expressions, contracts, names, members);
 
-    return importsBorrowed(allocator, workspace, &expressions, &contracts, names, members, null);
-}
-
-fn importsBorrowed(allocator: std.mem.Allocator, workspace: std.mem.Allocator, expressions: *const ir.ExpressionTable, contracts: *const ir.ContractTable, names: []const []const u8, members: []const ir.FunctionId, native: ?[]const u8) std.mem.Allocator.Error![]const []const u8 {
     const generated = @import("generated_reference_imports");
     const Input = std.meta.Child(generated.Input);
     var scratch = std.heap.ArenaAllocator.init(workspace);
@@ -87,17 +78,14 @@ fn importsBorrowed(allocator: std.mem.Allocator, workspace: std.mem.Allocator, e
     const temporary = scratch.allocator();
 
     const input = Input{
-        .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), expressions),
-        .contracts = zx.columns.pointer(@FieldType(Input, "contracts"), contracts),
+        .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &expressions),
+        .contracts = zx.columns.pointer(@FieldType(Input, "contracts"), &contracts),
         .names = names,
-        .members = @as([*]const u32, @ptrCast(members.ptr))[0..members.len],
-        .native = native,
+        .members = @as([]const u32, @ptrCast(members)),
+        .native = null,
     };
 
-    const output = generated.executeIn(temporary, &input) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => unreachable,
-    };
+    const output = generated.executeIn(temporary, &input) catch |err| return failure(err);
 
     return allocator.dupe([]const u8, output);
 }

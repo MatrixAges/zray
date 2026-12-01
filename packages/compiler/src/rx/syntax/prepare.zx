@@ -1,7 +1,4 @@
-export type Input = {
-    source: u8[],
-    expressions: bool
-}
+export type Input = [u8[], bool]
 
 export type Output = {
     source: u8[],
@@ -9,8 +6,10 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const [source, expressions] = in
+
     return {
-        source: in.source.map(byte => byte)[0],
-        expressions: in.expressions
+        source: source.map(byte => byte)[0],
+        expressions
     }
 }

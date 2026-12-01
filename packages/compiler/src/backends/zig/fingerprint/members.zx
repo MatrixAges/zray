@@ -6,12 +6,15 @@ import readRowName from "core/named_rows/name"
 
 import length from "./member_length"
 
-import type { PublicMembers as Input } from "./model"
+import type { MemberRows } from "./model"
+
+export type Input = [MemberRows, u8[]]
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const { word_width, little_endian } = in
+    const [rows, digest] = in
+    const { word_width, little_endian } = rows
 
     const start_index: u64 = 0
 
@@ -19,21 +22,21 @@ export default function (in: Input): Output {
         {
             index: start_index,
             parts: [
-                in.digest
+                digest
             ]
         },
         {
-            while: state => state.index < in.count,
+            while: state => state.index < rows.count,
             next: state => {
                 const name = readRowName({
-                    rows: in.members,
+                    rows: rows.members,
                     index: state.index
                 })
                 const id = readRowId({
-                    rows: in.members,
+                    rows: rows.members,
                     index: state.index
                 })
-                const target = in.names[integers.widen(id)]
+                const target = rows.names[integers.widen(id)]
 
                 state.parts = state.parts.push(
                     length({

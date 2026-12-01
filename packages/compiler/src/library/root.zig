@@ -302,12 +302,15 @@ const Link = struct {
                 self.store_0.* = &self.prepared;
             },
             .Initializer => {
-                const index: usize = @intCast(operation.initializer.?);
+                const position = @import("generated_library_initializer_position");
+                const request: std.meta.Child(position.Input) = .{ .position = operation.initializer.?, .owned = input.initializers.len };
+                var scratch = std.heap.FixedBufferAllocator.init(&.{});
+                const row = zx.columns.invoke(position.executeValue, scratch.allocator(), &request) catch unreachable;
 
-                const initializer = if (index < input.initializers.len)
-                    input.initializers[index].borrow()
+                const initializer = if (row.borrowed)
+                    input.borrowed_initializers[@intCast(row.row)]
                 else
-                    input.borrowed_initializers[index - input.initializers.len];
+                    input.initializers[@intCast(row.row)].borrow();
 
                 try artifact.source_initializer.publish(&self.types, self.scratch, &self.functions, &self.initializers, initializer, input.analysis.nominal_types);
 

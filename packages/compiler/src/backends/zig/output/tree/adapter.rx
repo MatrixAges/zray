@@ -3,8 +3,6 @@
 
     <Args in={Tree.Adapters} out={Tree.Adapters} />
 
-    <Store from="operation" as="tree" />
-
     <Call fn="read_adapter" in={$in} />
 
     <Call module="../../../../genz/analysis/host/bindings/reexports/bootstrap" />
@@ -14,19 +12,12 @@
     <Call module="../../../../genz/printer/render_checked" />
 
     <Call
-        fn="submit"
+        fn="adapter_step"
         in={{
-            step: Tree.Step.Render,
-            row: $in.first + $in.row,
+            cursor: $in,
             chunks: $ctx.render_checked
         }}
-        setter={[$store.tree.operation]}
     />
 
-    <Return
-        value={{
-            ...$in,
-            row: $in.row + 1
-        }}
-    />
+    <Return value={$ctx.adapter_step} />
 </Module>

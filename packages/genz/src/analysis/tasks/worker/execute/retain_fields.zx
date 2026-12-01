@@ -1,0 +1,47 @@
+import retainText from "../../../../ast/rows/retain_text"
+
+import type { AstWriter } from "ast_rows"
+import type { Columns } from "../../../../ast/fields/model"
+
+export type Input = [AstWriter, Columns, u64]
+
+export type Output = {
+    fields: Columns,
+    captures: u8[][]
+}
+
+export default function (in: Input): Output {
+    const [writer, fields, capture_offset] = in
+
+    const empty: u8[][] = []
+
+    const retained = loop({
+        row: 0,
+        names: empty,
+        captures: empty
+    }, {
+        while: state => state.row < fields.name.length,
+        next: state => {
+            const name = retainText([
+                writer,
+                fields.name[state.row]
+            ])
+
+            state.names = state.names.push(name)[0]
+
+            if (state.row >= capture_offset) {
+                state.captures = state.captures.push(name)[0]
+            }
+
+            state.row += 1
+        }
+    })
+
+    return {
+        fields: {
+            ...fields,
+            name: retained.names
+        },
+        captures: retained.captures
+    }
+}

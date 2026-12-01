@@ -46,18 +46,12 @@ export type State = Selections.Omit("keys") & {
     queries: Query[]
 }
 
-export type Retained = Rows & Value & {
+export type RetainedValue = Value & {
+    state: State
+}
+
+export type Retained = Rows & {
     errors: string[]?[],
-    state: State,
+    value: RetainedValue,
     keys: u8[]
-}
-
-export type Job = {
-    source: Input,
-    finalize?: Collected
-}
-
-export type Result = {
-    collected?: Collected,
-    retained?: Retained
 }

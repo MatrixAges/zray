@@ -5,28 +5,26 @@
     <Args in={Entry.Convergence} out={Demand.Working} />
 
     <Call
+        fn="demand_source"
+        in={$in.pick([
+            "source",
+            "closure"
+        ])}
+    />
+
+    <Call
         fn="../demand/initialize"
         in={{
             context: $in.context,
             known: $in.closure.known,
-            source: {
-                ...$in.source,
-                carried: $in.closure.carried,
-                function_index: null,
-                exchange: null
-            }
+            source: $ctx.demand_source
         }}
     />
 
     <Call
         fn="../demand/operations"
         in={{
-            source: {
-                ...$in.source,
-                carried: $in.closure.carried,
-                function_index: null,
-                exchange: null
-            },
+            source: $ctx.demand_source,
             working: $ctx.initialize
         }}
     />

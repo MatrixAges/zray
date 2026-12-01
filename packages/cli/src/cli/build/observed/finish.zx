@@ -1,0 +1,55 @@
+import { StatusCode } from "../publication/observed/model"
+
+import type { Update } from "../observation/model"
+import type { Output as Publication } from "../publication/observed/model"
+
+export enum PublicationError {
+    ConflictingOutputPaths,
+    NodeBindingWouldOverwriteFile,
+    FileNotFound,
+    OutputOverlapsInput
+}
+
+export type Input = {
+    result: Publication,
+    versioned: bool
+}
+
+export type Output = {
+    published: bool,
+    failure?: u32,
+    publication_error?: PublicationError,
+    retain_updates?: Update[]
+}
+
+export default function (in: Input): Output {
+    const { scan, status } = in.result
+
+    if (scan != null && scan.failure != null) {
+        return {
+            published: false,
+            failure: scan.failure
+        }
+    }
+
+    const publication_error: PublicationError? = match status {
+        StatusCode.ConflictingPaths => PublicationError.ConflictingOutputPaths,
+        StatusCode.ForeignFile => PublicationError.NodeBindingWouldOverwriteFile,
+        StatusCode.MissingParent => PublicationError.FileNotFound,
+        StatusCode.Overlap => PublicationError.OutputOverlapsInput,
+        _ => null
+    }
+
+    const published = status == StatusCode.Published
+
+    const retain_updates: Update[]? = match {
+        in.versioned && published && scan != null => scan.updates,
+        _ => null
+    }
+
+    return {
+        published,
+        publication_error,
+        retain_updates
+    }
+}

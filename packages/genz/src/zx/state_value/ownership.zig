@@ -32,37 +32,30 @@ pub fn count(self: *const Lower, id: ir.TypeId) u32 {
 pub const needed = @import("ownership/query_seed.zig").needed;
 
 pub const Projection = struct {
-    const Converted = @import("execution_abi").layouts.@"zig:ast_rows".ConvertedValue;
+    const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
     const emitter = @import("generated_ownership_projection");
 
-    pub fn publish(self: *Lower, id: ir.ExprId, type_id: ir.TypeId, value: node.ExpressionId, slot: u32, required: bool) Lower.Error!Converted {
+    pub fn publish(self: *Lower, type_id: ?u32, value: u32, ownership: *const Ast.OwnershipRequest) Lower.Error!Ast.ConvertedValue {
         const Request = std.meta.Child(emitter.Input);
-        const PlanInput = std.meta.Child(@FieldType(Request, "plan"));
-        const Outline = std.meta.Child(@FieldType(PlanInput, "source"));
-        const QueryInput = std.meta.Child(@FieldType(Outline, "source"));
-        const Facts = std.meta.Child(@FieldType(QueryInput, "facts"));
+        const Facts = std.meta.Child(@FieldType(Request, "facts"));
+        const target = type_id orelse self.program.expressions.types[ownership.origin.?];
         const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Facts, "types")), self.program.types);
         const facts = Query.borrowFacts(Facts, self, &types);
-        const query: QueryInput = .{ .facts = &facts, .node = @backingInt(id), .type_id = @backingInt(type_id), .slot = slot };
-        const outline: Outline = .{ .source = &query, .referenced = self.state_plan.borrowed };
-
-        const plan_input: PlanInput = .{
-            .source = &outline,
-            .names = self.type_names,
-            .existing_names = self.task_declarations.functionNames(),
-            .key = &self.state_plan.keys[@backingInt(type_id)],
-            .required = required,
-        };
-
         const ast_writer = AstWriterStorage.init(self);
         const writer = ast_writer.bind();
 
         const request: Request = .{
             .frame = @ptrCast(self),
             .writer = @ptrCast(&writer),
-            .plan = &plan_input,
+            .ownership = @import("zx").columns.pointer(@FieldType(Request, "ownership"), ownership),
+            .type_id = target,
+            .facts = &facts,
+            .referenced = self.state_plan.borrowed,
+            .names = self.type_names,
+            .existing_names = self.task_declarations.functionNames(),
+            .key = &self.state_plan.keys[target],
             .layouts = @ptrCast(self.state_layouts),
-            .value = @backingInt(value),
+            .value = value,
             .declaration_base = @intCast(self.task_declarations.count()),
         };
 
@@ -72,15 +65,10 @@ pub const Projection = struct {
 
         defer scratch.deinit();
 
-        const published = emitter.executeIn(buffered.allocator(), &request) catch |err| return failure(err);
+        const published = emitter.executeIn(buffered.allocator(), &request) catch |err|
+            return @import("../construction/publication.zig").failure(err);
 
         return .{ .root = published.root, .binding = published.binding, .body = published.body };
-    }
-    fn failure(err: anyerror) Lower.Error {
-        return switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-            else => @panic("invalid ownership projection generation"),
-        };
     }
 };
 

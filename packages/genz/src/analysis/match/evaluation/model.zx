@@ -1,0 +1,23 @@
+import type { AstWriter } from "ast_rows"
+import type { Table } from "core/type_table/model"
+import type { Lowering } from "lowering_host"
+import type { BinaryExpressions } from "../../expressions/evaluate/model"
+import type { Expressions as Labels } from "../../selection/labels/model"
+import type { Plan } from "../model"
+
+export type Input = Plan.Pick("operations", "first", "second") & {
+    frame: Lowering,
+    writer: AstWriter,
+    binary_expressions: BinaryExpressions,
+    labels: Labels,
+    types: Table
+}
+
+export type Cursor = Input & {
+    index: u64,
+    values: u32[]
+}
+
+export { lowerExpression } from "lowering_host"
+
+export { Operation } from "../model"

@@ -59,15 +59,6 @@ pub fn analyzeExported(allocator: std.mem.Allocator, program: ir.Program, export
     return .{ .pure = pure, .local = local, .values = eligible, .state = state };
 }
 
-/// Which functions are pure, without the value-state facts `analyze` also derives.
-pub fn pureFunctions(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error![]bool {
-    const pure = try allocator.alloc(bool, program.functions.count());
-
-    for (pure, 0..) |*target, index| target.* = isPure(program, program.functions.at(index), pure[0..index]);
-
-    return pure;
-}
-
 /// Whether `function` is pure, given whether each function before it is.
 fn isPure(program: ir.Program, function: ir.Function, before: []const bool) bool {
     if (function.external != null) return NativeBoundary.valueBoundary(program, function);

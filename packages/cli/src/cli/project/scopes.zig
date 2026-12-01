@@ -69,7 +69,7 @@ pub fn load(io: std.Io, allocator: std.mem.Allocator, scopes: []compiler.project
 
         switch (input.phase) {
             .Artifact => input.library = try state.openNativeScopeArtifact(input.window.?.scope.owner, input.path.?),
-            .Read => input.source = try state.readNativeScopeInterface(active.allocator(), input.manifest.?.native_interfaces[@intCast(input.interface_row)], input.path.?),
+            .Read => input.source = try state.readNativeScopeInterface(input.manifest.?.native_interfaces[@intCast(input.interface_row)], input.path.?),
             .Done => break :run input.status,
             .Next, .Open, .Interfaces, .Bind => unreachable,
         }

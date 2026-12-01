@@ -1,6 +1,6 @@
 import type { Operation } from "./model"
 
-export type Input = Operation.Omit("paths") & {
+export type Input = Operation.Pick("step", "folders", "work", "manifest") & {
     paths?: string[]
 }
 
@@ -11,6 +11,7 @@ export default function (in: Input, {
 }): Output {
     $store.mirror.operation = {
         ...in,
-        paths: in.paths ?? []
+        paths: in.paths ?? [],
+        hashes: []
     }
 }

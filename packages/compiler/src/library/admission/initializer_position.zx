@@ -1,0 +1,18 @@
+export type Input = {
+    position: u64,
+    owned: u64
+}
+
+export type Output = {
+    borrowed: bool,
+    row: u64
+}
+
+export default function (in: Input): Output {
+    const borrowed = in.position >= in.owned
+
+    return {
+        borrowed,
+        row: borrowed ? in.position - in.owned : in.position
+    }
+}

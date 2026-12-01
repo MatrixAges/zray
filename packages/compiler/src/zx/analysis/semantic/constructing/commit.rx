@@ -1,0 +1,28 @@
+<Module>
+    <Type from="model" as="Construction" />
+
+    <Args in={Construction.UpdateInput} out={Construction.HostPublication} />
+
+    <Call module="../construct_type" in={$in} />
+
+    <If on={$ctx.construct_type.row != null}>
+        <Call fn="publication" in={$ctx.construct_type.row} />
+
+        <Call module="../merging/publication/write" />
+
+        <Return
+            value={{
+                id: $ctx.construct_type.id,
+                diagnostic: $ctx.construct_type.diagnostic,
+                publication: $ctx.write
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            id: $ctx.construct_type.id,
+            diagnostic: $ctx.construct_type.diagnostic
+        }}
+    />
+</Module>

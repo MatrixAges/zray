@@ -146,6 +146,10 @@
         {
             "path": "backend_source",
             "prefix": "backend/"
+        },
+        {
+            "path": "observed_build",
+            "prefix": "observed_build/"
         }
     ],
     "entries": [
@@ -186,16 +190,8 @@
             "name": "workspace_project"
         },
         {
-            "path": "package/project/scope/own.zx",
-            "name": "workspace_project_scopes"
-        },
-        {
             "path": "package/manifest/decode/read.rx",
             "name": "manifest_decode"
-        },
-        {
-            "path": "package/manifest/decode/materialize.rx",
-            "name": "manifest_materialize"
         },
         {
             "path": "package/manifest/write/render.rx",
@@ -254,10 +250,6 @@
             "name": "initial_library_stage"
         },
         {
-            "path": "library/stage/write.rx",
-            "name": "library_stage_write"
-        },
-        {
             "path": "library/inventory/collect.rx",
             "name": "library_inventory_collect"
         },
@@ -314,10 +306,6 @@
             "name": "backend_translation_command"
         },
         {
-            "path": "standard/plan.rx",
-            "name": "standard_linkage"
-        },
-        {
             "path": "scopes/run.rx",
             "name": "native_scope_load"
         },
@@ -328,10 +316,6 @@
         {
             "path": "scopes/own_module.zx",
             "name": "native_scope_own_module"
-        },
-        {
-            "path": "scopes/collect_publication.zx",
-            "name": "collect_native_scope_publication"
         },
         {
             "path": "scopes/own_declarations.zx",
@@ -358,10 +342,6 @@
             "name": "backend_cache_constants"
         },
         {
-            "path": "publication/observed/publish.rx",
-            "name": "publish_observed"
-        },
-        {
             "path": "publication/staged/place.zx",
             "name": "place_staged_output"
         },
@@ -384,10 +364,6 @@
         {
             "path": "sources/selection/run.rx",
             "name": "select_source_path"
-        },
-        {
-            "path": "sources/template/run.rx",
-            "name": "load_source_template"
         },
         {
             "path": "rx/collection/run.rx",
@@ -546,14 +522,6 @@
             "name": "configuration_workflow"
         },
         {
-            "path": "package/install/initial.zx",
-            "name": "initial_package_install"
-        },
-        {
-            "path": "package/install/run.rx",
-            "name": "workflow"
-        },
-        {
             "path": "package/graph/command.rx",
             "name": "graph_load"
         },
@@ -568,14 +536,6 @@
         {
             "path": "store/const.zx",
             "name": "store_constants"
-        },
-        {
-            "path": "store/cache/prepare.rx",
-            "name": "prepare"
-        },
-        {
-            "path": "store/cache/initial.zx",
-            "name": "initial_package_cache"
         },
         {
             "path": "store/cache/extract.rx",
@@ -624,10 +584,6 @@
         {
             "path": "observation/register_file.rx",
             "name": "register_observed_file"
-        },
-        {
-            "path": "observation/registered_index.zx",
-            "name": "registered_observation_index"
         },
         {
             "path": "observation/registered_paths.zx",
@@ -706,7 +662,7 @@
             "name": "observation_output_paths"
         },
         {
-            "path": "package/workspace/source/scoped.rx",
+            "path": "scopes/scoped_source.rx",
             "name": "workspace_scoped_source"
         },
         {
@@ -720,6 +676,62 @@
         {
             "path": "package/install/registry_command/resolve.rx",
             "name": "package_index_resolve"
+        },
+        {
+            "path": "package/manifest/decode/document_issue.zx",
+            "name": "manifest_document_issue"
+        },
+        {
+            "path": "scopes/finish.rx",
+            "name": "native_scope_finish"
+        },
+        {
+            "path": "scopes/read_interface.rx",
+            "name": "native_scope_read_interface"
+        },
+        {
+            "path": "scopes/project_result.rx",
+            "name": "workspace_project_result"
+        },
+        {
+            "path": "scopes/standard_linkage.rx",
+            "name": "project_standard_linkage"
+        },
+        {
+            "path": "store/install/run.rx",
+            "name": "install_package"
+        },
+        {
+            "path": "store/cache/materialize_archive.rx",
+            "name": "materialize_package_archive"
+        },
+        {
+            "path": "store/download/body.zx",
+            "name": "package_archive_body_limit"
+        },
+        {
+            "path": "compilation/cache/disk_statistics.zx",
+            "name": "semantic_disk_statistics"
+        },
+        {
+            "path": "toolchain/workflow/finish_locked.rx",
+            "name": "finish_locked_toolchain"
+        },
+        {
+            "path": "observed_build/publish.rx",
+            "name": "publish_observed_build"
+        },
+        {
+            "path": "observation/registered_contains.zx",
+            "name": "registered_observation_contains"
+        },
+        {
+            "path": "library/stage/advance.rx",
+            "name": "advance_library_stage"
+        },
+        {
+            "path": "sources/template/prepare.rx",
+            "name": "prepare_source_template"
         }
     ],
     "packages": [
@@ -963,7 +975,8 @@
         },
         {
             "path": "store/cache/host.d.zx",
-            "module": "package_cache_host"
+            "module": "package_cache_host",
+            "resolve_members": true
         },
         {
             "path": "store/receipt/host.d.zx",
@@ -977,11 +990,13 @@
         },
         {
             "path": "store/download/host.d.zx",
-            "module": "package_download_host"
+            "module": "package_download_host",
+            "resolve_members": true
         },
         {
             "path": "toolchain/workflow/host.d.zx",
-            "module": "toolchain_host"
+            "module": "toolchain_host",
+            "resolve_members": true
         },
         {
             "path": "driver/host.d.zx",

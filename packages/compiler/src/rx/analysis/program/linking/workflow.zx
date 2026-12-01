@@ -1,4 +1,5 @@
 import type { Output as Admission } from "./admission"
+import type { Input as Control } from "./body"
 import type { Output as Headers } from "./headers"
 import type { Input as Literals } from "./literals/model"
 import type { Input as Plan } from "./model"
@@ -9,7 +10,8 @@ import type { Output as SymbolRows } from "./symbols/model"
 import type { Source as Symbols } from "./symbols/suffix"
 
 export type Request = {
-    plan: Plan.Omit("scope", "expressions"),
+    plan: Plan.Omit("scope", "expressions", "body"),
+    control: Control,
     scope: Scope.Omit("names", "types"),
     source: Symbols,
     operands: Operands.Omit("symbols", "mapping"),

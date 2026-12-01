@@ -1,47 +1,33 @@
-# 自举接力交接单（固定单文件，每波覆写）
+# Wave 139 自举交接单
 
-> 本文件仅保留**当前基线**与**下一大波执行计划**，每波提交推送前覆写更新，禁止堆叠流水账。
+## 当前基线
 
-## 当前已验收基线
+- **Wave 138**。Tier 1 和空 Stage 0 验收已通过。Git `HEAD` 为 Wave 137 的 `b2e11aa8f`，Wave 138 交付在工作树。启动 Wave 139 前读取 Wave 138 的实际提交 SHA，作为下一波审计基线。见 [Wave 138 验收记录](waves/wave-138.md)。
+- **固定 Stage 0**。`.zig-cache/verification-tmp/wave138/stage2/bin/zxc-bootstrap`，SHA-256 `011601163d11fec70e4319cbe2761e1e92228dde2fbafad3f31e40f79d7c32ec`。Stage 1 与 Stage 2 二进制一致，均通过四分区主清单冒烟。
+- **治理实测**。生产 Zig 净变 `-2932`，单文件最大净增 `+39`，seed 净变 `-494`，物理退役 9 个生产文件，有效 RX/ZX 净增 `+2189`。`AUDIT=PASS POW=PASS`、`unref=0`、`serve_procs=0`。
 
-- **最新完成波次**：Wave 137（[wave-137.md](waves/wave-137.md)，总表见 [README.md](README.md)；**Tier 2 里程碑全验通过**：三阶段自编译、`8` 清单 + `standard_abi` `20,864` 文件逐字节一致、冷基准 CPU `17.19s` 达标且峰值 RSS `1,769,144,320 B` `< 1.75 GiB`、十项串行套件与 `AUDIT=PASS POW=PASS` 全部通过）
-- **固定 Stage 0 引导器**：`.zig-cache/verification-tmp/wave137/stage2/bin/zxc-bootstrap`
-    - SHA-256：`9c28d32753f13a4ee54c2dbf9fbf6a7432c395ce58b8b9bd2ed16772a85bdb4e`（`standard_abi.zig`: `21a42949e6b64c9ddb05146237fa3bd2bb16f4d98355b50a138018d6059404ff`）
-- **最新关键指标**：
-    - 生产 Zig：`+1,050 / −4,264 / 净 −3,214` 行（增删比 `0.2462`，单文件最大净增 `+20`，`seed` 净变 `−434`，物理删除生产 `.zig` `9` 个；有效 RX/ZX 净增 `+3,092`）
-    - 独立生成入口：`537`（八份清单按名称去重，较 Wave 136 净减 `9` 个）
-    - `@ptrCast` diff 净变：`−28`（`src` 余量：`cli 36 / compiler 405 / genz 180 / core 47 / pkgs 16 / std 3`）
-    - 越界口径：`mutable_opaque` `2` / `opaque` `1`（`AtomicRows`）、业务 `.d.zx` 声明 `53`（含 `std` `243`）、RX `host.*` `0`、`.store.rx` `132`（非 CLI `104`）、`void` ZX `160`（授权 `159` / 纯校验 `1` / 越界 `0`）、原子读取 `8`
-    - 冷 `main` 三轮中位数：墙钟 `4.71s`，总 CPU **`17.19s`**（较 `17.30s` 目标低 `0.11s`、较 `17.59s` 红线低 `0.40s`），峰值 RSS **`1,769,144,320 B`**（`1.648 GiB < 1.75 GiB`）
+## Wave 139 执行计划
 
-## 下一大波目标（Wave 138 — Tier 1 快迭代大波）
+| IDEA          | 本波计划                                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Intent · 目标 | 按完整调用链继续将编译器分析、Genz 降级与工具链编排迁入 RX/ZX，减少手写 Zig 的职责和原生接口。                                        |
+| Data · 证据   | Wave 138 波次记录、当前 Git 基线、钉选引导器、各包构建入口及审计结果。                                                                |
+| Edges · 边界  | 按原调用顺序、借用与 Store 授权迁移，保护 `packages/genz/src/analysis/uniqueness/atomic/`。保持 seed 净变 ≤ 0、单文件 Zig 净增 ≤ 50。 |
+| Answer · 验收 | 通过绝对量门禁与迁移方向审查，完成 Stage 1 冒烟和受影响包回归，并记入独立波次文档。                                                   |
 
-### 验证层级声明（尽可能快迭代 · 分层验收）
+### 迁移目标
 
-- **Wave 138–141 = Tier 1 快迭代常规波**（[RULES.md §3.1](../../skills/codex-executor/RULES.md#31-tier-1-fast-track-solo-closeout-default-normal-waves-35-min)，目标串行验收 **3–5 分钟**）：
-    1. 每个并发 worker 退出前自跑 `zig ast-check` + 逐文件 `zxc fmt --write "$f"` & `zxc lint "$f"` + `git diff --check`，消灭收口排版返工；
-    2. 串行收口必跑 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --wave-gate --check-serve`（必须 `AUDIT=PASS POW=PASS`）；
-    3. 仅改动 `compiler`/`genz`/`core`/`lint` 时复用缓存增量编译 `stage1` → 30s `main.json` 冒烟探活（如需更新钉选 `stage0` 可增量编 `stage2`），**跳过 `stage3`、8 清单 × 3 阶段全对比、3 轮冷基准与 `stage0=""` 种子构建**；
-    4. 按改动包精准跑测试（均带 `-Dgenerated-partitions=4` 复用缓存：`compiler test` / `cli test` / `pkgs build`），跳过根 `zig build`、`cli ReleaseSmall`、0 分区 `test-verification` 与 3 个 Store 套件（除非触及 `<Store>` 运行时、公开 ABI 或 CLI 外部命令行为）。
-- **Wave 142 = 下一个 Tier 2 里程碑全验波**（[RULES.md §3.2](../../skills/codex-executor/RULES.md#32-tier-2-full-milestone-closeout-every-5-waves-or-runtimeperf-changes-7-steps)，或涉及分配器/性能/Store 运行时重构时提前触发）。
+1. **Compiler ZX 分析**。从 `packages/compiler/src/zx/analysis/analyzer.zig` 的表达式和语句分析调用链切入，追到 `parser`、类型收窄与发布。让 RX 持有阶段和诊断顺序，ZX 保留纯规则。
+2. **Compiler RX 项目分析**。按依赖拆分 `rx/analysis/project/{flow,constraints,prepare}.zig` 的来源读取、约束应用和诊断组合。尽量在同一批移除已经由 RX 接管的整段调用链。
+3. **Genz 唯一性与降级**。在 `packages/genz/src/zx/uniqueness/program/{driver,visits}.zig`、`memo.zig` 与 `trace.zig` 选择完整的访问、缓存和更新过程。另一项独立任务收口 `zx/{lower,types,iteration}.zig` 的状态值转换和缓存提交。
+4. **Compiler 后端与模块**。推进 `packages/compiler/src/backends/zig/output.zig` 的发布计划与 `packages/compiler/src/zx/modules/parse_cache.zig` 的查找、移交和错误路径。以实际调用边界核查路径、所有权与 I/O 顺序。
+5. **CLI 包存储与构建状态**。在 `packages/cli/src/package/store.zig` 与 `cli/compilation/state.zig` 继续收口归档、缓存和状态推进。平台层只保留实际文件、进程和网络 I/O。
 
-### 6 路 `fast` 并发队列排单（`CODEX_DELEGATION=on` · `CODEX_SPEED_TIER=fast` · `CODEX_CONCURRENT=6`）
+按职责分配文件，配置为 `CODEX_DELEGATION=on`、`CODEX_SPEED_TIER=default`、`CODEX_CONCURRENT=6`。先阅读 [RULES.md](../../skills/codex-executor/RULES.md) 和 [ORCHESTRATOR.md](../../skills/codex-executor/ORCHESTRATOR.md)。
 
-先阅读 [ORCHESTRATOR.md](../../skills/codex-executor/ORCHESTRATOR.md) 与 [RULES.md](../../skills/codex-executor/RULES.md)，使用 `run_codex_batch.py start --concurrency 6` + `wait --on change` 一次排入 **8–10 个互不重叠任务**（单波力争净删 `4,000–6,000+` 行 Zig、`DEL_FILES >= 3`、`EFF_RX_ZX >= +3,500`、`RATIO <= 0.22`、`MAX_SINGLE <= 50`、`SEED_NET <= 0`）：
+### 评估与验收
 
-1. **Genz 唯一性与流分析轨道（严禁触碰 `analysis/uniqueness/atomic/`）**：
-    - 将 `packages/genz/src/zx/uniqueness/program/{driver,visits}.zig`、`work.zig`、`memo.zig`、`trace.zig`、`identity.zig` 端到端迁入 `packages/genz/src/analysis/uniqueness/` RX/ZX/`<Store>`，争取物理删除剩余非 seed 小文件。
-2. **Genz 降级与状态值轨道**：
-    - 整文件清零或大步削减 `packages/genz/src/zx/lower.zig`、`types.zig`、`functions/body.zig`、`state_value/{analysis,conversion,element_emission,list,ownership,root}.zig`、`scope.zig`、`scope/reuse.zig`、`entry.zig`、`iteration*.zig` -> `packages/genz/src/analysis/`。
-3. **Compiler `rx/` 项目分析与程序降级轨道**：
-    - 收口 `packages/compiler/src/rx/analysis/project/{flow,constraints,prepare,contracts}.zig`、`program.zig`、`program/statements.zig`、`flow_compile/`、`inference/types.zig`。
-4. **Compiler `backends/zig/` 与 `zx/modules/` 轨道**：
-    - 推进 `packages/compiler/src/backends/zig/{library,cache,modules,output}.zig`、`zx/modules/{project,parse_cache,link,native}.zig`、`zx/ir/compare/{function,initializer}.zig` 与失效生成入口退役（`entries.zig`）。
-5. **CLI 工程/包管理与命令收口轨道**：
-    - 整文件清零优先：`packages/cli/src/package/{store,project,manifest}.zig`、`cli/abi/input.zig`、`cli/library/{analyze,publish}.zig`、`cli/build/native.zig`、`cli/cache.zig`。
-6. **CLI 构建状态、Watch 与 RX 宿主收口轨道**：
-    - 推进 `packages/cli/src/cli/compilation/{state,emit}.zig`、`cli/rx/{load,collection,execution,preparation/project}.zig`、`cli/project/scopes.zig`、`cli/lint/semantic.zig` 与 `cli/watch/`。
-
-## 收口与交棒纪律
-
-- `AUDIT=PASS POW=PASS` 与 Tier 1 验收全部通过、清理临时产物并更新 `wave-138.md` / `README.md` / `越界写法治理清单.md` / `HANDOFF.md` 后，全量提交（英文 `feat(self-host): ...`，标题与正文**绝不含 `Wave`/`wave`**）并推送 `origin master`，确认零 `--serve` 与零活跃槽位，立即运行 `python3 skills/codex-executor/scripts/relay_goal_session.py` 开新会话并停止本会话。
+- 绝对量门禁为 `PROD_ZIG_NET <= -1,000`、`EFF_RX_ZX >= +1,500`、`MAX_SINGLE <= +50`、`SEED_NET <= 0`、`unref=0`，至少物理退役两个生产 Zig 文件。主攻核心大文件且 `PROD_ZIG_NET <= -1,800`、`EFF_RX_ZX >= +1,500` 时可豁免文件数。`RATIO` 仅作观测。
+- 主控逐条跟进正式调用链，核查 RX/ZX 接管的职责、手写 Zig 实际退出的算法和状态、宿主接口的必要性以及新增 RX/ZX 的引用。任何 Zig 文件搬移、回退手写 Zig、填充行数或新增越界均须返工。
+- Wave 139–141 使用 Tier 1。串行收口执行静态检查、`audit_wave.py --wave-gate --check-serve`、Stage 1 和 30 秒主清单冒烟。按改动范围验证 Compiler、Pkgs 和 CLI，空 Stage 0 在 seed 路径受影响时验证。
+- **Wave 142 是下一个 Tier 2 里程碑**。如提前涉及性能、分配器、运行时或 Store ABI，在该波触发提前全验。

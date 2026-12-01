@@ -1,0 +1,33 @@
+<Module>
+    <Type from="model" as="Workflow" />
+
+    <Args in={Workflow.FunctionForm} out={void} />
+
+    <Store from="emission" as="emission" />
+
+    <If on={$in == Workflow.FunctionForm.Native}>
+        <Call
+            fn="submit"
+            in={Workflow.Step.OpenNative}
+            setter={[$store.emission.operation]}
+        />
+
+        <Else>
+            <If on={$in == Workflow.FunctionForm.Value}>
+                <Call
+                    fn="submit"
+                    in={Workflow.Step.OpenValue}
+                    setter={[$store.emission.operation]}
+                />
+
+                <Else>
+                    <Call
+                        fn="submit"
+                        in={Workflow.Step.OpenFunction}
+                        setter={[$store.emission.operation]}
+                    />
+                </Else>
+            </If>
+        </Else>
+    </If>
+</Module>

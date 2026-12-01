@@ -1,12 +1,60 @@
 <Module>
     <Type from="model" as="Exports" />
 
-    <Args in={Exports.Input} out={Exports.Output} />
+    <Args in={Exports.Input} out={u64} />
 
-    <Call fn="initialize" in={$in} />
+    <Call fn="../../ast/rows/count/expressions" in={$in.writer} />
+    <Call fn="../../ast/rows/count/declarations" in={$in.writer} />
+
+    <Call
+        fn="initialize"
+        in={{
+            ...$in.omit(["writer"]),
+            expression_base: $ctx.expressions,
+            declaration_base: $ctx.declarations
+        }}
+    />
 
     <Call fn="members" />
     <Call fn="publish" />
 
-    <Return value={$ctx.publish} />
+    <Call fn="model.requireAllocation" in={$ctx.publish.valid} />
+    <Call fn="publication" in={$ctx.publish.expressions} />
+
+    <Call
+        fn="model.publishExpressions"
+        in={[
+            $in.writer,
+            $ctx.publication
+        ]}
+    />
+
+    <Call
+        fn="model.publishDeclarations"
+        in={[
+            $in.writer,
+            {
+                declaration: {
+                    module_constants: $ctx.publish.declarations.pick([
+                        "tags",
+                        "offsets",
+                        "constant_name",
+                        "constant_type_expr",
+                        "constant_value",
+                        "constant_exported"
+                    ])
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="../node_headers/block/span"
+        in={[
+            $ctx.declarations,
+            $ctx.publish.declarations.tags.length
+        ]}
+    />
+
+    <Return value={$ctx.span} />
 </Module>

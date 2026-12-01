@@ -16,18 +16,24 @@
     <If on={$in.memo != null}>
         <Call module="../../memo/table/store" in={$in.memo} />
 
-        <Return
-            value={{
-                ...$ctx.run,
-                publication: $ctx.store
-            }}
+        <Call
+            fn="receipt"
+            in={[
+                $ctx.run,
+                $ctx.store
+            ]}
         />
+
+        <Return value={$ctx.receipt} />
     </If>
 
-    <Return
-        value={{
-            ...$ctx.run,
-            publication: null
-        }}
+    <Call
+        fn="receipt"
+        in={[
+            $ctx.run,
+            null
+        ]}
     />
+
+    <Return value={$ctx.receipt} />
 </Module>

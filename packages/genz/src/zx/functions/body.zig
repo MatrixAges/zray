@@ -6,6 +6,8 @@ const prelude = Prelude;
 const publication = @import("../construction/publication.zig");
 const Error = Lower.Error;
 const entry = @import("generated_lower_function_body");
+const BodyInput = std.meta.Child(entry.Input);
+const Adapter = std.meta.Child(std.meta.Child(@FieldType(BodyInput, "adapter")));
 
 fn Store(comptime name: []const u8) type {
     return std.meta.Child(@FieldType(entry.zx_pending, name));
@@ -79,11 +81,21 @@ const Host = struct {
 };
 
 pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declaration {
-    return build(self, name, exported, false, null);
+    return build(self, name, exported, false, null, null);
 }
 
-fn build(self: *Lower, name: []const u8, exported: bool, prototype_only: bool, errors: ?[]const []const u8) Error!node.Declaration {
-    const Input = std.meta.Child(entry.Input);
+pub fn lowerAdapter(self: *Lower, result: node.ExpressionId, span: node.Block, errors: ?[]const []const u8) Error!node.Declaration {
+    const adapter: Adapter = .{
+        .result = @backingInt(result),
+        .prelude = publication.packSpan(span),
+        .references = self.reference_storage.items,
+    };
+
+    return build(self, "call", false, true, errors, &adapter);
+}
+
+fn build(self: *Lower, name: []const u8, exported: bool, prototype_only: bool, errors: ?[]const []const u8, adapter: ?*const Adapter) Error!node.Declaration {
+    const Input = BodyInput;
     const Contracts = std.meta.Child(@FieldType(Input, "contracts"));
     const Transaction = std.meta.Child(@FieldType(Input, "transaction"));
     const body = self.program.body;
@@ -135,6 +147,7 @@ fn build(self: *Lower, name: []const u8, exported: bool, prototype_only: bool, e
         .transaction = &transaction,
         .prototype_only = prototype_only,
         .prototype_errors = errors,
+        .adapter = adapter,
     };
 
     var scratch = std.heap.ArenaAllocator.init(self.workspace);
@@ -166,7 +179,7 @@ fn build(self: *Lower, name: []const u8, exported: bool, prototype_only: bool, e
 pub fn prototype(self: *Lower, name: []const u8, exported: bool, errors: ?[]const []const u8) Lower.Error!node.Function {
     if (!@import("genz_options").generated_analysis) return @import("../signature/seed.zig").build(self, name, exported, errors);
 
-    return (try build(self, name, exported, true, errors)).function;
+    return (try build(self, name, exported, true, errors, null)).function;
 }
 
 pub const Prelude = struct {

@@ -55,13 +55,22 @@
     />
 
     <Call
+        fn="retain_fields"
+        in={[
+            $ctx.task_source.writer,
+            $ctx.prepare.fields,
+            $ctx.prepare.capture_offset
+        ]}
+    />
+
+    <Call
         fn="../../rows.appendAstFields"
         in={[
             $ctx.task_source.writer,
             {
                 field: {
-                    source: $ctx.prepare.fields,
-                    borrow_text: false
+                    source: $ctx.retain_fields.fields,
+                    borrow_text: true
                 }
             }
         ]}
@@ -79,7 +88,7 @@
         fn="bind_captures"
         in={[
             $ctx.task_source.captures,
-            $ctx.prepare.capture_first,
+            $ctx.retain_fields.captures,
             $ctx.capture_names
         ]}
         setter={[$store.captures.names]}

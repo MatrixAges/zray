@@ -3,6 +3,18 @@
 
     <Args in={Manifest.Input} out={Manifest.Result} />
 
+    <If on={$in.document.length == 0}>
+        <Return
+            value={{
+                diagnostic: {
+                    line: 1,
+                    column: 1,
+                    message: "pkg.yaml must contain one mapping document"
+                }
+            }}
+        />
+    </If>
+
     <Call
         fn="mapping"
         in={{

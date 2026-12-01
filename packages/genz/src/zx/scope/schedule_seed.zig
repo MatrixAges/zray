@@ -1,21 +1,18 @@
 const ir = @import("zx").ir;
 const Lower = @import("../lower.zig");
-pub const Action = enum { Reuse, Skip, Task, Discard, Value, Ordinary, Iteration };
+pub const Action = enum { Skip, Task, Discard, Value, Ordinary };
 
 pub const Binding = struct {
-    position: usize,
     symbol: ?ir.SymbolId,
     value: ir.ExprId,
     action: Action,
 };
 
-pub fn seedNext(self: *const Lower, scope: ir.ScopeRow, remaining: usize) Binding {
-    const position = remaining - 1;
+pub fn seedNext(self: *const Lower, scope: ir.ScopeRow, position: usize) Binding {
     const item = scope.bindings.at(position);
     const route = @import("../binding/seed.zig").before(self, item.value, item.symbol, true);
 
     return .{
-        .position = position,
         .symbol = item.symbol,
         .value = item.value,
         .action = switch (route) {

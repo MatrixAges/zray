@@ -15,16 +15,16 @@
 
         <Call
             module="../check"
-            in={{
-                ...$in.pick([
-                    "existing",
+            in={[
+                $in.pick([
                     "tags",
                     "offsets",
                     "mask"
                 ]),
-                limits: $ctx.limits,
-                variants: $in.complete.length
-            }}
+                $in.existing,
+                $in.complete.length,
+                $ctx.limits
+            ]}
         />
 
         <Return value={$ctx.check} />
@@ -32,16 +32,16 @@
 
     <Call
         module="../check"
-        in={{
-            ...$in.pick([
-                "existing",
+        in={[
+            $in.pick([
                 "tags",
                 "offsets",
                 "mask"
             ]),
-            limits: null,
-            variants: $in.complete.length
-        }}
+            $in.existing,
+            $in.complete.length,
+            null
+        ]}
     />
 
     <If on={$ctx.check.check != Headers.Check.Valid}>

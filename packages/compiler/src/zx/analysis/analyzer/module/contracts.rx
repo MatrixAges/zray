@@ -12,16 +12,18 @@
 
     <If on={$in.analysis.state.diagnostic.message == ""}>
         <Call
+            fn="expression_source"
+            in={[
+                $in.module,
+                $in.analysis.constant_scope
+            ]}
+        />
+
+        <Call
             module="../contracts"
             in={{
                 state: $in.analysis.state,
-                source: {
-                    bytes: $in.module.bytes,
-                    tree: $in.module.syntax.expressions,
-                    blocks: $in.module.syntax.blocks,
-                    constant_values: $in.analysis.constant_scope,
-                    native: $in.module.native
-                },
+                source: $ctx.expression_source,
                 items: $in.module.syntax.contracts,
                 names: $in.analysis.names,
                 types: $in.analysis.types

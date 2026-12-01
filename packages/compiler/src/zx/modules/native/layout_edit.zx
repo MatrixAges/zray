@@ -3,15 +3,12 @@ import memory from "memory"
 
 import type { Walk } from "./layout_model"
 
-export type Input = {
-    walk: Walk,
-    formatted: u8[]
-}
+export type Input = [Walk, u8[]]
 
 export type Output = Walk
 
 export default function (in: Input): Output {
-    const { walk, formatted } = in
+    const [walk, formatted] = in
 
     const row = walk.row
     const span = walk.spans[row]

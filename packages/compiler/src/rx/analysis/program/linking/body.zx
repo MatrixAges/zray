@@ -1,0 +1,35 @@
+import integers from "std:integer"
+
+import type { Control } from "core/control_table/model"
+import type { Body as Output } from "./model"
+
+export type Input = {
+    control: Control,
+    root?: u32
+}
+
+export default function (in: Input): Output {
+    const { root, control } = in
+
+    const first = match {
+        root == null => 0,
+        _ => integers.widen(control.block_first[integers.widen(root)])
+    }
+
+    const count = match {
+        root == null => 0,
+        _ => integers.widen(control.block_count[integers.widen(root)])
+    }
+
+    return {
+        ...control.pick([
+            "statement_kinds",
+            "statement_payloads",
+            "constant_symbols",
+            "constant_values",
+            "results"
+        ]),
+        first,
+        count
+    }
+}

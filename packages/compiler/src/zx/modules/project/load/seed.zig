@@ -3,7 +3,6 @@ const zx = @import("zx");
 const owner = @import("../../project.zig");
 const Project = owner.Project;
 const LoadFrame = owner.LoadFrame;
-const ParseCache = owner.ParseCache;
 const Target = @import("../target/host.zig");
 const Loading = @import("host.zig");
 const registry = @import("../target/registry.zig");
@@ -30,7 +29,7 @@ pub fn run(self: *Project, index: usize, comptime phase: Loading.Phase) zx.Error
 
         completed = switch (frame.parsed.result.*) {
             .native => |result| try loadInput(self, frame, result.value.parsed, phase, completed, &paths),
-            .indexed => |*result| if (ParseCache.indexed_enabled) try loadInput(self, frame, result, phase, completed, &paths) else unreachable,
+            .indexed => unreachable,
         };
     }
 }

@@ -1,29 +1,19 @@
 import type { ReadColumn } from "memory"
-import type {
-    Module as RootModule,
-    Indexed
-} from
-"../../../../genz/analysis/partition/root/model"
+import type { Input as AssemblyInput, Output as Assembly } from "../assembly/model"
 
 export type Input = {
-    public: Public,
-    adapter_first: u64,
-    partitioned: bool,
-    modules: RootModule[],
-    original?: Indexed,
-    root: u64,
-    original_root: u64
+    assembly: AssemblyInput,
+    public: Public
 }
 
-export enum Step {
-    Render,
-    Place
+export type Rendered = {
+    row: u64,
+    source: u8[]
 }
 
-export type Operation = {
-    step: Step,
-    row?: u64,
-    chunks?: u8[][]
+export type Output = {
+    assembled: Assembly,
+    rendered: Rendered[]
 }
 
 export type Public = {
@@ -38,5 +28,14 @@ export type Public = {
 export type Adapters = {
     row: u64,
     first: u64,
-    public: Public
+    public: Public,
+    rendered: Rendered[],
+    valid: bool
+}
+
+export type AdapterCursor = Adapters.Pick("first", "public")
+
+export type AdapterStep = {
+    cursor: Adapters,
+    chunks?: u8[][]
 }

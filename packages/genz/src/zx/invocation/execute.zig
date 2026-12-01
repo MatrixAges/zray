@@ -21,7 +21,7 @@ pub fn value(lowering: *Lower, body: ?*Sequence, operation: anytype, pointer: ?b
 
     defer scratch.deinit();
 
-    const output = try execute(lowering, memory.allocator(), operation, body != null, pointer);
+    const output = (try execute(lowering, memory.allocator(), operation, body != null, pointer)).?;
 
     if (body) |sequence| {
         for (output.parts) |span| try sequence.append(publication.unpackSpan(span));
@@ -31,11 +31,11 @@ pub fn value(lowering: *Lower, body: ?*Sequence, operation: anytype, pointer: ?b
     return @fromBackingInt(output.root);
 }
 
-fn execute(self: *Lower, allocator: std.mem.Allocator, source_call: anytype, borrowed_argument: bool, pointer: ?bool) Error!Ast.StateConversion {
-    const invocation = if (@TypeOf(source_call) == Operation) source_call else source_call.invocation;
+fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowed_argument: bool, pointer: ?bool) Error!?Ast.StateConversion {
+    const local = @hasField(@TypeOf(request), "local");
+    const direct = @TypeOf(request) == Operation;
     const functions = &self.program.functions;
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(PlanInput, "types")), self.program.types);
-    const argument = @backingInt(invocation.argument);
 
     const source: PlanInput = .{
         .types = &types,
@@ -55,22 +55,30 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, source_call: anytype, bor
 
     const ast_writer = publication.Writer.init(self);
     const writer = ast_writer.bind();
-    const reference = requests.referenceSource(self, invocation.function, .regular);
-    const ExpressionView = std.meta.Child(@FieldType(Input, "tuple_expressions"));
+    const ExpressionView = std.meta.Child(@FieldType(Input, "expressions"));
 
     const input: Input = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(&writer),
-        .reference = zx.columns.pointer(@FieldType(Input, "reference"), &reference),
-        .operand = argument,
+        .environment = &.{
+            .modules = self.function_modules,
+            .self_function = if (self.self_function) |id| @backingInt(id) else null,
+            .local_regular = self.local_regular_function,
+        },
         .source = &source,
-        .tuple_expressions = &zx.columns.borrow(ExpressionView, @as(*const ir.ExpressionTable, &self.program.expressions)),
+        .expressions = &zx.columns.borrow(ExpressionView, @as(*const ir.ExpressionTable, &self.program.expressions)),
+        .operation = if (direct) &.{
+            .function = @backingInt(request.function),
+            .operand = @backingInt(request.argument),
+            .mapping = request.stores,
+        } else null,
+        .expression = if (direct or local) null else @backingInt(request.id),
+        .local = if (local) &request.local else null,
         .selected = self.state_plan.selected,
         .borrowed = borrowed_argument,
         .pointer = pointer,
-        .scratch = self.scratchFor(if (@TypeOf(source_call) == Operation) null else source_call.id),
+        .scratch = if (direct or local) null else self.scratchFor(request.id),
         .store = &.{
-            .mapping = invocation.stores,
             .functions = zx.columns.slice(@FieldType(StoreSource, "functions"), functions.stores),
             .paths = self.program.stores.paths,
             .pending_name = self.pending_name,
@@ -83,7 +91,7 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, source_call: anytype, bor
 
     @field(publisher, Operand.slot) = &operand;
 
-    const output = entry.executeIn(allocator, &input, &publisher) catch |err| return publication.failure(err);
+    const output = (entry.executeIn(allocator, &input, &publisher) catch |err| return publication.failure(err)) orelse return null;
 
     self.uses_context = self.uses_context or output.uses_context;
 
@@ -125,39 +133,33 @@ pub const Value = struct {
 pub const BorrowedArgument = struct {
     const StateConversion = Ast.StateConversion;
     const BorrowedOperand = Ast.BorrowedOperand;
-    const generated = @import("genz_options").generated_analysis;
+    const materialization = @import("generated_materialize_borrowed_argument");
+    const Materialization = std.meta.Child(materialization.Input);
+    const Object = std.meta.Child(std.meta.Child(@FieldType(Materialization, "object")));
+    pub const borrow = @import("../value_call/argument_seed.zig").borrow;
 
-    pub fn borrow(self: *Lower, body: anytype, id: ir.ExprId) Error!node.ExpressionId {
-        if (comptime !generated) return @import("../value_call/argument_seed.zig").borrow(self, body, id);
-
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [512]u8 = undefined;
-        var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-        defer scratch.deinit();
-
-        const output = try lowerArgument(memory.allocator(), self, @backingInt(id));
-
-        for (output.parts) |span| try body.append(publication.unpackSpan(span));
-        try body.append(publication.unpackSpan(output.last));
-
-        return @fromBackingInt(output.root);
-    }
     fn lowerOperand(allocator: std.mem.Allocator, self: *Lower, request: anytype) Error!BorrowedOperand {
         if (request.mode == .Local) {
-            var body = self.builder.statementSequence(allocator);
-            const local = try @import("../value_call/locals.zig").optionalCall(self, &body, @fromBackingInt(request.bound.?), @fromBackingInt(request.id), @fromBackingInt(request.boundary.?));
+            const Local = std.meta.Child(std.meta.Child(@FieldType(Input, "local")));
 
-            return .{
-                .root = if (local) |root| @backingInt(root) else 0,
-                .parts = body.parts.items,
-                .last = body.last,
-                .prepared = local != null,
+            const local: Local = .{
+                .value = request.id,
+                .boundary = request.boundary.?,
+                .symbol = request.bound.?,
+                .used = self.used,
+                .flags = std.mem.sliceAsBytes(self.plan.flags),
+                .scalar = self.entry_flags.scalar,
+                .tasks = self.entry_flags.tasks,
             };
+
+            const output = (try execute(self, allocator, .{ .local = local }, true, false)) orelse
+                return .{ .root = 0, .parts = &.{}, .last = 0, .prepared = false };
+
+            return .{ .root = output.root, .parts = output.parts, .last = output.last, .prepared = true };
         }
 
         const converted = switch (request.mode) {
-            .Auto => try lowerArgument(allocator, self, request.id),
+            .Auto => try materialize(allocator, self, request.id, null),
             .Object => try materializeBorrowedObject(allocator, self, request.id),
             .BindCall => try emitBorrowedCall(allocator, self, request.id, request.bound.?),
             .Local => unreachable,
@@ -230,10 +232,7 @@ pub const BorrowedArgument = struct {
             }
         };
     }
-
-    fn lowerArgument(allocator: std.mem.Allocator, self: *Lower, id: u32) Error!StateConversion {
-        const routine = @import("generated_materialize_borrowed_argument");
-        const Materialization = std.meta.Child(routine.Input);
+    fn materialize(allocator: std.mem.Allocator, self: *Lower, id: u32, object: ?*const Object) Error!StateConversion {
         const expressions = zx.columns.borrow(std.meta.Child(@FieldType(Materialization, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions));
         const ast_writer = publication.Writer.init(self);
         const writer = ast_writer.bind();
@@ -248,15 +247,16 @@ pub const BorrowedArgument = struct {
             .id = id,
             .state_active = self.state_active,
             .queries = zx.columns.slice(@FieldType(Materialization, "queries"), self.state_plan.queries),
+            .object = object,
         };
 
-        const Operand = Receipt(routine);
-        var host: ArgumentHost(routine) = .{ .lowering = self, .allocator = allocator };
+        const Operand = Receipt(materialization);
+        var host: ArgumentHost(materialization) = .{ .lowering = self, .allocator = allocator };
         var state: Operand.State = &host.operand.record;
 
         @field(host, Operand.slot) = &state;
 
-        const output = routine.executeIn(allocator, &input, &host) catch |err| return publication.failure(err);
+        const output = materialization.executeIn(allocator, &input, &host) catch |err| return publication.failure(err);
 
         return .{ .root = output.root, .parts = output.parts, .last = output.last };
     }
@@ -270,49 +270,28 @@ pub const BorrowedArgument = struct {
 
         defer cached.restore();
 
-        return execute(self, allocator, .{ .invocation = invocation, .id = @as(ir.ExprId, @fromBackingInt(id)) }, true, false);
+        return (try execute(self, allocator, .{ .id = @as(ir.ExprId, @fromBackingInt(id)) }, true, false)).?;
     }
     fn materializeBorrowedObject(allocator: std.mem.Allocator, self: *Lower, id: u32) Error!StateConversion {
-        const expression = self.program.expression(@fromBackingInt(id));
-        const source = expression.value.object;
+        const evaluation = self.program.expression(@fromBackingInt(id)).value.object.evaluation;
         var scratch = std.heap.ArenaAllocator.init(self.workspace);
         var buffer: @TypeOf(self.cache).SnapshotBuffer = undefined;
         var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
         defer scratch.deinit();
 
-        const temporary = memory.allocator();
-        const saved = try self.cache.snapshot(temporary, source.evaluation);
+        const saved = try self.cache.snapshot(memory.allocator(), evaluation);
 
-        defer self.cache.restore(self.allocator, source.evaluation, saved);
+        defer self.cache.restore(self.allocator, evaluation, saved);
 
-        const routine = @import("generated_materialize_borrowed_object");
-        const Materialization = std.meta.Child(routine.Input);
-        const ast_writer = publication.Writer.init(self);
-        const writer = ast_writer.bind();
+        const types = zx.columns.borrow(std.meta.Child(@FieldType(Object, "types")), @as(*const ir.TypeTable, &self.program.types));
 
-        const input: Materialization = .{
-            .lowering = @ptrCast(self),
-            .writer = @ptrCast(&writer),
-            .type_id = @backingInt(expression.type_id),
-            .evaluation = @ptrCast(source.evaluation),
-            .fields = source.fields.values[0..source.fields.len],
-            .field_indices = source.fields.indices[0..source.fields.len],
-            .field_names = self.program.typeOf(expression.type_id).object.names,
-            .state_active = self.state_active,
-            .queries = zx.columns.slice(@FieldType(Materialization, "queries"), self.state_plan.queries),
-            .expression_types = self.program.expressions.types,
+        const object: Object = .{
+            .evaluation = @ptrCast(evaluation),
+            .types = &types,
             .cache_reads = self.cache_reads,
         };
 
-        const Operand = Receipt(routine);
-        var host: ArgumentHost(routine) = .{ .lowering = self, .allocator = allocator };
-        var state: Operand.State = &host.operand.record;
-
-        @field(host, Operand.slot) = &state;
-
-        const output = routine.executeIn(allocator, &input, &host) catch |err| return publication.failure(err);
-
-        return .{ .root = output.root, .parts = output.parts, .last = output.last };
+        return materialize(allocator, self, id, &object);
     }
 };

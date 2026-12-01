@@ -1,0 +1,23 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import emptyExpressions from "../../ast/expressions/empty"
+import emptyForms from "../../ast/expressions/forms/empty"
+
+import type { AstPublication as Output } from "ast_rows"
+import type { Columns as Input } from "../../ast/expressions/builder/model"
+
+export default function (in: Input): Output {
+    return {
+        expression: {
+            source: {
+                ...emptyExpressions({}),
+                ...in.omit(["string"])
+            },
+            forms: {
+                ...emptyForms({}),
+                string: in.string
+            },
+            ownership: AstPayloadOwnership.BorrowingText
+        }
+    }
+}

@@ -8,18 +8,28 @@ import initialize from "../../ast/context/initialize"
 import { allocator_name } from "../construction/const"
 import targetFunction from "./target"
 
-import type { Input, State as Output } from "./model"
+import type { Input as Bases } from "../../ast/context/model"
+import type { Input as Definition, Source, State as Output } from "./model"
+
+export type Input = [Source, Bases]
 
 export default function (in: Input): Output {
+    const [request, bases] = in
+
+    const definition: Definition = {
+        ...request.omit(["writer"]),
+        bases
+    }
+
     const root = identifier({
-        state: initialize(in.bases),
-        name: in.native
+        state: initialize(bases),
+        name: definition.native
     })
 
     const target = targetFunction({
         state: root.state,
         module: root.id,
-        path: in.member
+        path: definition.member
     })
 
     const allocator = identifier({
@@ -27,12 +37,12 @@ export default function (in: Input): Output {
         name: bytes.fromText(allocator_name)
     })
 
-    const scalar = kind(in.input_kind) == Kind.Scalar
-    const empty_tuple = in.expand_tuple && in.input_count == 0
-    const void_input = scalar && in.input_scalar == scalar_void
+    const scalar = kind(definition.input_kind) == Kind.Scalar
+    const empty_tuple = definition.expand_tuple && definition.input_count == 0
+    const void_input = scalar && definition.input_scalar == scalar_void
 
     return {
-        source: in,
+        source: definition,
         context: allocator.state,
         callee: target.id,
         allocator: allocator.id,

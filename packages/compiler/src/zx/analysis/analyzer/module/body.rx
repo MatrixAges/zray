@@ -20,16 +20,18 @@
         />
 
         <Call
+            fn="expression_source"
+            in={[
+                $in.module,
+                $in.analysis.constant_scope
+            ]}
+        />
+
+        <Call
             module="../body"
             in={{
                 state: $ctx.bindings.state,
-                source: {
-                    bytes: $in.module.bytes,
-                    tree: $in.module.syntax.expressions,
-                    blocks: $in.module.syntax.blocks,
-                    constant_values: $in.analysis.constant_scope,
-                    native: $in.module.native
-                },
+                source: $ctx.expression_source,
                 imports: $ctx.bindings.imports,
                 functions: $in.module.context.functions,
                 block: $in.module.syntax.body ?? 0,

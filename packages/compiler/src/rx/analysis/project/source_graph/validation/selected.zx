@@ -1,0 +1,28 @@
+export type Input = u32[]
+
+export type Output = u64[]?
+
+export default function (in: Input): Output {
+    if (in.length == 0) {
+        return null
+    }
+
+    const selected: u64[] = []
+
+    return loop({
+        row: 0,
+        selected
+    }, {
+        while: state => state.row < in.length,
+        next: state => {
+            const row = state.row
+
+            if (in[row] != 0) {
+                state.selected = state.selected.push(row)[0]
+            }
+
+            state.row += 1
+        },
+        return: state => state.selected
+    })
+}

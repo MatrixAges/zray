@@ -1,0 +1,22 @@
+import { nominal_kind_native } from "core/type_table/const"
+
+import type { Load as Output } from "../load_model"
+import type { LoadInput as Input } from "./model"
+
+export default function (in: Input): Output {
+    const [request, owner, shared] = in
+    const { base, origins, source, namespace_bytes } = request
+
+    return {
+        base,
+        origins,
+        source,
+        namespace: namespace_bytes,
+        shared,
+        origin: {
+            kind: nominal_kind_native,
+            owner,
+            member: ""
+        }
+    }
+}

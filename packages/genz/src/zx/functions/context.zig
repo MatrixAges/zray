@@ -1,5 +1,6 @@
 const std = @import("std");
 const Lower = @import("../lower.zig");
+const failure = @import("../construction/publication.zig").failure;
 const generated = @import("genz_options").generated_analysis;
 const allocating = @import("generated_function_context_reserve");
 const ResetForm = enum { Body, Adapter, StateView };
@@ -7,19 +8,33 @@ const ResetForm = enum { Body, Adapter, StateView };
 pub inline fn reset(self: *Lower, comptime form: ResetForm) void {
     self.reference_storage = .empty;
 
-    if (form == .StateView) return;
+    if (generated) {
+        const entry = @import("generated_function_context_reset");
 
-    if (form == .Body) {
-        self.projected_symbols = null;
-        self.input_aliases = null;
+        const plan = comptime blk: {
+            var fixed = std.heap.FixedBufferAllocator.init(&.{});
+
+            break :blk entry.executeValue(fixed.allocator(), @fromBackingInt(@backingInt(form))) catch unreachable;
+        };
+
+        inline for (@typeInfo(std.meta.Child(entry.Output)).@"struct".field_names) |field| {
+            if (comptime @field(plan, field)) @field(self, field) = if (comptime @typeInfo(@FieldType(Lower, field)) == .optional) null else comptime std.mem.eql(u8, field, "allows_allocation");
+        }
+    } else {
+        if (form == .StateView) return;
+
+        if (form == .Body) {
+            self.projected_symbols = null;
+            self.input_aliases = null;
+        }
+
+        self.uses_allocator = false;
+        self.uses_context = false;
+        self.uses_io = false;
+        self.uses_process = false;
+
+        if (form == .Adapter) self.allows_allocation = true;
     }
-
-    self.uses_allocator = false;
-    self.uses_context = false;
-    self.uses_io = false;
-    self.uses_process = false;
-
-    if (form == .Adapter) self.allows_allocation = true;
 }
 
 pub fn reserve(self: *Lower) Lower.Error!void {
@@ -41,6 +56,7 @@ pub fn allocate(self: *Lower, allocator: std.mem.Allocator, names: @FieldType(st
     const input: std.meta.Child(allocating.Input) = .{
         .symbols = symbols,
         .expressions = expressions,
+        .program_expressions = self.program.expressions.count(),
         .name_source = names,
     };
 
@@ -95,13 +111,6 @@ pub fn prepare(self: *Lower, errors: ?[]const []const u8) Lower.Error!void {
     @memset(self.cache_reads, result.read_fill);
 
     self.allows_allocation = result.allows_allocation;
-}
-
-fn failure(err: anyerror) Lower.Error {
-    return switch (err) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
-        else => unreachable,
-    };
 }
 
 fn seed(self: *Lower, errors: ?[]const []const u8) Lower.Error!void {

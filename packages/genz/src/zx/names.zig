@@ -1,6 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
+const failure = @import("construction/publication.zig").failure;
 const Names = @import("modules.zig").Names;
 pub const Error = std.mem.Allocator.Error || error{ MissingNominalOrigin, InvalidNominalOrigin };
 pub const Capabilities = struct { io: []const bool, process: []const bool };
@@ -20,7 +21,7 @@ pub fn createWith(allocator: std.mem.Allocator, workspace: std.mem.Allocator, pr
 
     const tables = TypeInputs(Input).borrow(&program, origins);
     const functions = zx.columns.view(std.meta.Child(@FieldType(Input, "functions")), &program.functions);
-    const temporary = scratch.allocator();
+    const capabilities = if (known) |value| zx.columns.view(std.meta.Child(@typeInfo(@FieldType(Input, "known")).optional.child), value) else null;
 
     const input = Input{
         .types = &tables.types,
@@ -30,15 +31,10 @@ pub fn createWith(allocator: std.mem.Allocator, workspace: std.mem.Allocator, pr
         .files = program.functions.files,
         .native_members = program.functions.native_members,
         .native_exports = program.functions.native_exports,
-        .known = known != null,
-        .io = if (known) |facts| facts.io else &.{},
-        .process = if (known) |facts| facts.process else &.{},
+        .known = if (capabilities) |*value| value else null,
     };
 
-    const output = generated.executeIn(temporary, &input) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => unreachable,
-    };
+    const output = generated.executeIn(scratch.allocator(), &input) catch |err| return failure(err);
 
     try check(output.status);
 
@@ -64,11 +60,7 @@ pub fn typeNamesIn(scratch: std.mem.Allocator, program: *const ir.Program, origi
     const Input = std.meta.Child(entry.Input);
     const tables = TypeInputs(Input).borrow(program, origins);
     const input: Input = .{ .types = &tables.types, .modules = &tables.modules, .origins = &tables.origins };
-
-    const result = entry.executeIn(scratch, &input) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => unreachable,
-    };
+    const result = entry.executeIn(scratch, &input) catch |err| return failure(err);
 
     try check(result.status);
 

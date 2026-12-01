@@ -5,16 +5,11 @@ const ast = dsl.ast;
 
 pub const values = struct {
     pub fn materialize(comptime decode: anytype, allocator: std.mem.Allocator, source: []const u8, parts: anytype, length: u64) std.mem.Allocator.Error![]const u8 {
-        if (length == 0) return &.{};
-
-        const Parameter = @typeInfo(@TypeOf(decode)).@"fn".param_types[1].?;
-        const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
-        const input: Input = .{ .source = source, .parts = parts };
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();
 
-        const output = decode(arena.allocator(), if (@typeInfo(Parameter) == .pointer) &input else input) catch |err| switch (err) {
+        const output = zx.columns.invoke(decode, arena.allocator(), &.{ .source = source, .parts = parts, .length = length }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };
@@ -94,19 +89,12 @@ pub fn convert(comptime rules: anytype, allocator: std.mem.Allocator, temporary:
     }
 
     for (published.nodes) |item| {
-        const attr_start: usize = @intCast(item.attribute_start);
-        const attr_count: usize = @intCast(item.attribute_count);
-        const child_start: usize = @intCast(item.child_start);
-        const child_count: usize = @intCast(item.child_count);
-        const text_start: usize = @intCast(item.text_start);
-        const text_count: usize = @intCast(item.text_count);
-
         nodes[@intCast(item.slot)] = .{
             .name = item.name,
             .location = location(item.location),
-            .attributes = attributes[attr_start..][0..attr_count],
-            .children = nodes[child_start..][0..child_count],
-            .text = text[text_start..][0..text_count],
+            .attributes = attributes[@intCast(item.attribute_start)..@intCast(item.attribute_end)],
+            .children = nodes[@intCast(item.child_start)..@intCast(item.child_end)],
+            .text = text[@intCast(item.text_start)..@intCast(item.text_end)],
         };
     }
 
@@ -286,9 +274,9 @@ pub const references = struct {
     }
     fn build(allocator: std.mem.Allocator, result: anytype, nodes: []const ast.Node, attributes: []const ast.Attribute) std.mem.Allocator.Error!*const Index {
         const count = result.facts.len;
-        const column_words = std.math.mul(usize, count, 4 * @sizeOf(u32) / @sizeOf(u64)) catch return error.OutOfMemory;
         const event_count: usize = result.events.len;
-        const length = std.math.add(usize, column_words, event_count) catch return error.OutOfMemory;
+        const length = std.math.cast(usize, result.total_words) orelse return error.OutOfMemory;
+        const column_words: usize = @intCast(result.column_words);
         const data = try allocator.alloc(u64, length);
         const flow = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(data[0..column_words]));
         const facts = flow[0..count];

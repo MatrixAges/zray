@@ -115,6 +115,7 @@ pub fn build(b: *std.Build) void {
 
     toolchain.addOptions("zig_archive", zig_archive);
     host.addImport("toolchain_cache", toolchain);
+    cli_source.addImport("toolchain_host", toolchain);
 
     const binary = @import("build/binary.zig").create(b, target, optimize, .{
         .host = host,

@@ -1,0 +1,51 @@
+<Module>
+    <Type from="model" as="Evaluation" />
+
+    <Args in={Evaluation.Cursor} out={Evaluation.Cursor} />
+
+    <If on={$in.operations[$in.index] == Evaluation.Operation.Equality}>
+        <Call fn="compare" in={$in} />
+
+        <Call module="../../expressions/evaluate/binary/run" />
+
+        <Call
+            fn="advance"
+            in={[
+                $in,
+                $ctx.run
+            ]}
+        />
+
+        <Return value={$ctx.advance} />
+    </If>
+
+    <If on={$in.operations[$in.index] == Evaluation.Operation.Literal}>
+        <Call fn="label" in={$in} />
+
+        <Call module="../../literals/publish" />
+
+        <Call
+            fn="advance"
+            in={[
+                $in,
+                $ctx.publish
+            ]}
+        />
+
+        <Return value={$ctx.advance} />
+    </If>
+
+    <Call fn="operand" in={$in} />
+
+    <Call fn="model.lowerExpression" />
+
+    <Call
+        fn="advance"
+        in={[
+            $in,
+            $ctx.lowerExpression
+        ]}
+    />
+
+    <Return value={$ctx.advance} />
+</Module>

@@ -1,0 +1,30 @@
+import { TextMode } from "../merging/publication/model"
+import offsets from "../merging/publication/offsets"
+
+import type { Table } from "core/type_table/model"
+import type { Target } from "../merging/publication/model"
+
+export type Input = {
+    base: Table
+    shared: bool
+    origin_count: u64
+}
+
+export type Output = Target
+
+export default function (in: Input): Output {
+    const { base, shared, origin_count } = in
+
+    const text_mode = match {
+        shared && origin_count != 0 => TextMode.OwnSharedOrigin,
+        _ => TextMode.Own
+    }
+
+    return {
+        offsets: offsets({
+            base
+        }),
+        base_labels: base.labels,
+        text_mode
+    }
+}

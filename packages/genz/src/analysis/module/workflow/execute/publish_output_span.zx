@@ -1,0 +1,23 @@
+import unpackSpan from "../../../tasks/worker/execute/reference"
+import { Step } from "./operation"
+
+import type { State } from "./operation"
+
+export type Input = {
+    state: State,
+    span: u64
+}
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.emission.operation = {
+        ...in.state,
+        step: Step.OutputSpan,
+        wrapper: null,
+        references: null,
+        span: unpackSpan(in.span)
+    }
+}

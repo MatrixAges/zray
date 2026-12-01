@@ -5,7 +5,8 @@ import type { Rebase as Input } from "./model"
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const { bases, tags, offsets, mask } = in
+    const [headers, bases] = in
+    const { tags, offsets, mask } = headers
 
     const rebased: u32[] = tags.map(tag => 0)[0]
 

@@ -75,13 +75,17 @@ export type Input = {
 }
 
 export type Optional = {
-    source: Facts,
-    cache: Lookup,
     value: u32,
     boundary: u32,
     used: bool,
     normalize: bool,
     renew: bool
+    source: Facts.Pick("types", "queries", "active", "value_functions") & {
+        expressions: Expressions.Pick("types", "kinds", "payloads", "call_functions"),
+        scalar: bool,
+        tasks: bool
+    },
+    cache: Lookup
 }
 
 export type Scan = Input & {

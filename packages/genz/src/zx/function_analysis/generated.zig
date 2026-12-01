@@ -3,15 +3,16 @@ const zx = @import("zx");
 const ir = zx.ir;
 const columns = zx.columns;
 const generated = @import("generated_function_facts");
-const Job = std.meta.Child(generated.Input);
-const Input = std.meta.Child(@FieldType(Job, "source"));
+const Input = std.meta.Child(generated.Input);
+const retain = @import("generated_function_facts_retain");
+const failure = @import("../construction/publication.zig").failure;
 const Program = std.meta.Child(@FieldType(Input, "program"));
 const Functions = std.meta.Child(@FieldType(Program, "functions"));
 const Boundaries = std.meta.Child(@FieldType(Input, "boundaries"));
 const Analysis = @import("../function_analysis.zig");
 
 /// Borrowed program views remain available until the analyzed result has been published.
-pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Analysis.Uniqueness.Basis) std.mem.Allocator.Error!Analysis {
+pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId) std.mem.Allocator.Error!Analysis {
     var scratch = std.heap.ArenaAllocator.init(workspace);
 
     defer scratch.deinit();
@@ -48,22 +49,21 @@ pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
         .boundaries = &boundaries,
     };
 
-    const collected = try execute(temporary, &.{ .source = &input, .finalize = null });
-    const retained = (try execute(allocator, &.{ .source = &input, .finalize = collected.collected })).retained.?;
+    const collected = generated.executeIn(temporary, &input) catch |err| return failure(err);
+    const retained = retain.executeIn(allocator, collected) catch |err| return failure(err);
     const join = @import("../../node/view.zig").join;
-    const state = join(retained.state.*, .{ .keys = std.mem.bytesAsSlice([32]u8, retained.keys) });
-    const value = .{ .pure = retained.pure, .local = retained.local, .values = retained.values, .state = state };
+    const state = join(retained.value.state.*, .{ .keys = std.mem.bytesAsSlice([32]u8, retained.keys) });
+    const value = .{ .pure = retained.value.pure, .local = retained.value.local, .values = retained.value.values, .state = state };
 
-    return columns.view(Analysis, join(retained.*, .{
-        .value = value,
-        .basis = basis,
-        .uniqueness = @as(Analysis.Uniqueness.Result, undefined),
-    }));
-}
+    var output: Analysis = undefined;
 
-fn execute(allocator: std.mem.Allocator, input: generated.Input) std.mem.Allocator.Error!generated.Output {
-    return generated.executeIn(allocator, input) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => unreachable,
-    };
+    inline for (@typeInfo(Analysis).@"struct".field_names) |field| {
+        if (comptime @hasField(@TypeOf(retained.*), field) and !std.mem.eql(u8, field, "value")) {
+            @field(output, field) = columns.view(@FieldType(Analysis, field), @field(retained, field));
+        }
+    }
+
+    output.value = columns.view(@FieldType(Analysis, "value"), value);
+
+    return output;
 }

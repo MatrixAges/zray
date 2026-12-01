@@ -1,12 +1,11 @@
 const std = @import("std");
 const c = @import("yaml");
-const abi_columns = @import("zx").columns;
-const model = @import("manifest/model.zig");
-const rule = @import("cli_source").manifest_decode;
+const abi = @import("cli_abi").layouts.@"zig:package_workspace_host";
+const rules = @import("cli_source");
+const rule = rules.manifest_decode;
 const Nodes = @FieldType(std.meta.Child(rule.Input), "document");
-const Parsed = union(enum) { data: *const abi.ManifestData, diagnostic: model.Diagnostic };
 
-fn parseDocument(allocator: std.mem.Allocator, source: []const u8) !Parsed {
+pub fn parsePackageManifest(allocator: std.mem.Allocator, source: []const u8) !*const abi.ParsedManifest {
     var parser: c.yaml_parser_t = undefined;
 
     if (c.yaml_parser_initialize(&parser) == 0) return error.OutOfMemory;
@@ -16,49 +15,48 @@ fn parseDocument(allocator: std.mem.Allocator, source: []const u8) !Parsed {
 
     var document: c.yaml_document_t = undefined;
 
-    if (c.yaml_parser_load(&parser, &document) == 0) return .{ .diagnostic = try failure(allocator, parser) };
+    if (c.yaml_parser_load(&parser, &document) == 0) return parserFailure(allocator, &parser);
 
     defer c.yaml_document_delete(&document);
-
-    const root = c.yaml_document_get_root_node(&document);
-
-    if (root == null) return .{ .diagnostic = .{ .line = 1, .column = 1, .message = "pkg.yaml must contain one mapping document" } };
 
     const decoded = decoded: {
         var scratch = std.heap.ArenaAllocator.init(allocator);
 
         defer scratch.deinit();
 
-        const temporary = scratch.allocator();
-        const nodes = try borrowNodes(temporary, &document);
-
         break :decoded try rule.executeIn(allocator, &.{
-            .document = nodes,
+            .document = try borrowNodes(scratch.allocator(), &document),
             .version_limit = std.math.maxInt(usize),
         });
     };
 
-    if (decoded.diagnostic) |issue| return .{ .diagnostic = .{ .line = @intCast(issue.line), .column = @intCast(issue.column), .message = issue.message } };
+    if (decoded.diagnostic != null) return decoded;
 
     var next: c.yaml_document_t = undefined;
 
-    if (c.yaml_parser_load(&parser, &next) == 0) return .{ .diagnostic = try failure(allocator, parser) };
+    if (c.yaml_parser_load(&parser, &next) == 0) return parserFailure(allocator, &parser);
 
     defer c.yaml_document_delete(&next);
 
-    if (c.yaml_document_get_root_node(&next) != null) {
-        return .{ .diagnostic = .{ .line = next.start_mark.line + 1, .column = next.start_mark.column + 1, .message = "pkg.yaml must contain exactly one document" } };
-    }
+    if (c.yaml_document_get_root_node(&next) == null) return decoded;
 
-    return .{ .data = try abi_columns.bridge(*const abi.ManifestData, allocator, decoded.data.?) };
+    return rules.manifest_document_issue.executeIn(allocator, &.{
+        .line = next.start_mark.line,
+        .column = next.start_mark.column,
+        .trailing = true,
+        .problem = null,
+    });
 }
 
-fn failure(allocator: std.mem.Allocator, parser: c.yaml_parser_t) !model.Diagnostic {
+fn parserFailure(allocator: std.mem.Allocator, parser: *const c.yaml_parser_t) !*const abi.ParsedManifest {
     if (parser.@"error" == c.YAML_MEMORY_ERROR) return error.OutOfMemory;
 
-    const message = try allocator.dupe(u8, if (parser.problem == null) "invalid YAML" else std.mem.span(parser.problem));
-
-    return .{ .line = parser.problem_mark.line + 1, .column = parser.problem_mark.column + 1, .message = message };
+    return rules.manifest_document_issue.executeIn(allocator, &.{
+        .line = parser.problem_mark.line,
+        .column = parser.problem_mark.column,
+        .problem = if (parser.problem == null) null else std.mem.span(parser.problem),
+        .trailing = false,
+    });
 }
 
 fn borrowNodes(allocator: std.mem.Allocator, document: *const c.yaml_document_t) std.mem.Allocator.Error!Nodes {
@@ -108,33 +106,6 @@ fn items(input: *const c.yaml_node_t) ?[]const u32 {
     const length = (@intFromPtr(range.top) - @intFromPtr(range.start)) / @sizeOf(c.yaml_node_item_t);
 
     return if (length == 0) &.{} else @as([*]const u32, @ptrCast(range.start))[0..length];
-}
-
-const Manifest = model.Manifest;
-const abi = @import("cli_abi").layouts.@"zig:package_workspace_host";
-
-pub fn parsePackageManifest(allocator: std.mem.Allocator, bytes: []const u8) !*const abi.ParsedManifest {
-    const value = try parseDocument(allocator, bytes);
-    const result = try allocator.create(abi.ParsedManifest);
-
-    result.* = switch (value) {
-        .data => |data| .{ .data = data, .diagnostic = null },
-        .diagnostic => |issue| .{
-            .data = null,
-            .diagnostic = try abi_columns.bridge(*const abi.ManifestIssue, allocator, issue),
-        },
-    };
-
-    return result;
-}
-
-pub fn materialize(allocator: std.mem.Allocator, source: anytype, copy_text: bool) !Manifest {
-    const materialize_manifest = @import("cli_source").manifest_materialize;
-    const Input = std.meta.Child(materialize_manifest.Input);
-    const data = try abi_columns.bridge(@FieldType(Input, "data"), allocator, source);
-    const result = try materialize_manifest.executeIn(allocator, &.{ .data = data, .copy_text = copy_text });
-
-    return abi_columns.bridge(Manifest, allocator, result);
 }
 
 const LayoutToken = struct {

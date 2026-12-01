@@ -1,0 +1,48 @@
+import integers from "std:integer"
+
+import retain from "../../ast/rows/retain_text"
+
+import type { AstWriter } from "ast_rows"
+import type { Columns } from "../../ast/declarations/model"
+
+export type Input = {
+    writer: AstWriter,
+    prelude_names: u8[][],
+    declarations: Columns,
+    offsets: u32[]
+}
+
+export type Output = {
+    declarations: Columns,
+    aliases: u8[][]
+}
+
+export default function (in: Input): Output {
+    const names = in.declarations.constant_name.map(
+        name => retain([
+            in.writer,
+            name
+        ])
+    )[0]
+
+    const prelude_count = in.prelude_names.length
+
+    const aliases = in.offsets.map(
+        offset => {
+            const index = integers.widen(offset)
+
+            return match {
+                index < prelude_count => in.prelude_names[index],
+                _ => names[index - prelude_count]
+            }
+        }
+    )[0]
+
+    return {
+        declarations: {
+            ...in.declarations,
+            constant_name: names
+        },
+        aliases
+    }
+}

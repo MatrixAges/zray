@@ -1,0 +1,16 @@
+<Module>
+    <Type from="../../package/install/model" as="Install" />
+    <Type from="../../package/install/initial" as="Initial" />
+
+    <Args in={Initial.Input} out={Install.Result} />
+
+    <Call fn="../../package/install/initial" in={$in} />
+
+    <Call module="../../package/install/run" />
+
+    <Loop on={$in.archive != null}>
+        <Call module="archive" />
+    </Loop>
+
+    <Return value={$ctx.archive} />
+</Module>

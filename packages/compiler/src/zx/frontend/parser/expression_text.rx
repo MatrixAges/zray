@@ -5,9 +5,14 @@
     <Args in={Storage.Request} out={Model.Expression} />
 
     <Call
-        module="expression"
+        module="prepare"
+        in={$in.pick(["source"])}
+    />
+
+    <Call
+        fn="expressions/parse"
         in={{
-            source: $in.source,
+            prepared: $ctx.prepare,
             start: 0,
             depth: 0,
             minimum: 0,

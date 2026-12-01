@@ -1,5 +1,6 @@
 import type { Contracts } from "core/contract_table/model"
 import type { Expressions } from "core/expression_table/model"
+import type { ReferenceColumn } from "memory/columns"
 
 export type Body = {
     expressions: Expressions,
@@ -16,9 +17,22 @@ export type State = {
     count: u64
 }
 
+export type RootLayout = {
+    calls: u64,
+    contracts: u64,
+    contract_calls: u64,
+    expression_width: u64,
+    pointer_width: u64
+}
+
+export type RootRows = {
+    programs: ReferenceColumn,
+    layout: RootLayout
+}
+
 export type Input = {
     functions: Functions,
-    roots: Body[],
+    roots: RootRows,
     members: u32[]
 }
 

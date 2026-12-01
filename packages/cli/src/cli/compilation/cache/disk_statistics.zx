@@ -1,0 +1,24 @@
+import type { SemanticCacheStats } from "compilation_host"
+import type { Counters } from "./model"
+
+export type AnalysisCounters = SemanticCacheStats.Pick(
+    "analyzed",
+    "reused",
+    "uncacheable",
+    "native_analyzed",
+    "native_reused"
+)
+
+export type Input = {
+    analysis: AnalysisCounters,
+    disk: Counters
+}
+
+export type Output = SemanticCacheStats
+
+export default function (in: Input): Output {
+    return {
+        ...in.analysis,
+        ...in.disk
+    }
+}

@@ -4,7 +4,7 @@ const node = @import("../node.zig");
 const stored = @import("../node/stored.zig");
 const generated = @import("genz_options").generated_analysis;
 const creating = @import("generated_auxiliary_create");
-const State = if (generated) @typeInfo(@typeInfo(@TypeOf(creating.executeState)).@"fn".return_type.?).error_union.payload else std.ArrayList(node.Declaration);
+const State = if (generated) Payload(creating.executeState) else std.ArrayList(node.Declaration);
 const Self = @This();
 
 state: State,
@@ -12,10 +12,8 @@ pub fn init() Self {
     if (!generated) return .{ .state = .empty };
 
     var fixed = std.heap.FixedBufferAllocator.init(&.{});
-    const Parameter = @typeInfo(@TypeOf(creating.executeState)).@"fn".param_types[1].?;
-    const input: Input(creating.executeState) = .{};
 
-    return .{ .state = creating.executeState(fixed.allocator(), if (@typeInfo(Parameter) == .pointer) &input else input) catch unreachable };
+    return .{ .state = zx.columns.invoke(creating.executeState, fixed.allocator(), &.{}) catch unreachable };
 }
 
 pub fn count(self: *const Self) usize {
@@ -36,57 +34,20 @@ pub fn appendConstants(self: *Self, allocator: std.mem.Allocator, source: anytyp
     if (source.offsets.len == 0) return self.state.constant_name.items[first..];
 
     const entry = @import("generated_auxiliary_constant");
-    const Request = Input(entry.executeState);
-    const Source = @FieldType(Request, "source");
-    const columns = borrow(Child(Source), source.*);
-
-    try self.apply(allocator, entry, .{
-        .state = self.state,
-        .source = if (@typeInfo(Source) == .pointer) &columns else columns,
-        .borrow_text = borrow_text,
-    });
+    _ = try self.apply(allocator, entry, .{ .source = source.*, .borrow_text = borrow_text });
 
     return self.state.constant_name.items[first..];
 }
 
 pub fn replaceConstant(self: *Self, allocator: std.mem.Allocator, index: usize, source: anytype) std.mem.Allocator.Error![]const u8 {
     const entry = @import("generated_auxiliary_replace");
-    const Request = Input(entry.executeState);
-    const Value = @FieldType(Request, "value");
-    const value = borrow(Child(Value), constant(source, source.offsets[0]));
+    const result = try self.apply(allocator, entry, .{ .source = source.*, .index = index });
 
-    try self.apply(allocator, entry, .{
-        .state = self.state,
-        .value = if (@typeInfo(Value) == .pointer) &value else value,
-        .index = index,
-    });
-
-    return self.state.constant_name.items[self.state.offsets.items[index]];
-}
-
-const Constant = struct { name: []const u8, type_expr: ?u32, value: u32, exported: bool };
-
-fn constant(source: anytype, offset: u32) Constant {
-    return .{
-        .name = source.constant_name[offset],
-        .type_expr = source.constant_type_expr[offset],
-        .value = source.constant_value[offset],
-        .exported = source.constant_exported[offset],
-    };
+    return zx.columns.view([]const u8, result.name);
 }
 
 pub fn appendFunction(self: *Self, allocator: std.mem.Allocator, source: anytype, parameter_base: u32) std.mem.Allocator.Error!void {
-    const entry = @import("generated_auxiliary_function");
-    const ValueField = @FieldType(Input(entry.executeState), "value");
-    const value = borrow(Child(ValueField), source.*);
-
-    const input: Input(entry.executeState) = .{
-        .state = self.state,
-        .value = if (@typeInfo(ValueField) == .pointer) &value else value,
-        .parameter_base = parameter_base,
-    };
-
-    try self.apply(allocator, entry, input);
+    _ = try self.apply(allocator, @import("generated_auxiliary_function"), .{ .value = source.*, .parameter_base = parameter_base });
 }
 
 pub fn containsSeedFunction(self: *const Self, name: []const u8) bool {
@@ -130,21 +91,37 @@ pub fn assembleSeed(self: *const Self, allocator: std.mem.Allocator, nodes: *@im
     return .{ .start = first.start, .len = first.len + middle.len + last.len };
 }
 
-fn apply(self: *Self, allocator: std.mem.Allocator, comptime entry: type, input: Input(entry.executeState)) std.mem.Allocator.Error!void {
-    const parameter = @typeInfo(@TypeOf(entry.executeState)).@"fn".param_types[1].?;
-    const output = entry.executeState(allocator, if (@typeInfo(parameter) == .pointer) &input else input) catch |err| return failure(err);
+fn apply(self: *Self, allocator: std.mem.Allocator, comptime entry: type, factors: anytype) std.mem.Allocator.Error!Payload(entry.executeState) {
+    const Parameter = @typeInfo(@TypeOf(entry.executeState)).@"fn".param_types[1].?;
+    const Request = Child(Parameter);
+    var input: Request = undefined;
+    const column = if (@hasField(Request, "source")) "source" else "value";
+    const Field = @FieldType(Request, column);
+    const descriptor = borrow(Child(Field), @field(factors, column));
 
-    if (!output.valid) return error.OutOfMemory;
+    input.state = zx.columns.view(@FieldType(Request, "state"), self.state);
 
-    self.state = output.state;
+    @field(input, column) = if (@typeInfo(Field) == .pointer) &descriptor else descriptor;
+
+    inline for (@typeInfo(@TypeOf(factors)).@"struct".field_names) |name| {
+        if (comptime !std.mem.eql(u8, name, column)) @field(input, name) = @field(factors, name);
+    }
+
+    const result = entry.executeState(allocator, if (@typeInfo(Parameter) == .pointer) &input else input) catch |err| return failure(err);
+
+    if (!result.valid) return error.OutOfMemory;
+
+    self.state = zx.columns.view(State, result.state);
+
+    return result;
+}
+
+fn Payload(comptime function: anytype) type {
+    return @typeInfo(@typeInfo(@TypeOf(function)).@"fn".return_type.?).error_union.payload;
 }
 
 fn Child(comptime Value: type) type {
     return if (@typeInfo(Value) == .pointer) std.meta.Child(Value) else Value;
-}
-
-fn Input(comptime function: anytype) type {
-    return Child(@typeInfo(@TypeOf(function)).@"fn".param_types[1].?);
 }
 
 fn borrow(comptime Target: type, source: anytype) Target {

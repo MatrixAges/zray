@@ -33,3 +33,25 @@ export type CacheInput = {
     zig_archive_base: string,
     zig_archive_path: string
 }
+
+export enum ArchiveFormat {
+    Zip,
+    Xz,
+    Gzip
+}
+
+export type ArchiveRequest = {
+    format: ArchiveFormat,
+    directory: string,
+    bytes: u8[]
+}
+
+export type FileProbe = {
+    directory: string,
+    path: string
+}
+
+export declare function clearToolchainStaging(io, path: string): void throws
+export declare function openCache(io, path: string): bool throws
+export declare function regularFile(io, probe: FileProbe): bool throws
+export declare function extractArchive(allocator, io, request: ArchiveRequest?): void throws

@@ -1,13 +1,51 @@
 <Module>
     <Type from="model" as="External" />
 
-    <Args in={External.Input} out={External.Output} />
+    <Args in={External.Source} out={External.Published} />
 
-    <Call fn="callee" in={$in} />
+    <Call fn="../../ast/rows/origin" in={$in.writer} />
+
+    <Call
+        fn="callee"
+        in={[
+            $in,
+            $ctx.origin
+        ]}
+    />
 
     <Call fn="arguments" />
     <Call fn="invoke" />
     <Call fn="finish" />
 
-    <Return value={$ctx.finish} />
+    <Call fn="model.requireAllocation" in={$ctx.finish.valid} />
+
+    <Call
+        fn="model.publishAstRows"
+        in={[
+            $in.writer,
+            {
+                expression: {
+                    source: $ctx.finish.expressions,
+                    forms: $ctx.finish.forms,
+                    ownership: External.AstPayloadOwnership.Owned
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="../../ast/statements/publish_span"
+        in={{
+            writer: $in.writer,
+            rows: $ctx.finish.statements,
+            ownership: External.AstPayloadOwnership.BorrowingText
+        }}
+    />
+
+    <Return
+        value={{
+            span: $ctx.publish_span,
+            uses_allocator: $ctx.finish.uses_allocator
+        }}
+    />
 </Module>

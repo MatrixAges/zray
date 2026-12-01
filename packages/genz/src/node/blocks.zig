@@ -16,70 +16,42 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
         const Self = @This();
         storage: *Storage,
         scratch: std.mem.Allocator,
-        parts: if (generated) std.ArrayList(u64) else std.MultiArrayList(Span) = .empty,
-        last: if (generated) u64 else Span = if (generated) 0 else .{ .start = 0, .len = 0 },
+        parts: std.ArrayList(u64) = .empty,
+        last: u64 = 0,
         pub fn deinit(self: *Self) void {
             self.parts.deinit(self.scratch);
         }
 
         pub fn clearRetainingCapacity(self: *Self) void {
-            if (generated) {
-                self.parts.clearRetainingCapacity();
+            self.parts.clearRetainingCapacity();
 
-                self.last = 0;
-            } else {
-                self.parts.shrinkRetainingCapacity(0);
-
-                self.last = .{ .start = 0, .len = 0 };
-            }
+            self.last = 0;
         }
         pub fn append(self: *Self, span: Span) std.mem.Allocator.Error!void {
-            if (generated) {
-                const entry = @import("generated_node_span_append");
-
-                const input: std.meta.Child(entry.Input) = .{
-                    .last = self.last,
-                    .span = @bitCast(Pair{ .count = span.len, .start = span.start }),
-                };
-
-                var fixed = std.heap.FixedBufferAllocator.init(&.{});
-                const result = zx.columns.invoke(entry.executeValue, fixed.allocator(), &input) catch unreachable;
-
-                if (result.emit) |emitted| try self.parts.append(self.scratch, emitted);
-
-                self.last = result.last;
-
-                return;
-            }
-
-            if (span.len == 0) return;
-
-            if (self.last.len == 0) {
-                self.last = span;
-            } else if (self.last.start + self.last.len == span.start) {
-                self.last.len += span.len;
-            } else {
-                try self.parts.append(self.scratch, self.last);
-
-                self.last = span;
-            }
+            return self.merge(&.{}, @bitCast(Pair{ .count = span.len, .start = span.start }), false);
         }
         pub fn extend(self: *Self, suffix: *const Self) std.mem.Allocator.Error!void {
-            const entry = @import("generated_node_span_extend");
+            return self.merge(suffix.parts.items, suffix.last, self == suffix);
+        }
+        fn merge(self: *Self, parts: []const u64, last: u64, aliases: bool) std.mem.Allocator.Error!void {
+            const entry = @import("generated_node_span_merge");
 
             const input: std.meta.Child(entry.Input) = .{
                 .last = self.last,
-                .parts = suffix.parts.items,
-                .tail = suffix.last,
+                .parts = parts,
+                .tail = last,
             };
 
             var fixed = std.heap.FixedBufferAllocator.init(&.{});
             const result = zx.columns.invoke(entry.executeValue, fixed.allocator(), &input) catch unreachable;
 
-            try self.parts.ensureUnusedCapacity(self.scratch, @intCast(result.additional));
-            if (result.emit) |span| self.parts.appendAssumeCapacity(span);
+            try self.parts.ensureUnusedCapacity(self.scratch, @intCast(result.count));
+            if (result.head) |span| self.parts.appendAssumeCapacity(span);
             if (result.bridge) |span| self.parts.appendAssumeCapacity(span);
-            if (result.remaining != 0) self.parts.appendSliceAssumeCapacity(suffix.parts.items[1..][0..@intCast(result.remaining)]);
+
+            const remaining = if (aliases and result.suffix.len != 0) self.parts.items[1..][0..result.suffix.len] else result.suffix;
+
+            self.parts.appendSliceAssumeCapacity(remaining);
 
             self.last = result.last;
         }
@@ -92,21 +64,7 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
         fn collectSpan(self: *Self, allocator: std.mem.Allocator, comptime at_tail: bool) std.mem.Allocator.Error!Span {
             const rows = &@field(self.storage, field);
 
-            if (generated) return collectSource(Span, allocator, rows, &.{}, &.{}, self.parts.items, self.last, at_tail);
-
-            if (self.parts.len == 0) {
-                if (!at_tail) return self.last;
-                if (self.last.len == 0) return .{ .start = @intCast(rows.tags.items.len), .len = 0 };
-                if (self.last.start + self.last.len == rows.tags.items.len) return self.last;
-
-                return collectSeed(Span, allocator, rows, &.{self.last.start}, &.{self.last.len}, true);
-            }
-
-            try self.parts.append(self.scratch, self.last);
-
-            defer self.parts.shrinkRetainingCapacity(self.parts.len - 1);
-
-            return collectSeed(Span, allocator, rows, self.parts.items(.start), self.parts.items(.len), at_tail);
+            return build(Span, allocator, rows, &.{}, &.{}, self.parts.items, self.last, at_tail, null);
         }
     };
 }
@@ -114,25 +72,21 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
 /// The supplied spans refer to previously committed statements.
 pub fn join(allocator: std.mem.Allocator, storage: *Storage, starts: []const u32, counts: []const u32) std.mem.Allocator.Error!node.Block {
     return if (generated)
-        collectSource(node.Block, allocator, &storage.statements, starts, counts, &.{}, 0, false)
+        build(node.Block, allocator, &storage.statements, starts, counts, &.{}, 0, false, null)
     else
         collectSeed(node.Block, allocator, &storage.statements, starts, counts, false);
 }
 
 pub fn joinStatementSpans(allocator: std.mem.Allocator, storage: *Storage, spans: []const u64, at_tail: bool) std.mem.Allocator.Error!node.Block {
-    return collectSource(node.Block, allocator, &storage.statements, &.{}, &.{}, spans, 0, at_tail);
+    return build(node.Block, allocator, &storage.statements, &.{}, &.{}, spans, 0, at_tail, null);
 }
 
 /// Publish a block at the end of the statement table so a caller can append to it.
 pub fn tail(allocator: std.mem.Allocator, storage: *Storage, starts: []const u32, counts: []const u32) std.mem.Allocator.Error!node.Block {
     return if (generated)
-        collectSource(node.Block, allocator, &storage.statements, starts, counts, &.{}, 0, true)
+        build(node.Block, allocator, &storage.statements, starts, counts, &.{}, 0, true, null)
     else
         collectSeed(node.Block, allocator, &storage.statements, starts, counts, true);
-}
-
-fn collectSource(comptime Span: type, allocator: std.mem.Allocator, rows: anytype, starts: []const u32, counts: []const u32, parts: []const u64, last: u64, at_tail: bool) std.mem.Allocator.Error!Span {
-    return build(Span, allocator, rows, starts, counts, parts, last, at_tail, null);
 }
 
 pub fn appendSpans(allocator: std.mem.Allocator, storage: *Storage, request: anytype) std.mem.Allocator.Error!void {
@@ -146,7 +100,7 @@ pub fn appendSpans(allocator: std.mem.Allocator, storage: *Storage, request: any
 }
 
 fn build(comptime Span: type, allocator: std.mem.Allocator, rows: anytype, starts: []const u32, counts: []const u32, parts: []const u64, last: u64, at_tail: bool, append_count: ?u64) std.mem.Allocator.Error!Span {
-    const entry = @import("generated_node_block_build");
+    const entry = @import("generated_node_block_collect");
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -159,27 +113,25 @@ fn build(comptime Span: type, allocator: std.mem.Allocator, rows: anytype, start
         .counts = counts,
         .parts = parts,
         .last = last,
-        .end = rows.tags.items.len,
         .at_tail = at_tail,
         .append_count = append_count,
-        .source_tags = std.mem.sliceAsBytes(rows.tags.items),
-        .source_offsets = rows.offsets.items,
+        .sources = &.{ .tags = std.mem.sliceAsBytes(rows.tags.items), .offsets = rows.offsets.items },
     };
 
     const result = zx.columns.invoke(entry.executeValue, fallback.allocator(), &input) catch |err| return failure(err);
 
-    if (result.append) {
-        try rows.tags.ensureUnusedCapacity(allocator, result.tags.len);
-        try rows.offsets.ensureUnusedCapacity(allocator, result.offsets.len);
+    try rows.tags.ensureUnusedCapacity(allocator, result.tags.len);
+    try rows.offsets.ensureUnusedCapacity(allocator, result.offsets.len);
 
-        @memcpy(std.mem.sliceAsBytes(rows.tags.unusedCapacitySlice()[0..result.tags.len]), result.tags);
-        @memcpy(rows.offsets.unusedCapacitySlice()[0..result.offsets.len], result.offsets);
+    const tags = rows.tags.unusedCapacitySlice()[0..result.tags.len];
 
-        rows.tags.items.len += result.tags.len;
-        rows.offsets.items.len += result.offsets.len;
-    }
+    @memcpy(std.mem.sliceAsBytes(tags), result.tags);
 
-    return .{ .start = @intCast(result.start), .len = @intCast(result.count) };
+    rows.tags.items.len += result.tags.len;
+
+    rows.offsets.appendSliceAssumeCapacity(result.offsets);
+
+    return .{ .start = result.start, .len = result.len };
 }
 
 fn collectSeed(comptime Span: type, allocator: std.mem.Allocator, rows: anytype, starts: []const u32, counts: []const u32, at_tail: bool) std.mem.Allocator.Error!Span {

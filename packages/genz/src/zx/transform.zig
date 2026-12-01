@@ -20,7 +20,6 @@ fn lowerSeed(self: *Lower, id: ir.ExprId, value: ir.Transform) Lower.Error!node.
     defer self.state_symbols.restore(state_symbols);
 
     if (value.kind == .every or value.kind == .some) return @import("predicates/seed.zig").lower(self, value);
-    if (try @import("simd/seed/root.zig").lower(self, id, value)) |result| return result;
 
     var body: Statements = .empty;
     const source = try aggregate.bind(self, &body, try @import("state_value/list.zig").expression(self, value.target));

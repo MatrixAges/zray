@@ -1,0 +1,44 @@
+<Module>
+    <Type from="publication_model" as="Resolution" />
+
+    <Args in={Resolution.Input} out={Resolution.Output} />
+
+    <Call module="../resolve" in={$in} />
+
+    <If on={$ctx.resolve.publish}>
+        <Call
+            fn="publication_target"
+            in={{
+                base: $in.request.context.base,
+                shared: $in.shared,
+                origin_count: $ctx.resolve.origins.ids.length
+            }}
+        />
+
+        <Call
+            module="../merging/publication/write"
+            in={{
+                ...$ctx.publication_target,
+                delta: $ctx.resolve.delta,
+                origins: $ctx.resolve.origins
+            }}
+        />
+
+        <Return
+            value={{
+                id: $ctx.resolve.id,
+                cache: $ctx.resolve.cache,
+                diagnostic: $ctx.resolve.diagnostic,
+                publication: $ctx.write
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            id: $ctx.resolve.id,
+            cache: $ctx.resolve.cache,
+            diagnostic: $ctx.resolve.diagnostic
+        }}
+    />
+</Module>

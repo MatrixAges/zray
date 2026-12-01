@@ -1,0 +1,94 @@
+<Module>
+    <Type from="model" as="Binding" />
+
+    <Args in={Binding.Input} out={Binding.Snapshot} />
+
+    <Call fn="snapshot" in={{}} />
+
+    <If on={$in.reexports != null}>
+        <Call module="../reexports/build" in={$in.reexports} />
+
+        <Return
+            value={{
+                valid: $ctx.build.valid,
+                ast: {
+                    ...$ctx.snapshot,
+                    expressions: {
+                        ...$ctx.snapshot.expressions,
+                        ...$ctx.build.expressions
+                    },
+                    declarations: {
+                        ...$ctx.snapshot.declarations,
+                        ...$ctx.build.declarations
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.bootstrap != null}>
+        <Call module="../reexports/bootstrap" in={$in.bootstrap} />
+
+        <Return
+            value={{
+                valid: $ctx.bootstrap.valid,
+                ast: {
+                    ...$ctx.snapshot,
+                    expressions: {
+                        ...$ctx.snapshot.expressions,
+                        ...$ctx.bootstrap.expressions
+                    },
+                    declarations: {
+                        ...$ctx.snapshot.declarations,
+                        ...$ctx.bootstrap.declarations
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.emit != null}>
+        <Call
+            fn="../result"
+            in={{
+                emit: $in.emit
+            }}
+        />
+
+        <Return
+            value={{
+                valid: $ctx.result.valid,
+                ast: {
+                    ...$ctx.snapshot,
+                    expressions: {
+                        ...$ctx.snapshot.expressions,
+                        ...$ctx.result.expressions
+                    },
+                    declarations: {
+                        ...$ctx.snapshot.declarations,
+                        ...$ctx.result.declarations
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Call fn="../c_adapter" in={{}} />
+
+    <Return
+        value={{
+            valid: $ctx.c_adapter.valid,
+            ast: {
+                ...$ctx.snapshot,
+                expressions: {
+                    ...$ctx.snapshot.expressions,
+                    ...$ctx.c_adapter.expressions
+                },
+                declarations: {
+                    ...$ctx.snapshot.declarations,
+                    ...$ctx.c_adapter.declarations
+                }
+            }
+        }}
+    />
+</Module>

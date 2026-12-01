@@ -1,0 +1,24 @@
+import type { ReadColumn } from "memory"
+import type { Copy } from "../model"
+
+export type Span = {
+    offsets: u64[],
+    size: u64
+}
+
+export type Reuse = Span & {
+    positions: u64[]
+}
+
+export type Input = {
+    items: ReadColumn,
+    count: u64,
+    limit: u64,
+    positions?: u64[],
+    reuse?: Reuse
+}
+
+export type Output = {
+    copy: Copy,
+    size: u64
+}

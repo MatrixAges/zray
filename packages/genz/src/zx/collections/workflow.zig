@@ -12,9 +12,9 @@ const Conversion = std.meta.Child(@FieldType(Input, "conversion"));
 const ConversionSource = std.meta.Child(@FieldType(Conversion, "source"));
 const element_emission = @import("../state_value/element_emission.zig");
 const Error = Lower.Error;
-const Work = @import("branch.zig");
 const generated = @import("genz_options").generated_analysis;
 const ComparisonRows = if (generated) std.meta.Child(@FieldType(entry.zx_pending, "store_1")) else void;
+const Sequence = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
 
 pub const Comparisons = struct {
     rows: std.ArrayList(ir.TypeId) = .empty,
@@ -30,12 +30,11 @@ pub const Comparisons = struct {
 
 const Host = struct {
     owner: *Comparisons,
-    work: *Work,
     allocator: std.mem.Allocator,
-    store_0: *Work.View,
+    store_0: *Sequence,
     store_1: *const ComparisonRows,
     pub fn commit(self: Host, pending: anytype) Error!void {
-        try self.work.runCollectionWork(self.store_0, pending.store_0);
+        if (pending.store_0) |next| self.store_0.* = next;
 
         const rows = pending.store_1 orelse return;
 
@@ -104,14 +103,12 @@ pub fn run(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only
 
     const comparisons = self.comparisons;
     const comparison_view: ComparisonRows = &comparisons.view;
-    var work: Work = .{ .lowering = self };
-    var work_view: Work.View = &work.state;
+    var sequence: Sequence = &.{ .parts = &.{}, .last = 0 };
 
     const host: Host = .{
         .owner = comparisons,
-        .work = &work,
         .allocator = self.allocator,
-        .store_0 = &work_view,
+        .store_0 = &sequence,
         .store_1 = &comparison_view,
     };
 

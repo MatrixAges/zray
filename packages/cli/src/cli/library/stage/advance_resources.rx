@@ -1,0 +1,11 @@
+<Module>
+    <Type from="model" as="Stage" />
+
+    <Args in={Stage.Input} out={Stage.Input} />
+
+    <Loop on={$in.phase == Stage.Phase.Resources}>
+        <Call module="write" in={$in} />
+    </Loop>
+
+    <Return value={$ctx.write} />
+</Module>

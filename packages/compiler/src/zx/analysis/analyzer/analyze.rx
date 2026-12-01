@@ -2,20 +2,38 @@
     <Type from="context" as="Context" />
     <Type from="output" as="Output" />
 
-    <Args in={Context.HostInput} out={Output.ModuleOutput} />
+    <Args in={Context.HostInput} out={Output.HostOutput} />
 
     <Call fn="../constants/borrowed_values" in={$in.context.constant_rows} />
 
     <Call
-        module="analyze_module"
+        fn="host_context"
         in={{
-            ...$in,
-            context: {
-                ...$in.context.omit(["constant_rows"]),
-                constant_imports: $ctx.borrowed_values
-            }
+            ...$in.context.omit(["constant_rows"]),
+            constant_imports: $ctx.borrowed_values
         }}
     />
 
-    <Return value={$ctx.analyze_module} />
+    <Call
+        module="analyze_module"
+        in={{
+            ...$in.omit(["borrow_body"]),
+            context: $ctx.host_context
+        }}
+    />
+
+    <Call
+        fn="../publication/module/types"
+        in={{
+            mode: $in.context.mode,
+            borrow_body: $in.borrow_body
+        }}
+    />
+
+    <Return
+        value={{
+            analysis: $ctx.analyze_module,
+            borrow_prefix: $ctx.types
+        }}
+    />
 </Module>

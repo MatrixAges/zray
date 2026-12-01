@@ -1,0 +1,16 @@
+<Module>
+    <Type from="../../store/state/model" as="State" />
+    <Type from="measure" as="Output" />
+
+    <Args in={State.Input} out={Output.Output?} />
+
+    <Call module="../../store/state/build" in={$in} />
+
+    <If on={$ctx.build == null}>
+        <Return value={null} />
+    </If>
+
+    <Call fn="measure" in={$ctx.build ?? []} />
+
+    <Return value={$ctx.measure} />
+</Module>

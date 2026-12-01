@@ -6,13 +6,6 @@ const Consumer = @import("../iteration_consumer.zig").Consumer;
 pub fn lower(self: *Lower, symbol: ir.SymbolId, value: ir.ExprId, result: ir.ExprId, layout: bool) Lower.Error!?node.ExpressionId {
     if (self.cache.contains(value)) return null;
     if (self.program.expression(value).value != .iteration) return null;
-
-    if (!self.cache.contains(result)) {
-        const selected = Consumer{ .symbol = symbol, .result = result, .layout = layout };
-
-        if (try @import("../simd/seed/root.zig").Iteration.lower(self, self.program.expression(value).value.iteration, selected)) |vector| return vector;
-    }
-
     if (self.transaction()) return null;
 
     var payload = self.program.typeOf(self.program.expression(result).type_id);

@@ -14,17 +14,10 @@ pub const Variant = enum {
     regular,
     value,
     pub fn member(self: Variant) []const u8 {
-        if (!generated) return switch (self) {
+        return switch (self) {
             .regular => "call",
             .value => "callValue",
         };
-
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-        return @import("generated_function_reference_member").executeIn(fixed.allocator(), switch (self) {
-            .regular => .Regular,
-            .value => .Value,
-        }) catch unreachable;
     }
     pub fn name(self: Variant, allocator: std.mem.Allocator, id: ir.FunctionId) std.mem.Allocator.Error![]const u8 {
         if (!generated) return if (self == .regular)

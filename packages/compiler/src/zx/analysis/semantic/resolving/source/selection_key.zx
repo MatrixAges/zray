@@ -1,0 +1,39 @@
+import item from "./item"
+import node from "./node"
+
+import type { Name, Source } from "./model"
+
+export type Input = {
+    source: Source
+    position: u64
+}
+
+export type Output = {
+    name: Name
+    next: u64
+}
+
+export default function (in: Input): Output {
+    const { source, position } = in
+
+    const native = source.native
+
+    if (native != null) {
+        return {
+            name: native.keys[position],
+            next: position + 1
+        }
+    }
+
+    const edge = item(in)
+
+    const value = node({
+        source,
+        reference: edge.value
+    })
+
+    return {
+        name: value.name,
+        next: edge.next
+    }
+}

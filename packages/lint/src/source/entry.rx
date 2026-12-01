@@ -7,21 +7,22 @@
     <If on={$in.edits != null}>
         <Call
             fn="edit_parts"
-            in={{
-                source: $in.source,
-                edits: $in.edits
-            }}
+            in={[
+                $in.source,
+                $in.edits
+            ]}
         />
 
-        <Return
-            value={{
-                has_edits: false,
+        <Call
+            fn="report"
+            in={{
                 first_start: 0,
                 first_end: 0,
-                formatted: [],
                 parts: $ctx.edit_parts
             }}
         />
+
+        <Return value={$ctx.report} />
     </If>
 
     <Call
@@ -35,36 +36,38 @@
 
     <If on={!$in.apply}>
         <Call
-            fn="../syntax/style/walk"
-            in={{
-                source: $in.source,
-                body: $ctx.parsed_view.tree,
-                header: $ctx.parsed_view.header
-            }}
+            fn="style_input"
+            in={[
+                $in.source,
+                $ctx.parsed_view
+            ]}
         />
 
+        <Call fn="../syntax/style/walk" />
+
         <If on={$ctx.walk != null}>
-            <Return
-                value={{
-                    has_edits: false,
+            <Call
+                fn="report"
+                in={{
                     first_start: $ctx.walk.span.start,
                     first_end: $ctx.walk.span.end,
-                    formatted: [],
                     message: $ctx.walk.message,
                     style: !$ctx.walk.naming,
                     naming: $ctx.walk.naming
                 }}
             />
+
+            <Return value={$ctx.report} />
         </If>
     </If>
 
     <If on={$ctx.parsed_view.header != null}>
         <Call
             fn="../syntax/spacing_header"
-            in={{
-                source: $in.source,
-                header: $ctx.parsed_view.header
-            }}
+            in={[
+                $in.source,
+                $ctx.parsed_view.header
+            ]}
         />
 
         <Call
@@ -81,11 +84,11 @@
 
         <Call
             fn="../spacing/body"
-            in={{
-                source: $in.source,
-                comments: $ctx.spacing_header.comments,
-                boundaries: $ctx.boundaries
-            }}
+            in={[
+                $in.source,
+                $ctx.spacing_header.comments,
+                $ctx.boundaries
+            ]}
         />
 
         <Call
@@ -100,20 +103,22 @@
         <If on={$in.apply}>
             <Call
                 fn="apply_edits"
-                in={{
-                    source: $in.source,
-                    edits: $ctx.merge
-                }}
+                in={[
+                    $in.source,
+                    $ctx.merge
+                ]}
             />
 
-            <Return
-                value={{
-                    has_edits: false,
+            <Call
+                fn="report"
+                in={{
                     first_start: 0,
                     first_end: 0,
                     formatted: $ctx.apply_edits
                 }}
             />
+
+            <Return value={$ctx.report} />
 
             <Else>
                 <Call fn="first_edit" in={$ctx.merge} />
@@ -123,12 +128,14 @@
         </If>
     </If>
 
-    <Return
-        value={{
-            has_edits: false,
+    <Call
+        fn="report"
+        in={{
             first_start: 0,
             first_end: 0,
             formatted: $in.source
         }}
     />
+
+    <Return value={$ctx.report} />
 </Module>

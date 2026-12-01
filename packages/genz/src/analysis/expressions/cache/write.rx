@@ -1,0 +1,36 @@
+<Module>
+    <Type from="write_model" as="Cache" />
+
+    <Args in={Cache.Input} out={Cache.Output} />
+
+    <If on={$in.dense != null || $in.sparse != null}>
+        <Call fn="../../aggregate/operands/observe" in={$in} />
+
+        <Return
+            value={{
+                ...$ctx.observe,
+                previous: null
+            }}
+        />
+    </If>
+
+    <Call fn="write_model.capacity" in={$in.state} />
+
+    <Call
+        fn="write_model.exchange"
+        in={{
+            ...$in.pick([
+                "key",
+                "value"
+            ]),
+            state: $ctx.capacity
+        }}
+    />
+
+    <Return
+        value={{
+            ...$ctx.exchange,
+            prior: 0
+        }}
+    />
+</Module>

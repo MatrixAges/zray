@@ -1,0 +1,20 @@
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import type { Input as Binary } from "../../expressions/evaluate/binary/model"
+import type { Cursor } from "./model"
+
+export type Input = Cursor
+
+export type Output = Binary
+
+export default function (in: Input): Output {
+    return {
+        frame: in.frame,
+        writer: in.writer,
+        expressions: in.binary_expressions,
+        types: in.types,
+        operator: BinaryOperator.Equal,
+        left_ir: in.first[in.index],
+        right_ir: in.second[in.index]
+    }
+}

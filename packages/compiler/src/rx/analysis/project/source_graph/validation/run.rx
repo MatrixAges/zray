@@ -1,0 +1,39 @@
+<Module>
+    <Type from="model" as="Validation" />
+
+    <Args in={Validation.Request} out={Validation.Output} />
+
+    <Call module="../../../../dependency_graph/validate_selection" in={$in} />
+
+    <If on={$ctx.validate_selection.message != null}>
+        <Call
+            fn="site"
+            in={{
+                sources: $in.sources,
+                result: $ctx.validate_selection
+            }}
+        />
+
+        <Return
+            value={{
+                count: $ctx.validate_selection.count,
+                order: $ctx.validate_selection.order,
+                diagnostic: {
+                    ...$ctx.site,
+                    owner: $ctx.validate_selection.owner,
+                    message: $ctx.validate_selection.message
+                }
+            }}
+        />
+    </If>
+
+    <Call fn="selected" in={$ctx.validate_selection.marks} />
+
+    <Return
+        value={{
+            count: $ctx.validate_selection.count,
+            order: $ctx.validate_selection.order,
+            selected: $ctx.selected
+        }}
+    />
+</Module>

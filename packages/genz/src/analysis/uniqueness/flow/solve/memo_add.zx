@@ -35,12 +35,14 @@ export default function (in: Input): Output {
         next: state => {
             const record = records[state.position]
 
-            const target = publish({
-                keys: state.keys,
-                buckets: state.buckets,
-                current: state.rows.length,
-                digest: record.key
-            })
+            const target = publish([
+                {
+                    keys: state.keys,
+                    current: state.rows.length,
+                    digest: record.key
+                },
+                state.buckets
+            ])
 
             if (target.bucket == null) {
                 state.rows[target.row] = record.rows

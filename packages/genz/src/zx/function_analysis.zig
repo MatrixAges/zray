@@ -3,9 +3,10 @@ const zx = @import("zx");
 const ir = zx.ir;
 pub const Uniqueness = @import("uniqueness/root.zig");
 const Self = @This();
+const generated_analysis = @import("genz_options").generated_analysis;
 
 pub const Entry = struct {
-    pub const Flags = if (@import("genz_options").generated_analysis)
+    pub const Flags = if (generated_analysis)
         std.meta.Child(@import("generated_entry_flags").Output)
     else
         @import("entry_flags/seed.zig").Flags;
@@ -20,7 +21,7 @@ pub const Entry = struct {
     };
 
     pub fn analyze(workspace: std.mem.Allocator, program: ir.Program, functions: Functions) std.mem.Allocator.Error!Flags {
-        if (!@import("genz_options").generated_analysis) return @import("entry_flags/seed.zig").analyze(program, functions);
+        if (!generated_analysis) return @import("entry_flags/seed.zig").analyze(program, functions);
 
         const generated = @import("generated_analysis_reentry");
         const Input = std.meta.Child(generated.Input);
@@ -47,10 +48,7 @@ pub const Entry = struct {
             .tasks = functions.tasks,
         };
 
-        const output = zx.columns.invoke(generated.executeValue, scratch.allocator(), &input) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => unreachable,
-        };
+        const output = zx.columns.invoke(generated.executeValue, scratch.allocator(), &input) catch |err| return @import("construction/publication.zig").failure(err);
 
         return zx.columns.view(Flags, output);
     }
@@ -85,7 +83,7 @@ pub fn hasValueEntry(self: Self) bool {
 }
 
 pub fn hasStateEntry(self: Self, program: ir.Program) bool {
-    if (!@import("genz_options").generated_analysis) return !program.type_only and self.entry_flags.value and !self.entry_flags.tasks and
+    if (!generated_analysis) return !program.type_only and self.entry_flags.value and !self.entry_flags.tasks and
         (self.value.state.represented(program, program.output_type) or self.value.state.represented(program, program.input_type) or self.value.state.inlineRows(program, program.input_type));
 
     return @import("entry.zig").Policy.select(.{
@@ -101,7 +99,7 @@ pub fn hasStateEntry(self: Self, program: ir.Program) bool {
 /// Whether the entry of `program` has `executeIn`: a body that starts tasks shares its allocator between threads, so
 /// it runs in the arena `execute` lends alone.
 pub fn hasAllocatorEntry(self: Self) bool {
-    if (!@import("genz_options").generated_analysis) return !self.entry_flags.tasks;
+    if (!generated_analysis) return !self.entry_flags.tasks;
 
     return @import("entry.zig").Policy.allocator(self.entry_flags.tasks);
 }
@@ -170,32 +168,48 @@ pub const Source = union(enum) {
 
 fn analyzeFrom(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, source: Source, memo: ?*Uniqueness.Memo, comptime concurrent: bool) std.mem.Allocator.Error!Self {
     var building = BasisBuild{ .allocator = allocator, .workspace = workspace, .program = &program, .source = source, .memo = memo };
+    const plan = schedule(source, concurrent);
+    const thread = if (plan.basis == .Concurrent) std.Thread.spawn(.{}, BasisBuild.run, .{&building}) catch null else null;
 
-    if (@import("genz_options").generated_analysis) return Workflow.build(building, exported, concurrent);
+    if (plan.basis != .Ready and thread == null) building.run();
 
-    const thread: ?std.Thread = if (concurrent and source == .build) std.Thread.spawn(.{}, BasisBuild.run, .{&building}) catch null else null;
+    const facts = if (generated_analysis)
+        @import("function_analysis/generated.zig").analyze(allocator, workspace, program, exported)
+    else
+        remainingSeed(allocator, program, exported);
 
-    if (thread == null) building.run();
+    if (thread) |worker| worker.join();
 
-    const others = remainingSeed(allocator, program, exported);
-
-    if (thread) |running| running.join();
-
-    var value = try others;
+    var value = try facts;
 
     try building.result;
 
     value.basis = source.basis();
 
-    value.uniqueness = if (concurrent)
-        try Uniqueness.analyzeConcurrent(allocator, workspace, program, exported, value.basis, value.return_allocations, memo)
+    const ownership = if (plan.concurrent_ownership) &Uniqueness.analyzeConcurrent else &Uniqueness.analyze;
+    value.uniqueness = try ownership(allocator, workspace, program, exported, value.basis, value.return_allocations, memo);
 
-    else
-        try Uniqueness.analyze(allocator, workspace, program, exported, value.basis, value.return_allocations, memo);
-
-    value.entry_flags = try Entry.analyze(workspace, program, .{ .local = value.value.local, .pure = value.value.pure, .io = value.io, .process = value.process, .tasks = value.tasks });
+    if (!generated_analysis) value.entry_flags = try Entry.analyze(workspace, program, .{ .local = value.value.local, .pure = value.value.pure, .io = value.io, .process = value.process, .tasks = value.tasks });
 
     return value;
+}
+
+const schedule_entry = @import("generated_analysis_workflow");
+
+const Schedule = if (generated_analysis) @typeInfo(@typeInfo(@TypeOf(schedule_entry.executeValue)).@"fn".return_type.?).error_union.payload else struct {
+    basis: enum { Ready, Serial, Concurrent },
+    concurrent_ownership: bool,
+};
+
+fn schedule(source: Source, concurrent: bool) Schedule {
+    if (generated_analysis) {
+        var fixed = std.heap.FixedBufferAllocator.init(&.{});
+        const input: std.meta.Child(schedule_entry.Input) = .{ .build = source == .build, .concurrent = concurrent };
+
+        return zx.columns.invoke(schedule_entry.executeValue, fixed.allocator(), &input) catch unreachable;
+    }
+
+    return .{ .basis = if (source == .ready) .Ready else if (concurrent) .Concurrent else .Serial, .concurrent_ownership = concurrent };
 }
 
 /// Each function's output holds no part of its input when the input is no descendant of it; every function walks the
@@ -280,39 +294,5 @@ pub const BasisBuild = struct {
 
     fn init(self: *BasisBuild, basis: *Uniqueness.Basis) std.mem.Allocator.Error!void {
         basis.* = try Uniqueness.Basis.create(self.allocator, self.workspace, self.program.*, self.memo);
-    }
-};
-
-pub const Workflow = struct {
-    const Analysis = Self;
-    const facts = @import("function_analysis/generated.zig");
-    const failure = @import("construction/publication.zig").failure;
-    const Error = std.mem.Allocator.Error;
-
-    pub fn build(work: Analysis.BasisBuild, exported: []const ir.FunctionId, concurrent: bool) Error!Analysis {
-        const entry = @import("generated_analysis_workflow");
-        const input: std.meta.Child(entry.Input) = .{ .build = work.source == .build, .concurrent = concurrent };
-        var scheduler = std.heap.ArenaAllocator.init(work.workspace);
-
-        defer scheduler.deinit();
-
-        const plan = entry.executeIn(scheduler.allocator(), &input) catch |err| return failure(err);
-        var basis = work;
-        const thread = if (plan.basis == .Concurrent) std.Thread.spawn(.{}, Analysis.BasisBuild.run, .{&basis}) catch null else null;
-
-        if (plan.basis != .Ready and thread == null) basis.run();
-
-        const collected = facts.analyze(work.allocator, work.workspace, work.program.*, exported, work.source.basis());
-
-        if (thread) |worker| worker.join();
-
-        var output = try collected;
-
-        try basis.result;
-
-        const ownership = if (plan.concurrent_ownership) &Uniqueness.analyzeConcurrent else &Uniqueness.analyze;
-        output.uniqueness = try ownership(work.allocator, work.workspace, work.program.*, exported, output.basis, output.return_allocations, work.memo);
-
-        return output;
     }
 };

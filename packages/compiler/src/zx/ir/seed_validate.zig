@@ -21,8 +21,6 @@ pub fn validate(allocator: std.mem.Allocator, program: ir.Program, verified: usi
     for (verified..program.functions.count()) |function_index| {
         const item = program.functions.at(function_index);
 
-        if (!item.symbols.validStructure()) return invalid();
-
         for (0..item.expressions.count()) |expression_index| {
             const expression = item.expressions.at(expression_index);
 
@@ -44,7 +42,7 @@ pub fn validate(allocator: std.mem.Allocator, program: ir.Program, verified: usi
             if (external.expand_tuple and program.typeOf(item.input_type) != .tuple) return invalid();
 
             if (external.input) |shape| {
-                if (!SeedNativeType.validate(program, external.module, item.input_type, shape, 0)) return invalid();
+                if (!SeedNativeType.validate(program, external.module, item.input_type, shape)) return invalid();
             }
 
             continue;
@@ -89,7 +87,6 @@ fn bodyStructure(allocator: std.mem.Allocator, value: anytype) std.mem.Allocator
 }
 
 fn function(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!bool {
-    if (!program.symbols.validStructure()) return false;
     if (!try @import("seed_stores.zig").validate(allocator, program)) return false;
     if (@backingInt(program.input_type) >= program.types.count() or @backingInt(program.output_type) >= program.types.count()) return false;
     if (program.type_only) return @backingInt(program.input_type) == 0 and @backingInt(program.output_type) == 0 and program.symbols.count() == 0 and program.expressions.count() == 0 and program.body.root == null and program.contracts.count() == 0;
@@ -164,14 +161,11 @@ const SeedContracts = struct {
     const Types = @import("../analysis/types.zig");
 
     pub fn validate(program: ir.Program) bool {
-        if (!program.contracts.validStructure()) return false;
-
         var has_ensures = false;
 
         for (0..program.contracts.count()) |contract_index| {
             const contract = program.contracts.at(contract_index);
 
-            if (!contract.symbols.validStructure() or !contract.expressions.validStructure()) return false;
             if (contract.kind == .requires and has_ensures) return false;
 
             has_ensures = has_ensures or contract.kind == .ensures;
@@ -198,7 +192,7 @@ const SeedContracts = struct {
                     else => {},
                 }
 
-                if (!@import("seed_expression_rules.zig").validate(view, view.expressions.at(index), index)) return false;
+                if (!expressions.validate(view, expression, index)) return false;
             }
         }
 
@@ -218,10 +212,10 @@ const SeedContracts = struct {
 };
 
 const SeedNativeType = struct {
-    pub fn validate(program: ir.Program, module_id: ir.NativeModuleId, type_id: ir.TypeId, shape: ir.NativeType, depth: usize) bool {
+    pub fn validate(program: ir.Program, module_id: ir.NativeModuleId, type_id: ir.TypeId, shape: ir.NativeType) bool {
         var position: usize = 0;
 
-        return visit(program, module_id, type_id, shape.names, &position, depth) and position == shape.names.len;
+        return visit(program, module_id, type_id, shape.names, &position, 0) and position == shape.names.len;
     }
     fn visit(program: ir.Program, module_id: ir.NativeModuleId, type_id: ir.TypeId, names: []const ?[]const u8, position: *usize, depth: usize) bool {
         if (depth >= 256 or position.* == names.len) return false;
@@ -237,7 +231,11 @@ const SeedNativeType = struct {
             for (0..bindings.count()) |index| {
                 const binding = bindings.at(index);
 
-                if (binding.type_id == type_id and std.mem.eql(u8, binding.name, text)) found = true;
+                if (binding.type_id == type_id and std.mem.eql(u8, binding.name, text)) {
+                    found = true;
+
+                    break;
+                }
             }
 
             if (!found) return false;
@@ -518,9 +516,7 @@ pub const SeedScopes = struct {
             .reference => |symbol| self.active[@backingInt(symbol)],
             .field, .tuple_field => |field| self.expression(field.target, depth + 1),
             .index => |item| try self.expression(item.target, depth + 1) and try self.expression(item.index, depth + 1),
-            .length, .some => |child| self.expression(child, depth + 1),
-            .capture => |child| self.expression(child, depth + 1),
-            .await_task, .cancel_task => |child| self.expression(child, depth + 1),
+            .length, .some, .capture, .await_task, .cancel_task => |child| self.expression(child, depth + 1),
             .task => |task| blk: {
                 const saved = try self.allocator.dupe(bool, self.active);
 
@@ -548,9 +544,7 @@ pub const SeedScopes = struct {
 
                 break :blk true;
             },
-            .optional_value => |child| blk: {
-                break :blk self.refinement.containsValue(self.program.expressions, child) and try self.expression(child, depth + 1);
-            },
+            .optional_value => |child| self.refinement.containsValue(self.program.expressions, child) and try self.expression(child, depth + 1),
             .unary => |unary| self.expression(unary.operand, depth + 1),
             .binary => |binary| blk: {
                 if (!try self.expression(binary.left, depth + 1)) break :blk false;

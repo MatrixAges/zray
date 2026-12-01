@@ -1,0 +1,59 @@
+import type { ListColumn, TextColumn } from "memory"
+import type { Rows } from "../../../modules/project/target/select"
+import type { Diagnostic } from "../../lexer/model"
+import type { Origin, ReferenceRows } from "../expansion/model"
+import type { TemplateList } from "../model"
+
+export type Environment = {
+    roots: Rows,
+    root: string,
+    windows: bool
+}
+
+export type Source = Environment & {
+    source: u8[],
+    path: string,
+    templates: TemplateList,
+    references?: ReferenceRows
+}
+
+export type SourceResult = {
+    source: u8[],
+    origins: Origin[],
+    diagnostic?: Diagnostic
+}
+
+export type Templates = {
+    paths: ListColumn,
+    contents: ListColumn
+}
+
+export type Input = Environment & {
+    sources: {
+        paths: TextColumn,
+        contents: TextColumn,
+        count: u64
+    },
+    templates: Templates,
+    references?: ReferenceRows
+}
+
+export type Edition = {
+    index: u64,
+    source: u8[],
+    origins: Origin[]
+}
+
+export type Failure = {
+    index: u64,
+    issue: Diagnostic
+}
+
+export type State = {
+    input: Input,
+    index: u64,
+    editions: Edition[],
+    failure?: Failure
+}
+
+export type Output = State.Pick("editions", "failure")

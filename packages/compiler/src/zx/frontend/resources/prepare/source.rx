@@ -1,0 +1,88 @@
+<Module>
+    <Type from="model" as="Prepare" />
+
+    <Args in={Prepare.Source} out={Prepare.SourceResult} />
+
+    <If on={$in.references != null}>
+        <Call
+            module="../expansion/run"
+            in={[
+                $in,
+                null
+            ]}
+        />
+
+        <Call
+            fn="finish"
+            in={[
+                $in.source,
+                $ctx.run,
+                null
+            ]}
+        />
+
+        <Return value={$ctx.finish} />
+    </If>
+
+    <Call fn="should_scan" in={$in.source} />
+
+    <If on={!$ctx.should_scan}>
+        <Call
+            fn="finish"
+            in={[
+                $in.source,
+                null,
+                null
+            ]}
+        />
+
+        <Return value={$ctx.finish} />
+    </If>
+
+    <Call module="references" in={$in.source} />
+
+    <If on={$ctx.references.diagnostic.message != ""}>
+        <Call
+            fn="finish"
+            in={[
+                $in.source,
+                null,
+                $ctx.references.diagnostic
+            ]}
+        />
+
+        <Return value={$ctx.finish} />
+    </If>
+
+    <If on={$ctx.references.references.length == 0}>
+        <Call
+            fn="finish"
+            in={[
+                $in.source,
+                null,
+                null
+            ]}
+        />
+
+        <Return value={$ctx.finish} />
+    </If>
+
+    <Call
+        module="../expansion/run"
+        in={[
+            $in,
+            $ctx.references.references
+        ]}
+    />
+
+    <Call
+        fn="finish"
+        in={[
+            $in.source,
+            $ctx.run,
+            null
+        ]}
+    />
+
+    <Return value={$ctx.finish} />
+</Module>

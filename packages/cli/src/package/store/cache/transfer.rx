@@ -1,0 +1,25 @@
+<Module>
+    <Type from="model" as="Cache" />
+
+    <Args
+        in={Cache.Request & {
+            target: Cache.Target
+        }}
+        out={Cache.Result}
+    />
+
+    <Call fn="../download/index.fetchArchive" in={$in.source} />
+
+    <Call
+        module="prepare"
+        in={{
+            ...$in.omit(["target"]),
+            download: {
+                ...$ctx.fetchArchive,
+                target: $in.target
+            }
+        }}
+    />
+
+    <Return value={$ctx.prepare} />
+</Module>

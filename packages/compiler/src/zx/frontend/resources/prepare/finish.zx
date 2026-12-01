@@ -1,0 +1,37 @@
+import type { Diagnostic } from "../../lexer/model"
+import type { Output as Expansion } from "../expansion/model"
+import type { SourceResult as Output } from "./model"
+
+export type Input = [u8[], Expansion?, Diagnostic?]
+
+export default function (in: Input): Output {
+    const [source, expansion, diagnostic] = in
+
+    if (expansion == null) {
+        return {
+            source,
+            origins: [],
+            diagnostic
+        }
+    }
+
+    const { failure } = expansion
+
+    if (failure == null) {
+        return {
+            ...expansion.pick([
+                "source",
+                "origins"
+            ])
+        }
+    }
+
+    return {
+        source: expansion.source,
+        origins: expansion.origins,
+        diagnostic: {
+            ...failure.diagnostic,
+            ...failure.reference
+        }
+    }
+}

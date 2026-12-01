@@ -1,12 +1,9 @@
-import type { Walk as Output } from "./model"
-import type { Step } from "./operation"
-
-export type Input = Step[]
+import type { RequestWalk as Input, Walk as Output } from "./model"
 
 export default function (in: Input): Output {
     return {
-        steps: in,
+        ...in,
         index: 0,
-        running: in.length != 0
+        running: in.steps.length != 0
     }
 }

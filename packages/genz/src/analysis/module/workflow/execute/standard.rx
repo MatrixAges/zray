@@ -1,0 +1,17 @@
+<Module>
+    <Type from="../../exports/source" as="Ast" />
+
+    <Args in={Ast.Writer} out={void} />
+
+    <Call fn="../../../../ast/rows/origin" in={$in} />
+
+    <Call fn="../../standard" />
+
+    <Call
+        module="../../exports/rows"
+        in={{
+            writer: $in,
+            rows: $ctx.standard
+        }}
+    />
+</Module>

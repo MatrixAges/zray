@@ -1,0 +1,31 @@
+<Module>
+    <Type from="model" as="Cache" />
+
+    <Args
+        in={{
+            acquired: Cache.Result,
+            package?: string
+        }}
+        out={Cache.Result}
+    />
+
+    <If on={$in.acquired.extract != null}>
+        <Call fn="index.extractToStage" in={$in.acquired.extract} />
+
+        <Call module="publish" in={$in.acquired.extract} />
+
+        <Return
+            value={{
+                status: $ctx.publish.status,
+                package: $in.package
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            status: $in.acquired.status,
+            package: $in.package
+        }}
+    />
+</Module>

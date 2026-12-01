@@ -1,14 +1,25 @@
 <Module>
     <Type from="model" as="Batch" />
 
-    <Args in={Batch.Input} out={Batch.Output} />
+    <Args in={Batch.HostInput} out={Batch.Output} />
 
-    <Call fn="start" in={$in} />
+    <Call fn="grouping" in={$in.grouping} />
+
+    <Call
+        fn="start"
+        in={{
+            ...$in,
+            grouping: $ctx.grouping
+        }}
+    />
 
     <Call
         fn="fields"
         in={{
-            fields: $in,
+            fields: {
+                ...$in,
+                grouping: $ctx.grouping
+            },
             state: $ctx.start
         }}
     />

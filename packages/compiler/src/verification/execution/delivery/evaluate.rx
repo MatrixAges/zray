@@ -1,0 +1,12 @@
+<Module>
+    <Type from="../expression/model" as="Expression" />
+    <Type from="expression" as="Delivery" />
+
+    <Args in={Expression.Input} out={Delivery.Output} />
+
+    <Call module="../expression/walk" in={$in} />
+
+    <Call fn="expression" />
+
+    <Return value={$ctx.expression} />
+</Module>

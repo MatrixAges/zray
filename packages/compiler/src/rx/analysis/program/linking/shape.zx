@@ -17,12 +17,13 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const last = in.body.statement_kinds.length - 1
+    const last = in.body.count - 1
+    const returned_row = in.body.first + last
 
-    const returned: u32? = match in.body.statement_kinds[last] {
+    const returned: u32? = match in.body.statement_kinds[returned_row] {
         StatementKind.Result => in.body
             .results[integers.widen(
-                in.body.statement_payloads[last]
+                in.body.statement_payloads[returned_row]
             )],
         _ => null
     }

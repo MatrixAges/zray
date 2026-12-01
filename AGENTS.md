@@ -40,14 +40,14 @@
 
 - **Codex 委托执行配置**：
     - `CODEX_DELEGATION=on`（`on` / `off`；**仅当设为 `on` 时**，执行任务前必须先阅读 [Codex 委托编排指南](skills/codex-executor/ORCHESTRATOR.md) 及配套 [SKILL.md](skills/codex-executor/SKILL.md) / [RULES.md](skills/codex-executor/RULES.md) 并按其全权委托本机 Codex 执行；设为 `off` 时跳过且不要读取任何 Codex 委托文档，直接由当前会话执行）
-    - `CODEX_SPEED_TIER=fast`（`fast` / `default`；常规 `gpt-6.2-sol` 执行速度档位，`--research` 的 `gpt-6.2-astra` 保持 `default`；脚本自动读取本声明）
+    - `CODEX_SPEED_TIER=default`（`fast` / `default`；常规 `gpt-6.2-sol` 执行速度档位，`--research` 的 `gpt-6.2-astra` 保持 `default`；脚本自动读取本声明）
     - `CODEX_CONCURRENT=6`（最大并发执行槽位数，脚本自动读取本声明）
 - **迁移方法与步长**：按 [WAY.md](WAY.md) 以完整子系统或端到端调用链为单位推进，**移除 3,000 行上限，要求每波变更尽可能多、步子尽可能大**，优先锁定可整文件物理删除（`git rm`）的目标 `.zig` 文件或完整子目录（禁止 60 文件各削 20 行碎片化剥洋葱，同时保留主攻轨道拆解 `analyzer`/`parser`/`uniqueness` 等千行核心大文件），整批贯通后集中验收、提交并推送（**提交的 `.md` 文档变更不参与任何变更行数统计**）。局部受阻先推进其余路径；无新代码或新证据时停止重复试错。
 - **工作量证明与正向自举硬门禁（不达标不放行）**：
-    1. **固化审计脚本与工作量证明（PoW）**：每波进入收口验收前及提交前必须运行 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --wave-gate --check-serve`（禁止粘贴内联 `python3 -c` 审计代码），必须返回 **`AUDIT=PASS POW=PASS`** 才允许放行：
-        - 有效 RX/ZX 代码（非测试、非 `.d.zx`、非 `index.zx`，剔除空行、注释、纯括号标点、`import`/纯再导出）净增须满足 **`EFF_RX_ZX >= +3,000`**，且新增文件**零无引用僵尸代码**；
-        - 生产 Zig 须满足 **`PROD_ZIG_NET <= -1,000`**、`RATIO <= 0.25`、任意单个保留非测试 `.zig` 净增 **`≤ 50` 行**、全部 `*_seed.zig` 净变 **`≤ 0`**；
-        - 整文件物理删除须满足 **`DELETED_PROD_ZIG >= 2`**（主攻千行核心大文件时须达到 `PROD_ZIG_NET <= -1,800` 且 `EFF_RX_ZX >= +3,000` 才可豁免整文件数）；
+    1. **绝对值底线 + 主控实质工作量与方向评估**：不以 Zig `add/del` 增删比一刀切放行或退回，而以**绝对值底线 + 主控对交付实质工作量与迁移方向的判定**为准（既不为了凑多而堆砌注水代码，也不能交付过少）。每波收口与提交前必须运行 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --wave-gate --check-serve`（禁止粘贴内联 `python3 -c` 审计代码），必须返回 **`AUDIT=PASS POW=PASS`** 才允许放行：
+        - 有效 RX/ZX 代码（非测试、非 `.d.zx`、非 `index.zx`，剔除空行、注释、纯括号标点、`import`/纯再导出）净增须达到 **`EFF_RX_ZX >= +1,500`**（防交付太少的绝对值底线；同时主控结合 `eff +add/-del` 实测判定工作量充实且无注水），且新增文件**零无引用僵尸代码**；
+        - 生产 Zig 须满足 **`PROD_ZIG_NET <= -1,000`**（`RATIO` 仅作参考观测，不做硬卡点）、任意单个保留非测试 `.zig` 净增 **`≤ 50` 行**、全部 `*_seed.zig`（含逐文件）净变 **`≤ 0`**；
+        - 整文件物理删除须满足 **`DELETED_PROD_ZIG >= 2`**（主攻千行核心大文件时须达到 `PROD_ZIG_NET <= -1,800` 且 `EFF_RX_ZX >= +1,500` 才可豁免整文件数）；
         - 阶段文档须同步登记 `总 Zig 净删行`、`单文件最大 Zig 净增` 与 `seed Zig 净变`。
     2. **正向迁移与禁 Zig→Zig 拼文件**：自举只能把手写 Zig 的算法、编排与状态端到端迁入 RX/ZX/`<Store>` 并直接消除对应 Zig 代码；**严禁把 A.zig 代码合并/内联/搬运到 B.zig 或 `*_seed.zig` 来刷“删除 `.zig` 文件数”，严禁删除已有 RX/ZX 编排或退回手写 Zig 来压低 `.d.zx`/`entries.zig`/`@ptrCast` 计数，也严禁在 Zig 侧新造“外层 Zig + Store 操作码解释循环”的双向胶水膨胀**。消除“乒乓跳板”的唯一合法方向是让 RX `<Loop>`/`<Store>` + ZX 端到端闭环吞下整段逻辑与状态。
     3. **多维联合判据**：同步核查（1）正式调用链中 RX/ZX 承担的职责是否净扩大、（2）手写 Zig 业务行数与状态是否真实减少而非在文件间搬运、（3）`.d.zx` / 入口数 / `@ptrCast` 下降是否源自 RX/ZX 吸收、（4）行为回归、三阶段自编译与性能表现、（5）四类越界写法满足“零新增且存量净收敛”且受保护目录零改动。

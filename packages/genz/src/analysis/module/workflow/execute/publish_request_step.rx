@@ -7,11 +7,24 @@
 
     <Call fn="next_step" in={$in} />
 
-    <Call
-        fn="submit"
-        in={$ctx.next_step.step}
-        setter={[$store.emission.operation]}
-    />
+    <If on={$ctx.next_step.step == Workflow.Step.RequestedStore}>
+        <Call
+            module="pending_store"
+            in={{
+                writer: $in.writer,
+                frame: $in.frame,
+                step: $ctx.next_step.step
+            }}
+        />
+
+        <Else>
+            <Call
+                fn="submit"
+                in={$ctx.next_step.step}
+                setter={[$store.emission.operation]}
+            />
+        </Else>
+    </If>
 
     <Return value={$ctx.next_step.next} />
 </Module>

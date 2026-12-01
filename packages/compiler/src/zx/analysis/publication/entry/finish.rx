@@ -1,44 +1,12 @@
 <Module>
     <Type from="model" as="Entry" />
 
-    <Args in={Entry.Input} out={u32?} />
-
-    <Store from="pending" as="publication" />
+    <Args in={Entry.Input} out={Entry.Output} />
 
     <Call
         fn="register"
         in={$in}
     />
-
-    <If on={$ctx.register != null}>
-        <Call
-            fn="stage"
-            in={{
-                split: $in.resolved
-            }}
-            setter={[$store.publication.state]}
-        />
-    </If>
-
-    <If on={!$in.resolved && $in.native_count != 0}>
-        <Call
-            fn="stage"
-            in={{
-                own_natives: true
-            }}
-            setter={[$store.publication.state]}
-        />
-    </If>
-
-    <If on={$in.check_prefix}>
-        <Call
-            fn="stage"
-            in={{
-                check_prefix: true
-            }}
-            setter={[$store.publication.state]}
-        />
-    </If>
 
     <Call
         fn="validate"
@@ -46,15 +14,13 @@
     />
 
     <If on={$ctx.validate != null}>
-        <Call
-            fn="stage"
-            in={{
+        <Return
+            value={{
+                split: $ctx.register != null ? $in.resolved : null,
+                own_natives: !$in.resolved && $in.native_count != 0,
                 issue: $ctx.validate
             }}
-            setter={[$store.publication.state]}
         />
-
-        <Return value={null} />
     </If>
 
     <If on={$ctx.register != null}>
@@ -71,17 +37,21 @@
 
             <Call module="../../../modules/forward_entry/build" />
 
-            <Call
-                fn="stage"
-                in={{
+            <Return
+                value={{
+                    entry: $ctx.register,
+                    split: false,
+                    own_natives: $in.native_count != 0,
                     forwarded: $ctx.build
                 }}
-                setter={[$store.publication.state]}
             />
-
-            <Return value={$ctx.register} />
         </If>
     </If>
 
-    <Return value={null} />
+    <Return
+        value={{
+            split: $ctx.register != null ? $in.resolved : null,
+            own_natives: !$in.resolved && $in.native_count != 0
+        }}
+    />
 </Module>

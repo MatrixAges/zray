@@ -1,11 +1,11 @@
 <Module>
     <Type from="model" as="Expansion" />
 
-    <Args in={Expansion.Input} out={Expansion.Output} />
+    <Args in={Expansion.Request} out={Expansion.Output} />
 
     <Call fn="open" in={$in} />
 
-    <Loop on={$in.index < $in.input.references.count && $in.failure == null}>
+    <Loop on={$in.index < $in.count && $in.failure == null}>
         <Call module="advance" />
     </Loop>
 

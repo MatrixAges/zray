@@ -1,0 +1,46 @@
+<Module>
+    <Type from="model" as="Call" />
+
+    <Args in={Call.Dispatch} out={Call.Operation?} />
+
+    <If on={$in.local != null}>
+        <Call
+            fn="local_candidate"
+            in={{
+                source: $in.source,
+                expressions: $in.expressions,
+                local: $in.local
+            }}
+        />
+
+        <Call fn="../../value/locals/optional" />
+
+        <If on={!$ctx.optional}>
+            <Return value={null} />
+        </If>
+
+        <Call
+            fn="read_call"
+            in={{
+                expressions: $in.expressions,
+                id: $in.local.value
+            }}
+        />
+
+        <Return value={$ctx.read_call} />
+    </If>
+
+    <If on={$in.expression != null}>
+        <Call
+            fn="read_call"
+            in={{
+                expressions: $in.expressions,
+                id: $in.expression
+            }}
+        />
+
+        <Return value={$ctx.read_call} />
+    </If>
+
+    <Return value={$in.operation} />
+</Module>

@@ -88,12 +88,11 @@ pub fn record(self: *Self, io: std.Io, path: []const u8, bytes: []const u8) !voi
 }
 
 pub fn contains(self: *const Self, path: []const u8) bool {
-    const row = source.registered_observation_index.executeIn(.failing, &.{
+    return source.registered_observation_contains.executeIn(.failing, &.{
         .observation_index = self.registry.observation_index,
+        .entries = self.registry.entries,
         .path = path,
     }) catch unreachable;
-
-    return if (row) |index| self.registry.entries[@intCast(index)] != null else false;
 }
 
 pub fn paths(self: *const Self, allocator: std.mem.Allocator) ![]const []const u8 {

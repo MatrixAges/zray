@@ -10,7 +10,7 @@ import type { Header as Input } from "./model"
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const { value_function } = in
+    const { entry_flags, value_function } = in
 
     const label = match in.unit {
         Unit.Entry => entry,
@@ -25,8 +25,8 @@ export default function (in: Input): Output {
         bytes.encodeU64Le(integers.widen(in.version))
     ]
 
-    const with_entry = match in.unit == Unit.Entry {
-        true => base.push(in.entry_flags)[0],
+    const with_entry = match {
+        in.unit == Unit.Entry && entry_flags != null => base.push(entry_flags)[0],
         _ => base
     }
 

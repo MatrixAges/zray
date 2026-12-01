@@ -57,13 +57,25 @@ pub fn generatedChunks(allocator: std.mem.Allocator, comptime entry: type, input
 }
 
 pub fn chunkBytes(allocator: std.mem.Allocator, chunks: []const []const u8) std.mem.Allocator.Error![]u8 {
-    var output: zx.memory.ByteWriter = .{ .allocator = allocator };
+    var size: u64 = 0;
 
-    defer output.deinit();
+    for (chunks) |chunk| size = std.math.add(u64, size, chunk.len) catch return error.OutOfMemory;
 
-    try Generated.writeChunks(&output, chunks);
+    return measuredBytes(allocator, chunks, size);
+}
 
-    return output.finish();
+pub fn measuredBytes(allocator: std.mem.Allocator, chunks: []const []const u8, size: u64) std.mem.Allocator.Error![]u8 {
+    const count = std.math.cast(usize, size) orelse return error.OutOfMemory;
+    const output = try allocator.alloc(u8, count);
+    var cursor: usize = 0;
+
+    for (chunks) |chunk| {
+        @memcpy(output[cursor..][0..chunk.len], chunk);
+
+        cursor += chunk.len;
+    }
+
+    return output;
 }
 
 pub const Generated = struct {
@@ -90,23 +102,13 @@ pub const Generated = struct {
     pub fn write(output: *zx.memory.ByteWriter, workspace: std.mem.Allocator, comptime Module: type, module: anytype) std.mem.Allocator.Error!void {
         const expression_views = if (@hasField(Module, "context")) legacy: {
             const Context = std.meta.Child(@FieldType(Module, "context"));
-            const expressions = zx.columns.view(std.meta.Child(@FieldType(Context, "expressions")), module.context.expressions);
-            const forms = zx.columns.view(std.meta.Child(@FieldType(Context, "forms")), module.context.forms);
 
-            if (@hasField(Module, "expression_forms")) {
-                const additional = zx.columns.view(std.meta.Child(@FieldType(Module, "expression_forms")), module.expression_forms);
-
-                break :legacy if (@hasField(Module, "extra"))
-                    .{ expressions, forms, zx.columns.view(std.meta.Child(@FieldType(Module, "extra")), module.extra), additional }
-
-                else
-                    .{ expressions, forms, additional };
-            }
-
-            break :legacy if (@hasField(Module, "extra"))
-                .{ expressions, forms, zx.columns.view(std.meta.Child(@FieldType(Module, "extra")), module.extra) }
-            else
-                .{ expressions, forms };
+            break :legacy .{
+                zx.columns.view(std.meta.Child(@FieldType(Context, "expressions")), module.context.expressions),
+                zx.columns.view(std.meta.Child(@FieldType(Context, "forms")), module.context.forms),
+            } ++
+                (if (@hasField(Module, "extra")) .{zx.columns.view(std.meta.Child(@FieldType(Module, "extra")), module.extra)} else .{}) ++
+                (if (@hasField(Module, "expression_forms")) .{zx.columns.view(std.meta.Child(@FieldType(Module, "expression_forms")), module.expression_forms)} else .{});
         } else .{zx.columns.view(std.meta.Child(@FieldType(Module, "expressions")), module.expressions)};
 
         const declarations = zx.columns.view(std.meta.Child(@FieldType(Module, "declarations")), module.declarations);
@@ -176,10 +178,6 @@ pub const Generated = struct {
 
         defer arena.deinit();
 
-        var output: zx.memory.ByteWriter = .{ .allocator = allocator };
-
-        defer output.deinit();
-
         const starts = if (shape == .scoped) zx.memory.borrowReadColumn(u32, "start", rows) else {};
         const lengths = if (shape == .scoped) zx.memory.borrowReadColumn(u32, "len", rows) else {};
 
@@ -198,9 +196,7 @@ pub const Generated = struct {
         const result = try selectedChunks(arena.allocator(), &input);
         const batch = result orelse if (comptime shape == .indices) return error.InvalidAst else unreachable;
 
-        try writeMeasured(&output, zx.columns.view([]const []const u8, batch.chunks), batch.size);
-
-        return output.finish();
+        return measuredBytes(allocator, batch.chunks, batch.size);
     }
     fn selectedChunks(allocator: std.mem.Allocator, input: *const Selection) std.mem.Allocator.Error!Batch {
         return zx.columns.invoke(selection.executeValue, allocator, input) catch |err| return failure(err);
@@ -216,22 +212,6 @@ pub const Generated = struct {
 
         try output.buffer.ensureUnusedCapacity(output.allocator, count);
         for (chunks) |chunk| output.buffer.appendSliceAssumeCapacity(chunk);
-    }
-    pub fn writeChunks(output: *zx.memory.ByteWriter, chunks: []const []const u8) std.mem.Allocator.Error!void {
-        return writeGroups(output, &.{chunks});
-    }
-    pub fn writeGroups(output: *zx.memory.ByteWriter, groups: []const []const []const u8) std.mem.Allocator.Error!void {
-        var size: usize = 0;
-
-        for (groups) |chunks| {
-            for (chunks) |chunk| size = std.math.add(usize, size, chunk.len) catch return error.OutOfMemory;
-        }
-
-        try output.buffer.ensureUnusedCapacity(output.allocator, size);
-
-        for (groups) |chunks| {
-            for (chunks) |chunk| output.buffer.appendSliceAssumeCapacity(chunk);
-        }
     }
     fn project(comptime Target: type, sources: anytype) Target {
         @setEvalBranchQuota(100_000);

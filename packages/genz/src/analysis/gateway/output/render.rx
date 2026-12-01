@@ -1,0 +1,30 @@
+<Module>
+    <Type from="../entry/model" as="Entry" />
+    <Type from="model" as="Source" />
+
+    <Args in={Entry.Input} out={Source.Output} />
+
+    <Call module="../entry/build" in={$in} />
+
+    <If on={!$ctx.build.valid || $ctx.build.invalid_route}>
+        <Return
+            value={{
+                valid: $ctx.build.valid,
+                invalid_route: $ctx.build.invalid_route,
+                batch: null
+            }}
+        />
+    </If>
+
+    <Call fn="flatten" in={$ctx.build.groups} />
+
+    <Call fn="../../../printer/selection/measure" />
+
+    <Return
+        value={{
+            valid: true,
+            invalid_route: false,
+            batch: $ctx.measure
+        }}
+    />
+</Module>

@@ -1,0 +1,39 @@
+<Module>
+    <Type from="model" as="Request" />
+
+    <Args in={Request.Input} out={u8[]} />
+
+    <If on={$in.entry != null}>
+        <Call fn="context" in={$in} />
+
+        <Call
+            fn="entry_input"
+            in={{
+                entry: $in.entry,
+                context: $ctx.context,
+                plan: $in.plan,
+                version: $in.version
+            }}
+        />
+
+        <Call module="../entry" />
+
+        <Return value={$ctx.entry} />
+    </If>
+
+    <Call
+        module="../../types_bundle/build"
+        in={{
+            header: {
+                unit: $in.unit,
+                version: $in.version
+            },
+            prefix: $in.prefix,
+            table: $in.table,
+            modules: $in.modules,
+            functions: $in.functions
+        }}
+    />
+
+    <Return value={$ctx.build} />
+</Module>

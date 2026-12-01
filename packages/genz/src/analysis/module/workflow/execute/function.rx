@@ -1,37 +1,24 @@
 <Module>
     <Type from="model" as="Workflow" />
 
-    <Args in={Workflow.Function} out={u64} />
+    <Args in={Workflow.Function} out={void} />
 
     <Store from="emission" as="emission" />
 
-    <If on={$in.form == Workflow.ModuleFunctionForm.Native}>
-        <Call
-            fn="submit"
-            in={Workflow.Step.OpenNative}
-            setter={[$store.emission.operation]}
-        />
-
-        <Else>
-            <Call
-                fn="submit"
-                in={Workflow.Step.OpenFunction}
-                setter={[$store.emission.operation]}
-            />
-        </Else>
-    </If>
-
-    <Call fn="../../../../ast/rows/origin" in={$in.writer} />
-
-    <Call fn="../../standard" />
-
     <Call
-        module="../../exports/rows"
+        fn="../../../functions/signature/module/select"
         in={{
-            writer: $in.writer,
-            rows: $ctx.standard
+            external: $in.native_module != null,
+            value_function: $in.value_function,
+            pointer_variant: $in.pointer_variant
         }}
     />
+
+    <Call
+        module="open_function"
+    />
+
+    <Call module="standard" in={$in.writer} />
 
     <Task name="types">
         <Call
@@ -42,12 +29,15 @@
     </Task>
 
     <Call
-        fn="submit"
-        in={Workflow.Step.Store}
-        setter={[$store.emission.operation]}
+        module="pending_store"
+        in={{
+            writer: $in.writer,
+            frame: $in.frame,
+            step: Workflow.Step.Store
+        }}
     />
 
-    <If on={$in.form == Workflow.ModuleFunctionForm.Native}>
+    <If on={$ctx.select == Workflow.FunctionForm.Native}>
         <Call
             module="native_imports/function_module"
             in={{
@@ -66,7 +56,7 @@
         />
 
         <Else>
-            <If on={$in.form != Workflow.ModuleFunctionForm.Value}>
+            <If on={$ctx.select != Workflow.FunctionForm.Value}>
                 <Call
                     fn="submit"
                     in={Workflow.Step.RegularBody}
@@ -74,7 +64,7 @@
                 />
             </If>
 
-            <If on={$in.form != Workflow.ModuleFunctionForm.Regular}>
+            <If on={$ctx.select != Workflow.FunctionForm.Regular}>
                 <Call
                     fn="submit"
                     in={Workflow.Step.ValueBody}
@@ -92,6 +82,4 @@
             function_file: true
         }}
     />
-
-    <Return value={$ctx.finish} />
 </Module>

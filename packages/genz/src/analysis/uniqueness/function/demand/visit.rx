@@ -12,16 +12,14 @@
     />
 
     <Call
-        module="analyze"
-        in={{
-            context: $in.context,
-            known: $ctx.close.known,
-            source: {
-                ...$in.source,
-                carried: $ctx.close.carried
-            }
-        }}
+        fn="request"
+        in={[
+            $in,
+            $ctx.close
+        ]}
     />
+
+    <Call module="analyze" />
 
     <Return
         value={{

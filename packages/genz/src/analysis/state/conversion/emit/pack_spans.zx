@@ -1,0 +1,30 @@
+import record from "../../../node_headers/block/sequence/record"
+
+import type { Sequence } from "../../../node_headers/block/sequence/model"
+import type { Emitted as Output, Published } from "./execute_model"
+
+export type Input = [Published, u64]
+
+export default function (in: Input): Output {
+    const [published, prefix] = in
+
+    const start: Sequence = {
+        parts: [],
+        last: prefix
+    }
+
+    const binding = record([
+        start,
+        published.binding
+    ])
+
+    const sequence = record([
+        binding,
+        published.body
+    ])
+
+    return {
+        root: published.root,
+        ...sequence
+    }
+}

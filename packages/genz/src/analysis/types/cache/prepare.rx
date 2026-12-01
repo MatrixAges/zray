@@ -1,0 +1,33 @@
+<Module>
+    <Type from="prepare_model" as="Cache" />
+    <Type from="../shared/entry" as="Shared" />
+
+    <Args in={Cache.Input} out={Cache.Output} />
+
+    <Call module="../shared/build" in={$in.omit(["track_touched"])} />
+
+    <If on={!$ctx.build.valid}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        fn="publish_shared"
+        in={{
+            entries: $ctx.build.entries,
+            columns: {
+                abi_types: $in.abi.cached,
+                state_types: $in.states,
+                views: $in.views,
+                track_touched: $in.track_touched
+            }
+        }}
+    />
+
+    <Return
+        value={{
+            ...$ctx.build.omit(["valid"]),
+            touched: $ctx.publish_shared,
+            borrow_text: $in.request.mode == Shared.Mode.Abi && $in.abi.names != null
+        }}
+    />
+</Module>

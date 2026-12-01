@@ -1,0 +1,95 @@
+import { Form, Members, Names } from "./model"
+
+import type { Rule } from "./model"
+
+export type Input = Form
+
+export type Output = Rule
+
+export default function (in: Input): Output {
+    const new_function = in == Form.Function
+    const signature = in == Form.Signature
+    const predicate = in == Form.Predicate
+    const worker = in == Form.Task || in == Form.Sort
+    const represented = !new_function
+    const locals = signature || predicate
+    const effects = new_function || signature
+
+    return {
+        inherit: {
+            self_function: true,
+            abi_types: true,
+            abi_layouts: true,
+            state_types: true,
+            state_layouts: true,
+            view_types: true,
+            type_scratch: true,
+            deferred_lists: true,
+            native_names: true,
+            used: true,
+            cache_reads: true,
+            plans: true,
+            plan: true,
+            allows_allocation: true,
+            io_functions: true,
+            process_functions: true,
+            value_functions: true,
+            function_errors: true,
+            error_cache: true,
+            pure_functions: true,
+            identity_free_functions: true,
+            local_functions: true,
+            fresh_outputs: true,
+            constructed_outputs: true,
+            projected_symbols: true,
+            input_aliases: true,
+            layout_types: true,
+            slot_counts: true,
+            growth_functions: true,
+            may_grow: true,
+            uses_context: true,
+            uses_parallel: true,
+            shared_types: true,
+            pending_name: true,
+            type_names: true,
+            function_modules: true,
+            local_regular_function: true,
+            function_requests: true,
+            comparisons: true,
+            task_declarations: true,
+            cache: signature,
+            stack_symbols: signature,
+            state_active: represented,
+            value_output: represented,
+            public_value_output: represented,
+            capture: locals,
+            iteration_value: locals,
+            loop_fields: represented,
+            reference_storage: !worker,
+            serial: represented,
+            uses_allocator: effects,
+            uses_io: effects,
+            uses_process: !worker,
+            names: !new_function && !predicate,
+        },
+        names: match in {
+            Form.Function => Names.Own,
+            Form.Predicate => Names.Input,
+            _ => Names.Borrow
+        },
+        members: match in {
+            Form.Signature => Members.Keep,
+            Form.Task => Members.Borrow,
+            Form.Predicate => Members.Borrow,
+            _ => Members.Empty
+        },
+        publish: {
+            input: predicate,
+            uses_allocator: predicate,
+            uses_io: predicate,
+            uses_parallel: new_function,
+            references: predicate,
+            serial: predicate
+        }
+    }
+}

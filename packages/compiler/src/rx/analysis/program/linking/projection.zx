@@ -13,11 +13,13 @@ export type Input = {
 export type Output = u64?
 
 export default function (in: Input): Output {
-    if (in.body.statement_kinds[in.index] != StatementKind.Constant) {
+    const row = in.body.first + in.index
+
+    if (in.body.statement_kinds[row] != StatementKind.Constant) {
         return null
     }
 
-    const payload = integers.widen(in.body.statement_payloads[in.index])
+    const payload = integers.widen(in.body.statement_payloads[row])
     const symbol = integers.widen(in.body.constant_symbols[payload])
 
     if (symbol != in.index + 1) {

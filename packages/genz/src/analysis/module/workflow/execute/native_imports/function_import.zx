@@ -18,29 +18,31 @@ export type Source = {
 }
 
 export type Input = Source & {
-    origin: AstOrigin,
-    first: u32
+    origin: AstOrigin
 }
 
 export type Output = {
     rows: Rows,
-    aliases: u32?[]
+    aliases: u8[][]
 }
 
 export default function (in: Input): Output {
     const modules = in.native.modules
     const index = integers.widen(requireRow(in.native.index))
 
+    const name = bytes.fromText("zx_native")
+
     const rows = declaration({
         origin: in.origin,
-        name: bytes.fromText("zx_native"),
+        name,
         source: bytes.fromText(modules[index])
     })
 
-    const row: u32? = in.first
-    const missing: u32? = null
+    const missing: u8[] = []
 
-    const aliases = modules.map((name, slot) => slot == index ? row : missing)[0]
+    const aliases = modules.map(
+        (module, slot) => slot == index ? name : missing
+    )[0]
 
     return {
         rows,

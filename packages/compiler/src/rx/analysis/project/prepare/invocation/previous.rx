@@ -1,36 +1,38 @@
 <Module>
     <Type from="model" as="Invocation" />
     <Type from="effect" as="Effect" />
+    <Type from="../../../../syntax/tree/layout" as="Tree" />
 
-    <Args in={Invocation.Previous} out={void} />
+    <Args in={[Invocation.Previous, Tree.Layout]} out={void} />
 
     <Store from="invocation" as="invocation" />
 
+    <If on={$in[0].call != null}>
+        <Call
+            fn="stage"
+            in={{
+                step: Effect.Step.ReadPrevious,
+                previous: $in[0]
+            }}
+            setter={[$store.invocation.effect]}
+        />
+    </If>
+
     <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.ReadPrevious,
-            previous: $in
-        }}
-        setter={[$store.invocation.effect]}
+        fn="previous_result"
+        in={[
+            $in[0],
+            $in[1],
+            $store.invocation.effect
+        ]}
     />
 
-    <Call fn="read_name" in={$store.invocation.effect} />
-
-    <If on={$ctx.read_name != null}>
-        <Call
-            fn="previous_path"
-            in={[
-                $ctx.read_name,
-                $in.task != null
-            ]}
-        />
-
+    <If on={$ctx.previous_result != null}>
         <Call
             fn="stage"
             in={{
                 step: Effect.Step.PublishPrevious,
-                name: $ctx.previous_path
+                name: $ctx.previous_result
             }}
             setter={[$store.invocation.effect]}
         />

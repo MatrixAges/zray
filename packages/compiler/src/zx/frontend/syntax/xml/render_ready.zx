@@ -3,16 +3,15 @@ import { ascii_line_feed } from "core/ascii/const"
 
 import type { Result } from "../../lexer/model"
 
-export type Input = {
-    source: u8[],
-    lexical: Result
-}
+export type Input = [u8[], Result]
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const newline = bytes.indexOfScalar(in.source, 0, ascii_line_feed) != null
+    const [source, lexical] = in
 
-    return in.lexical.diagnostic.message == "" &&
-        (in.lexical.tokens.length > 2 || newline)
+    const newline = bytes.indexOfScalar(source, 0, ascii_line_feed) != null
+
+    return lexical.diagnostic.message == "" &&
+        (lexical.tokens.length > 2 || newline)
 }

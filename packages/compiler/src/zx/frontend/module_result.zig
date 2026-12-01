@@ -195,46 +195,40 @@ pub const Result = union(enum) {
         defer arena.deinit();
 
         const storage = if (self.* == .native) self.native.value.parsed.output else self.indexed.output;
-        const formatted = try IndexedSyntax.project(arena.allocator(), storage, self);
+        const rule = @import("generated_syntax_document");
+        const Input = std.meta.Child(rule.Input);
 
-        return allocator.dupe(u8, formatted.formatted.?);
+        const formatted = rule.executeIn(arena.allocator(), &.{
+            .source = self.text().?,
+            .program = zx.columns.pointer(@FieldType(Input, "program"), storage),
+            .native = if (self.* == .native) try zx.columns.bridge(std.meta.Child(@FieldType(Input, "native")), arena.allocator(), self.native.value.parsed.lexed) else null,
+        }) catch |err| return IndexedSyntax.generationError(err);
+
+        return allocator.dupe(u8, formatted.?);
     }
 };
 
 pub const IndexedSyntax = struct {
     const operator = BinaryOperator;
-    const build = @import("generated_syntax_order_build");
-    pub const Order = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(build.Output), "order")).optional.child);
+    const build = @import("generated_syntax_order");
+    pub const Order = std.meta.Child(build.Output);
 
     pub fn retainOrder(allocator: std.mem.Allocator, storage: anytype) std.mem.Allocator.Error!Order {
-        return (try project(allocator, storage, .order)).order.?.*;
-    }
-    fn project(allocator: std.mem.Allocator, storage: anytype, purpose: anytype) std.mem.Allocator.Error!build.Output {
         const Input = std.meta.Child(build.Input);
-        const Trees = std.meta.Child(@typeInfo(@FieldType(Input, "trees")).optional.child);
-        const HeaderLayout = std.meta.Child(@typeInfo(@FieldType(Input, "header")).optional.child);
-        const format_document = @TypeOf(purpose) == *const Result;
 
-        const input: Input = .{
-            .xml = null,
-            .trees = if (format_document) null else &.{
-                .expressions = zx.columns.pointer(@FieldType(Trees, "expressions"), storage.expressions),
-                .blocks = zx.columns.pointer(@FieldType(Trees, "blocks"), storage.blocks),
-                .selection = if (comptime @typeInfo(@TypeOf(purpose)) == .@"struct") &.{ .source = purpose.source, .node = purpose.node, .order = purpose.order } else null,
-            },
-            .header = if (format_document) &.{
-                .source = purpose.text().?,
-                .program = zx.columns.pointer(@FieldType(HeaderLayout, "program"), storage),
-                .native = if (purpose.* == .native) try zx.columns.bridge(@typeInfo(@FieldType(HeaderLayout, "native")).optional.child, allocator, purpose.native.value.parsed.lexed) else null,
-            } else null,
-        };
+        const order = build.executeIn(allocator, &.{
+            .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), storage.expressions),
+            .blocks = zx.columns.pointer(@FieldType(Input, "blocks"), storage.blocks),
+        }) catch |err| return generationError(err);
 
-        return build.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        return order.*;
+    }
+    fn generationError(err: anyerror) std.mem.Allocator.Error {
+        return switch (err) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
             else => unreachable,
         };
     }
-
     pub fn View(comptime Storage: type) type {
         return struct {
             const Self = @This();
@@ -328,7 +322,15 @@ pub const IndexedSyntax = struct {
                     object: Sequence(.fields),
                 };
                 pub fn selectionKeys(self: Expression, allocator: std.mem.Allocator, reporter: *zx.Reporter) zx.Error![]const []const u8 {
-                    const result = (try project(allocator, self.context.storage, .{ .source = self.context.source, .node = self.index, .order = &self.context.order })).selection.?;
+                    const rule = @import("generated_syntax_selection");
+                    const Input = std.meta.Child(rule.Input);
+
+                    const result = rule.executeValue(allocator, &.{
+                        .source = self.context.source,
+                        .node = self.index,
+                        .order = zx.columns.pointer(@FieldType(Input, "order"), &self.context.order),
+                        .tree = zx.columns.pointer(@FieldType(Input, "tree"), self.context.storage.expressions),
+                    }) catch |err| return generationError(err);
 
                     return if (result.issue) |issue| parser.Diagnostics.report(allocator, reporter, issue) else result.names;
                 }

@@ -1,17 +1,30 @@
 import resolvePath from "../../../modules/path/resolve"
 
-import type { Input, State } from "./model"
+import type { Request as Input, State } from "./model"
 
 export type Output = State
 
 export default function (in: Input): Output {
+    const [source, direct] = in
+    const { references } = source
+
+    const count = match {
+        direct != null => direct.length,
+        references != null => references.count,
+        _ => 0
+    }
+
     return {
-        input: in,
+        input: {
+            ...source,
+            direct
+        },
         owner: resolvePath({
-            root: in.root,
-            path: in.path
+            root: source.root,
+            path: source.path
         }),
         index: 0,
+        count,
         original_end: 0,
         expanded_end: 0,
         segments: [],

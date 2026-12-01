@@ -8,20 +8,18 @@ import {
     carriage_return
 } from "./const"
 
-export type Input = {
-    source: u8[],
-    level: u64,
-    prefix: u64
-}
+export type Input = [u8[], u64, u64]
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    if (in.source.length * 2 + in.level * indent_width + in.prefix + 1 > print_width) {
+    const [source, level, prefix] = in
+
+    if (source.length * 2 + level * indent_width + prefix + 1 > print_width) {
         return true
     }
 
-    return in.source.some(
+    return source.some(
         byte =>
             (
                 - byte == object_byte

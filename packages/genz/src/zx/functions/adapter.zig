@@ -35,6 +35,9 @@ pub fn build(self: *Lower, id: ir.FunctionId) Lower.Error!?node.Declaration {
     });
 
     const prelude = try @import("body.zig").Prelude.emit(self, .{ .exported = false, .io = false, .process = false });
+
+    if (generated) return try @import("body.zig").lowerAdapter(self, result, prelude, errors);
+
     const references = try self.referenceBlock();
     const returned = try self.builder.statements(&.{.{ .result = result }});
     var function = try self.prototype("call", false);

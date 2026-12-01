@@ -11,8 +11,8 @@ import current from "./current"
 import enumeration from "./enumeration"
 import fail from "./fail"
 import frame from "./frame"
-import lookup from "./lookup"
 import { Operation } from "./model"
+import lookup from "./publication/lookup"
 import replace from "./replace"
 import count from "./source/count"
 import declaration from "./source/declaration"
@@ -45,17 +45,17 @@ export default function (in: Input): Output {
     })
 
     const resolved = match {
-        completed.found => completed,
+        completed != null => completed,
         _ => lookup({
             cache: in.context.resolved,
             name
         })
     }
 
-    if (resolved.found) {
+    if (resolved != null) {
         return {
             ...in,
-            result: resolved.id,
+            result: resolved,
             frames: in.frames.pop()[0]
         }
     }

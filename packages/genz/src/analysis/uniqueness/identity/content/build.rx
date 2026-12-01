@@ -12,10 +12,10 @@
     <If on={$ctx.select_body.known != null && $ctx.select_body.shared != null}>
         <Call
             fn="../combine"
-            in={{
-                shared: $ctx.select_body.shared,
-                suffix: $ctx.select_body.known
-            }}
+            in={[
+                $ctx.select_body.shared,
+                $ctx.select_body.known
+            ]}
         />
 
         <Return value={$ctx.combine} />
@@ -46,21 +46,21 @@
 
     <Call
         fn="assemble"
-        in={{
-            symbols: $ctx.symbols,
-            expressions: $ctx.expressions,
-            block: $ctx.block,
-            signature: $ctx.signature
-        }}
+        in={[
+            $ctx.symbols,
+            $ctx.expressions,
+            $ctx.block,
+            $ctx.signature
+        ]}
     />
 
     <If on={$ctx.select_body.shared != null}>
         <Call
             fn="../combine"
-            in={{
-                shared: $ctx.select_body.shared,
-                suffix: $ctx.assemble
-            }}
+            in={[
+                $ctx.select_body.shared,
+                $ctx.assemble
+            ]}
         />
 
         <Return value={$ctx.combine} />

@@ -16,8 +16,7 @@ import {
 import fields from "./operations/fields"
 import publish from "./operations/publish"
 import pop from "./pop"
-import item from "./source/item"
-import node from "./source/node"
+import keyAt from "./source/selection_key"
 
 import type { State } from "./model"
 
@@ -59,19 +58,15 @@ export default function (in: Input): Output {
 
     const requested = loop({
         position: head.position,
+        index: 0,
         keys,
         issue: ""
     }, {
-        while: state => state.position != 0 && state.issue == "",
+        while: state => state.index < head.count && state.issue == "",
         next: state => {
-            const edge = item({
+            const literal = keyAt({
                 source: in.context.source,
                 position: state.position
-            })
-
-            const literal = node({
-                source: in.context.source,
-                reference: edge.value
             })
 
             const key = decode({
@@ -85,7 +80,8 @@ export default function (in: Input): Output {
                 state.keys = state.keys.push(key)[0]
             }
 
-            state.position = edge.next
+            state.position = literal.next
+            state.index += 1
         }
     })
 

@@ -85,24 +85,21 @@ fn execute(types: *Types, view: anytype, request: ResolveRequest(@TypeOf(view)))
         else => unreachable,
     };
 
-    if (result.publish) {
-        const target = if (types.shared != null and result.origins.ids.len != 0) &types.shared.?.origins.items else null;
-        const offsets = TypeTail.offsets(&types.items);
+    if (result.publication) |plan| {
+        const target = if (types.shared != null and plan.origins.ids.len != 0) &types.shared.?.origins.items else null;
 
         const options: TypeTail.Options = .{
             .allocator = types.allocator,
             .payload = types.allocator,
             .types = &types.items,
             .origins = target,
-            .offsets = &offsets,
-            .text_mode = if (target != null) .OwnSharedOrigin else .Own,
         };
 
         var transaction: TypeTail = undefined;
 
         transaction.init(options);
 
-        var pending = try transaction.prepare(allocator, zx.columns.view(zx.ir.TypeTable, result.delta), result.origins);
+        var pending = try transaction.stage(plan);
 
         errdefer pending.release();
 
@@ -185,11 +182,8 @@ pub const Abi = struct {
 };
 
 pub const NameCache = struct {
-    const memory = zx.memory;
-    const publication = @import("generated_type_resolution_publication");
     const lookup = @import("generated_resolved_name_lookup");
-    const Input = std.meta.Child(publication.Input);
-    pub const Cache = std.meta.Child(@FieldType(Input, "cache"));
+    pub const Cache = Abi.Cache;
     const Self = @This();
 
     const Columns = struct {
@@ -197,81 +191,23 @@ pub const NameCache = struct {
         ids: std.ArrayList(u32) = .empty,
     };
     columns: Columns = .{},
-    buckets: []u32 = &.{},
     pub fn count(self: *const Self) u32 {
         return @intCast(self.columns.names.items.len);
     }
     pub fn view(self: *const Self, comptime Layout: type) Layout {
         return .{ .names = self.columns.names.items, .ids = self.columns.ids.items };
     }
-    fn position(self: *const Self, name: []const u8) ?usize {
-        const keys = memory.borrowTextSlice(self.columns.names.items);
-        const InputView = std.meta.Child(lookup.Input);
-
-        const input: InputView = .{
-            .names = self.columns.names.items,
-            .keys = @ptrCast(&keys),
-            .buckets = self.buckets,
-            .name = name,
-        };
-
-        var scratch = std.heap.FixedBufferAllocator.init(&.{});
-        const row = lookup.executeIn(scratch.allocator(), &input) catch unreachable;
-
-        return @intCast(row orelse return null);
-    }
     pub fn get(self: *const Self, name: []const u8) ?zx.ir.TypeId {
-        return @fromBackingInt(self.columns.ids.items[self.position(name) orelse return null]);
-    }
-    pub fn put(self: *Self, allocator: std.mem.Allocator, name: []const u8, id: zx.ir.TypeId) std.mem.Allocator.Error!void {
-        if (self.position(name)) |row| {
-            self.columns.ids.items[row] = @backingInt(id);
+        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+        const cache = self.view(std.meta.Child(@FieldType(std.meta.Child(lookup.Input), "cache")));
+        const result = lookup.executeIn(scratch.allocator(), &.{ .cache = &cache, .name = name }) catch unreachable;
 
-            return;
-        }
-
-        try self.publish(allocator, &.{ .names = &.{name}, .ids = &.{@backingInt(id)} });
+        return if (result) |id| @fromBackingInt(id) else null;
     }
     pub fn publish(self: *Self, allocator: std.mem.Allocator, cache: *const Cache) std.mem.Allocator.Error!void {
-        if (cache.names.len == 0) return;
-
-        const keys = memory.borrowTextSlice(self.columns.names.items);
-
-        const input: Input = .{
-            .cache = cache,
-            .keys = zx.columns.pointer(@FieldType(Input, "keys"), &keys),
-            .buckets = self.buckets,
-            .first = self.columns.names.items.len,
-        };
-
-        var arena = std.heap.ArenaAllocator.init(allocator);
-
-        defer arena.deinit();
-
-        var buffer: [512]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-        const updated: @typeInfo(publication.Output).optional.child = (publication.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        }) orelse &.{ .rebuilt = null, .changes = null };
-
+        if (cache.names.len > std.math.maxInt(u32) - self.count()) return error.OutOfMemory;
         try self.columns.names.ensureUnusedCapacity(allocator, cache.names.len);
         try self.columns.ids.ensureUnusedCapacity(allocator, cache.ids.len);
-
-        if (updated.rebuilt) |next| {
-            const owned = try allocator.dupe(u32, next);
-
-            allocator.free(self.buckets);
-
-            self.buckets = owned;
-        }
-
-        if (updated.changes) |changes| {
-            for (changes.slots, changes.entries) |slot, entry| {
-                self.buckets[@intCast(slot)] = entry;
-            }
-        }
 
         self.columns.names.appendSliceAssumeCapacity(cache.names);
         self.columns.ids.appendSliceAssumeCapacity(cache.ids);
@@ -287,6 +223,7 @@ pub const NativeInput = struct {
     nodes: std.ArrayList(*const Abi.Node) = .empty,
     fields: std.ArrayList(*const Abi.Field) = .empty,
     items: std.ArrayList(*const Abi.Item) = .empty,
+    keys: std.ArrayList(*const Abi.Name) = .empty,
     declarations: std.ArrayList(*const Abi.Entry) = .empty,
     enumerations: std.ArrayList(*const Abi.Enumeration) = .empty,
     members: std.ArrayList(*const Abi.Name) = .empty,
@@ -308,6 +245,7 @@ pub const NativeInput = struct {
             .nodes = self.nodes.items,
             .fields = self.fields.items,
             .items = self.items.items,
+            .keys = self.keys.items,
             .declarations = self.declarations.items,
             .enumerations = self.enumerations.items,
             .members = self.members.items,
@@ -354,15 +292,9 @@ pub const NativeInput = struct {
                 result.name = try self.keep(Abi.Name, sourceName(selection.name));
                 result.child = try self.reference(selection.base);
                 result.count = selection.keys.len;
-                result.position = if (selection.keys.len == 0) 0 else self.items.items.len + 1;
+                result.position = self.keys.items.len;
 
-                for (selection.keys, 0..) |key, index| {
-                    const key_node = try self.keep(ast.Type, .{ .named = key });
-                    const value = try self.reference(key_node);
-                    const next = if (index + 1 == selection.keys.len) 0 else self.items.items.len + 2;
-
-                    try self.items.append(self.allocator, try self.keep(Abi.Item, .{ .value = value, .next = next }));
-                }
+                for (selection.keys) |key| try self.keys.append(self.allocator, try self.keep(Abi.Name, sourceName(key)));
             },
             .intersection => |intersection| {
                 result.kind = .Intersection;
@@ -456,15 +388,13 @@ pub const Batch = struct {
         const resolved = if (request.resolved) |names| names.view(Cache) else Cache{ .names = &.{}, .ids = &.{} };
         const rows = ir.Export.borrowNames(request.aliases);
         const aliases = viewAliasRows(Aliases, &rows);
-        const Names = std.meta.Child(@FieldType(Group, "names"));
-        const Ids = std.meta.Child(@FieldType(Group, "ids"));
-        const group_names = if (request.grouping) |group| aliasColumn(Names, group.imports, "name") else undefined;
-        const group_ids = if (request.grouping) |group| aliasColumn(Ids, group.imports, "type_id") else undefined;
 
         const grouping: ?Group = if (request.grouping) |group| .{
             .owners = group.owners,
-            .names = &group_names,
-            .ids = &group_ids,
+            .rows = zx.columns.pointer(@FieldType(Group, "rows"), group.imports),
+            .name_offset = @offsetOf(ir.Export, "name"),
+            .id_offset = @offsetOf(ir.Export, "type_id"),
+            .stride = @sizeOf(ir.Export),
         } else null;
 
         const store = if (request.store) |fields| Store{
@@ -500,16 +430,6 @@ pub const Batch = struct {
         }
 
         return null;
-    }
-    fn aliasColumn(comptime Column: type, source: *const zx.memory.ReadColumn, comptime field: []const u8) Column {
-        return .{
-            .bytes = source.bytes,
-            .count = source.count,
-            .list_offset = source.offset,
-            .list_stride = source.stride,
-            .offset = @offsetOf(ir.Export, field),
-            .stride = @sizeOf(ir.Export),
-        };
     }
 
     pub fn viewAliasRows(comptime View: type, rows: *const ir.Export.NameRows) View {

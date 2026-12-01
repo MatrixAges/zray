@@ -1,0 +1,18 @@
+import type { YamlNativeModule } from "package_workspace_host"
+import type { Addition, Status } from "../standard/model"
+
+export type Input = Addition[]
+
+export type Output = YamlNativeModule[]
+
+export type Plan = {
+    status: Status,
+    additions: Output
+}
+
+export default function (in: Input): Output {
+    return in.map(addition => ({
+        ...addition,
+        bundle_files: []
+    }))[0]
+}

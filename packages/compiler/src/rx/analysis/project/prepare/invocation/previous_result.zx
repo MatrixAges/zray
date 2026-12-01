@@ -1,0 +1,62 @@
+import columns from "memory/columns"
+
+import { name_attribute } from "../../../../schema/attribute/const"
+import findAttribute from "../../../../schema/tree/attribute_row"
+import selectName from "../../../result_name/select"
+import resultPath from "./previous_path"
+import readName from "./read_name"
+
+import type { Layout } from "../../../../syntax/tree/layout"
+import type { Effect } from "./effect"
+import type { Previous } from "./model"
+
+export type Input = [Previous, Layout, Effect]
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const [source, layout, reply] = in
+
+    const task = source.task
+
+    if (task != null) {
+        const name = findAttribute({
+            layout,
+            node: task,
+            key: name_attribute
+        })
+
+        if (name != null) {
+            const value = columns.readBorrowedRowText(
+                name,
+                layout.attribute_value,
+                false
+            )
+
+            if (value != null) {
+                return resultPath([
+                    value,
+                    true
+                ])
+            }
+        }
+
+        return null
+    }
+
+    const reference = source.call == null ? null : readName(reply)
+
+    if (reference == null) {
+        return null
+    }
+
+    const name = selectName({
+        reference,
+        function_target: reply.flag ?? false
+    })
+
+    return resultPath([
+        name,
+        false
+    ])
+}

@@ -41,6 +41,16 @@ export type StackView = {
     buckets: u32[]
 }
 
+export type ScopeCheckpoint = {
+    state_base: u64,
+    stack_base: u64
+}
+
+export type Opened = {
+    routes: u8[],
+    checkpoint: ScopeCheckpoint
+}
+
 export type State = {
     scope_writes: Write[][],
     scope_firsts: u32[],
@@ -49,6 +59,7 @@ export type State = {
     scope_yes_starts: u32[],
     scope_yes_counts: u32[],
     scope_routes: u8[][],
+    scope_checkpoints: ScopeCheckpoint[],
     selection_payloads: u32[],
     selection_subjects: u32[],
     selection_counts: u32[],
@@ -89,14 +100,15 @@ export type Input = {
 }
 
 export type Planned = Input & {
-    plan: Schedule
+    plan: Schedule,
+    effects: Effects
 }
 
 export type Published = Effects & {
     span?: u64
 }
 
-export type Run = Planned.Pick("context", "plan")
+export type Run = Planned.Pick("context", "plan", "effects")
 
 export type Step = Input.Pick("context") & {
     state: State,
@@ -133,6 +145,7 @@ export type Scope = Step.Pick(
 ) & {
     routes: u8[],
     writes: Write[],
+    effects: Effects,
     scope_first: u32,
     scope_count: u32
 }
@@ -149,7 +162,7 @@ export type Case = Step.Pick(
 }
 
 export type ScopeWalk =
-    Scope.Pick("context", "routes", "writes") & {
+    Scope.Pick("context", "routes", "writes", "effects") & {
         first: u64,
         cursor: u64,
         scope_first: u64,
@@ -167,5 +180,6 @@ export type ScheduleWalk = Run & {
 
 export type ScopeResult = {
     valid: bool,
-    writes: Write[]
+    writes: Write[],
+    effects: Effects
 }

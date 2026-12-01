@@ -4,9 +4,9 @@ const pkgs = @import("pkgs");
 const abi = @import("cli_abi").layouts;
 pub const constants = @import("cli_source").store_constants.@"zx.constants";
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{@This()}).resolve;
-const prepare_cache = @import("cli_source").prepare;
-const CacheInput = std.meta.Child(prepare_cache.Input);
-const Staged = std.meta.Child(@FieldType(CacheInput, "staged"));
+const prepare_cache = @import("cli_source").materialize_package_archive;
+const archive_io = abi.@"zig:package_cache_host";
+const Staged = *const archive_io.Staged;
 const RenameStatus = abi.@"zig:package_extract_host".RenameStatus;
 const ExtractRule = @import("cli_source").extract_staged_archive;
 const ArchiveInput = std.meta.Child(@FieldType(std.meta.Child(ExtractRule.Input), "archive"));
@@ -24,8 +24,25 @@ fn ArchiveHost(comptime Rule: type) type {
 }
 
 const PreparationHost = ArchiveHost(prepare_cache);
+const ArchiveTransfer = abi.@"zig:package_download_host".ArchiveTransfer;
+
+pub fn preparePackage(allocator: std.mem.Allocator, io: std.Io, request: *const archive_io.ArchiveRequest) error{OutOfMemory}!*const archive_io.ArchiveResult {
+    const result = try allocator.create(archive_io.ArchiveResult);
+
+    result.* = if (prepareArchive(io, allocator, request)) |directory|
+        .{ .directory = directory, .error_name = null }
+
+    else |err|
+        .{ .directory = null, .error_name = if (err == error.OutOfMemory) return error.OutOfMemory else @errorName(err) };
+
+    return result;
+}
 
 pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Release, source_base: []const u8, cache_root: []const u8, offline: bool) ![]u8 {
+    return prepareArchive(io, allocator, &.{ .archive = release.archive, .expected = release.sha256, .base = source_base, .cache = cache_root, .offline = offline });
+}
+
+fn prepareArchive(io: std.Io, allocator: std.mem.Allocator, request: *const archive_io.ArchiveRequest) ![]u8 {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -42,72 +59,68 @@ pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Rel
 
     io.random(&nonce);
 
-    var input = (try @import("cli_source").initial_package_cache.executeIn(temporary, &.{ .offline = offline, .cache = cache_root, .expected = release.sha256, .source = release.archive, .base = source_base, .nonce = &nonce })).*;
-    const initial = try prepare_cache.executeIn(temporary, &input, &host, io);
-
-    var result = if (initial.remote) |target| remote: {
-        const Download = std.meta.Child(std.meta.Child(@FieldType(@TypeOf(input), "download")));
-        var head: std.meta.Child(@FieldType(Download, "head")) = undefined;
-        var download: Download = .{ .target = target, .head = &head, .body = null };
-        input.download = &download;
-        download.body = receive: {
-            const uri = try std.Uri.parse(input.source);
-            var client: std.http.Client = .{ .io = io, .allocator = temporary };
-
-            defer client.deinit();
-
-            var request = try client.request(.GET, uri, .{
-                .redirect_behavior = @fromBackingInt(constants.maximum_redirects),
-                .headers = .{ .accept_encoding = .{ .override = "identity" } },
-            });
-
-            var accepted = false;
-
-            defer {
-                if (!accepted) {
-                    if (request.connection) |connection| connection.closing = true;
-                }
-
-                request.deinit();
-            }
-
-            try request.sendBodiless();
-
-            var redirect_buffer: [8192]u8 = undefined;
-            var response = try request.receiveHead(&redirect_buffer);
-
-            head = .{
-                .ok = response.head.status == .ok,
-                .identity = response.head.content_encoding == .identity,
-                .length = response.head.content_length,
-            };
-
-            const decision = try prepare_cache.executeIn(temporary, &input, &host, io);
-            const limit = decision.body_limit orelse break :remote decision;
-            var buffer: [65536]u8 = undefined;
-            const body = try response.reader(&buffer).allocRemaining(temporary, .limited(@intCast(limit)));
-
-            accepted = true;
-
-            break :receive body;
-        };
-
-        break :remote try prepare_cache.executeIn(temporary, &input, &host, io);
-    } else initial;
-
-    input.download = null;
-
-    if (result.extract) |staged| {
-        try extractToStage(io, staged);
-
-        input.staged = staged;
-        result = try prepare_cache.executeIn(temporary, &input, &host, io);
-    }
+    const result = try prepare_cache.executeIn(temporary, &.{
+        .offline = request.offline,
+        .cache = request.cache,
+        .expected = request.expected,
+        .source = request.archive,
+        .base = request.base,
+        .nonce = &nonce,
+    }, &host, io);
 
     return switch (result.status) {
-        .Ready => allocator.dupe(u8, initial.package.?),
+        .Ready => allocator.dupe(u8, result.package.?),
         inline else => |reason| @field(anyerror, @tagName(reason)),
     };
+}
+
+pub fn fetchArchive(allocator: std.mem.Allocator, io: std.Io, source: []const u8) !*const ArchiveTransfer {
+    const uri = try std.Uri.parse(source);
+    var client: std.http.Client = .{ .io = io, .allocator = allocator };
+
+    defer client.deinit();
+
+    var request = try client.request(.GET, uri, .{
+        .redirect_behavior = @fromBackingInt(constants.maximum_redirects),
+        .headers = .{ .accept_encoding = .{ .override = "identity" } },
+    });
+
+    var accepted = false;
+
+    defer {
+        if (!accepted) {
+            if (request.connection) |connection| connection.closing = true;
+        }
+
+        request.deinit();
+    }
+
+    try request.sendBodiless();
+
+    var redirect_buffer: [8192]u8 = undefined;
+    var response = try request.receiveHead(&redirect_buffer);
+    const Head = std.meta.Child(@FieldType(ArchiveTransfer, "head"));
+    const head = try allocator.create(Head);
+    const transfer = try allocator.create(ArchiveTransfer);
+
+    head.* = .{
+        .ok = response.head.status == .ok,
+        .identity = response.head.content_encoding == .identity,
+        .length = response.head.content_length,
+    };
+
+    transfer.* = .{ .head = head, .body = null };
+
+    const decision = try @import("cli_source").package_archive_body_limit.executeIn(allocator, head);
+
+    if (decision.status != .Ready) return transfer;
+
+    var buffer: [65536]u8 = undefined;
+
+    transfer.body = try response.reader(&buffer).allocRemaining(allocator, .limited(@intCast(decision.limit)));
+    accepted = true;
+
+    return transfer;
 }
 
 pub fn renameStaging(io: std.Io, staging: []const u8, destination: []const u8) !RenameStatus {
@@ -275,7 +288,7 @@ pub fn writeTarEntry(io: std.Io, handle: u64, path: []const u8, content: ?[]cons
     try file.writeStreamingAll(io, bytes);
 }
 
-fn extractToStage(io: std.Io, staged: Staged) !void {
+pub fn extractToStage(io: std.Io, staged: Staged) !void {
     const directory = try std.Io.Dir.cwd().openDir(io, staged.staging, .{ .follow_symlinks = false });
 
     defer directory.close(io);

@@ -3,25 +3,21 @@ import { indexOfText } from "std:bytes"
 import type { Diagnostic } from "../../frontend/lexer/model"
 import type { Span } from "../../frontend/lexer/token_model"
 import type { Declaration } from "../../frontend/parser/declarations/model"
+import type { Walk } from "./layout_model"
 
-export type Input = {
-    source: u8[],
-    declarations: Declaration[],
-    diagnostic: Diagnostic
-}
+export type Input = [u8[], Declaration[], Diagnostic]
 
 export type Output = {
-    newline: string,
-    spans: Span[],
+    walk?: Walk,
     diagnostic: Diagnostic
 }
 
 export default function (in: Input): Output {
-    if (in.diagnostic.message != "") {
+    const [source, declarations, diagnostic] = in
+
+    if (diagnostic.message != "") {
         return {
-            newline: "",
-            spans: [],
-            diagnostic: in.diagnostic
+            diagnostic
         }
     }
 
@@ -31,9 +27,9 @@ export default function (in: Input): Output {
         index: 0,
         spans
     }, {
-        while: current => current.index < in.declarations.length,
+        while: current => current.index < declarations.length,
         next: current => {
-            const declaration = in.declarations[current.index]
+            const declaration = declarations[current.index]
 
             if (declaration.enumeration) {
                 current.spans = current.spans.push(declaration.span)[0]
@@ -43,11 +39,16 @@ export default function (in: Input): Output {
         }
     })
 
-    const has_crlf = indexOfText(in.source, 0, "\r\n") != null
+    const has_crlf = indexOfText(source, 0, "\r\n") != null
 
     return {
-        newline: has_crlf ? "\r\n" : "\n",
-        spans: state.spans,
-        diagnostic: in.diagnostic
+        walk: {
+            source,
+            newline: has_crlf ? "\r\n" : "\n",
+            spans: state.spans,
+            row: 0,
+            edits: []
+        },
+        diagnostic
     }
 }

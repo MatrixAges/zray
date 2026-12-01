@@ -1,0 +1,75 @@
+<Module>
+    <Type from="model" as="Growth" />
+
+    <Args in={Growth.Input} out={u32} />
+
+    <If on={$in.normalize}>
+        <If on={$in.inline_lists}>
+            <Return value={$in.value} />
+        </If>
+
+        <Call
+            fn="element"
+            in={$in.pick([
+                "types",
+                "selected",
+                "type_id",
+                "state_active"
+            ])}
+        />
+
+        <Call
+            fn="model.materializeType"
+            in={[
+                $in.frame,
+                $ctx.element.type_id,
+                $ctx.element.representation
+            ]}
+        />
+
+        <Call
+            module="../../growth/delivery/finish_expression"
+            in={{
+                frame: $in.frame,
+                writer: $in.writer,
+                expression: {
+                    ...$in.pick([
+                        "owner",
+                        "type_id",
+                        "value",
+                        "shared"
+                    ]),
+                    element: $ctx.materializeType,
+                    project: $ctx.element.project
+                }
+            }}
+        />
+
+        <Return value={$ctx.finish_expression} />
+    </If>
+
+    <Call
+        module="../../growth/delivery/finish_expression"
+        in={{
+            frame: $in.frame,
+            writer: $in.writer,
+            expression: {
+                ...$in.pick([
+                    "owner",
+                    "type_id",
+                    "value",
+                    "shared"
+                ]),
+                renewal: $in.pick([
+                    "types",
+                    "records",
+                    "inline_lists",
+                    "may_grow"
+                ]),
+                project: $in.state_active
+            }
+        }}
+    />
+
+    <Return value={$ctx.finish_expression} />
+</Module>

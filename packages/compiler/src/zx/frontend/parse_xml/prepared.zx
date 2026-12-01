@@ -1,0 +1,19 @@
+import type { Prepared as Input } from "../../../rx/syntax/format/model"
+import type { Output } from "./document_model"
+
+export default function (in: Input): Output {
+    const { message, issue } = in.syntax.control
+
+    if (message == "") {
+        return {
+            document: in
+        }
+    }
+
+    return {
+        issue: {
+            location: issue,
+            message
+        }
+    }
+}

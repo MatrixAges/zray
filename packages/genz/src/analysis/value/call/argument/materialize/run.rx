@@ -5,6 +5,25 @@
 
     <Args in={Argument.Source} out={Argument.Output} />
 
+    <If on={$in.object != null}>
+        <Call
+            fn="object_source"
+            in={{
+                lowering: $in.lowering,
+                writer: $in.writer,
+                id: $in.id,
+                state_active: $in.state_active,
+                queries: $in.queries,
+                expressions: $in.expressions,
+                object: $in.object
+            }}
+        />
+
+        <Call module="object" />
+
+        <Return value={$ctx.object} />
+    </If>
+
     <Call fn="source" in={$in} />
     <Call fn="../route" in={$ctx.source.route} />
 

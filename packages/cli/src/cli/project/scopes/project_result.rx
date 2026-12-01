@@ -1,0 +1,48 @@
+<Module>
+    <Type from="project" as="Project" />
+    <Type from="../package/project/model" as="Discovery" />
+
+    <Args in={Discovery.Outcome} out={Project.Result} />
+
+    <If on={$in.diagnostic != null}>
+        <Call fn="index.ownText" in={$in.diagnostic} />
+
+        <Return
+            value={{
+                diagnostic: $ctx.ownText,
+                scopes: [],
+                manifests: []
+            }}
+        />
+    </If>
+
+    <If on={$in.owner != null && $in.bindings != null && $in.manifests != null}>
+        <If on={$in.entry != null}>
+            <Call
+                fn="../package/project/scope/own"
+                in={{
+                    surfaces: $in.bindings.surfaces,
+                    plans: $in.bindings.plans,
+                    manifests: $in.manifests
+                }}
+            />
+
+            <Call fn="index.ownText" in={$in.entry} />
+
+            <Return
+                value={{
+                    ...$ctx.own,
+                    entry: $ctx.ownText,
+                    owner: $in.owner
+                }}
+            />
+        </If>
+    </If>
+
+    <Return
+        value={{
+            scopes: [],
+            manifests: []
+        }}
+    />
+</Module>

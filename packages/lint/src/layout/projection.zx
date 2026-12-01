@@ -9,22 +9,21 @@ import setToken from "./projection/set_token"
 
 import type { ProjectionInput, Token } from "./model"
 
-export type Input = {
-    source: u8[],
-    input: ProjectionInput
-}
+export type Input = [u8[], ProjectionInput]
 
 export type Output = Token[]
 
 export default function (in: Input): Output {
+    const [source, projection] = in
+
     const initial = init({
-        source: in.source,
-        source_text: in.input.source_text,
-        raw_tokens: in.input.raw_tokens,
-        raw_comments: in.input.raw_comments
+        source,
+        source_text: projection.source_text,
+        raw_tokens: projection.raw_tokens,
+        raw_comments: projection.raw_comments
     })
 
-    const count = in.input.ops.length
+    const count = projection.ops.length
 
     return loop({
         tokens: initial,
@@ -32,7 +31,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < count,
         next: state => {
-            const op = in.input.ops[state.index]
+            const op = projection.ops[state.index]
 
             state.tokens = match op.kind {
                 OpKind.ExcludeStart => setToken({

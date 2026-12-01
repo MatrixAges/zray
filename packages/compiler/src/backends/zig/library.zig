@@ -634,7 +634,7 @@ pub const Gateway = struct {
         bundle: ?*const Bundle = null,
         mapped: BindingResult = .{},
         files: std.ArrayList(File) = .empty,
-        state_imports: []const []const u8 = undefined,
+        publication: imports.Output = undefined,
         entry: File = undefined,
         pub fn build(self: *Self) !void {
             const bundle = self.bundle;
@@ -662,6 +662,7 @@ pub const Gateway = struct {
         }
 
         const entrypoint = @import("generated_gateway_bundle");
+        const imports = @import("generated_gateway_publication_imports");
         const Store = std.meta.Child(@FieldType(entrypoint.zx_pending, "store_0"));
 
         const Host = struct {
@@ -691,19 +692,24 @@ pub const Gateway = struct {
             try self.files.ensureTotalCapacityPrecise(self.allocator, capacity);
         }
         fn publishContract(self: *Self) std.mem.Allocator.Error!void {
-            const prefix = "application=gateway_storage_contract";
+            const Input = std.meta.Child(imports.Input);
+            const names = zx.memory.borrowTextColumn("name", @as([]const File, self.files.items));
+            const bundle = self.bundle;
 
-            const state_imports = if (self.mapped.object_columns != null)
-                try prefixedImportColumns(self.allocator, prefix, self.mapped.object_columns.?.modules, self.mapped.object_columns.?.count)
-            else
-                try prefixedImports(self.allocator, prefix, "module_name", self.mapped.objects);
+            self.publication = imports.executeIn(self.allocator, &Input{
+                .store_modules = self.mapped.modules,
+                .files = zx.columns.pointer(@FieldType(Input, "files"), &names),
+                .first_service = if (bundle) |value| value.modules.len else 0,
+                .service_count = if (bundle) |value| value.public_modules.len else 0,
+            }) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+                else => unreachable,
+            };
 
-            const initial_imports = state_imports[1..];
-            const source = try generating.gateway.storage.render(self.allocator, initial_imports);
+            const initializers = self.publication.state_imports[1..];
+            const source = try generating.gateway.storage.render(self.allocator, initializers);
 
-            self.state_imports = state_imports;
-
-            self.files.appendAssumeCapacity(.{ .name = "gateway_storage_contract", .source = source, .imports = initial_imports });
+            self.files.appendAssumeCapacity(.{ .name = self.publication.storage, .source = source, .imports = initializers });
         }
         fn publishState(self: *Self) std.mem.Allocator.Error!void {
             const state = generating.zx.state;
@@ -713,16 +719,14 @@ pub const Gateway = struct {
             else
                 try state.renderStorage(self.allocator, self.mapped.objects);
 
-            self.files.appendAssumeCapacity(.{ .name = "zxc_gateway_state", .source = source, .imports = self.state_imports });
+            self.files.appendAssumeCapacity(.{ .name = self.publication.state, .source = source, .imports = self.publication.state_imports });
         }
         fn publishApplication(self: *Self) std.mem.Allocator.Error!void {
-            const service_files = if (self.bundle) |bundle| self.files.items[bundle.modules.len..][0..bundle.public_modules.len] else &.{};
-            const imports = try prefixedImports(self.allocator, "zxc_gateway_state", "name", service_files);
             const renderer = generating.gateway.entry;
 
             const input: renderer.Options = .{
-                .services = self.mapped.services,
-                .service_modules = imports[1..],
+                .services = &.{},
+                .service_modules = self.publication.application_imports[1..],
                 .routes = self.options.routes,
                 .listen = self.options.listen,
                 .max_header_bytes = self.options.max_header_bytes,
@@ -734,30 +738,13 @@ pub const Gateway = struct {
             else
                 try renderer.render(self.allocator, input);
 
-            self.entry = .{ .name = "application", .imports = imports, .source = source };
-        }
-        fn prefixedImports(allocator: std.mem.Allocator, prefix: []const u8, comptime field: []const u8, rows: anytype) std.mem.Allocator.Error![]const []const u8 {
-            return prefixedImportColumns(allocator, prefix, zx.memory.borrowTextColumn(field, rows), rows.len);
-        }
-        fn prefixedImportColumns(allocator: std.mem.Allocator, prefix: []const u8, module_names: zx.memory.TextColumn, count: usize) std.mem.Allocator.Error![]const []const u8 {
-            const rule = @import("generated_gateway_imports");
-
-            const input: std.meta.Child(rule.Input) = .{
-                .prefix = prefix,
-                .modules = @ptrCast(&module_names),
-                .count = count,
-            };
-
-            return rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.Overflow => error.OutOfMemory,
-                else => unreachable,
-            };
+            self.entry = .{ .name = self.publication.application, .imports = self.publication.application_imports, .source = source };
         }
     };
     const BindingResult = struct {
         objects: []const generating.zx.state.Object = &.{},
         object_columns: ?generating.zx.state.ObjectColumns = null,
-        services: []const generating.gateway.Service = &.{},
+        modules: []const []const u8 = &.{},
         bound: ?generating.gateway.entry.ServiceColumns = null,
     };
 
@@ -824,6 +811,7 @@ pub const Gateway = struct {
         return .{
             .objects = objects,
             .object_columns = object_columns,
+            .modules = output.modules,
             .bound = zx.columns.view(generating.gateway.entry.ServiceColumns, output.bound),
         };
     }

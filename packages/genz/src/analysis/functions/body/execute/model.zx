@@ -14,6 +14,12 @@ export type Transaction = {
     block?: u32
 }
 
+export type Adapter = {
+    prelude: u64,
+    references: u64[],
+    result: u32
+}
+
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
@@ -30,6 +36,7 @@ export type Input = {
     placement: Placement,
     contracts: Contracts,
     transaction: Transaction,
+    adapter?: Adapter,
     prototype_only: bool,
     prototype_errors?: u8[][]
 }

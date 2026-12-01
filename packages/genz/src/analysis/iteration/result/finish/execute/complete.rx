@@ -1,0 +1,58 @@
+<Module>
+    <Type from="model" as="Completion" />
+    <Type from="../model" as="Result" />
+
+    <Args in={Completion.Complete} out={Completion.Value} />
+
+    <Call
+        fn="completion/guard"
+        in={[
+            $in[0],
+            $in[1]
+        ]}
+    />
+
+    <If on={$in[1] == Result.Completion.GuardDeep}>
+        <Call
+            module="../../../conversion/emit/returned"
+            in={{
+                frame: $in[0].frame,
+                writer: $in[0].writer,
+                source: {
+                    types: $in[0].conversion.state.types,
+                    layouts: $in[0].conversion.layouts,
+                    root: $in[0].type_id,
+                    inline_lists: $in[0].facts.inline_lists
+                },
+                value: $in[0].state,
+                returned: {
+                    active: $in[0].state_active,
+                    selected: $in[0].conversion.state.selected,
+                    borrowed: $in[0].conversion.state.referenced
+                }
+            }}
+        />
+
+        <Call
+            fn="completion/value"
+            in={[
+                $in,
+                $ctx.guard,
+                $ctx.returned == null ? null : $ctx.returned.root
+            ]}
+        />
+
+        <Return value={$ctx.value} />
+    </If>
+
+    <Call
+        fn="completion/value"
+        in={[
+            $in,
+            $ctx.guard,
+            null
+        ]}
+    />
+
+    <Return value={$ctx.value} />
+</Module>

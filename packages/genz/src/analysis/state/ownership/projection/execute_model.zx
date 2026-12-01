@@ -1,5 +1,6 @@
-import type { AstWriter } from "ast_rows"
+import type { AstWriter, OwnershipRequest } from "ast_rows"
 import type { Lowering } from "lowering_host"
+import type { Facts } from "../model"
 import type { Output } from "./model"
 import type { Input as Prepare } from "./prepare/model"
 
@@ -7,6 +8,17 @@ export type Execute = Prepare & {
     value: u32,
     declaration_base: u32
 }
+
+export type Request =
+    Execute.Pick("frame", "writer", "layouts", "value", "declaration_base") & {
+        ownership: OwnershipRequest,
+        type_id: u32,
+        facts: Facts,
+        referenced: bool[],
+        names?: string[],
+        existing_names: u8[][],
+        key: u8[]
+    }
 
 export type PublishAst = {
     frame: Lowering,

@@ -1,94 +1,34 @@
 <Module>
-    <Type from="../../analysis/semantic/constructing/delta" as="Delta" />
-    <Type from="core/type_table/nominal" as="Nominal" />
-    <Type from="../../analysis/semantic/merging/origin" as="Origin" />
-    <Type from="validation/model" as="ValidationModel" />
-    <Type from="interface/exports" as="Exports" />
-    <Type from="interface/members" as="Members" />
+    <Type from="load_model" as="Native" />
 
-    <Args
-        in={{
-            base: Delta.Output,
-            namespace: u8[][],
-            origin: Nominal.Origin,
-            origins: Origin.Output,
-            shared: bool,
-            source: u8[]
-        }}
-        out={{
-            delta: Delta.Output,
-            diagnostic: ValidationModel.Output,
-            exports: Exports.Export[],
-            members: Members.Output,
-            origins: Origin.Output
-        }}
-    />
+    <Args in={Native.Load} out={Native.Result} />
 
     <Call module="parse" in={$in.source} />
 
     <If on={$ctx.parse.diagnostic.message == ""}>
         <Call
-            module="analyze"
-            in={{
-                context: {
-                    source: {
-                        indexed: {
-                            bytes: $in.source,
-                            types: $ctx.parse.types,
-                            order: $ctx.parse.type_order,
-                            declarations: $ctx.parse.declarations,
-                            members: $ctx.parse.members
-                        },
-                        native: null
-                    },
-                    base: $in.base,
-                    resolved: {
-                        names: [],
-                        ids: []
-                    },
-                    aliases: {
-                        rows: null,
-                        row_count: 0,
-                        names: [],
-                        ids: []
-                    },
-                    visiting: [],
-                    native_interface: true
-                },
-                shared: $in.shared,
-                origins: $in.origins,
-                origin: $in.origin,
-                namespace: $in.namespace,
-                functions: $ctx.parse.functions,
-                parameters: $ctx.parse.parameters,
-                errors: $ctx.parse.errors
-            }}
+            fn="analysis_input"
+            in={[
+                $in,
+                $ctx.parse
+            ]}
         />
+
+        <Call module="analyze" />
 
         <Return value={$ctx.analyze} />
 
         <Else>
+            <Call fn="../../../core/type_table/empty" in={{}} />
+            <Call fn="../../analysis/semantic/merging/empty_origins" in={{}} />
+
             <Return
                 value={{
-                    delta: {
-                        kinds: [],
-                        first: [],
-                        second: [],
-                        labels: [],
-                        children: [],
-                        field_types: [],
-                        field_names: [],
-                        names: []
-                    },
+                    delta: $ctx.empty,
                     diagnostic: $ctx.parse.diagnostic,
                     exports: [],
                     members: [],
-                    origins: {
-                        ids: [],
-                        kinds: [],
-                        owners: [],
-                        members: []
-                    }
+                    origins: $ctx.empty_origins
                 }}
             />
         </Else>

@@ -1,0 +1,26 @@
+import recordFile from "./record_file"
+
+import type { AdapterStep as Input, Adapters as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { cursor, chunks } = in
+
+    if (chunks == null) {
+        return {
+            ...cursor,
+            valid: false
+        }
+    }
+
+    const rendered = recordFile({
+        rendered: cursor.rendered,
+        row: cursor.first + cursor.row,
+        chunks
+    })
+
+    return {
+        ...cursor,
+        row: cursor.row + 1,
+        rendered
+    }
+}

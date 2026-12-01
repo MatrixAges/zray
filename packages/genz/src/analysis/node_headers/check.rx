@@ -3,7 +3,7 @@
 
     <Args in={Headers.Layout} out={Headers.CheckResult} />
 
-    <If on={$in.tags.length != $in.offsets.length}>
+    <If on={$in[0].tags.length != $in[0].offsets.length}>
         <Return
             value={{
                 check: Headers.Check.Invalid,
@@ -15,8 +15,8 @@
     <Call
         fn="fits"
         in={{
-            existing: $in.existing,
-            count: $in.tags.length
+            existing: $in[1],
+            count: $in[0].tags.length
         }}
     />
 
@@ -40,7 +40,7 @@
         />
     </If>
 
-    <If on={$in.limits != null}>
+    <If on={$in[3] != null}>
         <Return
             value={{
                 check: Headers.Check.Valid,
@@ -51,14 +51,10 @@
 
     <Call
         fn="dense"
-        in={{
-            ...$in.pick([
-                "tags",
-                "offsets",
-                "mask"
-            ]),
-            counts: $ctx.count.counts
-        }}
+        in={[
+            $in[0],
+            $ctx.count.counts
+        ]}
     />
 
     <If on={$ctx.dense}>

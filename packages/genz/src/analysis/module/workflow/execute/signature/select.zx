@@ -1,0 +1,21 @@
+import { Request, Step } from "../operation"
+
+import type { Signature as Input } from "../../../../functions/signature/execute/run"
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.emission.operation = {
+        step: Step.SignaturePrototype,
+        request: Request.Done,
+        uses_parallel: false,
+        comparisons: [],
+        scalars: [],
+        named: false,
+        signature: {
+            row: in
+        }
+    }
+}

@@ -12,14 +12,14 @@ export type Exports = {
     source: Export[]
 }
 
-export type LoadInput = {
+export type LoadSource = {
     base: Types,
     origins: Origins,
     source: u8[],
-    namespace_bytes: u8[][],
-    owner_key: string,
-    shared: bool
+    namespace_bytes: u8[][]
 }
+
+export type LoadInput = [LoadSource, string, bool]
 
 export type LoadOutput = {
     delta: Types,
@@ -34,7 +34,7 @@ export type Output = {
     published?: Installation
 }
 
-export type Input = LoadInput.Omit("owner_key", "shared") & {
+export type Input = LoadSource & {
     owner: Owner,
     types: Publication,
     member_targets: Staging

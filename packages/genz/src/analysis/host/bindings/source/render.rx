@@ -1,0 +1,22 @@
+<Module>
+    <Type from="model" as="Binding" />
+
+    <Args in={Binding.Input} out={u8[][]?} />
+
+    <Call module="select" in={$in} />
+
+    <If on={!$ctx.select.valid}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        module="../../../../printer/range/render"
+        in={{
+            ast: [$ctx.select.ast],
+            first: 0,
+            count: null
+        }}
+    />
+
+    <Return value={$ctx.render} />
+</Module>

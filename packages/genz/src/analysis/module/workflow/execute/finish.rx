@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Workflow" />
 
-    <Args in={Workflow.Finish} out={u64} />
+    <Args in={Workflow.Finish} out={void} />
 
     <Store from="emission" as="emission" />
 
@@ -15,5 +15,12 @@
         />
     </Task>
 
-    <Return value={$ctx.suffix} />
+    <Call
+        fn="publish_output_span"
+        in={{
+            state: $store.emission.operation,
+            span: $ctx.suffix
+        }}
+        setter={[$store.emission.operation]}
+    />
 </Module>

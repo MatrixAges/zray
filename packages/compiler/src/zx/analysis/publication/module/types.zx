@@ -1,11 +1,11 @@
 import { Mode } from "../../analyzer/admission/model"
-import { Action } from "./model"
 
-import type { Input as Publication } from "./model"
+export type Input = {
+    mode: Mode
+    borrow_body: bool
+}
 
-export type Input = Publication.Pick("mode", "borrow_body")
-
-export type Output = Action?
+export type Output = bool?
 
 export default function (in: Input): Output {
     const { mode, borrow_body } = in
@@ -14,5 +14,5 @@ export default function (in: Input): Output {
         return null
     }
 
-    return mode == Mode.Resolved ? Action.InitializeBorrowed : Action.InitializeOwned
+    return mode == Mode.Resolved
 }

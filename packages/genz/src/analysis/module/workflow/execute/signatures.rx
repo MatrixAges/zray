@@ -1,0 +1,39 @@
+<Module>
+    <Type from="signature/model" as="Signature" />
+    <Type from="operation" as="Operation" />
+
+    <Args in={Signature.Input} out={bool} />
+
+    <Store from="emission" as="emission" />
+
+    <Call
+        fn="../../../functions/signature/execute/run"
+        in={$in.omit(["writer"])}
+    />
+
+    <If on={$ctx.run != null}>
+        <Call module="standard" in={$in.writer} />
+
+        <Call
+            fn="submit"
+            in={Operation.Step.Types}
+            setter={[$store.emission.operation]}
+        />
+
+        <Call
+            fn="signature/open"
+            in={{
+                writer: $in.writer,
+                rows: $ctx.run
+            }}
+        />
+
+        <Loop on={$in.running}>
+            <Call module="signature/next" />
+        </Loop>
+
+        <Return value={true} />
+    </If>
+
+    <Return value={false} />
+</Module>

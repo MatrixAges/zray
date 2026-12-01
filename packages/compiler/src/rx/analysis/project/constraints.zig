@@ -74,15 +74,11 @@ pub const Walker = struct {
 
         return try inferAttribute(self.expression, self.module.source.path, attribute.*, null);
     }
-    pub fn parallelTaskOutput(self: *Walker, entry: *const Flow.Task) zx.Error!Graph.Id {
-        if (!self.returned) {
-            const graph = self.expression.graph;
-            const span = self.taskSpan(entry);
+    pub fn constrainTaskOutput(self: *Walker, entry: *const Flow.Task, type_id: zx.ir.TypeId) zx.Error!void {
+        const graph = self.expression.graph;
+        const span = self.taskSpan(entry);
 
-            try graph.unify(self.output, try graph.scalar(.void, span), span);
-        }
-
-        return self.output;
+        try graph.unify(self.output, try graph.known(type_id, span), span);
     }
     pub fn requestTaskOutput(self: *Walker, entry: *const Flow.Task) zx.Error!void {
         try self.requests.recordTask(self.expression.graph.types.allocator, self.task_first, entry.id.?, self.requests.bindings.len - self.binding_first);

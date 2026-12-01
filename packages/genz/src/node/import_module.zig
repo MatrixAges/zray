@@ -59,7 +59,7 @@ fn appendModule(allocator: std.mem.Allocator, target: *Storage, comptime Module:
 
 /// Publishes already bound column views, with each payload borrowing or owning its data.
 pub fn appendColumns(allocator: std.mem.Allocator, target: *Storage, source: anytype, comptime modes: Modes) Error!void {
-    const entry = @import("generated_node_append_module");
+    const entry = @import("generated_node_module_commit");
     const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
     const Rows = @FieldType(Input, "expressions");
     const Field = std.meta.Child(@FieldType(Input, "fields"));
@@ -116,19 +116,10 @@ pub fn appendColumns(allocator: std.mem.Allocator, target: *Storage, source: any
 
     payloads.appendHeaders(&target.expressions, expressions.tags, result.expressions);
 
-    if (@TypeOf(statements) != void) {
-        if (result.statements) |plan| payloads.appendHeaders(&target.statements, statements.tags, plan);
-    }
+    if (@TypeOf(statements) != void) payloads.appendHeaders(&target.statements, statements.tags, result.statements);
+    if (@TypeOf(declarations) != void) payloads.appendHeaders(&target.declaration_rows, declarations.tags, result.declarations);
 
-    if (@TypeOf(declarations) != void) {
-        if (result.declarations) |plan| payloads.appendHeaders(&target.declaration_rows, declarations.tags, plan);
-    }
-
-    return switch (result.check) {
-        .Valid => {},
-        .Invalid => error.InvalidAst,
-        .Exhausted => error.OutOfMemory,
-    };
+    return payloads.status(result.check);
 }
 
 fn expressionColumns(comptime Module: type, source: anytype) ExpressionView(Module) {

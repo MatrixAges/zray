@@ -1,0 +1,30 @@
+<Module>
+    <Type from="model" as="Signature" />
+
+    <Args in={Signature.Cursor} out={Signature.Cursor} />
+
+    <Store from="../emission" as="emission" />
+
+    <Call
+        fn="select"
+        in={$in.rows[$in.index]}
+        setter={[$store.emission.operation]}
+    />
+
+    <Call fn="selected" in={$store.emission.operation} />
+
+    <If on={$ctx.selected != null && $ctx.selected.prototypes != null}>
+        <Call
+            module="publish"
+            in={{
+                writer: $in.writer,
+                name: $ctx.selected.row.name,
+                prototypes: $ctx.selected.prototypes
+            }}
+        />
+    </If>
+
+    <Call fn="advance" in={$in} />
+
+    <Return value={$ctx.advance} />
+</Module>

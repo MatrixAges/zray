@@ -3,28 +3,17 @@
 
     <Args in={Artifact.Build} out={Artifact.Result} />
 
+    <Call fn="../../../../core/type_table/empty" in={{}} />
+    <Call fn="../../../analysis/semantic/merging/empty_origins" in={{}} />
+
     <Call
         module="create"
         in={{
             key: $in.key,
             source: $in.source,
             namespace_bytes: $in.namespace_bytes,
-            base: {
-                kinds: [],
-                first: [],
-                second: [],
-                labels: [],
-                children: [],
-                field_types: [],
-                field_names: [],
-                names: []
-            },
-            origins: {
-                ids: [],
-                kinds: [],
-                owners: [],
-                members: []
-            }
+            base: $ctx.empty,
+            origins: $ctx.empty_origins
         }}
     />
 
@@ -49,11 +38,11 @@
 
     <Call
         fn="../../native/diagnostic"
-        in={{
-            path: $in.declaration.path,
-            source: $in.source,
-            diagnostic: $ctx.create.diagnostic
-        }}
+        in={[
+            $in.declaration.path,
+            $in.source,
+            $ctx.create.diagnostic
+        ]}
     />
 
     <Return

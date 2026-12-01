@@ -8,32 +8,6 @@ pub const reserveBounded = seed_calls.reserveBounded;
 pub const copy = seed_calls.copy;
 pub const retract = seed_calls.retract;
 
-/// The value of `id` with the lists the plan renews in it moved to growth buffers of their own, where a value read out of
-/// a list or another opaque source enters the values that later appends extend.
-pub fn renewValue(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-    if (!@import("genz_options").generated_analysis) return @import("growth/value_seed.zig").renewValue(self, id, value);
-
-    return Delivery.appendValue(self, id, value);
-}
-
-/// One growth copy of a plain list the plan found flowing into appends, so they extend it in place from then on.
-pub fn normalize(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-    if (!@import("genz_options").generated_analysis) return @import("growth/normalize_seed.zig").normalize(self, id, value);
-    if (self.iteration_value) |context| if (context.buffered(self.program.expression(id).type_id)) return value;
-
-    const type_id = self.program.expression(id).type_id;
-    const child = self.program.typeOf(type_id).list;
-
-    const element = if (self.state_active)
-        try @import("state_value/element_emission.zig").Elements.typeExpr(self, type_id)
-    else
-        try @import("iteration_value/types.zig").element(self, child);
-
-    const selected = @import("state_value/list.zig").selected(self, type_id);
-
-    return Delivery.deliver(self, id, value, element, selected, null);
-}
-
 pub const RenewalWorkspace = struct {
     const zx = @import("zx");
 
@@ -70,35 +44,13 @@ pub const RenewalWorkspace = struct {
     }
 };
 
-pub const Delivery = struct {
+const Delivery = struct {
     const zx = @import("zx");
     const publication = @import("construction/publication.zig");
     const generated = @import("generated_growth_delivery");
-    const Call = std.meta.Child(generated.Input);
-    const Input = std.meta.Child(std.meta.Child(@FieldType(Call, "expression")));
-    const Value = std.meta.Child(std.meta.Child(@FieldType(Input, "renewal")));
-    const Types = std.meta.Child(@FieldType(Value, "types"));
-    const Records = std.meta.Child(@FieldType(Value, "records"));
+    const Input = std.meta.Child(generated.Input);
 
-    pub fn appendValue(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-        const types = ir.TypeTable.borrow(Types, self.program.types);
-        const records = zx.columns.view(Records, self.plan.renewals);
-
-        const input: Value = .{
-            .types = &types,
-            .records = &records,
-            .inline_lists = inlineLists(self),
-            .may_grow = self.may_grow,
-        };
-
-        return deliver(self, id, value, null, self.state_active, &input);
-    }
-    fn inlineLists(self: *const Lower) bool {
-        const context = self.iteration_value orelse return false;
-
-        return context.inline_lists;
-    }
-    fn deliver(self: *Lower, id: ir.ExprId, value: node.ExpressionId, element: ?node.ExpressionId, project: bool, renewal: ?*const Value) Lower.Error!node.ExpressionId {
+    fn finish(self: *Lower, id: ir.ExprId, value: node.ExpressionId, normalize: bool) Lower.Error!node.ExpressionId {
         var scratch = std.heap.ArenaAllocator.init(self.workspace);
         var buffer: [std.heap.page_size_min]u8 = undefined;
         var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
@@ -107,25 +59,26 @@ pub const Delivery = struct {
 
         const ast_writer = publication.Writer.init(self);
         const writer = ast_writer.bind();
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
+        const records = zx.columns.view(std.meta.Child(@FieldType(Input, "records")), self.plan.renewals);
 
-        const call: Call = .{
+        const call: Input = .{
             .frame = @ptrCast(self),
             .writer = @ptrCast(&writer),
-            .request = null,
-            .expression = &.{
-                .owner = @backingInt(id),
-                .type_id = @backingInt(self.program.expression(id).type_id),
-                .value = @backingInt(value),
-                .element = if (element) |item| @backingInt(item) else null,
-                .renewal = renewal,
-                .project = project,
-                .shared = self.shared_types,
-            },
+            .types = &types,
+            .records = &records,
+            .selected = self.state_plan.selected,
+            .owner = @backingInt(id),
+            .type_id = self.program.expressions.types[@backingInt(id)],
+            .value = @backingInt(value),
+            .normalize = normalize,
+            .inline_lists = if (self.iteration_value) |context| context.inline_lists else false,
+            .may_grow = self.may_grow,
+            .state_active = self.state_active,
+            .shared = self.shared_types,
         };
 
-        const published = generated.executeIn(memory.allocator(), &call) catch |err| return publication.failure(err);
-
-        return @fromBackingInt(published.root);
+        return @fromBackingInt(generated.executeIn(memory.allocator(), &call) catch |err| return publication.failure(err));
     }
 };
 
@@ -135,11 +88,15 @@ const GrowthMode = if (generated_analysis) @typeInfo(@typeInfo(@TypeOf(@import("
 
 pub inline fn finish(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
     const getters = self.placement.ephemeral_getters;
+    const mode = selectGrowth(self.plan.get(id), getters.len != 0 and getters[@backingInt(id)]);
 
-    return switch (selectGrowth(self.plan.get(id), getters.len != 0 and getters[@backingInt(id)])) {
+    if (mode == .Keep) return value;
+    if (generated_analysis) return Delivery.finish(self, id, value, mode == .Normalize);
+
+    return switch (mode) {
         .Keep => value,
-        .Normalize => normalize(self, id, value),
-        .Renew => renewValue(self, id, value),
+        .Normalize => @import("growth/normalize_seed.zig").normalize(self, id, value),
+        .Renew => @import("growth/value_seed.zig").renewValue(self, id, value),
     };
 }
 

@@ -1,0 +1,17 @@
+import encode from "../levels/encode"
+
+import type { Settled } from "../summary/model"
+import type { EncodedRead } from "./columns"
+import type { SettlementResult as Output } from "./model"
+
+export type Input = [Settled, EncodedRead[]?]
+
+export default function (in: Input): Output {
+    const [settled, reads] = in
+
+    return {
+        passed: settled.passed,
+        levels: settled.levels.map(value => encode(value))[0],
+        reads: reads ?? []
+    }
+}

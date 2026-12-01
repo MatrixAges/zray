@@ -744,17 +744,7 @@ pub const FieldAccess = struct {
                     self.site.capacity = layout.capacity;
                     self.site.published = layout.published;
                 },
-                .Declared => {
-                    const types = &graph.types.items;
-                    const type_id = graph.nodes.items(.argument)[@backingInt(self.root_id)];
-                    const first = self.receiver.type_argument;
-                    const count = types.second.items[type_id];
-
-                    self.members = .{
-                        .names = types.field_names.items[first..][0..count],
-                        .values = types.field_types.items[first..][0..count],
-                    };
-                },
+                .Declared => self.members = zx.columns.view(Members, View.readMode(graph, self.root_id, mode)),
                 else => {},
             }
         }

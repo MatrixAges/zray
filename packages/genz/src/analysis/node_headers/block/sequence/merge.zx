@@ -1,0 +1,31 @@
+import { borrowU64Range } from "memory"
+
+import extend from "./extend"
+
+import type { Extend as Input } from "./model"
+
+export type Output = {
+    last: u64,
+    head: u64?,
+    bridge: u64?,
+    suffix: u64[],
+    count: u64
+}
+
+export default function (in: Input): Output {
+    const plan = extend(in)
+    const empty: u64[] = []
+
+    const suffix = match {
+        plan.remaining == 0 => empty,
+        _ => borrowU64Range(in.parts, 1, plan.remaining)
+    }
+
+    return {
+        last: plan.last,
+        head: plan.emit,
+        bridge: plan.bridge,
+        suffix,
+        count: plan.additional
+    }
+}

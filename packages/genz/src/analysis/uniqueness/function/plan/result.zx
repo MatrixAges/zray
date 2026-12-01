@@ -1,0 +1,17 @@
+import integers from "std:integer"
+
+import type { Renewals } from "../../renewals/model"
+import type { Published as Output } from "./model"
+
+export type Input = [u64[], Renewals, u64[], u32[]]
+
+export default function (in: Input): Output {
+    const [flags, renewals, transfers, slot_first] = in
+
+    return {
+        flags: flags.map(flag => integers.narrowByte(flag))[0],
+        renewals,
+        transfers,
+        slot_first
+    }
+}

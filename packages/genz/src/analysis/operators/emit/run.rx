@@ -1,0 +1,46 @@
+<Module>
+    <Type from="../model" as="Operator" />
+
+    <Args in={Operator.Input} out={Operator.Output} />
+
+    <Call fn="../classify" in={$in} />
+
+    <If
+        on={$ctx.classify.mode == Operator.Mode.Equal ||
+            $ctx.classify.mode == Operator.Mode.NotEqual}
+    >
+        <Call
+            fn="equality_input"
+            in={[
+                $in,
+                $ctx.classify
+            ]}
+        />
+
+        <Call module="../../comparison/equality/build" />
+
+        <If on={$ctx.classify.mode == Operator.Mode.NotEqual}>
+            <Call
+                fn="../negate"
+                in={{
+                    output: $ctx.build,
+                    base: $in.expression_base
+                }}
+            />
+
+            <Return value={$ctx.negate} />
+        </If>
+
+        <Return value={$ctx.build} />
+    </If>
+
+    <Call
+        fn="direct"
+        in={[
+            $in,
+            $ctx.classify
+        ]}
+    />
+
+    <Return value={$ctx.direct} />
+</Module>

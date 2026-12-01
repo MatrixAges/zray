@@ -1,14 +1,28 @@
 <Module>
     <Type from="model" as="Cache" />
 
-    <Args in={Cache.Manifest} out={Cache.Selection} />
+    <Args in={Cache.Request} out={Cache.Selection} />
 
-    <Call fn="select" in={$in} />
+    <Call
+        fn="../../../host/manifest/read"
+        in={{
+            text: $in.text
+        }}
+    />
+
+    <Call
+        fn="select"
+        in={{
+            paths: $ctx.read.paths,
+            hashes: $ctx.read.hashes,
+            count: $in.count
+        }}
+    />
 
     <Call
         fn="order"
         in={{
-            paths: $in.paths,
+            paths: $ctx.read.paths,
             selected: $ctx.select.members
         }}
     />
@@ -26,7 +40,9 @@
             types: $ctx.select.types,
             signatures: $ctx.select.signatures,
             members: $ctx.order,
-            offsets: $ctx.offsets
+            offsets: $ctx.offsets,
+            paths: $ctx.read.paths,
+            hashes: $ctx.read.hashes
         }}
     />
 </Module>

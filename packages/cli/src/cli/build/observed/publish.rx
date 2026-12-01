@@ -1,0 +1,18 @@
+<Module>
+    <Type from="../publication/observed/model" as="Publication" />
+    <Type from="finish" as="Finish" />
+
+    <Args in={Publication.Input} out={Finish.Output} />
+
+    <Call module="../publication/observed/publish" in={$in} />
+
+    <Call
+        fn="finish"
+        in={{
+            result: $ctx.publish,
+            versioned: $in.versioned
+        }}
+    />
+
+    <Return value={$ctx.finish} />
+</Module>

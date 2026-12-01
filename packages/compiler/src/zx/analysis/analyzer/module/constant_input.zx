@@ -1,0 +1,17 @@
+import type { Input as Output } from "../../constants/declarations/model"
+import type { ModuleInput } from "../context"
+import type { Types } from "../types/model"
+
+export type Input = [ModuleInput, Types]
+
+export default function (in: Input): Output {
+    const [module, types] = in
+
+    return {
+        bytes: module.bytes,
+        syntax: module.syntax,
+        native: module.native,
+        types,
+        imports: module.context.constant_imports
+    }
+}

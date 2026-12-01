@@ -56,40 +56,38 @@ fn objectMode(self: *Lower, id: ir.ExprId, value: @FieldType(@FieldType(ir.Expre
     const update = @import("object_update/seed.zig");
     const updated = if (update.matchEvaluated(self, id)) |change| try update.lower(self, change, &body) else null;
     const type_id = self.program.expression(id).type_id;
-
-    const plan = try ObjectLayout.plan(self, temporary, .{
-        .id = id,
-        .type_id = type_id,
-        .layout_only = layout,
-        .updated = updated != null,
-        .indices = value.fields.indices[0..value.fields.len],
-    });
+    const selected = self.state_plan.selected[@backingInt(type_id)];
 
     if (updated) |result| {
         try operands.retire(self, temporary, &body, observation);
 
-        return finish(self, &body, if (plan.construct) try self.construct(type_id, result) else result);
+        return finish(self, &body, if (!layout and !selected) try self.construct(type_id, result) else result);
     }
 
+    const projection = if (self.loop_fields) |context| (if (context.expression(id)) context else null) else null;
+    const convert = self.state_active and !selected;
     const field_names = self.program.typeOf(type_id).object.names;
     const fields = try object_fields.allocate(self, temporary, value.fields.len);
 
     for (0..value.fields.len) |index| {
         const field = value.fields.at(index);
         const expression = try self.expr(field.value);
+        const seed = if (projection) |context| (if (context.borrowed[field.index]) context.seed else null) else null;
 
-        const represented = switch (plan.field(index, field.index)) {
-            .Direct => expression,
-            .Borrowed => try BorrowedField.field(self, expression, plan.projection.?.seed, field_names[field.index]),
-            .Pointer => try @import("state_value/conversion.zig").convert(self, &body, self.program.expression(field.value).type_id, try bind(self, &body, expression), .pointer),
-        };
+        const represented = if (seed) |borrowed|
+            try BorrowedField.field(self, expression, borrowed, field_names[field.index])
+
+        else if (convert)
+            try @import("state_value/conversion.zig").convert(self, &body, self.program.expression(field.value).type_id, try bind(self, &body, expression), .pointer)
+        else
+            expression;
 
         fields[index] = object_fields.operand(field_names, field.index, represented);
     }
 
     try operands.retire(self, temporary, &body, observation);
 
-    const object_type = if (plan.projection) |projection| projection.layout else try self.layoutExpr(type_id);
+    const object_type = if (projection) |context| context.layout else try self.layoutExpr(type_id);
 
     const result = try object_fields.lower(self, temporary, .{
         .type_expr = object_type,
@@ -98,7 +96,7 @@ fn objectMode(self: *Lower, id: ir.ExprId, value: @FieldType(@FieldType(ir.Expre
         .fields = fields,
     });
 
-    return finish(self, &body, if (plan.construct) try self.construct(type_id, result) else result);
+    return finish(self, &body, if (!layout and projection == null) try self.construct(type_id, result) else result);
 }
 
 fn lowerGeneratedObject(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprId, source: Object, layout_only: bool) Lower.Error!node.ExpressionId {
@@ -191,6 +189,24 @@ pub const Guard = struct { condition: node.ExpressionId, fallback: node.Expressi
 pub fn finishStored(self: *Lower, body: node.Block, value: node.ExpressionId, guard: ?Guard) Lower.Error!node.ExpressionId {
     std.debug.assert(@as(usize, body.start) + body.len == self.builder.nodes.statements.tags.items.len);
 
+    if (operands.generated) {
+        const entry = @import("generated_result_block");
+        const ast_writer = AstWriterStorage.init(self);
+        const writer = ast_writer.bind();
+
+        return @import("expressions/evaluate.zig").invokeBuffered(self, entry, &.{
+            .frame = @ptrCast(self),
+            .writer = @ptrCast(&writer),
+            .statement_base = body.start,
+            .body_count = body.len,
+            .value = @backingInt(value),
+            .guard = if (guard) |check| &.{
+                .condition = @backingInt(check.condition),
+                .fallback = @backingInt(check.fallback),
+            } else null,
+        }, 512);
+    }
+
     const result = if (guard) |check| try self.builder.expression(.{ .conditional = .{
         .condition = check.condition,
         .yes = value,
@@ -252,48 +268,5 @@ pub const BorrowedField = struct {
         const pointer = try self.builder.expression(.{ .address_of = try self.field(seed, name) });
 
         return File.finish(self, &body, pointer);
-    }
-};
-
-pub const ObjectLayout = struct {
-    const Projection = @import("iteration/fields/root.zig");
-    const Route = enum { Direct, Pointer, Borrowed };
-
-    pub const Plan = struct {
-        projection: ?*const Projection = null,
-        plain: Route = .Direct,
-        construct: bool,
-        pub fn field(self: Plan, ordinal: usize, index: u32) Route {
-            _ = ordinal;
-
-            if (self.projection) |projection| {
-                if (projection.borrowed[index]) return .Borrowed;
-            }
-
-            return self.plain;
-        }
-    };
-    pub const Request = struct {
-        id: ir.ExprId,
-        type_id: ir.TypeId,
-        layout_only: bool,
-        updated: bool,
-        indices: []const u32,
-    };
-
-    pub fn plan(self: *const Lower, scratch: std.mem.Allocator, request: Request) Lower.Error!Plan {
-        _ = scratch;
-
-        const selected = self.state_plan.selected[@backingInt(request.type_id)];
-
-        if (request.updated) return .{ .construct = !request.layout_only and !selected };
-
-        const context = if (self.loop_fields) |value| (if (value.expression(request.id)) value else null) else null;
-
-        return .{
-            .projection = context,
-            .plain = if (self.state_active and !selected) .Pointer else .Direct,
-            .construct = !request.layout_only and context == null,
-        };
     }
 };

@@ -55,18 +55,14 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem
         return err;
     };
 
-    if (outcome.diagnostic) |message| return .{ .diagnostic = try allocator.dupe(u8, message) };
+    const publication = try rules.workspace_project_result.executeIn(allocator, outcome);
+    const scopes = try allocator.alloc(compiler.project.PackageScope, publication.scopes.len);
 
-    const owner = outcome.owner orelse return .{};
-    const bindings = outcome.bindings.?;
-    const planned = try rules.workspace_project_scopes.executeIn(allocator, &.{ .surfaces = bindings.surfaces, .plans = bindings.plans, .manifests = outcome.manifests.? });
-    const scopes = try allocator.alloc(compiler.project.PackageScope, planned.scopes.len);
-
-    for (planned.scopes, scopes) |scope, *target| {
+    for (publication.scopes, scopes) |scope, *target| {
         target.* = .{ .root = scope.root, .packages = try @import("zx").columns.bridge([]const compiler.project.Package, allocator, scope.packages) };
     }
 
-    return .{ .scopes = scopes, .manifests = planned.manifests, .entry = try allocator.dupe(u8, outcome.entry.?), .owner = @intCast(owner) };
+    return .{ .scopes = scopes, .manifests = publication.manifests, .entry = publication.entry, .owner = if (publication.owner) |owner| @intCast(owner) else null, .diagnostic = publication.diagnostic };
 }
 
 pub fn validateWithInputs(io: std.Io, allocator: std.mem.Allocator, path: []const u8, scopes: []const compiler.project.PackageScope, inputs: ?*Inputs) !void {
@@ -83,13 +79,11 @@ pub fn validateWithInputs(io: std.Io, allocator: std.mem.Allocator, path: []cons
         .windows = @import("builtin").os.tag == .windows,
     }, &host, io);
 
-    switch (status) {
+    return switch (status) {
         .Valid => {},
         .Missing => unreachable,
-        .Outside => return error.UndeclaredPackageSource,
-        .Alias => return error.PackageSourceMustUsePhysicalPath,
-        .Undeclared => return error.SourceBelongsToUndeclaredPackage,
-    }
+        inline else => |reason| @field(anyerror, @tagName(reason)),
+    };
 }
 
 pub fn initialWorkspaceStore(comptime Pointer: type) std.meta.Child(Pointer) {

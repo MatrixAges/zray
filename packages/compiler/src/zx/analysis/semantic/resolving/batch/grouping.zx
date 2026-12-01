@@ -1,0 +1,33 @@
+import type { Grouping, ImportRows } from "./model"
+
+export type Input = ImportRows?
+
+export type Output = Grouping?
+
+export default function (in: Input): Output {
+    if (in == null) {
+        return null
+    }
+
+    const { owners, rows, name_offset, id_offset, stride } = in
+
+    const lists = {
+        bytes: rows.bytes,
+        count: rows.count,
+        list_offset: rows.offset,
+        list_stride: rows.stride,
+        stride
+    }
+
+    return {
+        owners,
+        names: {
+            ...lists,
+            offset: name_offset
+        },
+        ids: {
+            ...lists,
+            offset: id_offset
+        }
+    }
+}

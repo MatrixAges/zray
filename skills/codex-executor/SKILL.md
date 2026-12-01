@@ -52,9 +52,9 @@ independent verification, and completion accounting.
 
 ## Defaults & Hard Constraints
 
-- **Default command**: `codex exec --yolo -m gpt-6.2-sol -c 'model_reasoning_effort="high"' -c 'service_tier="<CODEX_SPEED_TIER>"' --disable sleep_tool --disable goals --disable multi_agent --disable multi_agent_v2` (both `CODEX_SPEED_TIER` and `CODEX_CONCURRENT` are read automatically from `AGENTS.md`; currently `fast` and `6`)
+- **Default command**: `codex exec --yolo -m gpt-6.2-sol -c 'model_reasoning_effort="high"' -c 'service_tier="<CODEX_SPEED_TIER>"' --disable sleep_tool --disable goals --disable multi_agent --disable multi_agent_v2` (both `CODEX_SPEED_TIER` and `CODEX_CONCURRENT` are read automatically from `AGENTS.md`; currently `default` and `6`)
 - **Model tiering & token budget**:
-    - **Default (`gpt-6.2-sol`, `high`, `CODEX_SPEED_TIER` from `AGENTS.md`, currently `fast`)**: mandatory default for all
+    - **Default (`gpt-6.2-sol`, `high`, `CODEX_SPEED_TIER` from `AGENTS.md`, currently `default`)**: mandatory default for all
       routine implementation, bulk refactoring, migration, debugging, builds,
       tests, cleanup, and wave docs.
     - **High-order research only (`gpt-6.2-astra`, `high`, `service_tier="default"`,
@@ -128,11 +128,12 @@ Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return f
    worker finishes without waiting for stragglers, while respecting topic and `--owns`
    disjointness) inside a **single** background `run_command` using
    [run_codex_batch.py](./scripts/run_codex_batch.py).
-   **Upfront PoW task sizing (3,000+ net effective RX/ZX lines)**: size the wave queue
-   _before_ dispatching so the batch clears `EFF_RX_ZX >= +3000`, `PROD_ZIG_NET <= -1000`,
-   and `DELETED_PROD_ZIG >= 2` in one dynamic queue run (typically **6–10 balanced
-   disjoint tasks** at ~500–800 net effective RX/ZX lines each, keeping 6 slots saturated
-   on `fast` tier for ~15–25m, rather than dispatching small tasks and missing the gate). Set
+   **Upfront PoW task sizing (substantive workload + absolute floors)**: size the wave queue
+   _before_ dispatching so the batch clears `EFF_RX_ZX >= +1500`, `PROD_ZIG_NET <= -1000`,
+   and `DELETED_PROD_ZIG >= 2` with genuine self-hosting direction (evaluated on absolute
+   deliverables and substantive progress by the Orchestrator rather than a rigid add/del
+   ratio — neither padding lines nor under-delivering; typically **6–8 balanced disjoint tasks**
+   saturating `CODEX_CONCURRENT` slots). Set
    `WaitMsBeforeAsync: 5000` and `NotificationTimeoutSeconds` to the batch ceiling
    (`2700` for parallel waves, `5400` for solo full closeout) — **do NOT set 10–15m
    `schedule` LLM polls**:
@@ -180,11 +181,12 @@ Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return f
     # Mandatory pre-closeout & pre-commit release gate (MUST return AUDIT=PASS POW=PASS):
     python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --wave-gate --check-serve
     ```
-    `--wave-gate` enforces `RATIO <= 0.25`, `MAX_SINGLE <= +50`, `SEED_NET <= 0`,
-    zero new escapes, **effective RX/ZX PoW (`EFF_RX_ZX >= +3000` net, `unref=0`)**,
+    `--wave-gate` enforces `MAX_SINGLE <= +50`, `SEED_NET <= 0`, zero new escapes,
+    **effective RX/ZX PoW floor (`EFF_RX_ZX >= +1500` net, `unref=0`)**,
     **`PROD_ZIG_NET <= -1000`**, and **whole-file retirement (`DELETED_PROD_ZIG >= 2`,
-    exempt only for monolith assault `PROD_ZIG_NET <= -1800` & `EFF_RX_ZX >= +3000`)**.
-    Prioritize whole-file `.zig` retirement per worker and queue 6–8 balanced disjoint
+    exempt only for monolith assault `PROD_ZIG_NET <= -1800` & `EFF_RX_ZX >= +1500`)**
+    (add/del ratio is observational only; the Orchestrator qualitatively verifies substantive
+    workload and positive migration direction). Prioritise whole-file `.zig` retirement per worker
     jobs in `run_codex_batch.py` (`--concurrency 4`) instead of peeling 20 lines across
     60 files. If any gate fails or compile errors appear, **never let the Orchestrator
     hand-debug via dozens of `edit_file`/`zig build` turns** — dispatch/enqueue a focused

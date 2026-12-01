@@ -1,0 +1,21 @@
+import integers from "std:integer"
+
+import selected from "./selected"
+
+import type { Selection as Input } from "./execute_model"
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (!in.state_active) {
+        return false
+    }
+
+    const type_id = integers.widen(in.type_id)
+
+    return selected({
+        active: true,
+        chosen: in.represented[type_id],
+        kind: in.type_kinds[type_id]
+    })
+}

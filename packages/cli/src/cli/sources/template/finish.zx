@@ -1,0 +1,53 @@
+import { SourceOwnership } from "./index"
+
+import type { TemplateFile, TemplateOrigin } from "source_loader_host"
+import type { Output as Loaded } from "./model"
+
+export enum Failure {
+    PackageSourceMustUsePhysicalPath,
+    UndeclaredPackageSource,
+    SourceBelongsToUndeclaredPackage
+}
+
+export type Input = {
+    original: u8[],
+    loaded: Loaded
+}
+
+export type Output = {
+    source: u8[],
+    original?: u8[],
+    templates: TemplateFile[],
+    origins: TemplateOrigin[],
+    failure?: Failure
+}
+
+export default function (in: Input): Output {
+    const { loaded, original } = in
+
+    const failure: Failure? = match loaded.ownership ?? SourceOwnership.Valid {
+        SourceOwnership.Alias => Failure.PackageSourceMustUsePhysicalPath,
+        SourceOwnership.Outside => Failure.UndeclaredPackageSource,
+        SourceOwnership.Undeclared => Failure.SourceBelongsToUndeclaredPackage,
+        _ => null
+    }
+
+    const expanded = loaded.expanded
+
+    if (expanded == null) {
+        return {
+            source: original,
+            templates: loaded.files,
+            origins: [],
+            failure
+        }
+    }
+
+    return {
+        source: expanded.source,
+        original,
+        templates: [],
+        origins: expanded.origins,
+        failure
+    }
+}

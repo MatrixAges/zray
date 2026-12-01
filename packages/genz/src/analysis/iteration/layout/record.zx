@@ -1,0 +1,53 @@
+import { Action } from "./model"
+
+import type { Progress as Output } from "./execute_model"
+import type { Input as Facts } from "./model"
+
+export type Input = [Output, Action, bool, u32?]
+
+export default function (in: Input): Output {
+    const [progress, action, accepted, forwarded] = in
+    const { facts } = progress
+
+    const updated: Facts = match action {
+        Action.CheckPure => ({
+            ...facts,
+            pure: accepted
+        }),
+        Action.CheckLocal => ({
+            ...facts,
+            local: accepted
+        }),
+        Action.CheckForwarding => ({
+            ...facts,
+            forwarded: accepted
+        }),
+        Action.CheckBuffers => ({
+            ...facts,
+            buffered: accepted
+        }),
+        Action.CheckDeep => ({
+            ...facts,
+            deep: accepted
+        }),
+        Action.CheckAbi => ({
+            ...facts,
+            abi: accepted
+        }),
+        Action.CheckShallow => ({
+            ...facts,
+            shallow: accepted
+        }),
+        Action.CheckInitial => ({
+            ...facts,
+            initial: accepted
+        }),
+        _ => facts
+    }
+
+    return {
+        ...progress,
+        facts: updated,
+        forwarded: action == Action.CheckForwarding ? forwarded : progress.forwarded
+    }
+}

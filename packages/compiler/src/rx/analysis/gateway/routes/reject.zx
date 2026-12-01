@@ -1,0 +1,18 @@
+import type { Gateway as Output } from "./model"
+
+export type Input = [u8[], string, string?, string?]
+
+export default function (in: Input): Output {
+    const [node, message, key, owner] = in
+
+    return {
+        owner,
+        routes: [],
+        service_routes: [],
+        failure: {
+            node,
+            message,
+            key
+        }
+    }
+}

@@ -1,3 +1,4 @@
+import type { AstWriter } from "ast_rows"
 import type {
     Columns as Declarations,
     State as DeclarationBuilder
@@ -7,12 +8,19 @@ import type { Input as Namespace, Output as Plan } from "../model"
 
 export type Input = Namespace & {
     types: u32[],
-    layouts: u32[],
+    layouts: u32[]
+}
+
+export type Target = Input & {
+    writer: AstWriter
+}
+
+export type Positioned = Input & {
     expression_base: u32,
     declaration_base: u32
 }
 
-export type Planned = Input & {
+export type Planned = Positioned & {
     plan: Plan
 }
 

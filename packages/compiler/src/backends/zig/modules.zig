@@ -706,7 +706,7 @@ pub const Sources = struct {
         fn restore(self: *const Frame) std.mem.Allocator.Error!void {
             const cached = &self.cached.?;
 
-            return Publication.restore(self.owned, cached.fetched, cached.plan, self.sources);
+            return Publication.restore(self.owned, self.temporary, cached.fetched, cached.plan, self.sources);
         }
         fn generate(self: *Frame) generating.Error!void {
             const pending = if (self.cached) |*cached| cached.plan.pending else null;
@@ -889,68 +889,43 @@ pub const Sources = struct {
         const Copy = std.meta.Child(copying.Input);
         const chunk_size = 16;
         pub const Result = struct { source: ?[]const u8, owned: ?[]u8 = null };
+        const layout = @import("generated_function_source_publication");
+        const Layout = std.meta.Child(layout.Input);
 
-        pub fn restore(owned: std.mem.Allocator, fetched: []const Cache.Fetched, plan: SourcePlan, target: [][]const u8) std.mem.Allocator.Error!void {
+        fn restore(owned: std.mem.Allocator, scratch: std.mem.Allocator, fetched: []const Cache.Fetched, plan: SourcePlan, target: [][]const u8) std.mem.Allocator.Error!void {
             const items = zx.memory.borrowReadColumn(?[]u8, "source", fetched);
 
-            try publish(owned, .{
-                .items = @ptrCast(&items),
-                .contiguous = false,
-                .positions = plan.reused,
-                .offsets = plan.offsets,
-            }, @intCast(plan.size), target);
+            try publish(owned, scratch, target, .{
+                .items = zx.columns.pointer(@FieldType(Layout, "items"), &items),
+                .count = fetched.len,
+                .limit = std.math.maxInt(usize),
+                .positions = null,
+                .reuse = &.{ .positions = plan.reused, .offsets = plan.offsets, .size = plan.size },
+            });
         }
-
         fn publishGenerated(owned: std.mem.Allocator, scratch: std.mem.Allocator, results: []const Result, positions: ?[]const u64, target: [][]const u8) std.mem.Allocator.Error!void {
-            if (results.len == 0) return;
-
             const items = zx.memory.borrowReadColumn(?[]const u8, "source", results);
 
-            const laid_out = try runSourcePlan(scratch, .{
+            try publish(owned, scratch, target, .{
+                .items = zx.columns.pointer(@FieldType(Layout, "items"), &items),
                 .count = results.len,
-                .sources = @ptrCast(&items),
                 .limit = std.math.maxInt(usize),
-                .collect_lookup = false,
-                .disk = null,
-            });
-
-            std.debug.assert(laid_out.pending_count == 0);
-
-            try publish(owned, .{
-                .items = @ptrCast(&items),
-                .contiguous = true,
                 .positions = positions,
-                .offsets = laid_out.offsets,
-            }, @intCast(laid_out.size), target);
+                .reuse = null,
+            });
         }
-        const Copies = struct {
-            items: @FieldType(Copy, "items"),
-            contiguous: bool,
-            positions: ?[]const u64,
-            offsets: []const u64,
-        };
-        fn publish(owned: std.mem.Allocator, sources: Copies, size: usize, target_arg: [][]const u8) std.mem.Allocator.Error!void {
-            if (sources.offsets.len == 0) return;
+        fn publish(owned: std.mem.Allocator, scratch: std.mem.Allocator, target: [][]const u8, input: Layout) std.mem.Allocator.Error!void {
+            const planned = (layout.executeIn(scratch, &input) catch |err| return failure(err)).?;
+            const copy = zx.columns.view(Copy, planned.copy);
 
-            const data = try owned.alloc(u8, size);
+            if (copy.offsets.len == 0) return;
+
+            const data = try owned.alloc(u8, @intCast(planned.size));
 
             errdefer owned.free(data);
 
-            var workers: Workers = .{
-                .input = .{
-                    .items = sources.items,
-                    .contiguous = sources.contiguous,
-                    .positions = sources.positions,
-                    .offsets = sources.offsets,
-                    .first = 0,
-                    .end = 0,
-                },
-                .data = data,
-                .target = target_arg,
-                .count = sources.offsets.len,
-            };
-
-            const chunks = std.math.divCeil(usize, sources.offsets.len, chunk_size) catch unreachable;
+            var workers: Workers = .{ .input = copy, .data = data, .target = target, .count = copy.offsets.len };
+            const chunks = std.math.divCeil(usize, copy.offsets.len, chunk_size) catch unreachable;
 
             zx.parallel.spread(Workers, &workers, Workers.run, @min(zx.parallel.width(), chunks));
 

@@ -7,47 +7,43 @@
 
     <Call
         fn="layout"
-        in={{
-            source: $in,
-            declarations: $ctx.parse.declarations,
-            diagnostic: $ctx.parse.diagnostic
-        }}
+        in={[
+            $in,
+            $ctx.parse.declarations,
+            $ctx.parse.diagnostic
+        ]}
     />
 
-    <If on={$ctx.layout.diagnostic.message != ""}>
+    <If on={$ctx.layout.walk != null}>
+        <Loop on={$in.row < $in.spans.length}>
+            <Call
+                module="layout_next"
+                in={$ctx.layout.walk}
+            />
+        </Loop>
+
+        <Call
+            fn="../../../lint/source/edit_parts"
+            in={[
+                $in,
+                $ctx.layout_next.edits
+            ]}
+        />
+
         <Return
             value={{
-                parts: [],
-                diagnostic: $ctx.layout.diagnostic
+                parts: $ctx.edit_parts,
+                first_change: $ctx.layout_next.first_change
             }}
         />
+
+        <Else>
+            <Return
+                value={{
+                    parts: [],
+                    diagnostic: $ctx.layout.diagnostic
+                }}
+            />
+        </Else>
     </If>
-
-    <Loop on={$in.row < $in.spans.length}>
-        <Call
-            module="layout_next"
-            in={{
-                source: $in,
-                newline: $ctx.layout.newline,
-                spans: $ctx.layout.spans,
-                row: 0,
-                edits: []
-            }}
-        />
-    </Loop>
-
-    <Call
-        fn="../../../lint/source/edit_parts"
-        in={{
-            source: $in,
-            edits: $ctx.layout_next.edits
-        }}
-    />
-
-    <Return
-        value={{
-            parts: $ctx.edit_parts,
-            first_change: $ctx.layout_next.first_change
-        }}
-    />
 </Module>

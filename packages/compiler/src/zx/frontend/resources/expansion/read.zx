@@ -1,3 +1,4 @@
+import encoding from "std:encoding"
 import memory from "memory"
 
 import type { ResourcePath } from "../model"
@@ -12,19 +13,36 @@ export type Output = {
 
 export default function (in: Input): Output {
     const { input, owner, index } = in
+    const { direct, references } = input
 
-    const rows = input.references
+    const row = match {
+        direct != null => {
+            start: direct[index].start,
+            end: direct[index].end,
+            path: encoding.decodeUtf8(direct[index].path)
+        },
+        references != null => {
+            start: memory.readColumnIndex(references.starts, index),
+            end: memory.readColumnIndex(references.ends, index),
+            path: memory.readTextColumn(references.paths, index, false) ?? ""
+        },
+        _ => {
+            start: 0,
+            end: 0,
+            path: ""
+        }
+    }
 
     return {
-        span: {
-            start: memory.readColumnIndex(rows.starts, index),
-            end: memory.readColumnIndex(rows.ends, index)
-        },
+        span: row.pick([
+            "start",
+            "end"
+        ]),
         path: {
             roots: input.roots,
             root: input.root,
             owner,
-            reference: (memory.readTextColumn(rows.paths, index, false) ?? ""),
+            reference: row.path,
             windows: input.windows
         }
     }

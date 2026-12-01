@@ -3,13 +3,21 @@ import encoding from "std:encoding"
 
 import content from "../../../../rx/schema/content/text/indexed"
 
-import type { Attribute, EntryInput, Node } from "../../../../lint/rx/model"
-import type { Document as Input } from "./layout_model"
+import type {
+    Attribute,
+    EntryInput as Output,
+    Mode,
+    Node
+} from "../../../../lint/rx/model"
+import type { Document } from "./layout_model"
 
-export type Output = EntryInput.Omit("mode")
+export type Input = {
+    document: Document,
+    mode: Mode
+}
 
 export default function (in: Input): Output {
-    const { source, tree, first, next, decoded } = in
+    const { source, tree, first, next, decoded } = in.document
 
     const attributes: Attribute[] = tree.attributes.map(attr => {
         return {
@@ -21,7 +29,7 @@ export default function (in: Input): Output {
     })[0]
 
     const empty: Node[] = []
-    const queue: u64[] = [in.root]
+    const queue: u64[] = [in.document.root]
 
     const nodes = loop({
         cursor: 0,
@@ -72,6 +80,7 @@ export default function (in: Input): Output {
     })
 
     return {
+        mode: in.mode,
         source: bytes.fromText(source),
         source_text: source,
         width: 0,

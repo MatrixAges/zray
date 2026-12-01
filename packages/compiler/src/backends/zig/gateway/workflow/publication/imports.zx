@@ -1,0 +1,39 @@
+import prefixedImports from "../../imports"
+import { application, state_module, storage_binding, storage_contract } from "./const"
+
+import type { TextColumn } from "memory"
+
+export type Input = {
+    store_modules: string[],
+    files: TextColumn,
+    first_service: u64,
+    service_count: u64
+}
+
+export type Output = {
+    application: string,
+    storage: string,
+    state: string,
+    application_imports: string[],
+    state_imports: string[]
+}
+
+export default function (in: Input): Output {
+    const state_prefix = [storage_binding]
+    const state_imports = state_prefix.concat(in.store_modules)[0]
+
+    const application_imports = prefixedImports({
+        prefix: state_module,
+        modules: in.files,
+        first: in.first_service,
+        count: in.service_count
+    })
+
+    return {
+        application,
+        storage: storage_contract,
+        state: state_module,
+        application_imports,
+        state_imports
+    }
+}

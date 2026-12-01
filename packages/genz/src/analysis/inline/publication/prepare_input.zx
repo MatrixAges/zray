@@ -1,16 +1,17 @@
-import type { Functions } from "../../model"
+import type { Program } from "../../model"
 import type { Output as Rebuilt } from "../apply"
 import type { Input as Publication } from "./model"
 
 export type Input = {
-    functions: Functions,
+    program: Program.Pick("functions", "symbols"),
     rebuilt: Rebuilt
 }
 
 export type Output = Publication?
 
 export default function (in: Input): Output {
-    const { functions, rebuilt } = in
+    const { program, rebuilt } = in
+    const { functions } = program
 
     if (rebuilt.entry == null && rebuilt.functions.length == 0) {
         return null
@@ -24,6 +25,12 @@ export default function (in: Input): Output {
             roots: functions.roots
         },
         changes: rebuilt.functions,
-        entry: rebuilt.entry
+        entry: match {
+            rebuilt.entry != null => {
+                rebuilt: rebuilt.entry,
+                source: program.symbols
+            },
+            _ => null
+        }
     }
 }

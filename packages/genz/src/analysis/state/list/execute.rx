@@ -3,7 +3,23 @@
 
     <Args in={List.Execute} out={u32} />
 
-    <Call fn="query" in={$in.request} />
+    <Call
+        fn="select_type"
+        in={$in.pick([
+            "type_id",
+            "state_active",
+            "represented",
+            "type_kinds"
+        ])}
+    />
+
+    <Call
+        fn="query"
+        in={{
+            ...$in.request,
+            selected: $ctx.select_type
+        }}
+    />
 
     <If on={$ctx.query != null}>
         <Return value={$ctx.query} />
@@ -12,7 +28,12 @@
     <Call
         module="emit"
         in={{
-            ...$in.omit(["request"]),
+            ...$in.pick([
+                "lower",
+                "writer",
+                "type_id",
+                "flag"
+            ]),
             operation: $in.request.operation,
             value: $in.request.value,
             known: {

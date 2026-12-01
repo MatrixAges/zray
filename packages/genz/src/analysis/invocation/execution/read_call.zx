@@ -1,0 +1,23 @@
+import integers from "std:integer"
+import { borrowU32Range } from "memory"
+
+import type { CallColumns, Operation as Output } from "./model"
+
+export type Input = {
+    expressions: CallColumns,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const { expressions } = in
+
+    const payload = integers.widen(expressions.payloads[integers.widen(in.id)])
+    const first = integers.widen(expressions.call_store_first[payload])
+    const count = integers.widen(expressions.call_store_count[payload])
+
+    return {
+        function: expressions.call_functions[payload],
+        operand: expressions.call_arguments[payload],
+        mapping: borrowU32Range(expressions.call_stores, first, count)
+    }
+}

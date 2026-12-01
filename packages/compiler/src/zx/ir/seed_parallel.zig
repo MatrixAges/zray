@@ -27,8 +27,7 @@ fn calls(expressions: ir.ExpressionTable, pure: []const bool, self_function: ?us
         const expression = expressions.at(expression_index);
 
         switch (expression.value) {
-            .task, .await_task, .cancel_task, .parallel => return false,
-            .store_get => return false,
+            .task, .await_task, .cancel_task, .parallel, .store_get => return false,
             .call => |invocation| {
                 const index = @backingInt(invocation.function);
 

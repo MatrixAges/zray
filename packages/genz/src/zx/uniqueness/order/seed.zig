@@ -15,7 +15,6 @@ pub const Def = union(enum) { unknown, input, value: ir.ExprId, part: struct { v
 expressions: ir.ExpressionTable,
 time: []u32,
 finish: []u32,
-region: []u32,
 loop: []u32,
 regions: std.ArrayList(Region) = .empty,
 edges: std.ArrayList(Edge) = .empty,
@@ -38,7 +37,6 @@ pub fn create(allocator: std.mem.Allocator, symbols: ir.SymbolTable, expressions
         .expressions = expressions,
         .time = try allocator.alloc(u32, count),
         .finish = try allocator.alloc(u32, count),
-        .region = try allocator.alloc(u32, count),
         .loop = try allocator.alloc(u32, count),
         .defs = try allocator.alloc(Def, symbols.count()),
         .def_loop = try allocator.alloc(u32, symbols.count()),
@@ -54,12 +52,6 @@ pub fn create(allocator: std.mem.Allocator, symbols: ir.SymbolTable, expressions
     try self.block(body);
 
     return self;
-}
-
-/// Exclusive when the two expressions sit in different arms of the same branching construct, or when the earlier one
-/// sits in an arm that returns before the later one runs.
-pub fn exclusive(self: Self, left: ir.ExprId, right: ir.ExprId) bool {
-    return self.apart(self.region[@backingInt(left)], self.time[@backingInt(left)], self.region[@backingInt(right)], self.time[@backingInt(right)]);
 }
 
 pub fn apart(self: Self, left: u32, left_time: u32, right: u32, right_time: u32) bool {
@@ -203,7 +195,6 @@ fn visit(self: *Self, id: ir.ExprId) std.mem.Allocator.Error!void {
     const index = @backingInt(id);
     const parent: u32 = index;
     self.time[index] = self.clock;
-    self.region[index] = self.current_region;
     self.loop[index] = self.current_loop;
     self.clock += 1;
 

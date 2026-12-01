@@ -7,16 +7,12 @@ export type Offsets = {
     names: u32
 }
 
-export type Input = {
-    kinds: u8[],
-    first: u32[],
-    offsets?: Offsets
-}
+export type Input = [u8[], u32[], Offsets?]
 
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    const { kinds, first, offsets } = in
+    const [kinds, first, offsets] = in
 
     if (offsets == null) {
         return first

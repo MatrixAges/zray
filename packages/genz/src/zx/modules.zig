@@ -32,20 +32,21 @@ pub fn functionSignatures(allocator: std.mem.Allocator, backing: std.mem.Allocat
 
     const temporary = arena.allocator();
     var lower = try initialize(temporary, backing, program, names, facts, null, false);
-    var output = publication.init(lower.builder.nodes, lower.workspace);
 
-    defer if (generated) output.deinit();
+    const declarations = if (generated)
+        try @import("modules/signature.zig").lowerUnits(&lower, names.functions, units)
 
-    try output.append(temporary, .{ .constant = .{ .name = "std", .value = try lower.builtin(.import, &.{try lower.builder.string("std")}) } });
-    try @import("types.zig").lower(&lower, &output, false);
+    else seed: {
+        var output = publication.init(lower.builder.nodes, lower.workspace);
 
-    if (generated) {
-        try @import("modules/signature.zig").lowerUnits(&lower, &output, names.functions, units);
-    } else {
+        try output.append(temporary, .{ .constant = .{ .name = "std", .value = try lower.builtin(.import, &.{try lower.builder.string("std")}) } });
+        try @import("types.zig").lower(&lower, &output, false);
         try signatureSeed(&lower, &output, names, units);
-    }
 
-    return @import("../render.zig").renderStored(allocator, lower.builder.nodes, try publication.finish(&output, lower.builder.nodes, temporary));
+        break :seed try publication.finish(&output, lower.builder.nodes, temporary);
+    };
+
+    return @import("../render.zig").renderStored(allocator, lower.builder.nodes, declarations);
 }
 
 fn signatureSeed(lower: *Lower, output: *publication.Output, names: Names, units: []const FunctionUnit) Error!void {
@@ -121,30 +122,26 @@ pub fn publicEntry(allocator: std.mem.Allocator, backing: std.mem.Allocator, pro
 fn appendPublicExports(lower: *Lower, names: Names, members: []const PublicMember) Error!@import("../node/stored.zig").Declarations {
     if (comptime !@import("genz_options").generated_analysis) return @import("public_exports_seed.zig").append(lower, names, members);
 
-    const publicationFailure = @import("construction/publication.zig").failure;
+    const ast = @import("construction/publication.zig");
     const entry_module = @import("generated_public_exports");
     const Input = std.meta.Child(entry_module.Input);
     const zx = @import("zx");
     const member_names = zx.memory.borrowTextColumn("name", members);
     const functions = zx.memory.borrowReadColumn(ir.FunctionId, "function", members);
-    const start: u32 = @intCast(lower.builder.nodes.declaration_rows.tags.items.len);
+    const storage = ast.Writer.init(lower);
+    const writer = storage.bind();
 
     const input: Input = .{
         .names = zx.columns.pointer(@FieldType(Input, "names"), &member_names),
         .functions = zx.columns.pointer(@FieldType(Input, "functions"), &functions),
         .count = members.len,
         .paths = names.functions,
-        .expression_base = @intCast(lower.builder.nodes.expressions.tags.items.len),
-        .declaration_base = start,
+        .writer = @ptrCast(&writer),
     };
 
-    const output = zx.columns.invoke(entry_module.executeValue, lower.allocator, &input) catch |err| return publicationFailure(err);
+    const span = ast.unpackSpan(entry_module.executeIn(lower.allocator, &input) catch |err| return ast.failure(err));
 
-    if (!output.valid) return error.OutOfMemory;
-
-    @import("../node/import_module.zig").appendBorrowed(lower.allocator, lower.builder.nodes, std.meta.Child(entry_module.Output), output) catch |err| return publicationFailure(err);
-
-    return .{ .start = start, .len = @intCast(output.declarations.tags.len) };
+    return .{ .start = span.start, .len = span.len };
 }
 
 pub fn entry(allocator: std.mem.Allocator, program: ir.Program, names: Names) Error![]u8 {
@@ -234,13 +231,10 @@ fn functionPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, pr
         try lower.selectFunction(id);
 
         context.selectPlan(&lower, id);
-
         if (!native) try context.reserve(&lower);
     }
 
-    const workflow = Workflow;
-    const form = workflow.functionForm(native, lower.value_functions[@backingInt(id)], regular);
-    const declarations = try @import("module/execution/frame.zig").lowerFunction(&lower, id, form);
+    const declarations = try @import("module/execution/frame.zig").lowerFunction(&lower, id, regular);
 
     return @import("../render.zig").renderStored(allocator, lower.builder.nodes, declarations);
 }
@@ -318,34 +312,6 @@ const AbiView = struct {
     }
 };
 
-pub const Workflow = struct {
-    const signature_selection = if (generated) @import("generated_signature_module_select") else void;
-
-    pub const FunctionForm = if (generated)
-        @import("expressions/evaluate.zig").Api.ModuleFunctionForm
-    else
-        enum { Native, Regular, RegularAndValue, Value };
-
-    pub fn functionForm(external: bool, value: bool, regular: bool) FunctionForm {
-        if (!generated) {
-            if (external) return .Native;
-            if (!value) return .Regular;
-
-            return if (regular) .RegularAndValue else .Value;
-        }
-
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-        const selection = signature_selection.executeValue(fixed.allocator(), &.{
-            .external = external,
-            .value_function = value,
-            .pointer_variant = regular,
-        }) catch unreachable;
-
-        return @fromBackingInt(@backingInt(selection));
-    }
-};
-
 pub const TypeBundle = struct {
     const zx = @import("zx");
     const printer = @import("../render.zig");
@@ -364,48 +330,35 @@ pub const TypeBundle = struct {
         try @import("types.zig").lower(self, null, true);
 
         const end = self.builder.nodes.declaration_rows.tags.items.len;
-        const roots = try appendNamespaces(self, @intCast(end));
+        const roots = try appendNamespaces(self);
 
-        const ranges = [_]Range{
+        return printer.renderStoredScoped(allocator, self.workspace, self.builder.nodes, &.{
             .{ .start = @intCast(first), .len = @intCast(end - first) },
             roots,
-        };
-
-        return printer.renderStoredScoped(allocator, self.workspace, self.builder.nodes, &ranges);
+        });
     }
-    fn appendNamespaces(self: *Lower, declaration_base: u32) Lower.Error!Range {
-        const native_entry = @import("generated_native_declarations");
-        const Input = std.meta.Child(native_entry.Input);
-        const Modules = std.meta.Child(@FieldType(Input, "modules"));
-        const Functions = std.meta.Child(@FieldType(Input, "functions"));
+    fn appendNamespaces(self: *Lower) Lower.Error!Range {
+        const ast = @import("construction/publication.zig");
+        const entry_module = @import("generated_native_declarations");
+        const Input = std.meta.Child(entry_module.Input);
+        const modules = zx.columns.borrow(std.meta.Child(@FieldType(Input, "modules")), @as(*const ir.NativeModuleTable, &self.program.native_modules));
+        const functions = zx.columns.borrow(std.meta.Child(@FieldType(Input, "functions")), @as(*const ir.FunctionTable, &self.program.functions));
+        const storage = ast.Writer.init(self);
+        const writer = storage.bind();
         var scratch = std.heap.ArenaAllocator.init(self.workspace);
 
         defer scratch.deinit();
 
-        const modules = zx.columns.borrow(Modules, @as(*const ir.NativeModuleTable, &self.program.native_modules));
-        const functions = zx.columns.borrow(Functions, @as(*const ir.FunctionTable, &self.program.functions));
-
-        const input = Input{
+        const span = entry_module.executeIn(scratch.allocator(), &.{
+            .writer = @ptrCast(&writer),
             .modules = &modules,
             .functions = &functions,
             .types = @ptrCast(self.types),
             .layouts = @ptrCast(self.layouts),
-            .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
-            .declaration_base = declaration_base,
-        };
+        }) catch |err| return ast.failure(err);
 
-        const output = native_entry.executeIn(scratch.allocator(), &input) catch |err| switch (err) {
-            error.OutOfMemory, error.IntegerOverflow => return error.OutOfMemory,
-            else => unreachable,
-        };
+        const range = ast.unpackSpan(span);
 
-        if (!output.valid) return error.OutOfMemory;
-
-        @import("../node/import_module.zig").appendBorrowed(self.allocator, self.builder.nodes, std.meta.Child(native_entry.Output), output) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.InvalidAst => unreachable,
-        };
-
-        return .{ .start = output.root_start, .len = output.root_count };
+        return .{ .start = range.start, .len = range.len };
     }
 };

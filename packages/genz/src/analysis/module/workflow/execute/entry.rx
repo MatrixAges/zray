@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Workflow" />
 
-    <Args in={Workflow.Entry} out={u64} />
+    <Args in={Workflow.Entry} out={void} />
 
     <Store from="emission" as="emission" />
 
@@ -65,67 +65,69 @@
         }}
     />
 
-    <If on={$in.type_only}>
-        <Return value={0} />
+    <If on={!$in.type_only}>
+        <Call
+            module="../../../shape/publish"
+            in={{
+                ...$in.shape,
+                writer: $in.writer
+            }}
+        />
 
-        <Else>
-            <Call
-                module="../../../shape/publish"
-                in={{
-                    ...$in.shape,
-                    writer: $in.writer
-                }}
-            />
+        <Call
+            module="../../exports/publish_contracts"
+            in={{
+                frame: $in.frame,
+                ...$in.shape.pick([
+                    "input",
+                    "output"
+                ]),
+                missing_input: $ctx.publish.input,
+                missing_output: $ctx.publish.output
+            }}
+        />
 
-            <Call
-                module="../../exports/publish_contracts"
-                in={{
-                    frame: $in.frame,
-                    ...$in.shape.pick([
-                        "input",
-                        "output"
-                    ]),
-                    missing_input: $ctx.publish.input,
-                    missing_output: $ctx.publish.output
-                }}
-            />
+        <Call
+            module="pending_store"
+            in={{
+                writer: $in.writer,
+                frame: $in.frame,
+                step: Workflow.Step.Store
+            }}
+        />
 
-            <Task name="entry_store">
+        <Call
+            module="public_entries"
+            in={{
+                writer: $in.writer,
+                frame: $in.frame,
+                input_type: $in.shape.input,
+                output_type: $in.shape.output,
+                facts: $in.public,
+                kinds: $in.shape.types.kinds
+            }}
+        />
+
+        <If on={$in.local}>
+            <Loop on={$in.running}>
                 <Call
-                    fn="submit"
-                    in={Workflow.Step.Store}
-                    setter={[$store.emission.operation]}
+                    module="requests"
+                    in={{
+                        writer: $in.writer,
+                        frame: $in.frame,
+                        running: true
+                    }}
                 />
-            </Task>
+            </Loop>
+        </If>
 
-            <Call
-                module="public_entries"
-                in={{
-                    writer: $in.writer,
-                    frame: $in.frame,
-                    input_type: $in.shape.input,
-                    output_type: $in.shape.output,
-                    facts: $in.public,
-                    kinds: $in.shape.types.kinds
-                }}
-            />
-
-            <If on={$in.local}>
-                <Loop on={$in}>
-                    <Call module="requests" in={true} />
-                </Loop>
-            </If>
-
-            <Call
-                module="finish"
-                in={{
-                    frame: $in.frame,
-                    writer: $in.writer,
-                    function_file: false
-                }}
-            />
-
-            <Return value={$ctx.finish} />
-        </Else>
+        <Call
+            module="finish"
+            in={{
+                frame: $in.frame,
+                writer: $in.writer,
+                function_file: false
+            }}
+        />
     </If>
 </Module>

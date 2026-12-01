@@ -3,8 +3,10 @@ const bundle = @import("bundle");
 const source = @import("cli_source");
 const archive = @import("zig_archive");
 const abi = @import("cli_abi").native.@"zig:toolchain_host";
+const layouts = @import("cli_abi").layouts.@"zig:toolchain_host";
 const locked = source.toolchain_locked_cache;
 const Lease = std.meta.Child(@FieldType(locked.zx_pending, "store_0"));
+pub const resolveNative = @import("zx").native_lookup.Resolver(&.{@This()}).resolve;
 pub const constants = source.toolchain_constants.@"zx.constants";
 pub const Paths = struct { root: []const u8, executable: []const u8, library: []const u8, standard: []const u8 };
 
@@ -85,28 +87,23 @@ fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.CacheInp
 
     var request = (try source.initial_toolchain_locked_cache.executeIn(allocator, input)).*;
 
-    while (true) {
-        const step = try locked.executeIn(allocator, &request, &host, io);
+    request.phase = .OpenRoot;
+    request.opened = try openCache(io, input.paths.root);
 
-        request = step.*;
+    // Commit the staging lease before archive work can fail.
+    const first = try locked.executeIn(allocator, &request, &host, io);
+    const status = try source.finish_locked_toolchain.executeIn(allocator, first, io);
 
-        switch (request.phase) {
-            .OpenRoot => request.opened = try openCache(io, input.paths.root),
-            .ClearStaging => try cwd.deleteTree(io, input.paths.staging),
-            .ZigArchive, .StandardArchive => try extractArchive(allocator, io, request.archive.?),
-            .OpenStaging => request.opened = try openCache(io, input.paths.staging),
-            .ProbeRoot, .ProbeStaging => request.readable = try regularFile(io, request.probe_directory, request.probe_path),
-            .Done => {
-                if (request.status == .Ready) lease = &.{ .path = "" };
+    if (status == .Ready) lease = &.{ .path = "" };
 
-                return request.status;
-            },
-            .Start => unreachable,
-        }
-    }
+    return status;
 }
 
-fn openCache(io: std.Io, path: []const u8) !bool {
+pub fn clearToolchainStaging(io: std.Io, path: []const u8) anyerror!void {
+    try std.Io.Dir.cwd().deleteTree(io, path);
+}
+
+pub fn openCache(io: std.Io, path: []const u8) anyerror!bool {
     const directory = std.Io.Dir.cwd().openDir(io, path, .{}) catch |err| switch (err) {
         error.FileNotFound => return false,
         else => return err,
@@ -117,12 +114,12 @@ fn openCache(io: std.Io, path: []const u8) !bool {
     return true;
 }
 
-fn regularFile(io: std.Io, directory: []const u8, path: []const u8) !bool {
-    const dir = std.Io.Dir.cwd().openDir(io, directory, .{}) catch return error.IncompleteToolchainCache;
+pub fn regularFile(io: std.Io, probe: *const layouts.FileProbe) anyerror!bool {
+    const dir = std.Io.Dir.cwd().openDir(io, probe.directory, .{}) catch return error.IncompleteToolchainCache;
 
     defer dir.close(io);
 
-    const file = dir.openFile(io, path, .{}) catch return error.IncompleteToolchainCache;
+    const file = dir.openFile(io, probe.path, .{}) catch return error.IncompleteToolchainCache;
 
     defer file.close(io);
 
@@ -153,7 +150,8 @@ pub fn root(allocator: std.mem.Allocator, environment: *const std.process.Enviro
     };
 }
 
-fn extractArchive(allocator: std.mem.Allocator, io: std.Io, item: anytype) !void {
+pub fn extractArchive(allocator: std.mem.Allocator, io: std.Io, request: ?*const layouts.ArchiveRequest) anyerror!void {
+    const item = request.?;
     const directory = try std.Io.Dir.cwd().openDir(io, item.directory, .{});
 
     defer directory.close(io);

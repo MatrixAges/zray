@@ -1,0 +1,33 @@
+import { TextMode } from "../merging/publication/model"
+
+import type { Input as Write } from "../merging/publication/model"
+import type { Row } from "./model"
+
+export type Input = Row
+
+export type Output = Write
+
+export default function (in: Input): Output {
+    const row = in
+
+    return {
+        base_labels: [],
+        text_mode: row.own_names ? TextMode.OwnNames : TextMode.Borrow,
+        delta: {
+            kinds: [row.layout.kind],
+            first: [row.layout.first],
+            second: [row.layout.second],
+            labels: [row.label],
+            children: row.children,
+            field_types: row.fields.types,
+            field_names: row.fields.names,
+            names: row.names
+        },
+        origins: {
+            ids: [],
+            kinds: [],
+            owners: [],
+            members: []
+        }
+    }
+}

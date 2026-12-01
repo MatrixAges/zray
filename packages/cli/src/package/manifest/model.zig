@@ -23,5 +23,3 @@ pub const Manifest = struct {
     include_paths: []const []const u8 = &.{},
     library_paths: []const []const u8 = &.{},
 };
-
-pub const Diagnostic = struct { line: usize, column: usize, message: []const u8 };

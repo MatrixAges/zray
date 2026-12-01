@@ -2,7 +2,8 @@ const std = @import("std");
 const zx = @import("zx");
 const node = @import("../node.zig");
 const generated = @import("genz_options").generated_analysis;
-const writing = @import("generated_cache_put");
+const writing = @import("generated_aggregate_observe_operand");
+const restoring = @import("generated_cache_restore_entry");
 
 pub const Probe = struct {
     checked: bool = false,
@@ -20,8 +21,9 @@ pub fn Map(comptime Key: type) type {
     }
 
     return struct {
-        const State = if (generated) @typeInfo(@typeInfo(@TypeOf(writing.executeState)).@"fn".return_type.?).error_union.payload else std.AutoHashMapUnmanaged(Key, node.ExpressionId);
+        const State = if (generated) @typeInfo(@typeInfo(@TypeOf(restoring.executeState)).@"fn".return_type.?).error_union.payload else std.AutoHashMapUnmanaged(Key, node.ExpressionId);
         const Self = @This();
+        const WriteResult = struct { previous: ?u32, prior: u64 };
 
         state: State = if (generated) .{
             .count = 0,
@@ -35,16 +37,13 @@ pub fn Map(comptime Key: type) type {
         pub fn put(self: *Self, allocator: std.mem.Allocator, key: Key, value: node.ExpressionId) std.mem.Allocator.Error!void {
             if (!generated) return self.state.put(allocator, key, value);
 
-            self.state = writing.executeState(allocator, .{ .state = self.state, .key = @backingInt(key), .value = @backingInt(value) }) catch |err| {
-                if (err == error.OutOfMemory and self.overwrite(key, value)) return;
-                if (err == error.OutOfMemory or err == error.IntegerOverflow) return error.OutOfMemory;
-
-                unreachable;
-            };
+            _ = try self.write(allocator, key, value, null, null);
         }
         pub fn observe(self: *Self, allocator: std.mem.Allocator, key: Key, value: node.ExpressionId, dense: ?[]const u64, sparse: ?*const ReadCounter) std.mem.Allocator.Error!u64 {
-            const entry = @import("generated_aggregate_observe_operand");
-            const Parameter = @typeInfo(@TypeOf(entry.executeState)).@"fn".param_types[1].?;
+            return (try self.write(allocator, key, value, dense, sparse)).prior;
+        }
+        fn write(self: *Self, allocator: std.mem.Allocator, key: Key, value: node.ExpressionId, dense: ?[]const u64, sparse: ?*const ReadCounter) std.mem.Allocator.Error!WriteResult {
+            const Parameter = @typeInfo(@TypeOf(writing.executeState)).@"fn".param_types[1].?;
             const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
             const Counter = std.meta.Child(@typeInfo(@FieldType(Input, "sparse")).optional.child);
             const Index = std.meta.Child(@FieldType(Counter, "index"));
@@ -59,12 +58,19 @@ pub fn Map(comptime Key: type) type {
                 .sparse = if (sparse != null) &counter else null,
             };
 
-            const result = entry.executeState(allocator, if (@typeInfo(Parameter) == .pointer) &input else input) catch |err|
+            const result = writing.executeState(allocator, if (@typeInfo(Parameter) == .pointer) &input else input) catch |err| {
+                if (err == error.OutOfMemory and dense == null and sparse == null) {
+                    if (self.get(key)) |previous| {
+                        if (self.overwrite(key, value)) return .{ .previous = @backingInt(previous), .prior = 0 };
+                    }
+                }
+
                 return @import("construction/publication.zig").failure(err);
+            };
 
             self.state = zx.columns.view(State, result.state);
 
-            return result.prior;
+            return .{ .previous = result.previous, .prior = result.prior };
         }
         pub const Binding = struct {
             map: *Self,
@@ -89,24 +95,7 @@ pub fn Map(comptime Key: type) type {
                 return previous;
             }
 
-            const entry = @import("generated_cache_exchange");
-            const Parameter = @typeInfo(@TypeOf(entry.executeState)).@"fn".param_types[1].?;
-            const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
-            const input: Input = .{ .state = self.state, .key = @backingInt(key), .value = @backingInt(value) };
-
-            const result = entry.executeState(allocator, if (@typeInfo(Parameter) == .pointer) &input else input) catch |err| {
-                if (err == error.OutOfMemory) {
-                    const previous = self.get(key) orelse return error.OutOfMemory;
-
-                    if (self.overwrite(key, value)) return previous;
-                }
-
-                if (err == error.OutOfMemory or err == error.IntegerOverflow) return error.OutOfMemory;
-
-                unreachable;
-            };
-
-            self.state = result.state;
+            const result = try self.write(allocator, key, value, null, null);
 
             return if (result.previous) |previous| @fromBackingInt(previous) else null;
         }
@@ -117,7 +106,7 @@ pub fn Map(comptime Key: type) type {
                 return;
             }
 
-            self.state = @import("generated_cache_restore_entry").executeState(allocator, .{
+            self.state = restoring.executeState(allocator, .{
                 .state = self.state,
                 .key = @backingInt(key),
                 .previous = if (previous) |value| @backingInt(value) else null,

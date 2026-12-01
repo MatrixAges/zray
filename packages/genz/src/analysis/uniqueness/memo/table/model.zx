@@ -40,15 +40,11 @@ export type Resize = {
     additional: u32
 }
 
-export type Reserve = Resize & {
-    keys: u8[]
-}
+export type Reserve = [u8[], Resize]
 
 export type Reserved = {
     limit: u64,
     buckets: u32[]
 }
 
-export type Rehash = Reserve.Pick("keys", "current") & {
-    buckets: u32[]
-}
+export type Rehash = [u8[], u64, u32[]]

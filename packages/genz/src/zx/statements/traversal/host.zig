@@ -21,7 +21,6 @@ fn storeSlot(comptime field: []const u8) []const u8 {
 }
 
 const locals_slot = storeSlot("open");
-const effects_slot = storeSlot("uses_context");
 const selection_slot = storeSlot("reference");
 const continuation_slot = storeSlot("attempt");
 const launch_slot = storeSlot("task");
@@ -35,7 +34,6 @@ const StoreHost = struct {
     allocator: std.mem.Allocator,
     operand: Operand = .{},
     selections: std.ArrayList(Binding) = .empty,
-    scopes: std.ArrayList(Registered) = .empty,
     locals_view: std.meta.Child(Store(locals_slot)) = undefined,
     continuation: Continuation = .{},
     launch: Launch = .{},
@@ -45,19 +43,13 @@ const StoreHost = struct {
     store_3: *Store("store_3") = undefined,
     store_4: *Store("store_4") = undefined,
     store_5: *Store("store_5") = undefined,
-    store_6: *Store("store_6") = undefined,
     pub fn commit(self: *StoreHost, pending: anytype) Lower.Error!void {
         if (@field(pending, locals_slot)) |next| {
             if (next.open) {
                 try self.openScope(next);
             } else {
-                self.scopes.pop().?.release(self.lowering);
-                @field(self, locals_slot).* = next;
+                (Registered{ .state = next.state_base, .stack = next.stack_base }).release(self.lowering);
             }
-        }
-
-        if (@field(pending, effects_slot)) |next| {
-            @field(self, effects_slot).* = next;
         }
 
         if (@field(pending, selection_slot)) |next| {
@@ -95,8 +87,6 @@ const StoreHost = struct {
     fn openScope(self: *StoreHost, next: Store(locals_slot)) Lower.Error!void {
         const lowering = self.lowering;
 
-        try self.scopes.ensureUnusedCapacity(self.allocator, 1);
-
         const registered: Registered = if (next.count != 0)
             try @import("../../value_call/locals.zig").register(lowering, .{
                 .control = lowering.program.body.control,
@@ -107,11 +97,11 @@ const StoreHost = struct {
         else
             .{ .state = lowering.state_symbols.checkpoint(), .stack = lowering.stack_symbols.checkpoint() };
 
-        self.scopes.appendAssumeCapacity(registered);
-
         const stack = lowering.stack_symbols.current();
 
         self.locals_view = next.*;
+        self.locals_view.state_base = registered.state;
+        self.locals_view.stack_base = registered.stack;
         self.locals_view.keys = stack.keys.items;
         self.locals_view.buckets = stack.buckets.items;
 
@@ -140,8 +130,7 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
 
     errdefer baseline.release(self);
 
-    var locals: Store(locals_slot) = &.{ .open = false, .first = 0, .count = 0, .keys = &.{}, .buckets = &.{} };
-    var effects: Store(effects_slot) = &.{ .uses_context = false, .uses_parallel = false };
+    var locals: Store(locals_slot) = &std.mem.zeroes(std.meta.Child(Store(locals_slot)));
 
     var host: StoreHost = .{
         .lowering = self,
@@ -151,7 +140,6 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
     var consumer: Store(continuation_slot) = &host.continuation.state;
 
     @field(host, locals_slot) = &locals;
-    @field(host, effects_slot) = &effects;
 
     var launch: Store(launch_slot) = &host.launch.state;
 

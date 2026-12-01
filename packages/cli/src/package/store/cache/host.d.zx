@@ -6,3 +6,20 @@ export type Staged = {
     downloaded: bool,
     bytes: u8[]
 }
+
+export type ArchiveRequest = {
+    archive: string,
+    expected: string,
+    base: string,
+    cache: string,
+    offline: bool
+}
+
+export type ArchiveResult = {
+    directory?: string,
+    error_name?: string
+}
+
+export declare function preparePackage(allocator, io, request: ArchiveRequest): ArchiveResult throws { OutOfMemory }
+
+export declare function extractToStage(io, staged: Staged): void throws

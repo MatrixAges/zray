@@ -1,6 +1,5 @@
 <Module>
     <Type from="model" as="Loop" />
-    <Type from="spans" as="Statements" />
 
     <Args in={Loop.Input} out={Loop.Output} />
 
@@ -69,10 +68,12 @@
     />
 
     <Call
-        fn="storage"
+        module="storage"
         in={{
             ...$in.pick([
+                "frame",
                 "writer",
+                "conversion",
                 "type_id",
                 "initial",
                 "initial_plan"
@@ -80,19 +81,6 @@
             initial_value: $ctx.initial_value.value
         }}
     />
-
-    <If on={$ctx.storage.parts.length != 0 || $ctx.storage.last != 0}>
-        <Call
-            fn="record_spans"
-            in={{
-                state: $store.loop_state.state,
-                target: Statements.Target.Body,
-                spans: $ctx.storage.parts,
-                last: $ctx.storage.last
-            }}
-            setter={[$store.loop_state.state]}
-        />
-    </If>
 
     <Call
         module="../../step/plan"
@@ -135,7 +123,7 @@
             renewals: $ctx.renewals,
             name: $ctx.initial_value.name,
             seed_name: $ctx.parameters.seed_name,
-            initial_state: $ctx.storage.root
+            initial_state: $ctx.storage
         }}
     />
 
@@ -145,6 +133,7 @@
             ...$in.pick([
                 "frame",
                 "writer",
+                "conversion",
                 "consumer",
                 "scratch",
                 "discard",

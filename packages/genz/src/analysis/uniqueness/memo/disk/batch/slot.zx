@@ -4,9 +4,11 @@ import readU64 from "core/bytes/read_u64"
 import { sha256_digest_width } from "core/const"
 import memory from "memory"
 
-import type { Insert, Placement } from "./model"
+import type { Probe } from "../../table/model"
+import type { Placement } from "./model"
 
-export type Input = Insert.Omit("digests") & {
+export type Input = Probe & {
+    count: u64,
     digest: u8[],
     added: u8[][]
 }

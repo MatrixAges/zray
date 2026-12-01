@@ -6,13 +6,10 @@ import type { ImportItem, Span } from "../source/model"
 import type { Input as Output } from "../spacing/header"
 import type { Header } from "./style/model"
 
-export type Input = {
-    source: u8[],
-    header: Header
-}
+export type Input = [u8[], Header]
 
 export default function (in: Input): Output {
-    const { source, header } = in
+    const [source, header] = in
 
     const imports: ImportItem[] = []
     const declarations: Span[] = []

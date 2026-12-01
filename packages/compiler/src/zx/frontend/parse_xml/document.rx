@@ -1,0 +1,37 @@
+<Module>
+    <Type from="document_model" as="Document" />
+
+    <Args in={Document.Input} out={Document.Output} />
+
+    <If on={$in.schema != null}>
+        <Call
+            module="../../../rx/syntax/format/prepare"
+            in={[
+                $in.source,
+                $in.schema
+            ]}
+        />
+
+        <Call fn="prepared" />
+
+        <Return value={$ctx.prepared} />
+    </If>
+
+    <Call
+        module="../../../rx/syntax/parse"
+        in={[
+            $in.source,
+            true
+        ]}
+    />
+
+    <Call
+        fn="raw"
+        in={[
+            $ctx.parse,
+            $in.source
+        ]}
+    />
+
+    <Return value={$ctx.raw} />
+</Module>

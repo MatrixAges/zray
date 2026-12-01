@@ -12,15 +12,15 @@
             changed: $ctx.layout_changed
         }}
     >
-        <Call fn="layout_view" in={$in} />
-
         <Call
-            module="../../../../lint/rx/entry"
+            fn="layout_view"
             in={{
-                ...$ctx.layout_view,
+                document: $in,
                 mode: Rx.Mode.Layout
             }}
         />
+
+        <Call module="../../../../lint/rx/entry" />
 
         <Call
             fn="layout_changed"
@@ -35,15 +35,15 @@
         <Call module="parse_layout" in={$ctx.task.indent.text} />
 
         <If on={$ctx.parse_layout != null}>
-            <Call fn="layout_view" in={$ctx.parse_layout} />
-
             <Call
-                module="../../../../lint/rx/entry"
+                fn="layout_view"
                 in={{
-                    ...$ctx.layout_view,
+                    document: $ctx.parse_layout,
                     mode: Rx.Mode.Structure
                 }}
             />
+
+            <Call module="../../../../lint/rx/entry" />
 
             <Return value={$ctx.entry} />
         </If>
@@ -54,7 +54,7 @@
             <Call
                 module="../../../../lint/rx/entry"
                 in={{
-                    ...$ctx.task.indent.view,
+                    ...$ctx.task.indent.view.omit(["mode"]),
                     mode: Rx.Mode.Structure
                 }}
             />

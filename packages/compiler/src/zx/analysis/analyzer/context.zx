@@ -4,8 +4,9 @@ import type { Complete } from "core/function_table/complete"
 import type { Modules } from "core/native_module_table/model"
 import type { Table } from "core/type_table/model"
 import type { Bindings, Origin } from "core/type_table/nominal"
-import type { ReadColumn, TextColumn } from "memory"
+import type { NamedRows, ReadColumn, TextColumn } from "memory"
 import type { Program } from "../../frontend/parser/syntax/model"
+import type { BindingColumns } from "../../modules/binding/model"
 import type { Aliases } from "../semantic/resolving/model"
 import type { Mode } from "./admission/model"
 import type { Functions } from "./functions"
@@ -52,10 +53,20 @@ export type ModuleInput = {
     context: Context
 }
 
-export type HostContext = Context.Omit("constant_imports") & {
+export type HostContext = Context.Omit(
+    "aliases",
+    "constant_imports",
+    "function_imports",
+    "maximum_count",
+    "scalar_count",
+    "shared"
+) & {
+    alias_rows: NamedRows
     constant_rows: Rows
+    import_columns: BindingColumns
 }
 
-export type HostInput = ModuleInput.Omit("context") & {
+export type HostInput = ModuleInput.Omit("context", "native") & {
     context: HostContext
+    borrow_body: bool
 }

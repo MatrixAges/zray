@@ -2,10 +2,13 @@ import integers from "std:integer"
 
 import claim from "./claim"
 
-import type { Published as Output, Publication as Input } from "./model"
+import type { GrowStore, Published as Output } from "./model"
+
+export type Input = [GrowStore, u32[]]
 
 export default function (in: Input): Output {
-    const { keys, buckets, digest, current } = in
+    const [source, buckets] = in
+    const { keys, digest, current } = source
 
     return claim({
         keys,

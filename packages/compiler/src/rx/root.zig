@@ -167,7 +167,12 @@ const AttributePosition = struct {
         return resolve(attribute, offset, true, true);
     }
     pub fn locateSource(source: []const u8, offset: usize) ast.Location {
-        var result = rawLocation(source, .{ .offset = 0, .line = 1, .column = 1 }, @min(offset, source.len), false);
+        const start: ast.Location = .{ .offset = 0, .line = 1, .column = 1 };
+
+        if (comptime generated) return locateRaw(source, start, offset, false, true);
+
+        var result = rawSeed(source, start, @min(offset, source.len), false);
+
         result.offset = offset;
 
         return result;
@@ -193,15 +198,20 @@ const AttributePosition = struct {
     }
     pub fn rawLocation(raw: []const u8, start: ast.Location, offset: usize, xml_newlines: bool) ast.Location {
         if (offset == start.offset) return start;
-        if (!generated) return rawSeed(raw, start, offset, xml_newlines);
+        if (comptime generated) return locateRaw(raw, start, offset, xml_newlines, false);
 
+        return rawSeed(raw, start, offset, xml_newlines);
+    }
+    fn locateRaw(raw: []const u8, start: ast.Location, offset: usize, xml_newlines: bool, from_source: bool) ast.Location {
         var empty = std.heap.FixedBufferAllocator.init(&.{});
 
-        const coords = @import("generated_rx_attribute_coordinates").executeValue(empty.allocator(), .{
+        const coords = @import("generated_rx_attribute_coordinates").executeValue(empty.allocator(), &.{
             .raw = raw,
-            .count = offset - start.offset,
+            .start = start.offset,
+            .offset = offset,
             .line = start.line,
             .column = start.column,
+            .from_source = from_source,
             .xml_newlines = xml_newlines,
         }) catch unreachable;
 

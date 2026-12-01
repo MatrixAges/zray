@@ -1,0 +1,44 @@
+<Module>
+    <Type from="model" as="Tree" />
+    <Type from="../inventory/model" as="Inventory" />
+
+    <Args
+        in={{
+            files?: Inventory.OriginalFunctions,
+            row: u64,
+            rendered: Tree.Rendered[]
+        }}
+        out={Tree.Rendered[]?}
+    />
+
+    <If on={$in.files != null}>
+        <Call
+            module="../../../../genz/analysis/partition/root/indexed"
+            in={{
+                paths: $in.files.paths,
+                names: $in.files.names
+            }}
+        />
+
+        <Call fn="../../partition/print" />
+
+        <Call module="../../../../genz/printer/render_checked" />
+
+        <If on={$ctx.render_checked != null}>
+            <Call
+                fn="record_file"
+                in={{
+                    rendered: $in.rendered,
+                    row: $in.row,
+                    chunks: $ctx.render_checked
+                }}
+            />
+
+            <Return value={$ctx.record_file} />
+        </If>
+
+        <Return value={null} />
+    </If>
+
+    <Return value={$in.rendered} />
+</Module>

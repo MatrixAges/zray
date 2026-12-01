@@ -1,0 +1,49 @@
+import encoding from "std:encoding"
+
+import type { Node } from "../syntax/document/model"
+import type { NodeLayout } from "./model"
+
+export type Input = {
+    source: string,
+    node_slots: u64[],
+    rows: Node[]
+}
+
+export type Output = NodeLayout[]
+
+export default function (in: Input): Output {
+    const { source, rows, node_slots } = in
+
+    const items: NodeLayout[] = []
+
+    return loop({
+        row: 0,
+        child_start: 1,
+        text_start: 0,
+        items
+    }, {
+        while: state => state.row < rows.length,
+        next: state => {
+            const item = rows[state.row]
+            const child_end = state.child_start + item.child_count
+            const text_end = state.text_start + item.text_count
+
+            state.items = state.items.push({
+                slot: node_slots[state.row],
+                name: encoding.sliceBytes(source, item.name.start, item.name.end),
+                location: item.location,
+                attribute_start: item.attribute_start,
+                attribute_end: item.attribute_start + item.attribute_count,
+                child_start: state.child_start,
+                child_end,
+                text_start: state.text_start,
+                text_end
+            })[0]
+
+            state.child_start = child_end
+            state.text_start = text_end
+            state.row += 1
+        },
+        return: state => state.items
+    })
+}

@@ -3,9 +3,9 @@ const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const module = @import("../node/import_module.zig");
 const Lower = @import("lower.zig");
+const uses_generated = @import("genz_options").generated_analysis;
 /// A type expression not built yet: a file that imports the shared type bundle builds each one when first used.
-const Scratch = TypeScratch;
-const unset = Scratch.unset;
+const unset = TypeScratch.unset;
 
 pub fn lower(self: *Lower, output: ?*@import("../node/blocks.zig").DeclarationSequence.Output, exported: bool) Lower.Error!void {
     if (@import("genz_options").generated_analysis) return TypeDefinitions.build(self, output, exported);
@@ -90,25 +90,80 @@ fn seedDefinitions(self: *Lower, output: *std.ArrayList(node.Declaration), expor
 pub fn get(self: *Lower, table: []const node.ExpressionId, id: ir.TypeId) Lower.Error!node.ExpressionId {
     const index = @backingInt(id);
 
-    if (table[index] == unset) {
-        if (table.ptr == self.view_types.ptr) try view(self, index) else if (table.ptr == self.state_types.ptr or table.ptr == self.state_layouts.ptr) try state(self, index) else try abi(self, index);
-    }
+    if (table[index] != unset) return table[index];
+
+    const is_view = table.ptr == self.view_types.ptr;
+    const is_state = table.ptr == self.state_types.ptr or table.ptr == self.state_layouts.ptr;
+
+    if (uses_generated)
+        try SharedTypes.fill(self, id, if (is_view) .View else if (is_state) .State else .Abi)
+    else if (is_view)
+        try view(self, index)
+    else if (is_state)
+        try state(self, index)
+    else
+        try abi(self, index);
 
     return table[index];
 }
 
-pub fn resource(self: *Lower, id: ir.TypeId, selection: anytype) Lower.Error!node.ExpressionId {
-    const table = switch (selection) {
-        .None => return @fromBackingInt(0),
-        .AbiType => self.abi_types,
-        .AbiLayout => self.abi_layouts,
-        .StateType => self.state_types,
-        .StateLayout => self.state_layouts,
-        .ViewType => self.view_types,
-    };
+const SharedTypes = struct {
+    const borrow = @import("../node/view.zig").slice;
+    const entry = @import("generated_shared_state");
+    const Input = std.meta.Child(entry.Input);
+    const Abi = std.meta.Child(@FieldType(Input, "abi"));
+    const Request = std.meta.Child(@FieldType(Input, "request"));
+    const publication = @import("construction/publication.zig");
 
-    return get(self, table, id);
-}
+    fn fill(self: *Lower, id: ir.TypeId, mode: @FieldType(Request, "mode")) Lower.Error!void {
+        var arena = std.heap.ArenaAllocator.init(self.workspace);
+        var stack: [std.heap.page_size_min]u8 = undefined;
+        var temporary = std.heap.BufferFirstAllocator.init(&stack, arena.allocator());
+
+        defer arena.deinit();
+
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Abi, "types")), self.program.types);
+
+        const update = (entry.executeIn(temporary.allocator(), &.{
+            .abi = &.{
+                .types = &types,
+                .names = self.type_names,
+                .cached = borrow(@FieldType(Abi, "cached"), self.abi_types),
+                .root = @backingInt(id),
+                .base = @intCast(self.builder.nodes.expressions.tags.items.len),
+            },
+            .selected = self.state_plan.selected,
+            .borrowed = self.state_plan.borrowed,
+            .keys = std.mem.sliceAsBytes(self.state_plan.keys),
+            .states = borrow(@FieldType(Input, "states"), self.state_types),
+            .state_layouts = borrow(@FieldType(Input, "state_layouts"), self.state_layouts),
+            .views = borrow(@FieldType(Input, "views"), self.view_types),
+            .abi_layouts = borrow(@FieldType(Input, "abi_layouts"), self.abi_layouts),
+            .request = &.{ .id = @backingInt(id), .mode = mode },
+            .track_touched = if (self.type_scratch) |scratch| scratch.columns.touched.len != 0 else false,
+        }) catch |err| return publication.failure(err)) orelse return error.OutOfMemory;
+
+        try publication.appendRows(self, &self.builder.nodes.expressions, update.expressions, if (update.borrow_text) .BorrowingText else .Owned);
+
+        const Mode = @FieldType(Request, "mode");
+        const values = std.enums.EnumArray(Mode, []node.ExpressionId).init(.{ .Abi = self.abi_types, .State = self.state_types, .View = self.view_types });
+        const layouts = std.enums.EnumArray(Mode, ?[]node.ExpressionId).init(.{ .Abi = self.abi_layouts, .State = self.state_layouts, .View = null });
+
+        for (update.entries) |edit| {
+            values.get(edit.request.mode)[edit.request.id] = @fromBackingInt(edit.value);
+
+            if (layouts.get(edit.request.mode)) |table| table[edit.request.id] = @fromBackingInt(edit.layout);
+        }
+
+        if (self.type_scratch) |scratch| {
+            const start = scratch.dirty;
+
+            @memcpy(scratch.columns.touched[start..][0..update.touched.len], update.touched);
+
+            scratch.dirty += @intCast(update.touched.len);
+        }
+    }
+};
 
 /// A file that imports the shared type bundle declares only the import; a function uses few of the program's types.
 fn shared(self: *Lower, output: *@import("../node/blocks.zig").DeclarationSequence.Output) Lower.Error!void {
@@ -127,8 +182,6 @@ fn shared(self: *Lower, output: *@import("../node/blocks.zig").DeclarationSequen
 }
 
 fn abi(self: *Lower, index: usize) Lower.Error!void {
-    if (@import("genz_options").generated_analysis) return @import("types/cache.zig").SharedState.build(self, index, .Abi);
-
     const value = self.program.types.at(index);
 
     switch (value) {
@@ -157,8 +210,6 @@ fn abi(self: *Lower, index: usize) Lower.Error!void {
 /// The value layout of a type the state plan selected; other types keep their ABI expressions, and optionals wrap
 /// their child's state expression.
 fn state(self: *Lower, index: usize) Lower.Error!void {
-    if (@import("genz_options").generated_analysis) return @import("types/cache.zig").SharedState.build(self, index, .State);
-
     const value = self.program.types.at(index);
     const id: ir.TypeId = @fromBackingInt(@intCast(index));
 
@@ -204,8 +255,6 @@ fn typeName(self: *Lower, index: usize) Lower.Error![]const u8 {
 }
 
 fn view(self: *Lower, index: usize) Lower.Error!void {
-    if (@import("genz_options").generated_analysis) return @import("types/cache.zig").SharedState.build(self, index, .View);
-
     const id: ir.TypeId = @fromBackingInt(@intCast(index));
     const value = self.program.typeOf(id);
 
@@ -363,7 +412,6 @@ pub const Scalar = struct {
 };
 
 pub const TypeScratch = struct {
-    const zx = @import("zx");
     const Id = @import("../node.zig").ExpressionId;
     const Self = @This();
     pub const unset: Id = @fromBackingInt(std.math.maxInt(u32));
@@ -386,16 +434,10 @@ pub const TypeScratch = struct {
     pub fn prepare(self: *Self, count: usize) std.mem.Allocator.Error!Columns {
         std.debug.assert(self.dirty == 0);
 
-        const plan_entry = @import("generated_type_scratch_plan");
-        const PlanInput = std.meta.Child(plan_entry.Input);
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-        const plan_input: PlanInput = .{
+        const plan = (try @import("generated_type_scratch_plan").executeValue(.failing, &.{
             .length = self.items.len,
             .count = count,
-        };
-
-        const plan = (zx.columns.invoke(plan_entry.executeValue, fixed.allocator(), &plan_input) catch unreachable) orelse return error.OutOfMemory;
+        })) orelse return error.OutOfMemory;
 
         if (plan.cells != 0) {
             const cells = std.math.cast(usize, plan.cells) orelse return error.OutOfMemory;
@@ -454,17 +496,18 @@ pub fn materializeType(frame: *anyopaque, id: u32, representation: @import("expr
     const type_id: ir.TypeId = @fromBackingInt(id);
 
     return @backingInt(switch (representation) {
+        .None => @as(node.ExpressionId, @fromBackingInt(0)),
+        .AbiType => try get(self, self.abi_types, type_id),
+        .AbiLayout => try get(self, self.abi_layouts, type_id),
+        .StateType => try get(self, self.state_types, type_id),
+        .StateLayout => try get(self, self.state_layouts, type_id),
+        .ViewType => try get(self, self.view_types, type_id),
         .ListElement => try @import("state_value/element_emission.zig").typeExpr(self, type_id),
         .IterationType => try @import("iteration_value/types.zig").get(self.iteration_resources.?.context, type_id),
         .IterationItem => try @import("iteration_value/types.zig").get(self.iteration_resources.?.context, self.program.typeOf(type_id).list),
         .Layout => try self.layoutExpr(type_id),
         .Type => try self.typeExpr(type_id),
         .ActiveIterationType => try @import("iteration_value/types.zig").get(self.iteration_value.?, type_id),
-        inline else => |kind| try resource(
-            self,
-            type_id,
-            @field(@import("state_value/element_emission.zig").StoredTable, @tagName(kind)),
-        ),
     });
 }
 

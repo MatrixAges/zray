@@ -1,0 +1,17 @@
+<Module>
+    <Type from="../model" as="Resource" />
+
+    <Args in={u8[]} out={Resource.Output} />
+
+    <Call fn="../../lexer/scan" in={$in} />
+
+    <Call
+        fn="../references"
+        in={[
+            $in,
+            $ctx.scan
+        ]}
+    />
+
+    <Return value={$ctx.references} />
+</Module>

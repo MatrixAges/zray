@@ -1,0 +1,28 @@
+export type Input = {
+    rows: u64,
+    maximum: u64
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    if (in.rows == 0) {
+        return 0
+    }
+
+    if (in.rows > in.maximum / 2) {
+        return null
+    }
+
+    const minimum = in.rows * 2
+
+    return loop({
+        capacity: 1
+    }, {
+        while: state => state.capacity < minimum && state.capacity <= in.maximum / 2,
+        next: state => {
+            state.capacity *= 2
+        },
+        return: state => state.capacity < minimum ? null : state.capacity
+    })
+}

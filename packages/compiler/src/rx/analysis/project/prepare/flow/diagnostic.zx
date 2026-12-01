@@ -1,36 +1,61 @@
+import memory from "memory"
+
+import findAttribute from "../../../../schema/tree/attribute_row"
 import {
     conflicting_output,
     return_path_code,
+    task_out,
     unreachable_step,
     unsupported_code,
     unsupported_step
 } from "./const"
 import { Route } from "./model"
 
-export type Input = Route
+import type { Layout } from "../../../../syntax/tree/layout"
+import type { FlowIssue as Output } from "../invocation/effect"
 
-export type Output = {
-    code: string,
-    message: string,
-    at_output: bool
+export type Input = {
+    route: Route,
+    node: u8[],
+    layout: Layout
 }
 
 export default function (in: Input): Output {
-    return match in {
-        Route.TaskReturns => {
+    const { route, node, layout } = in
+
+    const width = layout.location_width
+
+    if (route == Route.TaskReturns) {
+        const attribute = findAttribute({
+            layout,
+            node,
+            key: task_out
+        }) ?? []
+
+        return {
             code: return_path_code,
             message: conflicting_output,
-            at_output: true
-        },
+            location:
+                memory.borrowU8Range(
+                    attribute,
+                    layout.attribute_value_location,
+                    width
+                )
+        }
+    }
+
+    const location = memory.borrowU8Range(node, layout.node_location, width)
+
+    return match route {
         Route.Unreachable => {
             code: return_path_code,
             message: unreachable_step,
-            at_output: false
+            location
         },
         _ => {
             code: unsupported_code,
             message: unsupported_step,
-            at_output: false
+            location
         }
     }
 }

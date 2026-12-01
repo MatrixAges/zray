@@ -1,0 +1,49 @@
+import bytes from "std:bytes"
+import { ascii_close_bracket, ascii_colon, ascii_open_bracket } from "core/ascii/const"
+import memory from "memory"
+
+import validIPv4 from "./ipv4"
+import validIPv6 from "./ipv6"
+import validPort from "./port"
+
+export type Input = string
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const address = bytes.fromText(in)
+
+    if (address.length == 0) {
+        return false
+    }
+
+    if (address[0] == ascii_open_bracket) {
+        const close = bytes.indexOfScalar(address, 1, ascii_close_bracket)
+
+        if (close == null || close + 1 >= address.length) {
+            return false
+        }
+
+        const separator = close + 1
+        const host = memory.borrowU8Range(address, 1, close - 1)
+
+        return address[separator] == ascii_colon &&
+            validPort([
+                address,
+                separator + 1
+            ]) && validIPv6(host)
+    }
+
+    const separator = bytes.indexOfScalar(address, 0, ascii_colon)
+
+    if (separator == null) {
+        return false
+    }
+
+    const host = memory.borrowU8Range(address, 0, separator)
+
+    return validPort([
+        address,
+        separator + 1
+    ]) && validIPv4(host)
+}

@@ -169,7 +169,8 @@ pub fn build(b: *std.Build) void {
 
     bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "program.zig"), "bootstrap/parser.zig").step);
     bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "expression.zig"), "bootstrap/expression.zig").step);
-    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "xml.zig"), "bootstrap/xml.zig").step);
+    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "xml_document.zig"), "bootstrap/xml_document.zig").step);
+    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "xml_attribute.zig"), "bootstrap/xml_attribute.zig").step);
     bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "paths.zig"), "bootstrap/paths.zig").step);
     bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "graph.zig"), "bootstrap/graph.zig").step);
     bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "attribute_role.zig"), "bootstrap/attribute_role.zig").step);

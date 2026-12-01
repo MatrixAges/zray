@@ -4,25 +4,20 @@ import { Kind } from "core/type_table/model"
 
 import type { Origin, Bindings } from "core/type_table/nominal"
 
-export type Input = {
-    kinds: u8[],
-    first: u64,
-    origin: Origin,
-    bindings: Bindings
-}
+export type Input = [u8[], Origin, Bindings]
 
 export type Output = Bindings
 
 export default function (in: Input): Output {
+    const [kinds, origin, bindings] = in
+
     return loop({
-        index: in.first,
-        kinds: in.kinds,
-        origin: in.origin,
-        bindings: in.bindings
+        index: 0,
+        bindings
     }, {
-        while: current => current.index < current.kinds.length,
+        while: current => current.index < kinds.length,
         next: current => {
-            const type_kind = kind(current.kinds[current.index])
+            const type_kind = kind(kinds[current.index])
 
             if (
                 type_kind == Kind.Enumeration || type_kind == Kind.NativeReference
@@ -34,10 +29,10 @@ export default function (in: Input): Output {
                                 current.index
                             )
                         )[0],
-                    kinds: current.bindings.kinds.push(current.origin.kind)[0],
-                    owners: current.bindings.owners.push(current.origin.owner)[0],
+                    kinds: current.bindings.kinds.push(origin.kind)[0],
+                    owners: current.bindings.owners.push(origin.owner)[0],
                     members:
-                        current.bindings.members.push(current.origin.member)[0]
+                        current.bindings.members.push(origin.member)[0]
                 }
             }
 

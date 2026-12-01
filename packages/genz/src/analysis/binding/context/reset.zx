@@ -1,0 +1,32 @@
+export enum Form {
+    Body,
+    Adapter,
+    StateView
+}
+
+export type Input = Form
+
+export type Output = {
+    projected_symbols: bool,
+    input_aliases: bool,
+    uses_allocator: bool,
+    uses_context: bool,
+    uses_io: bool,
+    uses_process: bool,
+    allows_allocation: bool
+}
+
+export default function (in: Input): Output {
+    const body = in == Form.Body
+    const effects = in != Form.StateView
+
+    return {
+        projected_symbols: body,
+        input_aliases: body,
+        uses_allocator: effects,
+        uses_context: effects,
+        uses_io: effects,
+        uses_process: effects,
+        allows_allocation: in == Form.Adapter
+    }
+}

@@ -5,18 +5,9 @@
     <Args in={Plan.Solve} out={Entry.Solved} />
 
     <If on={$in.independent}>
-        <Call
-            module="../entry/converge"
-            in={{
-                context: $in.context,
-                repeated: $in.repeated,
-                source: {
-                    kinds: $in.types.kinds,
-                    operations: $in.operations,
-                    results: $in.results
-                }
-            }}
-        />
+        <Call fn="convergence_input" in={$in} />
+
+        <Call module="../entry/converge" />
 
         <Return value={$ctx.converge} />
     </If>

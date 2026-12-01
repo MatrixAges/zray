@@ -3,18 +3,17 @@ import step from "./step"
 import type { Interpolation } from "../model"
 import type { State } from "./model"
 
-export type Input = {
-    source: u8[],
-    state: State
-}
+export type Input = [u8[], State]
 
 export type Output = Interpolation[]
 
 export default function (in: Input): Output {
-    const completed = in.source.reduce((state, byte) => step({
+    const [source, initial] = in
+
+    const completed = source.reduce((state, byte) => step({
         state,
         byte
-    }), in.state)[1]
+    }), initial)[1]
 
     return completed.interpolations
 }

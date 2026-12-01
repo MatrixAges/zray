@@ -1,0 +1,40 @@
+<Module>
+    <Type from="model" as="Cache" />
+    <Type from="initial" as="Initial" />
+
+    <Args in={Initial.Input} out={Cache.Result} />
+
+    <Call fn="initial" in={$in} />
+
+    <Call module="prepare" />
+
+    <If on={$ctx.prepare.remote != null}>
+        <Call
+            module="transfer"
+            in={{
+                ...$ctx.initial,
+                target: $ctx.prepare.remote
+            }}
+        />
+
+        <Call
+            module="materialize"
+            in={{
+                acquired: $ctx.transfer,
+                package: $ctx.prepare.package
+            }}
+        />
+
+        <Return value={$ctx.materialize} />
+    </If>
+
+    <Call
+        module="materialize"
+        in={{
+            acquired: $ctx.prepare,
+            package: $ctx.prepare.package
+        }}
+    />
+
+    <Return value={$ctx.materialize} />
+</Module>

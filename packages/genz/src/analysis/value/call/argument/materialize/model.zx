@@ -1,6 +1,8 @@
 import type { AstWriter, StateConversion, StatementSpan } from "ast_rows"
 import type { ArgumentColumns as Arguments } from "core/expression_table/model"
+import type { Expressions } from "core/expression_table/model"
 import type { State as Cache } from "core/integer/map/model"
+import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { Query } from "../../../../state/queries/model"
 import type { Input as Routing } from "../route"
@@ -21,7 +23,8 @@ export type Source =
     Input.Omit("route", "type_id", "operand", "items") &
     Routing.Pick("value_functions", "constructed_outputs") & {
         cache: Cache,
-        expressions: Arguments
+        expressions: Arguments & ObjectColumns,
+        object?: ObjectSource
     }
 
 export type Call = Input.Pick("writer", "id", "operand")
@@ -40,6 +43,17 @@ export type Object = {
     queries: Query[],
     expression_types: u32[],
     cache_reads: u64[]
+}
+
+export type ObjectColumns = Expressions.Pick(
+    "object_first",
+    "object_count",
+    "object_field_indices",
+    "object_field_values"
+)
+
+export type ObjectSource = Object.Pick("evaluation", "cache_reads") & {
+    types: Table.Pick("first", "second", "field_names")
 }
 
 export type Observed = {

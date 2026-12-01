@@ -5,25 +5,26 @@
 
     <Call
         module="load"
-        in={{
-            ...$in.omit([
-                "owner",
-                "types",
-                "member_targets"
+        in={[
+            $in.pick([
+                "base",
+                "origins",
+                "source",
+                "namespace_bytes"
             ]),
-            owner_key: $in.types.native_owner ?? "",
-            shared: true
-        }}
+            $in.types.native_owner ?? "",
+            true
+        ]}
     />
 
     <If on={$ctx.load.diagnostic.message != ""}>
         <Call
             fn="../diagnostic"
-            in={{
-                path: $in.owner.path,
-                source: $in.source,
-                diagnostic: $ctx.load.diagnostic
-            }}
+            in={[
+                $in.owner.path,
+                $in.source,
+                $ctx.load.diagnostic
+            ]}
         />
 
         <Return

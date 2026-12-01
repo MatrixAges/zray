@@ -1,0 +1,55 @@
+import {
+    capacity_growth,
+    initial_capacity,
+    load_denominator,
+    load_numerator
+} from "core/integer/map/const"
+import grow from "core/integer/map/grow"
+import place from "core/integer/map/place"
+
+import type { State as Output } from "core/integer/map/model"
+import type { CacheEntries } from "./model"
+
+export type Input = CacheEntries & {
+    state: Output
+}
+
+export default function (in: Input): Output {
+    const { state, types, values } = in
+
+    const previous = state.metadata.length
+    const required = state.count + types.length
+    const initial = previous == 0 ? initial_capacity : previous
+
+    const capacity = loop(initial, {
+        while: size => required > size * load_numerator / load_denominator,
+        next: size => {
+            size = size * capacity_growth
+        }
+    })
+
+    const ready = match {
+        capacity == previous => state,
+        _ => grow({
+            state,
+            capacity
+        })
+    }
+
+    return loop({
+        state: ready,
+        row: 0
+    }, {
+        while: current => current.row < types.length,
+        next: current => {
+            current.state = place({
+                state: current.state,
+                key: types[current.row],
+                value: values[current.row]
+            })
+
+            current.row += 1
+        },
+        return: current => current.state
+    })
+}

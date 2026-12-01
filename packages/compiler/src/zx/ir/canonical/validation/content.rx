@@ -4,22 +4,15 @@
     <Args in={Model.Program} out={bool?} />
 
     <If on={$in.constant_exports != null}>
+        <Call fn="../../../../core/type_table/empty" in={{}} />
+
         <Call
             fn="../../../analysis/constants/validation/rows"
             in={{
                 constants: $in.constant_exports,
                 types: {
                     base: $in.context.table,
-                    delta: {
-                        kinds: [],
-                        first: [],
-                        second: [],
-                        labels: [],
-                        children: [],
-                        field_types: [],
-                        field_names: [],
-                        names: []
-                    }
+                    delta: $ctx.empty
                 }
             }}
         />

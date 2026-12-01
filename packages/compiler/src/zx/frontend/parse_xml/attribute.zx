@@ -1,0 +1,37 @@
+import encoding from "std:encoding"
+
+import selectValue from "../../../rx/syntax/document/publication/value"
+
+import type { Attribute as Row } from "../../../rx/syntax/document/model"
+
+export type Input = {
+    source: string,
+    decoded: string,
+    row: Row
+}
+
+export type Output = {
+    name: string,
+    raw_value: string,
+    value: string
+}
+
+export default function (in: Input): Output {
+    const { source, decoded, row } = in
+    const { name, value } = row
+
+    const raw_value = encoding.sliceBytes(source, value.span.start, value.span.end)
+
+    return {
+        name: encoding.sliceBytes(source, name.start, name.end),
+        raw_value,
+        value: selectValue({
+            original: raw_value,
+            decoded,
+            ...value.pick([
+                "decoded_start",
+                "decoded_end"
+            ])
+        })
+    }
+}

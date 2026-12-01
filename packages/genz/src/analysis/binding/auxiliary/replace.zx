@@ -1,0 +1,37 @@
+import integers from "std:integer"
+
+import replace from "../../../ast/declarations/table/replace"
+
+import type { Columns } from "../../../ast/declarations/model"
+import type { Result, Table } from "../../../ast/declarations/table/model"
+
+export type Input = {
+    state: Table,
+    source: Columns.Omit("tags"),
+    index: u64
+}
+
+export type Output = Result & {
+    name: u8[]
+}
+
+export default function (in: Input): Output {
+    const row = integers.widen(in.source.offsets[0])
+    const name = in.source.constant_name[row]
+
+    const result = replace({
+        state: in.state,
+        index: in.index,
+        value: {
+            name,
+            type_expr: in.source.constant_type_expr[row],
+            value: in.source.constant_value[row],
+            exported: in.source.constant_exported[row]
+        }
+    })
+
+    return {
+        ...result,
+        name
+    }
+}

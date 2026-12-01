@@ -1,0 +1,61 @@
+<Module>
+    <Type from="model" as="Binary" />
+
+    <Args in={Binary.Input} out={u32} />
+
+    <Task name="left" out={$ctx.lowerExpression}>
+        <Call
+            fn="model.lowerExpression"
+            in={[
+                $in.frame,
+                $in.left_ir,
+                false,
+                null,
+                null,
+                null
+            ]}
+        />
+    </Task>
+
+    <Task name="right" out={$ctx.lowerExpression}>
+        <Call
+            fn="model.lowerExpression"
+            in={[
+                $in.frame,
+                $in.right_ir,
+                false,
+                null,
+                null,
+                null
+            ]}
+        />
+    </Task>
+
+    <Call fn="operand_type" in={$in} />
+
+    <Call fn="../../../types/type_expression" />
+
+    <Call
+        fn="request"
+        in={[
+            $in,
+            $ctx.task.left,
+            $ctx.task.right,
+            $ctx.type_expression
+        ]}
+    />
+
+    <Call module="../../../operators/emit/run" />
+
+    <Call fn="model.requireAllocation" in={$ctx.run.valid} />
+
+    <Call
+        fn="publish"
+        in={[
+            $in.writer,
+            $ctx.run
+        ]}
+    />
+
+    <Return value={$ctx.publish} />
+</Module>

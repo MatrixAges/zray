@@ -1,0 +1,15 @@
+import type { Cursor } from "./model"
+
+export type Input = [Cursor, u32]
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const [cursor, value] = in
+
+    return {
+        ...cursor,
+        index: cursor.index + 1,
+        values: cursor.values.push(value)[0]
+    }
+}

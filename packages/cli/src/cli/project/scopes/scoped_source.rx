@@ -1,0 +1,12 @@
+<Module>
+    <Type from="../package/workspace/source/model" as="Ownership" />
+    <Type from="source_status" as="Source" />
+
+    <Args in={Ownership.Scoped} out={Source.Decision} />
+
+    <Call module="../package/workspace/source/scoped" in={$in} />
+
+    <Call fn="source_status" />
+
+    <Return value={$ctx.source_status} />
+</Module>

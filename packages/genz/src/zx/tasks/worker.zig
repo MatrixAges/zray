@@ -10,8 +10,6 @@ const scope = @import("../functions/scope.zig");
 const entry = @import("generated_execute_task_worker");
 
 pub fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!node.ExpressionId {
-    if (!@import("genz_options").generated_analysis) return @import("worker_seed.zig").lower(self, id, process);
-
     const Input = std.meta.Child(entry.Input);
     var scratch: std.heap.ArenaAllocator = .init(self.workspace);
     var buffer: [std.heap.page_size_min]u8 = undefined;
@@ -70,21 +68,15 @@ fn Publisher(comptime Binding: type, comptime Snapshot: type) type {
         state: *std.meta.Child(Snapshot),
         pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
             if (pending.store_1) |next| {
-                const names = if (comptime @hasField(std.meta.Child(Binding), "names")) sorted: {
+                if (comptime @hasField(std.meta.Child(Binding), "keys")) {
                     self.worker.state_symbols.state = .{
                         .count = next.count,
                         .keys = .{ .items = next.keys, .storage = .plain },
                         .buckets = .{ .items = next.buckets, .storage = .plain },
                     };
+                }
 
-                    break :sorted next.names;
-                } else captured: {
-                    const columns = self.parent.builder.nodes.field_columns.fields.name.values.items;
-
-                    break :captured columns[next.first..][0..next.symbols.len];
-                };
-
-                for (next.symbols, names) |symbol, name| self.parent.names[@intCast(symbol)] = name;
+                for (next.symbols, next.names) |symbol, name| self.parent.names[@intCast(symbol)] = name;
 
                 self.store_1.* = next;
             }

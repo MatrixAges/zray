@@ -1,91 +1,33 @@
-import integers from "std:integer"
-import {
-    AstPayloadOwnership
-} from "ast_rows"
-import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
-import effects from "../../../ast/rows/effects"
-import readAstOrigin from "../../../ast/rows/origin"
 import emitBinary from "../../operators/emit"
 import lowerType from "../../types/type_expression"
+import operandType from "./binary/operand_type"
+import publishRows from "./binary/publish"
+import request from "./binary/request"
 
-import type { AstWriter } from "ast_rows"
-import type { BinaryOperator } from "core/expression_table/kinds"
-import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
-import type { BinaryExpressions } from "./model"
-
-export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
-    expressions: BinaryExpressions,
-    types: Table,
-    operator: BinaryOperator,
-    left_ir: u32,
-    right_ir: u32
-}
-
-export type Output = u32
+import type { Input, Output } from "./binary/model"
 
 export default function (in: Input): Output {
-    const { frame, writer, expressions, types, operator, left_ir, right_ir } = in
+    const { frame, writer, left_ir, right_ir } = in
 
     const left = host.lowerExpression(frame, left_ir, false, null, null, null)
     const right = host.lowerExpression(frame, right_ir, false, null, null, null)
 
-    const type_id = expressions.types[integers.widen(left_ir)]
+    const operand_type = lowerType(operandType(in))
 
-    const operand_type = lowerType([
-        frame,
-        type_id,
-        false
-    ])
-
-    const current = readAstOrigin(writer)
-
-    const output = emitBinary({
-        expressions,
-        types,
-        operator,
-        left_ir,
-        right_ir,
+    const output = emitBinary(request([
+        in,
         left,
         right,
-        type_expr: operand_type,
-        expression_base: current.expression_base,
-        statement_base: current.statement_base,
-        serial: current.serial
-    })
+        operand_type
+    ]))
 
     requireAllocation(output.valid)
 
-    const published_expressions = publishAstRows(
+    return publishRows([
         writer,
-        {
-            expression: {
-                source: output.expressions,
-                forms: output.forms,
-                ownership: AstPayloadOwnership.Owned
-            }
-        }
-    )
-
-    const published_statements = publishAstRows(
-        writer,
-        {
-            effects: effects([
-                output.serial,
-                false
-            ]),
-            statement: {
-                source: output.statements,
-                variables: output.variables,
-                ownership: AstPayloadOwnership.Owned
-            }
-        }
-    )
-
-    return output.root
+        output
+    ])
 }

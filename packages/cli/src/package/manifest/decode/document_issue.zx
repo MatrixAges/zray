@@ -1,0 +1,26 @@
+import strings from "std:string"
+
+import type { ParsedManifest as Output } from "package_workspace_host"
+
+export type Input = {
+    line: u64,
+    column: u64,
+    problem?: string,
+    trailing: bool
+}
+
+export default function (in: Input): Output {
+    const message = match {
+        in.trailing => "pkg.yaml must contain exactly one document",
+        in.problem != null => strings.copy(in.problem),
+        _ => "invalid YAML"
+    }
+
+    return {
+        diagnostic: {
+            line: in.line + 1,
+            column: in.column + 1,
+            message
+        }
+    }
+}

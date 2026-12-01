@@ -22,17 +22,14 @@ pub fn select(allocator: std.mem.Allocator, item: anytype, symbols: *const Symbo
     var aliases = Bucket{};
     var constants = Bucket{};
     var functions = Bucket{};
-    var namespace: ?[]const u8 = null;
     var names: std.ArrayList(Name) = .empty;
 
     if (item.kind == .function) {
         if (symbols.target == .native) {
             if (item.nameCount() != 1 or symbols.functions.count() == 0) return reporter.fail(.module, item.span, "native namespaces require one binding and callable exports");
-
-            namespace = item.nameAt(0).text;
             for (0..symbols.functions.count()) |index| try functions.append(allocator, symbols.functions.at(index), index);
 
-            return .{ .aliases = aliases.view(), .constants = constants.view(), .functions = functions.view(), .namespace = namespace };
+            return .{ .aliases = aliases.view(), .constants = constants.view(), .functions = functions.view(), .namespace = item.nameAt(0).text };
         }
 
         if (item.nameCount() != 1 or memberPosition(symbols.functions, "") == null) return reporter.fail(.module, item.span, "default imports must refer to an executable module");
@@ -85,7 +82,7 @@ pub fn select(allocator: std.mem.Allocator, item: anytype, symbols: *const Symbo
         return reporter.fail(.module, name.span, if (symbols.target == .native) "native interface does not export this type" else "the imported name is not exported by the module");
     }
 
-    return .{ .aliases = aliases.view(), .constants = constants.view(), .functions = functions.view(), .namespace = namespace };
+    return .{ .aliases = aliases.view(), .constants = constants.view(), .functions = functions.view(), .namespace = null };
 }
 
 fn memberPosition(names: @import("../binding.zig").ImportedMembers.Names, name: []const u8) ?usize {

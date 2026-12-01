@@ -26,11 +26,15 @@
     </If>
 
     <Call
-        module="../../../parser/program"
-        in={{
-            source: $in.source
-        }}
+        fn="../../../parser/source_request"
+        in={[
+            $in.source,
+            false,
+            false
+        ]}
     />
+
+    <Call module="../../../parser/program" />
 
     <Return
         value={{

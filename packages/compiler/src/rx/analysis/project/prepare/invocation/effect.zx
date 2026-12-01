@@ -1,16 +1,15 @@
 import type { Publication } from "../../../call/admission_model"
-import type { Slots } from "../../../call/attributes/scan"
 import type { Rejection } from "../../../call/compiled_issue"
 import type { Issue } from "../../../call/issue"
 import type { Binding, Expression } from "../../../store/access/model"
 import type { Output as SetterResult } from "../../../store/access/setter"
 import type { Previous } from "./model"
+import type { Source } from "./source"
 
 export enum Step {
     Begin,
     ReserveCalls,
     RejectFlow,
-    ReadCall,
     ReadArgument,
     PublishGetters,
     ReadSetter,
@@ -30,8 +29,7 @@ export enum Step {
 }
 
 export type FlowIssue = {
-    node: u8[],
-    at_output: bool,
+    location: u8[],
     code: string,
     message: string
 }
@@ -45,11 +43,10 @@ export type Verification = {
 
 export type Effect = {
     step: Step,
-    begin?: u8[],
+    begin?: Source,
     count?: u64,
     issue?: FlowIssue,
     call_issue?: Issue,
-    slots?: Slots,
     edge?: u64,
     index?: u64,
     member?: u64,

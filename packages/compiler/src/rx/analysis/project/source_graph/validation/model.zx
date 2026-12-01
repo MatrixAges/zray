@@ -1,0 +1,29 @@
+import type { Sources } from "../../../../dependency_graph/edge/scan"
+import type { Reference } from "../../../../dependency_graph/reference/tree/model"
+import type { Result } from "../../../../dependency_graph/selection_result"
+import type { Entry } from "../../../../dependency_graph/selection_root"
+
+export type Request = {
+    sources: Sources,
+    selection?: Entry
+}
+
+export type Site = {
+    indexed?: u64,
+    raw?: Reference
+}
+
+export type Diagnostic = Site & {
+    owner: u64,
+    message: string
+}
+
+export type Output = Result.Pick("order", "count") & {
+    diagnostic?: Diagnostic,
+    selected?: u64[]
+}
+
+export type Locate = {
+    sources: Sources,
+    result: Result
+}

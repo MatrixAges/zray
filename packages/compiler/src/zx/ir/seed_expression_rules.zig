@@ -53,15 +53,13 @@ pub fn validate(program: ir.Program, expression: ir.ExpressionRow, index: usize)
                 if (branch.field) |field| {
                     if (target != .object or field >= target.object.len or target.object.at(field).type_id != result) break :blk false;
 
-                    for (0..branch_index) |position| {
-                        if (branches.at(position).field == field) break :blk false;
-                    }
-
                     fields += 1;
                 } else if (result != void_type) break :blk false;
 
                 for (0..branch_index) |position| {
-                    if (branches.at(position).task == branch.task) break :blk false;
+                    const prior = branches.at(position);
+
+                    if (prior.task == branch.task or (branch.field != null and prior.field == branch.field)) break :blk false;
                 }
             }
 
@@ -275,34 +273,21 @@ const Check = struct {
             if (value.kind != .reduce and self.program.typeOf(self.program.expression(initial).type_id) == .task) return false;
         } else if (value.kind == .reduce) return false;
 
-        if (value.kind == .sort) {
-            if (source != .list or value.initial == null or value.parameters.len != 3) return false;
+        const count: usize = if (value.kind == .sort) 3 else if (value.initial != null) 2 else 1;
+        const state: usize = if (value.kind == .sort) 2 else if (value.kind == .reduce) 0 else 1;
 
-            for (value.parameters, 0..) |parameter, index| {
-                if (@backingInt(parameter) >= self.program.symbols.count()) return false;
-
-                const expected = if (index == 2) self.program.expression(value.initial.?).type_id else source.list;
-
-                if (self.program.symbols.at(@backingInt(parameter)).type_id != expected) return false;
-            }
-
-            const body = self.program.expression(value.body).type_id;
-
-            return result == source_id and (Types.isInteger(body) or Types.isFloat(body));
-        }
-
-        if (source != .list or value.parameters.len != @as(usize, if (value.initial != null) 2 else 1)) return false;
+        if (source != .list or value.parameters.len != count or (value.kind == .sort and value.initial == null)) return false;
 
         for (value.parameters, 0..) |parameter, index| {
             if (@backingInt(parameter) >= self.program.symbols.count()) return false;
 
-            const expected = if (index == @as(usize, if (value.kind == .reduce) 0 else 1)) self.program.expression(value.initial.?).type_id else source.list;
+            const expected = if (index == state) self.program.expression(value.initial.?).type_id else source.list;
 
             if (self.program.symbols.at(@backingInt(parameter)).type_id != expected) return false;
         }
 
         return switch (value.kind) {
-            .sort => unreachable,
+            .sort => result == source_id and (Types.isInteger(self.program.expression(value.body).type_id) or Types.isFloat(self.program.expression(value.body).type_id)),
             .map => target == .list and self.typed(value.body, target.list),
             .filter => result == source_id and self.typed(value.body, bool_type),
             .every, .some => result == bool_type and self.typed(value.body, bool_type),

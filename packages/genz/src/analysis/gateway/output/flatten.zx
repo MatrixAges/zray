@@ -1,0 +1,19 @@
+export type Input = u8[][][]
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    const chunks: Output = []
+
+    return loop({
+        group: 0,
+        chunks
+    }, {
+        while: state => state.group < in.length,
+        next: state => {
+            state.chunks = state.chunks.concat(in[state.group])[0]
+            state.group += 1
+        },
+        return: state => state.chunks
+    })
+}

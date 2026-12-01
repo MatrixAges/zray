@@ -6,7 +6,6 @@
 
     <Store from="../emission" as="emission" />
 
-    <Call fn="../../../../../ast/rows/count/declarations" in={$in.writer} />
     <Call fn="prepare" in={$in} />
 
     <Call module="../../../../imports/build" />
@@ -28,10 +27,11 @@
     />
 
     <Call
-        fn="aliases"
+        fn="../../../../imports/retain_aliases"
         in={{
-            end: $ctx.declarations,
-            prelude_count: $in.standard.declarations.tags.length,
+            writer: $in.writer,
+            prelude_names: $in.standard.declarations.constant_name,
+            declarations: $ctx.build.declarations,
             offsets: $ctx.build.alias_offsets
         }}
     />
@@ -39,9 +39,9 @@
     <Call
         fn="../publish_declarations"
         in={{
-            rows: $ctx.build.declarations,
-            borrow_text: false,
-            native_aliases: $ctx.aliases
+            rows: $ctx.retain_aliases.declarations,
+            borrow_text: true,
+            native_aliases: $ctx.retain_aliases.aliases
         }}
         setter={[$store.emission.operation]}
     />

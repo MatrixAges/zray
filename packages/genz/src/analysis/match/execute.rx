@@ -55,7 +55,7 @@
     <Call fn="workflow.requireAllocation" in={$ctx.plan.valid} />
 
     <Call
-        fn="evaluate"
+        module="evaluation/run"
         in={{
             operations: $ctx.plan.operations,
             first: $ctx.plan.first,
@@ -63,6 +63,7 @@
             frame: $ctx.match_request.frame,
             writer: $ctx.match_request.writer,
             binary_expressions: $ctx.match_request.binary_expressions,
+            labels: $ctx.match_request.source.expressions,
             types: $ctx.match_request.source.types
         }}
     />
@@ -72,7 +73,7 @@
         in={[
             $ctx.plan,
             $ctx.match_request.writer,
-            $ctx.evaluate,
+            $ctx.run,
             $ctx.fallback
         ]}
     />

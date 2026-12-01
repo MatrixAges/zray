@@ -1,11 +1,13 @@
 <Module>
     <Type from="execute_model" as="Projection" />
 
-    <Args in={Projection.Execute} out={Projection.Published} />
+    <Args in={Projection.Request} out={Projection.Published} />
+
+    <Call fn="request" in={$in} />
 
     <Call
         module="prepare/run"
-        in={$in.omit([
+        in={$ctx.request.omit([
             "value",
             "declaration_base"
         ])}
@@ -17,7 +19,7 @@
         <Call
             fn="build_input"
             in={[
-                $in,
+                $ctx.request,
                 $ctx.run,
                 $ctx.origin
             ]}

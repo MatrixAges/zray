@@ -132,22 +132,17 @@ fn dirtyFlags(allocator: Allocator, items: anytype) Allocator.Error![]const bool
 
 pub fn semanticDiskCacheStats(allocator: Allocator, self: *Compilation, counts: anytype) Allocator.Error!*const layouts.SemanticCacheStats {
     const cache = &self.semantic.?;
-    const stats = try allocator.create(layouts.SemanticCacheStats);
 
-    stats.* = .{
-        .analyzed = cache.analyzed,
-        .reused = cache.reused,
-        .loaded = counts.loaded,
-        .written = counts.written,
-        .discarded = counts.discarded,
-        .uncacheable = cache.uncacheable,
-        .native_analyzed = cache.native.analyzed,
-        .native_reused = cache.native.reused,
-        .native_loaded = counts.native_loaded,
-        .native_written = counts.native_written,
-    };
-
-    return stats;
+    return @import("cli_source").semantic_disk_statistics.executeIn(allocator, &.{
+        .analysis = &.{
+            .analyzed = cache.analyzed,
+            .reused = cache.reused,
+            .uncacheable = cache.uncacheable,
+            .native_analyzed = cache.native.analyzed,
+            .native_reused = cache.native.reused,
+        },
+        .disk = counts,
+    });
 }
 
 pub fn saveDiskSemanticEntry(self: *Compilation, is_native: bool, index: u64) Allocator.Error!AccessResult {

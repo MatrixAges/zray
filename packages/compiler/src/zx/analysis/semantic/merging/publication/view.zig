@@ -74,7 +74,7 @@ pub const Pending = struct {
     nominal: Origins.Storage,
     own_labels: bool,
     own_names: bool,
-    origins_owned: enum { none, all, shared },
+    owned_origins: usize,
     pub fn release(self: *Pending) void {
         const options = self.options;
         const payload = options.payload;
@@ -89,21 +89,9 @@ pub const Pending = struct {
 
         if (options.origins) |storage| {
             const first = storage.owners.items.len;
-            const owners = self.nominal.owners.items[first..];
-            const members = self.nominal.members.items[first..];
 
-            switch (self.origins_owned) {
-                .none => {},
-                .all => {
-                    freeText(payload, owners);
-                    freeText(payload, members);
-                },
-                .shared => if (owners.len != 0) {
-                    payload.free(owners[0]);
-                    payload.free(members[0]);
-                },
-            }
-
+            freeText(payload, self.nominal.owners.items[first..][0..self.owned_origins]);
+            freeText(payload, self.nominal.members.items[first..][0..self.owned_origins]);
             discard(&self.nominal, storage, options.allocator);
         }
 
@@ -147,6 +135,7 @@ pub fn stage(self: *const Self, plan: anytype) std.mem.Allocator.Error!Pending {
     }
 
     const text = plan.text;
+    const owned_origins: usize = @intCast(text.owned_origins);
 
     try appendText(&types.labels, delta.labels, payload, text.own_labels);
 
@@ -167,33 +156,11 @@ pub fn stage(self: *const Self, plan: anytype) std.mem.Allocator.Error!Pending {
         nominal.ids.appendSliceAssumeCapacity(origin_rows.ids);
         nominal.kinds.appendSliceAssumeCapacity(origin_rows.kinds);
 
-        switch (text.origin_text) {
-            .Borrow => {
-                nominal.owners.appendSliceAssumeCapacity(origin_rows.owners);
-                nominal.members.appendSliceAssumeCapacity(origin_rows.members);
-            },
-            .Own => {
-                try appendText(&nominal.owners, origin_rows.owners, payload, true);
+        try appendOriginText(&nominal.owners, origin_rows.owners, payload, owned_origins != 0, text.owner);
 
-                errdefer freeText(payload, nominal.owners.items[first..]);
+        errdefer freeText(payload, nominal.owners.items[first..][0..owned_origins]);
 
-                try appendText(&nominal.members, origin_rows.members, payload, true);
-            },
-            .Shared => if (origin_rows.ids.len != 0) {
-                const owner = try payload.dupe(u8, origin_rows.owners[0]);
-
-                errdefer payload.free(owner);
-
-                const member = try payload.dupe(u8, origin_rows.members[0]);
-
-                repeat(&nominal.owners, owner, origin_rows.ids.len);
-                repeat(&nominal.members, member, origin_rows.ids.len);
-            },
-            .Native => {
-                repeat(&nominal.owners, text.native_owner.?, origin_rows.ids.len);
-                repeat(&nominal.members, "", origin_rows.ids.len);
-            },
-        }
+        try appendOriginText(&nominal.members, origin_rows.members, payload, owned_origins != 0, text.member);
 
         if (plan.label_rows.len == 0) {
             nominal.names.appendSliceAssumeCapacity(origin_rows.names);
@@ -210,7 +177,7 @@ pub fn stage(self: *const Self, plan: anytype) std.mem.Allocator.Error!Pending {
         .nominal = nominal,
         .own_labels = text.own_labels,
         .own_names = text.own_names,
-        .origins_owned = @enumFromInt(@intFromEnum(text.origins_owned)),
+        .owned_origins = owned_origins,
     };
 }
 
@@ -271,8 +238,12 @@ fn freeText(allocator: std.mem.Allocator, items: []const []const u8) void {
     for (items) |text| allocator.free(text);
 }
 
-fn repeat(column: *std.ArrayList([]const u8), value: []const u8, count: usize) void {
-    @memset(column.addManyAsSliceAssumeCapacity(count), value);
+fn appendOriginText(column: *std.ArrayList([]const u8), source: []const []const u8, allocator: std.mem.Allocator, own: bool, repeated: ?[]const u8) std.mem.Allocator.Error!void {
+    if (repeated) |text| {
+        const value = if (own) try allocator.dupe(u8, text) else text;
+
+        @memset(column.addManyAsSliceAssumeCapacity(source.len), value);
+    } else try appendText(column, source, allocator, own);
 }
 
 pub fn offsets(target: *const ir.TypeStorage) Offsets {

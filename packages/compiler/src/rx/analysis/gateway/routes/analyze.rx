@@ -7,41 +7,43 @@
     <Call fn="owner" in={$in.owner} />
 
     <If on={$ctx.owner == ""}>
-        <Return
-            value={{
-                routes: [],
-                service_routes: [],
-                failure: {
-                    node: $in.root,
-                    message: "Gateway must have a project-relative .gateway.rx path"
-                }
-            }}
+        <Call
+            fn="reject"
+            in={[
+                $in.root,
+                "Gateway must have a project-relative .gateway.rx path",
+                null,
+                null
+            ]}
         />
+
+        <Return value={$ctx.reject} />
     </If>
 
     <If on={$in.protocol != null && $in.protocol != "http"}>
-        <Return
-            value={{
-                owner: $ctx.owner,
-                routes: [],
-                service_routes: [],
-                failure: {
-                    node: $in.root,
-                    key: "protocol",
-                    message: "Gateway execution analysis currently supports HTTP only"
-                }
-            }}
+        <Call
+            fn="reject"
+            in={[
+                $in.root,
+                "Gateway execution analysis currently supports HTTP only",
+                "protocol",
+                $ctx.owner
+            ]}
         />
+
+        <Return value={$ctx.reject} />
     </If>
 
     <Call
         module="prepare"
-        in={{
-            owner: $ctx.owner,
-            root: $in.root,
-            layout: $in.layout,
-            methods: $in.methods
-        }}
+        in={[
+            $in.pick([
+                "root",
+                "layout",
+                "methods"
+            ]),
+            $ctx.owner
+        ]}
     />
 
     <If on={$ctx.prepare.failure != null}>
@@ -57,31 +59,31 @@
 
     <Switch on={$ctx.limits}>
         <Case value={Limits.Issue.Header}>
-            <Return
-                value={{
-                    owner: $ctx.owner,
-                    routes: [],
-                    service_routes: [],
-                    failure: {
-                        node: $in.root,
-                        message: "max_header_bytes must be between 1 and 16777216"
-                    }
-                }}
+            <Call
+                fn="reject"
+                in={[
+                    $in.root,
+                    "max_header_bytes must be between 1 and 16777216",
+                    null,
+                    $ctx.owner
+                ]}
             />
+
+            <Return value={$ctx.reject} />
         </Case>
 
         <Case value={Limits.Issue.Listen}>
-            <Return
-                value={{
-                    owner: $ctx.owner,
-                    routes: [],
-                    service_routes: [],
-                    failure: {
-                        node: $in.root,
-                        message: "HTTP listen requires a numeric IP address and port"
-                    }
-                }}
+            <Call
+                fn="reject"
+                in={[
+                    $in.root,
+                    "HTTP listen requires a numeric IP address and port",
+                    null,
+                    $ctx.owner
+                ]}
             />
+
+            <Return value={$ctx.reject} />
         </Case>
     </Switch>
 

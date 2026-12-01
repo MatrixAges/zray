@@ -1,0 +1,37 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { scalar_string } from "core/type_table/const"
+
+import type { Values } from "core/constant/model"
+import type { Context, HostContext } from "./context"
+
+export type Input = HostContext.Omit("constant_rows") & {
+    constant_imports?: Values
+}
+
+export type Output = Context
+
+export default function (in: Input): Output {
+    const { alias_rows, import_columns } = in
+
+    return {
+        ...in.omit([
+            "alias_rows",
+            "import_columns"
+        ]),
+        aliases: {
+            rows: alias_rows.count == 0 ? null : alias_rows,
+            row_count: alias_rows.count,
+            names: [],
+            ids: []
+        },
+        function_imports: {
+            columns: import_columns,
+            locals: [],
+            count: import_columns.count
+        },
+        maximum_count: integers.widen(max_u32),
+        scalar_count: integers.widen(scalar_string) + 1,
+        shared: true
+    }
+}

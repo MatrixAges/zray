@@ -1,0 +1,28 @@
+import type { Published } from "../plan/model"
+import type { PublishedDemand } from "../result/model"
+import type { Output } from "./model"
+
+export type Input = {
+    demand?: PublishedDemand,
+    plan?: Published
+}
+
+export default function (in: Input): Output {
+    const demand: PublishedDemand = in.demand ?? {
+        reads: [],
+        marks: [],
+        changed: [],
+        updates: [],
+        grew: false
+    }
+
+    return {
+        ...demand,
+        levels: [],
+        passed: {
+            callees: [],
+            guarantees: []
+        },
+        plan: in.plan
+    }
+}

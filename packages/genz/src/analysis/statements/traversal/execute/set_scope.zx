@@ -1,16 +1,20 @@
-import type { ScopeRange } from "./model"
+import type { ScopeCheckpoint, ScopeRange } from "./model"
 
-export type Input = ScopeRange?
+export type Input = [ScopeRange?, ScopeCheckpoint?]
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
+    const [range, checkpoint] = in
+
     $store.traversal.locals = {
-        open: in != null,
-        first: in != null ? in.first : 0,
-        count: in != null ? in.count : 0,
+        open: range != null,
+        first: range != null ? range.first : 0,
+        count: range != null ? range.count : 0,
+        state_base: checkpoint != null ? checkpoint.state_base : 0,
+        stack_base: checkpoint != null ? checkpoint.stack_base : 0,
         keys: [],
         buckets: []
     }

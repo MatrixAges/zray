@@ -95,22 +95,7 @@ pub fn refreshEntry(self: *Self) Error!void {
 
 /// Select a function body while retaining the program's shared type and function tables.
 pub fn selectFunction(self: *Self, id: ir.FunctionId) Error!void {
-    const index = @backingInt(id);
-
-    if (generated) {
-        @import("functions/scope.zig").installFunction(&self.program, index, .Function);
-    } else {
-        const selected = self.program.functions.at(index);
-
-        self.program.symbols = selected.symbols;
-        self.program.expressions = selected.expressions;
-        self.program.body = selected.body;
-        self.program.input_type = selected.input_type;
-        self.program.output_type = selected.output_type;
-        self.program.stores = selected.stores;
-        self.program.store_mode = selected.store_mode;
-        self.program.contracts = selected.contracts;
-    }
+    @import("functions/scope.zig").installFunction(&self.program, @backingInt(id), .Function);
 
     self.self_function = id;
 

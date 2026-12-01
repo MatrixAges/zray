@@ -1,0 +1,26 @@
+<Module>
+    <Type from="../standard/model" as="Linkage" />
+    <Type from="standard_modules" as="Native" />
+
+    <Args in={Linkage.Input} out={Native.Plan} />
+
+    <Call module="../standard/plan" in={$in} />
+
+    <If on={$ctx.plan.status != Linkage.Status.Selected}>
+        <Return
+            value={{
+                status: $ctx.plan.status,
+                additions: []
+            }}
+        />
+    </If>
+
+    <Call fn="standard_modules" in={$ctx.plan.additions} />
+
+    <Return
+        value={{
+            status: $ctx.plan.status,
+            additions: $ctx.standard_modules
+        }}
+    />
+</Module>

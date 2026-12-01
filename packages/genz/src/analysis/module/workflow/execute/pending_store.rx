@@ -1,0 +1,38 @@
+<Module>
+    <Type from="pending_store" as="Pending" />
+
+    <Args in={Pending.Input} out={void} />
+
+    <Store from="emission" as="emission" />
+
+    <Call
+        fn="submit"
+        in={$in.step}
+        setter={[$store.emission.operation]}
+    />
+
+    <Call fn="receipt" in={$store.emission.operation} />
+
+    <If on={$ctx.receipt.pending != null}>
+        <Call
+            module="../../../store/transaction/declare"
+            in={{
+                writer: $in.writer,
+                name: $ctx.receipt.pending.name,
+                types: {
+                    frame: $in.frame,
+                    ids: $ctx.receipt.pending.ids
+                }
+            }}
+        />
+
+        <Call
+            fn="publish_output_span"
+            in={{
+                state: $store.emission.operation,
+                span: $ctx.declare
+            }}
+            setter={[$store.emission.operation]}
+        />
+    </If>
+</Module>

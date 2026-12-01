@@ -1,15 +1,16 @@
 <Module>
-    <Type from="model" as="Unit" />
+    <Type from="request/model" as="Request" />
 
-    <Args in={Unit.Function} out={u8[]} />
+    <Args in={Request.Input} out={u8[]} />
+
+    <Call fn="request/context" in={$in} />
 
     <Call
         fn="../header"
         in={{
             unit: $in.unit,
             version: $in.version,
-            entry_flags: [],
-            value_function: $in.context.calls.value[$in.index]
+            value_function: $in.value.values[$in.index]
         }}
     />
 
@@ -30,7 +31,7 @@
     <Call
         fn="../body/contracts"
         in={{
-            context: $in.context,
+            context: $ctx.context,
             contracts: $in.functions.contracts[$in.index]
         }}
     />
@@ -48,7 +49,7 @@
     <Call
         fn="ports"
         in={{
-            prefix: $in.context.prefix,
+            prefix: $ctx.context.prefix,
             file: $in.functions.files[$in.index],
             input_type: $in.functions.input_types[$in.index],
             output_type: $in.functions.output_types[$in.index]
@@ -58,7 +59,7 @@
     <Call
         module="../body/build"
         in={{
-            context: $in.context,
+            context: $ctx.context,
             symbols: $in.functions.symbols[$in.index],
             expressions: $in.functions.expressions[$in.index],
             control: $in.functions.control[$in.index],

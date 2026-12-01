@@ -4,26 +4,25 @@ import utf8 from "./utf8"
 
 import type { Part } from "../../model"
 
-export type Input = {
-    source: u8[],
-    parts: Part[]
-}
+export type Input = [u8[], Part[]]
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
+    const [source, parts] = in
+
     const empty: u8[][] = []
 
     const chunks = loop({
         index: 0,
         parts: empty
     }, {
-        while: state => state.index < in.parts.length,
+        while: state => state.index < parts.length,
         next: state => {
-            const part = in.parts[state.index]
+            const part = parts[state.index]
             const chunk: u8[] = match {
                 part.character => utf8(part.codepoint),
-                _ => in.source.splice(
+                _ => source.splice(
                     part.span.start,
                     part.span.end - part.span.start,
                     []

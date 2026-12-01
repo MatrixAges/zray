@@ -221,7 +221,7 @@ fn rowUnit(row: anytype) Unit {
     return .{ .first = row.first, .count = row.count };
 }
 
-fn borrow(comptime Value: type, bytes: []const u8) *const Value {
+pub fn borrow(comptime Value: type, bytes: []const u8) *const Value {
     std.debug.assert(bytes.len == @sizeOf(Value));
 
     return @ptrCast(@alignCast(bytes.ptr));
@@ -449,7 +449,7 @@ const TraversalRuntime = struct {
                     .PushCase => try pushFlowCase(work, effect.row.?, effect.bindings.?, effect.facts.?),
                     .PrepareTaskOutput => host.reply.flag = try work.target.lowering.prepareTaskOutput(&work.task),
                     .EvaluateTaskOutput => try evaluateFlowTaskOutput(work, effect.row.?, effect.visible.?, effect.next),
-                    .InferTaskOutput => host.reply.result_id = try inferFlowTaskOutput(work, effect.parallel.?),
+                    .InferTaskOutput => host.reply.result_id = try inferFlowTaskOutput(work, effect.parallel.?, effect.default_type),
                     .RequestTaskOutput => try requestParallelTaskOutput(work, effect.value.?, effect.returned.?),
                     .BindTaskOutput => try bindFlowTaskOutput(work, effect.parallel.?, effect.value, effect.bindings.?),
                     .FinishTask => {
@@ -510,7 +510,7 @@ const TraversalRuntime = struct {
 
                 if (inference and current.payload == .ParallelTask) {
                     const task = current.payload.ParallelTask;
-                    state.parent_return = .{ .output = @backingInt(task.output), .returned = task.returned };
+                    state.parent_return = .{ .output = @backingInt(task.output), .returned = task.returned, .child_returned = target.walker.returned };
                 }
 
                 if (current.payload == .Selection) {
@@ -584,6 +584,7 @@ const TraversalRuntime = struct {
                 try target.walker.inferReturn(target.walker.module.plan.results[item]);
 
                 target.walker.returned = returned;
+                state.parent_return.child_returned = returned;
             },
             .lowering => |target| state.return_value = try target.evaluateReturn(target.frame(), item),
         }
@@ -658,12 +659,19 @@ const TraversalRuntime = struct {
 
         try target.evaluateTaskOutput(&state.task, target.compiler.selectedResult(row, visible));
     }
-    fn inferFlowTaskOutput(state: *State, parallel: bool) Error!?u32 {
+    fn inferFlowTaskOutput(state: *State, parallel: bool, default_type: ?u32) Error!?u32 {
         const target = state.target.inference;
         const walker = target.walker;
         const frame = target.frame();
         const task = &walker.module.plan.tasks[if (parallel) frame.payload.ParallelTask.item else frame.payload.Task.item];
-        const output = if (parallel) try walker.parallelTaskOutput(task) else try walker.taskOutput(task);
+
+        if (parallel) {
+            if (default_type) |value| try walker.constrainTaskOutput(task, @fromBackingInt(value));
+
+            return @backingInt(walker.output);
+        }
+
+        const output = try walker.taskOutput(task);
 
         return if (output) |value| @backingInt(value) else null;
     }

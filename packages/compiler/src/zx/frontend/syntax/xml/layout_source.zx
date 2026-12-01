@@ -6,15 +6,10 @@ import type { Output as Links } from "../../../../rx/syntax/document/links"
 import type { Control, Tree } from "../../../../rx/syntax/document/model"
 import type { Document as Output } from "./layout_model"
 
-export type Input = {
-    source: u8[],
-    tree: Tree,
-    control: Control,
-    links: Links
-}
+export type Input = [u8[], Tree, Control, Links]
 
 export default function (in: Input): Output {
-    const { source, tree, control, links } = in
+    const [source, tree, control, links] = in
 
     const escaped_text = tree.text.some(
         item =>
@@ -23,10 +18,10 @@ export default function (in: Input): Output {
 
     const decoded = match {
         !escaped_text => "",
-        _ => encoding.decodeUtf8(decode({
+        _ => encoding.decodeUtf8(decode([
             source,
-            parts: tree.parts
-        }))
+            tree.parts
+        ]))
     }
 
     return {

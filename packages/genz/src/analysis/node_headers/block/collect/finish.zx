@@ -1,0 +1,31 @@
+import integers from "std:integer"
+import columns from "memory/columns"
+
+import type { Publication as Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const { published } = in
+    const { rows } = published
+
+    if (rows != null) {
+        columns.requireColumnBounds(published.start == in.end)
+        columns.requireColumnBounds(rows.tags.length == published.count)
+        columns.requireColumnBounds(rows.offsets.length == published.count)
+
+        return {
+            start: integers.narrow(published.start),
+            len: integers.narrow(published.count),
+            ...rows
+        }
+    }
+
+    columns.requireColumnBounds(published.start <= in.end)
+    columns.requireColumnBounds(published.count <= in.end - published.start)
+
+    return {
+        start: integers.narrow(published.start),
+        len: integers.narrow(published.count),
+        tags: [],
+        offsets: []
+    }
+}

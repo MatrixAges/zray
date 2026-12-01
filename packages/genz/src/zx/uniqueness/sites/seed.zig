@@ -53,7 +53,6 @@ pub const Arms = struct {
 };
 
 order: *const Order,
-slots: Slots,
 expressions: ir.ExpressionTable,
 symbols: ir.SymbolTable,
 summaries: *const Summaries,
@@ -101,7 +100,7 @@ pub fn create(allocator: std.mem.Allocator, order: *const Order, slots: Slots, s
 
     first[roots] = @intCast(sites.items.len);
 
-    var self = Self{ .order = order, .slots = slots, .expressions = expressions, .symbols = symbols, .summaries = summaries, .first = first, .sites = sites.items, .slot_first = &.{}, .memo = &.{} };
+    var self = Self{ .order = order, .expressions = expressions, .symbols = symbols, .summaries = summaries, .first = first, .sites = sites.items, .slot_first = &.{}, .memo = &.{} };
 
     try @import("borrow_seed.zig").normalize(allocator, &self);
 

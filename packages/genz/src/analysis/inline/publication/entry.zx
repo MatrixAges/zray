@@ -1,0 +1,17 @@
+import retain from "./retain"
+
+import type { EntryPlan as Input, Entry as Output } from "./model"
+
+export default function (in: Input): Output {
+    const body = retain(in.rebuilt)
+    const symbols = body.symbols ?? in.source
+
+    return {
+        ...body.pick([
+            "expressions",
+            "control",
+            "root"
+        ]),
+        symbols
+    }
+}

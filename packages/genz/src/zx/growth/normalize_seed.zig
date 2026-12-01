@@ -12,7 +12,7 @@ pub fn normalize(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lower.Er
     const element = if (self.state_active)
         try @import("../state_value/element_emission.zig").Elements.typeExpr(self, type_id)
     else
-        try @import("../iteration_value/types.zig").element(self, child);
+        try self.typeExpr(child);
 
     const lists = @import("../state_value/list.zig");
     const selected = lists.selected(self, type_id);

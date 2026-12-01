@@ -626,16 +626,18 @@ pub const Expression = struct {
 
         const outcome = rule.executeIn(evaluator.allocator, &input, &host) catch |err| return ContractExecution.failure(err);
 
-        if (outcome.diagnostic) |message| return evaluator.reporter.fail(.unsupported, span, message);
-        if (outcome.contract) |message| return evaluator.reporter.fail(.contract, span, message);
-        if (outcome.failure) |rejected| return if (rejected.message) |message| evaluator.reporter.fail(.unsupported, span, message) else error.InvalidSource;
+        if (outcome.issue) |issue| {
+            const message = issue.message orelse return error.InvalidSource;
+
+            return evaluator.reporter.fail(if (issue.contract) .contract else .unsupported, span, message);
+        }
 
         if (outcome.fields) |rows| {
             const fields = try evaluator.allocator.alloc(Value, rows.len);
 
             for (rows) |field| fields[field.index] = Value.borrow(field.text, field.fields);
 
-            return .{ .value = .{ .fields = fields }, .safe = outcome.safe orelse "true" };
+            return .{ .value = .{ .fields = fields }, .safe = outcome.safe };
         }
 
         return Evaluation.fromView(outcome.value);

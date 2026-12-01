@@ -1,0 +1,18 @@
+<Module>
+    <Type from="model" as="Template" />
+    <Type from="finish" as="Prepared" />
+
+    <Args in={Template.Input} out={Prepared.Output} />
+
+    <Call module="run" in={$in} />
+
+    <Call
+        fn="finish"
+        in={{
+            original: $in.request.source,
+            loaded: $ctx.run
+        }}
+    />
+
+    <Return value={$ctx.finish} />
+</Module>

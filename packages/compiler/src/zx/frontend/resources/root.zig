@@ -1,9 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
 const project = @import("../../modules/project.zig");
-const generated = @import("generated_resource_scan");
 const literal = @import("../parser.zig").StringLiteral;
-const implementation = if (@import("parser_options").generated_parser) Indexed else Seed;
+const indexed = @import("parser_options").generated_parser;
 pub const Reference = struct { span: zx.Span, path: []const u8 };
 pub const Origin = struct { expanded: zx.Span, reference: zx.Span, path: []const u8, source: []const u8 };
 pub const Location = struct { path: []const u8, source: []const u8, offset: usize, reference: ?zx.Span = null };
@@ -11,16 +10,14 @@ pub const Location = struct { path: []const u8, source: []const u8, offset: usiz
 pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *zx.Reporter) zx.Error![]const Reference {
     if (std.mem.indexOf(u8, source, "templateFile") == null) return &.{};
 
-    if (comptime @import("parser_options").generated_parser) {
+    if (comptime indexed) {
         const diagnostics = @import("../parse.zig").Diagnostics;
 
-        const scanned = generated.executeIn(allocator, &.{ .source = source, .resolve = null, .expand = null }) catch |err| {
+        const output = @import("generated_resource_references").executeValue(allocator, source) catch |err| {
             const issue = try diagnostics.generatedFailure(allocator, "resource scanner", err);
 
             return reporter.fail(issue.code, issue.span, issue.message);
         };
-
-        const output = scanned.scan.?;
 
         if (output.diagnostic.message.len != 0) return diagnostics.report(allocator, reporter, output.diagnostic);
 
@@ -36,6 +33,7 @@ pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *z
         return result;
     }
 
+    const generated = @import("generated_resource_scan");
     const lexed = try @import("lexer").lex(allocator, source, reporter);
     const Item = std.meta.Child(std.meta.Child(generated.Input));
     const tokens = try allocator.alloc(*const Item, lexed.tokens.len);
@@ -64,91 +62,104 @@ pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *z
 }
 
 pub fn resolve(allocator: std.mem.Allocator, owner: []const u8, reference: Reference, options: project.Options, reporter: *zx.Reporter) zx.Error![]const u8 {
-    return implementation.resolve(allocator, owner, reference, options, reporter);
+    if (comptime indexed) return Indexed.resolve(allocator, owner, reference, options, reporter);
+
+    return (try selectSeed(allocator, owner, reference, options, null, reporter)).path;
 }
 
 const Indexed = struct {
-    const Request = std.meta.Child(generated.Input);
-    const Resolution = std.meta.Child(std.meta.Child(@FieldType(Request, "resolve")));
-    const Roots = std.meta.Child(@FieldType(Resolution, "roots"));
-    const RootColumn = @FieldType(Roots, "items");
-
     fn resolve(allocator: std.mem.Allocator, owner: []const u8, reference: Reference, options: project.Options, reporter: *zx.Reporter) zx.Error![]const u8 {
         const roots = zx.memory.borrowTextColumn("root", options.package_scopes);
 
-        const result = try execute(allocator, &.{
-            .source = &.{},
-            .resolve = &.{
-                .roots = &.{ .items = zx.columns.pointer(RootColumn, &roots), .length = roots.count },
-                .root = options.root_dir,
-                .owner = owner,
-                .reference = reference.path,
-                .windows = @import("builtin").os.tag == .windows,
-            },
-            .expand = null,
-        });
-
-        const target = result.target.?;
+        const target = @import("generated_resource_resolve").executeIn(allocator, &.{
+            .roots = &.{ .items = @ptrCast(&roots), .length = roots.count },
+            .root = options.root_dir,
+            .owner = owner,
+            .reference = reference.path,
+            .windows = @import("builtin").os.tag == .windows,
+        }) catch |err| return expansionError(err);
 
         if (target.issue) |message| return reporter.fail(.module, reference.span, message);
 
         return target.path;
     }
-    fn expand(allocator: std.mem.Allocator, source: project.Source, refs: []const Reference, options: project.Options, reporter: *zx.Reporter) zx.Error!project.Source {
-        const Expansion = std.meta.Child(@typeInfo(@FieldType(Request, "expand")).optional.child);
-        const References = std.meta.Child(@FieldType(Expansion, "references"));
-        const roots = zx.memory.borrowTextColumn("root", options.package_scopes);
-        const columns = zx.memory.borrowReadFields(.{ .paths = "path", .contents = "source" }, source.templates);
-        const templates = columns.bind(std.meta.Child(@FieldType(Expansion, "templates")));
-        const starts = zx.memory.borrowNestedColumn(usize, &.{ "span", "start" }, refs);
-        const ends = zx.memory.borrowNestedColumn(usize, &.{ "span", "end" }, refs);
-        const paths = zx.memory.borrowTextColumn("path", refs);
+    fn expand(allocator: std.mem.Allocator, source: project.Source, refs: ?[]const Reference, options: project.Options, reporter: *zx.Reporter) zx.Error!project.Source {
+        const output = try batch(allocator, @as([]const project.Source, (&source)[0..1]), options, refs);
 
-        const result = try execute(allocator, &.{
-            .source = &.{},
-            .resolve = null,
-            .expand = &.{
-                .source = source.source,
-                .path = source.path,
-                .root = options.root_dir,
-                .roots = &.{ .items = zx.columns.pointer(RootColumn, &roots), .length = roots.count },
-                .references = &.{
-                    .starts = zx.columns.pointer(@FieldType(References, "starts"), &starts),
-                    .ends = zx.columns.pointer(@FieldType(References, "ends"), &ends),
-                    .paths = zx.columns.pointer(@FieldType(References, "paths"), &paths),
-                    .count = refs.len,
-                },
-                .templates = &templates,
-                .windows = @import("builtin").os.tag == .windows,
-            },
-        });
-
-        const expanded = result.expanded.?;
-
-        if (expanded.failure) |failure| {
-            const issue = failure.diagnostic;
-            const span = zx.syntax.header.span(failure.reference);
+        if (output.failure) |failure| {
+            const issue = failure.issue;
             const code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse unreachable;
 
-            return reporter.fail(code, span, issue.message);
+            return reporter.fail(code, .{ .start = @intCast(issue.start), .end = @intCast(issue.end) }, issue.message);
         }
 
+        return if (output.editions.len == 0) source else publish(allocator, source, output.editions[0]);
+    }
+    fn publish(allocator: std.mem.Allocator, source: project.Source, expanded: anytype) std.mem.Allocator.Error!project.Source {
         const origins = try allocator.alloc(Origin, expanded.origins.len);
 
-        for (origins, expanded.origins) |*origin, row| {
-            origin.* = .{
-                .expanded = zx.syntax.header.span(row.expanded),
-                .reference = zx.syntax.header.span(row.reference),
-                .path = row.path,
-                .source = row.content,
-            };
-        }
+        for (origins, expanded.origins) |*origin, row| origin.* = .{
+            .expanded = zx.syntax.header.span(row.expanded),
+            .reference = zx.syntax.header.span(row.reference),
+            .path = row.path,
+            .source = row.content,
+        };
 
         return .{ .path = source.path, .source = expanded.source, .original = source.source, .template_origins = origins };
     }
 
-    fn execute(allocator: std.mem.Allocator, request: *const Request) std.mem.Allocator.Error!generated.Output {
-        return generated.executeIn(allocator, request) catch |err| switch (@as(anyerror, err)) {
+    const preparation = @import("generated_resource_prepare");
+    const Batch = @typeInfo(@typeInfo(@TypeOf(preparation.executeValue)).@"fn".return_type.?).error_union.payload;
+
+    fn batch(allocator: std.mem.Allocator, inputs: []const project.Source, options: project.Options, refs: ?[]const Reference) std.mem.Allocator.Error!Batch {
+        const Input = std.meta.Child(preparation.Input);
+        const roots = zx.memory.borrowTextColumn("root", options.package_scopes);
+        const sources = zx.memory.borrowReadFields(.{ .paths = "path", .contents = "source" }, inputs);
+        const templates = zx.memory.borrowListFields(&.{"templates"}, .{ .paths = "path", .contents = "source" }, inputs);
+        const references_rows = refs orelse &.{};
+        const starts = zx.memory.borrowNestedColumn(usize, &.{ "span", "start" }, references_rows);
+        const ends = zx.memory.borrowNestedColumn(usize, &.{ "span", "end" }, references_rows);
+        const paths = zx.memory.borrowTextColumn("path", references_rows);
+
+        const input: Input = .{
+            .roots = &.{ .items = @ptrCast(&roots), .length = roots.count },
+            .root = options.root_dir,
+            .windows = @import("builtin").os.tag == .windows,
+            .sources = &sources.bind(std.meta.Child(@FieldType(Input, "sources"))),
+            .templates = &templates.bind(std.meta.Child(@FieldType(Input, "templates"))),
+            .references = if (refs != null) &.{
+                .starts = @ptrCast(&starts),
+                .ends = @ptrCast(&ends),
+                .paths = @ptrCast(&paths),
+                .count = references_rows.len,
+            } else null,
+        };
+
+        return zx.columns.invoke(preparation.executeValue, allocator, &input) catch |err| expansionError(err);
+    }
+    fn prepare(allocator: std.mem.Allocator, inputs: []const project.Source, options: project.Options) std.mem.Allocator.Error!Preparation {
+        const output = try batch(allocator, inputs, options, null);
+
+        if (output.failure) |failure| {
+            var issue = try @import("../parse.zig").Diagnostics.publish(allocator, failure.issue);
+            issue.source_index = @intCast(failure.index);
+
+            return .{ .diagnostic = issue };
+        }
+
+        if (output.editions.len == 0) return .{ .sources = inputs };
+
+        const updated = try allocator.dupe(project.Source, inputs);
+
+        for (output.editions) |edition| {
+            const index: usize = @intCast(edition.index);
+            updated[index] = try publish(allocator, inputs[index], edition);
+        }
+
+        return .{ .sources = updated };
+    }
+    fn expansionError(err: anyerror) std.mem.Allocator.Error {
+        return switch (err) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
             else => unreachable,
         };
@@ -212,22 +223,16 @@ fn templateIssue(allocator: std.mem.Allocator, reporter: *zx.Reporter, reference
 }
 
 pub fn expand(allocator: std.mem.Allocator, source: project.Source, options: project.Options, reporter: *zx.Reporter) zx.Error!project.Source {
+    if (comptime indexed) return Indexed.expand(allocator, source, null, options, reporter);
+
     return expandReferences(allocator, source, try references(allocator, source.source, reporter), options, reporter);
 }
 
 pub fn expandReferences(allocator: std.mem.Allocator, source: project.Source, refs: []const Reference, options: project.Options, reporter: *zx.Reporter) zx.Error!project.Source {
     if (refs.len == 0) return source;
 
-    return implementation.expand(allocator, source, refs, options, reporter);
+    return if (comptime indexed) Indexed.expand(allocator, source, refs, options, reporter) else expandSeed(allocator, source, refs, options, reporter);
 }
-
-const Seed = struct {
-    fn resolve(allocator: std.mem.Allocator, owner: []const u8, reference: Reference, options: project.Options, reporter: *zx.Reporter) zx.Error![]const u8 {
-        return (try selectSeed(allocator, owner, reference, options, null, reporter)).path;
-    }
-
-    const expand = expandSeed;
-};
 
 fn expandSeed(allocator: std.mem.Allocator, source: project.Source, refs: []const Reference, options: project.Options, reporter: *zx.Reporter) zx.Error!project.Source {
     const owner = try std.fs.path.resolve(allocator, &.{ options.root_dir, source.path });
@@ -258,6 +263,27 @@ fn expandSeed(allocator: std.mem.Allocator, source: project.Source, refs: []cons
 }
 
 pub fn locate(source: project.Source, offset: usize) Location {
+    if (comptime indexed) {
+        const rows = source.template_origins;
+        const starts = zx.memory.borrowNestedColumn(usize, &.{ "expanded", "start" }, rows);
+        const ends = zx.memory.borrowNestedColumn(usize, &.{ "expanded", "end" }, rows);
+        const references_ends = zx.memory.borrowNestedColumn(usize, &.{ "reference", "end" }, rows);
+
+        const picked = @import("generated_resource_locate").executeValue(.failing, &.{
+            .count = rows.len,
+            .offset = offset,
+            .starts = @ptrCast(&starts),
+            .ends = @ptrCast(&ends),
+            .reference_ends = @ptrCast(&references_ends),
+        }) catch unreachable;
+
+        return if (picked.row) |index| selected: {
+            const origin = rows[@intCast(index)];
+
+            break :selected .{ .path = origin.path, .source = origin.source, .offset = @intCast(picked.offset), .reference = origin.reference };
+        } else .{ .path = source.path, .source = source.original orelse source.source, .offset = @intCast(picked.offset) };
+    }
+
     var expanded_end: usize = 0;
     var original_end: usize = 0;
 
@@ -288,6 +314,8 @@ pub fn diagnostic(allocator: std.mem.Allocator, source: project.Source, issue: z
 pub const Preparation = union(enum) { sources: []const project.Source, diagnostic: zx.Diagnostic };
 
 pub fn prepareSources(allocator: std.mem.Allocator, inputs: []const project.Source, options: project.Options) std.mem.Allocator.Error!Preparation {
+    if (comptime indexed) return Indexed.prepare(allocator, inputs, options);
+
     var updated: ?[]project.Source = null;
 
     for (inputs, 0..) |source, index| {

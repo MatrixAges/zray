@@ -11,11 +11,21 @@ export type Execute = {
     lower: Lowering,
     writer: AstWriter,
     type_id: u32,
-    request: Query,
+    request: Query.Omit("selected"),
+    state_active: bool,
+    represented: bool[],
+    type_kinds: u8[],
     flag: bool
 }
 
-export type Emit = Execute.Omit("request") & {
+export type Selection = Execute.Pick(
+    "type_id",
+    "state_active",
+    "represented",
+    "type_kinds"
+)
+
+export type Emit = Execute.Pick("lower", "writer", "type_id", "flag") & {
     operation: Operation,
     value: u32,
     known: Known,

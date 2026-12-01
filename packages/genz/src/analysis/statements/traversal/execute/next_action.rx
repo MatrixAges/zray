@@ -14,6 +14,7 @@
                     "context"
                 ]),
                 writes: $in.state.scope_writes[$in.plan.scopes[$in.index]],
+                effects: $in.effects,
                 first: $in.plan.offsets[$in.index],
                 count: $in.plan.counts[$in.index],
                 routes: $in.state.scope_routes[$in.plan.scopes[$in.index]],
@@ -34,7 +35,10 @@
         <Call
             fn="advance"
             in={[
-                $in,
+                {
+                    ...$in,
+                    effects: $ctx.scope.effects
+                },
                 $ctx.save_scope_writes,
                 $in.child,
                 $ctx.scope.valid
@@ -49,7 +53,14 @@
     <Call module="step" />
 
     <If on={$in.plan.actions[$in.index] == Schedule.Action.Close}>
-        <Call fn="set_scope" in={null} setter={[$store.traversal.locals]} />
+        <Call
+            fn="set_scope"
+            in={[
+                null,
+                $in.state.scope_checkpoints[$in.plan.scopes[$in.index]]
+            ]}
+            setter={[$store.traversal.locals]}
+        />
     </If>
 
     <If on={$ctx.step.binding != null}>

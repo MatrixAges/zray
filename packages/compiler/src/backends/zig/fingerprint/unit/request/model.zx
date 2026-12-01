@@ -1,0 +1,61 @@
+import type { Rows } from "core/constant/rows"
+import type { Contracts } from "core/contract_table/model"
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Complete, StoreMode } from "core/function_table/complete"
+import type { Modules } from "core/native_module_table/model"
+import type { Errors } from "core/signature_table/model"
+import type { Stores } from "core/store_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Table } from "core/type_table/model"
+import type { NamedRows } from "memory"
+import type { MemberRows, Plan, TypePrefix, Unit } from "../../model"
+
+export type Entry = {
+    file: string,
+    input_type: u32,
+    output_type: u32,
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root?: u32,
+    exports: NamedRows,
+    constants: Rows,
+    contracts: Contracts,
+    stores: Stores,
+    mode: StoreMode,
+    type_only: bool,
+    entry_flags: u8[],
+    members: MemberRows
+}
+
+export type Value = {
+    values: bool[],
+    pure: bool[],
+    local: bool[]
+}
+
+export type Effects = {
+    errors: Errors[],
+    io: bool[],
+    process: bool[],
+    tasks: bool[],
+    identity_free: bool[],
+    fresh_outputs: bool[],
+    constructed_outputs: bool[]
+}
+
+export type Input = {
+    unit: Unit,
+    version: u32,
+    prefix: TypePrefix,
+    modules: Modules,
+    functions: Complete,
+    table: Table,
+    names: string[],
+    effects: Effects,
+    value: Value,
+    plan: Plan,
+    index: u64,
+    entry?: Entry
+}

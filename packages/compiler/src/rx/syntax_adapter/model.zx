@@ -1,0 +1,35 @@
+import type {
+    Input as Document,
+    PublishedAttribute,
+    PublishedText
+} from "../syntax/document/publication/model"
+import type {
+    Output as ReferenceIndex
+} from "../syntax/document/publication/reference_model"
+import type { Location } from "../syntax/model"
+
+export type Input = Document
+
+export type NodeLayout = {
+    slot: u64,
+    name: string,
+    location: Location,
+    attribute_start: u64,
+    attribute_end: u64,
+    child_start: u64,
+    child_end: u64,
+    text_start: u64,
+    text_end: u64
+}
+
+export type ReferenceLayout = ReferenceIndex & {
+    column_words: u64,
+    total_words: u64
+}
+
+export type Output = {
+    attributes: PublishedAttribute[],
+    text: PublishedText[],
+    nodes: NodeLayout[],
+    references?: ReferenceLayout
+}

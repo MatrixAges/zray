@@ -21,9 +21,6 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, entry: []const u
     const source_path = try std.fs.path.resolve(allocator, &.{ cwd, entry });
     const packages = try @import("../package/project.zig").loadWithInputs(io, allocator, scratch.allocator(), source_path, config_path, inputs);
     const loaded = Loaded{ .project = .{ .entry = packages.entry orelse source_path, .root_dir = cwd, .package_scopes = packages.scopes }, .diagnostic = packages.diagnostic };
-
-    if (loaded.diagnostic != null) return loaded;
-
     const owner = packages.owner orelse return loaded;
     const root_dir = packages.scopes[owner].root;
     const resolved = try @import("project/scopes.zig").load(io, allocator, packages.scopes, packages.manifests, owner, inputs);
@@ -42,7 +39,7 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, entry: []const u
 }
 
 pub fn includeStandard(allocator: std.mem.Allocator, loaded: Loaded, required: []const []const u8, standard_root: []const u8, generated: []const compiler.zig.ModuleFile) !Loaded {
-    const linkage = @import("cli_source").standard_linkage;
+    const linkage = @import("cli_source").project_standard_linkage;
     const standard = compiler.project.standard;
     const configured = loaded.config.native_modules;
     const catalog_names = memory.borrowTextColumn("module", standard);
@@ -77,11 +74,7 @@ pub fn includeStandard(allocator: std.mem.Allocator, loaded: Loaded, required: [
     @memcpy(modules[0..configured.len], configured);
 
     for (modules[configured.len..], plan.additions) |*module, addition| {
-        module.* = .{
-            .name = addition.name,
-            .path = addition.path,
-            .dependencies = addition.dependencies,
-        };
+        module.* = try @import("zx").columns.bridge(NativeModule, allocator, addition);
     }
 
     var result = loaded;

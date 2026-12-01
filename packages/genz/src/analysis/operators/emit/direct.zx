@@ -1,0 +1,27 @@
+import builtin from "../builtin"
+import direct from "../direct"
+import initialize from "../initialize"
+import { Mode } from "../model"
+import publish from "../publish"
+import remainder from "../remainder"
+
+import type { Input as Source, Output, Policy } from "../model"
+
+export type Input = [Source, Policy]
+
+export default function (in: Input): Output {
+    const [source, policy] = in
+
+    const state = initialize({
+        source,
+        policy
+    })
+
+    const node = match policy.mode {
+        Mode.SignedRemainder => remainder(state),
+        Mode.Builtin => builtin(state),
+        _ => direct(state)
+    }
+
+    return publish(node)
+}

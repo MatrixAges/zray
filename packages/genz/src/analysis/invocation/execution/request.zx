@@ -1,0 +1,42 @@
+import { Variant } from "../../functions/requests/model"
+
+import type { Dispatch, Operation, Request as Output } from "./model"
+
+export type Input = {
+    source: Dispatch,
+    operation: Operation
+}
+
+export default function (in: Input): Output {
+    const { source, operation } = in
+
+    return {
+        ...source.pick([
+            "frame",
+            "writer",
+            "source",
+            "selected",
+            "borrowed",
+            "pointer",
+            "scratch"
+        ]),
+        operand: operation.operand,
+        reference: {
+            ...source.environment,
+            id: operation.function,
+            variant: Variant.Regular
+        },
+        tuple_expressions: source.expressions.pick([
+            "payloads",
+            "types",
+            "kinds",
+            "sequence_first",
+            "sequence_count",
+            "sequence_items"
+        ]),
+        store: {
+            ...source.store,
+            mapping: operation.mapping
+        }
+    }
+}

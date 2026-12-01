@@ -3,6 +3,8 @@
 
     <Args in={Types.Execute} out={Types.Published} />
 
+    <Store from="../../resources/cache" as="cache" />
+
     <Call
         module="../../resources/prepare/types"
         in={$in.pick([
@@ -69,17 +71,16 @@
             }}
         />
 
-        <Call
-            fn="../../resources/open_cache"
-            in={[
-                $ctx.build.cache_types,
-                $ctx.build.cache_values
-            ]}
-        />
-
-        <Loop on={$in.running}>
-            <Call module="../../resources/cache_row" />
-        </Loop>
+        <If on={$ctx.build.cache_types.length != 0}>
+            <Call
+                fn="../../resources/publish_cache"
+                in={{
+                    types: $ctx.build.cache_types,
+                    values: $ctx.build.cache_values
+                }}
+                setter={[$store.cache.entry]}
+            />
+        </If>
 
         <Call
             fn="../../../../ast/rows/effects"

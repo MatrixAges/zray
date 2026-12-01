@@ -1,0 +1,15 @@
+import type { Cursor } from "./model"
+
+export type Input = Cursor
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const index = in.index + 1
+
+    return {
+        ...in,
+        index,
+        running: index < in.rows.length
+    }
+}

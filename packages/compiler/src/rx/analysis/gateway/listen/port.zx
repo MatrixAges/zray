@@ -1,0 +1,41 @@
+import integers from "std:integer"
+import {
+    ascii_digit_first,
+    ascii_digit_last,
+    decimal_radix,
+    max_u16
+} from "core/const"
+
+export type Input = [u8[], u64]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [address, start] = in
+
+    if (start == address.length) {
+        return false
+    }
+
+    return loop({
+        row: start,
+        port: 0,
+        valid: true
+    }, {
+        while: state => state.valid && state.row < address.length,
+        next: state => {
+            const byte = address[state.row]
+
+            if (byte >= ascii_digit_first && byte <= ascii_digit_last) {
+                const digit = integers.widenByte(byte - ascii_digit_first)
+                state.port = state.port * decimal_radix + digit
+                state.valid = state.port <= integers.widenShort(max_u16)
+            } else {
+                state.valid = false
+            }
+
+            state.row += 1
+        },
+        return: state => state.valid
+    })
+}

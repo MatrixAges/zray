@@ -1,7 +1,10 @@
+import type { AstWriter, StatementRows } from "ast_rows"
 import type { Input as Bases, State as Context } from "../../ast/context/model"
 import type { Columns as Forms } from "../../ast/expressions/forms/model"
 import type { Columns as Expressions } from "../../ast/expressions/model"
-import type { StatementsKind } from "../../printer/model/statements"
+
+export { AstPayloadOwnership, publishAstRows } from "ast_rows"
+export { requireAllocation } from "memory"
 
 export type Input = {
     native: u8[],
@@ -34,21 +37,19 @@ export type Called = {
     uses_allocator: bool
 }
 
-export type Statements = {
-    tags: StatementsKind[],
-    offsets: u32[],
-    discard: u32[],
-    constant_name: u8[][],
-    constant_type_expr: u32?[],
-    constant_value: u32[],
-    constant_exported: bool[],
-    result: u32?[]
-}
-
 export type Output = {
     expressions: Expressions,
     forms: Forms,
-    statements: Statements,
+    statements: StatementRows,
     uses_allocator: bool,
     valid: bool
+}
+
+export type Source = Input.Omit("bases") & {
+    writer: AstWriter
+}
+
+export type Published = {
+    span: u64,
+    uses_allocator: bool
 }

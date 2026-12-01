@@ -1,0 +1,25 @@
+<Module>
+    <Type from="model" as="Collect" />
+
+    <Args in={Collect.Input} out={Collect.Output} />
+
+    <Call
+        module="../build"
+        in={{
+            ...$in.omit(["sources"]),
+            end: $in.sources.tags.length,
+            source_tags: $in.sources.tags,
+            source_offsets: $in.sources.offsets
+        }}
+    />
+
+    <Call
+        fn="finish"
+        in={{
+            end: $in.sources.tags.length,
+            published: $ctx.build
+        }}
+    />
+
+    <Return value={$ctx.finish} />
+</Module>

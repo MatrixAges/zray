@@ -1,23 +1,9 @@
 <Module>
     <Type from="model" as="Facts" />
 
-    <Args in={Facts.Job} out={Facts.Result} />
+    <Args in={Facts.Input} out={Facts.Collected} />
 
-    <If on={$in.finalize != null}>
-        <Call fn="retain" in={$in.finalize} />
+    <Call module="collect" in={$in} />
 
-        <Return
-            value={{
-                retained: $ctx.retain
-            }}
-        />
-    </If>
-
-    <Call module="collect" in={$in.source} />
-
-    <Return
-        value={{
-            collected: $ctx.collect
-        }}
-    />
+    <Return value={$ctx.collect} />
 </Module>

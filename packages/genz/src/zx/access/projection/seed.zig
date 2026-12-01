@@ -88,23 +88,17 @@ pub fn borrowed(self: *const Lower, target: ir.ExprId, name: []const u8) bool {
     unreachable;
 }
 
-pub fn field(self: *Lower, id: ir.TypeId, item: ir.Projection, iteration: bool) Lower.Error!node.ExpressionId {
-    return member(self, id, item, false, iteration);
+pub fn field(self: *Lower, id: ir.TypeId, item: ir.Projection, _: bool) Lower.Error!node.ExpressionId {
+    return member(self, id, item, false);
 }
 
-pub fn tuple(self: *Lower, id: ir.TypeId, item: ir.Projection, iteration: bool) Lower.Error!node.ExpressionId {
+pub fn tuple(self: *Lower, id: ir.TypeId, item: ir.Projection, _: bool) Lower.Error!node.ExpressionId {
     if (try @import("../../collections_seed.zig").projection(self, item.target, item.index)) |selected| return selected;
 
-    return member(self, id, item, true, iteration);
+    return member(self, id, item, true);
 }
 
-pub fn index(self: *Lower, id: ir.TypeId, target: ir.ExprId, key: ir.ExprId, iteration: bool) Lower.Error!node.ExpressionId {
-    if (iteration) {
-        const items = try self.field(try self.expr(target), "items");
-
-        return @import("../../intrinsics/seed.zig").index(self, items, try self.expr(key));
-    }
-
+pub fn index(self: *Lower, id: ir.TypeId, target: ir.ExprId, key: ir.ExprId, _: bool) Lower.Error!node.ExpressionId {
     const source_path = try nested(self, target);
     const source = source_path orelse try list.expression(self, target);
     const indexed = try @import("../../intrinsics/seed.zig").index(self, source, try self.expr(key));
@@ -112,19 +106,16 @@ pub fn index(self: *Lower, id: ir.TypeId, target: ir.ExprId, key: ir.ExprId, ite
     return finish(self, id, typeOf(self, target), indexed, result(self, id, typeOf(self, target), source_path != null, false));
 }
 
-pub fn length(self: *Lower, child: ir.ExprId, type_expr: node.ExpressionId, iteration: bool) Lower.Error!node.ExpressionId {
-    const source = if (iteration)
-        try self.expr(child)
-    else
-        (try nested(self, child)) orelse try list.expression(self, child);
+pub fn length(self: *Lower, child: ir.ExprId, type_expr: node.ExpressionId, _: bool) Lower.Error!node.ExpressionId {
+    const source = (try nested(self, child)) orelse try list.expression(self, child);
 
     return self.cast(type_expr, try self.field(source, "len"));
 }
 
-fn member(self: *Lower, id: ir.TypeId, item: ir.Projection, tuple_member: bool, iteration: bool) Lower.Error!node.ExpressionId {
+fn member(self: *Lower, id: ir.TypeId, item: ir.Projection, tuple_member: bool) Lower.Error!node.ExpressionId {
     const target_type = typeOf(self, item.target);
-    const source_path = if (!iteration and raw(self, target_type, false)) try path(self, item.target) else null;
-    const source = if (iteration) try self.expr(item.target) else source_path orelse try anchor(self, item.target);
+    const source_path = if (raw(self, target_type, false)) try path(self, item.target) else null;
+    const source = source_path orelse try anchor(self, item.target);
 
     const name = if (tuple_member)
         try std.fmt.allocPrint(self.allocator, "{d}", .{item.index})

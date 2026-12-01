@@ -5,12 +5,14 @@
 
     <Call
         fn="publish"
-        in={$in.pick([
-            "keys",
-            "digest",
-            "current",
-            "buckets"
-        ])}
+        in={[
+            $in.pick([
+                "keys",
+                "digest",
+                "current"
+            ]),
+            $in.buckets
+        ]}
     />
 
     <If on={$in.current == $in.limit && $ctx.publish.bucket != null}>

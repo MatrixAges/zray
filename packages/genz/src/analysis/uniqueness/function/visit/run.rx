@@ -33,34 +33,23 @@
 
     <If on={$in.demand != null}>
         <Call
-            module="../result/demand_visit"
+            fn="demand_request"
+            in={[
+                $in,
+                $in.demand
+            ]}
+        />
+
+        <Call module="../result/demand_visit" />
+
+        <Call
+            fn="unsettled"
             in={{
-                analysis: {
-                    context: $in.view.context,
-                    repeated: $in.body.facts.repeated.owner,
-                    source: {
-                        kinds: $in.types.kinds,
-                        exchange: $in.demand.exchange,
-                        function_index: $in.body.index,
-                        operations: $in.body.facts.operations,
-                        results: $in.body.facts.results
-                    }
-                },
-                restored_growth: $in.demand.restored_growth
+                demand: $ctx.demand_visit
             }}
         />
 
-        <Return
-            value={{
-                ...$ctx.demand_visit,
-                levels: [],
-                passed: {
-                    callees: [],
-                    guarantees: []
-                },
-                plan: null
-            }}
-        />
+        <Return value={$ctx.unsettled} />
     </If>
 
     <Call
@@ -76,20 +65,12 @@
         }}
     />
 
-    <Return
-        value={{
-            levels: [],
-            passed: {
-                callees: [],
-                guarantees: []
-            },
-            reads: [],
-            marks: [],
-            growth: null,
-            changed: [],
-            updates: [],
-            grew: false,
+    <Call
+        fn="unsettled"
+        in={{
             plan: $ctx.visit
         }}
     />
+
+    <Return value={$ctx.unsettled} />
 </Module>

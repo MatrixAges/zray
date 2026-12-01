@@ -1,0 +1,13 @@
+<Module>
+    <Type from="model" as="Evaluation" />
+
+    <Args in={Evaluation.Input} out={u32[]} />
+
+    <Call fn="../evaluate" in={$in} />
+
+    <Loop on={$in.index < $in.operations.length}>
+        <Call module="next" />
+    </Loop>
+
+    <Return value={$ctx.next.values} />
+</Module>

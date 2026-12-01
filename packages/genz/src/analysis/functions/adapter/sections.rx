@@ -1,0 +1,30 @@
+<Module>
+    <Type from="return_rows" as="Adapter" />
+
+    <Args in={Adapter.Input} out={u64[]} />
+
+    <Call
+        fn="../body/execute/index.collectReferenceSpans"
+        in={[
+            $in.writer,
+            [],
+            [],
+            $in.adapter.references,
+            0,
+            false,
+            false
+        ]}
+    />
+
+    <Call fn="return_rows" in={$in} />
+
+    <Call fn="../../../ast/statements/publish_span" />
+
+    <Return
+        value={[
+            $in.adapter.prelude,
+            $ctx.collectReferenceSpans,
+            $ctx.publish_span
+        ]}
+    />
+</Module>

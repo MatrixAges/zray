@@ -1,0 +1,56 @@
+<Module>
+    <Type from="model" as="Toolchain" />
+
+    <Args in={Toolchain.Locked} out={Toolchain.Locked} />
+
+    <If on={$in.phase == Toolchain.CachePhase.ClearStaging}>
+        <Call fn="index.clearToolchainStaging" in={$in.cache.paths.staging} />
+
+        <Call module="extract" in={$in} />
+
+        <Return value={$ctx.extract} />
+    </If>
+
+    <If
+        on={$in.phase == Toolchain.CachePhase.ZigArchive ||
+            $in.phase == Toolchain.CachePhase.StandardArchive}
+    >
+        <Call fn="index.extractArchive" in={$in.archive} />
+
+        <Call module="extract" in={$in} />
+
+        <Return value={$ctx.extract} />
+    </If>
+
+    <If on={$in.phase == Toolchain.CachePhase.OpenStaging}>
+        <Call fn="index.openCache" in={$in.cache.paths.staging} />
+
+        <Call
+            module="begin_probe"
+            in={{
+                ...$in,
+                opened: $ctx.openCache
+            }}
+        />
+
+        <Return value={$ctx.begin_probe} />
+    </If>
+
+    <Call
+        fn="index.regularFile"
+        in={{
+            directory: $in.probe_directory,
+            path: $in.probe_path
+        }}
+    />
+
+    <Call
+        module="probe"
+        in={{
+            ...$in,
+            readable: $ctx.regularFile
+        }}
+    />
+
+    <Return value={$ctx.probe} />
+</Module>

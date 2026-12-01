@@ -1,40 +1,21 @@
 <Module>
     <Type from="model" as="Emit" />
 
-    <Args in={Emit.Input} out={Emit.Output} />
+    <Args in={Emit.Prepared} out={Emit.Output} />
 
-    <Store from="../traversal/execute/selection" as="traversal" />
-
-    <Call module="prefix" in={$in} />
-
-    <Call fn="is_parallel" in={$in.route} />
-
-    <If on={$ctx.is_parallel}>
-        <Call fn="parallel_calls" in={$in} />
-
-        <Call
-            fn="set_effects"
-            in={[
-                $store.traversal.effects,
-                {
-                    uses_context: false,
-                    uses_parallel: true
-                }
-            ]}
-            setter={[$store.traversal.effects]}
-        />
+    <If on={$in.parallel}>
+        <Call fn="parallel_calls" in={$in.statement} />
 
         <Call
             module="../../parallel/emit/execute/run"
-            in={$ctx.parallel_calls}
         />
 
         <Call
             fn="publish"
             in={[
-                $in.context.writer,
-                $in.index,
-                $ctx.prefix,
+                $in.statement.context.writer,
+                $in.statement.index,
+                $in.prefix,
                 $ctx.run,
                 false
             ]}
@@ -43,10 +24,10 @@
         <Return value={$ctx.publish} />
     </If>
 
-    <Call fn="is_binding" in={$in.route} />
+    <Call fn="is_binding" in={$in.statement.route} />
 
     <If on={$ctx.is_binding}>
-        <Call fn="binding_task" in={$in} />
+        <Call fn="binding_task" in={$in.statement} />
 
         <If on={$ctx.binding_task != null}>
             <Call module="../../tasks/start/execute/run" in={$ctx.binding_task} />
@@ -54,9 +35,9 @@
             <Call
                 fn="publish"
                 in={[
-                    $in.context.writer,
-                    $in.index,
-                    $ctx.prefix,
+                    $in.statement.context.writer,
+                    $in.statement.index,
+                    $in.prefix,
                     $ctx.run.span,
                     false
                 ]}
@@ -65,14 +46,14 @@
             <Return value={$ctx.publish} />
         </If>
 
-        <Call fn="binding_input" in={$in} />
+        <Call fn="binding_input" in={$in.statement} />
 
         <Call module="../../value/call/argument/borrow/materialize" />
 
         <Call
             fn="binding"
             in={[
-                $in,
+                $in.statement,
                 $ctx.materialize
             ]}
         />
@@ -86,9 +67,9 @@
             <Call
                 fn="publish"
                 in={[
-                    $in.context.writer,
-                    $in.index,
-                    $ctx.prefix,
+                    $in.statement.context.writer,
+                    $in.statement.index,
+                    $in.prefix,
                     $ctx.write_binding,
                     false
                 ]}
@@ -100,17 +81,17 @@
         <Return value={null} />
     </If>
 
-    <Call fn="is_result" in={$in.route} />
+    <Call fn="is_result" in={$in.statement.route} />
 
     <If on={$ctx.is_result}>
-        <Call module="result" in={$in} />
+        <Call module="result" in={$in.statement} />
 
         <Call
             fn="publish"
             in={[
-                $in.context.writer,
-                $in.index,
-                $ctx.prefix,
+                $in.statement.context.writer,
+                $in.statement.index,
+                $in.prefix,
                 $ctx.result.span,
                 $ctx.result.consumed_previous
             ]}
@@ -119,13 +100,13 @@
         <Return value={$ctx.publish} />
     </If>
 
-    <Call fn="sparse_source" in={$in} />
+    <Call fn="sparse_source" in={$in.statement} />
 
     <If on={$ctx.sparse_source != null}>
         <Call
             module="sparse_return"
             in={{
-                context: $in.context,
+                context: $in.statement.context,
                 edit: $ctx.sparse_source,
                 fallthrough: true
             }}
@@ -134,9 +115,9 @@
         <Call
             fn="publish"
             in={[
-                $in.context.writer,
-                $in.index,
-                $ctx.prefix,
+                $in.statement.context.writer,
+                $in.statement.index,
+                $in.prefix,
                 $ctx.sparse_return.span,
                 false
             ]}
@@ -145,15 +126,15 @@
         <Return value={$ctx.publish} />
     </If>
 
-    <Call fn="body" in={$in} />
+    <Call fn="body" in={$in.statement} />
 
     <If on={$ctx.body != null}>
         <Call
             fn="publish"
             in={[
-                $in.context.writer,
-                $in.index,
-                $ctx.prefix,
+                $in.statement.context.writer,
+                $in.statement.index,
+                $in.prefix,
                 $ctx.body.span,
                 $ctx.body.consumed_previous
             ]}

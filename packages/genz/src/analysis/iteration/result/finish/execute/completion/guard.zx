@@ -1,0 +1,34 @@
+import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+
+import { astExpressionCount } from "../../../../../../ast/rows/counts"
+import identifierRows from "../../../../../aggregate/binding/identifier_rows"
+import { Completion } from "../../model"
+
+import type { Input as Request } from "../model"
+
+export type Input = [Request, Completion]
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const [request, completion] = in
+    const { writer, changed_name } = request
+
+    if (completion == Completion.Prepared || completion == Completion.State) {
+        return null
+    }
+
+    const condition = astExpressionCount(writer)
+
+    const published = publishAstRows(
+        writer,
+        {
+            expression: {
+                source: identifierRows(changed_name),
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    )
+
+    return condition
+}

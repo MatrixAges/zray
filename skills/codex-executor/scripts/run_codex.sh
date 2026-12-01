@@ -3,7 +3,7 @@ set -euo pipefail
 
 MODEL="gpt-6.2-sol"
 EFFORT="high"
-SERVICE_TIER="fast"
+SERVICE_TIER="default"
 SERVICE_TIER_EXPLICIT=0
 MAX_CONCURRENT=6
 CODEX_DELEGATION="on"
@@ -61,7 +61,7 @@ Options:
       --forget-topic <SLUG>   Remove saved session mapping for (workdir, slug)
   -m, --model <MODEL>         Codex model (default: gpt-6.2-sol)
   -e, --effort <EFFORT>       Reasoning effort (default: high)
-      --service-tier <TIER>   Service tier (default: CODEX_SPEED_TIER in AGENTS.md, fallback fast)
+      --service-tier <TIER>   Service tier (default: CODEX_SPEED_TIER in AGENTS.md, fallback default)
       --research              High-order thinking/research preset (gpt-6.2-astra, high, default tier)
   -o, --output-file <FILE>    Path to save last agent message
       --events-file <FILE>    Path to save JSONL event stream
@@ -200,7 +200,7 @@ for c in candidates:
         except OSError:
             pass
 deleg = "on"
-tier = "fast"
+tier = "default"
 conc = 6
 m = re.search(r"\bCODEX_DELEGATION\s*=\s*(on|off)\b", text, re.I)
 if m:

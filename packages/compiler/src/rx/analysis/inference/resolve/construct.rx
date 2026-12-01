@@ -60,6 +60,11 @@
 
     <If on={$ctx.construct_type.row != null}>
         <Call
+            fn="../../../../zx/analysis/semantic/merging/empty_origins"
+            in={{}}
+        />
+
+        <Call
             module="../../../../zx/analysis/semantic/merging/publication/write"
             in={{
                 delta: {
@@ -72,12 +77,7 @@
                     field_types: $ctx.construct_type.row.fields.types,
                     names: $ctx.construct_type.row.names
                 },
-                origins: {
-                    ids: [],
-                    kinds: [],
-                    owners: [],
-                    members: []
-                },
+                origins: $ctx.empty_origins,
                 base_labels: $in.resolver.tables.base.labels,
                 text_mode: Publication.TextMode.Borrow
             }}

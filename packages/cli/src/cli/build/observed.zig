@@ -50,7 +50,7 @@ pub fn publish(io: std.Io, allocator: std.mem.Allocator, inputs: *Inputs, option
 
     defer arena.deinit();
 
-    const Entry = source.publish_observed;
+    const Entry = source.publish_observed_build;
     const Binding = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(Entry.Input), "bindings")));
 
     const binding: Binding = if (bindings) |files| .{
@@ -77,24 +77,19 @@ pub fn publish(io: std.Io, allocator: std.mem.Allocator, inputs: *Inputs, option
         .bindings = if (bindings != null) &binding else null,
     }, io);
 
-    if (result.scan) |scan| {
-        if (scan.failure) |failure| return read.failure(failure);
+    if (result.failure) |failure| return read.failure(failure);
 
-        if (result.status == .Published and inputs.retain_versions) {
-            snapshot.applyUpdates(scan.updates);
-            std.debug.assert(inputs.published == null);
+    if (result.publication_error) |failure| return switch (failure) {
+        inline else => |value| @field(anyerror, @tagName(value)),
+    };
 
-            inputs.published = snapshot;
-            retained = true;
-        }
+    if (result.retain_updates) |updates| {
+        snapshot.applyUpdates(updates);
+        std.debug.assert(inputs.published == null);
+
+        inputs.published = snapshot;
+        retained = true;
     }
 
-    return switch (result.status) {
-        .Skipped => false,
-        .ConflictingPaths => error.ConflictingOutputPaths,
-        .ForeignFile => error.NodeBindingWouldOverwriteFile,
-        .MissingParent => error.FileNotFound,
-        .Overlap => error.OutputOverlapsInput,
-        .Published => true,
-    };
+    return result.published;
 }

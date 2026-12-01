@@ -1,14 +1,23 @@
+import setEffects from "../../emit/set_effects"
+
+import type { Effects } from "../../emit/set_effects"
 import type { Output as Emission } from "../commit"
 import type { ScopeWalk as Output } from "./model"
 
-export type Input = [Output, Emission?]
+export type Input = [Output, Emission?, Effects]
 
 export default function (in: Input): Output {
-    const [current, emitted] = in
+    const [current, emitted, observed] = in
+
+    const effects = setEffects([
+        current.effects,
+        observed
+    ])
 
     if (emitted == null) {
         return {
             ...current,
+            effects,
             valid: false,
             running: false
         }
@@ -18,6 +27,7 @@ export default function (in: Input): Output {
 
     return {
         ...current,
+        effects,
         writes: current.writes.push(emitted.omit(["cursor"]))[0],
         cursor,
         running: cursor > current.first

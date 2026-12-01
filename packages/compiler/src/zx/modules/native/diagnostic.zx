@@ -1,15 +1,11 @@
 import type { Output as Diagnostic } from "./validation/model"
 
-export type Input = {
-    path: string,
-    source: u8[],
-    diagnostic: Diagnostic
-}
+export type Input = [string, u8[], Diagnostic]
 
 export type Output = Diagnostic
 
 export default function (in: Input): Output {
-    const { diagnostic, path, source } = in
+    const [path, source, diagnostic] = in
 
     const end = diagnostic.start < source.length ? diagnostic.start : source.length
 

@@ -3,14 +3,13 @@ import bytes from "std:bytes"
 import type { Edit as SourceEdit } from "../source/model"
 import type { Edit } from "./model"
 
-export type Input = {
-    edits: Edit[],
-    newline: u8[]
-}
+export type Input = [Edit[], u8[]]
 
 export type Output = SourceEdit[]
 
 export default function (in: Input): Output {
+    const [edits, newline] = in
+
     const empty = bytes.fromText("")
     const initial: SourceEdit[] = []
 
@@ -18,14 +17,14 @@ export default function (in: Input): Output {
         index: 0,
         edits: initial
     }, {
-        while: state => state.index < in.edits.length,
+        while: state => state.index < edits.length,
         next: state => {
-            const item = in.edits[state.index]
+            const item = edits[state.index]
             const spaces = bytes.repeat(item.count, 32)
 
             const replacement = match item.newline {
                 true => bytes.join(empty, [
-                    in.newline,
+                    newline,
                     spaces
                 ]),
                 _ => spaces
