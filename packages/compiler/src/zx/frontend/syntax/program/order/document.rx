@@ -1,14 +1,33 @@
 <Module>
     <Type from="document_model" as="Document" />
 
-    <Args in={Document.Input} out={u8[]?} />
+    <Args in={Document.Input} out={Document.Result} />
 
     <Call fn="document_source" in={$in.source} />
+
+    <If on={$in.check == true}>
+        <Call
+            module="document_check"
+            in={{
+                source: $ctx.document_source.source,
+                program: $in.program
+            }}
+        />
+
+        <Return
+            value={{
+                finding: $ctx.document_check
+            }}
+        />
+    </If>
 
     <Call
         module="document_syntax"
         in={{
-            ...$in.omit(["source"]),
+            ...$in.pick([
+                "program",
+                "native"
+            ]),
             source: $ctx.document_source.source
         }}
     />
@@ -38,7 +57,11 @@
             ]}
         />
 
-        <Return value={$ctx.document_spacing} />
+        <Return
+            value={{
+                formatted: $ctx.document_spacing
+            }}
+        />
     </If>
 
     <Call
@@ -53,7 +76,7 @@
     <Call module="../../../parser/program" />
 
     <If on={$ctx.program.diagnostic != null}>
-        <Return value={null} />
+        <Return value={{}} />
     </If>
 
     <Call
@@ -64,5 +87,9 @@
         ]}
     />
 
-    <Return value={$ctx.document_spacing} />
+    <Return
+        value={{
+            formatted: $ctx.document_spacing
+        }}
+    />
 </Module>

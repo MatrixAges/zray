@@ -1,15 +1,7 @@
 <Module>
     <Type from="model" as="Tree" />
-    <Type from="../inventory/model" as="Inventory" />
 
-    <Args
-        in={{
-            files?: Inventory.OriginalFunctions,
-            row: u64,
-            rendered: Tree.Rendered[]
-        }}
-        out={Tree.Rendered[]?}
-    />
+    <Args in={Tree.Original} out={Tree.Rendered[]?} />
 
     <If on={$in.files != null}>
         <Call
@@ -27,11 +19,11 @@
         <If on={$ctx.render_checked != null}>
             <Call
                 fn="record_file"
-                in={{
-                    rendered: $in.rendered,
-                    row: $in.row,
-                    chunks: $ctx.render_checked
-                }}
+                in={[
+                    $in.rendered,
+                    $in.row,
+                    $ctx.render_checked
+                ]}
             />
 
             <Return value={$ctx.record_file} />

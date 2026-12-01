@@ -1,0 +1,18 @@
+import type { Source } from "../../exports/source"
+import type { Entry } from "./model"
+
+export type Input = Entry
+
+export type Output = Source
+
+export default function (in: Input): Output {
+    return {
+        ...in.exports,
+        ...in.pick([
+            "writer",
+            "frame",
+            "io",
+            "process"
+        ])
+    }
+}

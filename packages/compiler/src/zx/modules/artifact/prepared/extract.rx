@@ -10,19 +10,14 @@
 
     <If on={$ctx.prepare.prepared != null}>
         <Call
-            module="../materializing/materialize"
-            in={{
-                views: $in.materialization,
-                functions: $in.preparation.source.functions,
-                entry: $in.preparation.source.entry,
-                file: $in.preparation.source.file_name,
-                max_offset: $in.max_offset,
-                table: $in.preparation.source.table,
-                origins: $in.preparation.origins,
-                modules: $in.preparation.source.modules,
-                prepared: $ctx.prepare.prepared
-            }}
+            fn="materialization_request"
+            in={[
+                $in,
+                $ctx.prepare.prepared
+            ]}
         />
+
+        <Call module="../materializing/materialize" />
 
         <If on={$ctx.materialize == null}>
             <Return

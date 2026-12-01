@@ -1,0 +1,17 @@
+import type { Input as Output } from "../../memo/table/batch/model"
+import type { Memo } from "./model"
+
+export type Input = [Memo, u8[][]]
+
+export default function (in: Input): Output {
+    const [memo, digests] = in
+
+    return {
+        index: memo.pick([
+            "keys",
+            "buckets",
+            "limit"
+        ]),
+        digests
+    }
+}

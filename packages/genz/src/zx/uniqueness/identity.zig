@@ -11,8 +11,6 @@ const Self = @This();
 /// changing it keeps its digest.
 hash: Hash = .init(.{}),
 pub fn program(value: ir.Program, basis: *const Basis, return_allocations: []const bool) [32]u8 {
-    if (@import("genz_options").generated_analysis) return generatedProgramDigest(value, basis, return_allocations);
-
     var self = Self{};
 
     self.bytes("zxc.uniqueness.program.v21");
@@ -154,10 +152,6 @@ fn hashBody(program_view: *const ir.Program, index: usize) [32]u8 {
 
 /// Combines the program digest with a body digest or the raw exported function IDs.
 pub fn combine(shared: *const [32]u8, suffix: []const u8) [32]u8 {
-    if (@import("genz_options").generated_analysis) {
-        return generatedDigest(@import("generated_uniqueness_identity_combine"), &.{ shared, suffix });
-    }
-
     var hash: Hash = .init(.{});
 
     hash.update(shared);
@@ -234,24 +228,6 @@ fn write(self: *Self, value: anytype) void {
 fn bytes(self: *Self, value: []const u8) void {
     self.write(value.len);
     self.hash.update(value);
-}
-
-fn generatedProgramDigest(value: ir.Program, basis: *const Basis, return_allocations: []const bool) [32]u8 {
-    const generated = @import("generated_uniqueness_program_identity");
-    const Input = std.meta.Child(generated.Input);
-
-    const input: Input = .{
-        .types = &basis.types,
-        .input_types = @ptrCast(value.functions.input_types),
-        .output_types = @ptrCast(value.functions.output_types),
-        .native_modules = value.functions.native_modules,
-        .held = @ptrCast(basis.flow.held),
-        .written = @ptrCast(basis.flow.written),
-        .return_only = std.mem.sliceAsBytes(basis.return_only),
-        .return_allocations = std.mem.sliceAsBytes(return_allocations),
-    };
-
-    return generatedDigest(generated, &input);
 }
 
 fn generatedTypesDigest(value: ir.TypeTable) [32]u8 {

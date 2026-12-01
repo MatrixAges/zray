@@ -6,7 +6,17 @@
     <Call fn="snapshot" in={$in.capture} />
 
     <If on={$in.earlier != null}>
-        <Call fn="../../history/inputs" in={$in.earlier.inputs} />
+        <Call
+            fn="../../history/inputs"
+            in={[
+                $in.earlier.inputs.pick([
+                    "earlier",
+                    "current"
+                ]),
+                $in.earlier.inputs.earlier_count,
+                $in.earlier.inputs.current_count
+            ]}
+        />
 
         <If on={!$ctx.inputs}>
             <Return
@@ -20,7 +30,7 @@
         <Call
             fn="same_checkpoint"
             in={{
-                earlier: $in.earlier.checkpoint,
+                earlier: $in.earlier.checkpoints.words,
                 current: $ctx.snapshot
             }}
         />
@@ -45,7 +55,15 @@
             />
         </If>
 
-        <Call module="align" in={$in.earlier.alignment} />
+        <Call
+            module="align"
+            in={[
+                $in.capture,
+                $in.earlier.checkpoints,
+                $ctx.snapshot,
+                0
+            ]}
+        />
 
         <If on={!$ctx.align}>
             <Return
@@ -56,7 +74,15 @@
             />
         </If>
 
-        <Call module="../../../../../zx/ir/compare/header" in={$in.earlier.functions} />
+        <Call
+            fn="header_range"
+            in={[
+                $in.earlier.functions,
+                $in.capture.extent.functions
+            ]}
+        />
+
+        <Call module="../../../../../zx/ir/compare/header" />
 
         <Return
             value={{

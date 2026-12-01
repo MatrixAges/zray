@@ -18,11 +18,11 @@
 
     <Call
         fn="safety"
-        in={{
-            ...$in.omit(["writer"]),
-            bases: $ctx.uncaptured_origin,
-            task_type: $ctx.task_type
-        }}
+        in={[
+            $in,
+            $ctx.uncaptured_origin,
+            $ctx.task_type
+        ]}
     />
 
     <Call module="resource" />
@@ -68,13 +68,13 @@
         }}
     />
 
-    <Return
-        value={{
-            ...$ctx.finish.pick([
-                "declarations",
-                "uses_io"
-            ]),
-            span: $ctx.publish_span
-        }}
+    <Call
+        fn="published"
+        in={[
+            $ctx.finish,
+            $ctx.publish_span
+        ]}
     />
+
+    <Return value={$ctx.published} />
 </Module>

@@ -13,15 +13,18 @@ const File = @This();
 
 pub fn typeExpr(self: *Lower, list: ir.TypeId) Lower.Error!node.ExpressionId {
     const entry = @import("generated_state_element_type");
-    const Source = std.meta.Child(@FieldType(std.meta.Child(entry.Input), "source"));
+    const Input = std.meta.Child(entry.Input);
+    const Source = std.meta.Child(@FieldType(Input, "source"));
     var types: std.meta.Child(@FieldType(Source, "types")) = undefined;
     const source = borrowSource(Source, self, &types);
 
-    return @fromBackingInt(entry.executeIn(.failing, &.{
+    const input: Input = .{
         .frame = @ptrCast(self),
         .source = &source,
         .list = @backingInt(list),
-    }) catch |err| return failure(err));
+    };
+
+    return @fromBackingInt(zx.columns.invoke(entry.executeValue, .failing, &input) catch |err| return failure(err));
 }
 
 pub fn publishCollectionElement(allocator: std.mem.Allocator, frame: *const Ast.AstWriter, list: u32, action: Ast.ElementAction, value: u32, symbol: ?u32) Lower.Error!*const Ast.ElementStatements {

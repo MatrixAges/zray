@@ -1,4 +1,4 @@
-import type { AstWriter, StateConversion } from "ast_rows"
+import type { AstWriter, StateConversion, StatementValue } from "ast_rows"
 import type { Input as Preparation } from "../prepare/model"
 import type { Output } from "./model"
 
@@ -6,9 +6,7 @@ export type Execute = Preparation.Omit("check_view") & {
     bind: bool
 }
 
-export type Bound = Execute.Pick("value") & {
-    span: u64
-}
+export type Bound = StatementValue
 
 export type Emitted = StateConversion
 

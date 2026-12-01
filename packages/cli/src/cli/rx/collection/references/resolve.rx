@@ -1,0 +1,63 @@
+<Module>
+    <Type from="../workflow" as="Collection" />
+
+    <Args in={Collection.Input} out={Collection.Input} />
+
+    <If on={$in.reference_target != null}>
+        <If on={$in.reference_target.diagnostic != null}>
+            <Task name="unresolved" out={$ctx.reject}>
+                <Call
+                    module="reject"
+                    in={{
+                        walk: $in,
+                        message: $in.reference_target.diagnostic
+                    }}
+                />
+            </Task>
+
+            <Return value={$ctx.task.unresolved} />
+        </If>
+
+        <If on={$in.reference_target.compiled}>
+            <Call fn="current" in={$in} />
+
+            <Call
+                fn="../compiled_reference_issue"
+                in={{
+                    type_import: $in.reference_owner != null && $ctx.current.type_import,
+                    module_call: $in.reference_owner != null && $ctx.current.module_call,
+                    executable: $in.reference_target.executable
+                }}
+            />
+
+            <If on={$ctx.compiled_reference_issue != null}>
+                <Call
+                    module="reject"
+                    in={{
+                        walk: $in,
+                        message: $ctx.compiled_reference_issue
+                    }}
+                />
+
+                <Return value={$ctx.reject} />
+            </If>
+        </If>
+
+        <Call
+            module="commit"
+            in={{
+                ...$in,
+                selected_reference: $in.reference_target.path
+            }}
+        />
+
+        <Return value={$ctx.commit} />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Collection.Phase.Done
+        }}
+    />
+</Module>

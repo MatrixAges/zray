@@ -24,12 +24,12 @@ export type Collected = {
     roots: u32[],
     member_ids: u32[],
     members: Member[],
-    ends: u64[]
+    ends: u64[],
+    constant_only: bool[]
 }
 
 export type Output = Collected & {
-    regular: u8[],
-    constant_only: bool[]
+    regular: u8[]
 }
 
 export type CapacityInput = Exports.Pick("count", "member_ids")
@@ -37,11 +37,4 @@ export type CapacityInput = Exports.Pick("count", "member_ids")
 export type Capacity = {
     roots: u64,
     members: u64
-}
-
-export type Completed = CapacityInput & {
-    defaults: ReadColumn,
-    types: ListColumn,
-    constants: ListColumn,
-    type_only: bool
 }

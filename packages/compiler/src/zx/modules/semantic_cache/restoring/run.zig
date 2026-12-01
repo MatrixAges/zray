@@ -2,37 +2,48 @@ const std = @import("std");
 const zx = @import("zx");
 const memory = zx.memory;
 const Artifact = @import("../../artifact.zig");
-const restore = @import("../restore.zig");
-const Current = restore.Current;
+const Entry = @import("../entries.zig").Entry;
+const project_api = @import("../../project.zig");
+const Project = project_api.Project;
+const LoadFrame = project_api.LoadFrame;
 const Publication = PublicationView;
 const validation = @import("../../../ir/validate.zig");
 const generated = @import("generated_semantic_restore");
 const rollback = @import("generated_semantic_restore_rollback");
 const Input = std.meta.Child(generated.Input);
 
-pub const Frame = struct {
+pub const Result = struct {
+    program: zx.ir.Program,
+    recursive: ?zx.ir.FunctionId,
+};
+
+const Frame = struct {
     module: *const Artifact.Module,
-    current: *const Current,
+    project: *Project,
+    load: *const LoadFrame,
     decoded: bool,
     workspace: std.mem.Allocator,
     scratch: std.mem.Allocator,
     payload: std.mem.Allocator,
     publication: Publication = undefined,
-    pub fn execute(self: *Frame, planning: @FieldType(Input, "planning")) Artifact.Error!restore.Restored {
-        const current = self.current;
-        const type_slots = memory.borrowColumnLengths(current.types);
-        const origin_slots = memory.borrowColumnLengths(&current.origins.items);
+    pub fn execute(self: *Frame, planning: @FieldType(Input, "planning")) std.mem.Allocator.Error!?Result {
+        const current = self.project;
+        const payloads = current.restored_payloads.?;
+        const type_slots = memory.borrowColumnLengths(&current.types);
+        const origin_slots = memory.borrowColumnLengths(&current.nominal_origins.items);
         var type_counts: [type_slots.len]u64 = undefined;
 
         for (type_slots, &type_counts) |slot, *count| count.* = slot.*;
 
-        const payload_position = current.payloads.checkpoint();
+        const payload_position = payloads.checkpoint();
         const function_count = current.functions.count();
         const origin_count = origin_slots[0].*;
 
         self.publication.bind(self);
 
-        errdefer {
+        var committed = false;
+
+        defer if (!committed) {
             self.publication.surface.release(self.payload);
 
             var empty = std.heap.FixedBufferAllocator.init(&.{});
@@ -45,14 +56,13 @@ pub const Frame = struct {
             }) catch unreachable;
 
             if (saved.function_count) |count| current.functions.retainPrefix(@intCast(count));
-
             for (type_slots, saved.type_counts) |length, count| length.* = @intCast(count);
             for (origin_slots) |length| length.* = @intCast(saved.origin_count);
 
-            current.payloads.rewind(payload_position);
-        }
+            payloads.rewind(payload_position);
+        };
 
-        var host = self.publication.surface.host(self.payload, current.functions, current.allocator);
+        var host = self.publication.surface.host(self.payload, &current.functions, current.allocator);
         host.scratch = self.workspace;
 
         const input: Input = .{
@@ -61,39 +71,49 @@ pub const Frame = struct {
             .max_offset = std.math.maxInt(usize),
         };
 
-        const published = generated.executeIn(self.payload, &input, &host) catch |err|
-            return Artifact.publicationError(err);
+        const published = generated.executeIn(self.payload, &input, &host) catch |err| switch (Artifact.publicationError(err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return null,
+        };
 
-        const committed = published orelse return error.InvalidModule;
-        var types_pending = try self.publication.types.stage(committed.publication);
+        const plan = published orelse return null;
+        var types_pending = try self.publication.types.stage(plan.publication);
 
-        errdefer types_pending.release();
+        defer if (!committed) types_pending.release();
 
-        const result = self.publication.result(current, committed, types_pending.types.view());
-        const checked = try validation.verifyIn(self.scratch, &result.program, current.verified.*, null) orelse return error.InvalidIr;
+        const result = self.publication.result(current, plan, types_pending.types.view());
+        const checked = try validation.verifyIn(self.scratch, &result.program, current.verified, null) orelse return null;
 
         types_pending.publish();
 
-        current.verified.* = checked.verified;
+        current.verified = checked.verified;
+        committed = true;
 
         return result;
     }
 };
 
-pub fn run(module: *const Artifact.Module, current: *const Current, temporary: std.mem.Allocator, decoded: bool) Artifact.Error!restore.Restored {
-    var workspace = zx.Arena.init(temporary);
-    var scratch = std.heap.ArenaAllocator.init(temporary);
+pub fn run(entry: *const Entry, project: *Project, load: *const LoadFrame) std.mem.Allocator.Error!?Result {
+    var arena = std.heap.ArenaAllocator.init(project.arena.child_allocator);
+
+    defer arena.deinit();
+
+    var buffer: [2048]u8 = undefined;
+    var temporary = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+    var workspace = zx.Arena.init(temporary.allocator());
+    var scratch = std.heap.ArenaAllocator.init(temporary.allocator());
 
     defer workspace.deinit();
     defer scratch.deinit();
 
     var frame: Frame = .{
-        .module = module,
-        .current = current,
-        .decoded = decoded,
+        .module = &entry.result.value,
+        .project = project,
+        .load = load,
+        .decoded = entry.decoded,
         .workspace = workspace.allocator(),
         .scratch = scratch.allocator(),
-        .payload = current.payloads.allocator(),
+        .payload = project.restored_payloads.?.allocator(),
     };
 
     return PlanningView.execute(&frame);
@@ -104,7 +124,6 @@ pub const PublicationView = struct {
     const linked = Artifact.LinkedProgram;
     const destination = @import("../../artifact.zig").FunctionPublication.Descriptors;
     const Surface = @import("../../artifact/surface.zig").Publication;
-    const Restored = @import("../restore.zig").Restored;
     const TypeTail = @import("../../../analysis/semantic/merging/publication/view.zig");
     const scalar_rows = @import("../../../analysis/semantic/merging/commit.zig").scalar_rows;
     const PublicationInput = std.meta.Child(@FieldType(Input, "publication"));
@@ -123,9 +142,9 @@ pub const PublicationView = struct {
     functions: Destination,
     empty: Empty,
     input: PublicationInput,
-    pub fn bind(self: *Self, frame: *@import("run.zig").Frame) void {
+    pub fn bind(self: *Self, frame: *Frame) void {
         const module = frame.module;
-        const target = frame.current;
+        const target = frame.project;
         const source = if (module.function) |*value| value else null;
 
         self.surface.init(module.exports, module.constant_exports, .{ .mapped = &.{} });
@@ -146,9 +165,9 @@ pub const PublicationView = struct {
             };
         }
 
-        self.offsets = TypeTail.offsets(target.types);
+        self.offsets = TypeTail.offsets(&target.types);
 
-        self.types.init(.{ .allocator = target.allocator, .payload = frame.payload, .types = target.types, .origins = &target.origins.items, .offsets = &self.offsets });
+        self.types.init(.{ .allocator = target.allocator, .payload = frame.payload, .types = &target.types, .origins = &target.nominal_origins.items, .offsets = &self.offsets });
 
         const empty_types = target.types.count() == 0;
 
@@ -167,18 +186,18 @@ pub const PublicationView = struct {
             .surface = &self.surface.input,
             .functions = &self.functions,
             .empty = &self.empty,
-            .path = target.path,
+            .path = target.units[frame.load.index].path,
         };
     }
-    pub fn result(self: *const Self, target: *const Current, plan: anytype, types: ir.TypeTable) Restored {
+    pub fn result(self: *const Self, target: *const Project, plan: anytype, types: ir.TypeTable) Result {
         const tables: linked.Tables = .{
             .types = types,
             .functions = target.functions.view(),
-            .native_modules = target.native_modules,
+            .native_modules = target.native_modules.view(),
         };
 
         return .{
-            .program = linked.fromPublication(target.path, plan, tables, self.surface.exports(), self.surface.constants()),
+            .program = linked.fromPublication(self.input.path, plan, tables, self.surface.exports(), self.surface.constants()),
             .recursive = if (plan.recursive) |id| @fromBackingInt(id) else null,
         };
     }
@@ -209,9 +228,10 @@ const PlanningView = struct {
     const ConstantRows = @import("../../../analysis/constants/input.zig").Rows;
     const scalar_rows = @import("../../../analysis/semantic/merging/commit.zig").scalar_rows;
 
-    fn execute(frame: *Frame) Artifact.Error!restore.Restored {
+    fn execute(frame: *Frame) std.mem.Allocator.Error!?Result {
         const module = frame.module;
-        const current = frame.current;
+        const current = frame.project;
+        const load = frame.load;
         const decoded = frame.decoded;
         const current_types = current.types.view();
         const source = ir.TypeTable.borrow(Table, module.types);
@@ -219,7 +239,7 @@ const PlanningView = struct {
         const scalars = ir.TypeTable.borrow(Table, scalar_rows);
         const empty = ir.TypeTable.borrow(Table, .{});
         const origins = Origins.Table.borrow(Nominal, module.nominal_types);
-        const base_origins = Origins.Table.borrow(Nominal, current.origins.items.view());
+        const base_origins = Origins.Table.borrow(Nominal, current.nominal_origins.items.view());
 
         const merge: Merge = .{
             .source = &source,
@@ -228,7 +248,7 @@ const PlanningView = struct {
             .base_origins = &base_origins,
         };
 
-        const current_constants = ConstantRows.borrow(current.constant_imports);
+        const current_constants = ConstantRows.borrow(load.constant_imports.items);
         const cached_constants = ConstantRows.borrow(module.constant_imports);
         const cached_exports = ConstantRows.borrow(module.constant_exports);
         const current_constants_view = current_constants.view(Constants);
@@ -251,18 +271,18 @@ const PlanningView = struct {
         const SignatureTable = std.meta.Child(@FieldType(Signatures, "previous"));
         const NativeTable = std.meta.Child(@FieldType(Modules, "previous"));
         const previous_signatures = ir.SignatureTable.borrow(SignatureTable, &module.functions);
-        const current_signatures = ir.SignatureTable.borrow(SignatureTable, current.functions);
+        const current_signatures = ir.SignatureTable.borrow(SignatureTable, &current.functions);
         const previous_modules = zx.columns.columns(NativeTable, module.native_modules);
-        const current_modules = zx.columns.columns(NativeTable, current.native_modules);
+        const current_modules = zx.columns.columns(NativeTable, current.native_modules.view());
         const AliasRows = std.meta.Child(@FieldType(Aliases, "previous"));
         const previous_aliases = names.borrowNames(module.type_imports);
-        const current_aliases = names.borrowNames(current.aliases);
+        const current_aliases = names.borrowNames(load.aliases.items);
         const previous_names = names.viewNames(AliasRows, &previous_aliases);
         const current_names = names.viewNames(AliasRows, &current_aliases);
         const old_imports = FunctionImport.borrowColumns(module.function_imports);
-        const new_imports = FunctionImport.borrowColumns(current.imports);
+        const new_imports = FunctionImport.borrowColumns(load.imports.items);
         const old_members = FunctionImport.borrowColumns(module.members);
-        const new_members = FunctionImport.borrowColumns(current.members);
+        const new_members = FunctionImport.borrowColumns(load.export_functions.items);
 
         const input: Rebind = .{
             .aliases = &.{ .previous = &previous_names, .current = &current_names },
@@ -276,7 +296,7 @@ const PlanningView = struct {
 
         var preflight: AdmissionView = undefined;
 
-        preflight.init(module.dependencies, current.dependencies, current.verified.native);
+        preflight.init(module.dependencies, load.dependencies.items, current.verified.native);
 
         const transaction: Transaction = .{
             .preflight = &preflight.input,

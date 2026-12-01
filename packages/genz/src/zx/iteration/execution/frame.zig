@@ -175,7 +175,16 @@ pub const Preparation = struct {
 
         frame.selection = try selection.choose(self, frame.id, frame.iteration, frame.mode, frame.consumer, projected);
 
-        if (frame.selection.representation != .dereference and frame.selection.representation != .reject) {
+        const admission: Admission = if (generated)
+            @fromBackingInt(@intCast(@backingInt(frame.selection.admission)))
+
+        else switch (frame.selection.representation) {
+            .dereference => .Dereference,
+            .reject => .Reject,
+            else => .Proceed,
+        };
+
+        if (admission == .Proceed) {
             frame.type_id = @fromBackingInt(self.program.expressions.types[@backingInt(frame.id)]);
 
             frame.initial = if (generated) frame.selection.plan else initial.plan(.{
@@ -190,13 +199,8 @@ pub const Preparation = struct {
             frame.context = .{ .lowering = self, .declarations = &frame.body, .inline_lists = generated and frame.initial.buffered };
         }
 
-        return switch (frame.selection.representation) {
-            .dereference => .Dereference,
-            .reject => .Reject,
-            else => .Proceed,
-        };
+        return admission;
     }
-
     pub fn setLoopInitialScope(frame: *Frame, active: bool) void {
         if (active) {
             frame.initial_scope = scope.activate(frame.lowering, .Iteration, .{ .iteration_value = &frame.context });
@@ -262,7 +266,7 @@ pub const Preparation = struct {
         const value = switch (frame.initial.storage) {
             .Keep => initial_value,
             .Dereference => @backingInt(try frame.lowering.dereference(frame.initial_value)),
-            .Deep => @backingInt(try @import("../../iteration_value/conversion.zig").convert(&frame.context, frame.type_id, frame.initial_value, false)),
+            .Deep => @backingInt(try @import("../../iteration_value/conversion_seed.zig").convert(&frame.context, frame.type_id, frame.initial_value, false)),
             .State, .StateValue => @backingInt(try @import("../../state_value/conversion.zig").convert(frame.lowering, &frame.body, frame.type_id, frame.initial_value, if (frame.initial.storage == .StateValue) .value_layout else .value)),
             .Clip => @backingInt(try @import("../../state_value/ownership.zig").clip(frame.lowering, &frame.body, frame.iteration.initial, frame.initial_value)),
         };

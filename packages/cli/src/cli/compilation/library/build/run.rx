@@ -4,6 +4,8 @@
 
     <Args in={Library.Input} out={Library.Step} />
 
+    <Store from="staging_lease" as="staging" />
+
     <Switch on={$in.stage}>
         <Case value={Library.Stage.Start}>
             <If on={!$in.has_exports && $in.fallback_entry == null}>
@@ -81,13 +83,25 @@
             <If on={$in.accepted}>
                 <Return
                     value={{
-                        stage: Library.Stage.ReportGeneration
+                        stage: Library.Stage.ReadGeneration
                     }}
                 />
             </If>
         </Case>
 
-        <Case value={Library.Stage.ReportGeneration}>
+        <Case value={Library.Stage.ReadGeneration}>
+            <If on={$in.generation_stats != null}>
+                <Call fn="../../cache/generation_report" in={$in.generation_stats} />
+
+                <Return
+                    value={{
+                        stage: Library.Stage.ResolveToolchain,
+                        notice: $ctx.generation_report.io_notice,
+                        statistics: $ctx.generation_report.stats
+                    }}
+                />
+            </If>
+
             <Return
                 value={{
                     stage: Library.Stage.ResolveToolchain
@@ -114,6 +128,22 @@
                     }}
                 />
 
+                <Call
+                    fn="../../../workspace_files/index.mkdir"
+                    in={{
+                        path: $ctx.staging,
+                        recursive: true
+                    }}
+                />
+
+                <Call
+                    fn="register_staging"
+                    in={{
+                        path: $ctx.staging
+                    }}
+                    setter={[$store.staging.lease]}
+                />
+
                 <Return
                     value={{
                         stage: Library.Stage.StageFiles,
@@ -124,9 +154,23 @@
         </Case>
 
         <Case value={Library.Stage.StageFiles}>
+            <Call
+                fn="publication_plan"
+                in={{
+                    ...$in.pick([
+                        "cwd",
+                        "output",
+                        "windows",
+                        "managed_paths"
+                    ]),
+                    lease: $store.staging.lease
+                }}
+            />
+
             <Return
                 value={{
-                    stage: Library.Stage.Publish
+                    stage: Library.Stage.Publish,
+                    publication: $ctx.publication_plan
                 }}
             />
         </Case>

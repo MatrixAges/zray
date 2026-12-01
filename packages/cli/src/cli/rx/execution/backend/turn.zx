@@ -11,11 +11,15 @@ import type { ObservationContext } from "snapshot_host"
 import type { Input as AbiInput, Output as AbiOutput } from "../../../abi/workflow"
 import type { Output as Dependencies } from "../../../backend_dependencies/model"
 import type { CommandStatus } from "../../../compilation/model"
+import type { Captured } from "../../../observation/model"
+import type { Output as ObservationPaths } from "../../../observation/output_paths"
+import type { Output as Publication } from "../../../observed_build/finish"
 import type { Options as CliOptions } from "../../../options"
 import type { Paths as BindingPaths } from "../../../publication/bindings/paths"
 import type { Files as StagedFiles } from "../../../publication/staged/place"
 import type { Input as WorkspaceInput } from "../../../workspace_files/model"
 import type { Source as NodeSources } from "../../../workspace_files/node_resources"
+import type { Target as ArtifactTarget } from "./artifact_name"
 import type {
     CacheContext,
     CommandSettings,
@@ -24,6 +28,9 @@ import type {
     PreparedCommand,
     ProcessContext
 } from "./model"
+import type { ObservedBuild } from "./observed_build"
+
+export type { ObservedBuild } from "./observed_build"
 
 export enum Phase {
     Start,
@@ -32,6 +39,8 @@ export enum Phase {
     ObservedReady,
     AuthorizePublication,
     ObservedPublished,
+    PublicationReady,
+    CompletePublication,
     RenderBindings,
     RenderResources,
     RenderWorkspace,
@@ -60,6 +69,8 @@ export type Invocation = ProcessContext & CacheContext & {
     observed_result?: ObservedBuild,
     observation?: ObservedResult,
     observed_published: bool,
+    artifact_target?: ArtifactTarget,
+    publication_input?: PublicationInput,
     node: bool,
     separator: string,
     bundled_runner?: string,
@@ -97,7 +108,8 @@ export type Step = {
     response?: ReceivedResponse,
     observed_result?: ObservedBuild,
     observation?: ObservedResult,
-    bindings?: NodeBindings
+    bindings?: NodeBindings,
+    publication?: Publication
 }
 
 export type Turn = Step & {
@@ -108,13 +120,6 @@ export type Turn = Step & {
 export type BindingsPlan = {
     status: Status,
     paths?: BindingPaths
-}
-
-export type ObservedBuild = {
-    response: ReceivedResponse,
-    dependencies: Dependencies,
-    cache: BackendCache,
-    executable?: string
 }
 
 export type ObservedResult = {
@@ -156,4 +161,10 @@ export type Receive = ProcessContext & {
 export type BatchInput = {
     history: ReceivedResponse[],
     response: ReceivedResponse
+}
+
+export type PublicationInput = {
+    snapshot: Captured,
+    paths: ObservationPaths,
+    versioned: bool
 }

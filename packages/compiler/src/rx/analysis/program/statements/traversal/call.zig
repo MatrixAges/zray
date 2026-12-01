@@ -39,6 +39,10 @@ pub fn apply(state: *State, effect: anytype, reply: anytype) Error!void {
             statements.restoreBindings(state.call_binding_count);
 
             try state.call.resolveStores(builder);
+
+            Link.describe(state, effect.looped.?);
+
+            reply.call_request = &state.call_request;
         },
         .PrepareImport => {
             const function = &state.call.function;
@@ -51,11 +55,10 @@ pub fn apply(state: *State, effect: anytype, reply: anytype) Error!void {
         .AppendTail => try state.call.function.appendTail(builder),
         .LinkInitializers => try state.call.function.linkInitializers(builder, state.call.call),
         .AppendEntry => try state.call.function.appendEntry(builder, state.call.call),
-        .EmitCall => reply.id = @backingInt(try state.call.emit(builder)),
+        .EmitCall => reply.id = @backingInt(try Link.publish(state, effect.linked_call.?)),
         .OpenLoop => state.loop = try Link.Loop.open(builder, state.call.argument, effect.name.?),
         .FieldCondition => try state.loop.readField(builder, state.call.call.loop.?.field),
         .PredicateCondition => try state.loop.readPredicate(builder, state.call.call.loop.?.predicate),
-        .EmitLoop => reply.id = @backingInt(try state.loop.finish(builder, state.call.function.id, state.call.stores)),
         .RegisterResult => reply.optional_id = try registerResult(state, effect.value.?, effect.parallel.?),
         else => unreachable,
     }
@@ -242,7 +245,14 @@ pub const Invocation = struct {
         const slots = self.call.callee.stores;
 
         if (comptime generated) {
-            self.stores = try write_call.prepare(builder, slots.count());
+            const storage = &builder.expressions;
+            const count = slots.count();
+
+            try storage.reserveHeaders(builder.allocator, 1);
+            try storage.reserveColumns(builder.allocator, &.{ "call_functions", "call_arguments", "call_store_first", "call_store_count" }, 1);
+            try storage.reserveColumns(builder.allocator, &.{"call_stores"}, count);
+
+            self.stores = storage.call_stores.unusedCapacitySlice()[0..count];
 
             try @import("../../../program.zig").StoreBindings.write(builder, slots, self.stores);
         } else {
@@ -253,18 +263,16 @@ pub const Invocation = struct {
     }
 
     pub fn emit(self: *const Self, builder: *Builder) Builder.Error!ir.ExprId {
-        if (comptime !generated) {
-            if (self.call.loop) |condition| {
-                const name = if (condition == .field) "$loop_condition" else "$in";
-                var loop = try write_call.Loop.open(builder, self.argument, name);
+        if (self.call.loop) |condition| {
+            const name = if (condition == .field) "$loop_condition" else "$in";
+            var loop = try write_call.Loop.open(builder, self.argument, name);
 
-                switch (condition) {
-                    .field => |field| try loop.readField(builder, field),
-                    .predicate => |predicate| try loop.readPredicate(builder, predicate),
-                }
-
-                return loop.finish(builder, self.function.id, self.stores);
+            switch (condition) {
+                .field => |field| try loop.readField(builder, field),
+                .predicate => |predicate| try loop.readPredicate(builder, predicate),
             }
+
+            return loop.finish(builder, self.function.id, self.stores);
         }
 
         return write_call.invoke(builder, self.function.id, self.argument, self.call.callee.output_type, self.stores);
@@ -272,16 +280,11 @@ pub const Invocation = struct {
 };
 
 pub const Link = struct {
-    const std = @import("std");
     const zx = @import("zx");
     const ir = zx.ir;
     const Builder = @import("../../../program.zig").Builder;
-    const generated = @import("generated_rx_link_call");
-    const operands: []const []const u8 = &.{ "call_functions", "call_arguments", "call_store_first", "call_store_count" };
 
     pub fn invoke(builder: *Builder, function: ir.FunctionId, argument: ir.ExprId, result_type: ir.TypeId, stores: []const u32) Builder.Error!ir.ExprId {
-        if (comptime @import("rx_options").generated_graph) return publish(builder, function, argument, result_type, stores.len);
-
         return builder.seedExpression(.{
             .type_id = result_type,
             .span = builder.expressionSpan(argument),
@@ -289,49 +292,29 @@ pub const Link = struct {
         });
     }
 
-    pub fn prepare(builder: *Builder, count: usize) std.mem.Allocator.Error![]u32 {
+    fn describe(state: *State, looped: bool) void {
+        const builder = state.statements.builder;
         const storage = &builder.expressions;
-
-        try storage.reserveHeaders(builder.allocator, 1);
-        try storage.reserveColumns(builder.allocator, operands, 1);
-        try storage.reserveColumns(builder.allocator, &.{"call_stores"}, count);
-
-        return storage.call_stores.unusedCapacitySlice()[0..count];
-    }
-    pub fn publish(builder: *Builder, function: ir.FunctionId, argument: ir.ExprId, result_type: ir.TypeId, store_count: usize) Builder.Error!ir.ExprId {
-        const storage = &builder.expressions;
-        const id: ir.ExprId = @fromBackingInt(@as(u32, @intCast(storage.count())));
+        const argument = if (looped) state.loop.step_reference else state.call.argument;
         const span = builder.expressionSpan(argument);
-        const kind: std.meta.Elem(@FieldType(ir.ExpressionTable, "kinds")) = .Call;
-        const Input = std.meta.Child(generated.Input);
-        var arena = std.heap.ArenaAllocator.init(builder.allocator);
 
-        defer arena.deinit();
-
-        var bytes: [512]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&bytes, arena.allocator());
-
-        const input: Input = .{
-            .row = &.{
-                .metadata = &.{ .type_id = @backingInt(result_type), .span_start = span.start, .span_end = span.end },
-                .kind = @backingInt(kind),
-                .payload = @intCast(storage.call_functions.items.len),
-            },
-            .operands = &.{
-                .function_id = @backingInt(function),
-                .argument = @backingInt(argument),
-                .stores = &.{
-                    .first = @intCast(storage.call_stores.items.len),
-                    .count = store_count,
-                },
-            },
+        state.call_request = .{
+            .start = span.start,
+            .end = span.end,
+            .expression = storage.count(),
+            .payload = storage.call_functions.items.len,
+            .type_id = @backingInt(if (looped) state.loop.state_type else state.call.call.callee.output_type),
+            .function_id = @backingInt(state.call.function.id),
+            .argument = @backingInt(argument),
+            .store_first = storage.call_stores.items.len,
+            .store_count = state.call.stores.len,
+            .looped = looped,
         };
+    }
 
-        const output = zx.columns.invoke(generated.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.IndexOutOfBounds, error.IntegerOverflow => return error.InvalidModule,
-            error.OutOfMemory => return error.OutOfMemory,
-            else => unreachable,
-        };
+    fn publish(state: *State, output: anytype) Builder.Error!ir.ExprId {
+        const builder = state.statements.builder;
+        const storage = &builder.expressions;
 
         storage.call_functions.appendAssumeCapacity(output.operands.function_id);
         storage.call_arguments.appendAssumeCapacity(output.operands.argument);
@@ -341,10 +324,12 @@ pub const Link = struct {
 
         const row = output.row;
 
-        _ = storage.appendHeader(@fromBackingInt(@intCast(row.kind)), row.payload, @fromBackingInt(row.type_id), .{
+        const id: ir.ExprId = @fromBackingInt(storage.appendHeader(@fromBackingInt(@backingInt(row.kind)), row.payload, @fromBackingInt(row.type_id), .{
             .start = @intCast(row.start),
             .end = @intCast(row.end),
-        });
+        }));
+
+        if (output.loop_tail) |tail| return state.loop.appendTail(builder, id, tail);
 
         return id;
     }
@@ -387,29 +372,33 @@ pub const Link = struct {
         }
 
         pub fn finish(self: *const Loop, builder: *Builder, function: ir.FunctionId, stores: []const u32) Builder.Error!ir.ExprId {
+            const updated = try invoke(builder, function, self.step_reference, self.state_type, stores);
+
+            return self.appendTail(builder, updated, null);
+        }
+        fn appendTail(self: *const Loop, builder: *Builder, updated: ir.ExprId, plan: anytype) Builder.Error!ir.ExprId {
+            const generated_tail = @TypeOf(plan) != @TypeOf(null);
             const span = self.span;
             const state_type = self.state_type;
-
-            try builder.expressions.reserveHeaders(builder.allocator, 1);
-
-            const updated = try invoke(builder, function, self.step_reference, state_type, stores);
             const next = try builder.symbol("$loop_state", state_type, span);
             const result = try reference(builder, next, state_type, span);
-            const bindings = try builder.allocator.dupe(ir.ScopeBinding, &.{.{ .symbol = next, .value = updated }});
-            const body = try builder.seedExpression(.{ .type_id = state_type, .span = span, .value = .{ .scope = .{ .bindings = bindings, .result = result } } });
+            const value: ir.ExprId = if (comptime generated_tail) @fromBackingInt(plan.value) else updated;
 
-            return builder.seedExpression(.{
-                .type_id = state_type,
-                .span = span,
-                .value = .{ .iteration = .{
-                    .initial = self.initial,
-                    .condition_parameter = self.condition_parameter,
-                    .parameter = self.step,
-                    .condition = self.condition,
-                    .body = body,
-                    .postcondition = false,
-                } },
-            });
+            const body = try builder.seedExpression(.{ .type_id = state_type, .span = span, .value = .{ .scope = .{
+                .bindings = &.{.{ .symbol = next, .value = value }},
+                .result = if (comptime generated_tail) @fromBackingInt(plan.result) else result,
+            } } });
+
+            const iteration: ir.Iteration = .{
+                .initial = self.initial,
+                .condition_parameter = self.condition_parameter,
+                .parameter = self.step,
+                .condition = self.condition,
+                .body = if (comptime generated_tail) @fromBackingInt(plan.body) else body,
+                .postcondition = false,
+            };
+
+            return builder.seedExpression(.{ .type_id = state_type, .span = span, .value = .{ .iteration = iteration } });
         }
     };
 

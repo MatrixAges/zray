@@ -1,22 +1,18 @@
-import type { Metadata } from "core/expression_table/append/model"
-import type { ExpressionRow } from "../capture/model"
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
 
-export type Input = {
-    metadata: Metadata,
-    kind: u8,
-    payload: u32
-}
+import type { Input as Call, Row } from "./call/model"
 
-export type Output = ExpressionRow
+export type Input = Call
+
+export type Output = Row
 
 export default function (in: Input): Output {
-    const { metadata, kind, payload } = in
-
     return {
-        kind,
-        payload,
-        type_id: metadata.type_id,
-        start: metadata.span_start,
-        end: metadata.span_end
+        kind: ExpressionKind.Call,
+        payload: integers.narrow(in.payload),
+        type_id: in.type_id,
+        start: in.start,
+        end: in.end
     }
 }

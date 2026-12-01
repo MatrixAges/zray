@@ -5,39 +5,6 @@
 
     <Args in={Parallel.Evaluation} out={Regular.Output} />
 
-    <If on={$in.buffered != null && $in.splice.iteration != null}>
-        <Call
-            module="../../../expressions/evaluate/buffered"
-            in={{
-                ...$in.pick([
-                    "frame",
-                    "writer",
-                    "references",
-                    "splice",
-                    "types",
-                    "id"
-                ]),
-                expressions: $in.expressions.omit([
-                    "parallel_first",
-                    "parallel_count",
-                    "parallel_tasks",
-                    "parallel_fields"
-                ]),
-                buffered: $in.buffered,
-                cache: $in.splice.iteration,
-                value_functions: $in.projection.value_functions
-            }}
-        />
-
-        <Return
-            value={{
-                ...$ctx.buffered,
-                uses_context: false,
-                uses_io: false
-            }}
-        />
-    </If>
-
     <Call
         fn="model.header"
         in={{
@@ -114,33 +81,13 @@
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Parallel}>
         <Call
             fn="source"
-            in={{
-                ...$in.pick([
-                    "id",
-                    "types"
-                ]),
-                parallel: $in.expressions.pick([
-                    "payloads",
-                    "parallel_first",
-                    "parallel_count",
-                    "parallel_tasks",
-                    "parallel_fields"
-                ]),
-                type_id: $ctx.header.type_id
-            }}
+            in={[
+                $in,
+                $ctx.header.type_id
+            ]}
         />
 
-        <Call
-            module="lower"
-            in={{
-                ...$in.pick([
-                    "frame",
-                    "writer"
-                ]),
-                type_id: $ctx.header.type_id,
-                ...$ctx.source
-            }}
-        />
+        <Call module="lower" />
 
         <Return
             value={{
@@ -332,10 +279,7 @@
     <Call
         fn="../../../expressions/evaluate/regular"
         in={{
-            ...$in.omit([
-                "buffered",
-                "expressions"
-            ]),
+            ...$in.omit(["expressions"]),
             expressions: $in.expressions.omit([
                 "parallel_first",
                 "parallel_count",

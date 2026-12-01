@@ -7,12 +7,10 @@
 
     <Call
         fn="sections"
-        in={{
-            public_count: $in.public.count,
-            support_count: $ctx.group.support.length,
-            function_count: $ctx.group.functions.length,
-            partitioned: $in.partitioned
-        }}
+        in={[
+            $in,
+            $ctx.group
+        ]}
     />
 
     <Call fn="headers" in={$in.types} />
@@ -37,40 +35,48 @@
 
         <Call
             fn="placements"
-            in={{
-                ...$ctx.headers,
-                ...$ctx.public_files,
-                support: $ctx.group.support,
-                partition: $ctx.partition
-            }}
+            in={[
+                $ctx.headers,
+                $ctx.public_files,
+                $ctx.group.support,
+                $ctx.partition
+            ]}
         />
 
-        <Return
-            value={{
-                modules: $ctx.public_files.modules,
-                sections: $ctx.sections,
-                files: $ctx.placements,
-                functions: $ctx.group.functions,
-                original: $ctx.originals.functions
-            }}
+        <Call
+            fn="assembled"
+            in={[
+                $ctx.public_files,
+                $ctx.sections,
+                $ctx.placements,
+                $ctx.group.functions,
+                $ctx.originals.functions
+            ]}
         />
+
+        <Return value={$ctx.assembled} />
     </If>
 
     <Call
         fn="placements"
-        in={{
-            ...$ctx.headers,
-            ...$ctx.public_files,
-            support: $ctx.group.support
-        }}
+        in={[
+            $ctx.headers,
+            $ctx.public_files,
+            $ctx.group.support,
+            null
+        ]}
     />
 
-    <Return
-        value={{
-            modules: $ctx.public_files.modules,
-            sections: $ctx.sections,
-            files: $ctx.placements,
-            functions: $ctx.group.functions
-        }}
+    <Call
+        fn="assembled"
+        in={[
+            $ctx.public_files,
+            $ctx.sections,
+            $ctx.placements,
+            $ctx.group.functions,
+            null
+        ]}
     />
+
+    <Return value={$ctx.assembled} />
 </Module>

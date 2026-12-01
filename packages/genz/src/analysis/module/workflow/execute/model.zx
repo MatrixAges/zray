@@ -3,10 +3,9 @@ import type { Rows } from "core/constant/rows"
 import type { Lowering } from "lowering_host"
 import type { Source as Shape } from "../../../shape/model"
 import type { Rows as Exports } from "../../exports/source"
-import type { Step } from "./operation"
 import type { Facts as PublicFacts } from "./public_model"
 
-export { Step } from "./operation"
+export { Request, Step } from "./operation"
 export { FunctionForm } from "../model"
 
 export type Entry = {
@@ -40,15 +39,6 @@ export type Function = Target & {
 }
 
 export type Requests = Target & {
-    running: bool
-}
-
-export type RequestWalk = Target & {
-    steps: Step[]
-}
-
-export type Walk = RequestWalk & {
-    index: u64,
     running: bool
 }
 

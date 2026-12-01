@@ -5,6 +5,7 @@ const Error = std.mem.Allocator.Error;
 const ir = @import("zx").ir;
 const Function = @import("function.zig");
 const Identity = @import("identity.zig");
+const generated = @import("genz_options").generated_analysis;
 const Trace = @import("trace.zig");
 pub const Memo = @import("memo.zig");
 const Bodies = @import("program/bodies.zig");
@@ -42,7 +43,7 @@ pub const Context = struct {
     calls: Calls,
     exported: []const ir.FunctionId,
     memo: *Memo,
-    replay: *Trace.Replay,
+    replay: if (generated) *Trace.Replay else void,
     concurrent: bool,
     round_memory: ?std.heap.ArenaAllocator = null,
     pool: ?Pool = null,
@@ -50,7 +51,7 @@ pub const Context = struct {
     const Rounds = struct {
         work: Work,
         reverse: TopologyPlan,
-        ahead: Ahead,
+        ahead: if (generated) Ahead else void,
     };
     pub fn roundMemory(self: *Context) std.mem.Allocator {
         if (self.round_memory == null) self.round_memory = .init(self.workspace);
@@ -66,14 +67,13 @@ pub const Context = struct {
         return Ahead.init(memory, &self.pool.?, self.slots, self.summaries, self.bodies, self.calls.recursive);
     }
     pub fn openSeed(self: *Context) Error!void {
-        const ahead = try self.prepareWorkers();
         const reverse = try @import("topology/seed.zig").build(self.roundMemory(), self.calls.callees, self.exported);
         const work = try Work.init(self.workspace, self.calls.active.len);
 
         self.rounds = .{
             .work = work,
             .reverse = reverse,
-            .ahead = ahead,
+            .ahead = {},
         };
     }
 
@@ -118,7 +118,7 @@ fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Alloc
 
     const memo = persistent orelse &local;
     const temporary = scratch.allocator();
-    var replay = Trace.Replay{ .allocator = temporary };
+    var replay = if (generated) Trace.Replay{ .allocator = temporary } else {};
     var summaries: Summaries = undefined;
     var bodies: Bodies = undefined;
 
@@ -132,14 +132,14 @@ fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Alloc
         .calls = undefined,
         .exported = exported,
         .memo = memo,
-        .replay = &replay,
+        .replay = if (generated) &replay else {},
         .concurrent = concurrent,
     };
 
-    defer replay.deinit();
+    defer if (generated) replay.deinit();
     errdefer state.release();
 
-    if (@import("genz_options").generated_analysis) return @import("program/driver.zig").run(&state, .{
+    if (generated) return @import("program/driver.zig").run(&state, .{
         .program = &program,
         .basis = basis,
         .return_allocations = return_allocations,
@@ -152,16 +152,8 @@ fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Alloc
 
     const identities = if (memo.persistent) hashed: {
         const shared = Identity.program(program, basis, return_allocations);
-        const values = try Identity.bodies(temporary, &program, topology.active, &shared, basis.contents);
 
-        if (memo.record_trace) {
-            const previous = if (memo.trace) |*trace| trace else null;
-            const key = Identity.combine(&shared, std.mem.sliceAsBytes(exported));
-
-            replay = try .init(temporary, memo.arena.child_allocator, previous, key, values, topology.callees);
-        }
-
-        break :hashed values;
+        break :hashed try Identity.bodies(temporary, &program, topology.active, &shared, basis.contents);
     } else &.{};
 
     bodies = try Bodies.init(temporary, &program, topology.callees, identities);
@@ -181,7 +173,6 @@ pub fn analyzeEntry(allocator: std.mem.Allocator, workspace: std.mem.Allocator, 
 
     const temporary = scratch.allocator();
     const slots = basis.slots;
-    const generated = @import("genz_options").generated_analysis;
     var summaries = Summaries.independent(basis);
     var unit = Bodies.Unit.init(temporary);
     const body = Bodies.View.at(&program, program.functions.count());
@@ -189,55 +180,40 @@ pub fn analyzeEntry(allocator: std.mem.Allocator, workspace: std.mem.Allocator, 
     if (generated) return @import("program/visits.zig").Analysis.entry(allocator, temporary, body, &unit, slots, &summaries);
 
     while (true) {
-        var analysis = try unit.analyze(temporary, temporary, body, slots, &summaries, null, false);
+        var analysis = try unit.analyze(temporary, temporary, body, slots, &summaries);
 
         _ = try analysis.demand(temporary);
 
         if (!analysis.grew) break;
     }
 
-    var analysis = try unit.analyze(temporary, temporary, body, slots, &summaries, null, false);
+    var analysis = try unit.analyze(temporary, temporary, body, slots, &summaries);
 
     return analysis.plan(allocator);
 }
 
-pub const Work = if (@import("genz_options").generated_analysis) @import("work.zig") else @import("work/seed.zig");
+pub const Work = if (generated) @import("work.zig") else @import("work/seed.zig");
 
 pub const PlanWriter = struct {
-    const generated = @import("genz_options").generated_analysis;
     const Self = @This();
     const empty: Plan = .{ .flags = &.{} };
     rows: []Plan,
     entry: Plan = empty,
-    pub fn init(allocator: std.mem.Allocator, active: []const bool) std.mem.Allocator.Error!Self {
-        return .{ .rows = try allocate(allocator, active) };
+    pub fn initSeed(allocator: std.mem.Allocator, count: usize) Error!Self {
+        const rows = try allocator.alloc(Plan, count);
+
+        @memset(rows, empty);
+
+        return .{ .rows = rows };
     }
-    fn allocate(allocator: std.mem.Allocator, active: []const bool) std.mem.Allocator.Error![]Plan {
-        if (!generated) {
-            const rows = try allocator.alloc(Plan, active.len - 1);
-
-            @memset(rows, empty);
-
-            return rows;
-        }
-
-        const rule = @import("generated_uniqueness_visit_initialize");
-        var scratch = std.heap.ArenaAllocator.init(allocator);
-
-        defer scratch.deinit();
-
-        const plan = rule.executeValue(scratch.allocator(), active) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => unreachable,
-        };
-
+    pub fn fromLayout(allocator: std.mem.Allocator, plan: anytype) Error!Self {
         const rows = try allocator.alloc(Plan, @intCast(plan.count));
 
         for (rows, plan.initialize[0..rows.len]) |*row, initialize| {
             if (initialize) row.* = empty;
         }
 
-        return rows;
+        return .{ .rows = rows };
     }
 
     pub fn target(self: *Self) @import("work.zig").Round.PlanTarget {

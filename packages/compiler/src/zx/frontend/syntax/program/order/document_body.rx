@@ -1,0 +1,34 @@
+<Module>
+    <Type from="../../../parser/syntax/model" as="Syntax" />
+    <Type from="../../../../../lint/syntax/model" as="Lint" />
+
+    <Args in={Syntax.Program} out={Lint.Body?} />
+
+    <If on={$in.body == null && $in.contracts.length == 0}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        module="syntax_order"
+        in={$in.pick([
+            "expressions",
+            "blocks"
+        ])}
+    />
+
+    <Call
+        fn="../../../../../lint/syntax/body_view"
+        in={{
+            tables: $in.pick([
+                "types",
+                "type_order",
+                "expressions",
+                "blocks"
+            ]),
+            root: $in.body,
+            order: $ctx.syntax_order
+        }}
+    />
+
+    <Return value={$ctx.body_view} />
+</Module>

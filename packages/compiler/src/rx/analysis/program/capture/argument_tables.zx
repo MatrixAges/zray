@@ -1,0 +1,38 @@
+import emptyControl from "core/control_table/empty"
+import emptyExpressions from "core/expression_table/empty"
+
+import type {
+    ArgumentOutput,
+    ControlColumns,
+    ExpressionColumns,
+    SymbolColumns
+} from "./model"
+
+export type Input = {
+    symbols: SymbolColumns,
+    names: string[],
+    expressions: ExpressionColumns,
+    control: ControlColumns
+}
+
+export type Output = ArgumentOutput
+
+export default function (in: Input): Output {
+    const { symbols, names, expressions, control } = in
+
+    return {
+        symbols: {
+            ...symbols,
+            names: names.splice(0, symbols.types.length, [])[1]
+        },
+        expressions: {
+            ...emptyExpressions(),
+            ...expressions
+        },
+        control: {
+            ...emptyControl(),
+            ...control
+        },
+        root: 0
+    }
+}

@@ -1,0 +1,23 @@
+import type { ReadColumn } from "memory"
+
+export type Column = {
+    offset: u64,
+    width: u64,
+    text: bool
+}
+
+export type Layout = {
+    types: Column[],
+    origins: Column[]
+}
+
+export type Tables = {
+    types: u8[],
+    origins: u8[]
+}
+
+export type Checkpoints = {
+    tables: Tables,
+    words: ReadColumn,
+    stride: u64
+}

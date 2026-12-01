@@ -1,0 +1,39 @@
+<Module>
+    <Type from="../workflow" as="Collection" />
+    <Type from="model" as="Reference" />
+
+    <Args in={Reference.Rejected} out={Collection.Input} />
+
+    <Call fn="current" in={$in.walk} />
+
+    <If on={$in.walk.selected != null}>
+        <Call
+            fn="../files/type_reference_issue"
+            in={{
+                reference: {
+                    path: $in.walk.selected.absolute,
+                    owner: $in.walk.reference_owner,
+                    line: $ctx.current.line,
+                    column: $ctx.current.column
+                },
+                problem: $in.message
+            }}
+        />
+
+        <Return
+            value={{
+                ...$in.walk,
+                phase: Collection.Phase.Done,
+                reference_failed: $in.walk.kind == Reference.DocumentKind.Zx,
+                issue: $ctx.type_reference_issue
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$in.walk,
+            phase: Collection.Phase.Done
+        }}
+    />
+</Module>

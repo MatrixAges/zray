@@ -6,29 +6,21 @@
     <Call fn="../../../../ast/rows/origin" in={$in.writer} />
 
     <Call
-        module="build"
-        in={{
-            source: {
-                plan: $in.prepared.plan.plan,
-                layouts: $in.prepared.layouts,
-                elements: [],
-                value: $in.value,
-                ...$ctx.origin
-            },
-            requirements: $in.prepared.plan.requirements,
-            operands: $in.prepared.operands
-        }}
+        fn="build_input"
+        in={[
+            $in,
+            $ctx.origin
+        ]}
     />
+
+    <Call module="build" />
 
     <Call
         fn="publish_ast"
-        in={{
-            ...$in.pick([
-                "frame",
-                "writer"
-            ]),
-            output: $ctx.build
-        }}
+        in={[
+            $in.writer,
+            $ctx.build
+        ]}
     />
 
     <Return value={$ctx.publish_ast} />

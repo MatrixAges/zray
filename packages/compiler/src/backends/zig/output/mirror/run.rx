@@ -44,17 +44,19 @@
         />
 
         <Call
+            fn="write_work"
+            in={[
+                $in.sections,
+                $ctx.plan.changed
+            ]}
+        />
+
+        <Call
             fn="submit"
             in={{
                 step: Mirror.Step.Write,
                 folders: $ctx.parents,
-                work: {
-                    count: $ctx.plan.changed.length,
-                    write: {
-                        sections: $in.sections,
-                        changed: $ctx.plan.changed
-                    }
-                }
+                work: $ctx.write_work
             }}
             setter={[$store.mirror.operation]}
         />

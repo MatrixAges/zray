@@ -35,14 +35,16 @@
     />
 
     <If on={$in.row + 1 == $in.request.scan.names.length}>
-        <Return
-            value={{
-                ...$in,
-                row: $in.row + 1,
-                keys: $ctx.collect_keys,
-                spreads: $ctx.record
-            }}
+        <Call
+            fn="complete"
+            in={[
+                $in,
+                $ctx.collect_keys,
+                $ctx.record
+            ]}
         />
+
+        <Return value={$ctx.complete} />
     </If>
 
     <Call

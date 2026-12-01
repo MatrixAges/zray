@@ -2,7 +2,7 @@
     <Type from="input" as="Program" />
     <Type from="model" as="Model" />
 
-    <Args in={Program.HostInput} out={Model.Result} />
+    <Args in={Program.HostInput} out={Model.HostResult} />
 
     <Call fn="../constants/borrowed_values" in={$in.constant_rows} />
 
@@ -26,5 +26,37 @@
 
     <Call module="compile_program" />
 
-    <Return value={$ctx.compile_program} />
+    <If on={$ctx.compile_program.diagnostic != null}>
+        <Call
+            fn="host_result"
+            in={[
+                $ctx.compile_program,
+                null
+            ]}
+        />
+
+        <Return value={$ctx.host_result} />
+    </If>
+
+    <Call fn="../semantic/merging/empty_origins" in={{}} />
+
+    <Call
+        module="../semantic/merging/publication/append"
+        in={{
+            base: $in.type_base,
+            delta: $ctx.compile_program.type_delta,
+            origins: $ctx.empty_origins,
+            retain_suffix: false
+        }}
+    />
+
+    <Call
+        fn="host_result"
+        in={[
+            $ctx.compile_program,
+            $ctx.append
+        ]}
+    />
+
+    <Return value={$ctx.host_result} />
 </Module>

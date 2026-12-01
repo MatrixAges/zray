@@ -9,6 +9,7 @@ const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 const Operation = @FieldType(@FieldType(ir.ExpressionRow, "value"), "call");
 const entry = @import("generated_lower_invocation");
 const Input = std.meta.Child(entry.Input);
+const Local = std.meta.Child(std.meta.Child(@FieldType(Input, "local")));
 const Error = Lower.Error;
 const PlanInput = std.meta.Child(@FieldType(Input, "source"));
 const StoreSource = std.meta.Child(@FieldType(Input, "store"));
@@ -32,7 +33,7 @@ pub fn value(lowering: *Lower, body: ?*Sequence, operation: anytype, pointer: ?b
 }
 
 fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowed_argument: bool, pointer: ?bool) Error!?Ast.StateConversion {
-    const local = @hasField(@TypeOf(request), "local");
+    const by_id = @TypeOf(request) == ir.ExprId;
     const direct = @TypeOf(request) == Operation;
     const functions = &self.program.functions;
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(PlanInput, "types")), self.program.types);
@@ -72,12 +73,12 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowe
             .operand = @backingInt(request.argument),
             .mapping = request.stores,
         } else null,
-        .expression = if (direct or local) null else @backingInt(request.id),
-        .local = if (local) &request.local else null,
+        .expression = if (by_id) @backingInt(request) else null,
+        .local = if (@TypeOf(request) == Local) &request else null,
         .selected = self.state_plan.selected,
         .borrowed = borrowed_argument,
         .pointer = pointer,
-        .scratch = if (direct or local) null else self.scratchFor(request.id),
+        .scratch = if (by_id) self.scratchFor(request) else null,
         .store = &.{
             .functions = zx.columns.slice(@FieldType(StoreSource, "functions"), functions.stores),
             .paths = self.program.stores.paths,
@@ -140,8 +141,6 @@ pub const BorrowedArgument = struct {
 
     fn lowerOperand(allocator: std.mem.Allocator, self: *Lower, request: anytype) Error!BorrowedOperand {
         if (request.mode == .Local) {
-            const Local = std.meta.Child(std.meta.Child(@FieldType(Input, "local")));
-
             const local: Local = .{
                 .value = request.id,
                 .boundary = request.boundary.?,
@@ -152,7 +151,7 @@ pub const BorrowedArgument = struct {
                 .tasks = self.entry_flags.tasks,
             };
 
-            const output = (try execute(self, allocator, .{ .local = local }, true, false)) orelse
+            const output = (try execute(self, allocator, local, true, false)) orelse
                 return .{ .root = 0, .parts = &.{}, .last = 0, .prepared = false };
 
             return .{ .root = output.root, .parts = output.parts, .last = output.last, .prepared = true };
@@ -270,7 +269,7 @@ pub const BorrowedArgument = struct {
 
         defer cached.restore();
 
-        return (try execute(self, allocator, .{ .id = @as(ir.ExprId, @fromBackingInt(id)) }, true, false)).?;
+        return (try execute(self, allocator, @as(ir.ExprId, @fromBackingInt(id)), true, false)).?;
     }
     fn materializeBorrowedObject(allocator: std.mem.Allocator, self: *Lower, id: u32) Error!StateConversion {
         const evaluation = self.program.expression(@fromBackingInt(id)).value.object.evaluation;

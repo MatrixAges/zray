@@ -1,0 +1,24 @@
+import type { Input as Output } from "../../partition/emission/model"
+import type { File } from "../assembly/model"
+import type { Partition } from "./model"
+
+export type Input = [File[], File[], Partition]
+
+export default function (in: Input): Output {
+    const [head, functions, partition] = in
+    const { count, sizes, paths, names, support } = partition
+
+    return {
+        count,
+        sizes,
+        files: {
+            paths,
+            names,
+            bodies: functions
+        },
+        support: {
+            ...support,
+            sources: head
+        }
+    }
+}

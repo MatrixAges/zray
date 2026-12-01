@@ -7,11 +7,14 @@
     <Store from="body" as="body" />
 
     <If on={$in.adapter != null}>
+        <Call module="prelude" in={$in} />
+
         <Call
             module="../../adapter/sections"
             in={{
                 writer: $in.writer,
-                adapter: $in.adapter
+                result: $in.adapter,
+                prelude: $ctx.prelude
             }}
         />
 
@@ -31,12 +34,15 @@
             }}
         />
 
-        <Return
-            value={{
-                ...$ctx.join,
-                ...$ctx.signature
-            }}
+        <Call
+            fn="function_result"
+            in={[
+                $ctx.signature,
+                $ctx.join
+            ]}
         />
+
+        <Return value={$ctx.function_result} />
     </If>
 
     <If on={$in.prototype_only}>
@@ -48,27 +54,20 @@
             }}
         />
 
-        <Return
-            value={{
-                ...$ctx.signature,
-                start: 0,
-                count: 0
-            }}
+        <Call
+            fn="function_result"
+            in={[
+                $ctx.signature,
+                null
+            ]}
         />
+
+        <Return value={$ctx.function_result} />
     </If>
 
-    <Call
-        module="placement"
-        in={{
-            ...$in.placement,
-            ...$in.transaction.pick([
-                "control",
-                "first",
-                "count"
-            ]),
-            store_count: $in.store_count
-        }}
-    />
+    <Call fn="placement_request" in={$in} />
+
+    <Call module="placement" />
 
     <Call
         fn="submit"
@@ -91,10 +90,13 @@
         }}
     />
 
-    <Return
-        value={{
-            ...$ctx.sections,
-            ...$ctx.signature
-        }}
+    <Call
+        fn="function_result"
+        in={[
+            $ctx.signature,
+            $ctx.sections
+        ]}
     />
+
+    <Return value={$ctx.function_result} />
 </Module>

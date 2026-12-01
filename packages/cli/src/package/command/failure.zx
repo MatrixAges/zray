@@ -1,0 +1,32 @@
+import { Action } from "../../entry/model"
+import { Phase } from "../install/model"
+
+import type { Command } from "./model"
+
+export type Input = {
+    command: Command,
+    error_name: string,
+    workspace_phase: Phase
+}
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const { command, error_name, workspace_phase } = in
+
+    if (command.install != null) {
+        const cause = match workspace_phase {
+            Phase.Discovering => "InvalidWorkspace",
+            Phase.Reviewing => "WorkspaceChangedDuringInstall",
+            _ => error_name
+        }
+
+        return `${command.install.path}: install: ${cause}\n`
+    }
+
+    return match command.action {
+        Action.PackageWorkspace => `${command.manifest}: ${error_name}\n`,
+        Action.PackageGraph => `${command.manifest}: ${error_name}\n`,
+        _ => null
+    }
+}

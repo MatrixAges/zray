@@ -1,0 +1,40 @@
+<Module>
+    <Type from="model" as="Program" />
+
+    <Args in={Program.Prepare.Pick("identity", "trace_exports")} out={Program.Keys} />
+
+    <If on={$in.identity != null}>
+        <Call module="../identity/program/build" in={$in.identity} />
+
+        <If on={$in.trace_exports != null}>
+            <Call
+                fn="../identity/combine"
+                in={[
+                    $ctx.build,
+                    $in.trace_exports
+                ]}
+            />
+
+            <Return
+                value={{
+                    program: $ctx.build,
+                    trace: $ctx.combine
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                program: $ctx.build,
+                trace: null
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            program: null,
+            trace: null
+        }}
+    />
+</Module>

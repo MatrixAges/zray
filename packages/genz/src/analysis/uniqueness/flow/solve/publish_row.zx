@@ -1,21 +1,23 @@
 import type { Visited } from "../body/model"
-import type { Rows } from "./model"
 
-export type Input = {
-    rows: Rows,
-    index: u64,
-    visited: Visited
+export type Rows = {
+    held: bool[][],
+    text_held: bool[][],
+    written: bool[][]
 }
+
+export type Input = [u64, Visited, Rows]
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
+    const [index, visited, rows] = in
+
     $store.flow.rows = {
-        ...in.rows,
-        held: in.rows.held.with(in.index, in.visited.held),
-        text_held: in.rows.text_held.with(in.index, in.visited.text_held),
-        written: in.rows.written.with(in.index, in.visited.written)
+        held: rows.held.with(index, visited.held),
+        text_held: rows.text_held.with(index, visited.text_held),
+        written: rows.written.with(index, visited.written)
     }
 }

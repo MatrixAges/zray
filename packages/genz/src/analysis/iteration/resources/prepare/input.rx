@@ -4,11 +4,11 @@
     <Args in={Preparation.Input} out={Preparation.InputOutput} />
 
     <Call
-        fn="model.materializeType"
+        fn="../iteration_type"
         in={[
             $in.frame,
             $in.source.root,
-            Preparation.StoredType.IterationType
+            $in.active_iteration == true
         ]}
     />
 
@@ -25,12 +25,13 @@
         in={{
             frame: $in.frame,
             mode: Preparation.Mode.Input,
-            root: $ctx.materializeType,
+            root: $ctx.iteration_type,
             types: $ctx.plan.types,
             borrowed: [],
             operations: $ctx.plan.kinds,
             requirements: [],
-            with_operands: true
+            with_operands: true,
+            active_children: $in.active_iteration == true ? $in.source.types.first : null
         }}
     />
 

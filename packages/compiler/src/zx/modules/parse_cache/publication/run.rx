@@ -3,12 +3,39 @@
 
     <Args in={Staging.Publication} out={Staging.Plan} />
 
-    <Call fn="select" in={$in.staged} />
+    <Call fn="select" in={$in.omit(["worker_failed"])} />
 
-    <Return
-        value={{
-            rows: $ctx.select,
-            worker_failed: $in.worker_failed
-        }}
+    <If on={!$ctx.select.finished}>
+        <Call
+            fn="publication_plan"
+            in={[
+                $ctx.select,
+                Staging.Status.Continue
+            ]}
+        />
+
+        <Return value={$ctx.publication_plan} />
+    </If>
+
+    <If on={$in.worker_failed}>
+        <Call
+            fn="publication_plan"
+            in={[
+                $ctx.select,
+                Staging.Status.WorkerFailed
+            ]}
+        />
+
+        <Return value={$ctx.publication_plan} />
+    </If>
+
+    <Call
+        fn="publication_plan"
+        in={[
+            $ctx.select,
+            Staging.Status.Complete
+        ]}
     />
+
+    <Return value={$ctx.publication_plan} />
 </Module>

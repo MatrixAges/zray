@@ -42,10 +42,13 @@
         }}
     />
 
-    <Return
-        value={{
-            span: $ctx.publish_span,
-            uses_allocator: $ctx.finish.uses_allocator
-        }}
+    <Call
+        fn="publication"
+        in={[
+            $ctx.publish_span,
+            $ctx.finish.uses_allocator
+        ]}
     />
+
+    <Return value={$ctx.publication} />
 </Module>

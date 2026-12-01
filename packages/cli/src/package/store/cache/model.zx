@@ -1,5 +1,4 @@
-import type { Staged } from "package_cache_host"
-import type { ResponseHead } from "package_download_host"
+import type { ArchiveRequest, Staged } from "package_cache_host"
 import type { Archive as TarArchive } from "../../package/archive/extract/model"
 
 export type { Staged } from "package_cache_host"
@@ -19,22 +18,14 @@ export enum Status {
     UnsupportedPackageContentEncoding
 }
 
-export type Request = {
-    offline: bool,
-    cache: string,
-    expected: string,
-    source: string,
-    base: string,
-    nonce: u8[],
-    download?: Download,
-    staged?: Staged
+export type Request = ArchiveRequest & {
+    nonce: u8[]
 }
 
 export type Result = {
     status: Status,
     package?: string,
     remote?: Target,
-    body_limit?: u64,
     extract?: Staged
 }
 
@@ -49,12 +40,6 @@ export type Input = Paths & Request.Pick("offline", "source", "base", "nonce")
 
 export type Target = Paths & {
     blob_path: string
-}
-
-export type Download = {
-    target: Target,
-    head: ResponseHead,
-    body?: u8[]
 }
 
 export type Archive = Input.Pick("offline", "source", "base") & {

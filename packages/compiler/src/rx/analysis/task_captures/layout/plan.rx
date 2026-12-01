@@ -16,14 +16,16 @@
     </Task>
 
     <If on={$ctx.positions.optional_count == 0}>
-        <Return
-            value={{
-                positions: $ctx.positions.positions,
-                source_types: $ctx.task.source,
-                parameter_types: $ctx.task.source,
-                optional_count: $ctx.positions.optional_count
-            }}
+        <Call
+            fn="arranged"
+            in={[
+                $ctx.positions,
+                $ctx.task.source,
+                $ctx.task.source
+            ]}
         />
+
+        <Return value={$ctx.arranged} />
     </If>
 
     <Task name="parameters" out={$ctx.transport}>
@@ -36,12 +38,14 @@
         />
     </Task>
 
-    <Return
-        value={{
-            positions: $ctx.positions.positions,
-            source_types: $ctx.task.source,
-            parameter_types: $ctx.task.parameters,
-            optional_count: $ctx.positions.optional_count
-        }}
+    <Call
+        fn="arranged"
+        in={[
+            $ctx.positions,
+            $ctx.task.source,
+            $ctx.task.parameters
+        ]}
     />
+
+    <Return value={$ctx.arranged} />
 </Module>

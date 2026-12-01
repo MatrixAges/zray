@@ -5,13 +5,16 @@ import type { Input } from "../../resources/prepare/model"
 import type { Facts } from "../output/model"
 import type { Output } from "./model"
 
-export type Execute = Input & {
+export type OperandRequest = Input & {
     writer: AstWriter,
-    value: u32,
+    value: u32
+}
+
+export type Execute = OperandRequest & {
     returned?: Facts
 }
 
-export type ReturnRequest = Execute.Omit("returned") & {
+export type ReturnRequest = OperandRequest.Omit("active_iteration") & {
     returned: Facts
 }
 

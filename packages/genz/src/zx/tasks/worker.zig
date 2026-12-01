@@ -2,14 +2,13 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
-const view = @import("../../node/view.zig");
 const Lower = @import("../lower.zig");
 const rows = @import("../construction/publication.zig");
 const reuse = @import("../scope/reuse.zig");
 const scope = @import("../functions/scope.zig");
 const entry = @import("generated_execute_task_worker");
 
-pub fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!node.ExpressionId {
+fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!std.meta.Child(entry.Output) {
     const Input = std.meta.Child(entry.Input);
     var scratch: std.heap.ArenaAllocator = .init(self.workspace);
     var buffer: [std.heap.page_size_min]u8 = undefined;
@@ -36,14 +35,15 @@ pub fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!node.Expres
         .process = process,
     };
 
-    return @fromBackingInt(try execute(entry, self, &worker, memory.allocator(), &input));
+    // Capture IDs borrow the parent program. The result descriptor lives in scratch.
+    return (try execute(entry, self, &worker, memory.allocator(), &input)).*;
 }
 
 fn Store(comptime fragment: type, comptime name: []const u8) type {
     return std.meta.Child(@FieldType(fragment.zx_pending, name));
 }
 
-fn execute(comptime fragment: type, parent: *Lower, worker: *Lower, allocator: std.mem.Allocator, input: fragment.Input) Lower.Error!u32 {
+fn execute(comptime fragment: type, parent: *Lower, worker: *Lower, allocator: std.mem.Allocator, input: fragment.Input) Lower.Error!fragment.Output {
     const Snapshot = Store(fragment, "store_0");
     const Binding = Store(fragment, "store_1");
     var bindings: Binding = &std.mem.zeroes(std.meta.Child(Binding));
@@ -142,11 +142,30 @@ pub fn lowerComparator(self: *Lower, id: u32, child: u32, errors: ?[]const []con
     return .{ .declaration = declaration, .io = worker.uses_io, .process = worker.uses_process };
 }
 
+pub fn launchIn(comptime workflow: type, lowering: *Lower, allocator: std.mem.Allocator, input: workflow.Input) Lower.Error!workflow.Output {
+    const Slot = Store(workflow, "store_0");
+
+    const Host = struct {
+        lowering: *Lower,
+        launch: Launch(Slot) = .{},
+        store_0: *Slot,
+        pub fn commit(self: *@This(), pending: workflow.zx_pending) Lower.Error!void {
+            if (pending.store_0) |request| self.store_0.* = try self.launch.commit(self.lowering, request);
+        }
+    };
+
+    var slot: Slot = undefined;
+    var host: Host = .{ .lowering = lowering, .store_0 = &slot };
+    slot = &host.launch.state;
+
+    return workflow.executeIn(allocator, input, &host) catch |err| return rows.failure(err);
+}
+
 pub fn Launch(comptime Slot: type) type {
     return struct {
-        const State = std.meta.Child(Slot);
+        const Record = std.meta.Child(Slot);
 
-        state: State = .{
+        state: Record = .{
             .task = null,
             .worker = 0,
             .process = false,
@@ -158,11 +177,9 @@ pub fn Launch(comptime Slot: type) type {
         },
         pub fn commit(self: *@This(), parent: *Lower, pending: Slot) Lower.Error!Slot {
             if (pending.task) |id| {
-                const captures = parent.program.expression(@fromBackingInt(id)).value.task.captures;
                 const stack = parent.stack_symbols.current();
                 const process = parent.entry_flags.body_process;
 
-                self.state.symbols = view.slice(@FieldType(State, "symbols"), captures);
                 self.state.names = parent.names;
                 self.state.count = stack.count;
                 self.state.keys = stack.keys.items;
@@ -171,7 +188,10 @@ pub fn Launch(comptime Slot: type) type {
                 parent.uses_allocator = true;
                 parent.uses_io = true;
                 parent.uses_process = parent.uses_process or process;
-                self.state.worker = @backingInt(try lower(parent, @fromBackingInt(id), process));
+
+                const worker = try lower(parent, @fromBackingInt(id), process);
+                self.state.symbols = worker.captures;
+                self.state.worker = worker.worker;
             } else {
                 for (self.state.symbols) |symbol| parent.used[symbol] = true;
             }
@@ -195,16 +215,6 @@ pub const TaskStart = struct {
     }
 
     const workflow = @import("generated_execute_task_start");
-    const Slot = Store(workflow, "store_0");
-
-    const Host = struct {
-        lowering: *Lower,
-        launch: Launch(Slot) = .{},
-        store_0: *Slot,
-        pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
-            if (pending.store_0) |request| self.store_0.* = try self.launch.commit(self.lowering, request);
-        }
-    };
 
     fn run(self: *Lower, id: ir.ExprId, concurrent: bool, name: ?[]const u8) Lower.Error!std.meta.Child(workflow.Output) {
         var scratch: std.heap.ArenaAllocator = .init(self.workspace);
@@ -223,10 +233,7 @@ pub const TaskStart = struct {
             .name = name,
         };
 
-        var slot: Slot = undefined;
-        var host: Host = .{ .lowering = self, .store_0 = &slot };
-        slot = &host.launch.state;
-        const output = workflow.executeIn(memory.allocator(), &input, &host) catch |err| return rows.failure(err);
+        const output = try launchIn(workflow, self, memory.allocator(), &input);
 
         return output.*;
     }

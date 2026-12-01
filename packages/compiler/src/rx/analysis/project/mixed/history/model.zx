@@ -1,35 +1,21 @@
-import type { ReadColumn } from "memory"
-import type { ColumnPair } from "../../../../../zx/ir/compare/model"
 import type { Range as ComparedRange } from "../../../../../zx/ir/compare/range"
 import type { Inputs as SourceInputs } from "../../history/model"
 import type { Input as Dependencies } from "./changed"
-import type { Extent } from "./extent"
-import type { Link } from "./link_model"
+import type { Surfaces } from "./link_model"
 import type { Input as Capture } from "./snapshot"
-
-export type Alignment = {
-    extent_left: Extent,
-    extent_right: Extent,
-    columns: ColumnPair
-}
-
-export type FunctionRange = {
-    first: u64,
-    previous_first: u64,
-    linked: bool,
-    store: bool
-}
+import type { Checkpoints } from "./table_layout"
 
 export type Reanalysis = {
-    alignment: Alignment,
+    earlier: Checkpoints,
     dependencies: Dependencies,
     compiled_dependency: bool,
-    functions: FunctionRange,
-    comparison?: Comparison
+    store: bool,
+    functions: ComparedRange,
+    surfaces?: Surfaces
 }
 
 export type Comparison = {
-    link: Link,
+    surfaces: Surfaces,
     functions: ComparedRange
 }
 
@@ -51,9 +37,13 @@ export type Recorded = {
 
 export type Record = {
     capture: Capture,
+    position: u64,
+    first: u64,
     target: RecordTarget,
     analysis?: Reanalysis
 }
+
+export type AssessmentInput = [Capture, Reanalysis, u64[], u64, u64]
 
 export enum Assessment {
     Misaligned,
@@ -72,9 +62,8 @@ export type Graph = {
 
 export type Earlier = {
     inputs: SourceInputs,
-    checkpoint: ReadColumn,
+    checkpoints: Checkpoints,
     graph: Graph,
-    alignment: Alignment,
     functions: ComparedRange
 }
 

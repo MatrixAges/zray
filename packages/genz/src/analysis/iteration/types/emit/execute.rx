@@ -17,18 +17,15 @@
         <Call fn="../../../../ast/rows/origin" in={$in.writer} />
 
         <Call
-            module="build"
-            in={{
-                types: $in.source.types,
-                plan: $ctx.types.plan,
-                prepared: $ctx.types.layouts,
-                ...$ctx.origin.pick([
-                    "expression_base",
-                    "field_base",
-                    "serial"
-                ])
-            }}
+            fn="build_input"
+            in={[
+                $in.source.types,
+                $ctx.types,
+                $ctx.origin
+            ]}
         />
+
+        <Call module="build" />
 
         <Call fn="../../../statements/rows.requireAllocation" in={$ctx.build.valid} />
 
@@ -120,10 +117,13 @@
         ]}
     />
 
-    <Return
-        value={{
-            root: $ctx.type_expression,
-            span: 0
-        }}
+    <Call
+        fn="../../../../ast/statements/published"
+        in={[
+            $ctx.type_expression,
+            0
+        ]}
     />
+
+    <Return value={$ctx.published} />
 </Module>

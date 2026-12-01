@@ -10,7 +10,7 @@ const indexed = @import("../../parse_cache.zig").indexed_enabled;
 const publication = @import("../publication/host.zig");
 const function_rows = @import("../../artifact.zig").FunctionPublication;
 const exports = @import("../../public_exports.zig");
-const restore = @import("../../semantic_cache/restore.zig");
+const restore = @import("../../semantic_cache/restoring/run.zig");
 const cache_entries = @import("../../semantic_cache/entries.zig");
 const errorSet = @import("../../project.zig").executionError;
 const generated = @import("parser_options").generated_parser;
@@ -37,7 +37,7 @@ const Body = struct {
     declared: bool,
     check_ownership: bool,
     cached: ?*const cache_entries.Entry = null,
-    restored: ?restore.Restored = null,
+    restored: ?restore.Result = null,
     program: ir.Program = undefined,
     installation: if (generated) @import("body.zig").Installation else void = undefined,
     exports: if (generated) @import("body.zig").ExportView else void = undefined,
@@ -58,7 +58,13 @@ const StoreHost = struct {
                 _ = try project.cache_context.compute(project.allocator, if (effect.root.?) project.options.context else null);
             },
             .Restore => {
-                if (try restoreBody(body, body.cached.?)) host.publishPlan(effect);
+                body.restored = try restore.run(body.cached.?, body.project, body.frame);
+
+                if (body.restored) |*value| {
+                    body.program = value.program;
+
+                    host.publishPlan(effect);
+                }
             },
             .RecordReuse => body.project.semantic_cache.?.reused += 1,
             .RecordAnalysis => body.project.semantic_cache.?.analyzed += 1,
@@ -207,37 +213,6 @@ fn seed(body: *Body, input: anytype) zx.Error!void {
     try publishSeedExports(body);
     try project.modules.append(project.allocator, record(body, plan.body, plan.own_function));
     if (body.entry) retainEntry(body);
-}
-
-fn restoreBody(self: *Body, cached: *const cache_entries.Entry) std.mem.Allocator.Error!bool {
-    const project = self.project;
-    const frame = self.frame;
-    const path = self.unit.path;
-
-    self.restored = try restore.restore(cached, .{
-        .allocator = project.allocator,
-        .backing = project.arena.child_allocator,
-        .payloads = project.restored_payloads.?,
-        .types = &project.types,
-        .origins = &project.nominal_origins,
-        .functions = &project.functions,
-        .verified = &project.verified,
-        .native_modules = project.native_modules.view(),
-        .aliases = frame.aliases.items,
-        .imports = frame.imports.items,
-        .members = frame.export_functions.items,
-        .constant_imports = frame.constant_imports.items,
-        .dependencies = frame.dependencies.items,
-        .path = path,
-    });
-
-    if (self.restored) |*value| {
-        self.program = value.program;
-
-        return true;
-    }
-
-    return false;
 }
 
 fn analyzeParsed(body: *Body) zx.Error!void {

@@ -17,35 +17,7 @@
         <Call module="plan" />
         <Call module="prepare" />
 
-        <If on={$ctx.plan.store != null}>
-            <Call module="../../store/adapter/build" in={$ctx.plan.store} />
-
-            <Call
-                module="emit"
-                in={{
-                    ...$ctx.plan.pick([
-                        "frame",
-                        "writer",
-                        "target",
-                        "output_type",
-                        "convert",
-                        "finish",
-                        "unwrap_empty"
-                    ]),
-                    argument: $ctx.prepare,
-                    store: $ctx.build.expression,
-                    uses_context: $ctx.build.uses_context
-                }}
-            />
-
-            <If on={$in.local != null}>
-                <Call fn="compact_borrowed" in={$ctx.emit} />
-
-                <Return value={$ctx.compact_borrowed} />
-            </If>
-
-            <Return value={$ctx.emit} />
-        </If>
+        <Call module="prepare_store" in={$ctx.plan.store} />
 
         <Call
             module="emit"
@@ -60,8 +32,9 @@
                     "unwrap_empty"
                 ]),
                 argument: $ctx.prepare,
-                store: null,
-                uses_context: false
+                store: $ctx.prepare_store == null ? null : $ctx.prepare_store.expression,
+                uses_context:
+                    $ctx.prepare_store != null && $ctx.prepare_store.uses_context
             }}
         />
 

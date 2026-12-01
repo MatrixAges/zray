@@ -8,8 +8,6 @@ pub const Origin = struct { expanded: zx.Span, reference: zx.Span, path: []const
 pub const Location = struct { path: []const u8, source: []const u8, offset: usize, reference: ?zx.Span = null };
 
 pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *zx.Reporter) zx.Error![]const Reference {
-    if (std.mem.indexOf(u8, source, "templateFile") == null) return &.{};
-
     if (comptime indexed) {
         const diagnostics = @import("../parse.zig").Diagnostics;
 
@@ -20,6 +18,7 @@ pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *z
         };
 
         if (output.diagnostic.message.len != 0) return diagnostics.report(allocator, reporter, output.diagnostic);
+        if (output.references.len == 0) return &.{};
 
         const result = try allocator.alloc(Reference, output.references.len);
 
@@ -32,6 +31,8 @@ pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *z
 
         return result;
     }
+
+    if (std.mem.indexOf(u8, source, "templateFile") == null) return &.{};
 
     const generated = @import("generated_resource_scan");
     const lexed = try @import("lexer").lex(allocator, source, reporter);
@@ -164,6 +165,35 @@ const Indexed = struct {
             else => unreachable,
         };
     }
+
+    const locator = @import("generated_resource_locate");
+    const Remapped = @typeInfo(@typeInfo(@TypeOf(locator.executeValue)).@"fn".return_type.?).error_union.payload;
+
+    fn remap(allocator: std.mem.Allocator, rows: []const Origin, offset: usize, issue: ?zx.Diagnostic) std.mem.Allocator.Error!Remapped {
+        const Input = std.meta.Child(locator.Input);
+        const Report = std.meta.Child(@typeInfo(@FieldType(Input, "report")).optional.child);
+        const starts = zx.memory.borrowNestedColumn(usize, &.{ "expanded", "start" }, rows);
+        const ends = zx.memory.borrowNestedColumn(usize, &.{ "expanded", "end" }, rows);
+        const references_ends = zx.memory.borrowNestedColumn(usize, &.{ "reference", "end" }, rows);
+        const references_starts = zx.memory.borrowNestedColumn(usize, &.{ "reference", "start" }, rows);
+        const paths = zx.memory.borrowTextColumn("path", rows);
+        const contents = zx.memory.borrowTextColumn("source", rows);
+
+        return locator.executeValue(allocator, &.{
+            .count = rows.len,
+            .offset = offset,
+            .starts = zx.columns.pointer(@FieldType(Input, "starts"), &starts),
+            .ends = zx.columns.pointer(@FieldType(Input, "ends"), &ends),
+            .reference_ends = zx.columns.pointer(@FieldType(Input, "reference_ends"), &references_ends),
+            .report = if (issue) |finding| &.{
+                .end = finding.span.end,
+                .message = finding.message,
+                .paths = zx.columns.pointer(@FieldType(Report, "paths"), &paths),
+                .contents = zx.columns.pointer(@FieldType(Report, "contents"), &contents),
+                .reference_starts = zx.columns.pointer(@FieldType(Report, "reference_starts"), &references_starts),
+            } else null,
+        }) catch |err| expansionError(err);
+    }
 };
 
 const Selection = struct { path: []const u8, content: ?[]const u8 = null };
@@ -265,17 +295,7 @@ fn expandSeed(allocator: std.mem.Allocator, source: project.Source, refs: []cons
 pub fn locate(source: project.Source, offset: usize) Location {
     if (comptime indexed) {
         const rows = source.template_origins;
-        const starts = zx.memory.borrowNestedColumn(usize, &.{ "expanded", "start" }, rows);
-        const ends = zx.memory.borrowNestedColumn(usize, &.{ "expanded", "end" }, rows);
-        const references_ends = zx.memory.borrowNestedColumn(usize, &.{ "reference", "end" }, rows);
-
-        const picked = @import("generated_resource_locate").executeValue(.failing, &.{
-            .count = rows.len,
-            .offset = offset,
-            .starts = @ptrCast(&starts),
-            .ends = @ptrCast(&ends),
-            .reference_ends = @ptrCast(&references_ends),
-        }) catch unreachable;
+        const picked = Indexed.remap(.failing, rows, offset, null) catch unreachable;
 
         return if (picked.row) |index| selected: {
             const origin = rows[@intCast(index)];
@@ -299,8 +319,23 @@ pub fn locate(source: project.Source, offset: usize) Location {
 }
 
 pub fn diagnostic(allocator: std.mem.Allocator, source: project.Source, issue: zx.Diagnostic) std.mem.Allocator.Error!zx.Diagnostic {
-    const origin = locate(source, issue.span.start);
     var result = issue;
+
+    if (comptime indexed) {
+        var scratch = std.heap.ArenaAllocator.init(allocator);
+
+        defer scratch.deinit();
+
+        const mapped = (try Indexed.remap(scratch.allocator(), source.template_origins, issue.span.start, issue)).diagnostic.?;
+
+        result.span = zx.syntax.header.span(mapped);
+
+        if (mapped.message) |message| result.message = try allocator.dupe(u8, message);
+
+        return result;
+    }
+
+    const origin = locate(source, issue.span.start);
 
     if (origin.reference) |reference| {
         const position = zx.source.locate(origin.source, origin.offset);

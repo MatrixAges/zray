@@ -75,20 +75,10 @@ traced: std.AutoHashMapUnmanaged(u64, void) = .empty,
 changed: ?*std.ArrayList(u64) = null,
 marked: ?*std.ArrayList(Mark) = null,
 grew: bool = false,
-/// Records contributions and demands without meeting them into the summaries, which other bodies of the same round
-/// read; the round applies them once every body ran.
-deferred: bool = false,
-/// Every summary level the analysis read, when given: an analysis that reads the same levels again reaches the same
-/// result, so the list tells whether a result still holds without analyzing the body again.
-record_reads: bool,
-reads: std.ArrayList(Read) = .empty,
-/// Set when recording a read ran out of memory. Levels recurse deeply and only that record allocates, so they return
-/// plain levels and each public step reports the failure once it returns.
-failed: bool = false,
-pub fn initialize(allocator: std.mem.Allocator, unit: Unit, passes: PassesRef, slots: Slots, summaries: *Summaries, record_reads: bool) std.mem.Allocator.Error!Self {
+pub fn initialize(allocator: std.mem.Allocator, unit: Unit, passes: PassesRef, slots: Slots, summaries: *Summaries) std.mem.Allocator.Error!Self {
     const levels = try allocator.alloc(Known, passes.sites.slot_first[passes.sites.slot_first.len - 1] - passes.sites.slot_first[unit.symbols.count()]);
 
-    return .{ .allocator = allocator, .expressions = unit.expressions, .order = &passes.order, .sites = &passes.sites, .slots = slots, .summaries = summaries, .input = unit.input, .function = unit.function, .growth = unit.growth, .operations = passes.operations, .rows = passes.rows, .levels = levels, .record_reads = record_reads };
+    return .{ .allocator = allocator, .expressions = unit.expressions, .order = &passes.order, .sites = &passes.sites, .slots = slots, .summaries = summaries, .input = unit.input, .function = unit.function, .growth = unit.growth, .operations = passes.operations, .rows = passes.rows, .levels = levels };
 }
 
 fn close(self: *Self) std.mem.Allocator.Error!void {
@@ -126,25 +116,17 @@ fn close(self: *Self) std.mem.Allocator.Error!void {
             }
         }
     }
-
-    try self.settled();
-}
-
-fn settled(self: Self) std.mem.Allocator.Error!void {
-    if (self.failed) return error.OutOfMemory;
 }
 
 pub const Settlement = struct {
     passed: []const Contribution,
     output: []const Level,
     changed: []const u64,
-    reads: []const Read,
 };
 
 pub const Demand = struct {
     marks: []const Mark,
     changed: []const u64,
-    reads: []const Read,
 };
 
 /// Retained results go to owner. Worklist notifications last for this analysis.
@@ -153,40 +135,37 @@ pub fn settle(self: *Self, owner: std.mem.Allocator, count: usize) std.mem.Alloc
     var passed: std.ArrayList(Contribution) = .empty;
     const values = try owner.alloc(Level, count);
 
+    errdefer owner.free(values);
+
+    errdefer {
+        for (passed.items) |item| owner.free(item.levels);
+
+        passed.deinit(owner);
+    }
+
     try self.close();
-    try self.arguments(&changed, &passed);
-    try self.output(values);
+    try self.arguments(owner, &changed, &passed);
+
+    self.output(values);
 
     return .{
         .changed = changed.items,
-        .passed = try copyContributions(owner, passed.items),
+        .passed = try passed.toOwnedSlice(owner),
         .output = values,
-        .reads = try owner.dupe(Read, self.reads.items),
     };
 }
 
-pub fn copyContributions(owner: std.mem.Allocator, passed: []const Contribution) std.mem.Allocator.Error![]const Contribution {
-    const values = try owner.alloc(Contribution, passed.len);
-
-    for (passed, values) |item, *target| target.* = .{ .callee = item.callee, .levels = try owner.dupe(Level, item.levels) };
-
-    return values;
-}
-
-/// The output slots every return guarantees.
-fn output(self: *Self, values: []Level) std.mem.Allocator.Error!void {
+fn output(self: *Self, values: []Level) void {
     @memset(values, if (self.order.results.items.len == 0) .none else .all);
 
     for (self.order.results.items) |result| {
         for (values, 0..) |*value, slot| value.* = value.meet(self.level(result, @intCast(slot)));
     }
-
-    return self.settled();
 }
 
 /// Meets what each call in this body passes into every callee input summary; lists the callees that weakened.
 /// Lists every contribution in `passed`, in the order it was met, so a later analysis of the same state can replay it.
-fn arguments(self: *Self, changed: *std.ArrayList(u64), passed: *std.ArrayList(Contribution)) std.mem.Allocator.Error!void {
+fn arguments(self: *Self, owner: std.mem.Allocator, changed: *std.ArrayList(u64), passed: *std.ArrayList(Contribution)) std.mem.Allocator.Error!void {
     for (self.operations) |id| {
         const invocation = switch (self.row(id).value) {
             .call => |invocation| invocation,
@@ -194,51 +173,23 @@ fn arguments(self: *Self, changed: *std.ArrayList(u64), passed: *std.ArrayList(C
         };
 
         const callee = @backingInt(invocation.function);
-        const levels = try self.allocator.alloc(Level, self.summaries.input[callee].len);
+        const levels = try owner.alloc(Level, self.summaries.input[callee].len);
+
+        errdefer owner.free(levels);
 
         for (levels, 0..) |*value, slot| {
             value.* = self.level(invocation.argument, @intCast(slot));
 
-            if (!self.deferred) try meet(self.allocator, self.summaries, @intCast(callee), @intCast(slot), value.*, changed);
+            try meet(self.allocator, self.summaries, @intCast(callee), @intCast(slot), value.*, changed);
         }
 
-        try passed.append(self.allocator, .{ .callee = @intCast(callee), .levels = levels });
+        try passed.append(owner, .{ .callee = @intCast(callee), .levels = levels });
     }
-
-    return self.settled();
 }
 
 /// One summary level an analysis read.
-pub const Read = if (generated_analysis) @import("program/visits.zig").Analysis.Row("reads") else struct { table: Table, function: u32, slot: u32, value: Level };
+pub const Read = if (generated_analysis) @import("program/visits.zig").Analysis.Row("reads") else void;
 pub const Table = enum(u8) { input, output, inputs, outputs };
-
-/// Whether every level `reads` lists still holds in `summaries`.
-pub fn unchanged(summaries: *const Summaries, reads: []const Read) bool {
-    for (reads) |entry| {
-        const values = switch (entry.table) {
-            .input => summaries.input[entry.function],
-            .output => summaries.output[entry.function],
-            .inputs => summaries.inputs[entry.function],
-            .outputs => summaries.outputs[entry.function],
-        };
-
-        if (Level.load(&values[entry.slot]) != entry.value) return false;
-    }
-
-    return true;
-}
-
-/// Reads one summary level, which a background analysis reads while the worklist may store it.
-fn read(self: *Self, table: Table, function: usize, values: []const Level, slot: u32) Level {
-    const value = Level.load(&values[slot]);
-
-    if (self.record_reads) self.reads.append(self.allocator, .{ .table = table, .function = @intCast(function), .slot = slot, .value = value }) catch {
-        self.failed = true;
-    };
-
-    return value;
-}
-
 /// What one call passes into each input slot of its callee, met in slot order.
 pub const Contribution = struct { callee: u32, levels: []const Level };
 
@@ -313,8 +264,6 @@ fn renewals(self: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error![
         }
     }.less);
 
-    try self.settled();
-
     return result.items;
 }
 
@@ -371,28 +320,17 @@ pub fn plan(self: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!P
     const values = try allocator.alloc(Flags, self.expressions.count());
 
     errdefer allocator.free(values);
-
-    try self.flags(values);
+    self.flags(values);
 
     const renewed = try self.renewals(allocator);
 
-    errdefer {
-        for (renewed) |entry| allocator.free(entry.path);
-
-        allocator.free(renewed);
-    }
-
-    const transfers = try @import("function/seed_transfer.zig").build(self, allocator, values);
-
-    errdefer allocator.free(transfers);
-
-    return .{ .flags = values, .renewals = renewed, .transfers = transfers, .slot_first = try allocator.dupe(u32, self.sites.slot_first[self.sites.symbols.count()..]) };
+    return .{ .flags = values, .renewals = renewed };
 }
 
 /// How each list update lowers: appends check the frontier of a headered target, pops of a unique headered target hand
 /// the frontier back, element writes of a unique target happen in place and those of a shared headered target copy into
 /// a growth buffer, and a demanded plain list gets a growth copy.
-fn flags(self: *Self, values: []Flags) std.mem.Allocator.Error!void {
+fn flags(self: *Self, values: []Flags) void {
     @memset(values, .{});
 
     var wanted = self.growth.normalized.iterator();
@@ -452,8 +390,6 @@ fn flags(self: *Self, values: []Flags) std.mem.Allocator.Error!void {
             else => {},
         }
     }
-
-    return self.settled();
 }
 
 const State = struct { parameter: ir.SymbolId, condition: ?ir.SymbolId, initial: ir.ExprId, body: ir.ExprId };
@@ -553,7 +489,7 @@ fn emptyList(self: Self, id: ir.ExprId) bool {
 
 fn definition(self: *Self, symbol: ir.SymbolId, slot: u32) Level {
     return switch (self.order.definition(symbol)) {
-        .input => if (slot < self.input.len) self.read(.input, self.function.?, self.input, slot) else .none,
+        .input => if (slot < self.input.len) self.input[slot] else .none,
         .value => |id| self.level(id, slot),
         .part => |part| self.level(part.value, self.slots.member(self.row(part.value).type_id, part.index).offset + slot),
         .carried => |id| self.carried.get(id).?[slot],
@@ -614,7 +550,7 @@ fn node(self: *Self, id: ir.ExprId, slot: u32) Level {
             const callee = @backingInt(invocation.function);
             const outputs = self.summaries.output[callee];
 
-            break :blk if (slot < outputs.len) self.read(.output, callee, outputs, slot) else .none;
+            break :blk if (slot < outputs.len) outputs[slot] else .none;
         },
         else => .none,
     };
@@ -674,7 +610,7 @@ pub fn demand(self: *Self, owner: std.mem.Allocator) std.mem.Allocator.Error!Dem
                 const callee = @backingInt(invocation.function);
 
                 for (0..self.summaries.inputs[callee].len) |slot| {
-                    const want = self.read(.inputs, callee, self.summaries.inputs[callee], @intCast(slot));
+                    const want = self.summaries.inputs[callee][slot];
 
                     if (want != Level.none) try self.trace(.{
                         .id = invocation.argument,
@@ -690,7 +626,7 @@ pub fn demand(self: *Self, owner: std.mem.Allocator) std.mem.Allocator.Error!Dem
     }
 
     if (self.function) |function| for (0..self.summaries.outputs[function].len) |slot| {
-        const want = self.read(.outputs, function, self.summaries.outputs[function], @intCast(slot));
+        const want = self.summaries.outputs[function][slot];
 
         if (want == Level.none) continue;
 
@@ -703,12 +639,9 @@ pub fn demand(self: *Self, owner: std.mem.Allocator) std.mem.Allocator.Error!Dem
         });
     };
 
-    try self.settled();
-
     return .{
         .marks = try owner.dupe(Mark, marked.items),
         .changed = changed.items,
-        .reads = try owner.dupe(Read, self.reads.items),
     };
 }
 
@@ -940,7 +873,7 @@ pub const Mark = if (generated_analysis) @import("program/visits.zig").Analysis.
 
 fn mark(self: *Self, value: Mark) std.mem.Allocator.Error!void {
     try self.marked.?.append(self.allocator, value);
-    if (!self.deferred) try applyMark(self.allocator, self.summaries, value, self.changed.?);
+    try applyMark(self.allocator, self.summaries, value, self.changed.?);
 }
 
 pub fn replayMarksSeed(allocator: std.mem.Allocator, summaries: *Summaries, marks: []const Mark) std.mem.Allocator.Error![]const u64 {

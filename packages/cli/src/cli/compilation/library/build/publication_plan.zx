@@ -1,0 +1,25 @@
+import resolve from "../../../standard/path/resolve_platform"
+
+import type { Input as Build, PublicationPlan, StagingLease } from "./model"
+
+export type Input = Build.Pick("cwd", "output", "windows", "managed_paths") & {
+    lease: StagingLease
+}
+
+export type Output = PublicationPlan
+
+export default function (in: Input): Output {
+    const destination = resolve([
+        [
+            in.cwd,
+            in.output
+        ],
+        in.windows
+    ])
+
+    return {
+        destination,
+        staging: in.lease.path,
+        managed_paths: in.managed_paths
+    }
+}

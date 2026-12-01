@@ -1,0 +1,20 @@
+import { index_usage, init_usage, install_usage, manifest_usage } from "./const"
+import { Action } from "./model"
+
+import type { Report } from "./model"
+
+export type Input = Action
+
+export type Output = Report
+
+export default function (in: Input): Output {
+    return {
+        success: false,
+        diagnostic: match in {
+            Action.PackageIndexUsage => index_usage,
+            Action.PackageInit => init_usage,
+            Action.PackageInstall => install_usage,
+            _ => `${manifest_usage}${init_usage}${install_usage}`
+        }
+    }
+}

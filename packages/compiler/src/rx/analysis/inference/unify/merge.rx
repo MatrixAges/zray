@@ -30,10 +30,10 @@
         <If on={$ctx.prepare.action != Application.Action.Adopt}>
             <Call
                 module="run"
-                in={{
-                    ...$ctx.merge_request.walk,
-                    initial: $ctx.prepare
-                }}
+                in={[
+                    $ctx.merge_request.walk,
+                    $ctx.prepare
+                ]}
             />
 
             <Return value={$ctx.run} />

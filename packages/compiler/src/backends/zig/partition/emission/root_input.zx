@@ -1,0 +1,17 @@
+import type { Root as Layout } from "../layout/model"
+import type { Input as Job, Root } from "./render_model"
+
+export type Input = [Job, Layout]
+
+export type Output = Root
+
+export default function (in: Input): Output {
+    const [job, layout] = in
+
+    return {
+        paths: job.paths,
+        names: job.names,
+        callees: layout.callees,
+        destination: job.job.destination + 1
+    }
+}

@@ -1,0 +1,32 @@
+import resolve from "../../standard/path/resolve"
+import { inventory_name } from "../publication/const"
+
+import type { CompiledSelection } from "library_workflow_host"
+import type { CompiledLoad } from "./model"
+
+export type Input = {
+    root: string,
+    library: string,
+    selection: CompiledSelection
+}
+
+export type Output = CompiledLoad
+
+export default function (in: Input): Output {
+    const { root, library, selection } = in
+
+    return {
+        selection,
+        artifact: resolve([
+            root,
+            library
+        ]),
+        inventory: match {
+            selection.legacy => resolve([
+                root,
+                inventory_name
+            ]),
+            _ => null
+        }
+    }
+}

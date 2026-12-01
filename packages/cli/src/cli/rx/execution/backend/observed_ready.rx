@@ -41,9 +41,18 @@
 
     <If on={$in.observed_result != null && $in.registration != null}>
         <Call
-            fn="observed_artifacts"
+            fn="artifact_name"
             in={{
                 observed: $in.observed_result,
+                target: $in.artifact_target,
+                dynamic: $in.node
+            }}
+        />
+
+        <Call
+            fn="observed_artifacts"
+            in={{
+                observed: $ctx.artifact_name,
                 separator: $in.separator,
                 assembly: $in.assembly != null
             }}

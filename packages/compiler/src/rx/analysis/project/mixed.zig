@@ -3,7 +3,8 @@ const frontend = @import("frontend");
 const rx = @import("rx");
 const Module = @import("../module.zig");
 const Metadata = @import("../module_compile.zig").Metadata;
-const Frame = @import("history.zig").Frame;
+const History = @import("history.zig");
+const Frame = History.Frame;
 const State = @import("mixed/state.zig");
 const Inputs = @import("prepare.zig").CallInputs;
 const Ahead = @import("mixed/ahead.zig");
@@ -69,10 +70,10 @@ const Transaction = struct {
     fn execute(self: *Transaction) Error!void {
         if (comptime generated) {
             const entry = @import("generated_rx_execute_mixed");
-            const columns = @import("history/columns.zig");
+            const memory = @import("zx").memory;
             const graph = &self.derived.dependencies;
-            const batch_ends = columns.words(std.mem.sliceAsBytes(graph.batch_ends));
-            const order = columns.words(std.mem.sliceAsBytes(graph.order));
+            const batch_ends = memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(History.Word, std.mem.sliceAsBytes(graph.batch_ends)));
+            const order = memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(History.Word, std.mem.sliceAsBytes(graph.order)));
 
             const input: std.meta.Child(entry.Input) = .{
                 .batch_ends = @ptrCast(&batch_ends),
@@ -288,7 +289,7 @@ fn collectExports(state: *State, requested: []const Export, roots: []const usize
         const rule = @import("generated_rx_mixed_exports");
         const memory = @import("zx").memory;
         const names = memory.borrowTextColumn("name", requested);
-        const rows = @import("history/columns.zig").words(std.mem.sliceAsBytes(roots));
+        const rows = memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(History.Word, std.mem.sliceAsBytes(roots)));
 
         const input: std.meta.Child(rule.Input) = .{
             .roots = @ptrCast(&rows),

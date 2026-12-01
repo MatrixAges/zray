@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 
@@ -6,12 +7,13 @@ import lowerType from "../../types/type_expression"
 import { Operation as Borrow } from "../borrow/model"
 import { Operation } from "../conversion/model"
 import { Requirement } from "../conversion/output/model"
+import iterationType from "./iteration_type"
 import { Mode } from "./model"
 
 import type { Input, Resolved as Output } from "./model"
 
 export default function (in: Input): Output {
-    const { frame, mode, with_operands } = in
+    const { frame, mode, with_operands, active_children } = in
 
     const empty: u32[] = []
 
@@ -26,8 +28,11 @@ export default function (in: Input): Output {
             const id = in.types[row]
             const base = match {
                 row == 0 && mode != Mode.Leaves => in.root,
-                mode == Mode.Input =>
-                    host.materializeType(frame, id, StoredType.IterationType),
+                mode == Mode.Input => iterationType([
+                    frame,
+                    id,
+                    active_children != null
+                ]),
                 mode == Mode.Leaves => lowerType([
                     frame,
                     id,
@@ -57,11 +62,18 @@ export default function (in: Input): Output {
             if (with_operands) {
                 const value = match mode {
                     Mode.Input => match in.operations[row] {
-                        Operation.Buffer => host.materializeType(
-                            frame,
-                            id,
-                            StoredType.IterationItem
-                        ),
+                        Operation.Buffer => match {
+                            active_children != null => host.materializeType(
+                                frame,
+                                active_children[integers.widen(id)],
+                                StoredType.ActiveIterationType
+                            ),
+                            _ => host.materializeType(
+                                frame,
+                                id,
+                                StoredType.IterationItem
+                            )
+                        },
                         _ => 0
                     },
                     _ => match in.requirements[row] {

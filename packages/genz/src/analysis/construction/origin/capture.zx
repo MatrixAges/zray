@@ -3,33 +3,30 @@ import { astExpressionCount } from "../../../ast/rows/counts"
 import { Mode } from "../model"
 import normalize from "./tuple"
 
-import type { AstWriter } from "ast_rows"
-import type { Ast, Origin } from "../model"
+import type { Execute } from "../execute_model"
+import type { Origin } from "../model"
+import type { Output as Shape } from "../shape"
 
-export type Input = {
-    writer: AstWriter,
-    ast: Ast,
-    value: u32,
-    mode: Mode,
-    enabled: bool,
-    is_tuple: bool,
-    arity: u64
-}
+export type Input = [Execute, Shape, Mode]
 
 export type Output = Origin?
 
 export default function (in: Input): Output {
+    const [source, shape, mode] = in
+
+    const enabled = source.preparation.target == null || shape.selected
+
     const skip = (
-        - !in.enabled
-        - or !in.is_tuple
-        - or in.mode == Mode.Heap
+        - !enabled
+        - or !shape.is_tuple
+        - or mode == Mode.Heap
     )
 
     if (skip) {
         return null
     }
 
-    const base = astExpressionCount(in.writer)
+    const base = astExpressionCount(source.writer)
 
     const context = initialize({
         expression_base: base,
@@ -40,10 +37,10 @@ export default function (in: Input): Output {
 
     const result = normalize({
         context,
-        table: in.ast,
-        value: in.value,
+        table: source.ast,
+        value: source.value,
         enabled: true,
-        arity: in.arity
+        arity: shape.arity
     })
 
     return {

@@ -1,4 +1,5 @@
-import type { Phase } from "../../replay/shortcut/phase"
+import type { Cursor, Replacements } from "../../replay/shortcut/model"
+import type { Feedback } from "../../work/round/model"
 
 export enum Kind {
     Settle,
@@ -7,23 +8,14 @@ export enum Kind {
 }
 
 export enum Step {
-    PrepareStorage,
-    PrepareIdentities,
-    PrepareReplay,
-    PrepareBodies,
-    PrepareWorkers,
-    PrepareQueue,
-    BindMemoRows,
+    OpenRounds,
     BeginRound,
     ClaimBody,
     VisitBody,
-    PublishRound,
     FinishRound,
-    BeginReplay,
     ScanReplay,
     RecoverVisit,
-    PublishReplay,
-    FinishReplay
+    PublishReplay
 }
 
 export type Request = {
@@ -31,16 +23,20 @@ export type Request = {
     kind?: Kind,
     exhausted?: bool,
     body?: u64,
-    phase?: Phase,
-    recovered?: u32
+    publish?: bool,
+    previous?: Feedback,
+    cursor?: Cursor,
+    recovered?: u32,
+    replacements?: Replacements
 }
 
 export type Result = {
-    available: bool,
     body?: u64,
     grew: bool,
     exhausted: bool,
-    phase: Phase,
+    feedback?: Feedback,
+    cursor: Cursor,
+    replacements: Replacements,
     recovered?: u32
 }
 

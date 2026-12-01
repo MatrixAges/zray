@@ -7,6 +7,12 @@
 
     <Switch on={$in.phase}>
         <Case value={Discovery.Phase.Start}>
+            <Call
+                fn="seed_seen"
+                in={$in.prior_paths}
+                setter={[$store.seen.state]}
+            />
+
             <Return
                 value={{
                     ...$in,

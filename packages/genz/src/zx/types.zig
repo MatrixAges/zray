@@ -123,8 +123,11 @@ const SharedTypes = struct {
         defer arena.deinit();
 
         const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Abi, "types")), self.program.types);
+        const ast_writer = publication.Writer.init(self);
+        const writer = ast_writer.bind();
 
         const update = (entry.executeIn(temporary.allocator(), &.{
+            .writer = @ptrCast(&writer),
             .abi = &.{
                 .types = &types,
                 .names = self.type_names,
@@ -142,8 +145,6 @@ const SharedTypes = struct {
             .request = &.{ .id = @backingInt(id), .mode = mode },
             .track_touched = if (self.type_scratch) |scratch| scratch.columns.touched.len != 0 else false,
         }) catch |err| return publication.failure(err)) orelse return error.OutOfMemory;
-
-        try publication.appendRows(self, &self.builder.nodes.expressions, update.expressions, if (update.borrow_text) .BorrowingText else .Owned);
 
         const Mode = @FieldType(Request, "mode");
         const values = std.enums.EnumArray(Mode, []node.ExpressionId).init(.{ .Abi = self.abi_types, .State = self.state_types, .View = self.view_types });

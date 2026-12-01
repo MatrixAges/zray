@@ -123,8 +123,20 @@ pub const Scope = struct {
         if (names.len < 2 or parsed.diagnostic() != null) return .{ .bindings = bindings };
 
         const positions = switch (parsed.*) {
-            .native => |result| try native(allocator, result.value.parsed.expression, names, facts),
-            .indexed => |result| if (frontend.ExpressionInput.indexed_enabled) return indexed(allocator, result, bindings, facts) else unreachable,
+            .native => |result| native_scope: {
+                const value = result.value.parsed.expression;
+
+                if (comptime frontend.ExpressionInput.indexed_enabled) {
+                    // String attributes carry no expression references, but facts may still retain bindings.
+                    if (value.value == .string) return indexed(allocator, &.{}, &.{}, bindings, facts);
+                }
+
+                break :native_scope try native(allocator, value, names, facts);
+            },
+            .indexed => |result| if (frontend.ExpressionInput.indexed_enabled)
+                return indexed(allocator, result.source, result.output.expressions.nodes, bindings, facts)
+            else
+                unreachable,
         };
 
         if (positions.len == names.len) return .{ .bindings = bindings };
@@ -139,12 +151,12 @@ pub const Scope = struct {
 
         return .{ .bindings = .{ .names = selected_names, .types = selected_types }, .positions = positions };
     }
-    fn indexed(allocator: std.mem.Allocator, input: frontend.ExpressionInput.Indexed, bindings: Bindings, facts: []const []const u8) std.mem.Allocator.Error!Selection {
+    fn indexed(allocator: std.mem.Allocator, source: []const u8, nodes: frontend.binding_path.IndexedNodes, bindings: Bindings, facts: []const []const u8) std.mem.Allocator.Error!Selection {
         const rule = @import("generated_rx_expression_scope");
 
         const request: std.meta.Child(rule.Input) = .{
-            .source = input.source,
-            .nodes = input.output.expressions.nodes,
+            .source = source,
+            .nodes = zx.columns.slice(@FieldType(std.meta.Child(rule.Input), "nodes"), nodes),
             .names = bindings.names,
             .types = @ptrCast(bindings.types),
             .facts = facts,

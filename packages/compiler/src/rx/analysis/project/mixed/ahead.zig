@@ -12,7 +12,8 @@ const Reuse = @import("reuse.zig");
 const Zx = @import("zx.zig");
 const Rx = @import("rx.zig");
 const Compilation = @import("../../module_compile.zig");
-const Frame = @import("../history.zig").Frame;
+const History = @import("../history.zig");
+const Frame = History.Frame;
 const Inputs = @import("../prepare.zig").CallInputs;
 const Self = @This();
 const Diagnostic = @import("../../call/target.zig").Diagnostic;
@@ -188,7 +189,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
     const Input = std.meta.Child(collect_plan.Input);
     const state = frame.state;
     const graph = &state.graph;
-    const order = @import("../history/columns.zig").words(std.mem.sliceAsBytes(graph.order));
+    const order = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(History.Word, std.mem.sliceAsBytes(graph.order)));
     const previous = if (reuse.aligned) reuse.prefix else null;
     const Store = std.meta.Child(@FieldType(collect_plan.zx_pending, "store_0"));
     var snapshot: std.meta.Child(Store) = .{ .action = .ClearResults, .row = 0, .count = 0, .ready = false };

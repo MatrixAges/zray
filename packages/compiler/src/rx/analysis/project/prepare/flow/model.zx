@@ -1,6 +1,6 @@
 import type { Kind } from "../../flow/traversal/model"
 import type { Run as Invocation } from "../invocation/model"
-import type { Selection } from "../selection/rows"
+import type { Case } from "../selection/rows"
 import type { Header, Task, Unit } from "./payload/shape"
 import type { Counts, Input as RawTree } from "./raw/model"
 import type { Tree } from "./tree"
@@ -64,8 +64,7 @@ export type Next = [Body, u32[], u64]
 
 export type Run = {
     invocation: Invocation,
-    body?: Body,
-    capacity?: Counts,
+    indexed?: Indexed,
     source: RawTree,
     shorthand: bool
 }
@@ -75,10 +74,19 @@ export type Prepared = {
     local: bool
 }
 
-export type Visit = {
-    invocation: Invocation,
+export type Indexed = {
     body: Body,
     capacity: Counts
+}
+
+export type Visit = Indexed & {
+    invocation: Invocation
+}
+
+export type Selection = {
+    subject: u8[],
+    case_start: u64,
+    case_end: u64
 }
 
 export type Plan = {
@@ -90,6 +98,7 @@ export type Plan = {
     tasks: Task[],
     groups: Unit[],
     selections: Selection[],
+    cases: Case[],
     local: bool
 }
 

@@ -1,12 +1,16 @@
 import bytes from "std:bytes"
 
-import type { Inputs as Input } from "./model"
+import type { Identity } from "./model"
+
+export type Input = [Identity, u64, u64]
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    return in.earlier_count == in.current_count && bytes.equals(
-        in.earlier,
-        in.current
+    const [identity, earlier_count, current_count] = in
+
+    return earlier_count == current_count && bytes.equals(
+        identity.earlier,
+        identity.current
     )
 }

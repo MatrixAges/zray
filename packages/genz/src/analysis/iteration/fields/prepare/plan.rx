@@ -19,12 +19,14 @@
     </If>
 
     <Call
-        module="../plan"
-        in={{
-            ...$in.loop,
-            candidates: $ctx.candidates.values
-        }}
+        fn="field_input"
+        in={[
+            $in.loop,
+            $ctx.candidates.values
+        ]}
     />
+
+    <Call module="../plan" />
 
     <If on={!$ctx.plan.valid}>
         <Return value={null} />

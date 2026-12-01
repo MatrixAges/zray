@@ -10,6 +10,7 @@ const generated = @import("genz_options").generated_analysis;
 
 const ArgumentHost = struct {
     context: *Context,
+    body: *Context.Statements,
     store_0: *Binding,
     view: std.meta.Child(Binding) = undefined,
     const Entry = @import("generated_lower_iteration_call");
@@ -18,7 +19,8 @@ const ArgumentHost = struct {
     pub fn commit(self: *ArgumentHost, pending: anytype) Lower.Error!void {
         const next = pending.store_0 orelse return;
         const context = self.context;
-        const body = context.active_body.?;
+        const body = self.body;
+        const unpackSpan = @import("../construction/publication.zig").unpackSpan;
 
         if (next.read) {
             self.view = next.*;
@@ -28,8 +30,6 @@ const ArgumentHost = struct {
 
             return;
         }
-
-        const unpackSpan = @import("../construction/publication.zig").unpackSpan;
 
         try body.append(unpackSpan(next.parts[0]));
         try body.append(unpackSpan(next.last));
@@ -43,17 +43,14 @@ pub fn lower(self: *Context, id: ir.ExprId, row: ir.ExpressionRow, value_call: b
     const lowering = self.lowering;
     const previous = self.argument;
     const previous_binding = self.argument_binding;
-    const previous_body = self.active_body;
     var body: Context.Statements = if (generated) lowering.builder.statementSequence(lowering.workspace) else .empty;
     self.argument_binding = null;
-    self.active_body = &body;
 
     defer {
         if (self.argument_binding) |binding| binding.restore();
 
         self.argument = previous;
         self.argument_binding = previous_binding;
-        self.active_body = previous_body;
     }
 
     defer if (generated) body.deinit();
@@ -73,7 +70,7 @@ pub fn lower(self: *Context, id: ir.ExprId, row: ir.ExpressionRow, value_call: b
             try lowering.regular(id);
 
         const result = try aggregate.bind(lowering, &body, invocation);
-        const converted = try @import("conversion.zig").convert(self, row.type_id, result, false);
+        const converted = try @import("conversion_seed.zig").convert(self, row.type_id, result, false);
 
         return aggregate.finish(lowering, &body, converted);
     }
@@ -102,7 +99,7 @@ pub fn lower(self: *Context, id: ir.ExprId, row: ir.ExpressionRow, value_call: b
     defer scratch.deinit();
 
     var slot: ArgumentHost.Binding = &std.mem.zeroes(std.meta.Child(ArgumentHost.Binding));
-    var host: ArgumentHost = .{ .context = self, .store_0 = &slot };
+    var host: ArgumentHost = .{ .context = self, .body = &body, .store_0 = &slot };
 
     const lowered = entry.executeIn(memory.allocator(), &input, &host) catch |err|
         return @import("../construction/publication.zig").failure(err);

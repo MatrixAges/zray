@@ -20,8 +20,6 @@
             fn="commit"
             in={{
                 base: $store.rows.pending.base,
-                row: $in.source.order[$in.position],
-                mapping: $ctx.register.mapping,
                 publication: $ctx.register.publication
             }}
             setter={[$store.rows.pending]}
@@ -31,8 +29,9 @@
     <Call
         fn="publish_cursor"
         in={{
-            ...$in,
-            status: $ctx.register.status
+            cursor: $in,
+            status: $ctx.register.status,
+            mapping: $ctx.register.mapping
         }}
     />
 

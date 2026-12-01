@@ -9,7 +9,7 @@
     <Call
         module="create"
         in={{
-            key: $in.key,
+            key: $in.declaration.identity ?? $in.declaration.specifier,
             source: $in.source,
             namespace_bytes: $in.namespace_bytes,
             base: $ctx.empty,
@@ -23,7 +23,7 @@
             in={{
                 ...$ctx.create.artifact,
                 declaration: $in.declaration,
-                key: $in.key,
+                key: $in.declaration.identity ?? $in.declaration.specifier,
                 target: $in.target
             }}
         />

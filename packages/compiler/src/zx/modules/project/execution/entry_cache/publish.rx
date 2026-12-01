@@ -3,14 +3,9 @@
 
     <Args in={Cache.Request} out={void} />
 
+    <Call fn="start_cursor" in={$in} />
+
     <Loop on={$in.running}>
-        <Call
-            module="advance"
-            in={{
-                request: $in,
-                position: 0,
-                running: $in.count != 0
-            }}
-        />
+        <Call module="advance" />
     </Loop>
 </Module>

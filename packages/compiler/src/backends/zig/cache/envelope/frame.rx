@@ -16,11 +16,19 @@
     </If>
 
     <Call
-        fn="prefix"
+        fn="path"
         in={$in.pick([
-            "compiler",
+            "directory",
             "key"
         ])}
+    />
+
+    <Call
+        fn="prefix"
+        in={{
+            compiler: $in.compiler,
+            key: $ctx.path.key
+        }}
     />
 
     <Call fn="length" in={$ctx.layout.payload_size} />
@@ -33,17 +41,9 @@
         }}
     />
 
-    <Call
-        fn="path"
-        in={$in.pick([
-            "directory",
-            "key"
-        ])}
-    />
-
     <Return
         value={{
-            path: $ctx.path,
+            path: $ctx.path.path,
             header: $ctx.assemble
         }}
     />

@@ -1,0 +1,21 @@
+import { Request, Step } from "./operation"
+
+export type Input = [Step, u8[]]
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const [step, function_name] = in
+
+    $store.emission.operation = {
+        step,
+        function_name,
+        request: Request.Done,
+        uses_parallel: false,
+        comparisons: [],
+        scalars: [],
+        named: false
+    }
+}

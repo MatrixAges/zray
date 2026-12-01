@@ -566,14 +566,20 @@ const Storage = struct {
     directory: []const u8,
     compiler_hex: [64]u8,
     pub fn read(self: Storage, allocator: std.mem.Allocator, key: [32]u8) !?[]u8 {
-        const key_hex = std.fmt.bytesToHex(key, .lower);
-        var path_buffer: [path_capacity]u8 = undefined;
+        var path_buffer: [path_capacity + if (generated_parser) 256 else 0]u8 = undefined;
         var arena = std.heap.ArenaAllocator.init(allocator);
         var scratch = std.heap.BufferFirstAllocator.init(&path_buffer, arena.allocator());
 
         defer arena.deinit();
 
-        const path = try self.filePath(scratch.allocator(), &key_hex);
+        const seed_key = if (comptime generated_parser) {} else std.fmt.bytesToHex(key, .lower);
+
+        const location = if (comptime generated_parser) try @import("generated_generation_cache_path").executeIn(
+            scratch.allocator(),
+            &.{ .directory = self.directory, .key = &key },
+        ) else {};
+
+        const path = if (comptime generated_parser) location.path else try std.fmt.allocPrint(scratch.allocator(), "{s}/{s}.cache", .{ self.directory, &seed_key });
 
         const file = std.Io.Dir.cwd().openFile(self.io, path, .{}) catch |err| switch (err) {
             error.FileNotFound => return null,
@@ -599,7 +605,7 @@ const Storage = struct {
             const checked = (inspect.executeValue(empty.allocator(), &.{
                 .header = &recorded,
                 .compiler = &self.compiler_hex,
-                .key = &key_hex,
+                .key = location.key,
                 .size = total,
             }) catch unreachable) orelse return error.InvalidCache;
 
@@ -607,7 +613,7 @@ const Storage = struct {
         }
 
         var buffer: [stack_capacity]u8 = undefined;
-        const expected = self.seedHeader(&buffer, &key_hex, total, true) orelse return error.InvalidCache;
+        const expected = self.seedHeader(&buffer, &seed_key, total, true) orelse return error.InvalidCache;
         var received: [stack_capacity]u8 = undefined;
         const recorded = received[0..expected.bytes.len];
 
@@ -627,7 +633,6 @@ const Storage = struct {
     }
     pub fn write(self: Storage, allocator: std.mem.Allocator, key: [32]u8, source: []const u8) !bool {
         const Frame = struct { path: []const u8, header: []const u8 };
-        const key_hex = std.fmt.bytesToHex(key, .lower);
         var seed_buffer: [if (generated_parser) 0 else stack_capacity]u8 = undefined;
         var frame_buffer: [if (generated_parser) 2048 + path_capacity else path_capacity]u8 = undefined;
         var arena = std.heap.ArenaAllocator.init(allocator);
@@ -641,7 +646,7 @@ const Storage = struct {
             const encoded = (encode.executeIn(scratch.allocator(), &.{
                 .directory = self.directory,
                 .compiler = &self.compiler_hex,
-                .key = &key_hex,
+                .key = &key,
                 .size = source.len,
             }) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
@@ -650,9 +655,10 @@ const Storage = struct {
 
             break :generated zx.columns.view(Frame, encoded);
         } else seed: {
+            const key_hex = std.fmt.bytesToHex(key, .lower);
             const header = self.seedHeader(&seed_buffer, &key_hex, source.len, false) orelse return false;
 
-            break :seed .{ .path = try self.filePath(scratch.allocator(), &key_hex), .header = header.bytes };
+            break :seed .{ .path = try std.fmt.allocPrint(scratch.allocator(), "{s}/{s}.cache", .{ self.directory, &key_hex }), .header = header.bytes };
         };
 
         const directory = std.Io.Dir.cwd();
@@ -699,13 +705,6 @@ const Storage = struct {
         const bytes = std.fmt.bufPrint(buffer, marker ++ "{s}\n{s}\n{x:0>16}\n", .{ &self.compiler_hex, key, payload_size }) catch unreachable;
 
         return .{ .bytes = bytes, .payload_size = @intCast(payload_size) };
-    }
-    fn filePath(self: Storage, allocator: std.mem.Allocator, key: []const u8) std.mem.Allocator.Error![]const u8 {
-        if (comptime !generated_parser) return std.fmt.allocPrint(allocator, "{s}/{s}.cache", .{ self.directory, key });
-
-        const path = @import("generated_generation_cache_path");
-
-        return path.executeIn(allocator, &.{ .directory = self.directory, .key = key });
     }
 };
 

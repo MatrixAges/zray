@@ -3,15 +3,9 @@ import label from "../future/label"
 import { Kind } from "../future/label"
 
 import type { AstOrigin } from "ast_rows"
-import type { AstWriter } from "ast_rows"
+import type { Input as Parallel } from "./execute/model"
 
-export type Input = {
-    bases: AstOrigin,
-    writer: AstWriter,
-    fields: u32?[],
-    field_first: u64,
-    count: u64
-}
+export type Input = [Parallel, AstOrigin]
 
 export type Output = {
     bases: AstOrigin,
@@ -20,16 +14,21 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const [source, bases] = in
+    const { writer, fields, field_first, tasks } = source
+
+    const count = tasks.length
+
     const empty_results: u8[][] = []
     const empty_values: u8[][] = []
     const empty_name: u8[] = []
 
     const first = loop({
-        serial: in.bases.serial,
+        serial: bases.serial,
         items: empty_results,
         index: 0
     }, {
-        while: current => current.index < in.count,
+        while: current => current.index < count,
         next: current => {
             const generated = label({
                 serial: current.serial,
@@ -37,7 +36,7 @@ export default function (in: Input): Output {
             })
 
             const retained = retainText([
-                in.writer,
+                writer,
                 generated.name
             ])
 
@@ -53,16 +52,16 @@ export default function (in: Input): Output {
         items: empty_values,
         index: 0
     }, {
-        while: current => current.index < in.count,
+        while: current => current.index < count,
         next: current => {
-            if (in.fields[in.field_first + current.index] != null) {
+            if (fields[field_first + current.index] != null) {
                 const generated = label({
                     serial: current.serial,
                     kind: Kind.Value
                 })
 
                 const retained = retainText([
-                    in.writer,
+                    writer,
                     generated.name
                 ])
 
@@ -79,7 +78,7 @@ export default function (in: Input): Output {
 
     return {
         bases: {
-            ...in.bases,
+            ...bases,
             serial: second.serial
         },
         results: first.items,

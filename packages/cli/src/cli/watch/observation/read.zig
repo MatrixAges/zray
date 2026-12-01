@@ -101,8 +101,6 @@ pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts
             result.* = empty_result;
 
             result.entries = listDirectory(allocator, io, request.path.?) catch |err| failed: {
-                if (request.capture_failure != true) return err;
-
                 result.failure = @intFromError(err);
 
                 break :failed null;

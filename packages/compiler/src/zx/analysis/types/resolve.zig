@@ -108,11 +108,7 @@ fn execute(types: *Types, view: anytype, request: ResolveRequest(@TypeOf(view)))
         pending.publish();
     }
 
-    if (result.diagnostic.message.len != 0) return types.reporter.fail(
-        std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), result.diagnostic.code) orelse unreachable,
-        .{ .start = @intCast(result.diagnostic.start), .end = @intCast(result.diagnostic.end) },
-        try types.allocator.dupe(u8, result.diagnostic.message),
-    );
+    if (result.diagnostic.message.len != 0) return @import("../../frontend/parse.zig").Diagnostics.report(types.allocator, types.reporter, result.diagnostic);
 
     return @fromBackingInt(result.id);
 }
@@ -425,8 +421,8 @@ pub const Batch = struct {
 
         for (result.ids, 0..) |id, index| request.ids[index] = @fromBackingInt(id);
 
-        if (result.delta.kinds.len != 0) {
-            try @import("../semantic/merging/commit.zig").appendTypes(request.allocator, request.target, result.delta.*);
+        if (result.publication) |plan| {
+            try @import("../semantic/merging/commit.zig").commitPlan(request.allocator, request.target, null, plan);
         }
 
         return null;

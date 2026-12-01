@@ -1,0 +1,22 @@
+import type { Probe, Reserved } from "../model"
+
+export type Index = Probe & {
+    limit: u64
+}
+
+export type Input = {
+    index: Index,
+    digests: u8[][]
+}
+
+export type Placement = {
+    row: u32,
+    bucket?: u64
+}
+
+export type Batch = {
+    placements: Placement[],
+    reserved?: Reserved
+}
+
+export type Insert = [Input, u64, u32[]]

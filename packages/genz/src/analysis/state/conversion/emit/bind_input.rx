@@ -15,18 +15,24 @@
             }}
         />
 
-        <Return
-            value={{
-                value: $ctx.operand.root,
-                span: $ctx.operand.span
-            }}
+        <Call
+            fn="../../../../ast/statements/published"
+            in={[
+                $ctx.operand.root,
+                $ctx.operand.span
+            ]}
         />
+
+        <Return value={$ctx.published} />
     </If>
 
-    <Return
-        value={{
-            value: $in.value,
-            span: 0
-        }}
+    <Call
+        fn="../../../../ast/statements/published"
+        in={[
+            $in.value,
+            0
+        ]}
     />
+
+    <Return value={$ctx.published} />
 </Module>

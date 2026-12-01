@@ -22,6 +22,24 @@
         }}
     />
 
+    <If on={$ctx.analyze_module.diagnostic != null}>
+        <Return
+            value={{
+                analysis: $ctx.analyze_module
+            }}
+        />
+    </If>
+
+    <Call
+        module="../semantic/merging/publication/append"
+        in={{
+            base: $in.context.type_base,
+            delta: $ctx.analyze_module.type_delta,
+            origins: $ctx.analyze_module.nominal_delta,
+            retain_suffix: $in.borrow_body
+        }}
+    />
+
     <Call
         fn="../publication/module/types"
         in={{
@@ -33,7 +51,8 @@
     <Return
         value={{
             analysis: $ctx.analyze_module,
-            borrow_prefix: $ctx.types
+            borrow_prefix: $ctx.types,
+            type_publication: $ctx.append
         }}
     />
 </Module>

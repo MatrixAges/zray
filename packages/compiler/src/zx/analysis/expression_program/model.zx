@@ -3,6 +3,7 @@ import type { Ownership } from "core/symbol_table/model"
 import type { Table } from "core/type_table/model"
 import type { Span } from "../../frontend/lexer/token_model"
 import type { Prepared } from "../analyzer/model"
+import type { Plan } from "../semantic/merging/publication/model"
 import type { Diagnostic } from "../semantic/resolving/model"
 
 export type Analysis = {
@@ -25,4 +26,8 @@ export type Result = {
     output_type: u32
     output_ownership: Ownership
     diagnostic?: Diagnostic
+}
+
+export type HostResult = Result.Omit("type_delta") & {
+    type_publication?: Plan
 }

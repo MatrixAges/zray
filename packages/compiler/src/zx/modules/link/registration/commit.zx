@@ -3,17 +3,13 @@ import type { Base } from "./model"
 
 export type Input = {
     base: Base,
-    row: u64,
-    mapping: u32[],
     publication?: Plan
 }
 
-export type Output = u64
+export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
     $store.rows.pending = in
-
-    return in.row
 }

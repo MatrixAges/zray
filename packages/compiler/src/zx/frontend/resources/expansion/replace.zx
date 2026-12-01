@@ -20,11 +20,14 @@ export default function (in: Input): Output {
     const { content, diagnostic } = template
 
     if (diagnostic != null) {
+        const start = diagnostic.start
+
         const message = match {
             template.located => templateMessage({
                 path,
                 content,
-                diagnostic
+                offset: start == 0 ? 0 : start - 1,
+                message: diagnostic.message
             }),
             _ => diagnostic.message
         }

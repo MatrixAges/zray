@@ -56,14 +56,25 @@
 
         <Call fn="read_names" in={$store.initializer.effect} />
 
-        <Call fn="../layout/field_positions" />
+        <Call
+            fn="../layout/field_positions"
+            in={$ctx.read_names.omit(["target"])}
+        />
+
+        <Call
+            fn="object_rows"
+            in={[
+                $ctx.read_names.target,
+                $ctx.field_positions,
+                $ctx.step.evaluation
+            ]}
+        />
 
         <Call
             fn="stage"
             in={{
                 step: Effect.Step.Finish,
-                positions: $ctx.field_positions,
-                evaluation: $ctx.step.evaluation
+                object_rows: $ctx.object_rows
             }}
             setter={[$store.initializer.effect]}
         />

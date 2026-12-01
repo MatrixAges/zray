@@ -1,12 +1,20 @@
 import declarations from "../../ast/declarations/builder/initialize"
 import expressions from "../../ast/expressions/builder/initialize"
 
-import type { Positioned as Input, State as Output } from "./model"
+import type { Input as Source, State as Output } from "./model"
+
+export type Input = [Source, u32, u32]
 
 export default function (in: Input): Output {
+    const [source, expression_base, declaration_base] = in
+
     return {
-        source: in,
-        expressions: expressions(in.expression_base),
-        declarations: declarations(in.declaration_base)
+        source: {
+            ...source.omit(["writer"]),
+            expression_base,
+            declaration_base
+        },
+        expressions: expressions(expression_base),
+        declarations: declarations(declaration_base)
     }
 }

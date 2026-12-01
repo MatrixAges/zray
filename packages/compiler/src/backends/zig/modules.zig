@@ -546,7 +546,8 @@ pub const Sources = struct {
             var operation: Workflow.Store = &.{
                 .step = .Fetch,
                 .record = null,
-                .reuse = &.{ .stored = &.{}, .ordered = false, .hits = 0, .pending = 0 },
+                .lookup = null,
+                .plan = null,
             };
 
             var workflow: Workflow = .{ .frame = &frame, .store_0 = &operation };
@@ -597,44 +598,10 @@ pub const Sources = struct {
             for (positions) |position| try jobs.batch.remember(lookups.?[position], sources[position]);
         }
     }
-
-    const source_plan = @import("generated_function_sources_plan");
-    const SourcePlanInput = std.meta.Child(source_plan.Input);
-    pub const SourcePlan = source_plan.Output;
-    const Disk = std.meta.Child(@typeInfo(@FieldType(SourcePlanInput, "disk")).optional.child);
-
-    fn planSources(allocator: std.mem.Allocator, fetched: []const Cache.Fetched, cached: *const Cache) std.mem.Allocator.Error!SourcePlan {
-        const sources = zx.memory.borrowReadColumn(?[]u8, "source", fetched);
-        const kinds = zx.memory.borrowReadColumn(Cache.Fetched.Kind, "kind", fetched);
-
-        const disk: Disk = .{
-            .kinds = @ptrCast(&kinds),
-            .stored = @backingInt(Cache.Fetched.Kind.stored),
-            .invalid = @backingInt(Cache.Fetched.Kind.invalid),
-            .failed = @backingInt(Cache.Fetched.Kind.failed),
-            .writer_active = cached.writer != null,
-        };
-
-        return runSourcePlan(allocator, .{
-            .count = fetched.len,
-            .limit = std.math.maxInt(usize),
-            .sources = @ptrCast(&sources),
-            .collect_lookup = true,
-            .disk = if (cached.storage != null) &disk else null,
-        });
-    }
-    pub fn runSourcePlan(allocator: std.mem.Allocator, input: SourcePlanInput) std.mem.Allocator.Error!SourcePlan {
-        return source_plan.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-            else => unreachable,
-        };
-    }
-
     const CacheWork = struct {
         cache: *Cache,
         lookups: []const Batch.Lookup,
         fetched: []Cache.Fetched,
-        plan: SourcePlan = undefined,
         fn record(self: *const CacheWork, first: usize, end: usize) std.mem.Allocator.Error!void {
             for (self.lookups[first..end], self.fetched[first..end]) |found, *fetched| {
                 _ = try self.cache.record(found.name, found.key, fetched);
@@ -673,8 +640,6 @@ pub const Sources = struct {
             self.cached = .{ .cache = cache, .lookups = search.lookups, .fetched = search.fetched };
 
             try spread(Search, &search, self.arenas[0..@min(self.arenas.len, count)]);
-
-            self.cached.?.plan = try planSources(self.temporary, search.fetched, cache);
         }
         fn record(self: *const Frame, plan: anytype) std.mem.Allocator.Error!void {
             const cached = &self.cached.?;
@@ -693,9 +658,8 @@ pub const Sources = struct {
                 };
             }
         }
-        fn account(self: *const Frame) void {
+        fn account(self: *const Frame, plan: Workflow.Plan) void {
             const cached = &self.cached.?;
-            const plan = cached.plan;
             const cache = cached.cache;
             cache.reused += @intCast(plan.held);
             cache.discarded += @intCast(plan.discarded);
@@ -703,13 +667,13 @@ pub const Sources = struct {
 
             if (plan.last_failure) |index| cache.last_io_error = cached.fetched[@intCast(index)].failure.?;
         }
-        fn restore(self: *const Frame) std.mem.Allocator.Error!void {
+        fn restore(self: *const Frame, plan: Workflow.Plan) std.mem.Allocator.Error!void {
             const cached = &self.cached.?;
 
-            return Publication.restore(self.owned, self.temporary, cached.fetched, cached.plan, self.sources);
+            return Publication.restore(self.owned, self.temporary, cached.fetched, plan, self.sources);
         }
-        fn generate(self: *Frame) generating.Error!void {
-            const pending = if (self.cached) |*cached| cached.plan.pending else null;
+        fn generate(self: *Frame, plan: ?Workflow.Plan) generating.Error!void {
+            const pending = if (plan) |value| value.pending else null;
             const count = if (pending) |positions| positions.len else self.sources.len;
             const results = try self.temporary.alloc(Publication.Result, count);
 
@@ -721,15 +685,15 @@ pub const Sources = struct {
 
             return spread(Work, &work, self.arenas[0..@min(self.arenas.len, count)]);
         }
-        fn publish(self: *const Frame) std.mem.Allocator.Error!void {
-            const pending = if (self.cached) |*cached| cached.plan.pending else null;
+        fn publish(self: *const Frame, plan: ?Workflow.Plan) std.mem.Allocator.Error!void {
+            const pending = if (plan) |value| value.pending else null;
 
             return Publication.publishGenerated(self.owned, self.temporary, self.results, pending, self.sources);
         }
-        fn commit(self: *const Frame) std.mem.Allocator.Error!void {
+        fn commit(self: *const Frame, plan: Workflow.Plan) std.mem.Allocator.Error!void {
             const cached = &self.cached.?;
 
-            for (cached.plan.pending, self.results) |row, *result| {
+            for (plan.pending, self.results) |row, *result| {
                 const found = cached.lookups[@intCast(row)];
 
                 cached.cache.generated += 1;
@@ -745,10 +709,15 @@ pub const Sources = struct {
         const entry = @import("generated_run_function_sources");
         const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
         const Operation = std.meta.Child(Store);
-        const Reuse = std.meta.Child(@FieldType(Operation, "reuse"));
+        const Plan = @typeInfo(@FieldType(Operation, "plan")).optional.child;
+        const Lookup = std.meta.Child(@typeInfo(@FieldType(Operation, "lookup")).optional.child);
+        const Disk = std.meta.Child(@typeInfo(@FieldType(Lookup, "disk")).optional.child);
         frame: *Frame,
         store_0: *Store,
-        reuse: Reuse = undefined,
+        sources: zx.memory.ReadColumn = undefined,
+        kinds: zx.memory.ReadColumn = undefined,
+        disk: Disk = undefined,
+        lookup: Lookup = undefined,
         fetched: Operation = undefined,
         pub fn commit(self: *Workflow, pending: entry.zx_pending) generating.Error!void {
             const operation = pending.store_0 orelse return;
@@ -760,25 +729,40 @@ pub const Sources = struct {
                 .Fetch => {
                     try frame.fetch();
 
-                    const plan = frame.cached.?.plan;
+                    self.bindLookup();
 
-                    self.reuse = .{
-                        .stored = plan.stored,
-                        .ordered = plan.ordered,
-                        .hits = plan.reused.len,
-                        .pending = plan.pending.len,
-                    };
-
-                    self.fetched = .{ .step = .Fetch, .record = null, .reuse = &self.reuse };
+                    self.fetched = .{ .step = .Fetch, .record = null, .lookup = &self.lookup, .plan = null };
                     self.store_0.* = &self.fetched;
                 },
-                .Restore => try frame.restore(),
+                .Restore => try frame.restore(operation.plan.?),
                 .Record => try frame.record(operation.record.?),
-                .Account => frame.account(),
-                .Generate => try frame.generate(),
-                .Publish => try frame.publish(),
-                .Commit => try frame.commit(),
+                .Account => frame.account(operation.plan.?),
+                .Generate => try frame.generate(operation.plan),
+                .Publish => try frame.publish(operation.plan),
+                .Commit => try frame.commit(operation.plan.?),
             }
+        }
+        fn bindLookup(self: *Workflow) void {
+            const cached = &self.frame.cached.?;
+
+            self.sources = zx.memory.borrowReadColumn(?[]u8, "source", cached.fetched);
+            self.kinds = zx.memory.borrowReadColumn(Cache.Fetched.Kind, "kind", cached.fetched);
+
+            self.disk = .{
+                .kinds = zx.columns.pointer(@FieldType(Disk, "kinds"), @as(*const @TypeOf(self.kinds), &self.kinds)),
+                .stored = @backingInt(Cache.Fetched.Kind.stored),
+                .invalid = @backingInt(Cache.Fetched.Kind.invalid),
+                .failed = @backingInt(Cache.Fetched.Kind.failed),
+                .writer_active = cached.cache.writer != null,
+            };
+
+            self.lookup = .{
+                .count = cached.fetched.len,
+                .limit = std.math.maxInt(usize),
+                .sources = zx.columns.pointer(@FieldType(Lookup, "sources"), @as(*const @TypeOf(self.sources), &self.sources)),
+                .collect_lookup = true,
+                .disk = if (cached.cache.storage != null) &self.disk else null,
+            };
         }
     };
 
@@ -892,7 +876,7 @@ pub const Sources = struct {
         const layout = @import("generated_function_source_publication");
         const Layout = std.meta.Child(layout.Input);
 
-        fn restore(owned: std.mem.Allocator, scratch: std.mem.Allocator, fetched: []const Cache.Fetched, plan: SourcePlan, target: [][]const u8) std.mem.Allocator.Error!void {
+        fn restore(owned: std.mem.Allocator, scratch: std.mem.Allocator, fetched: []const Cache.Fetched, plan: Workflow.Plan, target: [][]const u8) std.mem.Allocator.Error!void {
             const items = zx.memory.borrowReadColumn(?[]u8, "source", fetched);
 
             try publish(owned, scratch, target, .{

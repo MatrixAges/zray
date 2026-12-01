@@ -3,7 +3,16 @@
 
     <Args in={Declaration.Visit} out={Declaration.Visit} />
 
-    <Call fn="find" in={$in} />
+    <Call
+        fn="find"
+        in={$in.pick([
+            "tree",
+            "kind",
+            "names",
+            "tag",
+            "next"
+        ])}
+    />
 
     <If on={$ctx.find.declaration != null}>
         <Call

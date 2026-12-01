@@ -4,16 +4,14 @@ import memory from "memory"
 
 import position from "./position"
 
-import type { Rehash as Input } from "./model"
-
-export type Output = u32[]
+import type { Rehash as Input, Reserved as Output } from "./model"
 
 export default function (in: Input): Output {
-    const [keys, current, buckets] = in
+    const [keys, current, reserved] = in
 
     return loop({
         row: 0,
-        buckets
+        buckets: reserved.buckets
     }, {
         while: state => state.row < current,
         next: state => {
@@ -31,6 +29,9 @@ export default function (in: Input): Output {
             state.buckets[located.slot] = integers.narrow(state.row + 1)
             state.row += 1
         },
-        return: state => state.buckets
+        return: state => ({
+            limit: reserved.limit,
+            buckets: state.buckets
+        })
     })
 }

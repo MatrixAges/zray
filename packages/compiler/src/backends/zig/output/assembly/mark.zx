@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import memory from "memory"
 
 import { hash_batch } from "./const"
 
@@ -20,9 +19,9 @@ export default function (in: Input): Output {
     const in_head = block < head_blocks
     const source = in_head ? head : functions
     const local = in_head ? block : block - head_blocks
-    const offset = in_head ? 0 : head.count
+    const offset = in_head ? 0 : head.length
     const first = local * hash_batch
-    const remaining = source.count - first
+    const remaining = source.length - first
     const end = first + (remaining < hash_batch ? remaining : hash_batch)
     const empty_paths: string[] = []
     const empty_hashes: u64[] = []
@@ -34,13 +33,11 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < end,
         next: state => {
-            const path = (memory.readTextColumn(source.paths, state.row, false) ?? "")
-            const body =
-                (memory.readTextColumn(source.bodies, state.row, false) ?? "")
+            const file = source[state.row]
 
-            state.paths = state.paths.push(path)[0]
+            state.paths = state.paths.push(file.path)[0]
             state.hashes =
-                state.hashes.push(bytes.hash(bytes.fromText(body)))[0]
+                state.hashes.push(bytes.hash(bytes.fromText(file.source)))[0]
             state.row += 1
         },
         return: state => ({

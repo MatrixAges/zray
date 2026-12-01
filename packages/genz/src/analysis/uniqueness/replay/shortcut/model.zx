@@ -44,17 +44,18 @@ export type PlanReads = {
     slot_first: ReadColumn
 }
 
+export type Replacements = {
+    visits: u32[],
+    rows: u32[]
+}
+
 export type Plans = Scan.Pick("planned", "changed") & {
     recorded: PlanReads,
-    replacements: PlanReads
+    replacements: PlanReads,
+    replacement_rows: u32[]
 }
 
-export type PlanUpdate = {
-    body: u64,
-    value: Planned
-}
-
-export type PlanUpdates = {
-    functions: PlanUpdate[],
-    entry?: Planned
+export type PlansReady = {
+    functions: Planned[],
+    entry: Planned
 }

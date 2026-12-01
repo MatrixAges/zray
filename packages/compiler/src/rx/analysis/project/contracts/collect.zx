@@ -1,0 +1,99 @@
+import memory from "memory"
+import columns from "memory/columns"
+
+import { arguments_tag } from "../../../schema/execution/const"
+import find from "../declarations/find"
+import { Kind } from "../declarations/model"
+import nodeNames from "../declarations/names"
+
+import type { Tree } from "../prepare/flow/tree"
+import type { Declarations as Output, Input, Origin } from "./model"
+
+export default function (in: Input): Output {
+    const { children, layout } = in
+
+    const owners: u64[] = []
+    const expressions: string[] = []
+    const origins: Origin[] = []
+
+    return loop({
+        row: 0,
+        ports: {
+            owners,
+            expressions,
+            origins
+        }
+    }, {
+        while: state => state.row < children.count,
+        next: state => {
+            const owner = state.row
+            const tree: Tree = {
+                nodes: memory.borrowListBytes(children, owner),
+                layout
+            }
+            const names = nodeNames(tree)
+
+            state.ports = loop({
+                next: 0,
+                ports: state.ports
+            }, {
+                while: scan => scan.next < names.count,
+                next: scan => {
+                    const found = find({
+                        tree,
+                        names,
+                        kind: Kind.Arguments,
+                        tag: arguments_tag,
+                        next: scan.next
+                    })
+
+                    const declaration = found.declaration
+
+                    if (declaration != null) {
+                        const location = memory.borrowU8Range(
+                            declaration.node,
+                            layout.node_location,
+                            layout.location_width
+                        )
+
+                        const attributes: u8[][] = [
+                            declaration.first,
+                            declaration.second ?? []
+                        ]
+
+                        scan.ports = loop({
+                            index: 0,
+                            ports: scan.ports
+                        }, {
+                            while: pair => pair.index < attributes.length,
+                            next: pair => {
+                                const attribute = attributes[pair.index]
+                                const expression = columns.readBorrowedRowText(
+                                    attribute,
+                                    layout.attribute_value,
+                                    false
+                                ) ?? ""
+
+                                pair.ports.owners = pair.ports.owners.push(owner)[0]
+                                pair.ports.expressions =
+                                    pair.ports.expressions.push(expression)[0]
+                                pair.ports.origins = pair.ports.origins.push({
+                                    attribute,
+                                    location
+                                })[0]
+                                pair.index += 1
+                            },
+                            return: pair => pair.ports
+                        })
+                    }
+
+                    scan.next = found.next
+                },
+                return: scan => scan.ports
+            })
+
+            state.row += 1
+        },
+        return: state => state.ports
+    })
+}

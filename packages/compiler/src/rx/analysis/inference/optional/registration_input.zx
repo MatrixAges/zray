@@ -1,0 +1,18 @@
+import type { Output as Lookup } from "./lookup"
+import type { Request as Output } from "./record"
+import type { Cursor } from "./request"
+
+export type Input = [Cursor, Lookup]
+
+export default function (in: Input): Output {
+    const [cursor, lookup] = in
+
+    return {
+        types: cursor.request.view.graph.types,
+        type_id: lookup.value,
+        root: lookup.root,
+        remaining: lookup.remaining,
+        end: cursor.end,
+        published: cursor.published
+    }
+}

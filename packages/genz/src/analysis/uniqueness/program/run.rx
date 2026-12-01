@@ -6,39 +6,13 @@
 
     <Store from="driver/execution" as="driver" />
 
-    <Call module="driver/prepare" in={$in} />
-
-    <Call
-        fn="driver/submit"
-        in={{
-            step: Effect.Step.PrepareBodies
-        }}
-        setter={[$store.driver.exchange]}
-    />
-
-    <Call module="../replay/shortcut/attempt" in={$ctx.prepare} />
+    <Call module="../replay/shortcut/attempt" in={$in.following} />
 
     <If on={!$ctx.attempt}>
         <Call
             fn="driver/submit"
             in={{
-                step: Effect.Step.PrepareWorkers
-            }}
-            setter={[$store.driver.exchange]}
-        />
-
-        <Call
-            fn="driver/submit"
-            in={{
-                step: Effect.Step.PrepareQueue
-            }}
-            setter={[$store.driver.exchange]}
-        />
-
-        <Call
-            fn="driver/submit"
-            in={{
-                step: Effect.Step.BindMemoRows
+                step: Effect.Step.OpenRounds
             }}
             setter={[$store.driver.exchange]}
         />
@@ -62,7 +36,7 @@
     <Call
         fn="driver/finish"
         in={{
-            recording: $in.persistent && $in.recording,
+            recording: $in.recording,
             reused: $ctx.attempt
         }}
     />

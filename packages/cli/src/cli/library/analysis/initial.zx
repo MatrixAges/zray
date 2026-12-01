@@ -10,7 +10,7 @@ export type Input = {
     names: TextColumn,
     sources: TextColumn,
     modules: ReadColumn,
-    has_library: bool,
+    library?: string,
     preserve_legacy: bool
 }
 
@@ -18,7 +18,7 @@ export type Output = Analysis
 
 export default function (in: Input): Output {
     const compiled: Compiled? = match {
-        in.has_library => {
+        in.library != null => {
             source: {
                 count: in.export_count,
                 names: in.names,
@@ -37,6 +37,7 @@ export default function (in: Input): Output {
             sources: in.sources
         },
         compiled,
+        artifact: in.library,
         phase: Phase.Start,
         index: 0,
         has_rx: false

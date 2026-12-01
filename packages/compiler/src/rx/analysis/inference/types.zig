@@ -528,7 +528,7 @@ const Unification = struct {
                 const left = graph.mutableFields(effect.existing_values.?);
                 reply.merged = @ptrCast(try publishFields(graph, left, effect.length.?, effect.capacity, effect.additions.?));
             },
-            .PublishShape => {
+            .Publish => {
                 const rows = graph.nodes.slice();
                 const parent = effect.parent.?;
                 const child = effect.child.?;
@@ -538,10 +538,6 @@ const Unification = struct {
                 rows.items(.members)[parent] = effect.members.?;
 
                 if (parent != child) graph.parents()[child] = parent;
-            },
-            .PublishConstraints => {
-                const rows = graph.nodes.slice();
-                const parent = effect.parent.?;
 
                 rows.items(.fallback)[parent] = effect.fallback;
 
@@ -783,15 +779,14 @@ pub const FieldAccess = struct {
             else => @import("frontend").project.executionError(err),
         };
 
-        return @fromBackingInt(outcome.value);
+        return @fromBackingInt(outcome);
     }
 
     pub fn apply(frame: *Frame, effect: anytype, reply: anytype) zx.Error!void {
         switch (effect.object_step) {
             .BindFieldMembers => frame.bindMembers(@fromBackingInt(@intCast(@backingInt(effect.mode.?)))),
-            .TrackFieldRevision => frame.graph.revision += 1,
             .AddNode => reply.id = @backingInt(try frame.graph.add(.unknown, frame.span)),
-            .AppendMember => reply.id = try appendFieldMember(frame, effect.name.?, effect.capacity),
+            .AppendMember => reply.id = try appendFieldMember(frame, effect.name.?, effect.capacity, effect.revise.?),
             .RegisterType => reply.id = @backingInt(try frame.graph.known(@fromBackingInt(effect.type_id.?), frame.span)),
             .RequireList => _ = try frame.graph.payload(frame.target, .list, frame.span),
             .AppendLength => try appendLengthProjection(frame, effect.source.?),
@@ -799,7 +794,8 @@ pub const FieldAccess = struct {
             else => unreachable,
         }
     }
-    fn appendFieldMember(frame: *Frame, name: []const u8, capacity: ?u64) zx.Error!u32 {
+
+    fn appendFieldMember(frame: *Frame, name: []const u8, capacity: ?u64, revise: bool) zx.Error!u32 {
         const graph = frame.graph;
         const value = try graph.add(.unknown, frame.span);
         const owned_name = try graph.types.allocator.dupe(u8, name);
@@ -808,7 +804,10 @@ pub const FieldAccess = struct {
         const next = try Graph.Fields.grow(&graph.field_buffers, graph.allocator, existing, count, if (capacity) |size| std.math.cast(usize, size) orelse return error.OutOfMemory else null);
 
         next.set(existing.len, owned_name, value);
+
         Nodes.setShape(graph.nodes.slice(), @backingInt(frame.root_id), .{ .object = next.view() });
+
+        graph.revision += @intFromBool(revise);
 
         return @backingInt(value);
     }
@@ -841,9 +840,9 @@ pub const FieldAccess = struct {
         const entry = @import("generated_rx_object_view");
         const ViewSelf = @This();
         const ViewInput = std.meta.Child(entry.Input);
-        const ViewOutput = @typeInfo(@TypeOf(entry.executeValue(undefined, undefined))).error_union.payload;
+        const ViewOutput = std.meta.Child(entry.Output);
         pub const Mode = @FieldType(ViewOutput, "mode");
-        const Extent = std.meta.Child(@typeInfo(@FieldType(ViewInput, "previous")).optional.child);
+        const Extent = std.meta.Child(@typeInfo(@FieldType(ViewInput, "3")).optional.child);
 
         pub const Descriptor = struct {
             kind: Nodes.Kind,
@@ -872,16 +871,16 @@ pub const FieldAccess = struct {
         }
         fn classify(node_shape: Descriptor, count: usize, previous: ?*const Extent) ViewOutput {
             const input: ViewInput = .{
-                .kind = node_shape.kind,
-                .type_kind = node_shape.type_kind,
-                .count = count,
-                .previous = previous,
+                node_shape.kind,
+                node_shape.type_kind,
+                count,
+                previous,
             };
 
             var buffer: [64]u8 = undefined;
             var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-            return zx.columns.invoke(entry.executeValue, scratch.allocator(), &input) catch unreachable;
+            return (entry.executeIn(scratch.allocator(), &input) catch unreachable).*;
         }
         pub fn readMode(graph: *const Graph, root_id: Graph.Id, mode: Mode) ViewSelf {
             switch (mode) {

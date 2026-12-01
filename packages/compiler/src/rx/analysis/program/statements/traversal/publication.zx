@@ -1,3 +1,4 @@
+import type { Input as CallRequest, Output as LinkedCall } from "../../linking/call/model"
 import type { Unit } from "../../linking/unit"
 import type { WriteEffect } from "./workflow"
 
@@ -23,7 +24,6 @@ export enum Step {
     OpenLoop,
     FieldCondition,
     PredicateCondition,
-    EmitLoop,
     RejectBlock
 }
 
@@ -37,7 +37,9 @@ export type Command = {
     item?: u32,
     name?: string,
     unit?: Unit,
-    write?: WriteEffect
+    write?: WriteEffect,
+    looped?: bool,
+    linked_call?: LinkedCall
 }
 
 export type Publication = Command & {
@@ -49,5 +51,6 @@ export type Publication = Command & {
     argument_end: u64,
     addition: bool,
     needs_initializers: bool,
+    call_request?: CallRequest,
     optional_id?: u32
 }

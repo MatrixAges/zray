@@ -1,14 +1,15 @@
 <Module>
     <Type from="model" as="Sources" />
 
-    <Args in={bool} out={void} />
+    <Args in={Sources.Plan?} out={void} />
 
     <Store from="operation" as="operation" />
 
     <Call
         fn="submit"
         in={{
-            step: Sources.Step.Generate
+            step: Sources.Step.Generate,
+            plan: $in
         }}
         setter={[$store.operation.current]}
     />
@@ -16,16 +17,18 @@
     <Call
         fn="submit"
         in={{
-            step: Sources.Step.Publish
+            step: Sources.Step.Publish,
+            plan: $in
         }}
         setter={[$store.operation.current]}
     />
 
-    <If on={$in}>
+    <If on={$in != null}>
         <Call
             fn="submit"
             in={{
-                step: Sources.Step.Commit
+                step: Sources.Step.Commit,
+                plan: $in
             }}
             setter={[$store.operation.current]}
         />

@@ -1,3 +1,5 @@
+import site from "../projections/site"
+import { SpanSource } from "../projections/site"
 import index from "../sequences/index_plan"
 import target from "../sequences/target"
 
@@ -8,7 +10,7 @@ export type Input = Immediate
 export type Output = Application
 
 export default function (in: Input): Output {
-    const { graph, root, position, site, value, index_spans } = in
+    const { graph, root, position, value } = in
 
     const plan = index({
         graph,
@@ -22,9 +24,12 @@ export default function (in: Input): Output {
 
     return {
         ...plan,
-        site,
+        site: site([
+            SpanSource.Index,
+            0
+        ]),
         value,
-        index_spans,
+        index_spans: SpanSource.IndexPosition,
         node: null
     }
 }

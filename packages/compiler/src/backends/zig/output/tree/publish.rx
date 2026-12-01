@@ -1,0 +1,38 @@
+<Module>
+    <Type from="model" as="Tree" />
+    <Type from="../../partition/emission/model" as="Partition" />
+
+    <Args in={Tree.Prepared} out={Tree.Output} />
+
+    <If on={$in.partition != null}>
+        <Call
+            fn="partition_request"
+            in={[
+                $in.head,
+                $in.functions,
+                $in.partition
+            ]}
+        />
+
+        <Call module="../../partition/emission/run" />
+
+        <Call
+            fn="partition_result"
+            in={[
+                $in.head,
+                $in.partition,
+                $ctx.run
+            ]}
+        />
+
+        <Return value={$ctx.partition_result} />
+    </If>
+
+    <Return
+        value={{
+            head: $in.head,
+            functions: $in.functions,
+            status: Partition.Status.Valid
+        }}
+    />
+</Module>

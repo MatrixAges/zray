@@ -1,7 +1,7 @@
 import type { Control } from "core/control_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Functions, Plan } from "../../layers/model"
-import type { Probe } from "../../memo/table/model"
+import type { Batch, Index } from "../../memo/table/batch/model"
 import type { Input as Source } from "../../order/model"
 import type { Environment, Summary, Visited } from "../body/model"
 import type { Advance } from "../fixpoint/model"
@@ -9,15 +9,16 @@ import type { Input as Initial, Plan as InitialRows } from "../initial/model"
 
 export type Rows = InitialRows
 
-export type Cached = Probe & {
+export type Cached = Index & {
     rows: Summary[]
 }
 
-export type LayerMemo = Cached & {
-    limit: u64
+export type Saved = Summary & {
+    used: bool
 }
 
-export type Memo = Cached & {
+export type Memo = Index & {
+    rows: Saved[],
     types: u8[],
     contents: u8[],
     little_endian: bool
@@ -39,7 +40,8 @@ export type Input = {
 
 export type MemoUpdate = {
     key: u8[],
-    keep: bool
+    hit: bool,
+    row?: u32
 }
 
 export type MemoWrite = {
@@ -48,8 +50,9 @@ export type MemoWrite = {
 }
 
 export type Output = Rows & {
-    keep: u8[][],
-    publish: MemoWrite[]
+    keep: u32[],
+    publish: MemoWrite[],
+    publication?: Batch
 }
 
 export type LayerCursor = Plan & {
@@ -57,8 +60,8 @@ export type LayerCursor = Plan & {
     layer: u64,
     first: u64,
     running: bool,
-    additions: LayerMemo,
-    keep: u8[][],
+    additions: Cached,
+    keep: u32[],
     publish: MemoWrite[]
 }
 
@@ -71,7 +74,7 @@ export type VisitBody = {
 
 export type Body = VisitBody & {
     memo?: Memo,
-    additions: LayerMemo
+    additions: Cached
 }
 
 export type Visit = {
@@ -82,7 +85,7 @@ export type Visit = {
 
 export type Work = {
     input: Input,
-    additions: LayerMemo,
+    additions: Cached,
     order: u32[],
     position: u64,
     end: u64,

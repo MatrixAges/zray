@@ -1,31 +1,18 @@
 <Module>
-    <Type from="body" as="Body" />
     <Type from="function_model" as="Function" />
-    <Type from="core/function_table/complete" as="Table" />
-    <Type from="publication/source_model" as="Source" />
-    <Type from="../roots/model" as="Roots" />
+    <Type from="model" as="Materialize" />
 
-    <Args
-        in={{
-            functions: Table.Complete,
-            entry: Roots.Entry,
-            file: string,
-            max_offset: u64,
-            body: Body.Output,
-            mappings: Source.Mappings
-        }}
-        out={Function.Input?}
-    />
+    <Args in={Materialize.BodySelection} out={Function.Input?} />
 
     <If on={$in.body.function_id != null}>
         <Call
             fn="publication/read"
-            in={{
-                source: $in.functions,
-                mappings: $in.mappings,
-                row: $in.body.function_id,
-                max_offset: $in.max_offset
-            }}
+            in={[
+                $in.functions,
+                $in.mappings,
+                $in.body.function_id,
+                $in.max_offset
+            ]}
         />
 
         <Call fn="publication/validated" />
@@ -35,37 +22,16 @@
 
     <If on={$in.body.use_entry}>
         <Call
-            fn="publication/root_request"
-            in={{
-                source: {
-                    ...$in.entry.omit([
-                        "ownership",
-                        "store_mode",
-                        "root"
-                    ]),
-                    file: $in.file,
-                    attributes: {
-                        ownership: $in.entry.ownership,
-                        store_mode: $in.entry.store_mode,
-                        root: $in.entry.root,
-                        allocator_argument: false,
-                        io_argument: false,
-                        process_argument: false,
-                        expand_tuple: false,
-                        fallible: false,
-                        concurrent: false
-                    }
-                },
-                empty: {
-                    control: $in.entry.control,
-                    stores: $in.entry.stores
-                },
-                first: 0,
-                mappings: $in.mappings,
-                max_offset: $in.max_offset
-            }}
+            fn="entry_request"
+            in={[
+                $in.entry,
+                $in.file,
+                $in.mappings,
+                $in.max_offset
+            ]}
         />
 
+        <Call fn="publication/root_request" />
         <Call fn="publication/validated" />
 
         <Return value={$ctx.validated} />

@@ -1,0 +1,18 @@
+import type { Request } from "../execute_model"
+import type { Output as Shape } from "../shape"
+import type { Input as Output } from "./model"
+
+export type Input = [Request, Shape]
+
+export default function (in: Input): Output {
+    const [request, shape] = in
+
+    return {
+        ...request,
+        selected: shape.selected,
+        borrow: {
+            ...request.borrow,
+            value_kind: shape.value_kind
+        }
+    }
+}

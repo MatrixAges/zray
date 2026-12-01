@@ -124,15 +124,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const units = try modules.publishFunctionUnits(workspace, graph, publication.regular);
     const generated = try @import("modules.zig").Sources.createJobs(owned, .{ .batch = &batch, .entries = public_batches, .types = true, .functions = units });
 
-    for (public_modules, library.exports, generated[0..public_batches.len], 0..) |*facade, exported, source, row| {
-        facade.file.source = source;
-
-        facade.constant_only = if (comptime @import("parser_options").generated_parser)
-            publication.constant_only[row]
-
-        else
-            program.type_only and exported.function == null and exported.constants.len != 0 and exported.types.len == 0 and exported.members.len == 0;
-    }
+    for (public_modules, generated[0..public_batches.len]) |*facade, source| facade.file.source = source;
 
     const type_source = generated[public_batches.len];
     const initializers = try InitializerPublication.publishBacked(owned, &batch, library.store_initializers);
@@ -287,7 +279,7 @@ const EntryPublication = struct {
 
         switch (operation.step) {
             .Analyze => try analyzeEntry(self.entries, index, first, end),
-            .Publish => try publishEntry(self.entries, index, first, end),
+            .Publish => try publishEntry(self.entries, index, first, end, operation.constant_only),
         }
 
         self.store_0.* = operation;
@@ -311,19 +303,21 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
     };
 
     if (comptime @import("parser_options").generated_parser) {
-        var operation: EntryPublication.Store = &.{ .step = .Analyze, .index = 0, .first = 0, .end = 0 };
+        var operation: EntryPublication.Store = &.{ .step = .Analyze, .index = 0, .first = 0, .end = 0, .constant_only = false };
         var effects: EntryPublication = .{ .entries = &frame, .store_0 = &operation };
 
-        EntryPublication.rule.executeIn(workspace, plan.ends, &effects) catch |err| switch (@as(anyerror, err)) {
+        EntryPublication.rule.executeIn(workspace, &.{ .ends = plan.ends, .constant_only = plan.constant_only }, &effects) catch |err| switch (@as(anyerror, err)) {
             error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => return @errorCast(err),
         };
     } else {
         var first: usize = 0;
 
-        for (plan.ends, 0..) |end, index| {
+        for (plan.ends, library.exports, 0..) |end, exported, index| {
+            const constant_only = library.program.type_only and exported.function == null and exported.constants.len != 0 and exported.types.len == 0 and exported.members.len == 0;
+
             try analyzeEntry(&frame, index, first, @intCast(end));
-            try publishEntry(&frame, index, first, @intCast(end));
+            try publishEntry(&frame, index, first, @intCast(end), constant_only);
 
             first = @intCast(end);
         }
@@ -346,7 +340,7 @@ fn analyzeEntry(frame: *const Entries, index: usize, first: usize, end: usize) E
     try batch.analysis.value.reentry(frame.owned, batch.backing, view);
 }
 
-fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize) std.mem.Allocator.Error!void {
+fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize, constant_only: bool) std.mem.Allocator.Error!void {
     const batch = &frame.published.batches[index];
     const program = &batch.program;
     const imports = try references.imports(frame.owned, batch.backing, program.expressions, program.contracts, batch.names.functions, frame.plan.member_ids[first..end]);
@@ -359,6 +353,7 @@ fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize) s
         .state_entry = analysis.hasStateEntry(program.*),
         .allocator_entry = analysis.hasAllocatorEntry(),
         .pending_entry = program.stores.count() > 0,
+        .constant_only = constant_only,
         .io_requirement = .fromOptional(analysis.entry_flags.io),
         .requires_process = analysis.entry_flags.process,
         .file = .{ .name = identity.module, .source = &.{}, .imports = imports },

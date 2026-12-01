@@ -26,14 +26,16 @@
     </If>
 
     <Call
-        module="../../known/run"
-        in={{
-            members: [$in.request.targets[$in.next]],
-            types: $in.request.types,
-            type_id: $in.request.targets[$in.next],
-            end: $in.request.storage.parents.length + $in.declared.length
-        }}
+        fn="../../known/single_request"
+        in={[
+            $in.request.types,
+            $in.request.targets[$in.next],
+            $in.request.storage.parents.length + $in.declared.length,
+            null
+        ]}
     />
+
+    <Call module="../../known/run" />
 
     <Call
         fn="declared"

@@ -3,26 +3,19 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 import { borrowStringRange, borrowU32Range } from "memory"
 
-import type { Table } from "core/type_table/model"
-import type { ParallelColumns, Source } from "./model"
+import type { Evaluation, Input as Output } from "./model"
 
-export type Input = {
-    id: u32,
-    parallel: ParallelColumns,
-    type_id: u32,
-    types: Table
-}
-
-export type Output = Source
+export type Input = [Evaluation, u32]
 
 export default function (in: Input): Output {
-    const { parallel, types } = in
+    const [source, type_id] = in
+    const { expressions: parallel, types, id, frame, writer } = source
 
-    const payload = integers.widen(parallel.payloads[integers.widen(in.id)])
+    const payload = integers.widen(parallel.payloads[integers.widen(id)])
     const first = integers.widen(parallel.parallel_first[payload])
     const count = integers.widen(parallel.parallel_count[payload])
 
-    const type_index = integers.widen(in.type_id)
+    const type_index = integers.widen(type_id)
     const object = kind(types.kinds[type_index]) == Kind.Object
 
     const names: string[]? = match {
@@ -35,6 +28,9 @@ export default function (in: Input): Output {
     }
 
     return {
+        frame,
+        writer,
+        type_id,
         tasks: borrowU32Range(parallel.parallel_tasks, first, count),
         fields: parallel.parallel_fields,
         field_first: first,

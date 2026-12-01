@@ -47,22 +47,8 @@ pub fn columns(allocator: std.mem.Allocator, table: ir.TypeTable) std.mem.Alloca
     return snapshot(allocator, table, false);
 }
 
-pub fn appendTypes(allocator: std.mem.Allocator, target: *ir.TypeStorage, delta: anytype) std.mem.Allocator.Error!void {
-    try append(allocator, target, null, delta, @as(Origins.Table, .{}));
-}
-
 pub fn append(allocator: std.mem.Allocator, target: *ir.TypeStorage, origins: ?*Origins.Storage, delta: anytype, bindings: anytype) std.mem.Allocator.Error!void {
     try appendWithPayload(allocator, allocator, target, origins, delta, bindings);
-}
-
-pub fn retainSuffix(allocator: std.mem.Allocator, target: *ir.TypeStorage, origins: *Origins.Storage, base_labels: *const []const []const u8, delta: anytype, bindings: anytype) std.mem.Allocator.Error!void {
-    try write(.{
-        .allocator = allocator,
-        .payload = allocator,
-        .types = target,
-        .origins = origins,
-        .base_labels = base_labels,
-    }, zx.columns.view(ir.TypeTable, delta), bindings);
 }
 
 pub fn appendWithPayload(allocator: std.mem.Allocator, payload: std.mem.Allocator, target: *ir.TypeStorage, origins: ?*Origins.Storage, delta: anytype, bindings: anytype) std.mem.Allocator.Error!void {
@@ -77,14 +63,14 @@ pub fn appendWithPayload(allocator: std.mem.Allocator, payload: std.mem.Allocato
     }, zx.columns.view(ir.TypeTable, delta), bindings);
 }
 
-pub fn appendConstructed(allocator: std.mem.Allocator, target: *ir.TypeStorage, plan: anytype) std.mem.Allocator.Error!void {
+pub fn commitPlan(allocator: std.mem.Allocator, target: *ir.TypeStorage, origins: ?*Origins.Storage, plan: anytype) std.mem.Allocator.Error!void {
     var view: View = undefined;
 
     view.init(.{
         .allocator = allocator,
         .payload = allocator,
         .types = target,
-        .origins = null,
+        .origins = origins,
     });
 
     try view.commit(plan);

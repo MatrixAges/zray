@@ -222,16 +222,8 @@ const Execution = @import("../project.zig").execution;
 fn register(graph: *Graph, pending: Index) zx.Error!void {
     const view = Target.borrow(std.meta.Child(@FieldType(Input, "graph")), graph);
 
-    const site = std.meta.Child(@FieldType(Input, "site")){
-        .spans = .Index,
-        .row = 0,
-    };
-
     const input: Input = .{
-        .site = &site,
-        .index_spans = .IndexPosition,
         .graph = &view,
-        .target = @backingInt(pending.target),
         .root = @backingInt(pending.target),
         .value = @backingInt(pending.value),
         .position = pending.position,

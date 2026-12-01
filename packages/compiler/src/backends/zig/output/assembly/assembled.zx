@@ -1,0 +1,16 @@
+import type { OriginalFunctions } from "../inventory/model"
+import type { File, Output, PublicOutput, Sections } from "./model"
+
+export type Input = [PublicOutput, Sections, File[], File[], OriginalFunctions?]
+
+export default function (in: Input): Output {
+    const [public, sections, files, functions, original] = in
+
+    return {
+        modules: public.modules,
+        sections,
+        files,
+        functions,
+        original
+    }
+}

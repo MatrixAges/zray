@@ -1,0 +1,13 @@
+<Module>
+    <Type from="../../store/adapter/execute" as="Store" />
+
+    <Args in={Store.Input?} out={Store.Output?} />
+
+    <If on={$in != null}>
+        <Call module="../../store/adapter/build" in={$in} />
+
+        <Return value={$ctx.build} />
+    </If>
+
+    <Return value={null} />
+</Module>

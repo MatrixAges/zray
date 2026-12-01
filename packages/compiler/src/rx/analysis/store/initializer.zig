@@ -35,11 +35,13 @@ const entry = @import("generated_rx_compile_store_initializer");
 const Request = std.meta.Child(entry.Input);
 const Error = std.mem.Allocator.Error;
 const StoreState = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+const ObjectTarget = std.meta.Child(@FieldType(std.meta.Child(StoreState), "target"));
 
 const Frame = struct {
     state: *State,
     store_0: *StoreState,
     snapshot: *std.meta.Child(StoreState),
+    target: *ObjectTarget,
     pub fn commit(frame: *Frame, pending: anytype) zx.Error!void {
         const effect = pending.store_0 orelse return;
         const state = frame.state;
@@ -67,10 +69,21 @@ const Frame = struct {
                 frame.snapshot.* = effect.*;
                 frame.snapshot.source = state.names;
                 frame.snapshot.canonical = state.table.?.get(state.output).object.names;
+                const storage = &state.builder.expressions;
+
+                frame.target.* = .{
+                    .expression = storage.count(),
+                    .object = storage.object_first.items.len,
+                    .fields = storage.object_field_indices.items.len,
+                    .evaluation = storage.object_evaluation_values.items.len,
+                    .type_id = @backingInt(state.output),
+                };
+
+                frame.snapshot.target = frame.target;
                 frame.store_0.* = frame.snapshot;
             },
             .InvalidLink => return state.invalidLink(),
-            .Finish => try state.finishObject(effect.positions.?, effect.evaluation.?),
+            .Finish => try state.finishObject(effect.object_rows.?),
             .AnalyzeOwnership => try state.analyzeOwnership(),
             .Verify => try state.verifyProgram(),
         }
@@ -82,16 +95,18 @@ fn run(state: *State) Error!Value {
     const Fields = std.meta.Child(@FieldType(Request, "fields"));
     const FieldLayout = std.meta.Child(@FieldType(Fields, "layout"));
     const Execution = @import("../project.zig").execution;
+    var target: ObjectTarget = .{ .expression = 0, .object = 0, .fields = 0, .evaluation = 0, .type_id = 0 };
 
     var snapshot = Execution.snapshot(std.meta.Child(StoreState), .{
         .step = .Prepare,
         .valid = false,
         .source = @as([]const []const u8, &.{}),
         .canonical = @as([]const []const u8, &.{}),
+        .target = &target,
     });
 
     var store: StoreState = &snapshot;
-    var frame: Frame = .{ .state = state, .store_0 = &store, .snapshot = &snapshot };
+    var frame: Frame = .{ .state = state, .store_0 = &store, .snapshot = &snapshot, .target = &target };
 
     const input: Request = .{
         .layout = &.{ .offsets = options.layout.offsets, .next = options.layout.next },
@@ -118,6 +133,7 @@ pub const Layout = struct {
     const generated = @import("rx_options").generated_graph;
     const Self = @This();
     const Field = if (generated) []const u8 else *const rx.ast.Node;
+
     fragments: []const rx.ast.Node,
     offsets: []const u64,
     fields: []const Field,
@@ -127,23 +143,33 @@ pub const Layout = struct {
     names: []const []const u8,
     ends: []const u64,
     text: []const u8,
-    pub fn build(allocator: std.mem.Allocator, store: rx.ast.Node, groups: ?rx.store.Groups) std.mem.Allocator.Error!Self {
+    pub const Grouped = struct {
+        fragments: []const rx.ast.Node,
+        offsets: []const u64,
+        starts: []const u32,
+        next: []const ?u32,
+    };
+
+    pub fn group(allocator: std.mem.Allocator, store: rx.ast.Node, groups: ?rx.store.Groups) std.mem.Allocator.Error!Grouped {
         const grouping = groups orelse try rx.store.groupSeed(allocator, store);
         const fragments = store.children[grouping.first..];
-        const offsets = grouping.offsets orelse try allocator.dupe(u64, &.{ 0, fragments[0].children.len });
-
-        const columns: Columns = if (comptime generated)
-            try source(allocator, fragments, offsets)
-        else
-            try @import("layout/seed.zig").plan(allocator, fragments, offsets);
 
         return .{
             .fragments = fragments,
-            .offsets = offsets,
-            .fields = columns.fields,
-            .expressions = columns.expressions,
+            .offsets = grouping.offsets orelse try allocator.dupe(u64, &.{ 0, fragments[0].children.len }),
             .starts = grouping.starts,
             .next = grouping.next,
+        };
+    }
+
+    pub fn fromColumns(grouped: Grouped, columns: Columns) Self {
+        return .{
+            .fragments = grouped.fragments,
+            .offsets = grouped.offsets,
+            .fields = columns.fields,
+            .expressions = columns.expressions,
+            .starts = grouped.starts,
+            .next = grouped.next,
             .names = columns.names,
             .ends = columns.ends,
             .text = columns.text,
@@ -156,24 +182,6 @@ pub const Layout = struct {
         ends: []const u64,
         text: []const u8,
     };
-    fn source(allocator: std.mem.Allocator, fragments: []const rx.ast.Node, offsets: []const u64) std.mem.Allocator.Error!Columns {
-        const rule = @import("generated_rx_store_layout");
-        const Input = std.meta.Child(rule.Input);
-        const layout = comptime rx.astLayout(std.meta.Child(@FieldType(Input, "layout")));
-
-        const input: Input = .{
-            .fragments = std.mem.sliceAsBytes(fragments),
-            .offsets = offsets,
-            .layout = &layout,
-        };
-
-        const planned = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        return .{ .fields = planned.fields, .expressions = planned.expressions, .names = planned.names, .ends = planned.ends, .text = planned.text };
-    }
     pub fn field(self: Self, index: usize) *const rx.ast.Node {
         if (comptime generated) return @ptrCast(@alignCast(self.fields[index].ptr));
 
@@ -323,18 +331,22 @@ pub const State = struct {
     pub fn invalidLink(self: *Self) zx.Error {
         return self.reporter.fail(.contract, span, "Store initializer expression cannot be linked");
     }
-    pub fn finishObject(self: *Self, positions: []const u32, evaluation: []const u32) std.mem.Allocator.Error!void {
+    fn finishObject(self: *Self, rows: anytype) std.mem.Allocator.Error!void {
         const storage = &self.builder.expressions;
-        const count = positions.len;
 
-        try storage.reserveObject(self.builder.allocator, count, count);
+        try storage.reserveObject(self.builder.allocator, rows.object_count, rows.object_evaluation_count);
 
-        const payload = zx.ir.ExpressionStorage.aggregate_payload.objectHeader(storage, count, count);
+        inline for (.{ "object_first", "object_count", "object_evaluation_first", "object_evaluation_count" }) |name| {
+            @field(storage, name).appendAssumeCapacity(@field(rows, name));
+        }
 
-        storage.object_field_indices.appendSliceAssumeCapacity(positions);
-        storage.object_field_values.appendSliceAssumeCapacity(evaluation);
-        storage.object_evaluation_values.appendSliceAssumeCapacity(evaluation);
-        try self.finishProgram(@fromBackingInt(storage.appendHeader(.Object, payload, self.output, span)));
+        storage.object_field_indices.appendSliceAssumeCapacity(rows.indices);
+        storage.object_field_values.appendSliceAssumeCapacity(rows.values);
+        storage.object_evaluation_values.appendSliceAssumeCapacity(rows.values);
+
+        _ = storage.appendHeader(@fromBackingInt(@backingInt(rows.kind)), rows.payload, @fromBackingInt(rows.type_id), span);
+
+        try self.finishProgram(@fromBackingInt(rows.root));
     }
     pub fn finishProgram(self: *Self, root: zx.ir.ExprId) std.mem.Allocator.Error!void {
         self.program = .{

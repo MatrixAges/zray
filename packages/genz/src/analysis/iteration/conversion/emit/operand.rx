@@ -1,0 +1,44 @@
+<Module>
+    <Type from="execute_model" as="Conversion" />
+
+    <Args in={Conversion.OperandRequest} out={Conversion.Result} />
+
+    <Call
+        module="../../resources/prepare/input"
+        in={$in.pick([
+            "frame",
+            "source",
+            "active_iteration"
+        ])}
+    />
+
+    <If on={$ctx.input != null}>
+        <Call fn="../../../../ast/rows/origin" in={$in.writer} />
+
+        <Call
+            fn="emission_input"
+            in={[
+                $ctx.input,
+                $in.value,
+                $ctx.origin
+            ]}
+        />
+
+        <Call module="../emit" />
+
+        <Call
+            fn="publish_ast"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer"
+                ]),
+                output: $ctx.emit
+            }}
+        />
+
+        <Return value={$ctx.publish_ast} />
+    </If>
+
+    <Return value={null} />
+</Module>

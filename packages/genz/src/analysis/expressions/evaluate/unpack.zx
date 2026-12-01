@@ -2,21 +2,27 @@ import integers from "std:integer"
 
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
+import type { Input as Conversion } from "../../iteration/conversion/model"
 import type { Probe } from "../cache/model"
 
-export { convertStateValue, StateValueMode } from "ast_rows"
 export { ExpressionAccess, lowerExpression } from "lowering_host"
 
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
     id: u32,
-    types: u32[],
+    expression_types: u32[],
+    source: Conversion.Omit("root"),
     probe: Probe
+}
+
+export type Bound = Input.Pick("frame", "writer") & {
+    source: Conversion,
+    value: u32
 }
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    return in.types[integers.widen(in.id)]
+    return in.expression_types[integers.widen(in.id)]
 }

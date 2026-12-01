@@ -16,29 +16,39 @@
     />
 
     <Call
-        fn="../../workflow/derive/columns.readBool"
-        in={{
-            column: $in.request.shortcuts,
-            row: $in.row
-        }}
+        fn="../../workflow/derive/columns"
+        in={[
+            $in.request.shortcuts,
+            $in.row
+        ]}
     />
 
     <Call module="infer" />
 
     <Call
         fn="publish"
+        in={[
+            $in,
+            $ctx.columns,
+            $ctx.infer
+        ]}
+    />
+
+    <Call
+        fn="stage"
         in={{
-            already_fixed: $in.request.fixed[$in.row],
-            used: $ctx.infer.used
+            collection_step: CollectionEffect.Step.PublishRow,
+            row: $in.row,
+            port: $ctx.publish
         }}
+        setter={[$store.collection.effect]}
     />
 
     <Call
         fn="advance"
         in={[
             $in,
-            $ctx.infer,
-            $ctx.publish
+            $ctx.publish.fixed
         ]}
     />
 

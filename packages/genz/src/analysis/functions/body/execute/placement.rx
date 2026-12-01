@@ -21,19 +21,14 @@
             />
 
             <Call
-                fn="../../../uniqueness/order/placement"
-                in={{
-                    source: $in.omit([
-                        "control",
-                        "first",
-                        "count",
-                        "store_count"
-                    ]),
-                    order: $ctx.build
-                }}
+                fn="ordered_placement"
+                in={[
+                    $in,
+                    $ctx.build
+                ]}
             />
 
-            <Return value={$ctx.placement} />
+            <Return value={$ctx.ordered_placement} />
         </If>
     </If>
 

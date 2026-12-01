@@ -25,9 +25,18 @@ export default function (in: Input): Output {
         _ => plan.groups.push(group)[0]
     }
 
+    const cases = match {
+        selection == null => plan.cases,
+        _ => plan.cases.concat(selection.cases)[0]
+    }
+
     const selections = match {
         selection == null => plan.selections,
-        _ => plan.selections.push(selection)[0]
+        _ => plan.selections.push({
+            subject: selection.subject,
+            case_start: plan.cases.length,
+            case_end: cases.length
+        })[0]
     }
 
     return {
@@ -38,6 +47,7 @@ export default function (in: Input): Output {
             tasks,
             groups,
             selections,
+            cases,
             local: plan.local && local
         }
     }

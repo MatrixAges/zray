@@ -216,7 +216,7 @@ const Construction = struct {
         };
 
         if (result.diagnostic.message.len != 0) return reportConstruction(types, .{ .start = 0, .end = 0 }, result.diagnostic.code, result.diagnostic.message);
-        if (result.publication) |plan| try @import("semantic/merging/commit.zig").appendConstructed(types.allocator, &types.items, plan);
+        if (result.publication) |plan| try @import("semantic/merging/commit.zig").commitPlan(types.allocator, &types.items, null, plan);
 
         return @fromBackingInt(result.id);
     }

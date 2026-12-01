@@ -7,16 +7,14 @@
 
     <If on={$ctx.bind.compatible && $in.getters != null && $in.source.getters != null}>
         <Call
-            module="../linking/store_get/publish"
-            in={{
-                ...$in.getters,
-                getters: {
-                    names: $in.source.getters.names,
-                    types: $in.source.getters.types,
-                    count: $in.source.getters.count
-                }
-            }}
+            fn="getter_input"
+            in={[
+                $in.getters,
+                $in.source.getters
+            ]}
         />
+
+        <Call module="../linking/store_get/publish" />
 
         <Return
             value={{

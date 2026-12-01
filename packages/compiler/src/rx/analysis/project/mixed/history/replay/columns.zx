@@ -1,5 +1,7 @@
 import memory from "memory"
 
+import { Table } from "./model"
+
 import type { Input as Publication } from "../publish/model"
 import type { Input as Replay, Range } from "./model"
 
@@ -12,12 +14,13 @@ export type Output = {
 
 export default function (in: Input): Output {
     const [replay, position] = in
-    const { column_count, window } = replay
+    const { function_columns, origin_offset, window } = replay
     const { words, stride, functions_offset } = window.history.boundaries
 
     const first = window.first * stride
     const end = position * stride
     const initial: Range[] = []
+    const column_count = functions_offset + function_columns
 
     const ranges = loop({
         column: 0,
@@ -31,8 +34,21 @@ export default function (in: Input): Output {
             const to = memory.readColumnIndex(words, end + slot)
 
             if (from != to) {
+                const table = match {
+                    column < origin_offset => Table.Types,
+                    column < functions_offset => Table.Origins,
+                    _ => Table.Functions
+                }
+
+                const offset = match table {
+                    Table.Types => 0,
+                    Table.Origins => origin_offset,
+                    _ => functions_offset
+                }
+
                 state.ranges = state.ranges.push({
-                    column,
+                    table,
+                    column: column - offset,
                     first: from,
                     count: to - from
                 })[0]

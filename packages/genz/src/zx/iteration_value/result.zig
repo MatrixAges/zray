@@ -19,18 +19,6 @@ pub fn applyProjection(lowering: *Lower, request: anytype) Lower.Error!u32 {
 
     const temporary = buffered_allocator.allocator();
     const context = if (request.buffered) lowering.iteration_resources.?.context else null;
-    const previous_body = if (context) |owner| owner.active_body else null;
-
-    if (request.buffered and request.row == null) {
-        std.debug.assert(context.?.inline_lists);
-
-        context.?.active_body = context.?.declarations;
-    }
-
-    defer if (context) |owner| {
-        owner.active_body = previous_body;
-    };
-
     const Input = std.meta.Child(application.Input);
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), lowering.program.types);
     const cached = lowering.cache.view(std.meta.Child(@FieldType(Input, "cached")));
@@ -96,7 +84,7 @@ const ResultPublisher = struct {
                     const context = self.context.?;
 
                     if (next.transfer) |transfer| {
-                        try context.active_body.?.append(publication.unpackSpan(transfer.span));
+                        try context.declarations.append(publication.unpackSpan(transfer.span));
                         try context.transfers.retain(self.lowering.allocator, transfer.type_id, transfer.owner, transfer.value, transfer.ready);
 
                         self.lowering.serial = @intCast(transfer.serial);

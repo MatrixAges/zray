@@ -48,30 +48,28 @@ pub fn push(self: *Self, index: usize) std.mem.Allocator.Error!void {
     try self.queue.append(self.allocator, index);
 }
 
-pub fn enqueue(self: *Self, dirty: []bool, indices: []const u64) std.mem.Allocator.Error!void {
+pub fn enqueue(self: *Self, indices: []const u64) std.mem.Allocator.Error!void {
     for (indices) |value| {
         const index: usize = @intCast(value);
-
-        dirty[index] = true;
 
         try self.push(index);
     }
 }
 
-pub fn notify(self: *Self, dirty: []bool, active: []const bool, changed: []const u64, callers: []const u64, demand_body: ?usize) std.mem.Allocator.Error!void {
+pub fn notify(self: *Self, active: []const bool, changed: []const u64, callers: []const u64, demand_body: ?usize) std.mem.Allocator.Error!void {
     for (changed) |value| {
         const index: usize = @intCast(value);
 
         if (demand_body == index) {
-            try self.enqueue(dirty, callers);
+            try self.enqueue(callers);
         } else if (active[index]) {
-            try self.enqueue(dirty, &.{value});
+            try self.enqueue(&.{value});
         }
     }
 }
 
 pub fn publish(self: *Self, settlement: Round.Settlement) std.mem.Allocator.Error!void {
-    try self.notify(settlement.dirty, settlement.active, settlement.changed, &.{}, null);
+    try self.notify(settlement.active, settlement.changed, &.{}, null);
     if (settlement.body >= settlement.outputs.len) return;
 
     var weakened = false;
@@ -86,7 +84,7 @@ pub fn publish(self: *Self, settlement: Round.Settlement) std.mem.Allocator.Erro
         weakened = true;
     }
 
-    if (weakened) try self.enqueue(settlement.dirty, settlement.callers);
+    if (weakened) try self.enqueue(settlement.callers);
 }
 
 pub fn pop(self: *Self) std.mem.Allocator.Error!?usize {
@@ -112,25 +110,20 @@ fn take(self: *Self, phase: Round.Phase) std.mem.Allocator.Error!Round.Visit {
     return .{ .body = index };
 }
 
-fn pending(self: *const Self) Round.Window {
-    return .{ .first = self.queue.items[self.head..] };
-}
-
-pub fn advance(self: *Self, phase: Round.Phase, frame: *const Round.Frame, previous: ?Round.Feedback, following: bool) std.mem.Allocator.Error!Round.Claim {
+pub fn advance(self: *Self, phase: Round.Phase, frame: *const Round.Frame, previous: ?Round.Feedback) std.mem.Allocator.Error!Round.Claim {
     if (previous) |result| {
         const callers = frame.callers[result.body];
 
         if (phase == .Settle) {
-            try self.publish(.{ .active = frame.active, .outputs = frame.outputs, .dirty = frame.dirty, .changed = result.changed, .callers = callers, .body = result.body, .levels = result.levels });
+            try self.publish(.{ .active = frame.active, .outputs = frame.outputs, .changed = result.changed, .callers = callers, .body = result.body, .levels = result.levels });
         } else {
-            try self.notify(frame.dirty, frame.active, result.changed, callers, result.body);
+            try self.notify(frame.active, result.changed, callers, result.body);
         }
 
         self.grew = self.grew or result.grew;
     }
 
-    const queued = self.pending();
     const visit = try self.take(phase);
 
-    return .{ .visit = visit, .pending = queued, .grew = self.grew, .prefetch = !following and visit == .body };
+    return .{ .visit = visit, .grew = self.grew };
 }

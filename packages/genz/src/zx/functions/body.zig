@@ -2,12 +2,10 @@ const std = @import("std");
 const zx = @import("zx");
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const prelude = Prelude;
 const publication = @import("../construction/publication.zig");
 const Error = Lower.Error;
 const entry = @import("generated_lower_function_body");
 const BodyInput = std.meta.Child(entry.Input);
-const Adapter = std.meta.Child(std.meta.Child(@FieldType(BodyInput, "adapter")));
 
 fn Store(comptime name: []const u8) type {
     return std.meta.Child(@FieldType(entry.zx_pending, name));
@@ -16,13 +14,30 @@ fn Store(comptime name: []const u8) type {
 fn initial(comptime name: []const u8) Store(name) {
     if (comptime @hasField(std.meta.Child(Store(name)), "row")) return &.{ .row = null };
 
-    return &.{ .command = null, .errors = null, .span = 0, .references = &.{}, .scratch_sites = &.{}, .scratch_loops = &.{}, .store_backed = &.{}, .ephemeral_getters = &.{} };
+    return &.{
+        .command = null,
+        .errors = null,
+        .span = 0,
+        .references = &.{},
+        .publication = null,
+        .scratch_sites = &.{},
+        .scratch_loops = &.{},
+        .store_backed = &.{},
+        .ephemeral_getters = &.{},
+        .uses_allocator = false,
+        .uses_scratch = 0,
+        .loop_scratch = false,
+        .uses_io = false,
+        .uses_process = false,
+        .uses_context = false,
+        .used_input = false,
+        .auxiliary_base = 0,
+    };
 }
 
 const Host = struct {
     parent: *Lower,
     predicate: *Lower,
-    flags: Prelude.Flags,
     arena: std.mem.Allocator,
     store_0: *Store("store_0"),
     store_1: *Store("store_1"),
@@ -50,8 +65,20 @@ const Host = struct {
                         },
                         .Statements => receipt.span = publication.packSpan(try body.statements(body.program.body.block())),
                         .Prelude => {
-                            const span = try prelude.emit(body, self.flags);
-                            receipt.span = publication.packSpan(span);
+                            receipt.uses_allocator = body.uses_allocator;
+                            receipt.uses_scratch = body.placement.used;
+                            receipt.loop_scratch = body.placement.scratch_loops.len != 0;
+                            receipt.uses_io = body.uses_io;
+                            receipt.uses_process = body.uses_process;
+                            receipt.uses_context = body.uses_context;
+                            receipt.used_input = body.used[0];
+                            receipt.auxiliary_base = @intCast(body.task_declarations.count());
+                        },
+                        .PublishPrelude => {
+                            const prelude = next.publication.?;
+
+                            _ = try body.task_declarations.appendConstants(body.allocator, prelude.declarations, true);
+                            body.uses_io = prelude.uses_io;
                             receipt.references = body.reference_storage.items;
                         },
                     }
@@ -84,17 +111,11 @@ pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declarat
     return build(self, name, exported, false, null, null);
 }
 
-pub fn lowerAdapter(self: *Lower, result: node.ExpressionId, span: node.Block, errors: ?[]const []const u8) Error!node.Declaration {
-    const adapter: Adapter = .{
-        .result = @backingInt(result),
-        .prelude = publication.packSpan(span),
-        .references = self.reference_storage.items,
-    };
-
-    return build(self, "call", false, true, errors, &adapter);
+pub fn lowerAdapter(self: *Lower, result: node.ExpressionId, errors: ?[]const []const u8) Error!node.Declaration {
+    return build(self, "call", false, true, errors, @backingInt(result));
 }
 
-fn build(self: *Lower, name: []const u8, exported: bool, prototype_only: bool, errors: ?[]const []const u8, adapter: ?*const Adapter) Error!node.Declaration {
+fn build(self: *Lower, name: []const u8, exported: bool, prototype_only: bool, errors: ?[]const []const u8, adapter: ?u32) Error!node.Declaration {
     const Input = BodyInput;
     const Contracts = std.meta.Child(@FieldType(Input, "contracts"));
     const Transaction = std.meta.Child(@FieldType(Input, "transaction"));
@@ -163,7 +184,7 @@ fn build(self: *Lower, name: []const u8, exported: bool, prototype_only: bool, e
     const temporary = memory.allocator();
     var first = initial("store_0");
     var second = initial("store_1");
-    var host: Host = .{ .parent = self, .predicate = &predicate, .flags = .{ .exported = exported, .io = self.entry_flags.io, .process = self.entry_flags.process }, .arena = temporary, .store_0 = &first, .store_1 = &second };
+    var host: Host = .{ .parent = self, .predicate = &predicate, .arena = temporary, .store_0 = &first, .store_1 = &second };
     const output = entry.executeIn(temporary, &input, &host) catch |err| return publication.failure(err);
 
     return .{ .function = .{
@@ -186,48 +207,11 @@ pub const Prelude = struct {
     pub const Flags = struct { exported: bool, io: bool, process: bool };
 
     pub fn emit(self: *Lower, flags: Flags) Lower.Error!node.Block {
-        if (!@import("genz_options").generated_analysis) {
-            var body: std.ArrayList(node.Statement) = .empty;
+        var body: std.ArrayList(node.Statement) = .empty;
 
-            try @import("prelude/seed.zig").append(self, &body, flags);
+        try @import("prelude/seed.zig").append(self, &body, flags);
 
-            return self.builder.statements(body.items);
-        }
-
-        const prelude_entry = @import("generated_function_prelude");
-        const Input = std.meta.Child(prelude_entry.Input);
-        const ast_writer = publication.Writer.init(self);
-        const writer = ast_writer.bind();
-
-        const input: Input = .{
-            .exported = flags.exported,
-            .uses_allocator = self.uses_allocator,
-            .uses_scratch = self.placement.used,
-            .loop_scratch = self.placement.scratch_loops.len != 0,
-            .tasks = self.entry_flags.tasks,
-            .needs_io = flags.io,
-            .uses_io = self.uses_io,
-            .needs_process = flags.process,
-            .uses_process = self.uses_process,
-            .uses_context = self.uses_context,
-            .used_input = self.used[0],
-            .store_count = self.program.stores.count(),
-            .store_mode = @fromBackingInt(@backingInt(self.program.store_mode)),
-            .auxiliary_base = @intCast(self.task_declarations.count()),
-            .writer = @ptrCast(&writer),
-        };
-
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [std.heap.page_size_min]u8 = undefined;
-        var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-        defer scratch.deinit();
-
-        const result = prelude_entry.executeIn(memory.allocator(), &input) catch |err| return publication.failure(err);
-        _ = try self.task_declarations.appendConstants(self.allocator, result.declarations, true);
-        self.uses_io = result.uses_io;
-
-        return publication.unpackSpan(result.span);
+        return self.builder.statements(body.items);
     }
 };
 

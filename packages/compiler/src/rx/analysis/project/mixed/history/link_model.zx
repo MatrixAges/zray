@@ -38,3 +38,49 @@ export type Members = {
     left: BindingColumns,
     right: BindingColumns
 }
+
+export type Surface = {
+    bytes: u8[],
+    function?: u32
+}
+
+export type SliceLayout = {
+    offset: u64,
+    width: u64
+}
+
+export type ExportLayout = SliceLayout & {
+    id: u64,
+    name: u64
+}
+
+export type MemberLayout = SliceLayout & {
+    namespace: u64,
+    name: u64,
+    id: u64,
+    input_type: u64,
+    output_type: u64,
+    intrinsic: u64
+}
+
+export type ConstantLayout = SliceLayout & {
+    name: u64,
+    type_id: u64,
+    value: u64
+}
+
+export type SurfaceLayout = {
+    input_type: u64,
+    output_type: u64,
+    exports: ExportLayout,
+    constants: ConstantLayout,
+    initializers: SliceLayout,
+    members: MemberLayout
+}
+
+export type Surfaces = {
+    left: Surface,
+    right: Surface,
+    layout: SurfaceLayout,
+    initializers: Layout
+}

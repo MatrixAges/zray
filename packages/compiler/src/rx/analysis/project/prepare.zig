@@ -33,7 +33,7 @@ pub const Calls = std.MultiArrayList(Call);
 
 pub fn loadError(err: anyerror) Loader.Error {
     return switch (err) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow, error.WriteFailed => error.OutOfMemory,
         error.InvalidFlow => error.InvalidFlow,
         else => unreachable,
     };
@@ -442,6 +442,8 @@ const InvocationPreparation = struct {
     const Route = if (generated) @FieldType(Publication, "route") else availability.Route;
     const CalleeRoute = if (generated) @FieldType(Publication, "callee") else availability.Callee;
     const CompiledView = if (generated) std.meta.Child(@FieldType(Input, "compiled")) else void;
+    const Resolution = if (generated) std.meta.Child(@FieldType(CompiledView, "resolution")) else void;
+    const Catalog = if (generated) std.meta.Child(@FieldType(Resolution, "instances")) else void;
     const CompiledMembers = if (generated) std.meta.Child(@FieldType(CompiledView, "members")) else void;
     const CompiledAdmission = if (generated) std.meta.Child(@FieldType(CompiledView, "admission")) else void;
     const CompiledCheck = if (generated) std.meta.Child(@FieldType(CompiledView, "check")) else void;
@@ -465,9 +467,14 @@ const InvocationPreparation = struct {
         input: Input = undefined,
         reference: Reference = undefined,
         edges: EdgeView = undefined,
+        edge_locations: if (generated) memory.ReadColumn else void = undefined,
         admission: Admission = undefined,
         compiled: Libraries.Target = undefined,
         compiled_view: CompiledView = undefined,
+        compiled_resolution: Resolution = undefined,
+        compiled_catalog: Catalog = undefined,
+        catalog_instances: if (generated) memory.TextColumn else void = undefined,
+        catalog_artifacts: if (generated) memory.TextColumn else void = undefined,
         compiled_members: CompiledMembers = undefined,
         compiled_admission: CompiledAdmission = undefined,
         compiled_check: CompiledCheck = undefined,
@@ -528,22 +535,15 @@ const InvocationPreparation = struct {
                         return state.rejectSetter(@intCast(selected.offset), selected.message.?);
                     }
                 },
-                .ReadTarget => state.admission = admission(state, &state.loader.references.edges[@intCast(effect.edge.?)]),
-                .RejectCall => {
-                    const issue = effect.call_issue.?;
-                    const selected = state.loader.references.take(@intCast(effect.edge.?));
+                .ReadTarget => {
+                    const edge = &state.loader.references.edges[@intCast(effect.edge.?)];
 
-                    const location = switch (issue.site) {
-                        .Call => state.node.location,
-                        .Function => state.attributes.function.?.value_location,
-                        .Edge => selected.edge.location,
-                    };
+                    state.admission = admission(state, edge);
 
-                    return state.loader.fail(location, issue.code, issue.message);
-                },
-                .ResolveLibrary => {
-                    state.snapshot = effect.*;
-                    state.snapshot.index = try resolveLibrary(state, effect.edge.?);
+                    if (edge.target == .compiled) {
+                        state.compiled_resolution.instance = edge.target.compiled.instance;
+                        state.compiled_resolution.requested = edge.target.compiled.artifact;
+                    }
                 },
                 .FindLibrary => {
                     state.snapshot = effect.*;
@@ -585,6 +585,7 @@ const InvocationPreparation = struct {
             self.store_0 = &self.store;
             self.reference = self.loader.references.view(Reference, .call);
             self.edges = .{ .references = &self.reference, .edge = 0 };
+            self.edge_locations = memory.borrowReadColumn(rx.ast.Location, "location", self.loader.references.edges);
             const signatures = self.loader.signatures;
 
             self.sources = .{ .zx_count = signatures.graph.sources.zx_count, .rx_end = signatures.graph.sources.rx_end };
@@ -612,12 +613,19 @@ const InvocationPreparation = struct {
                 .members = &self.members,
             };
 
-            self.compiled_view = .{ .members = &self.compiled_members, .admission = &self.compiled_admission, .check = &self.compiled_check };
+            const catalog = self.loader.project.compiled_libraries;
+
+            self.catalog_instances = memory.borrowTextColumn("instance", catalog);
+            self.catalog_artifacts = memory.borrowTextColumn("artifact", catalog);
+            self.compiled_catalog = .{ .items = @ptrCast(&self.catalog_instances), .length = catalog.len };
+            self.compiled_resolution = .{ .instances = &self.compiled_catalog, .artifacts = @ptrCast(&self.catalog_artifacts), .root = self.loader.project.root_dir, .instance = "", .requested = "" };
+            self.compiled_view = .{ .resolution = &self.compiled_resolution, .members = &self.compiled_members, .admission = &self.compiled_admission, .check = &self.compiled_check };
             self.store_scope = zx.columns.view(StoreScope, self.loader.stores);
 
             self.input = .{
                 .store_scope = &self.store_scope,
                 .edges = &self.edges,
+                .edge_locations = zx.columns.pointer(@FieldType(Input, "edge_locations"), @as(*const @TypeOf(self.edge_locations), &self.edge_locations)),
                 .admission = &self.admission,
                 .compiled = &self.compiled_view,
                 .signatures = &self.signature_view,
@@ -689,8 +697,7 @@ const InvocationPreparation = struct {
 
             loader.local_calls = (entry.executeIn(scratch.allocator(), &.{
                 .invocation = view,
-                .body = null,
-                .capacity = null,
+                .indexed = null,
                 .source = &.{ .root = std.mem.asBytes(&source), .layout = &comptime rx.astLayout(FlowLayout) },
                 .shorthand = true,
             }, &state) catch |err| return loadError(err)).local;
@@ -747,16 +754,6 @@ const InvocationPreparation = struct {
         if (parsed.diagnostic()) |issue| return loader.fail(rx.attributeLocation(attribute.*, issue.span.start) orelse attribute.value_location, @tagName(issue.code), issue.message);
 
         state.parsed = parsed;
-    }
-    fn resolveLibrary(state: *Invocation, row: u64) Error!u64 {
-        const loader = state.loader;
-        const edge = &loader.references.edges[@intCast(row)];
-
-        return switch (try frontend.project.compiled.resolve.library(loader.backing, loader.project.compiled_libraries, loader.project.root_dir, edge.target.compiled)) {
-            .found => |index| index,
-            .missing => libraryError(state, .Missing),
-            .conflict => libraryError(state, .Conflict),
-        };
     }
 
     fn findLibrary(state: *Invocation, index: u64) bool {
@@ -963,11 +960,12 @@ const InvocationPreparation = struct {
     };
 
     const FlowRun = std.meta.Child(entry.Input);
-    const FlowInput = std.meta.Child(std.meta.Child(@FieldType(FlowRun, "body")));
+    const IndexedFlow = std.meta.Child(std.meta.Child(@FieldType(FlowRun, "indexed")));
+    const FlowInput = std.meta.Child(@FieldType(IndexedFlow, "body"));
     const FlowIndex = std.meta.Child(@FieldType(FlowInput, "index"));
     const FlowTree = std.meta.Child(@FieldType(FlowInput, "tree"));
     const FlowLayout = std.meta.Child(@FieldType(FlowTree, "layout"));
-    const Capacity = std.meta.Child(std.meta.Child(@FieldType(FlowRun, "capacity")));
+    const Capacity = std.meta.Child(@FieldType(IndexedFlow, "capacity"));
     const RawTree = std.meta.Child(@FieldType(FlowRun, "source"));
 
     fn prepareBody(loader: *Loader, source: *const rx.ModuleSource) Loader.Error!Flow.Plan {
@@ -982,8 +980,9 @@ const InvocationPreparation = struct {
         var index: FlowIndex = undefined;
         var tree: FlowTree = undefined;
         var capacity: Capacity = undefined;
+        var indexed: IndexedFlow = undefined;
         const raw: RawTree = .{ .root = std.mem.asBytes(&source.node), .layout = &comptime rx.astLayout(FlowLayout) };
-        var input: FlowRun = .{ .invocation = view, .body = null, .capacity = null, .source = &raw, .shorthand = false };
+        var input: FlowRun = .{ .invocation = view, .indexed = null, .source = &raw, .shorthand = false };
 
         if (source.indexedFlow()) |layout| {
             index = .{
@@ -1002,8 +1001,8 @@ const InvocationPreparation = struct {
             }
 
             block = .{ .index = &index, .tree = &tree };
-            input.body = &block;
-            input.capacity = &capacity;
+            indexed = .{ .body = &block, .capacity = &capacity };
+            input.indexed = &indexed;
         }
 
         var scratch = std.heap.ArenaAllocator.init(loader.backing);
@@ -1097,7 +1096,6 @@ pub const Declarations = struct {
         const Targets = std.meta.Child(@FieldType(Input, "targets"));
         const Exports = std.meta.Child(std.meta.Child(@FieldType(Input, "exports")));
         const TargetKind = std.meta.Child(@FieldType(Targets, "kinds"));
-        const names = zx.memory.borrowTextColumn("name", source.children);
         const edges: []const Graph.Edge = if (kind == .Arguments) &.{} else work.references.edges;
         const store_names = if (kind == .Store) zx.memory.borrowTextColumn("name", work.definitions) else {};
         const import_path = &.{ "signature", "exports" };
@@ -1127,11 +1125,7 @@ pub const Declarations = struct {
 
         const plan = entry.executeIn(allocator, &.{
             .kind = kind,
-            .names = @ptrCast(&names),
             .tree = &.{ .nodes = std.mem.sliceAsBytes(source.children), .borrowed = null, .layout = &comptime rx.astLayout(Layout) },
-            .next = 0,
-            .count = source.children.len,
-            .edge = 0,
             .references = if (kind == .Arguments) null else &work.references.view(References, if (kind == .Store) .store else .type_import),
             .targets = &.{ .owners = owners, .kinds = kinds },
             .stores = if (kind == .Store) &.{ .names = @ptrCast(&store_names), .first = work.sources.rx_end } else null,

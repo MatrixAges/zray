@@ -12,23 +12,21 @@
     <Call fn="../../../../ast/rows/origin" in={$in.writer} />
 
     <Call
-        module="../emit"
-        in={{
-            ...$in.prepared,
-            ...$in.pick([
-                "history",
-                "value"
-            ]),
-            ...$ctx.origin
-        }}
+        fn="emission_input"
+        in={[
+            $in,
+            $ctx.origin
+        ]}
     />
+
+    <Call module="../emit" />
 
     <Call
         fn="publish_ast"
-        in={{
-            writer: $in.writer,
-            output: $ctx.emit
-        }}
+        in={[
+            $in.writer,
+            $ctx.emit
+        ]}
     />
 
     <Return value={$ctx.publish_ast} />

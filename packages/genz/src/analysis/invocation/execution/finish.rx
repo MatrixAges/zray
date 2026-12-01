@@ -28,14 +28,18 @@
     </If>
 
     <Call
+        fn="finished"
+        in={[
+            $in.call.root,
+            $in.uses_context
+        ]}
+    />
+
+    <Call
         module="finish_spans"
         in={{
             ...$in,
-            converted: {
-                root: $in.call.root,
-                parts: [],
-                last: 0
-            }
+            converted: $ctx.finished.value
         }}
     />
 

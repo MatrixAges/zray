@@ -1,0 +1,24 @@
+import integers from "std:integer"
+import strings from "std:string"
+
+import type { Binding as Output, Import, Record } from "./model"
+
+export type Input = Import & Record.Pick("input_type", "output_type")
+
+export default function (in: Input): Output {
+    const namespace = in.namespace
+
+    const label = match {
+        in.known_namespace != null => in.known_namespace,
+        namespace == null => null,
+        _ => strings.copy(namespace)
+    }
+
+    return {
+        name: strings.copy(in.name),
+        namespace: label,
+        id: integers.narrow(in.function),
+        input_type: in.input_type,
+        output_type: in.output_type
+    }
+}

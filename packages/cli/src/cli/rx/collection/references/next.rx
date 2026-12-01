@@ -1,0 +1,89 @@
+<Module>
+    <Type from="../workflow" as="Collection" />
+    <Type from="model" as="Reference" />
+
+    <Args in={Collection.Input} out={Collection.Input} />
+
+    <Store from="../work" as="work" />
+
+    <If on={$in.event_index >= $in.events.length}>
+        <If on={$in.pending_references.length != 0}>
+            <Call
+                fn="../enqueue"
+                in={{
+                    work: $store.work.pending,
+                    paths: $in.pending_references
+                }}
+                setter={[$store.work.pending]}
+            />
+        </If>
+
+        <Call
+            module="../finish_document"
+            in={{
+                ...$in,
+                events: [],
+                pending_references: [],
+                reference_target: null,
+                selected_reference: null
+            }}
+        />
+
+        <Return value={$ctx.finish_document} />
+    </If>
+
+    <Call fn="current" in={$in} />
+
+    <Switch on={$ctx.current.kind}>
+        <Case value={Reference.Kind.Diagnostic}>
+            <Call
+                module="reject"
+                in={{
+                    walk: $in,
+                    message: $ctx.current.path
+                }}
+            />
+
+            <Return value={$ctx.reject} />
+        </Case>
+
+        <Case value={Reference.Kind.Import}>
+            <Return
+                value={{
+                    ...$in,
+                    phase: Collection.Phase.ResolveReference,
+                    waiting: true
+                }}
+            />
+        </Case>
+
+        <Case value={Reference.Kind.Qualified}>
+            <Call
+                fn="../index.resolvePathParts"
+                in={[
+                    $in.root,
+                    $ctx.current.path
+                ]}
+            />
+
+            <Return
+                value={{
+                    ...$in,
+                    phase: Collection.Phase.SelectReference,
+                    waiting: true,
+                    selected_reference: $ctx.resolvePathParts
+                }}
+            />
+        </Case>
+    </Switch>
+
+    <Call
+        module="commit"
+        in={{
+            ...$in,
+            selected_reference: $ctx.current.path
+        }}
+    />
+
+    <Return value={$ctx.commit} />
+</Module>

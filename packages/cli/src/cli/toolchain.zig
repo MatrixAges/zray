@@ -20,10 +20,10 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
     const Config = std.meta.Child(@FieldType(std.meta.Child(Entry.Input), "cache_config"));
     const config = cacheInput(Config, environment);
 
-    var request: std.meta.Child(Entry.Input) = .{
+    const request: std.meta.Child(Entry.Input) = .{
         .cache_config = &config,
         .override = zig,
-        .expected_marker = if (zig != null) bundle.resources_digest else bundle.digest,
+        .bundle_digest = bundle.digest,
         .zip = bundle.zig_format == .zip,
         .zig_source_directory = bundle.zig_directory,
         .standard_archive = bundle.archive,
@@ -32,7 +32,6 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
         .zig_archive = if (archive.embedded) bundle.zig_archive else null,
         .zig_archive_base = archive.base,
         .zig_archive_path = archive.path,
-        .completed = null,
     };
 
     var outcome = try Entry.executeIn(scratch.allocator(), &request, io);
@@ -40,8 +39,9 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
     if (outcome.cache) |cache| {
         const completed = try withLockedCache(scratch.allocator(), io, cache);
 
-        request.completed = &.{ .status = completed, .root = cache.paths.root, .executable = outcome.executable };
-        outcome = try Entry.executeIn(scratch.allocator(), &request, io);
+        outcome = try source.installed_toolchain.executeIn(scratch.allocator(), &.{
+            .status = completed, .root = cache.paths.root, .executable = outcome.executable,
+        }, io);
     }
 
     switch (outcome.status) {
@@ -85,13 +85,9 @@ fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.CacheInp
         cwd.deleteTree(io, lease.path) catch {};
     };
 
-    var request = (try source.initial_toolchain_locked_cache.executeIn(allocator, input)).*;
-
-    request.phase = .OpenRoot;
-    request.opened = try openCache(io, input.paths.root);
-
+    const request = try source.initial_toolchain_locked_cache.executeIn(allocator, input);
     // Commit the staging lease before archive work can fail.
-    const first = try locked.executeIn(allocator, &request, &host, io);
+    const first = try locked.executeIn(allocator, request, &host, io);
     const status = try source.finish_locked_toolchain.executeIn(allocator, first, io);
 
     if (status == .Ready) lease = &.{ .path = "" };

@@ -1,0 +1,16 @@
+import type { Output as Assembly } from "../assembly/model"
+import type { Original, Rendered } from "./model"
+
+export type Input = [Assembly, Rendered[]]
+
+export type Output = Original
+
+export default function (in: Input): Output {
+    const [assembly, rendered] = in
+
+    return {
+        files: assembly.original,
+        row: assembly.sections.original_root,
+        rendered
+    }
+}

@@ -1,10 +1,20 @@
 <Store name="function_body_emission" version={1}>
     <Type from="phase" as="Phase" />
+    <Type from="../../prelude/model" as="Prelude" />
 
     <Object name="phase">
         <Field name="command" type={Phase.Command?} value={null} />
         <Field name="errors" type={u8[][]?} value={null} />
         <Field name="span" type={u64} value={0} />
+        <Field name="uses_allocator" type={bool} value={false} />
+        <Field name="uses_scratch" type={u32} value={0} />
+        <Field name="loop_scratch" type={bool} value={false} />
+        <Field name="uses_io" type={bool} value={false} />
+        <Field name="uses_process" type={bool} value={false} />
+        <Field name="uses_context" type={bool} value={false} />
+        <Field name="used_input" type={bool} value={false} />
+        <Field name="auxiliary_base" type={u32} value={0} />
+        <Field name="publication" type={Prelude.Published?} value={null} />
         <Field name="references" type={u64[]} value={[]} />
         <Field name="scratch_sites" type={bool?[]} value={[]} />
         <Field name="scratch_loops" type={u32[]} value={[]} />

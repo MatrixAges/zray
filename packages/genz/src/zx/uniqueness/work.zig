@@ -2,6 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const Summaries = @import("summaries.zig");
 const TopologyPlan = @import("root.zig").TopologyPlan;
+const PlanWriter = @import("root.zig").PlanWriter;
 const Ahead = @import("ahead.zig");
 const Memo = @import("memo.zig");
 const opening = @import("generated_uniqueness_open_program");
@@ -9,6 +10,7 @@ const preparing = @import("generated_uniqueness_prepare_round");
 const Queue = std.meta.Child(@FieldType(Dispatch.Advance, "state"));
 const Self = @This();
 const Cursor = std.meta.Child(@FieldType(Queue, "cursor"));
+pub const Receipt = @typeInfo(@FieldType(Dispatch.Advance, "previous")).optional.child;
 pub const Claim = std.meta.Child(@FieldType(std.meta.Child(Dispatch.entry.Output), "claim"));
 
 allocator: std.mem.Allocator,
@@ -40,7 +42,7 @@ pub fn deinit(self: *Self) void {
     self.allocator.free(self.slots);
 }
 
-pub fn prepare(self: *Self, summaries: *const Summaries, active: []const bool, known: []const bool, phase: Round.Phase, exhausted: bool) std.mem.Allocator.Error!void {
+pub fn prepare(self: *Self, summaries: *const Summaries, active: []const bool, known: []const bool, phase: Round.Phase, exhausted: bool, owner: std.mem.Allocator) std.mem.Allocator.Error!?PlanWriter {
     const storage = summaries.storage.?;
     const Facts = std.meta.Child(@FieldType(std.meta.Child(preparing.Input), "facts"));
     const layout = zx.columns.view(std.meta.Child(@FieldType(Facts, "layout")), storage.layout);
@@ -77,19 +79,12 @@ pub fn prepare(self: *Self, summaries: *const Summaries, active: []const bool, k
     self.cursor = zx.columns.view(Cursor, prepared.cursor);
 
     if (prepared.guarantees) |guarantees| @memcpy(storage.guarantees, guarantees);
+
+    return if (prepared.plans) |plan| try PlanWriter.fromLayout(owner, plan) else null;
 }
 
-pub fn advance(self: *Self, comptime kind: Memo.Kind, phase: Round.Phase, frame: *Round.Frame, previous: ?Round.Feedback, following: bool, ahead: *Ahead, memo: *Memo) std.mem.Allocator.Error!Claim {
+pub fn advance(self: *Self, comptime kind: Memo.Kind, phase: Round.Phase, frame: *Round.Frame, previous: ?Receipt, following: bool, ahead: *Ahead, memo: *Memo) std.mem.Allocator.Error!Claim {
     const Input = Dispatch.Advance;
-    const Feedback = std.meta.Child(@typeInfo(@FieldType(Input, "previous")).optional.child);
-
-    const feedback: Feedback = if (previous) |value| .{
-        .body = value.body,
-        .changed = value.changed,
-        .levels = std.mem.sliceAsBytes(value.levels),
-        .grew = value.grew,
-        .plan = value.plan,
-    } else undefined;
 
     const input: Input = .{
         .state = &.{ .queued = self.queued, .cursor = &self.cursor, .capacity = self.slots.len },
@@ -102,7 +97,7 @@ pub fn advance(self: *Self, comptime kind: Memo.Kind, phase: Round.Phase, frame:
         .active = frame.active,
         .callers = frame.callers,
         .plan_count = if (frame.plans) |target| target.functions.len else 0,
-        .previous = if (previous != null) &feedback else null,
+        .previous = previous,
     };
 
     return Dispatch.run(ahead, memo, kind, &input, self, frame);
@@ -179,7 +174,7 @@ const Dispatch = struct {
 
         defer probe_scratch.deinit();
 
-        while (Schedule.scan(ahead.states, ahead.dirty, ahead.recursive, pending, first, @intCast(prefetch.workers))) |pos| {
+        while (Schedule.scan(ahead.states, ahead.dirty, ahead.recursive, pending, first, @intCast(prefetch.limit))) |pos| {
             const index: usize = @intCast(pending.at(pos));
             first = pos + 1;
 
@@ -241,7 +236,6 @@ pub const Round = struct {
     pub const Settlement = struct {
         active: []const bool,
         outputs: [][]Level,
-        dirty: []bool,
         changed: []const u64,
         callers: []const u64,
         body: usize,
@@ -266,5 +260,5 @@ pub const Round = struct {
         plan: ?[]const u8 = null,
     };
 
-    pub const Claim = struct { visit: Visit, pending: Window, grew: bool, prefetch: bool };
+    pub const Claim = struct { visit: Visit, grew: bool };
 };

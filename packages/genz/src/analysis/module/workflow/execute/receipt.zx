@@ -1,11 +1,10 @@
-import { ModuleRequestForm } from "lowering_host"
-
 import { Request } from "./operation"
 
 import type { PendingStore, State as Input, Wrapper } from "./operation"
 
 export type Output = {
-    request: ModuleRequestForm,
+    request: Request,
+    request_id?: u32,
     uses_parallel: bool,
     comparisons: u32[],
     scalars: u32[],
@@ -18,17 +17,9 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const request = match in.request {
-        Request.Native => ModuleRequestForm.Native,
-        Request.FirstRegular => ModuleRequestForm.FirstRegular,
-        Request.Regular => ModuleRequestForm.Regular,
-        Request.FirstValue => ModuleRequestForm.FirstValue,
-        Request.Value => ModuleRequestForm.Value,
-        _ => ModuleRequestForm.Done
-    }
-
     return {
-        request,
+        request: in.request,
+        request_id: in.request_id,
         uses_parallel: in.uses_parallel,
         comparisons: in.comparisons,
         scalars: in.scalars,

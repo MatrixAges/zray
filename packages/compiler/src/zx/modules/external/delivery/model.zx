@@ -24,15 +24,36 @@ export type Record = {
 
 export type Input = {
     analysis:
-        ExternalInput.Omit("nominal_origin", "expand_tuple", "fallible", "errors"),
+        ExternalInput.Omit(
+            "member",
+            "nominal_origin",
+            "expand_tuple",
+            "fallible",
+            "errors"
+        ),
     identity?: string,
     types: Target,
     implementation: Implementation,
-    empty: BodyColumns
+    empty: BodyColumns,
+    binding: Import
 }
 
 export type Output = {
     diagnostic: Diagnostic,
     prepared?: FunctionRow,
-    publication?: Plan
+    publication?: Plan,
+    binding?: Binding
+}
+
+export type Import = {
+    name: string,
+    namespace?: string,
+    known_namespace?: string,
+    function: u64
+}
+
+export type Binding = Import.Pick("name", "namespace") & {
+    id: u32,
+    input_type: u32,
+    output_type: u32
 }

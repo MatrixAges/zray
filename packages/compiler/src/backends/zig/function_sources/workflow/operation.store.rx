@@ -1,20 +1,12 @@
 <Store name="function_source_operation" version={1}>
     <Type from="model" as="Sources" />
     <Type from="../updates/model" as="Updates" />
+    <Type from="../model" as="Lookup" />
 
     <Object name="current">
         <Field name="step" type={Sources.Step} value={Sources.Step.Fetch} />
         <Field name="record" type={Updates.Record?} value={null} />
-
-        <Field
-            name="reuse"
-            type={Updates.Reuse}
-            value={{
-                stored: [],
-                ordered: false,
-                hits: 0,
-                pending: 0
-            }}
-        />
+        <Field name="lookup" type={Lookup.Input?} value={null} />
+        <Field name="plan" type={Sources.Plan?} value={null} />
     </Object>
 </Store>

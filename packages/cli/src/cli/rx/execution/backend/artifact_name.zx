@@ -1,0 +1,63 @@
+import { artifact_name } from "../../../backend_dependencies/const"
+
+import type { ObservedBuild } from "./observed_build"
+
+export enum Format {
+    c,
+    coff,
+    elf,
+    hex,
+    macho,
+    plan9,
+    raw,
+    spirv,
+    wasm
+}
+
+export type Target = {
+    format: Format,
+    executable_suffix: string,
+    library_prefix: string
+}
+
+export type Input = {
+    observed: ObservedBuild,
+    target?: Target,
+    dynamic: bool
+}
+
+export type Output = ObservedBuild
+
+export default function (in: Input): Output {
+    const { observed, target, dynamic } = in
+
+    if (target == null) {
+        return observed
+    }
+
+    const { executable_suffix, library_prefix } = target
+
+    const suffix = match target.format {
+        Format.coff => dynamic ? ".dll" : executable_suffix,
+        Format.elf => dynamic ? ".so" : "",
+        Format.macho => dynamic ? ".dylib" : "",
+        Format.wasm => dynamic ? ".wasm" : executable_suffix,
+        Format.plan9 => dynamic ? ".a" : "",
+        Format.c => ".c",
+        Format.spirv => ".spv",
+        Format.hex => ".ihex",
+        _ => ".bin"
+    }
+
+    const prefix = match target.format {
+        Format.elf => dynamic ? library_prefix : "",
+        Format.macho => dynamic ? library_prefix : "",
+        Format.plan9 => dynamic ? library_prefix : "",
+        _ => ""
+    }
+
+    return {
+        ...observed,
+        executable: `${prefix}${artifact_name}${suffix}`
+    }
+}

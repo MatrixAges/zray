@@ -3,7 +3,7 @@ import bind from "../../native/publication/binding"
 import declaration from "../../native/publication/declaration"
 import own from "../../native/publication/record"
 
-import type { SignatureRow } from "memory/columns"
+import type { Table } from "core/signature_table/model"
 import type { Member } from "../../native/interface/members"
 import type { Output as Binding } from "../../native/publication/binding"
 import type { Owner } from "../../native/publication/model"
@@ -14,14 +14,31 @@ export type Input = {
 }
 
 export type Output = {
-    signatures: SignatureRow[],
+    signatures: Table,
     bindings: Binding[]
 }
 
 export default function (in: Input): Output {
     const { members, owner } = in
 
-    const signatures: SignatureRow[] = []
+    const signatures: Table = {
+        files: [],
+        input_types: [],
+        output_types: [],
+        ownership: [],
+        native_inputs: [],
+        native_modules: [],
+        native_members: [],
+        native_exports: [],
+        native_allocators: [],
+        native_io: [],
+        native_process: [],
+        native_tuples: [],
+        native_fallible: [],
+        native_errors: [],
+        native_concurrent: []
+    }
+
     const bindings: Binding[] = []
 
     return loop({
@@ -51,7 +68,35 @@ export default function (in: Input): Output {
                 output: source.output
             })
 
-            state.signatures = state.signatures.push(fields)[0]
+            state.signatures.files = state.signatures.files.push(fields.files)[0]
+            state.signatures.input_types =
+                state.signatures.input_types.push(fields.input_types)[0]
+            state.signatures.output_types =
+                state.signatures.output_types.push(fields.output_types)[0]
+            state.signatures.ownership =
+                state.signatures.ownership.push(record.flags.ownership)[0]
+            state.signatures.native_inputs =
+                state.signatures.native_inputs.push(fields.native_inputs)[0]
+            state.signatures.native_modules =
+                state.signatures.native_modules.push(fields.native_modules)[0]
+            state.signatures.native_members =
+                state.signatures.native_members.push(fields.native_members)[0]
+            state.signatures.native_exports =
+                state.signatures.native_exports.push(fields.native_exports)[0]
+            state.signatures.native_allocators =
+                state.signatures.native_allocators.push(fields.native_allocators)[0]
+            state.signatures.native_io =
+                state.signatures.native_io.push(fields.native_io)[0]
+            state.signatures.native_process =
+                state.signatures.native_process.push(fields.native_process)[0]
+            state.signatures.native_tuples =
+                state.signatures.native_tuples.push(fields.native_tuples)[0]
+            state.signatures.native_fallible =
+                state.signatures.native_fallible.push(fields.native_fallible)[0]
+            state.signatures.native_errors =
+                state.signatures.native_errors.push(fields.native_errors)[0]
+            state.signatures.native_concurrent =
+                state.signatures.native_concurrent.push(fields.native_concurrent)[0]
             state.bindings = state.bindings.push(binding)[0]
             state.row += 1
         },

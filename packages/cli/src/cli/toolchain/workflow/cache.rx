@@ -32,10 +32,19 @@
 
     <If on={$ctx.root.path != null}>
         <Call
+            fn="marker"
+            in={$in.pick([
+                "override",
+                "standard_digest",
+                "bundle_digest"
+            ])}
+        />
+
+        <Call
             fn="locations"
             in={{
                 base: $ctx.root.path,
-                digest: $in.expected_marker,
+                digest: $ctx.marker,
                 resources_only: $in.override != null,
                 zig_source_directory: $in.zig_source_directory
             }}
@@ -47,7 +56,6 @@
                 cache: {
                     ...$in.pick([
                         "override",
-                        "expected_marker",
                         "zip",
                         "standard_archive",
                         "standard_digest",
@@ -56,7 +64,8 @@
                         "zig_archive_base",
                         "zig_archive_path"
                     ]),
-                    paths: $ctx.locations
+                    paths: $ctx.locations,
+                    expected_marker: $ctx.marker
                 }
             }}
         />

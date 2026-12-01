@@ -1,0 +1,38 @@
+import type { Entry } from "../roots/model"
+import type { Mappings, RootRequest as Output } from "./publication/source_model"
+
+export type Input = [Entry, string, Mappings, u64]
+
+export default function (in: Input): Output {
+    const [entry, file, mappings, max_offset] = in
+    const { ownership, store_mode, root, control, stores } = entry
+
+    return {
+        source: {
+            ...entry.omit([
+                "ownership",
+                "store_mode",
+                "root"
+            ]),
+            file,
+            attributes: {
+                ownership,
+                store_mode,
+                root,
+                allocator_argument: false,
+                io_argument: false,
+                process_argument: false,
+                expand_tuple: false,
+                fallible: false,
+                concurrent: false
+            }
+        },
+        empty: {
+            control,
+            stores
+        },
+        first: 0,
+        mappings,
+        max_offset
+    }
+}

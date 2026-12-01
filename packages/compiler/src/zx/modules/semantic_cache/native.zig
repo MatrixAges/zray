@@ -135,11 +135,60 @@ fn restoreEntry(request: *Request, cached: *const entries.Entry) std.mem.Allocat
 }
 
 fn buildNativeCacheEntry(request: *Request, fingerprint: [32]u8) zx.Error!void {
-    const creation = @import("native_artifact/host.zig");
-    const artifact = try creation.create(request.cache.allocator, request.native.*, fingerprint, request.allocator, request.reporter, request.span);
+    const rule = @import("generated_native_artifact_publish");
+    const TypeTail = @import("../../analysis/semantic/merging/publication/view.zig");
+    const native = request.native;
+    var arena = std.heap.ArenaAllocator.init(request.cache.allocator);
+
+    errdefer arena.deinit();
+
+    const payload = arena.allocator();
+    var types: ir.TypeStorage = .{};
+    var nominal: Origins.Storage = .{};
+    var tail: TypeTail = undefined;
+
+    tail.init(.{ .allocator = payload, .payload = payload, .types = &types, .origins = &nominal, .precise = true });
+
+    const target = zx.columns.pointer(@FieldType(std.meta.Child(rule.Input), "target"), @as(*const TypeTail.Target, &tail.target));
+
+    const outcome = rule.executeIn(payload, &.{
+        .declaration = &.{ .identity = native.identity, .specifier = native.specifier, .path = native.path, .import_name = native.module, .namespace = native.namespace },
+        .source = native.source,
+        .namespace_bytes = native.namespace,
+        .target = target,
+    }) catch |err| switch (err) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const value = outcome.published orelse {
+        const issue = outcome.diagnostic;
+        const code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse unreachable;
+
+        return request.reporter.fail(code, request.span, try request.allocator.dupe(u8, issue.message));
+    };
+
+    try tail.commit(value.publication);
+
+    const exports = try payload.alloc(ir.Export, value.exports.names.len);
+
+    for (exports, value.exports.names, value.exports.ids) |*slot, name, id| slot.* = .{ .name = name, .type_id = @fromBackingInt(id) };
 
     request.slot.value = .{
-        .result = artifact,
+        .result = .{ .arena = arena, .value = .{
+            .path = value.path,
+            .source_digest = fingerprint,
+            .types = types.view(),
+            .nominal_types = nominal.view(),
+            .exports = exports,
+            .function_imports = try @import("../function_import.zig").takePublished(payload, value.members.bindings),
+            .functions = zx.columns.view(ir.SignatureTable, value.members.signatures),
+            .native_modules = zx.columns.view(ir.NativeModuleTable, value.modules),
+            .dependencies = &.{},
+            .type_imports = &.{},
+            .function = null,
+            .stores = .{},
+        } },
         .context_digest = empty_context,
         .native_admitted = true,
     };

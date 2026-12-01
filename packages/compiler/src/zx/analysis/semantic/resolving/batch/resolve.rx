@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Batch" />
 
-    <Args in={Batch.HostInput} out={Batch.Output} />
+    <Args in={Batch.HostInput} out={Batch.HostOutput} />
 
     <Call fn="grouping" in={$in.grouping} />
 
@@ -24,5 +24,33 @@
         }}
     />
 
-    <Return value={$ctx.fields} />
+    <If on={$ctx.fields.diagnostic.message != "" || $ctx.fields.delta.kinds.length == 0}>
+        <Return
+            value={{
+                diagnostic: $ctx.fields.diagnostic,
+                ids: $ctx.fields.ids,
+                publication: null
+            }}
+        />
+    </If>
+
+    <Call fn="../../merging/empty_origins" in={{}} />
+
+    <Call
+        module="../../merging/publication/append"
+        in={{
+            base: $in.base,
+            delta: $ctx.fields.delta,
+            origins: $ctx.empty_origins,
+            retain_suffix: false
+        }}
+    />
+
+    <Return
+        value={{
+            diagnostic: $ctx.fields.diagnostic,
+            ids: $ctx.fields.ids,
+            publication: $ctx.append
+        }}
+    />
 </Module>

@@ -1,4 +1,5 @@
 import bytes from "std:bytes"
+import encoding from "std:encoding"
 
 import { cache_suffix } from "./const"
 
@@ -7,13 +8,21 @@ export type Input = {
     key: u8[]
 }
 
-export type Output = u8[]
+export type Output = {
+    path: u8[],
+    key: u8[]
+}
 
 export default function (in: Input): Output {
-    return bytes.join(bytes.fromText(""), [
-        in.directory,
-        bytes.fromText("/"),
-        in.key,
-        bytes.fromText(cache_suffix)
-    ])
+    const key = bytes.fromText(encoding.encodeHex(in.key))
+
+    return {
+        key,
+        path: bytes.join(bytes.fromText(""), [
+            in.directory,
+            bytes.fromText("/"),
+            key,
+            bytes.fromText(cache_suffix)
+        ])
+    }
 }

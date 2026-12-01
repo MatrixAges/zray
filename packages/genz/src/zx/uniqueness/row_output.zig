@@ -71,7 +71,7 @@ pub const Retain = struct {
         const entry = @import("generated_uniqueness_retain_flow");
         const result = try retain(entry, owner, .{ .held = held, .text_held = text_held, .written = written });
 
-        return .{ .held = result.held, .text_held = result.text_held, .written = result.written };
+        return .{ .held = result.held, .text_held = result.text_held, .written = result.written, .used = true };
     }
 
     fn retain(comptime entry: type, owner: std.mem.Allocator, source: anytype) Error!@typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload {
@@ -142,13 +142,6 @@ pub const Growth = struct {
     const Seed = struct {
         normalized: std.AutoHashMap(ir.ExprId, Level),
         renewed: std.AutoHashMap(u64, Level),
-        pub fn clone(self: *const Seed, allocator: std.mem.Allocator) std.mem.Allocator.Error!Seed {
-            var normalized = try self.normalized.cloneWithAllocator(allocator);
-
-            errdefer normalized.deinit();
-
-            return .{ .normalized = normalized, .renewed = try self.renewed.cloneWithAllocator(allocator) };
-        }
         pub fn capture(self: *const Seed, allocator: std.mem.Allocator) std.mem.Allocator.Error!Rows {
             const normalized = try allocator.alloc(Normalized, self.normalized.count());
 

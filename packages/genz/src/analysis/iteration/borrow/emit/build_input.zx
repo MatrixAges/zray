@@ -1,0 +1,21 @@
+import type { AstOrigin } from "ast_rows"
+import type { BorrowPrepared } from "../../resources/prepare/model"
+import type { Input as Build } from "./model"
+
+export type Input = [BorrowPrepared, u32, AstOrigin]
+
+export type Output = Build
+
+export default function (in: Input): Output {
+    const [borrow, value, origin] = in
+
+    return {
+        ...borrow,
+        value,
+        ...origin.pick([
+            "expression_base",
+            "field_base",
+            "serial"
+        ])
+    }
+}

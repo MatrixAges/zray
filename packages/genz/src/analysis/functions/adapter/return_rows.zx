@@ -5,11 +5,12 @@ import { StatementsKind } from "../../../printer/model/statements"
 
 import type { AstWriter } from "ast_rows"
 import type { Input as Output } from "../../../ast/statements/publish_span"
-import type { Adapter } from "../body/execute/model"
+import type { Prelude } from "../body/execute/model"
 
 export type Input = {
     writer: AstWriter,
-    adapter: Adapter
+    result: u32,
+    prelude: Prelude
 }
 
 export default function (in: Input): Output {
@@ -20,7 +21,7 @@ export default function (in: Input): Output {
             ...emptyStatements({}),
             tags: [StatementsKind.Result],
             offsets: [0],
-            result: [in.adapter.result]
+            result: [in.result]
         }
     }
 }

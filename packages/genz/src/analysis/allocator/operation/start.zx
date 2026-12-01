@@ -1,0 +1,17 @@
+import { Operation } from "../const"
+
+import type { Operations as Output, State as Input } from "../model"
+
+export default function (in: Input): Output {
+    return {
+        state: in,
+        kinds: [
+            Operation.Allocate,
+            Operation.Resize,
+            Operation.Remap,
+            Operation.Release
+        ],
+        index: 0,
+        running: true
+    }
+}

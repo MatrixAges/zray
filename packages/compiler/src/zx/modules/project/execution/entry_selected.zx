@@ -1,0 +1,17 @@
+import type { FunctionBodyRow } from "memory/columns"
+import type { EntryVisibility } from "./model"
+
+export type Input = [u64, FunctionBodyRow]
+
+export type Output = EntryVisibility
+
+export default function (in: Input): Output {
+    const [visible_count, selected] = in
+
+    return {
+        visible_count,
+        update: {
+            selected
+        }
+    }
+}

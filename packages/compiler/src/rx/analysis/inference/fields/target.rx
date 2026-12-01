@@ -18,11 +18,17 @@
                 }}
             />
 
-            <Return value={$ctx.read.value} />
+            <Return value={$ctx.read} />
         </Case>
 
         <Case value={Fields.Action.Append}>
-            <Call module="write" in={$in.omit(["choice"])} />
+            <Call
+                module="write"
+                in={{
+                    ...$in.omit(["choice"]),
+                    revise: false
+                }}
+            />
 
             <Return value={$ctx.write} />
         </Case>

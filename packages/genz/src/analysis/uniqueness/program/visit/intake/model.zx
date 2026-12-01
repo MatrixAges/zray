@@ -1,4 +1,4 @@
-import type { AtomicRows, ReadColumn } from "memory"
+import type { AtomicRows, ListColumn, ReadColumn } from "memory"
 import type { Probe } from "../../../memo/encoding/body/model"
 import type { Step } from "../../../replay/model"
 import type { Origin } from "../model"
@@ -11,9 +11,14 @@ export type Reads = {
     values: ReadColumn
 }
 
+export type History = {
+    selection: Step,
+    states: ListColumn
+}
+
 export type Cache = {
     memo?: Probe,
-    history?: Step,
+    history?: History,
     recording: bool
 }
 

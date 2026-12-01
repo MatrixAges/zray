@@ -6,7 +6,16 @@
     <Call fn="snapshot" in={$in.capture} />
 
     <If on={$in.analysis != null}>
-        <Call module="assess" in={$in.analysis} />
+        <Call
+            module="assess"
+            in={[
+                $in.capture,
+                $in.analysis,
+                $ctx.snapshot,
+                $in.position,
+                $in.first
+            ]}
+        />
 
         <Call
             fn="record_assessment"

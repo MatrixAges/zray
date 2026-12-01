@@ -1,0 +1,33 @@
+import { Step } from "../operation"
+
+import type { Output as Input } from "../../../../selection/model"
+import type { Command } from "../operation"
+
+export type Output = Command?
+
+export default function (in: Input): Output {
+    const { coverage, failure } = in
+
+    if (!coverage.valid) {
+        return {
+            step: Step.RejectSelection,
+            message: "Switch.on requires an enum, integer, bool or string"
+        }
+    }
+
+    if (failure.index == null) {
+        return null
+    }
+
+    const message = match {
+        failure.duplicate => "duplicate Switch case value",
+        _ => "Case.value must be a literal or enum member"
+    }
+
+    return {
+        step: Step.RejectSelection,
+        row: failure.index,
+        name_error: failure.duplicate,
+        message
+    }
+}

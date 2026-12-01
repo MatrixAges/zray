@@ -16,19 +16,18 @@ export type Targets = {
 
 export type Run = {
     kind: Kind,
-    names: TextColumn,
     tree: Tree,
-    next: u64,
-    count: u64,
     references?: References,
     targets: Targets,
     stores?: Stores,
     signatures?: Signatures,
-    exports?: Exports,
-    edge: u64
+    exports?: Exports
 }
 
 export type Visit = Run & {
+    names: TextColumn,
+    next: u64,
+    edge: u64,
     tag: string,
     namespaces: Index,
     plan: Plan

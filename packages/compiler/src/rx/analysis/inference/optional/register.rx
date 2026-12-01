@@ -4,15 +4,16 @@
     <Args in={Registration.Request} out={Registration.Result} />
 
     <Call
-        module="../known/run"
-        in={{
-            types: $in.types,
-            members: [$in.type_id],
-            type_id: $in.type_id,
-            remaining: $in.remaining,
-            end: $in.end
-        }}
+        fn="../known/single_request"
+        in={[
+            $in.types,
+            $in.type_id,
+            $in.end,
+            $in.remaining
+        ]}
     />
+
+    <Call module="../known/run" />
 
     <Call
         fn="record"

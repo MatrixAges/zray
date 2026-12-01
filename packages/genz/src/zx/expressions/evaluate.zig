@@ -1,11 +1,13 @@
 const std = @import("std");
-const AstWriterStorage = @import("../construction/publication.zig").Writer;
+const publication = @import("../construction/publication.zig");
+const AstWriterStorage = publication.Writer;
 const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const Iteration = @import("../iteration_value/root.zig");
 const regular_entry = @import("generated_lower_parallel");
+const buffered_entry = @import("generated_lower_buffered");
 const value_entry = @import("generated_lower_value");
 const Probe = @import("../expression_map.zig").Probe;
 
@@ -15,7 +17,7 @@ pub inline fn borrow(frame: *anyopaque) *Lower {
     return @ptrCast(@alignCast(frame));
 }
 
-pub const CachePublisher = struct {
+const CachePublisher = struct {
     lowering: *Lower,
     pub fn commit(self: CachePublisher, pending: anytype) Lower.Error!void {
         const entry = pending.store_0 orelse return;
@@ -24,29 +26,28 @@ pub const CachePublisher = struct {
     }
 };
 
-const RegularStore = std.meta.Child(@FieldType(regular_entry.zx_pending, "store_0"));
-const RegularLaunch = @import("../tasks/worker.zig").Launch(RegularStore);
-
-const RegularHost = struct {
-    lowering: *Lower,
-    launch: RegularLaunch = .{},
-    store_0: *RegularStore,
-    pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
-        const request = pending.store_0 orelse return;
-
-        self.store_0.* = try self.launch.commit(self.lowering, request);
+const BufferedHost = struct {
+    context: *Iteration,
+    pub fn commit(self: BufferedHost, pending: buffered_entry.zx_pending) Lower.Error!void {
+        if (pending.store_0) |entry| try self.context.declarations.append(publication.unpackSpan(entry.span));
     }
 };
 
 pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Lower.Error!node.ExpressionId {
-    const table: *const ir.ExpressionTable = &self.program.expressions;
+    if (active) |context| return evaluate(buffered_entry, self, id, context, probe);
+
+    return evaluate(regular_entry, self, id, null, probe);
+}
+
+fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Lower.Error!node.ExpressionId {
+    const Input = std.meta.Child(entry.Input);
+    const References = std.meta.Child(@FieldType(Input, "references"));
+    const Member = std.meta.Child(@FieldType(References, "stack"));
+    const Splice = std.meta.Child(@FieldType(Input, "splice"));
+    const ActiveCache = std.meta.Child(@typeInfo(@FieldType(Splice, "iteration")).optional.child);
     const ast_writer = AstWriterStorage.init(self);
     const writer = ast_writer.bind();
-    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(std.meta.Child(regular_entry.Input), "types")), self.program.types);
-    const RegularSplice = std.meta.Child(@FieldType(std.meta.Child(regular_entry.Input), "splice"));
-    const ActiveCache = std.meta.Child(@typeInfo(@FieldType(RegularSplice, "iteration")).optional.child);
-    const References = std.meta.Child(@FieldType(std.meta.Child(regular_entry.Input), "references"));
-    const Member = std.meta.Child(@FieldType(References, "stack"));
+    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
 
     const references: References = .{
         .names = self.names,
@@ -56,47 +57,63 @@ pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Low
         .public_value_output = self.public_value_output,
     };
 
-    const splice: RegularSplice = .{
-        .regular = &self.cache.view(std.meta.Child(@FieldType(RegularSplice, "regular"))),
+    const splice: Splice = .{
+        .regular = &self.cache.view(std.meta.Child(@FieldType(Splice, "regular"))),
         .iteration = if (self.iteration_value) |context| &context.cache.view(ActiveCache) else null,
     };
 
+    var input: Input = undefined;
+
+    input.frame = @ptrCast(self);
+    input.writer = @ptrCast(&writer);
+    input.references = &references;
+    input.splice = &splice;
+    input.types = &types;
+    input.id = @backingInt(id);
+    input.expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions));
     var scratch = std.heap.ArenaAllocator.init(self.workspace);
     var buffer: [512]u8 = undefined;
     var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
     defer scratch.deinit();
 
-    const Input = std.meta.Child(regular_entry.Input);
-    const Buffered = std.meta.Child(std.meta.Child(@FieldType(Input, "buffered")));
+    const allocator = memory.allocator();
 
-    const buffered: Buffered = if (active) |context| .{
-        .layouts = zx.columns.slice(@FieldType(Buffered, "layouts"), self.layout_types),
-        .inline_lists = context.inline_lists,
-        .symbols = &context.symbols.view(std.meta.Child(@FieldType(Buffered, "symbols"))),
-        .probe = &probe.view(std.meta.Child(@FieldType(Buffered, "probe"))),
-        .argument_id = if (context.argument) |argument| @backingInt(argument.id) else null,
-        .argument_value = if (context.argument) |argument| @backingInt(argument.value) else null,
-        .store_backed = self.placement.store_backed,
-    } else undefined;
+    if (comptime entry == buffered_entry) {
+        const context = active.?;
+        const Buffered = std.meta.Child(@FieldType(Input, "buffered"));
 
-    const Store = std.meta.Child(@FieldType(Input, "store"));
-    const Expressions = std.meta.Child(@FieldType(Input, "expressions"));
-    const expressions = zx.columns.borrow(Expressions, table);
+        input.buffered = &.{
+            .layouts = zx.columns.slice(@FieldType(Buffered, "layouts"), self.layout_types),
+            .inline_lists = context.inline_lists,
+            .symbols = &context.symbols.view(std.meta.Child(@FieldType(Buffered, "symbols"))),
+            .probe = &probe.view(std.meta.Child(@FieldType(Buffered, "probe"))),
+            .argument_id = if (context.argument) |argument| @backingInt(argument.id) else null,
+            .argument_value = if (context.argument) |argument| @backingInt(argument.value) else null,
+            .store_backed = self.placement.store_backed,
+        };
 
-    const store: Store = .{
-        .queries = zx.columns.slice(@FieldType(Store, "queries"), self.state_plan.queries),
-        .active = self.state_active,
-        .count = self.program.stores.count(),
-        .mode = zx.columns.view(@FieldType(Store, "mode"), self.program.store_mode),
-        .ephemeral_getters = self.placement.ephemeral_getters,
-    };
+        input.cache = splice.iteration.?;
+        input.value_functions = self.value_functions;
+        const host: BufferedHost = .{ .context = context };
+        const output = entry.executeIn(allocator, &input, host) catch |err| return publication.failure(err);
 
-    const input: Input = .{
-        .frame = @ptrCast(self),
-        .writer = @ptrCast(&writer),
-        .store = &store,
-        .projection = &.{
+        if (output.reused) try context.reads.increment(self.allocator, id);
+        if (output.used_symbol) |symbol| self.used[symbol] = true;
+
+        return @fromBackingInt(output.expression);
+    } else {
+        const Store = std.meta.Child(@FieldType(Input, "store"));
+
+        input.store = &.{
+            .queries = zx.columns.slice(@FieldType(Store, "queries"), self.state_plan.queries),
+            .active = self.state_active,
+            .count = self.program.stores.count(),
+            .mode = zx.columns.view(@FieldType(Store, "mode"), self.program.store_mode),
+            .ephemeral_getters = self.placement.ephemeral_getters,
+        };
+
+        input.projection = &.{
             .field_names = self.program.types.field_names,
             .selected = self.state_plan.selected,
             .element_storage = self.state_plan.element_storage,
@@ -104,31 +121,19 @@ pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Low
             .flags = std.mem.sliceAsBytes(self.plan.flags),
             .iteration = self.iteration_value != null,
             .loop_fields = if (self.loop_fields) |fields| &.{ .states = fields.states, .borrowed = fields.borrowed } else null,
-        },
-        .splice = &splice,
-        .expressions = &expressions,
-        .functions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "functions")), @as(*const ir.FunctionTable, &self.program.functions)),
-        .native_names = self.program.native_modules.import_names,
-        .references = &references,
-        .types = &types,
-        .id = @backingInt(id),
-        .buffered = if (active != null) &buffered else null,
-    };
+        };
 
-    var launch: RegularStore = undefined;
-    var host: RegularHost = .{ .lowering = self, .store_0 = &launch };
-    launch = &host.launch.state;
+        input.functions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "functions")), @as(*const ir.FunctionTable, &self.program.functions));
+        input.native_names = self.program.native_modules.import_names;
 
-    const output = regular_entry.executeIn(memory.allocator(), &input, &host) catch |err| return executionFailure(err);
+        const output = try @import("../tasks/worker.zig").launchIn(entry, self, allocator, &input);
+        self.uses_context = self.uses_context or output.uses_context;
+        self.uses_io = self.uses_io or output.uses_io;
 
-    if (output.reused orelse false) try active.?.reads.increment(self.allocator, id);
+        if (output.used_symbol) |symbol| self.used[symbol] = true;
 
-    self.uses_context = self.uses_context or output.uses_context;
-    self.uses_io = self.uses_io or output.uses_io;
-
-    if (output.used_symbol) |symbol| self.used[symbol] = true;
-
-    return @fromBackingInt(output.expression);
+        return @fromBackingInt(output.expression);
+    }
 }
 
 pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
@@ -169,20 +174,11 @@ fn executeBuffered(self: *Lower, comptime entry: type, input: entry.Input, compt
 
     defer scratch.deinit();
 
-    return @fromBackingInt(@call(.auto, entry.executeIn, .{ memory.allocator(), input } ++ arguments) catch |err| return executionFailure(err));
+    return @fromBackingInt(@call(.auto, entry.executeIn, .{ memory.allocator(), input } ++ arguments) catch |err| return publication.failure(err));
 }
 
-fn executionFailure(err: anyerror) Lower.Error {
-    return switch (err) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-        error.IndexOutOfBounds => unreachable,
-        else => unreachable,
-    };
-}
-
-pub fn lowerMatch(self: *Lower, id: ir.ExprId, layout: bool) Lower.Error!node.ExpressionId {
-    const table: *const ir.ExpressionTable = &self.program.expressions;
-    const subject = if (table.match_subjects[table.payloads[@backingInt(id)]]) |row| @as(ir.ExprId, @fromBackingInt(row)) else null;
+fn lowerMatch(self: *Lower, id: ir.ExprId, layout: bool) Lower.Error!node.ExpressionId {
+    const subject = self.program.expression(id).value.match_expr.subject;
     const previous = if (subject) |key| self.cache.get(key) else null;
 
     defer if (subject) |key| {
@@ -198,7 +194,7 @@ pub fn lowerMatch(self: *Lower, id: ir.ExprId, layout: bool) Lower.Error!node.Ex
     const input: Input = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(&writer),
-        .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), table),
+        .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions)),
         .types = &types,
         .id = @backingInt(id),
         .layout = layout,
@@ -215,16 +211,16 @@ pub const Native = struct {
     const collections = @import("../collections/workflow.zig");
     const scope = @import("../scope.zig");
     const mode_types = @import("../iteration_value/types.zig");
-    const value_call = @import("../invocation/execute.zig").Value;
+    const invocation = @import("../invocation/execute.zig");
 
     pub fn lowerExpression(frame: *anyopaque, id: u32, checked: bool, cached: ?u32, access: ?Api.ExpressionAccess, capture: ?*const Api.OperandCapture) Error!u32 {
         const self = borrow(frame);
         const expression: ir.ExprId = @fromBackingInt(id);
-        const probe: @import("../expression_map.zig").Probe = .{ .checked = checked, .value = cached };
+        const probe: Probe = .{ .checked = checked, .value = cached };
 
         if (access) |mode| return @backingInt(switch (mode) {
             .Regular => try self.regularWithCache(expression, probe),
-            .Value => try value_call.expression(self, expression),
+            .Value => try invocation.Value.expression(self, expression),
         });
 
         const previous = self.capture;
@@ -261,11 +257,11 @@ pub const Native = struct {
             .Transform => try @import("../transform.zig").lower(self, expression, row.value.transform),
             .Scope => try scope.lower(self, row.value.scope),
             .ValueScope => try scope.lowerValue(self, row.value.scope),
-            .BufferedScope => try @import("../scope.zig").GeneratedScope.iteration(self.iteration_value.?, row.value.scope),
+            .BufferedScope => try scope.GeneratedScope.iteration(self.iteration_value.?, row.value.scope),
             .Iteration => try @import("../iteration.zig").lower(self, expression, row.value.iteration),
             .ValueIteration => try @import("../iteration.zig").lowerValue(self, expression, row.value.iteration),
             .DiscardIteration => try @import("../iteration.zig").discard(self, expression),
-            .Call, .ValueCall => try @import("../invocation/execute.zig").value(self, null, .{ .invocation = row.value.call, .id = expression }, if (operation == .ValueCall) false else null),
+            .Call, .ValueCall => try invocation.value(self, null, expression, if (operation == .ValueCall) false else null),
             .BufferedCall, .BufferedValueCall => try @import("../iteration_value/invocation.zig").lower(self.iteration_value.?, expression, row, operation == .BufferedValueCall),
         });
     }

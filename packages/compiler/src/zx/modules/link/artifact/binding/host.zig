@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const Builder = @import("../../build.zig");
+pub const Error = artifact.Error || error{ConflictingInterface};
 const memory = zx.memory;
 const native = @import("../../../native.zig").Publication;
 const function_destination = @import("../../../artifact.zig").FunctionPublication.Descriptors;
@@ -22,19 +22,22 @@ pub const Window = struct {
     scratch: *std.heap.ArenaAllocator,
     owned: *std.heap.ArenaAllocator,
     view: View,
+    functions: ir.FunctionStorage,
+    native_modules: ir.NativeModuleStorage,
     entry: ?Retained,
-    pub fn init(self: *Window, builder: *Builder, scratch: *std.heap.ArenaAllocator, owned: *std.heap.ArenaAllocator) void {
-        self.providers.init(builder);
+    pub fn init(self: *Window, modules: []const Module, scratch: *std.heap.ArenaAllocator, owned: *std.heap.ArenaAllocator) void {
+        self.providers.init(modules);
 
         self.scratch = scratch;
         self.owned = owned;
+        self.functions = .{};
+        self.native_modules = .{};
         self.entry = null;
     }
+    pub fn bind(self: *Window, module: *const Module, index: usize, entry: bool, targets: []const u64, stage: anytype) Error!?u32 {
+        self.view.borrow(self, module, index, entry, targets, stage);
 
-    pub fn bind(self: *Window, builder: *Builder, index: u64) Builder.Error!void {
-        self.view.borrow(builder, @intCast(index), &self.providers);
-
-        var host: Host = .{ .view = &self.view, .builder = builder, .scratch = self.scratch.allocator() };
+        var host: Host = .{ .view = &self.view, .window = self, .scratch = self.scratch.allocator() };
 
         const bound = binding_entry.executeIn(self.owned.allocator(), &self.view.input, &host) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
@@ -49,11 +52,12 @@ pub const Window = struct {
         }
 
         if (bound.entry) |retained| self.entry = retained;
-        if (bound.linked) |id| builder.module_functions[index] = @fromBackingInt(id);
 
         if (!self.view.input.entry) {
             if (!self.scratch.reset(.retain_capacity)) return error.OutOfMemory;
         }
+
+        return bound.linked;
     }
 };
 
@@ -110,13 +114,14 @@ const View = struct {
     linked: Linked,
     registry: std.meta.Child(@FieldType(Input, "registry")),
     source: Source,
-    fn borrow(self: *View, builder: *Builder, index: usize, providers: *const DependencyTables) void {
-        const module = &builder.modules[index];
-        const types: []const u32 = @ptrCast(builder.type_mappings[index]);
+    fn borrow(self: *View, window: *const Window, module: *const Module, index: usize, entry: bool, targets: []const u64, stage: anytype) void {
+        const graph = stage.graph.?;
+        const providers = &window.providers;
+        const types = stage.mappings.?[index];
 
         self.admission_view.init(module, types.len);
 
-        self.native_base = zx.columns.columns(NativeBase, builder.native_modules.view());
+        self.native_base = zx.columns.columns(NativeBase, window.native_modules.view());
 
         if (module.function) |*value| {
             self.source = .{
@@ -135,12 +140,12 @@ const View = struct {
             };
         }
 
-        self.providers = providers.signature(builder.plan.paths);
-        self.linked = zx.columns.view(Linked, builder.functions.view());
-        self.registry = .{ .keys = builder.plan.paths, .buckets = builder.plan.buckets, .values = &.{} };
+        self.providers = providers.signature(graph.paths);
+        self.linked = zx.columns.view(Linked, window.functions.view());
+        self.registry = .{ .keys = graph.paths, .buckets = graph.buckets, .values = &.{} };
         self.signatures = .{ .providers = &self.providers, .linked = &self.linked, .registry = &self.registry };
 
-        self.dependency_view.init(builder, index, providers);
+        self.dependency_view.init(module, targets, &window.functions, providers.tables, stage.mappings.?, stage.functions.?);
 
         self.input = .{
             .admission = &self.admission_view.input,
@@ -148,7 +153,7 @@ const View = struct {
             .native_base = &self.native_base,
             .types = types,
             .path = module.path,
-            .entry = index == builder.plan.entry,
+            .entry = entry,
             .stores = module.stores.count(),
             .max_offset = std.math.maxInt(usize),
             .signatures = &self.signatures,
@@ -160,26 +165,26 @@ const View = struct {
 
 const Host = struct {
     view: *View,
-    builder: *Builder,
+    window: *Window,
     scratch: std.mem.Allocator,
     pub fn zxScratchBacking(self: *const Host) std.mem.Allocator {
         return self.scratch;
     }
-    pub fn commit(self: *Host, pending: anytype) Builder.Error!void {
+    pub fn commit(self: *Host, pending: anytype) Error!void {
         inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |name| {
             if (@field(pending, name)) |publication| {
                 if (comptime function_rows.pendingType(@TypeOf(publication))) {
-                    try function_rows.commit(&self.builder.functions, self.builder.allocator, publication);
+                    try function_rows.commit(&self.window.functions, self.window.owned.allocator(), publication);
                 } else if (comptime @hasField(std.meta.Child(@TypeOf(publication)), "function_row")) {
-                    self.builder.functions.publishColumns(publication.function_row.?, null);
+                    self.window.functions.publishColumns(publication.function_row.?, null);
 
-                    self.view.linked = zx.columns.view(Linked, self.builder.functions.view());
+                    self.view.linked = zx.columns.view(Linked, self.window.functions.view());
 
-                    self.view.dependency_view.refreshLinked(&self.builder.functions);
+                    self.view.dependency_view.refreshLinked(&self.window.functions);
                 } else {
-                    try native.publish(self.builder.allocator, &self.builder.native_modules, publication);
+                    try native.publish(self.window.owned.allocator(), &self.window.native_modules, publication);
 
-                    self.view.native_base = zx.columns.columns(NativeBase, self.builder.native_modules.view());
+                    self.view.native_base = zx.columns.columns(NativeBase, self.window.native_modules.view());
                 }
             }
         }
@@ -220,11 +225,10 @@ const DependencyView = struct {
     edge_columns: Edges,
     edges: std.meta.Child(@FieldType(Imports, "edges")),
     dependency_columns: memory.ReadFields(import_fields),
-    pub fn init(self: *DependencyView, builder: *Builder, index: usize, sources: *const DependencyTables) void {
+    providers: Tables,
+    pub fn init(self: *DependencyView, module: *const Module, targets: []const u64, functions: *const ir.FunctionStorage, sources: Tables, types: []const []const u32, bound: []const ?u32) void {
         comptime std.debug.assert(@sizeOf(Ownership) == @sizeOf(u8));
 
-        const module = &builder.modules[index];
-        const targets = builder.plan.sources(index);
         const dependencies = module.dependencies;
 
         self.import_columns = memory.borrowReadFields(member_fields, module.function_imports);
@@ -236,7 +240,7 @@ const DependencyView = struct {
         self.alias_columns = memory.borrowReadFields(alias_fields, module.type_imports);
         self.aliases = self.alias_columns.bind(Aliases);
 
-        self.refreshLinked(&builder.functions);
+        self.refreshLinked(functions);
 
         self.edge_columns = Edges.borrow(dependencies, targets);
         self.edges = self.edge_columns.view(@FieldType(DependencyView, "edges"));
@@ -252,12 +256,16 @@ const DependencyView = struct {
             .linked = &self.linked,
         };
 
+        self.providers = sources;
+        self.providers.types = types;
+        self.providers.functions = bound;
+
         self.walk = .{
             .checks = &self.checks,
             .aliases = &self.aliases,
             .constants = &self.constants,
             .imports = &self.imports,
-            .providers = &sources.tables,
+            .providers = &self.providers,
         };
 
         self.input = .{ .walk = &self.walk };
@@ -300,9 +308,7 @@ const DependencyTables = struct {
         };
     }
 
-    fn init(self: *DependencyTables, builder: *const Builder) void {
-        const modules = builder.modules;
-
+    fn init(self: *DependencyTables, modules: []const Module) void {
         self.signature_files = memory.borrowNestedColumn([]const []const u8, &.{ "functions", "files" }, modules);
         self.member_columns = memory.borrowListFields(&.{"members"}, member_fields, modules);
         self.alias_columns = memory.borrowListFields(&.{"exports"}, alias_fields, modules);
@@ -330,8 +336,8 @@ const DependencyTables = struct {
             .aliases = &self.aliases,
             .constants = &self.constants,
             .kinds = @ptrCast(&self.kinds),
-            .types = @ptrCast(builder.type_mappings),
-            .functions = @ptrCast(builder.module_functions),
+            .types = &.{},
+            .functions = &.{},
         };
     }
 };

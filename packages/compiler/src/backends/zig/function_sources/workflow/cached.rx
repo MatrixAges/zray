@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Sources" />
 
-    <Args in={void} out={bool} />
+    <Args in={void} out={Sources.Plan?} />
 
     <Store from="operation" as="operation" />
 
@@ -15,36 +15,50 @@
 
     <Call fn="fetched" in={$store.operation.current} />
 
-    <If on={$ctx.fetched.hits != 0}>
+    <If on={$ctx.fetched != null}>
+        <Call module="../plan" in={$ctx.fetched} />
+
+        <If on={$ctx.plan.reused.length != 0}>
+            <Call
+                fn="submit"
+                in={{
+                    step: Sources.Step.Restore,
+                    plan: $ctx.plan
+                }}
+                setter={[$store.operation.current]}
+            />
+        </If>
+
+        <Call
+            module="../updates/record"
+            in={$ctx.plan.pick([
+                "stored",
+                "ordered"
+            ])}
+        />
+
         <Call
             fn="submit"
             in={{
-                step: Sources.Step.Restore
+                step: Sources.Step.Record,
+                record: $ctx.record
             }}
             setter={[$store.operation.current]}
         />
+
+        <If on={!$ctx.plan.ordered}>
+            <Call
+                fn="submit"
+                in={{
+                    step: Sources.Step.Account,
+                    plan: $ctx.plan
+                }}
+                setter={[$store.operation.current]}
+            />
+        </If>
+
+        <Return value={$ctx.plan} />
     </If>
 
-    <Call module="../updates/record" in={$ctx.fetched} />
-
-    <Call
-        fn="submit"
-        in={{
-            step: Sources.Step.Record,
-            record: $ctx.record
-        }}
-        setter={[$store.operation.current]}
-    />
-
-    <If on={!$ctx.fetched.ordered}>
-        <Call
-            fn="submit"
-            in={{
-                step: Sources.Step.Account
-            }}
-            setter={[$store.operation.current]}
-        />
-    </If>
-
-    <Return value={$ctx.fetched.pending != 0} />
+    <Return value={null} />
 </Module>

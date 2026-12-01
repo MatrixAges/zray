@@ -106,9 +106,15 @@ export default function (in: Input): Output {
     }
 
     const name = syntax.function_name
+    const local = syntax.local_span
 
     const function_name: Span? = match {
         name != null => copySpan(name),
+        _ => null
+    }
+
+    const local_span: Span? = match {
+        local != null => copySpan(local),
         _ => null
     }
 
@@ -165,6 +171,7 @@ export default function (in: Input): Output {
             has_store: syntax.has_store,
             function_start: syntax.function_start,
             function_name,
+            local_span,
             body: syntax.body,
             diagnostic: null
         }

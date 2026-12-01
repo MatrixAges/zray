@@ -1,3 +1,4 @@
+import type { GenerationStats } from "compilation_host"
 import type { StageExport } from "library_stage_host"
 import type { CommandStatus } from "../../model"
 
@@ -8,7 +9,7 @@ export enum Stage {
     CollectSources,
     OpenGeneration,
     Emit,
-    ReportGeneration,
+    ReadGeneration,
     ResolveToolchain,
     ResolveProject,
     StageFiles,
@@ -25,6 +26,9 @@ export type Input = {
     project_root: string,
     cache_digest: u8[],
     cwd: string,
+    output: string,
+    managed_paths: string[],
+    generation_stats?: GenerationStats,
     random?: u8[],
     windows: bool
 }
@@ -34,6 +38,9 @@ export type Step = {
     fallback?: StageExport,
     generation_path?: string,
     staging?: string,
+    publication?: PublicationPlan,
+    notice?: string,
+    statistics?: string,
     completed?: CommandStatus,
     failure?: Failure
 }
@@ -41,4 +48,14 @@ export type Step = {
 export enum Failure {
     LibraryInputsChanged,
     MissingLibraryEntry
+}
+
+export type StagingLease = {
+    path: string
+}
+
+export type PublicationPlan = {
+    destination: string,
+    staging: string,
+    managed_paths: string[]
 }

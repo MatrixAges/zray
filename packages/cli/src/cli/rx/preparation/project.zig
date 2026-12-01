@@ -209,7 +209,10 @@ fn inferPreparedProject(self: *State) !bool {
 
     const issue = value.diagnostic;
 
-    try options.writer.print("{s}:{d}:{d}: {s}: {s}\n", .{ issue.path, issue.location.line, issue.location.column, issue.code, issue.message });
+    try options.writer.writeAll(try @import("cli_source").cli_diagnostic.executeIn(self.allocator, &.{
+        .path = issue.path, .code = issue.code, .message = issue.message,
+        .position = &.{ .line = issue.location.line, .column = issue.location.column }, .source = null,
+    }));
 
     return false;
 }

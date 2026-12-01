@@ -9,7 +9,7 @@
         module="../prepare/run"
         in={{
             ...$in.omit(["bind"]),
-            value: $ctx.bind_input.value,
+            value: $ctx.bind_input.root,
             check_view: true
         }}
     />
@@ -29,18 +29,20 @@
             fn="pack_spans"
             in={[
                 $ctx.publish_ast,
-                $ctx.bind_input.span
+                $ctx.bind_input
             ]}
         />
 
         <Return value={$ctx.pack_spans} />
     </If>
 
-    <Return
-        value={{
-            root: $ctx.bind_input.value,
-            parts: [],
-            last: $ctx.bind_input.span
-        }}
+    <Call
+        fn="pack_spans"
+        in={[
+            null,
+            $ctx.bind_input
+        ]}
     />
+
+    <Return value={$ctx.pack_spans} />
 </Module>

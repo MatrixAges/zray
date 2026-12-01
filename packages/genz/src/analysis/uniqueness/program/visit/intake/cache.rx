@@ -4,16 +4,24 @@
     <Args in={Intake.Cache} out={Intake.Found} />
 
     <If on={$in.history != null}>
-        <Call fn="../../../replay/select" in={$in.history} />
+        <Call fn="../../../replay/select" in={$in.history.selection} />
 
         <If on={$ctx.select.cursor != null}>
+            <Call
+                fn="recalled_state"
+                in={{
+                    states: $in.history.states,
+                    row: $ctx.select.cursor
+                }}
+            />
+
             <Return
                 value={{
                     trace_row: $ctx.select.cursor,
                     next: $ctx.select.next,
                     memo_row: null,
                     following: $ctx.select.following,
-                    encoded: null,
+                    encoded: $ctx.recalled_state,
                     digest: null
                 }}
             />

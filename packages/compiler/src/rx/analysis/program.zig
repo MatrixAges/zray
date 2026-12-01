@@ -5,15 +5,20 @@ const Module = @import("module.zig");
 const Plan = @import("program/control/writer.zig").Plan;
 const Writer = @import("program/control/writer.zig");
 const Statements = @import("program/statements.zig");
-const Capture = @import("program/capture/source.zig");
 pub const scratch_backing = if (@import("builtin").link_libc) std.heap.c_allocator else std.heap.smp_allocator;
+
+pub const CaptureParameters = struct {
+    names: []const []const u8,
+    positions: []const u32,
+    types: []const ir.TypeId,
+};
 
 pub const Options = struct {
     owner: []const u8,
     types: ir.TypeTable,
     input_type: ir.TypeId,
     output_type: ir.TypeId,
-    captures: ?Capture.Parameters = null,
+    captures: ?CaptureParameters = null,
     calls: []const Module.Call,
     native_modules: ir.NativeModuleTable,
     shared_functions: ir.FunctionTable,
@@ -92,7 +97,7 @@ fn lowerBody(builder: *Builder, contract: Options) Builder.Error!ir.ControlBody 
     const start = zx.Span{ .start = 0, .end = 0 };
 
     if (captures) |input| {
-        try Capture.bind(builder, &writer, &cursor, contract.input_type, input, start);
+        try bindCapture(builder, &writer, &cursor, temporary, contract.input_type, input);
     } else {
         const input = try builder.symbol("$in", contract.input_type, start);
 
@@ -103,6 +108,45 @@ fn lowerBody(builder: *Builder, contract: Options) Builder.Error!ir.ControlBody 
     const root = try statements.lower(temporary, &cursor);
 
     return writer.columns.finish(builder.allocator, root);
+}
+
+fn bindCapture(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, temporary: std.mem.Allocator, input_type: ir.TypeId, captures: CaptureParameters) Builder.Error!void {
+    const rule = @import("generated_rx_capture_bind");
+
+    const plan = rule.executeValue(temporary, &.{
+        .prefix = &.{
+            .types = zx.columns.storage.view([]const u32, captures.types),
+            .span = &.{ .start = 0, .end = 0 },
+            .input_type = @backingInt(input_type),
+            .constant = cursor.counts.constants,
+        },
+        .names = &.{ .source = captures.names, .positions = captures.positions },
+        .statement = cursor.statement,
+    }) catch |err| return Linker.executionError(err);
+
+    const allocator = builder.allocator;
+
+    errdefer {
+        for (builder.symbols.names.items) |name| allocator.free(name);
+
+        builder.symbols.deinit(allocator);
+        builder.expressions.deinit(allocator);
+        builder.bindings.deinit(allocator);
+    }
+
+    try builder.symbols.appendFresh(allocator, zx.columns.view(ir.SymbolTable, plan.symbols), 0, false);
+
+    inline for (@typeInfo(ir.ExpressionStorage).@"struct".field_names) |name| {
+        if (comptime @hasField(@TypeOf(plan.expressions), name)) {
+            const column = &@field(builder.expressions, name);
+
+            try column.appendSlice(allocator, zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(plan.expressions, name)));
+        }
+    }
+
+    try builder.bindings.ensureUnusedCapacity(allocator, plan.control.constant_symbols.len);
+
+    writer.publishConstants(cursor, plan.control, plan.statement, plan.constant, &builder.bindings);
 }
 
 pub const Flow = struct {
@@ -343,22 +387,9 @@ pub const StoreBindings = struct {
 
         expressions.stores.items.len += count;
 
-        const constants = result.constants;
+        const size: u32 = @intCast(count);
 
-        inline for (.{ "statement_kinds", "statement_payloads" }) |name| {
-            const column = &@field(writer.columns, name);
-
-            @memcpy(column.items[cursor.statement..][0..count], zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(constants, name)));
-        }
-
-        inline for (.{ "constant_symbols", "constant_values" }) |name| {
-            @memcpy(@field(writer.columns, name).items[cursor.counts.constants..][0..count], @field(constants, name));
-        }
-
-        builder.bindings.appendSliceAssumeCapacity(@ptrCast(constants.constant_symbols));
-
-        cursor.statement += @intCast(count);
-        cursor.counts.constants += @intCast(count);
+        writer.publishConstants(cursor, result.constants, cursor.statement + size, cursor.counts.constants + size, &builder.bindings);
     }
 };
 
@@ -408,9 +439,8 @@ const Linker = struct {
         };
 
         const planned = entry.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow, error.IndexOutOfBounds, error.InvalidModule => return error.InvalidModule,
-            else => unreachable,
+            error.Overflow, error.IntegerOverflow => return error.InvalidModule,
+            else => return executionError(err),
         };
 
         if (planned.rejected) |status| {
@@ -440,6 +470,13 @@ const Linker = struct {
         commitHeaders(storage, table, initial.ranges, count);
 
         return @fromBackingInt(initial.returned);
+    }
+    fn executionError(err: anyerror) Error {
+        return switch (err) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            error.IndexOutOfBounds, error.InvalidModule => error.InvalidModule,
+            else => unreachable,
+        };
     }
     fn commitHeaders(storage: *ir.ExpressionStorage, source: *const ir.ExpressionTable, ranges: anytype, count: usize) void {
         for (ranges) |range| {

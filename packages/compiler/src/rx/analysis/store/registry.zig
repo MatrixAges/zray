@@ -43,8 +43,7 @@ pub fn loadSignaturesIn(allocator: std.mem.Allocator, backing: std.mem.Allocator
 pub fn publish(allocator: std.mem.Allocator, definitions: []Store.Definition, contract: *const Contract, retained: bool) std.mem.Allocator.Error![]Store.Definition {
     if (definitions.len == 0) return definitions;
 
-    const result = if (retained) try allocator.dupe(Store.Definition, definitions) else definitions;
-    var publication: Publication = .{ .allocator = allocator, .definitions = result, .contract = contract };
+    var publication: Publication = .{ .allocator = allocator, .definitions = definitions, .contract = contract };
 
     if (comptime generated) {
         const rule = @import("generated_rx_publish_store_registry");
@@ -54,17 +53,17 @@ pub fn publish(allocator: std.mem.Allocator, definitions: []Store.Definition, co
 
         rule.executeIn(scratch.allocator(), &.{
             .retained = retained,
-            .count = result.len,
+            .count = definitions.len,
             .row = 0,
         }, &publication) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };
-    } else for (0..result.len) |row| {
-        try publication.apply(row, retained);
+    } else {
+        for (0..definitions.len) |row| try publication.apply(row, retained and row == 0, retained);
     }
 
-    return result;
+    return publication.definitions;
 }
 
 const Load = struct {
@@ -142,11 +141,12 @@ const Publication = struct {
     definitions: []Store.Definition,
     contract: *const Contract,
     pub fn commit(self: *Publication, pending: anytype) std.mem.Allocator.Error!void {
-        if (pending.store_0) |definition| {
-            try self.apply(@intCast(definition.row), definition.copy_objects);
-        }
+        if (pending.store_0) |definition| try self.apply(@intCast(definition.row), definition.copy_definitions, definition.copy_objects);
     }
-    fn apply(self: *Publication, row: usize, copy_objects: bool) std.mem.Allocator.Error!void {
+
+    fn apply(self: *Publication, row: usize, copy_definitions: bool, copy_objects: bool) std.mem.Allocator.Error!void {
+        if (copy_definitions) self.definitions = try self.allocator.dupe(Store.Definition, self.definitions);
+
         const definition = &self.definitions[row];
         const objects = if (copy_objects) try self.allocator.dupe(Store.Object, definition.objects) else definition.objects;
 

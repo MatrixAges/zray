@@ -292,24 +292,72 @@ pub const Delivery = struct {
         const entry_row = &frame.externals[@intCast(row)];
         const span = frame.itemSpan();
         const id = try register(project, entry_row.specifier, entry_row.identity, entry_row.implementation.module, span);
-        var function = try @import("../../../external.zig").deliver(project, entry_row, id, span);
+        const rule = @import("generated_external_interface_delivery");
+        const TypeTail = @import("../../../../analysis/semantic/merging/publication/view.zig");
+        const Input = std.meta.Child(rule.Input);
+        const Analysis = std.meta.Child(@FieldType(Input, "analysis"));
+        const SignatureRow = @import("../../../artifact.zig").FunctionPublication.Descriptors;
+        const implementation = entry_row.implementation;
         const allocator = project.allocator;
-        const imports = &frame.active.imports;
+        const offsets = TypeTail.offsets(&project.types);
 
-        try imports.ensureUnusedCapacity(allocator, 1);
+        var types: TypeTail = undefined;
 
-        const owned_name = try allocator.dupe(u8, name);
+        types.init(.{ .allocator = allocator, .payload = allocator, .types = &project.types, .origins = &project.nominal_origins.items, .offsets = &offsets });
 
-        errdefer allocator.free(owned_name);
+        const result = rule.executeIn(allocator, &.{
+            .analysis = &.{
+                .bytes = entry_row.signature,
+                .type_base = &zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Analysis, "type_base")), project.types.view()),
+                .nominal_base = &@import("../../../nominal_origins.zig").Table.borrow(std.meta.Child(@FieldType(Analysis, "nominal_base")), project.nominal_origins.items.view()),
+                .span = &.{ .start = span.start, .end = span.end },
+            },
+            .identity = entry_row.identity,
+            .types = zx.columns.pointer(@FieldType(Input, "types"), @as(*const TypeTail.Target, &types.target)),
+            .empty = &SignatureRow.emptyBody(std.meta.Child(@FieldType(Input, "empty"))),
+            .implementation = &.{
+                .specifier = entry_row.specifier,
+                .module = @backingInt(id),
+                .member = implementation.member,
+                .export_name = entry_row.export_name,
+                .allocator_argument = implementation.allocator_argument,
+                .io_argument = implementation.io_argument,
+                .process_argument = implementation.process_argument,
+                .expand_tuple = implementation.expand_tuple,
+                .fallible = implementation.fallible,
+                .errors = implementation.errors,
+                .concurrent = implementation.concurrent,
+            },
+            .binding = &.{ .name = name, .namespace = namespace, .known_namespace = frame.legacy_namespace, .function = project.functions.count() },
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => return project.reporter.fail(.contract, span, try std.fmt.allocPrint(allocator, "internal compiler error: generated external delivery failed with {s}", .{@errorName(err)})),
+        };
 
-        if (namespace) |label| {
-            if (frame.legacy_namespace == null) frame.legacy_namespace = try allocator.dupe(u8, label);
-        }
+        const published = result.binding orelse {
+            if (result.publication) |plan| try types.commit(plan);
 
-        function.name = owned_name;
-        function.namespace = frame.legacy_namespace;
+            const issue = result.diagnostic;
+            const code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse unreachable;
 
-        imports.appendAssumeCapacity(function);
+            return project.reporter.fail(code, .{ .start = @intCast(issue.start), .end = @intCast(issue.end) }, issue.message);
+        };
+
+        try project.functions.reserve(allocator, 1);
+        try frame.active.imports.ensureUnusedCapacity(allocator, 1);
+        if (result.publication) |plan| try types.commit(plan);
+
+        project.functions.publishColumns(result.prepared.?, null);
+
+        frame.legacy_namespace = published.namespace;
+
+        frame.active.imports.appendAssumeCapacity(.{
+            .name = published.name,
+            .namespace = published.namespace,
+            .id = @fromBackingInt(published.id),
+            .input_type = @fromBackingInt(published.input_type),
+            .output_type = @fromBackingInt(published.output_type),
+        });
     }
     pub fn loadLibrary(frame: *Frame) zx.Error!void {
         const target = frame.resolved.target.compiled;

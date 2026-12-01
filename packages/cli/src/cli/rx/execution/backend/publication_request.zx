@@ -1,0 +1,38 @@
+import { ProtocolStatus } from "native_build_host"
+
+import type { Input as Publication } from "../../../publication/observed/model"
+import type { Invocation } from "./turn"
+
+export type Input = Invocation
+
+export type Output = Publication?
+
+export default function (in: Input): Output {
+    const { publication_input, observation, registration, bindings } = in
+
+    if (publication_input == null || observation == null) {
+        return null
+    }
+
+    if (registration == null) {
+        return null
+    }
+
+    return {
+        snapshot: publication_input.snapshot,
+        inputs: {
+            cwd: registration.cwd,
+            logical_inputs: publication_input.paths.logical,
+            physical_inputs: publication_input.paths.physical
+        },
+        versioned: publication_input.versioned,
+        succeeded: observation.response.response.status != ProtocolStatus.BackendFailed,
+        complete: observation.dependencies.complete,
+        new_inputs: observation.dependencies.new_inputs,
+        binary_source: observation.binary,
+        binary_target: in.output,
+        assembly_source: observation.assembly,
+        assembly_target: in.assembly,
+        bindings
+    }
+}

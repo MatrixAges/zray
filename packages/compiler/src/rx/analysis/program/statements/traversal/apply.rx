@@ -138,16 +138,15 @@
         </Case>
 
         <Case value={Plan.Action.OpenTask}>
-            <Return
-                value={{
-                    effect: {
-                        scope: {
-                            bindings: $in.active,
-                            value: null
-                        }
-                    }
-                }}
+            <Call
+                fn="scope_effect"
+                in={[
+                    $in.active,
+                    null
+                ]}
             />
+
+            <Return value={$ctx.scope_effect} />
         </Case>
 
         <Case value={Plan.Action.OpenSelection}>
@@ -165,16 +164,15 @@
                 <Call fn="read_id" in={$store.publication.effect} />
             </Task>
 
-            <Return
-                value={{
-                    effect: {
-                        scope: {
-                            bindings: $in.active,
-                            value: $ctx.task.evaluate_body_value
-                        }
-                    }
-                }}
+            <Call
+                fn="scope_effect"
+                in={[
+                    $in.active,
+                    $ctx.task.evaluate_body_value
+                ]}
             />
+
+            <Return value={$ctx.scope_effect} />
         </Case>
 
         <Case value={Plan.Action.OpenCase}>
@@ -199,16 +197,15 @@
                 setter={[$store.publication.effect]}
             />
 
-            <Return
-                value={{
-                    effect: {
-                        scope: {
-                            bindings: $in.active,
-                            value: $ctx.task.evaluate_body_case_label
-                        }
-                    }
-                }}
+            <Call
+                fn="scope_effect"
+                in={[
+                    $in.active,
+                    $ctx.task.evaluate_body_case_label
+                ]}
             />
+
+            <Return value={$ctx.scope_effect} />
         </Case>
 
         <Case value={Plan.Action.CloseTask}>

@@ -25,6 +25,14 @@
 
     <Call module="statements/traversal/advance" />
 
+    <If on={$ctx.advance.expression.state.diagnostic.message != ""}>
+        <Return
+            value={{
+                state: $ctx.advance.expression.state
+            }}
+        />
+    </If>
+
     <Call
         fn="statements/traversal/finish"
         in={{

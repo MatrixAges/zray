@@ -15,11 +15,20 @@
 
     <Call fn="summary_rows" />
 
+    <Call
+        module="prepare_keys"
+        in={$in.pick([
+            "identity",
+            "trace_exports"
+        ])}
+    />
+
     <Return
         value={{
             topology: $ctx.collect,
             cells: $ctx.create,
-            rows: $ctx.summary_rows
+            rows: $ctx.summary_rows,
+            keys: $ctx.prepare_keys
         }}
     />
 </Module>

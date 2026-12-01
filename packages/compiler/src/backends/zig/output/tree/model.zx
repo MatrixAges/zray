@@ -1,9 +1,13 @@
 import type { ReadColumn } from "memory"
-import type { Input as AssemblyInput, Output as Assembly } from "../assembly/model"
+import type { Job } from "../../partition/placement/model"
+import type { Status } from "../../partition/scanning/model"
+import type { File, Input as AssemblyInput } from "../assembly/model"
+import type { OriginalFunctions } from "../inventory/model"
 
 export type Input = {
-    assembly: AssemblyInput,
-    public: Public
+    assembly: AssemblyInput.Omit("partitioned"),
+    public: Public,
+    partitions: u32
 }
 
 export type Rendered = {
@@ -11,9 +15,33 @@ export type Rendered = {
     source: u8[]
 }
 
-export type Output = {
-    assembled: Assembly,
+export type Original = {
+    files?: OriginalFunctions,
+    row: u64,
     rendered: Rendered[]
+}
+
+export type Prepared = {
+    head: File[],
+    functions: File[],
+    partition?: Partition
+}
+
+export type Output = Prepared.Omit("partition") & {
+    status: Status,
+    render?: Render
+}
+
+export type Render = OriginalFunctions.Pick("paths", "names") & {
+    jobs: Job[]
+}
+
+export type Partition = OriginalFunctions & {
+    count: u32,
+    support: {
+        first: u64,
+        end: u64
+    }
 }
 
 export type Public = {
@@ -32,8 +60,6 @@ export type Adapters = {
     rendered: Rendered[],
     valid: bool
 }
-
-export type AdapterCursor = Adapters.Pick("first", "public")
 
 export type AdapterStep = {
     cursor: Adapters,

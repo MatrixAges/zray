@@ -6,6 +6,8 @@ import type {
     Kind,
     PhysicalResolution,
     SourceReference,
+    ReferenceEvent,
+    ReferenceTarget,
     XmlValidation
 } from "rx_collection_host"
 import type { Issue, Records } from "./model"
@@ -21,6 +23,9 @@ export enum Phase {
     ValidateXml,
     Gateway,
     XmlReferences,
+    NextReference,
+    ResolveReference,
+    SelectReference,
     Done
 }
 
@@ -42,7 +47,13 @@ export type Input = {
     physical?: PhysicalResolution,
     file?: FileRead,
     document?: CollectionDocument,
-    references?: SourceReference[],
+    events: ReferenceEvent[],
+    pending_references: SourceReference[],
+    event_index: u64,
+    reference_target?: ReferenceTarget,
+    reference_owner?: string,
+    reference_failed: bool,
+    selected_reference?: string,
     parsed: bool,
     validation?: XmlValidation,
     routes?: GatewayRoutes,

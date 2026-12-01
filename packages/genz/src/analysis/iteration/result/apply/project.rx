@@ -13,55 +13,26 @@
         />
 
         <Call
-            module="../../projection/prepare/run"
-            in={{
-                source: {
-                    ...$in[0].pick([
-                        "types",
-                        "table",
-                        "inline_lists"
-                    ]),
-                    root: $in[1],
-                    symbol: $in[0].consumer.symbol
-                },
-                resources: {
-                    frame: $in[0].lower,
-                    writer: $in[0].writer,
-                    history_count: $store.history.record.types.length
-                },
-                history: $store.history.record.pick([
+            fn="buffered_input"
+            in={[
+                $in,
+                $store.history.record.pick([
                     "types",
                     "owners",
                     "values",
                     "ready"
-                ]),
-                value: $in[0].state
-            }}
+                ])
+            ]}
         />
+
+        <Call module="../../projection/prepare/run" />
 
         <Return value={$ctx.run} />
     </If>
 
-    <Call
-        module="../../../consumer/read/run"
-        in={{
-            frame: $in[0].lower,
-            writer: $in[0].writer,
-            source: {
-                ...$in[0].pick([
-                    "table",
-                    "types",
-                    "selected",
-                    "queries",
-                    "element_storage",
-                    "active"
-                ]),
-                root: $in[1],
-                symbol: $in[0].consumer.symbol
-            },
-            state: $in[0].state
-        }}
-    />
+    <Call fn="consumer_input" in={$in} />
+
+    <Call module="../../../consumer/read/run" />
 
     <Return value={$ctx.run} />
 </Module>

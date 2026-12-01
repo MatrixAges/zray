@@ -33,10 +33,10 @@
             <If on={$ctx.read_expression != null}>
                 <Call
                     module="../../../store/access/bind"
-                    in={{
-                        ...$ctx.read_expression,
-                        scope: $in.store_scope
-                    }}
+                    in={[
+                        $ctx.read_expression,
+                        $in.store_scope
+                    ]}
                 />
 
                 <Call
@@ -117,11 +117,21 @@
 
     <If on={$ctx.issue != null}>
         <Call
+            fn="call_diagnostic"
+            in={{
+                issue: $ctx.issue,
+                source: $ctx.source,
+                layout: $in.source.layout,
+                locations: $in.edge_locations,
+                edge: $ctx.edges
+            }}
+        />
+
+        <Call
             fn="stage"
             in={{
-                step: Effect.Step.RejectCall,
-                call_issue: $ctx.issue,
-                edge: $ctx.edges
+                step: Effect.Step.RejectFlow,
+                issue: $ctx.call_diagnostic
             }}
             setter={[$store.invocation.effect]}
         />

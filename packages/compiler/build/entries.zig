@@ -229,7 +229,6 @@ pub const main = [_]Entry{
     .{ .path = "backends/zig/library_publication/file_names.zx", .name = "library_function_file_names", .owner = .compiler },
     .{ .path = "backends/zig/library_publication/build.rx", .name = "library_publication", .owner = .compiler },
     .{ .path = "backends/zig/regular_calls/index.rx", .name = "regular_calls_index", .owner = .compiler },
-    .{ .path = "backends/zig/function_sources/plan.rx", .name = "function_sources_plan", .owner = .compiler },
     .{ .path = "backends/zig/function_sources/copy.zx", .name = "function_sources_copy_worker", .owner = .compiler },
     .{ .path = "backends/zig/function_units/plan.zx", .name = "function_unit_plan", .owner = .compiler },
     .{ .path = "backends/zig/function_files/register.rx", .name = "function_files_register", .owner = .compiler },
@@ -265,7 +264,6 @@ pub const main = [_]Entry{
     .{ .path = "genz/analysis/uniqueness/memo/disk/inspect.rx", .name = "uniqueness_memo_disk_inspect", .owner = .genz },
     .{ .path = "genz/analysis/uniqueness/memo/disk/write/run.rx", .name = "uniqueness_memo_write", .owner = .genz },
     partition_groups,
-    .{ .path = "backends/zig/partition/emission/run.rx", .name = "bootstrap_partition", .owner = .compiler },
     .{ .path = "genz/analysis/uniqueness/work/round/prepare.rx", .name = "uniqueness_prepare_round", .owner = .genz },
     .{ .path = "genz/analysis/uniqueness/program/visit/intake/run.rx", .name = "uniqueness_visit_intake", .owner = .genz },
     .{ .path = "genz/analysis/uniqueness/program/visit/demand.rx", .name = "uniqueness_visit_demand", .owner = .genz },
@@ -321,7 +319,6 @@ pub const main = [_]Entry{
     .{ .path = "genz/analysis/iteration/layout/execute.rx", .name = "execute_loop_layout", .owner = .genz },
     .{ .path = "genz/analysis/types/state/build.rx", .name = "state_types", .owner = .genz },
     .{ .path = "genz/analysis/types/definitions/build.rx", .name = "abi_definitions", .owner = .genz },
-    .{ .path = "genz/analysis/types/cache/prepare.rx", .name = "shared_state", .owner = .genz },
     .{ .path = "genz/analysis/types/cache/scratch/plan.zx", .name = "type_scratch_plan", .owner = .genz },
     .{ .path = "genz/analysis/types/cache/scratch/reset.zx", .name = "type_scratch_reset", .owner = .genz },
     .{ .path = "genz/analysis/abi/names/build.rx", .name = "abi_type_names", .owner = .genz },
@@ -403,6 +400,7 @@ pub const collections = [_]Entry{
 };
 
 pub const execution = [_]Entry{
+    .{ .path = "genz/analysis/types/cache/prepare.rx", .name = "shared_state", .owner = .genz },
     .{ .path = "genz/analysis/external/build.rx", .name = "external_body", .owner = .genz },
     .{ .path = "genz/analysis/native_namespaces/emit/build.rx", .name = "native_declarations", .owner = .genz },
     .{ .path = "genz/analysis/entry/public/emit_forward.rx", .name = "public_entry_forward", .owner = .genz },
@@ -525,7 +523,6 @@ pub const execution = [_]Entry{
     .{ .path = "genz/analysis/iteration/types/emit/execute.rx", .name = "iteration_types_emit", .owner = .genz },
     .{ .path = "genz/analysis/iteration/fields/prepare/plan.rx", .name = "loop_fields_prepare", .owner = .genz },
     .{ .path = "genz/analysis/iteration/result/apply/run.rx", .name = "apply_iteration_result", .owner = .genz },
-    .{ .path = "genz/analysis/functions/prelude/build.rx", .name = "function_prelude", .owner = .genz },
     .{ .path = "genz/analysis/functions/requests/reference/execute.rx", .name = "function_reference", .owner = .genz },
     .{ .path = "genz/analysis/construction/execute.rx", .name = "construction", .owner = .genz },
     .{ .path = "genz/analysis/construction/origin/execute.zx", .name = "tuple_origin", .owner = .genz },

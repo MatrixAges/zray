@@ -1,0 +1,48 @@
+import encoding from "std:encoding"
+
+import type { Output as Assembly } from "../assembly/model"
+import type { Partition, Prepared as Output, Rendered } from "./model"
+
+export type Input = [Assembly, Rendered[], u32]
+
+export default function (in: Input): Output {
+    const [assembled, rendered, partitions] = in
+
+    const head = loop({
+        row: 0,
+        files: assembled.files
+    }, {
+        while: state => state.row < rendered.length,
+        next: state => {
+            const patch = rendered[state.row]
+            const file = state.files[patch.row]
+
+            state.files[patch.row] = {
+                path: file.path,
+                source: encoding.decodeUtf8(patch.source)
+            }
+            state.row += 1
+        },
+        return: state => state.files
+    })
+
+    const { original, sections } = assembled
+
+    const partition: Partition? = match {
+        original == null => null,
+        _ => {
+            ...original,
+            count: partitions,
+            support: {
+                first: sections.support,
+                end: sections.signatures
+            }
+        }
+    }
+
+    return {
+        head,
+        functions: assembled.functions,
+        partition
+    }
+}

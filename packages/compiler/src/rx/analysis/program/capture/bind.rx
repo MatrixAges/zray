@@ -6,10 +6,15 @@
     <Call fn="prefix" in={$in.prefix} />
     <Call fn="names" in={$in.names} />
 
-    <Return
-        value={{
-            ...$ctx.prefix,
-            names: $ctx.names
+    <Call
+        fn="binding_columns"
+        in={{
+            prefix: $ctx.prefix,
+            names: $ctx.names,
+            constant: $in.prefix.constant,
+            statement: $in.statement
         }}
     />
+
+    <Return value={$ctx.binding_columns} />
 </Module>

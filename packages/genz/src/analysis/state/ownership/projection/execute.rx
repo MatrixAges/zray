@@ -29,23 +29,24 @@
 
         <Call
             fn="publish_ast"
-            in={{
-                ...$in.pick([
-                    "frame",
-                    "writer"
-                ]),
-                output: $ctx.build
-            }}
+            in={[
+                $in.writer,
+                $in.value,
+                $ctx.build
+            ]}
         />
 
         <Return value={$ctx.publish_ast} />
     </If>
 
-    <Return
-        value={{
-            root: $in.value,
-            binding: 0,
-            body: 0
-        }}
+    <Call
+        fn="publish_ast"
+        in={[
+            $in.writer,
+            $in.value,
+            null
+        ]}
     />
+
+    <Return value={$ctx.publish_ast} />
 </Module>

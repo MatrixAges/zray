@@ -1,0 +1,13 @@
+import { Action } from "./lookup"
+
+import type { Cursor as Output, Request as Input } from "./request"
+
+export default function (in: Input): Output {
+    return {
+        request: in,
+        value: in.value,
+        action: Action.Continue,
+        published: [],
+        end: in.view.parents.length
+    }
+}

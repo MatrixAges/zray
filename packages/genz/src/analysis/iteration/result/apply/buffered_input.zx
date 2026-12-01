@@ -1,0 +1,27 @@
+import type { Project as Output } from "../../projection/prepare/model"
+import type { State as History } from "../../transfer/history/model"
+import type { Project } from "./model"
+
+export type Input = [Project, History]
+
+export default function (in: Input): Output {
+    const [project, history] = in
+    const [source, root] = project
+
+    return {
+        source: {
+            types: source.types,
+            table: source.table,
+            inline_lists: source.inline_lists,
+            root,
+            symbol: source.consumer.symbol
+        },
+        resources: {
+            frame: source.lower,
+            writer: source.writer,
+            history_count: history.types.length
+        },
+        history,
+        value: source.state
+    }
+}

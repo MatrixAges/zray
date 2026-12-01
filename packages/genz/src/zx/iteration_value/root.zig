@@ -37,8 +37,6 @@ cache: @import("../expression_map.zig").Map(ir.ExprId) = .empty,
 reads: @import("../expression_map.zig").ReadCounter = .empty,
 transfers: TransferHistory = .empty,
 argument: ?struct { id: ir.ExprId, value: node.ExpressionId } = null,
-
-active_body: ?*Statements = null,
 argument_binding: ?@import("../expression_map.zig").Map(ir.ExprId).Binding = null,
 pub fn represented(self: *const Self, id: ir.TypeId) bool {
     return analysis.represented(self.lowering, id) or self.buffered(id);
@@ -61,7 +59,7 @@ pub const Evaluation = struct {
         const value = try aggregate.bind(lowering, &body, input);
         const type_id: ir.TypeId = @fromBackingInt(lowering.program.expressions.types[@backingInt(id)]);
 
-        return aggregate.finish(lowering, &body, try @import("conversion.zig").convert(self, type_id, value, false));
+        return aggregate.finish(lowering, &body, try @import("conversion_seed.zig").convert(self, type_id, value, false));
     }
 };
 

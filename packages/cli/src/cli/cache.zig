@@ -14,7 +14,13 @@ allocator: std.mem.Allocator,
 directory: []const u8,
 buffer: std.Io.Writer.Allocating,
 pub fn init(io: std.Io, allocator: std.mem.Allocator, backing: std.mem.Allocator, root: []const u8) !Self {
-    const directory = try std.fs.path.join(allocator, &.{ root, ".zxc", "cache", "semantic", &std.fmt.bytesToHex(identity(), .lower) });
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+
+    defer scratch.deinit();
+
+    const entry = @import("cli_source").semantic_cache_directory;
+    const path = try entry.executeIn(scratch.allocator(), &.{ .root = root, .identity = &std.fmt.bytesToHex(identity(), .lower) });
+    const directory = try allocator.dupe(u8, path);
 
     return .{ .io = io, .allocator = allocator, .directory = directory, .buffer = .init(backing) };
 }

@@ -1,0 +1,24 @@
+import type { Request as Output } from "../../../consumer/read/model"
+import type { Project as Input } from "./model"
+
+export default function (in: Input): Output {
+    const [source, root] = in
+
+    return {
+        frame: source.lower,
+        writer: source.writer,
+        source: {
+            ...source.pick([
+                "table",
+                "types",
+                "selected",
+                "queries",
+                "element_storage",
+                "active"
+            ]),
+            root,
+            symbol: source.consumer.symbol
+        },
+        state: source.state
+    }
+}

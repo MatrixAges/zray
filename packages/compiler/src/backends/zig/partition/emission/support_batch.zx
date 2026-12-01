@@ -1,0 +1,15 @@
+import type { Index } from "core/bytes/index/model"
+import type { Batch as Output } from "../scanning/model"
+import type { Support } from "./model"
+
+export type Input = [Support, Index]
+
+export default function (in: Input): Output {
+    const [support, index] = in
+
+    return {
+        ...support,
+        index,
+        need_inline_names: false
+    }
+}

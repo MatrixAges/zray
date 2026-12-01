@@ -1,0 +1,31 @@
+import type { Output as Symbols } from "./symbols/model"
+import type { Initial, Linked, Output, Request } from "./workflow"
+
+export type Input = [Request, Initial, Symbols?, Linked?]
+
+export default function (in: Input): Output {
+    const [source, initial, symbols, linked] = in
+    const { data } = source.operands
+
+    return {
+        initial,
+        publication: {
+            symbols,
+            literals: {
+                ...data.pick([
+                    "booleans",
+                    "enumerations",
+                    "errors",
+                    "floats",
+                    "integers",
+                    "negative_integers"
+                ]),
+                strings: {
+                    values: data.strings,
+                    borrowed: source.source.names.borrowed
+                }
+            }
+        },
+        linked
+    }
+}

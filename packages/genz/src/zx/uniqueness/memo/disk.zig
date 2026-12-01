@@ -41,13 +41,7 @@ pub fn load(memo: *Memo, source: []const u8) Error!void {
         for (@field(loaded, kind), batch.placements) |record, slot| {
             const stored = try materialize(std.meta.Elem(@TypeOf(table.values.items)), payload, record);
 
-            if (slot.bucket) |bucket| {
-                table.keys.appendAssumeCapacity(record.digest[0..32].*);
-                table.values.appendAssumeCapacity(stored);
-                table.buckets[@intCast(bucket)] = slot.row + 1;
-            } else {
-                table.values.items[slot.row] = stored;
-            }
+            table.install(record.digest[0..@sizeOf(Memo.Digest)].*, stored, slot);
         }
     }
 }

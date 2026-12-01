@@ -3,18 +3,16 @@
 
     <Args in={Access.FieldBindings} out={Access.Binding[]} />
 
-    <If on={$in.scope.names.length == 0}>
+    <If on={$in[1].names.length == 0}>
         <Return value={[]} />
     </If>
 
     <Call
         module="read"
-        in={{
-            source: $in.source,
-            tree: $in.tree,
-            root: $in.root,
-            names: $in.scope.names
-        }}
+        in={[
+            $in[0],
+            $in[1].names
+        ]}
     />
 
     <If on={$ctx.read.length == 0}>
@@ -23,10 +21,10 @@
 
     <Call
         fn="publish"
-        in={{
-            scope: $in.scope,
-            positions: $ctx.read
-        }}
+        in={[
+            $in[1],
+            $ctx.read
+        ]}
     />
 
     <Return value={$ctx.publish} />

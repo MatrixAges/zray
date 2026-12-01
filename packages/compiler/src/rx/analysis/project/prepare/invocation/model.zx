@@ -1,6 +1,10 @@
+import type { ReadColumn } from "memory"
 import type {
     Input as ExportLookup
 } from "../../../../../zx/modules/compiled/imports/find"
+import type {
+    Input as Resolution
+} from "../../../../../zx/modules/compiled/resolution/model"
 import type { CallAdmission } from "../../../call/admission_model"
 import type { Input as LibraryAdmission } from "../../../call/compiled_admission"
 import type { Scope as StoreScope } from "../../../store/access/model"
@@ -17,6 +21,7 @@ export type Run = {
     previous?: Previous,
     store_scope: StoreScope,
     edges: EdgeSearch,
+    edge_locations: ReadColumn,
     admission: CallAdmission,
     compiled: CompiledView,
     signatures: Signatures
@@ -32,6 +37,7 @@ export type Compiled = {
 }
 
 export type CompiledView = {
+    resolution: Resolution,
     members: ExportLookup,
     admission: LibraryAdmission,
     check: CompiledCheck

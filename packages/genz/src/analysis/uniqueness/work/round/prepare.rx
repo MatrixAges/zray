@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Round" />
+    <Type from="../../program/model" as="Program" />
 
     <Args in={Round.Input} out={Round.Prepared} />
 
@@ -27,11 +28,25 @@
         }}
     />
 
+    <If on={$in.phase == Program.Phase.Plan}>
+        <Call fn="../../program/visit/initialize" in={$in.queue.active} />
+
+        <Return
+            value={{
+                ...$ctx.fill,
+                cursor: $ctx.budget,
+                guarantees: $ctx.prepare_summaries,
+                plans: $ctx.initialize
+            }}
+        />
+    </If>
+
     <Return
         value={{
             ...$ctx.fill,
             cursor: $ctx.budget,
-            guarantees: $ctx.prepare_summaries
+            guarantees: $ctx.prepare_summaries,
+            plans: null
         }}
     />
 </Module>

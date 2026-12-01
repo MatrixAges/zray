@@ -1,9 +1,16 @@
-import type { Publication as Input } from "./model"
+import type { Kind } from "./model"
+
+export type Input = [Kind, u64]
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
-    $store.rows.merge = in
+    const [kind, count] = in
+
+    $store.rows.merge = {
+        kind,
+        count
+    }
 }

@@ -24,10 +24,10 @@ pub const SelectionPlan = struct {
     const generated = @import("genz_options").generated_analysis;
     const Mode = @import("iteration.zig").Mode;
     pub const Initial = if (generated) std.meta.Child(@FieldType(std.meta.Child(@import("generated_lower_loop").Input), "initial_plan")) else @import("iteration/initial_seed.zig").Plan;
-    pub const Representation = if (generated) @FieldType(std.meta.Child(entry.Output), "representation") else enum { plain, stack, state, deep, dereference, reject };
+    pub const Representation = enum { plain, stack, state, deep, dereference, reject };
 
     pub const Selection = if (generated) struct {
-        representation: Representation,
+        admission: @FieldType(std.meta.Child(entry.Output), "admission"),
         forwarded: ?ir.ExprId,
         plan: Initial,
     } else struct {
@@ -70,6 +70,7 @@ pub const SelectionPlan = struct {
             .symbol_count = self.program.symbols.count(),
             .mode = @fromBackingInt(@intCast(@backingInt(mode))),
             .state_active = self.state_active,
+            .fields_allowed = self.loop_fields == null and self.iteration_value == null and self.capture == null,
             .consumer = if (consumer) |selected| &.{ .symbol = @backingInt(selected.symbol), .result = @backingInt(selected.result) } else null,
             .postcondition = iteration.postcondition,
         };
@@ -83,7 +84,7 @@ pub const SelectionPlan = struct {
         const decision = zx.columns.invoke(entry.executeValue, memory.allocator(), &input) catch |err| return failure(err);
 
         return .{
-            .representation = decision.representation,
+            .admission = decision.admission,
             .forwarded = if (decision.forwarded) |origin| @fromBackingInt(origin) else null,
             .plan = zx.columns.view(Initial, decision),
         };

@@ -1,0 +1,26 @@
+import type { Run, Visit } from "./model"
+import type { Output as Raw } from "./raw/model"
+
+export type Input = [Run, Raw]
+
+export type Output = Visit
+
+export default function (in: Input): Output {
+    const [source, raw] = in
+
+    return {
+        invocation: source.invocation,
+        capacity: raw.capacity,
+        body: {
+            index: raw.omit([
+                "nodes",
+                "capacity"
+            ]),
+            tree: {
+                nodes: [],
+                borrowed: raw.nodes,
+                layout: source.source.layout
+            }
+        }
+    }
+}

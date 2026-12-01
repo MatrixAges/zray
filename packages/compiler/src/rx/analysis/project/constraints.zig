@@ -554,13 +554,15 @@ const Collection = struct {
 
                         frame.summarize(reply);
                     },
-                    .DefaultOutput => try state.defaultType(state.walker.output, @fromBackingInt(effect.default_type.?)),
-                    .PublishPorts => {
-                        const ports = effect.ports.?;
+                    .PublishRow => {
+                        const row: usize = @intCast(effect.row.?);
+                        const port = effect.port.?;
 
-                        @memcpy(state.states.items(.input_fixed), ports.fixed);
-                        @memcpy(state.states.items(.binding_end), ports.binding_ends);
-                        @memcpy(state.states.items(.task_end), ports.task_ends);
+                        if (port.default_type) |type_id| try state.defaultType(state.walker.output, @fromBackingInt(type_id));
+
+                        state.states.items(.input_fixed)[row] = port.fixed;
+                        state.states.items(.binding_end)[row] = port.binding_end;
+                        state.states.items(.task_end)[row] = port.task_end;
                     },
                     .OpenDefaults => reply.parents = frame.openDefaults(),
                     .DefaultInput => {

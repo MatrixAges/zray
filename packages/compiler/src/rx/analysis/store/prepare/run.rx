@@ -6,26 +6,22 @@
 
     <Store from="definition" as="definition" />
 
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.CollectLayout
-        }}
-        setter={[$store.definition.effect]}
-    />
+    <Call module="../layout/plan" in={$in.table.omit(["starts"])} />
 
     <Call
         module="check"
-        in={$in.pick([
-            "shared",
-            "aliases"
-        ])}
+        in={{
+            shared: $in.shared,
+            aliases: $in.aliases,
+            fields: $ctx.plan
+        }}
     />
 
     <Call
         fn="stage"
         in={{
-            step: Effect.Step.ResolveTypes
+            step: Effect.Step.ResolveTypes,
+            layout: $ctx.plan
         }}
         setter={[$store.definition.effect]}
     />
@@ -33,7 +29,8 @@
     <Call
         fn="stage"
         in={{
-            step: Effect.Step.ReserveObjects
+            step: Effect.Step.ReserveObjects,
+            count: $in.table.starts.length
         }}
         setter={[$store.definition.effect]}
     />
@@ -41,8 +38,8 @@
     <Call
         fn="open_objects"
         in={[
-            $store.definition.effect,
             $in.table,
+            $ctx.plan,
             $in.owner
         ]}
     />

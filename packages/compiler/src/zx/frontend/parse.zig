@@ -503,8 +503,7 @@ pub const Retention = struct {
             inline for (@typeInfo(Layout).@"struct".field_names) |name| {
                 @field(result, name) = if (comptime std.mem.eql(u8, name, "base"))
                     allocation(Syntax) + if (@hasField(Syntax, "function_name"))
-                        allocation(std.meta.Child(std.meta.Child(@FieldType(Syntax, "function_name"))))
-
+                        2 * allocation(std.meta.Child(std.meta.Child(@FieldType(Syntax, "function_name"))))
                     else
                         0
 

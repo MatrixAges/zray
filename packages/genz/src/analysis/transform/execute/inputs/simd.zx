@@ -1,0 +1,25 @@
+import type { Scoped } from "../../../simd/execute/model"
+import type { Input as ListSelection } from "../../../state/list/selected"
+import type { Input as Request } from "../model"
+
+export type Input = [Request, u32, ListSelection]
+
+export type Output = Scoped
+
+export default function (in: Input): Output {
+    const [source, result_type, list_selection] = in
+
+    return {
+        frame: source.ast.lower,
+        writer: source.ast.writer,
+        analysis: {
+            types: source.ast.elements.types,
+            expressions: source.expressions,
+            subject: source.id,
+            consumer: null
+        },
+        result_type,
+        list_selection,
+        scratch: source.scratch
+    }
+}

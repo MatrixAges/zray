@@ -1,7 +1,7 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
 
-import { continues, unreachable } from "./const"
+import { continues, lane_count, tag_lane, unreachable } from "./const"
 import { Status } from "./model"
 
 import type { Output, Row, Units } from "./model"
@@ -27,6 +27,7 @@ export default function (in: Input): Output {
     }
 
     const inline_start: u64? = null
+    const layout: u32[] = []
     const block_firsts: u32[] = []
     const block_counts: u32[] = []
 
@@ -42,37 +43,33 @@ export default function (in: Input): Output {
         block_count: 0,
         inline_start,
         unit: 0,
-        rows: in.rows,
+        layout,
         block_firsts,
         block_counts
     }, {
         while: state => status == Status.Ready && state.unit <= last,
         next: state => {
+            const current = in.rows[state.unit]
+
             if (in.units.blocks[state.unit]) {
                 const inline_start = state.inline_start
 
                 if (inline_start != null) {
-                    const head = state.rows[inline_start]
-
-                    state.rows[inline_start] = {
-                        ...head,
-                        tag: integers.narrow(state.unit)
-                    }
+                    state.layout[inline_start * lane_count + tag_lane] =
+                        integers.narrow(state.unit)
                     state.inline_start = null
                 }
 
-                const current = state.rows[state.unit]
-
-                state.rows[state.unit] = {
-                    evaluations: integers.narrow(state.evaluations),
-                    constants: integers.narrow(state.constants),
-                    parallels: integers.narrow(state.parallels),
-                    invocations: integers.narrow(state.invocations),
-                    selections: integers.narrow(state.selections),
-                    cases: integers.narrow(state.cases),
-                    results: integers.narrow(state.results),
-                    tag: integers.narrow(state.block_count)
-                }
+                state.layout = state.layout.concat([
+                    integers.narrow(state.evaluations),
+                    integers.narrow(state.constants),
+                    integers.narrow(state.parallels),
+                    integers.narrow(state.invocations),
+                    integers.narrow(state.selections),
+                    integers.narrow(state.cases),
+                    integers.narrow(state.results),
+                    integers.narrow(state.block_count)
+                ])[0]
 
                 state.evaluations += integers.widen(current.evaluations)
                 state.constants += integers.widen(current.constants)
@@ -99,8 +96,21 @@ export default function (in: Input): Output {
 
                 state.statement = end
                 state.block_count += 1
-            } else if (state.inline_start == null) {
-                state.inline_start = state.unit
+            } else {
+                state.layout = state.layout.concat([
+                    current.evaluations,
+                    current.constants,
+                    current.parallels,
+                    current.invocations,
+                    current.selections,
+                    current.cases,
+                    current.results,
+                    current.tag
+                ])[0]
+
+                if (state.inline_start == null) {
+                    state.inline_start = state.unit
+                }
             }
 
             state.unit += 1
@@ -120,7 +130,7 @@ export default function (in: Input): Output {
                 cases: ready ? integers.narrow(state.cases) : 0,
                 results: ready ? integers.narrow(state.results + extra_return) : 0,
                 implicit_return,
-                rows: state.rows,
+                layout: state.layout,
                 block_firsts: state.block_firsts,
                 block_counts: state.block_counts
             }

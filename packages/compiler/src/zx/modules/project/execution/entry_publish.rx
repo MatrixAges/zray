@@ -24,22 +24,26 @@
                 }}
             />
 
-            <Return
-                value={{
-                    visible_count: $in.linked_count,
-                    update: $ctx.entry_wrap
-                }}
+            <Call
+                fn="entry_visibility"
+                in={[
+                    $in.linked_count,
+                    $ctx.entry_wrap
+                ]}
             />
+
+            <Return value={$ctx.entry_visibility} />
         </If>
 
-        <Return
-            value={{
-                visible_count: $in.linked_count,
-                update: {
-                    selected: $ctx.entry_selection.body
-                }
-            }}
+        <Call
+            fn="entry_selected"
+            in={[
+                $in.linked_count,
+                $ctx.entry_selection.body
+            ]}
         />
+
+        <Return value={$ctx.entry_selected} />
     </If>
 
     <Call
@@ -61,25 +65,24 @@
             }}
         />
 
-        <Return
-            value={{
-                visible_count: $in.linked_count,
-                update: $ctx.entry_wrap
-            }}
+        <Call
+            fn="entry_visibility"
+            in={[
+                $in.linked_count,
+                $ctx.entry_wrap
+            ]}
         />
+
+        <Return value={$ctx.entry_visibility} />
     </If>
 
-    <If on={!$in.original.type_only}>
-        <Return
-            value={{
-                visible_count: $in.linked_count - 1
-            }}
-        />
-    </If>
-
-    <Return
-        value={{
-            visible_count: $in.linked_count
-        }}
+    <Call
+        fn="entry_visibility"
+        in={[
+            $in.original.type_only ? $in.linked_count : $in.linked_count - 1,
+            null
+        ]}
     />
+
+    <Return value={$ctx.entry_visibility} />
 </Module>

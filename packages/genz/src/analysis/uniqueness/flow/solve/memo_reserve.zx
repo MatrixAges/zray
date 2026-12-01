@@ -5,7 +5,7 @@ import { sha256_digest_width } from "core/const"
 import allocate from "../../memo/table/allocate"
 import rehash from "../../memo/table/rehash"
 
-import type { LayerMemo as Output } from "./model"
+import type { Cached as Output } from "./model"
 
 export type Input = {
     memo: Output,
@@ -28,14 +28,16 @@ export default function (in: Input): Output {
 
     const padding = capacity.limit * sha256_digest_width - memo.keys.length
 
+    const rehashed = rehash([
+        memo.keys,
+        current,
+        capacity
+    ])
+
     return {
         ...memo,
         keys: memo.keys.concat(bytes.repeat(padding, 0))[0],
-        buckets: rehash([
-            memo.keys,
-            current,
-            capacity.buckets
-        ]),
-        limit: capacity.limit
+        buckets: rehashed.buckets,
+        limit: rehashed.limit
     }
 }

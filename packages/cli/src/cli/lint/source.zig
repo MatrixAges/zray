@@ -37,11 +37,9 @@ pub fn run(context: Compile.Context) !Compile.Status {
 }
 
 fn issueRow(allocator: std.mem.Allocator, line: usize, column: usize, code: []const u8, message: []const u8) Error!*const Issue {
-    const row = try allocator.create(Issue);
-
-    row.* = .{ .line = line, .column = column, .code = code, .message = try allocator.dupe(u8, message) };
-
-    return row;
+    return @import("cli_source").lint_owned_issue.executeIn(allocator, &.{
+        .line = line, .column = column, .code = code, .message = message,
+    });
 }
 
 pub const Syntax = struct {

@@ -1,0 +1,51 @@
+import integers from "std:integer"
+
+import type { Input as Output } from "../unification/commit/model"
+import type { Publication } from "./model"
+
+export type Input = Publication
+
+export default function (in: Input): Output {
+    const { frame, view } = in
+
+    const first_mask: u64? = match {
+        frame.first_allowed == null => null,
+        _ => integers.widenShort(frame.first_allowed)
+    }
+
+    const second_mask: u64? = match {
+        frame.second_allowed == null => null,
+        _ => integers.widenShort(frame.second_allowed)
+    }
+
+    const first_code: u32? = match {
+        frame.first_fallback == null => null,
+        _ => integers.narrow(integers.widenByte(frame.first_fallback))
+    }
+
+    const second_code: u32? = match {
+        frame.second_fallback == null => null,
+        _ => integers.narrow(integers.widenByte(frame.second_fallback))
+    }
+
+    return {
+        target: {
+            root: frame.parent,
+            kind: frame.kind,
+            argument: frame.argument,
+            allowed: view.allowed[integers.widen(frame.parent)],
+            types: {
+                type_kinds: view.types.kinds,
+                type_arguments: view.types.first
+            }
+        },
+        left: {
+            allowed: first_mask,
+            fallback: first_code
+        },
+        right: {
+            allowed: second_mask,
+            fallback: second_code
+        }
+    }
+}

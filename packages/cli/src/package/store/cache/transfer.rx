@@ -2,7 +2,9 @@
     <Type from="model" as="Cache" />
 
     <Args
-        in={Cache.Request & {
+        in={{
+            source: string,
+            nonce: u8[],
             target: Cache.Target
         }}
         out={Cache.Result}
@@ -10,16 +12,25 @@
 
     <Call fn="../download/index.fetchArchive" in={$in.source} />
 
-    <Call
-        module="prepare"
-        in={{
-            ...$in.omit(["target"]),
-            download: {
-                ...$ctx.fetchArchive,
-                target: $in.target
-            }
+    <If on={$ctx.fetchArchive.body != null}>
+        <Call
+            module="stage"
+            in={{
+                ...$in.target,
+                nonce: $in.nonce,
+                bytes: $ctx.fetchArchive.body,
+                downloaded: true
+            }}
+        />
+
+        <Return value={$ctx.stage} />
+    </If>
+
+    <Call fn="../download/body" in={$ctx.fetchArchive.head} />
+
+    <Return
+        value={{
+            status: $ctx.body.status
         }}
     />
-
-    <Return value={$ctx.prepare} />
 </Module>

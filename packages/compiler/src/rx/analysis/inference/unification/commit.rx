@@ -12,21 +12,23 @@
     />
 
     <If on={$ctx.publish_prefix.allowed != null}>
+        <Call fn="../scalar/describe" in={$in.target} />
+
         <Call
-            fn="commit/restrict_input"
+            module="../scalar/restrict_current"
             in={[
-                $in,
+                $ctx.describe,
                 $ctx.publish_prefix.allowed
             ]}
         />
 
-        <Call module="../scalar/apply" />
+        <Call fn="../scalar/publication/restriction" />
 
         <Call
             fn="commit/result"
             in={[
                 $ctx.publish_prefix.fallback,
-                $ctx.apply
+                $ctx.restriction
             ]}
         />
 

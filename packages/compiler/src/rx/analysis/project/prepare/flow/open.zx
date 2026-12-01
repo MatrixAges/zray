@@ -1,7 +1,7 @@
 import { Kind } from "../../flow/traversal/model"
 
-import type { Selection } from "../selection/rows"
-import type { Cursor, Visit } from "./model"
+import type { Case } from "../selection/rows"
+import type { Cursor, Selection, Visit } from "./model"
 import type { Task, Unit } from "./payload/shape"
 
 export type Input = Visit
@@ -16,6 +16,7 @@ export default function (in: Input): Output {
     const tasks: Task[] = []
     const groups: Unit[] = []
     const selections: Selection[] = []
+    const cases: Case[] = []
     const zero: u32 = 0
 
     const headers = loop({
@@ -48,6 +49,7 @@ export default function (in: Input): Output {
             tasks,
             groups,
             selections,
+            cases,
             local: true
         }
     }

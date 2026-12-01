@@ -12,12 +12,7 @@ export enum Mode {
     Invalid
 }
 
-export type Input = {
-    kind: Shape,
-    type_kind: u8,
-    count: u64,
-    previous?: Extent
-}
+export type Input = [Shape, u8, u64, Extent?]
 
 export type Extent = {
     kind: Shape,
@@ -30,17 +25,17 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const mode = match in.kind {
+    const [kind, type_kind, count, previous] = in
+
+    const mode = match kind {
         Kind.Unknown => Mode.Unknown,
         Kind.Object => Mode.Inferred,
-        Kind.Known => in.type_kind == kind_object ? Mode.Declared : Mode.InvalidDeclared,
+        Kind.Known => type_kind == kind_object ? Mode.Declared : Mode.InvalidDeclared,
         _ => Mode.Invalid
     }
 
-    const { previous } = in
-
     const revised = previous != null &&
-        (in.kind != previous.kind || in.count != previous.count)
+        (kind != previous.kind || count != previous.count)
 
     return {
         mode,

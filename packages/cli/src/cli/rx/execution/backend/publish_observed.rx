@@ -1,0 +1,26 @@
+<Module>
+    <Type from="index" as="IO" />
+    <Type from="turn" as="Backend" />
+
+    <Args in={Backend.Invocation} out={Backend.Step} />
+
+    <Call fn="publication_request" in={$in} />
+
+    <If on={$ctx.publication_request != null}>
+        <Call module="../../../observed_build/publish" in={$ctx.publication_request} />
+
+        <Return
+            value={{
+                phase: Backend.Phase.CompletePublication,
+                publication: $ctx.publish
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            phase: Backend.Phase.Done,
+            status: IO.Status.Failed
+        }}
+    />
+</Module>

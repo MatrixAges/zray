@@ -364,19 +364,14 @@ pub fn cast(self: *Self, type_expr: node.ExpressionId, value: node.ExpressionId)
     return self.builtin(.as, &.{ type_expr, value });
 }
 
-pub fn construct(self: *Self, type_id: ir.TypeId, value: node.ExpressionId) Error!node.ExpressionId {
-    if (!@import("genz_options").generated_analysis) return @import("construction_seed.zig").construct(self, type_id, value);
+pub fn construct(self: *Self, id: ir.TypeId, value: node.ExpressionId) Error!node.ExpressionId {
+    if (!generated) return @import("construction_seed.zig").construct(self, id, value);
 
-    return constructWithLayout(self, type_id, value, null);
-}
-
-pub fn constructWithLayout(self: *Self, id: ir.TypeId, value: node.ExpressionId, layout: ?node.ExpressionId) Error!node.ExpressionId {
     const entry = @import("generated_construction");
     const publication = @import("construction/publication.zig");
     const Input = std.meta.Child(entry.Input);
     const Preparation = std.meta.Child(@FieldType(Input, "preparation"));
     const index = @backingInt(id);
-    const target = if (layout) |item| @backingInt(item) else null;
     const Borrow = std.meta.Child(@FieldType(Preparation, "borrow"));
     const Functions = std.meta.Child(@FieldType(Borrow, "functions"));
     const program: *const ir.Program = &self.program;
@@ -392,7 +387,7 @@ pub fn constructWithLayout(self: *Self, id: ir.TypeId, value: node.ExpressionId,
         .output_type = @backingInt(program.output_type),
         .function_limit = if (self.self_function) |function_id| @backingInt(function_id) else program.functions.count(),
         .iteration = self.iteration_value != null or self.loop_fields != null,
-        .referenced = self.state_plan.referenced(id),
+        .borrowed = self.state_plan.borrowed,
     };
 
     const ast_writer = publication.Writer.init(self);
@@ -407,7 +402,7 @@ pub fn constructWithLayout(self: *Self, id: ir.TypeId, value: node.ExpressionId,
             .active = self.state_active,
             .selected = self.state_plan.selected,
             .borrow = &borrow,
-            .target = target,
+            .target = null,
         },
         .value = @backingInt(value),
     };

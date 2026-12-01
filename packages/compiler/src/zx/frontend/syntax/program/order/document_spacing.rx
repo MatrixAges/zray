@@ -22,27 +22,7 @@
 
     <Call fn="../../../../../lint/spacing/header" in={$ctx.spacing_header} />
 
-    <Call
-        module="syntax_order"
-        in={$in[1].pick([
-            "expressions",
-            "blocks"
-        ])}
-    />
-
-    <Call
-        fn="../../../../../lint/syntax/body_view"
-        in={{
-            tables: $in[1].pick([
-                "types",
-                "type_order",
-                "expressions",
-                "blocks"
-            ]),
-            root: $in[1].body,
-            order: $ctx.syntax_order
-        }}
-    />
+    <Call module="document_body" in={$in[1]} />
 
     <Call fn="../../../../../lint/syntax/boundaries" />
 

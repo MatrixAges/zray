@@ -5,10 +5,18 @@
 
     <Call fn="walk" in={$in.work} />
 
-    <If
-        on={$ctx.walk.phase == Expressions.Phase.Intrinsic &&
-            $ctx.walk.state.diagnostic.message == ""}
-    >
+    <If on={$ctx.walk.state.diagnostic.message != ""}>
+        <Call fn="unwind" in={$ctx.walk} />
+
+        <Return
+            value={{
+                work: $ctx.unwind,
+                running: false
+            }}
+        />
+    </If>
+
+    <If on={$ctx.walk.phase == Expressions.Phase.Intrinsic}>
         <Call module="utilities/finish" in={$ctx.walk} />
 
         <Return
@@ -19,10 +27,7 @@
         />
     </If>
 
-    <If
-        on={$ctx.walk.phase == Expressions.Phase.Transform &&
-            $ctx.walk.state.diagnostic.message == ""}
-    >
+    <If on={$ctx.walk.phase == Expressions.Phase.Transform}>
         <Call module="transforms/complete" in={$ctx.walk} />
 
         <Return

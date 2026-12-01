@@ -9,7 +9,6 @@ const std = @import("std");
 const zx = @import("zx");
 const State = @import("state.zig");
 const history = @import("../history.zig");
-const columns = @import("../history/columns.zig");
 const project = @import("frontend").project;
 const generated = @import("rx_options").generated_graph;
 const Self = @This();
@@ -30,7 +29,6 @@ pub fn begin(state: *State, cache: *const project.ParseCache, record: ?*history.
     if (comptime !generated) return .{ .record = owner, .derived = derived };
 
     const count = state.graph.modules.len;
-    const retained = if (owner.bodies_only) &owner.previous.? else null;
     const previous = if (owner.previous) |*value| value else null;
 
     var self = Self{
@@ -38,13 +36,13 @@ pub fn begin(state: *State, cache: *const project.ParseCache, record: ?*history.
         .previous = previous,
         .derived = derived,
         .redone = try state.allocator.alloc(bool, count),
-        .digests = try history.DigestPublication.collect(state.allocator, cache, &state.graph, sources, owner.rx_digests, retained),
+        .digests = try history.DigestPublication.collect(state.allocator, cache, &state.graph, sources, owner.rx_digests, if (owner.bodies_only) previous else null),
         .boundaries = try state.allocator.alloc(history.Checkpoint, state.graph.order.len + 1),
     };
 
     @memset(self.redone, false);
 
-    self.aligned = try @import("history/record.zig").begin(state, previous, &owner.shape, &self.boundaries[0]);
+    self.aligned = try self.boundaries[0].start(state, previous, &owner.shape);
 
     if (self.aligned) {
         prefix.init(state, &derived, previous.?, self.digests, self.redone);
@@ -67,8 +65,48 @@ pub fn reuse(self: *Self, state: *State, first: usize, limit: usize) std.mem.All
 /// Records the new module and whether its tables still align with the earlier analysis.
 pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.mem.Allocator.Error!void {
     const owner = self.record orelse return;
+    const rule = @import("generated_rx_mixed_history_record");
+    const views = @import("history/checkpoints.zig");
+    const Input = std.meta.Child(rule.Input);
+    const Capture = std.meta.Child(@FieldType(Input, "capture"));
+    const Analysis = std.meta.Child(std.meta.Child(@FieldType(Input, "analysis")));
+    const Surfaces = std.meta.Child(std.meta.Child(@FieldType(Analysis, "surfaces")));
+    var live: views.Live(Capture) = .{ .types = state.types.items.view(), .origins = state.types.origins.items.view() };
+    const capture = live.view(state);
+    const saved = if (self.aligned) self.previous else null;
+    const prefix = self.prefix;
+    var sides: [2]std.meta.Child(@FieldType(Surfaces, "left")) = undefined;
+    const surface = if (saved) |previous| State.historySurfaces(Surfaces, &state.finished, &previous.finished, index, &sides) else null;
+    var local = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
 
-    return @import("history/record.zig").analyzed(self, state, owner, index, position);
+    defer local.deinit();
+
+    var buffer: [1024]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, local.allocator());
+
+    const result = rule.executeIn(scratch.allocator(), &.{
+        .capture = &capture,
+        .target = &.{ .analyzed = owner.analyzed, .aligned = self.aligned },
+        .position = position,
+        .first = self.boundaries[position].functions,
+        .analysis = if (saved) |previous| &Analysis{
+            .earlier = &.{ .tables = &.{ .types = std.mem.asBytes(&previous.types), .origins = std.mem.asBytes(&previous.origins) }, .words = @ptrCast(&prefix.?.checkpoint_words), .stride = prefix.?.boundaries.stride },
+            .dependencies = &.{ .dependencies = prefix.?.dependencies.targets, .redone = self.redone, .first = prefix.?.dependencies.starts[index], .end = prefix.?.dependencies.ends[index] },
+            .compiled_dependency = state.graph.modules.items(.compiled_dependency)[index],
+            .store = state.graph.sources.at(index) == .store,
+            .functions = &@import("frontend").compare_ir.range(std.meta.Child(@FieldType(Analysis, "functions")), &previous.functions, &state.functions, 0, 0),
+            .surfaces = if (surface) |*value| value else null,
+        } else null,
+    }) catch |err| switch (err) {
+        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    self.boundaries[position + 1].publish(result.checkpoint);
+
+    owner.analyzed = @intCast(result.recorded.analyzed);
+    self.redone[index] = result.recorded.redone;
+    self.aligned = result.recorded.aligned;
 }
 
 /// Leaves this analysis for the next one.
@@ -114,7 +152,6 @@ const HistoryReplay = struct {
         signatures: SignaturePair,
         stores: Stores,
         history: ScanHistory,
-        transfers: [type_count + origin_count + function_count]Transfer.Column,
         pub fn init(self: *Borrowed, state: *State, current: *const History.Frame, previous: *const History.Retained, digests: History.SourceDigests, redone: []const bool) void {
             const graph = &state.graph;
             const edges = graph.source_dependencies.?;
@@ -136,7 +173,7 @@ const HistoryReplay = struct {
                     .data = digests.data,
                     .present = digests.present,
                 },
-                .checkpoint_words = columns.words(std.mem.sliceAsBytes(previous.boundaries)),
+                .checkpoint_words = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(History.Word, std.mem.sliceAsBytes(previous.boundaries))),
                 .boundaries = undefined,
                 .previous_sources = .{ .zx_count = previous.derived.dependencies.sources.zx_count, .rx_end = previous.derived.dependencies.sources.rx_end },
                 .earlier_view = undefined,
@@ -144,7 +181,6 @@ const HistoryReplay = struct {
                 .signatures = undefined,
                 .stores = undefined,
                 .history = undefined,
-                .transfers = undefined,
             };
 
             self.boundaries = .{
@@ -152,10 +188,6 @@ const HistoryReplay = struct {
                 .stride = @sizeOf(Checkpoint) / word,
                 .functions_offset = Checkpoint.function_slot,
             };
-
-            columns.bindTransfers(self.transfers[0..type_count], &state.types.items, previous.types);
-            columns.bindTransfers(self.transfers[type_count..][0..origin_count], &state.types.origins.items, previous.origins);
-            columns.bindTransfers(self.transfers[type_count + origin_count ..], &state.functions, previous.functions);
 
             const earlier = &previous.derived;
             const shared = self.previous_sources.zx_count == graph.sources.zx_count and earlier.resolved.inputs.ptr == current.resolved.inputs.ptr and earlier.resolved.inputs.len == current.resolved.inputs.len;
@@ -193,7 +225,7 @@ const HistoryReplay = struct {
         pub fn replay(prefix: *const Borrowed, state: *State, previous: *const History.Retained, boundaries: []Checkpoint, first: usize, end: usize, reused: *usize) std.mem.Allocator.Error!usize {
             const Input = std.meta.Child(rule.Input);
             const graph = &state.graph;
-            const order = columns.words(std.mem.sliceAsBytes(graph.order));
+            const order = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(History.Word, std.mem.sliceAsBytes(graph.order)));
 
             const input: Input = .{
                 .window = &.{
@@ -204,7 +236,8 @@ const HistoryReplay = struct {
                     .sources = &.{ .zx_count = graph.sources.zx_count, .rx_end = graph.sources.rx_end },
                     .history = &prefix.history,
                 },
-                .column_count = prefix.transfers.len,
+                .origin_offset = type_count,
+                .function_columns = function_count,
                 .publication = &.{
                     .available = previous.finished.present,
                     .reused_before = reused.*,
@@ -221,12 +254,21 @@ const HistoryReplay = struct {
             };
 
             if (result.publication) |publication| {
-                for (result.ranges) |range| {
-                    _ = try prefix.transfers[@intCast(range.column)].reserve(state.allocator, @intCast(range.count));
+                var transfers: [type_count + origin_count + function_count]Transfer.Column = undefined;
+                const selected = transfers[0..result.ranges.len];
+
+                for (result.ranges, selected) |range, *column| {
+                    column.* = switch (range.table) {
+                        .Types => bindColumn(&state.types.items, previous.types, range.column),
+                        .Origins => bindColumn(&state.types.origins.items, previous.origins, range.column),
+                        .Functions => bindColumn(&state.functions, previous.functions, range.column),
+                    };
+
+                    _ = try column.reserve(state.allocator, @intCast(range.count));
                 }
 
-                for (result.ranges) |range| {
-                    prefix.transfers[@intCast(range.column)].appendBorrowed(@intCast(range.first), @intCast(range.count));
+                for (result.ranges, selected) |range, column| {
+                    column.appendBorrowed(@intCast(range.first), @intCast(range.count));
                 }
 
                 for (publication.modules) |module| {
@@ -247,6 +289,15 @@ const HistoryReplay = struct {
     };
 
     const Stores = optionalField(ScanHistory, "stores");
+
+    fn bindColumn(target: anytype, source: anytype, column: u64) Transfer.Column {
+        const names = @typeInfo(std.meta.Child(@TypeOf(target))).@"struct".field_names;
+
+        return switch (column) {
+            inline 0...names.len - 1 => |index| Transfer.bind(&@field(target, names[index]), @field(source, names[index]), false, true),
+            else => unreachable,
+        };
+    }
 
     fn optionalField(comptime Record: type, comptime name: []const u8) type {
         return std.meta.Child(@typeInfo(@FieldType(Record, name)).optional.child);

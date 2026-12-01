@@ -1,0 +1,23 @@
+<Module>
+    <Type from="restriction" as="Restriction" />
+
+    <Args in={Restriction.Requested} out={Restriction.Output} />
+
+    <Call
+        fn="intersect"
+        in={{
+            left: $in[0].previous,
+            right: $in[1]
+        }}
+    />
+
+    <Call
+        fn="admit"
+        in={[
+            $in[0],
+            $ctx.intersect
+        ]}
+    />
+
+    <Return value={$ctx.admit} />
+</Module>

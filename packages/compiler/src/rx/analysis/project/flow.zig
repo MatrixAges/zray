@@ -180,6 +180,7 @@ pub fn retain(allocator: std.mem.Allocator, plan: anytype) std.mem.Allocator.Err
     const tasks = try allocator.alloc(Task, plan.tasks.len);
     const groups = try allocator.alloc(Unit, plan.groups.len);
     const selections = try allocator.alloc(Selection, plan.selections.len);
+    const cases = try allocator.alloc(Case, plan.cases.len);
 
     for (results, plan.results) |*target, attribute| target.* = borrow(rx.ast.Attribute, attribute).*;
 
@@ -192,19 +193,18 @@ pub fn retain(allocator: std.mem.Allocator, plan: anytype) std.mem.Allocator.Err
 
     for (groups, plan.groups) |*target, group| target.* = rowUnit(group);
 
-    for (selections, plan.selections) |*target, selection| {
-        const cases = try allocator.alloc(Case, selection.cases.len);
+    for (cases, plan.cases) |*branch, item| branch.* = .{
+        .label = .{
+            .kind = @fromBackingInt(@backingInt(item.kind)),
+            .source = if (item.source) |attribute| borrow(rx.ast.Attribute, attribute) else null,
+        },
+        .body = rowUnit(item),
+    };
 
-        for (cases, selection.cases) |*branch, item| branch.* = .{
-            .label = .{
-                .kind = @fromBackingInt(@backingInt(item.kind)),
-                .source = if (item.source) |attribute| borrow(rx.ast.Attribute, attribute) else null,
-            },
-            .body = rowUnit(item),
-        };
-
-        target.* = .{ .subject = borrow(rx.ast.Attribute, selection.subject), .cases = cases };
-    }
+    for (selections, plan.selections) |*target, selection| target.* = .{
+        .subject = borrow(rx.ast.Attribute, selection.subject),
+        .cases = cases[@intCast(selection.case_start)..@intCast(selection.case_end)],
+    };
 
     return .{
         .root = rowUnit(plan),

@@ -3,15 +3,23 @@
 
     <Args in={Capture.Argument} out={Capture.ArgumentOutput} />
 
-    <Call fn="prefix" in={$in.prefix} />
+    <Call
+        fn="prefix"
+        in={{
+            types: $in.source_types,
+            span: $in.span,
+            input_type: $in.environment_type,
+            constant: 0
+        }}
+    />
 
     <Call
         fn="tuple"
         in={{
             prefix: $ctx.prefix.expressions,
-            source_types: $in.prefix.types,
+            source_types: $in.source_types,
             parameter_types: $in.parameter_types,
-            span: $in.prefix.span,
+            span: $in.span,
             result_type: $in.result_type
         }}
     />
@@ -24,11 +32,15 @@
         }}
     />
 
-    <Return
-        value={{
+    <Call
+        fn="argument_tables"
+        in={{
             symbols: $ctx.prefix.symbols,
+            names: $in.symbol_names,
             expressions: $ctx.tuple,
             control: $ctx.result
         }}
     />
+
+    <Return value={$ctx.argument_tables} />
 </Module>

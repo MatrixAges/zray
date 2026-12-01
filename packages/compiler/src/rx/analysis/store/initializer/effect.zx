@@ -1,3 +1,5 @@
+import type { Target, Output as ObjectRows } from "./object_rows"
+
 export enum Step {
     Prepare,
     Compile,
@@ -15,15 +17,15 @@ export type Command = {
     value?: u8[],
     position?: u64,
     link?: bool,
-    positions?: u32[],
-    evaluation?: u32[]
+    object_rows?: ObjectRows
 }
 
 export type Effect = Command & {
     valid: bool,
     expression?: u32,
     source: string[],
-    canonical: string[]
+    canonical: string[],
+    target: Target
 }
 
 export type Field = Effect.Pick("valid", "expression")

@@ -251,6 +251,8 @@ pub const TraversalHost = struct {
     const request = Traversal.Input;
     const Control = std.meta.Child(@FieldType(request, "control"));
     const Cursor = std.meta.Child(@FieldType(Control, "writer"));
+    const Effect = std.meta.Child(std.meta.Child(@FieldType(Traversal.rule.zx_pending, "store_0")));
+    const CallRequest = std.meta.Child(@typeInfo(@FieldType(Effect, "call_request")).optional.child);
 
     pub const State = struct {
         statements: *const Statements,
@@ -263,6 +265,7 @@ pub const TraversalHost = struct {
         call: Invocation = undefined,
         loop: @import("statements/traversal/call.zig").Link.Loop = undefined,
         call_binding_count: usize = undefined,
+        call_request: CallRequest = undefined,
         control: Control = undefined,
         view: Cursor = undefined,
         pub fn initControl(self: *State, layout: []const u32) void {

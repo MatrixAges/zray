@@ -1,10 +1,26 @@
-import type { Effect as Input } from "./effect"
+import type { Source } from "../../load/source_model"
+import type { Effect } from "./effect"
+import type { Input as Delivery } from "./model"
 
-export type Output = Input.Pick("path", "row")
+export type Input = [Delivery, Effect]
+
+export type Output = Source?
 
 export default function (in: Input): Output {
-    return in.pick([
-        "path",
-        "row"
-    ])
+    const [source, effect] = in
+    const { path, row } = effect
+
+    if (path == null) {
+        return null
+    }
+
+    return {
+        ...source.omit([
+            "completed",
+            "legacy",
+            "cached"
+        ]),
+        path,
+        row
+    }
 }

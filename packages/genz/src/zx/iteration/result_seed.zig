@@ -126,7 +126,7 @@ const Publication = struct {
     }
     fn convert(self: *const Publication, deep_result: bool) Lower.Error!node.ExpressionId {
         return if (deep_result)
-            @import("../iteration_value/conversion.zig").convert(self.config.context, self.config.type_id, self.state, true)
+            @import("../iteration_value/conversion_seed.zig").convert(self.config.context, self.config.type_id, self.state, true)
         else
             self.lowering.construct(self.config.type_id, self.state);
     }

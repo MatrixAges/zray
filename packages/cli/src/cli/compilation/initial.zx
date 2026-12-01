@@ -2,6 +2,8 @@ import bytes from "std:bytes"
 import { Status } from "compilation_host"
 
 import explicitLayout from "../configuration/explicit_layout"
+import configuration from "../configuration/request"
+import { manifest_name } from "../package/workspace/const"
 import settings from "./settings"
 
 import type { Options } from "../options"
@@ -24,6 +26,8 @@ export default function (in: Input): Output {
     return {
         ...in.omit(["options"]),
         settings: settings(options),
+        configuration: configuration(options),
+        project_path: options.project ?? manifest_name,
         lint: match {
             options.linting => {
                 input_path: bytes.fromText(options.input),

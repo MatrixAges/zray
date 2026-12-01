@@ -220,7 +220,8 @@ fn analyzeGateway(resources: *Resources, context: Compile.Context, path: []const
 pub fn runWorkspace(context: Compile.Context) !Compile.Status {
     return executeWorkspace(context) catch |err| {
         if (err == error.OutOfMemory or err == error.Canceled) return err;
-        try context.stderr.print("{s}: workspace lint: {s}\n", .{ context.options.input, @errorName(err) });
+
+        try writeFailure(context, context.options.input, "workspace lint", err);
 
         return .failed;
     };
@@ -240,7 +241,8 @@ fn executeWorkspace(context: Compile.Context) !Compile.Status {
 
     const prepared = resolve.executeIn(allocator, &.{ .path = context.options.input, .limit = std.math.maxInt(usize) }, &host, context.io) catch |err| {
         if (err == error.OutOfMemory) return err;
-        try context.stderr.print("{s}: {s}\n", .{ context.options.input, @errorName(err) });
+
+        try writeFailure(context, context.options.input, null, err);
 
         return .failed;
     };
@@ -272,8 +274,16 @@ fn executeWorkspace(context: Compile.Context) !Compile.Status {
 
 fn reportWorkspaceMember(context: Compile.Context, path: []const u8, result: anytype) !Compile.Status {
     return context.writeConfiguration(result) catch |err| {
-        try context.stderr.print("{s}: configuration: {s}\n", .{ path, @errorName(err) });
+        try writeFailure(context, path, "configuration", err);
 
         return .failed;
     };
+}
+
+fn writeFailure(context: Compile.Context, path: []const u8, stage: ?[]const u8, err: anyerror) !void {
+    const message = try @import("cli_source").cli_diagnostic.executeIn(context.allocator, &.{
+        .path = path, .code = stage, .message = @errorName(err), .position = null, .source = null,
+    });
+
+    try context.stderr.writeAll(message);
 }

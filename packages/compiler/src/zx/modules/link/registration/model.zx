@@ -19,12 +19,16 @@ export type Input = {
     order: u64[],
     modules: Source[],
     limits: Shape.Pick("maximum_count", "scalar_count"),
-    publication: Target
+    publication: Target,
+    mappings: u32[][]
 }
 
 export type Traversal = {
-    source: Input,
+    source: Input.Omit("mappings"),
     position: u64,
     status: Status,
-    running: bool
+    running: bool,
+    mappings: u32[][]
 }
+
+export type Result = Traversal.Pick("status", "mappings")

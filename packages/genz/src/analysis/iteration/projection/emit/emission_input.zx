@@ -1,0 +1,16 @@
+import type { AstOrigin } from "ast_rows"
+import type { Emit as Output } from "../model"
+import type { Execute } from "./execute_model"
+
+export type Input = [Execute, AstOrigin]
+
+export default function (in: Input): Output {
+    const [request, origin] = in
+
+    return {
+        ...request.prepared,
+        history: request.history,
+        value: request.value,
+        ...origin
+    }
+}

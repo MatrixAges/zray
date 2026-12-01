@@ -15,17 +15,15 @@
         <Call fn="../../../../ast/rows/origin" in={$in.writer} />
 
         <Call
-            module="build"
-            in={{
-                ...$ctx.borrow,
-                value: $in.value,
-                ...$ctx.origin.pick([
-                    "expression_base",
-                    "field_base",
-                    "serial"
-                ])
-            }}
+            fn="build_input"
+            in={[
+                $ctx.borrow,
+                $in.value,
+                $ctx.origin
+            ]}
         />
+
+        <Call module="build" />
 
         <Call
             fn="publish_ast"

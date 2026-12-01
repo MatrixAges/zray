@@ -10,12 +10,13 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const frontend = @import("frontend");
-const columns = @import("history/columns.zig");
 const Graph = @import("source_graph/model.zig").Graph;
 const Types = frontend.project.artifact.type_link.Table;
 const generated = @import("rx_options").generated_graph;
 pub const OriginStorage = @FieldType(@FieldType(Types, "origins"), "items");
 pub const OriginTable = @typeInfo(@TypeOf(OriginStorage.view)).@"fn".return_type.?;
+pub const Word = extern struct { value: usize };
+const source_fields = .{ .paths = "path", .texts = "source" };
 
 /// What an analysis derives from everything but the ZX function bodies.
 pub const Frame = struct {
@@ -33,13 +34,60 @@ pub const Frame = struct {
 
 /// The shared tables' extent at one point of an analysis.
 pub const Checkpoint = extern struct {
-    types: columns.Lengths(ir.TypeStorage),
-    origins: columns.Lengths(OriginStorage),
+    types: [@typeInfo(ir.TypeStorage).@"struct".field_names.len]usize,
+    origins: [@typeInfo(OriginStorage).@"struct".field_names.len]usize,
     functions: usize,
     native_modules: usize,
     initializers: usize,
     libraries: usize,
     pub const function_slot = @typeInfo(@FieldType(Checkpoint, "types")).array.len + @typeInfo(@FieldType(Checkpoint, "origins")).array.len;
+
+    pub fn start(target: *Checkpoint, state: *const @import("mixed/state.zig"), previous: ?*const Retained, shape: *const [32]u8) std.mem.Allocator.Error!bool {
+        const rule = @import("generated_rx_mixed_history_start");
+        const views = @import("mixed/history/checkpoints.zig");
+        const Input = std.meta.Child(rule.Input);
+        const Capture = std.meta.Child(@FieldType(Input, "capture"));
+        const Earlier = std.meta.Child(std.meta.Child(@FieldType(Input, "earlier")));
+        var live: views.Live(Capture) = .{ .types = state.types.items.view(), .origins = state.types.origins.items.view() };
+        const capture = live.view(state);
+        const graph = &state.graph;
+        const earlier = if (previous) |saved| &saved.derived.dependencies else null;
+        const words = if (previous) |saved| zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(Word, std.mem.sliceAsBytes(saved.boundaries))) else undefined;
+        const before = if (earlier) |value| value.modules.items(.path) else &.{};
+        const after = graph.modules.items(.path);
+        var arena = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
+
+        defer arena.deinit();
+
+        var buffer: [1024]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+        const result = rule.executeIn(scratch.allocator(), &.{
+            .capture = &capture,
+            .earlier = if (previous) |saved| &Earlier{
+                .inputs = &.{ .earlier = &saved.shape, .current = shape, .earlier_count = before.len, .current_count = after.len },
+                .checkpoints = &.{ .tables = &.{ .types = std.mem.asBytes(&saved.types), .origins = std.mem.asBytes(&saved.origins) }, .words = @ptrCast(&words), .stride = @sizeOf(Checkpoint) / @sizeOf(usize) },
+                .graph = &.{ .earlier_order = std.mem.sliceAsBytes(earlier.?.order), .current_order = std.mem.sliceAsBytes(graph.order), .earlier_paths = before, .current_paths = after, .shared_paths = before.ptr == after.ptr },
+                .functions = &frontend.compare_ir.range(std.meta.Child(@FieldType(Earlier, "functions")), &saved.functions, &state.functions, 0, 0),
+            } else null,
+        }) catch |err| switch (err) {
+            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        target.publish(result.checkpoint);
+
+        return result.aligned;
+    }
+    pub fn publish(target: *Checkpoint, words: []const u64) void {
+        const bytes = std.mem.asBytes(target);
+
+        if (comptime @sizeOf(usize) == @sizeOf(u64)) {
+            @memcpy(bytes, std.mem.sliceAsBytes(words));
+        } else {
+            for (std.mem.bytesAsSlice(usize, bytes), words) |*slot, value| slot.* = @intCast(value);
+        }
+    }
 
     comptime {
         const word = @sizeOf(usize);
@@ -160,8 +208,8 @@ fn checkBodyEdits(history: *const History, earlier: *const Retained, current: []
     const View = std.meta.Child(@FieldType(Pair, "earlier"));
     const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
     const Snapshot = std.meta.Child(Store);
-    const before = columns.SourceColumns.init(earlier.sources);
-    const after = columns.SourceColumns.init(current);
+    const before = zx.memory.borrowReadFields(source_fields, earlier.sources);
+    const after = zx.memory.borrowReadFields(source_fields, current);
     var snapshot: Snapshot = .{ .row = 0, .opening = null };
     var store: Store = &snapshot;
     var arena = std.heap.ArenaAllocator.init(cache.allocator);
@@ -200,8 +248,8 @@ fn checkBodyEdits(history: *const History, earlier: *const Retained, current: []
             .current = &history.frame,
         },
         .sources = &.{
-            .earlier = &before.view(View),
-            .current = &after.view(View),
+            .earlier = &before.bind(View),
+            .current = &after.bind(View),
         },
     };
 
@@ -219,9 +267,9 @@ fn sameSignatures(history: *const History, earlier: *const Retained, sources: []
     const Input = std.meta.Child(rule.Input);
     const Pair = std.meta.Child(@FieldType(Input, "sources"));
     const View = std.meta.Child(@FieldType(Pair, "earlier"));
-    const order = columns.words(std.mem.sliceAsBytes(before.order));
-    const old_sources = columns.SourceColumns.init(earlier.sources);
-    const new_sources = columns.SourceColumns.init(sources);
+    const order = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(Word, std.mem.sliceAsBytes(before.order)));
+    const old_sources = zx.memory.borrowReadFields(source_fields, earlier.sources);
+    const new_sources = zx.memory.borrowReadFields(source_fields, sources);
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
@@ -237,8 +285,8 @@ fn sameSignatures(history: *const History, earlier: *const Retained, sources: []
             .current_rows = rows,
         },
         .sources = &.{
-            .earlier = &old_sources.view(View),
-            .current = &new_sources.view(View),
+            .earlier = &old_sources.bind(View),
+            .current = &new_sources.bind(View),
         },
     }) catch unreachable;
 }
@@ -340,8 +388,8 @@ pub const Resident = struct {
         const View = std.meta.Child(@FieldType(Pair, "earlier"));
         const latest = &epochs[epochs.len - 1];
         const earlier = latest.snapshot.sources;
-        const before = columns.SourceColumns.init(earlier);
-        const after = columns.SourceColumns.init(sources);
+        const before = memory.borrowReadFields(source_fields, earlier);
+        const after = memory.borrowReadFields(source_fields, sources);
         const old_rx_paths = memory.borrowTextColumn("path", latest.rx_digests);
         const new_rx_paths = memory.borrowTextColumn("path", digests);
         const earlier_digests = memory.borrowReadColumn(@FieldType(Digest, "digest"), "digest", latest.rx_digests);
@@ -353,8 +401,8 @@ pub const Resident = struct {
             .shape = &.{ .earlier = &latest.snapshot.shape, .current = shape },
             .paths = &.{ .earlier = @ptrCast(&old_rx_paths), .current = @ptrCast(&new_rx_paths) },
             .sources = &.{
-                .earlier = &before.view(View),
-                .current = &after.view(View),
+                .earlier = &before.bind(View),
+                .current = &after.bind(View),
             },
             .epochs = &.{ .frames = @ptrCast(&frames), .edits = @ptrCast(&edits), .count = epochs.len },
             .digests = &.{ .earlier = @ptrCast(&earlier_digests), .current = @ptrCast(&current_digests), .width = @sizeOf(@FieldType(Digest, "digest")) },

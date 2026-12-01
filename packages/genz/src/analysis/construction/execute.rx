@@ -18,35 +18,22 @@
     />
 
     <Call
-        module="prepare/choose"
-        in={{
-            ...$in.preparation.omit([
-                "borrow",
-                "selected"
-            ]),
-            selected: $ctx.shape.selected,
-            borrow: {
-                ...$in.preparation.borrow,
-                value_kind: $ctx.shape.value_kind
-            }
-        }}
+        fn="prepare/input"
+        in={[
+            $in.preparation,
+            $ctx.shape
+        ]}
     />
+
+    <Call module="prepare/choose" />
 
     <Call
         fn="origin/capture"
-        in={{
-            ...$in.pick([
-                "writer",
-                "ast",
-                "value"
-            ]),
-            ...$ctx.shape.pick([
-                "is_tuple",
-                "arity"
-            ]),
-            mode: $ctx.choose,
-            enabled: $in.preparation.target == null || $ctx.shape.selected
-        }}
+        in={[
+            $in,
+            $ctx.shape,
+            $ctx.choose
+        ]}
     />
 
     <Call
@@ -64,25 +51,19 @@
     <Call fn="../../ast/rows/origin" in={$in.writer} />
 
     <Call
-        module="build"
-        in={{
-            construction: {
-                ...$ctx.run,
-                ...$ctx.origin.pick([
-                    "capture",
-                    "expression_base",
-                    "statement_base",
-                    "serial"
-                ]),
-                origin: $ctx.capture,
-                value: $in.value
-            },
-            target: $in.preparation.target
-        }}
+        fn="build_input"
+        in={[
+            $in,
+            $ctx.run,
+            $ctx.origin,
+            $ctx.capture
+        ]}
     />
 
+    <Call module="build" />
+
     <Call
-        fn="publish_ast"
+        module="publish_ast"
         in={{
             writer: $in.writer,
             output: $ctx.build

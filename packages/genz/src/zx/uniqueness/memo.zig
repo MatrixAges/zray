@@ -36,7 +36,13 @@ pub const Planned = struct {
 };
 
 /// Which input slots a body's output holds and its updates write, by the body and its callees' own.
-pub const Flowed = struct { held: []const bool, text_held: []const bool, written: []const bool, used: bool = true };
+pub const Flowed = if (generated_encoding) FlowStorage.Row else struct { held: []const bool, text_held: []const bool, written: []const bool, used: bool = true };
+
+const FlowStorage = struct {
+    const Input = std.meta.Child(@import("generated_uniqueness_flow_solve").Input);
+    const View = std.meta.Child(std.meta.Child(@FieldType(Input, "memo")));
+    const Row = std.meta.Child(std.meta.Elem(@FieldType(View, "rows")));
+};
 
 /// What one body reads beyond the facts other bodies hand it.
 pub const State = struct {
@@ -59,8 +65,6 @@ key: Digest = undefined,
 order: if (generated_encoding) void else std.ArrayList(Record) = if (generated_encoding) {} else .empty,
 /// The bytes the next key digests, gathered so they are hashed in one call.
 encoded: std.ArrayList(u8) = .empty,
-/// Where the state ends in `encoded`, before the kind of record.
-state_end: usize = 0,
 /// Whether bodies carry content identities, as records that outlive this program need.
 persistent: bool,
 /// A later analysis in this process can replay the exact visit sequence. Disk records alone need no trace.
@@ -68,15 +72,15 @@ record_trace: bool,
 /// Whether this run added records; `stale` reports whether it also left loaded ones unused.
 changed: bool = false,
 /// The visits of the last analysis, which the next analysis of the same program follows; it is not saved.
-trace: ?Trace = null,
+trace: if (generated_encoding) ?Trace else void = if (generated_encoding) null else {},
 pub fn init(backing: std.mem.Allocator, persistent: bool) Self {
     return .{ .arena = .init(backing), .persistent = persistent, .record_trace = persistent };
 }
 
 pub fn deinit(self: *Self) void {
-    if (self.trace) |*trace| trace.deinit();
-
     if (generated_encoding) {
+        if (self.trace) |*trace| trace.deinit();
+
         const owner = self.arena.child_allocator;
 
         inline for (.{ &self.settled, &self.demanded, &self.planned, &self.flowed }) |table| table.deinit(owner);
@@ -85,10 +89,6 @@ pub fn deinit(self: *Self) void {
     self.arena.deinit();
 
     self.* = undefined;
-}
-
-fn indexAllocator(self: *Self) std.mem.Allocator {
-    return if (generated_encoding) self.arena.child_allocator else self.arena.allocator();
 }
 
 pub const Kind = enum { settled, demanded, planned };
@@ -101,36 +101,8 @@ pub fn Result(comptime kind: Kind) type {
     };
 }
 
-/// Looks up a trace state and sets the key for publishing a replacement.
-pub fn findReplay(self: *Self, comptime kind: Kind, identity: *const Digest, state: []const u8) ?Result(kind) {
-    const table = &@field(self, @tagName(kind));
-    var hash = Hash.init(.{});
-
-    hash.update(identity);
-    hash.update(state);
-    hash.update(@tagName(kind));
-
-    self.key = hash.finalResult();
-
-    return use(Result(kind), table, self.key);
-}
-
-/// The state from the last ordinary lookup, without the body identity.
-pub fn lastState(self: *const Self) []const u8 {
-    return self.encoded.items[@sizeOf(Digest)..self.state_end];
-}
-
 pub fn getSettled(self: *Self, summaries: *const Summaries, state: State) std.mem.Allocator.Error!?Settled {
     return self.lookup(.settled, summaries, &state);
-}
-
-/// Whether a record of `kind` covers `state`, without marking it used.
-pub fn holds(self: *Self, comptime kind: Kind, summaries: *const Summaries, state: State) std.mem.Allocator.Error!bool {
-    const table = &@field(self, @tagName(kind));
-
-    try self.keyedSeed(kind, summaries, state);
-
-    return table.contains(self.key);
 }
 
 fn lookup(self: *Self, comptime kind: Kind, summaries: *const Summaries, state: *const State) std.mem.Allocator.Error!?Result(kind) {
@@ -147,13 +119,6 @@ fn keyedSeed(self: *Self, comptime kind: Kind, summaries: *const Summaries, stat
     Hash.hash(self.encoded.items, &self.key, .{});
 }
 
-/// Records the analysis of the state `getSettled` digested into `key`.
-pub fn putSettled(self: *Self, key: Digest, passed: []const Function.Contribution, output: []const Level) std.mem.Allocator.Error!Settled {
-    const allocator = self.arena.allocator();
-
-    return self.putOwnedSettled(key, try Function.copyContributions(allocator, passed), try allocator.dupe(Level, output));
-}
-
 pub fn putOwnedSettled(self: *Self, key: Digest, passed: []const Function.Contribution, output: []const Level) std.mem.Allocator.Error!Settled {
     const value = Settled{ .passed = passed, .output = output };
 
@@ -164,14 +129,6 @@ pub fn putOwnedSettled(self: *Self, key: Digest, passed: []const Function.Contri
 
 pub fn getDemanded(self: *Self, summaries: *const Summaries, state: State) std.mem.Allocator.Error!?Demanded {
     return self.lookup(.demanded, summaries, &state);
-}
-
-/// Records the demand pass of the state `getDemanded` digested into `key`, with the growth copies it left.
-pub fn putDemanded(self: *Self, key: Digest, marks: []const Function.Mark, records: *const Growth.Store, grew: bool) std.mem.Allocator.Error!Demanded {
-    const allocator = self.arena.allocator();
-    const retained = try allocator.dupe(Function.Mark, marks);
-
-    return self.putOwnedDemanded(key, retained, records, grew);
 }
 
 pub fn putOwnedDemanded(self: *Self, key: Digest, marks: []const Function.Mark, records: *const Growth.Store, grew: bool) std.mem.Allocator.Error!Demanded {
@@ -203,38 +160,8 @@ pub fn putOwnedPlan(self: *Self, key: Digest, plan: Function.Plan) std.mem.Alloc
     return value;
 }
 
-/// The flow of the body `key` names; it only reads, so the bodies of one layer look up at once.
-pub fn getFlowed(self: *const Self, key: Digest) ?Flowed {
-    return self.flowed.get(key);
-}
-
-/// Keeps the flow `getFlowed` found for a later run.
-pub fn keepFlowed(self: *Self, key: Digest) void {
-    if (generated_encoding) return self.flowed.keep(key);
-    if (self.flowed.getPtr(key)) |entry| entry.used = true;
-}
-
-pub fn putFlowed(self: *Self, key: Digest, held: []const bool, text_held: []const bool, written: []const bool) std.mem.Allocator.Error!void {
-    const allocator = self.arena.allocator();
-
-    const value = if (generated_encoding)
-        try @import("row_output.zig").Retain.flow(allocator, held, text_held, written)
-    else
-        Flowed{ .held = try allocator.dupe(bool, held), .text_held = try allocator.dupe(bool, text_held), .written = try allocator.dupe(bool, written) };
-
-    try self.store(&self.flowed, key, value);
-}
-
 fn store(self: *Self, table: anytype, key: Digest, value: anytype) std.mem.Allocator.Error!void {
-    const owner = self.indexAllocator();
-
-    if (generated_encoding) {
-        _ = try table.put(owner, key, value, &self.changed);
-
-        return;
-    }
-
-    try table.put(owner, key, value);
+    try table.put(self.arena.allocator(), key, value);
 
     self.changed = true;
 }
@@ -262,8 +189,6 @@ fn encodeSeed(self: *Self, comptime kind: Kind, summaries: *const Summaries, sta
         for (state.callees) |callee| try self.levels(summaries.inputs[callee]);
         try self.levels(if (state.index < summaries.outputs.len) summaries.outputs[state.index] else &.{});
     }
-
-    self.state_end = self.encoded.items.len;
 
     try self.encoded.appendSlice(self.arena.allocator(), @tagName(kind));
 }
@@ -324,51 +249,6 @@ fn int(self: *Self, comptime T: type, value: T) std.mem.Allocator.Error!void {
     std.mem.writeInt(T, &bytes, value, .little);
 
     try self.encoded.appendSlice(self.arena.allocator(), &bytes);
-}
-
-/// Writes a state `lastState` returned for a lookup of `kind` back into the summaries and growth copies of body `index`,
-/// so the body can be analyzed in it again; false when the bytes do not describe a state of this body.
-pub fn restoreSeed(comptime kind: Kind, state: []const u8, summaries: *Summaries, index: usize, callees: []const u32, growth: *Growth.Store) std.mem.Allocator.Error!bool {
-    var reader: std.Io.Reader = .fixed(state);
-
-    return restoreFrom(kind, &reader, summaries, index, callees, &growth.normalized, &growth.renewed) catch |err| switch (err) {
-        error.OutOfMemory => error.OutOfMemory,
-        else => false,
-    };
-}
-
-fn restoreFrom(comptime kind: Kind, reader: *std.Io.Reader, summaries: *Summaries, index: usize, callees: []const u32, normalized: *std.AutoHashMap(ir.ExprId, Level), renewed: *std.AutoHashMap(u64, Level)) !bool {
-    if (try reader.takeInt(u32, .little) != index) return false;
-    try readLevels(reader, if (index < summaries.input.len) summaries.input[index] else &.{});
-    for (callees) |callee| try readLevels(reader, summaries.output[callee]);
-    try readEntries(ir.ExprId, reader, normalized);
-    try readEntries(u64, reader, renewed);
-
-    if (kind == .demanded) {
-        for (callees) |callee| try readLevels(reader, summaries.inputs[callee]);
-        try readLevels(reader, if (index < summaries.outputs.len) summaries.outputs[index] else &.{});
-    }
-
-    return reader.seek == reader.end;
-}
-
-fn readLevels(reader: *std.Io.Reader, values: []Level) !void {
-    if (try reader.takeInt(u32, .little) != values.len) return error.InvalidState;
-
-    const bytes = try reader.take((values.len + 1) / 2);
-
-    for (values, 0..) |*value, position| value.* = @bitCast(@as(u3, @truncate(bytes[position / 2] >> @intCast(position % 2 * 4))));
-}
-
-fn readEntries(comptime Key: type, reader: *std.Io.Reader, map: *std.AutoHashMap(Key, Level)) !void {
-    map.clearRetainingCapacity();
-
-    for (0..try reader.takeInt(u32, .little)) |_| {
-        const key = try reader.takeInt(if (Key == u64) u64 else u32, .little);
-        const level = try reader.takeByte();
-
-        try map.put(if (Key == u64) key else @fromBackingInt(key), @bitCast(std.math.cast(u3, level) orelse return error.InvalidState));
-    }
 }
 
 const magic = "zxc.uniqueness.memo.v18";

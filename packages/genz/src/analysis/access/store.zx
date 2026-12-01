@@ -22,16 +22,17 @@ import type { AstWriter } from "ast_rows"
 import type { StoreMode } from "core/function_table/complete"
 import type { Query } from "../state/queries/model"
 
-export type Input = {
+export type Source = {
     writer: AstWriter,
     slot: u64,
     type_kind: u8,
     query: Query,
     active: bool,
     store_count: u64,
-    store_mode: StoreMode,
-    expression_base: u32
+    store_mode: StoreMode
 }
+
+export type Input = [Source, u32]
 
 export type Output = {
     nodes: ExpressionRows,
@@ -41,22 +42,23 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const [source, base] = in
+
     const transaction = policy([
-        in.store_mode,
-        in.store_count
+        source.store_mode,
+        source.store_count
     ])
 
     const count: u32 = transaction ? 6 : 3
-    const base = in.expression_base
 
-    const represented = in.active && query({
-        value: in.query,
+    const represented = source.active && query({
+        value: source.query,
         property: Property.Represented
     })
 
     const result = match {
         !represented => Result.Direct,
-        kind(in.type_kind) == Kind.List => Result.BorrowedList,
+        kind(source.type_kind) == Kind.List => Result.BorrowedList,
         _ => Result.Value
     }
 
@@ -70,8 +72,8 @@ export default function (in: Input): Output {
     }
 
     const name = retainText([
-        in.writer,
-        slotName(in.slot)
+        source.writer,
+        slotName(source.slot)
     ])
 
     const nodes: ExpressionRows = {

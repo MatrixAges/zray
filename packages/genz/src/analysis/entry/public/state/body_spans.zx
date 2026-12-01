@@ -34,7 +34,8 @@ export default function (in: Input): Output {
                 while: part => part.index < parts.length,
                 next: part => {
                     part.sequence = append([
-                        part.sequence,
+                        part.sequence.parts,
+                        part.sequence.last,
                         parts[part.index]
                     ])
                     part.index += 1
@@ -43,13 +44,15 @@ export default function (in: Input): Output {
             })
 
             state.sequence = append([
-                collected,
+                collected.parts,
+                collected.last,
                 conversion.last
             ])
 
             if (state.index == 0) {
                 state.sequence = append([
-                    state.sequence,
+                    state.sequence.parts,
+                    state.sequence.last,
                     binding
                 ])
             }

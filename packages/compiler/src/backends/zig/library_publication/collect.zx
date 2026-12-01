@@ -1,20 +1,24 @@
 import memory from "memory"
 
-import type { Collected as Output, Exports as Input, Member } from "./model"
+import type { Collected as Output, Input as Publication, Member } from "./model"
+
+export type Input = Publication.Omit("function_count")
 
 export default function (in: Input): Output {
-    const source = in
+    const { source, type_only, constants, types } = in
 
     const empty_ids: u32[] = []
     const empty_members: Member[] = []
     const empty_ends: u64[] = []
+    const empty_flags: bool[] = []
 
     return loop({
         module: 0,
         roots: empty_ids,
         member_ids: empty_ids,
         members: empty_members,
-        ends: empty_ends
+        ends: empty_ends,
+        constant_only: empty_flags
     }, {
         while: current => current.module < source.count,
         next: current => {
@@ -26,6 +30,14 @@ export default function (in: Input): Output {
             }
 
             const count = memory.listLength(source.member_ids, module)
+            const constant_only = match {
+                !type_only => false,
+                entry != null => false,
+                count != 0 => false,
+                memory.listLength(constants, module) == 0 => false,
+                _ => memory.listLength(types, module) == 0
+            }
+
             const selected = loop({
                 row: 0,
                 roots: current.roots,
@@ -68,13 +80,15 @@ export default function (in: Input): Output {
             current.member_ids = selected.member_ids
             current.members = selected.members
             current.ends = current.ends.push(current.members.length)[0]
+            current.constant_only = current.constant_only.push(constant_only)[0]
             current.module += 1
         },
         return: current => current.pick([
             "roots",
             "member_ids",
             "members",
-            "ends"
+            "ends",
+            "constant_only"
         ])
     })
 }

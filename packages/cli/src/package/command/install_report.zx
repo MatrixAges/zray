@@ -1,0 +1,31 @@
+import { Status } from "../install/model"
+import installFailure from "./install_failure"
+
+import type { Result } from "../install/model"
+import type { Report } from "./model"
+
+export type Input = {
+    path: string,
+    result: Result
+}
+
+export type Output = Report
+
+export default function (in: Input): Output {
+    const { result, path } = in
+
+    if (result.error_name == null && result.status == Status.Installed) {
+        return {
+            success: true,
+            body:
+                `Installed ${result.count ?? 0} packages; pkg.lock.json is up to date.\n`
+        }
+    }
+
+    const cause = result.error_name ?? installFailure(result)
+
+    return {
+        success: false,
+        diagnostic: `${path}: install: ${cause}\n`
+    }
+}

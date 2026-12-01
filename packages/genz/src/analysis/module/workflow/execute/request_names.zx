@@ -1,0 +1,37 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import integer from "../../../../printer/text/integer"
+import { Variant } from "../../../functions/requests/model"
+import name from "../../../functions/requests/name"
+import { Request, Step } from "./operation"
+
+export type Input = {
+    request: Request,
+    id: u32
+}
+
+export type Output = {
+    first: bool,
+    pending: u8[],
+    body: u8[],
+    body_step: Step
+}
+
+export default function (in: Input): Output {
+    const first = in.request == Request.FirstRegular || in.request == Request.FirstValue
+    const value = in.request == Request.Value || in.request == Request.FirstValue
+
+    return {
+        first,
+        pending: integer({
+            output: bytes.fromText("zx_pending_"),
+            value: integers.widen(in.id)
+        }),
+        body: name({
+            id: in.id,
+            variant: value ? Variant.Value : Variant.Regular
+        }),
+        body_step: value ? Step.RequestedValue : Step.RequestedRegular
+    }
+}

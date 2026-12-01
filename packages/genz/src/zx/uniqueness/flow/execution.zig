@@ -8,7 +8,6 @@ const entry = @import("generated_uniqueness_flow_solve");
 const Error = std.mem.Allocator.Error;
 const Input = std.meta.Child(entry.Input);
 const MemoView = std.meta.Child(std.meta.Child(@FieldType(Input, "memo")));
-const CachedRow = std.meta.Child(std.meta.Elem(@FieldType(MemoView, "rows")));
 
 const Request = struct {
     allocator: std.mem.Allocator,
@@ -60,16 +59,7 @@ pub fn solve(options: Request) Error!Flow {
 
     const output = request.execute(&input) catch |err| return allocationError(err);
 
-    if (options.memo) |cache| {
-        for (output.publish) |record| {
-            const key = record.key[0..@sizeOf(Memo.Digest)].*;
-            const rows = record.rows;
-
-            try cache.putFlowed(key, rows.held, rows.text_held, rows.written);
-        }
-
-        for (output.keep) |key| cache.keepFlowed(key[0..@sizeOf(Memo.Digest)].*);
-    }
+    if (options.memo) |cache| try publishMemo(cache, output);
 
     return .{
         .held = try retain(options.allocator, output.held),
@@ -81,18 +71,37 @@ pub fn solve(options: Request) Error!Flow {
 
 fn memoView(allocator: std.mem.Allocator, memo: *const Memo, types: *const Memo.Digest, contents: []const Memo.Digest) Error!MemoView {
     const table = &memo.flowed;
-    const rows = try allocator.alloc(CachedRow, table.values.items.len);
-
-    for (rows, table.values.items) |*row, value| row.* = zx.columns.view(CachedRow, value);
 
     return .{
         .keys = std.mem.sliceAsBytes(table.keys.items),
         .buckets = table.buckets,
-        .rows = try zx.columns.pointers(@FieldType(MemoView, "rows"), allocator, rows),
+        .limit = table.limit,
+        .rows = try zx.columns.pointers(@FieldType(MemoView, "rows"), allocator, table.values.items),
         .types = types,
         .contents = std.mem.sliceAsBytes(contents),
         .little_endian = @import("builtin").cpu.arch.endian() == .little,
     };
+}
+
+fn publishMemo(memo: *Memo, output: entry.Output) Error!void {
+    const table = &memo.flowed;
+
+    if (output.publication) |batch| {
+        if (batch.reserved) |reserve| try table.installCapacity(memo.arena.child_allocator, reserve.limit, reserve.buckets);
+
+        const owner = memo.arena.allocator();
+
+        for (output.publish, batch.placements) |record, slot| {
+            const rows = record.rows;
+            const value = try @import("../row_output.zig").Retain.flow(owner, rows.held, rows.text_held, rows.written);
+
+            table.install(record.key[0..@sizeOf(Memo.Digest)].*, value, slot);
+
+            memo.changed = true;
+        }
+    }
+
+    for (output.keep) |row| table.values.items[row].used = true;
 }
 
 fn retain(allocator: std.mem.Allocator, source: []const []const bool) Error![]const []const bool {

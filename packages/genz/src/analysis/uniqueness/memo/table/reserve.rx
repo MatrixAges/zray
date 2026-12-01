@@ -5,25 +5,23 @@
 
     <Call
         fn="allocate"
-        in={$in[1]}
+        in={$in.pick([
+            "current",
+            "additional"
+        ])}
     />
 
-    <If on={$in[1].current != 0}>
+    <If on={$in.current != 0}>
         <Call
             fn="rehash"
             in={[
-                $in[0],
-                $in[1].current,
-                $ctx.allocate.buckets
+                $in.keys,
+                $in.current,
+                $ctx.allocate
             ]}
         />
 
-        <Return
-            value={{
-                limit: $ctx.allocate.limit,
-                buckets: $ctx.rehash
-            }}
-        />
+        <Return value={$ctx.rehash} />
     </If>
 
     <Return value={$ctx.allocate} />

@@ -3,14 +3,20 @@
 
     <Args in={Tree.Input} out={Tree.Output?} />
 
-    <Call module="../assembly/prepare" in={$in.assembly} />
+    <Call
+        module="../assembly/prepare"
+        in={{
+            ...$in.assembly,
+            partitioned: $in.partitions != 0
+        }}
+    />
 
     <Call
         fn="adapter_cursor"
-        in={{
-            first: $ctx.prepare.sections.adapters,
-            public: $in.public
-        }}
+        in={[
+            $ctx.prepare.sections.adapters,
+            $in.public
+        ]}
     />
 
     <Loop on={$in.valid && $in.row < $in.public.member.count}>
@@ -19,20 +25,21 @@
 
     <If on={$ctx.adapter.valid}>
         <Call
-            module="render_original"
-            in={{
-                files: $ctx.prepare.original,
-                row: $ctx.prepare.sections.original_root,
-                rendered: $ctx.adapter.rendered
-            }}
+            fn="original_input"
+            in={[
+                $ctx.prepare,
+                $ctx.adapter.rendered
+            ]}
         />
+
+        <Call module="render_original" />
 
         <If on={$ctx.render_original != null}>
             <Call
                 module="../../../../genz/analysis/partition/root/build"
                 in={{
                     modules: $ctx.prepare.modules,
-                    panic_handler: $in.assembly.partitioned
+                    panic_handler: $in.partitions != 0
                 }}
             />
 
@@ -43,19 +50,25 @@
             <If on={$ctx.render_checked != null}>
                 <Call
                     fn="record_file"
-                    in={{
-                        rendered: $ctx.render_original,
-                        row: $ctx.prepare.sections.root,
-                        chunks: $ctx.render_checked
-                    }}
+                    in={[
+                        $ctx.render_original,
+                        $ctx.prepare.sections.root,
+                        $ctx.render_checked
+                    ]}
                 />
 
-                <Return
-                    value={{
-                        assembled: $ctx.prepare,
-                        rendered: $ctx.record_file
-                    }}
+                <Call
+                    fn="complete"
+                    in={[
+                        $ctx.prepare,
+                        $ctx.record_file,
+                        $in.partitions
+                    ]}
                 />
+
+                <Call module="publish" />
+
+                <Return value={$ctx.publish} />
             </If>
         </If>
     </If>

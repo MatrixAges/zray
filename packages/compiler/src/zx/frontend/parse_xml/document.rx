@@ -14,6 +14,19 @@
 
         <Call fn="prepared" />
 
+        <If on={$in.format == true && $ctx.prepared.issue == null}>
+            <Call fn="format_document" in={$ctx.prepare} />
+
+            <Call module="../../../rx/syntax/format/run" />
+
+            <Return
+                value={{
+                    document: $ctx.prepared.document,
+                    formatted: $ctx.run
+                }}
+            />
+        </If>
+
         <Return value={$ctx.prepared} />
     </If>
 

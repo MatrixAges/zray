@@ -53,16 +53,10 @@ const StoreHost = if (generated) struct {
                 self.projection_state.projected = try @import("iteration_value/result.zig").applyProjection(frame.lowering, request);
                 self.store_1.* = &self.projection_state;
             } else if (next.prepare_fields orelse false) {
-                const lowering = frame.lowering;
-
+                self.fields_cache = frame.lowering.cache.view(Cache);
                 self.projection_state = next.*;
                 self.projection_state.prepare_fields = null;
-
-                if (lowering.loop_fields == null and lowering.iteration_value == null and lowering.capture == null) {
-                    self.fields_cache = lowering.cache.view(Cache);
-                    self.projection_state.fields_cache = &self.fields_cache;
-                }
-
+                self.projection_state.fields_cache = &self.fields_cache;
                 self.store_1.* = &self.projection_state;
             } else if (next.publication) |publication| {
                 const target = &frame.body;

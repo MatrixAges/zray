@@ -29,15 +29,5 @@
 
     <Call fn="read_body" in={$store.collection.effect} />
 
-    <If on={!$ctx.read_body.returned}>
-        <Call
-            fn="stage"
-            in={{
-                collection_step: CollectionEffect.Step.DefaultOutput
-            }}
-            setter={[$store.collection.effect]}
-        />
-    </If>
-
     <Return value={$ctx.read_body} />
 </Module>

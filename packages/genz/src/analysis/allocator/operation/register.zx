@@ -3,22 +3,33 @@ import bytes from "std:bytes"
 import identifier from "../../../ast/context/identifier"
 import spec from "./spec"
 
-import type { State as Output } from "../model"
-import type { Input } from "./model"
+import type { Operations as Output, State } from "../model"
+
+export type Input = [Output, State]
 
 export default function (in: Input): Output {
-    const state = in.state
-    const name = bytes.fromText(spec(in.kind).name)
+    const [cursor, state] = in
+
+    const name = bytes.fromText(spec(cursor.kinds[cursor.index]).name)
 
     const value = identifier({
         state: state.context,
         name
     })
 
-    return {
+    const registered: State = {
         ...state,
         context: value.state,
         vtable_names: state.vtable_names.push(name)[0],
         vtable_values: state.vtable_values.push(value.id)[0]
+    }
+
+    const index = cursor.index + 1
+
+    return {
+        ...cursor,
+        state: registered,
+        index,
+        running: index < cursor.kinds.length
     }
 }

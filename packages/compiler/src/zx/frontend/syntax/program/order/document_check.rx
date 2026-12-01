@@ -1,0 +1,20 @@
+<Module>
+    <Type from="document_model" as="Document" />
+    <Type from="../../../../../lint/source/model" as="Lint" />
+
+    <Args in={Document.Check} out={Lint.Output} />
+
+    <Call module="document_body" in={$in.program} />
+
+    <Call
+        module="../../../../../lint/source/entry"
+        in={{
+            source: $in.source,
+            header: $in.program,
+            tree: $ctx.document_body,
+            apply: false
+        }}
+    />
+
+    <Return value={$ctx.entry} />
+</Module>

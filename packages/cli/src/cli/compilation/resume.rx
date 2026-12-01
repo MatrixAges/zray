@@ -5,6 +5,19 @@
     <Args in={Compile.Request} out={Compile.Outcome} />
 
     <Switch on={$in.stage}>
+        <Case value={IO.Status.Configuration}>
+            <Call module="../configuration/report" in={$in.configuration} />
+
+            <Return
+                value={{
+                    status: $ctx.report.valid ? IO.Status.Success : IO.Status.Failed,
+                    configuration_output: $ctx.report.output,
+                    diagnostic: $ctx.report.diagnostic,
+                    defer_diagnostic_flush: true
+                }}
+            />
+        </Case>
+
         <Case value={IO.Status.ResolveEntry}>
             <Call module="entry" in={$in} />
 

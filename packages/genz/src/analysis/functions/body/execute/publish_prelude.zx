@@ -1,0 +1,18 @@
+import { Command } from "./phase"
+
+import type { Published } from "../../prelude/model"
+import type { Receipt } from "./phase"
+
+export type Input = [Receipt, Published]
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.body.phase = {
+        ...in[0],
+        command: Command.PublishPrelude,
+        publication: in[1]
+    }
+}

@@ -3,6 +3,22 @@
 
     <Args in={u8[]} out={Resource.Output} />
 
+    <Call fn="should_scan" in={$in} />
+
+    <If on={!$ctx.should_scan}>
+        <Return
+            value={{
+                references: [],
+                diagnostic: {
+                    code: "",
+                    start: 0,
+                    end: 0,
+                    message: ""
+                }
+            }}
+        />
+    </If>
+
     <Call fn="../../lexer/scan" in={$in} />
 
     <Call

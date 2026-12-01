@@ -16,15 +16,14 @@
 
         <If on={$ctx.inspect.registration != null}>
             <Call
-                module="register"
-                in={{
-                    types: $in.view.graph.types,
-                    published: [],
-                    end: $in.view.parents.length,
-                    root: $in.value,
-                    ...$ctx.inspect.registration
-                }}
+                fn="guard_registration"
+                in={[
+                    $in,
+                    $ctx.inspect.registration
+                ]}
             />
+
+            <Call module="register" />
 
             <Return
                 value={{
@@ -43,20 +42,10 @@
         />
     </If>
 
+    <Call fn="start_cursor" in={$in} />
+
     <Loop on={$in.action == Lookup.Action.Continue && $in.failure == null}>
-        <Call
-            module="advance"
-            in={{
-                request: $in,
-                value: $in.value,
-                remaining: null,
-                action: Lookup.Action.Continue,
-                diagnostic: null,
-                failure: null,
-                published: [],
-                end: $in.view.parents.length
-            }}
-        />
+        <Call module="advance" />
     </Loop>
 
     <If on={$ctx.advance.action == Lookup.Action.Ready}>

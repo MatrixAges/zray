@@ -15,7 +15,10 @@
 
     <Call fn="program/header" />
     <Call fn="program/body" />
-    <Call fn="program/diagnostic" />
+    <Call fn="program/local_span" />
+
+    <Call fn="program/diagnostic" in={$ctx.body} />
+
     <Call fn="../diagnostic/present" />
 
     <Call
@@ -53,6 +56,7 @@
             has_store: $ctx.body.header.has_store,
             function_start: $ctx.body.prefix.function_start,
             function_name: $ctx.body.prefix.function_name,
+            local_span: $ctx.local_span,
             body: $ctx.body.prefix.present ? $ctx.body.body.control.result : null,
             diagnostic: $ctx.present
         }}

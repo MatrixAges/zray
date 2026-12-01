@@ -3,9 +3,9 @@ import memory from "memory"
 
 import representative from "../forest/borrowed_root"
 import { Kind } from "../unification/model"
+import describe from "./describe"
 import { SequenceRoute } from "./model"
 import sequence from "./sequence"
-import target from "./target"
 
 import type { ReplayOutput, SequencePlan } from "./model"
 import type { Cursor as Input } from "./workflow"
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
             const root = integers.widen(parent)
 
             if (request.graph.kinds[root] != Kind.Sequence) {
-                const shape = target({
+                const shape = describe({
                     graph: request.graph,
                     root
                 })

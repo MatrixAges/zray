@@ -5,16 +5,9 @@
     <Args in={Call.Selection} out={Call.Decision} />
 
     <If on={$in.pointer == null}>
-        <Call
-            module="../regular/build"
-            in={{
-                ...$in.policy.omit(["types"]),
-                types: $in.policy.types.pick([
-                    "kinds",
-                    "first"
-                ])
-            }}
-        />
+        <Call fn="regular_input" in={$in.policy} />
+
+        <Call module="../regular/build" />
 
         <Return
             value={{

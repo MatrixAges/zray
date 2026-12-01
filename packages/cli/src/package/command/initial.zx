@@ -1,0 +1,24 @@
+import { Action } from "../../entry/model"
+import installOptions from "../install/options"
+import { manifest_name } from "../workspace/const"
+
+import type { Output as InstallOptions } from "../install/options"
+import type { Command, Input as Arguments } from "./model"
+
+export type Input = Arguments
+
+export type Output = Command
+
+export default function (in: Input): Output {
+    const install: InstallOptions? = match in.request.action {
+        Action.PackageInstall => installOptions(in.args),
+        _ => null
+    }
+
+    return {
+        ...in.omit(["request"]),
+        ...in.request,
+        install,
+        manifest: in.request.path ?? manifest_name
+    }
+}

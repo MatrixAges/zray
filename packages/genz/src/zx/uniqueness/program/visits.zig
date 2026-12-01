@@ -34,6 +34,7 @@ fn runForeground(comptime kind: Memo.Kind, comptime persistent: bool, ctx: *Cont
         .index = index,
         .cached = choice.cached,
         .ahead = choice.ahead,
+        .encoded = choice.encoded,
     };
 
     switch (choice.origin) {
@@ -50,6 +51,7 @@ fn Visit(comptime kind: Memo.Kind) type {
         index: usize,
         cached: ?Memo.Result(kind) = null,
         ahead: ?Ahead.Found(kind) = null,
+        encoded: ?[]const u8,
         record: Memo.Result(kind) = undefined,
         changed: []const u64 = &.{},
         const Self = @This();
@@ -64,7 +66,7 @@ fn Visit(comptime kind: Memo.Kind) type {
                 try self.analyze(persistent);
             }
 
-            if (kind != .planned or persistent) try self.ctx.replay.met(kind, self.index, self.record, self.ctx.memo);
+            if (self.encoded) |state| try self.ctx.replay.met(kind, self.index, self.record, state);
             if (kind == .planned and persistent) self.record = Memo.Planned.fromPlan(try self.record.plan().copy(self.ctx.allocator));
         }
         fn owner(self: *Self, comptime persistent: bool) std.mem.Allocator {
@@ -173,16 +175,7 @@ pub const AdoptPlan = struct {
 
         const value = Memo.Planned.fromPlan(Function.Plan.fromColumns(retained.plan));
 
-        if (retained.publication) |published| {
-            stored.value = value;
-
-            try stored.table.finish(published);
-        }
-
-        return .{
-            .record = value,
-            .row = if (retained.publication) |published| @intCast(published.row) else null,
-        };
+        return .{ .record = value, .row = try stored.publish(value, retained.publication) };
     }
 };
 
@@ -238,22 +231,24 @@ const DemandVisit = struct {
             next_growth = growth;
         }
 
-        if (result.marks) |retained| {
-            stored.value = .{
+        const published = if (result.marks) |retained| keep: {
+            const demanded: Memo.Demanded = .{
                 .marks = try retention.copyRows(Function.Mark, owner, retained),
                 .normalized = next_growth.normalized,
                 .renewed = next_growth.renewed,
                 .grew = grew,
             };
 
-            try stored.table.finish(result.publication.?);
-        }
+            _ = try stored.publish(demanded, result.publication);
+
+            break :keep demanded;
+        } else null;
 
         target.* = next_growth;
 
         updates.commit(summaries.inputs, summaries.outputs, result.updates);
 
-        return .{ .changed = result.changed, .stored = if (memo != null) stored.value else null };
+        return .{ .changed = result.changed, .stored = published };
     }
 };
 
@@ -268,10 +263,11 @@ const Intake = struct {
     const Probe = target(Input, "memo");
     const Reads = std.meta.Child(@typeInfo(@FieldType(Input, "ahead_reads")).optional.child);
     const IntakeOutput = std.meta.Child(entry.Output);
+    const History = target(Input, "history");
     pub const Origin = @FieldType(IntakeOutput, "origin");
 
     fn Decision(comptime kind: Memo.Kind) type {
-        return struct { origin: Origin, cached: ?Memo.Result(kind), ahead: ?Ahead.Found(kind) };
+        return struct { origin: Origin, cached: ?Memo.Result(kind), ahead: ?Ahead.Found(kind), encoded: ?[]const u8 };
     }
     pub fn run(comptime kind: Memo.Kind, comptime persistent: bool, ctx: *Context, scratch: *std.heap.ArenaAllocator, index: usize) std.mem.Allocator.Error!Decision(kind) {
         const ahead = &ctx.rounds.?.ahead;
@@ -281,7 +277,7 @@ const Intake = struct {
         const previous: ?*const Trace = if (persistent) ctx.replay.trace else null;
         const history: ?@FieldType(Trace, @tagName(kind)) = if (previous) |trace| @field(trace, @tagName(kind)) else null;
         const visit = if (history) |rows| ctx.replay.control.visit(RecordedVisit, kind, index, rows.starts, false) else undefined;
-        const selection = if (history != null) visit.input(target(Input, "history")) else undefined;
+        const states = if (history) |rows| zx.memory.borrowSliceColumn(&.{"state"}, rows.entries) else undefined;
         const Body = target(Probe, "rows");
         var views: BodyRows.Views(Body) = undefined;
 
@@ -301,7 +297,10 @@ const Intake = struct {
 
         const input: Input = .{
             .memo = if (persistent) &probe else null,
-            .history = if (history != null) &selection else null,
+            .history = if (history != null) &.{
+                .selection = &visit.input(target(History, "selection")),
+                .states = zx.columns.pointer(@FieldType(History, "states"), &states),
+            } else null,
             .recording = ctx.replay.recording != null,
             .ahead_ready = ahead_ready,
             .ahead_reads = if (ahead_ready and kind != .planned) &reads.bind(slot.?, ctx) else null,
@@ -312,29 +311,24 @@ const Intake = struct {
             else => std.debug.panic("ownership visit intake failed: {s}", .{@errorName(err)}),
         };
 
-        ctx.replay.recalled = result.encoded;
-
         if (result.digest) |digest| @memcpy(&memo.key, digest);
         if (result.memo_row) |row| table.values.items[row].used = true;
         if (history != null) try visit.advance(temporary, result.next);
         if (!result.following) ctx.replay.trace = null;
 
-        const cached = if (persistent) lookup: {
-            if (result.trace_row) |row| {
-                const recalled = history.?.entries[row];
+        const cached = if (history) |rows|
+            (if (result.trace_row) |row| rows.entries[row].value else if (result.memo_row) |row| table.values.items[row] else null)
 
-                ctx.replay.recalled = recalled.state;
-
-                break :lookup recalled.value;
-            }
-
-            break :lookup if (result.memo_row) |row| table.values.items[row] else null;
-        } else null;
+        else if (result.memo_row) |row|
+            table.values.items[row]
+        else
+            null;
 
         return .{
             .origin = result.origin,
             .cached = cached,
             .ahead = if (result.origin == .Ahead) slot.?.* else null,
+            .encoded = result.encoded,
         };
     }
 
@@ -391,15 +385,17 @@ const SettlementVisit = struct {
             else => std.debug.panic("settlement adoption failed: {s}", .{@errorName(err)}),
         };
 
-        if (memo) |cache| {
-            stored.value = try rows.settlement(cache.arena.allocator(), .{ .passed = &value.passed, .levels = std.mem.sliceAsBytes(value.output) });
+        const retained = if (memo) |cache| keep: {
+            const settled = try rows.settlement(cache.arena.allocator(), .{ .passed = &value.passed, .levels = std.mem.sliceAsBytes(value.output) });
 
-            try stored.table.finish(result.publication.?);
-        }
+            _ = try stored.publish(settled, result.publication);
+
+            break :keep settled;
+        } else null;
 
         updates.commit(summaries.input, &.{}, result.updates);
 
-        return .{ .changed = result.changed, .stored = if (memo != null) stored.value else null };
+        return .{ .changed = result.changed, .stored = retained };
     }
 };
 
@@ -500,9 +496,8 @@ pub const Analysis = struct {
         };
 
         var stored: record.Frame(kind, rows.Target(Input, "memo")) = undefined;
-        const inline_memo = kind != .planned and frame.memo != null;
 
-        if (inline_memo) stored.open(frame.memo.?);
+        if (frame.memo) |cache| stored.open(cache);
 
         const demand_input_lengths = zx.memory.borrowSliceLengths(metadata.inputs);
         const demand_output_lengths = zx.memory.borrowSliceLengths(metadata.outputs);
@@ -514,7 +509,7 @@ pub const Analysis = struct {
             .types = &types,
             .deferred = deferred,
             .independent = independent,
-            .memo = if (inline_memo) &stored.target else null,
+            .memo = if (frame.memo != null) &stored.target else null,
             .settling = kind == .settled,
             .demand = if (kind == .demanded) &.{
                 .exchange = &.{
@@ -536,13 +531,12 @@ pub const Analysis = struct {
 
         if (kind == .planned) {
             const source_plan = Function.Plan.fromColumns(value.plan.?);
-            const adopted = try AdoptPlan.adopt(frame.owner, &source_plan, frame.memo);
+            const retained = try source_plan.copy(frame.owner);
+            const planned = Memo.Planned.fromPlan(retained);
 
             return .{
-                .record = adopted.record,
-                .changed = if (deferred) {} else &.{},
-                .reads = if (!deferred) {} else &.{},
-                .row = adopted.row,
+                .record = planned,
+                .row = try stored.publish(planned, value.publication),
             };
         }
 
@@ -573,11 +567,7 @@ pub const Analysis = struct {
             .planned => unreachable,
         };
 
-        if (value.publication) |published_row| {
-            stored.value = published;
-
-            try stored.table.finish(published_row);
-        }
+        const row = try stored.publish(published, value.publication);
 
         if (next_growth) |updated| growth.* = updated;
 
@@ -593,7 +583,7 @@ pub const Analysis = struct {
             .record = published,
             .changed = if (deferred) {} else value.changed,
             .reads = retained_reads,
-            .row = if (value.publication) |published_row| @intCast(published_row.row) else null,
+            .row = row,
         };
     }
     const GrowthView = struct {
@@ -621,8 +611,6 @@ pub const Analysis = struct {
         }
     };
     pub const Compute = struct {
-        const available = @import("genz_options").generated_analysis;
-
         pub const Request = struct {
             bodies: *const Bodies,
             slots: Slots,
@@ -645,39 +633,7 @@ pub const Analysis = struct {
         }
 
         pub fn run(comptime kind: Memo.Kind, comptime deferred: bool, in: Request) std.mem.Allocator.Error!Output(kind, deferred) {
-            if (available) return Analysis.run(kind, deferred, in);
-
-            var function = try in.bodies.analyze(in.scratch, in.lasting, in.slots, in.summaries, in.body, in.growth, deferred);
-            function.deferred = deferred;
-
-            return switch (kind) {
-                .settled => settled: {
-                    const count = if (in.body < in.summaries.output.len) in.summaries.output[in.body].len else 0;
-                    const result = try function.settle(in.owner, count);
-
-                    break :settled .{
-                        .record = .{ .passed = result.passed, .output = result.output },
-                        .changed = if (deferred) {} else result.changed,
-                        .reads = if (deferred) result.reads else {},
-                    };
-                },
-                .demanded => demanded: {
-                    const result = try function.demand(in.owner);
-                    const growth = try in.growth.?.capture(in.owner);
-
-                    break :demanded .{
-                        .record = .{
-                            .marks = result.marks,
-                            .normalized = growth.normalized,
-                            .renewed = growth.renewed,
-                            .grew = function.grew,
-                        },
-                        .changed = if (deferred) {} else result.changed,
-                        .reads = if (deferred) result.reads else {},
-                    };
-                },
-                .planned => .{ .record = Memo.Planned.fromPlan(try function.plan(in.owner)) },
-            };
+            return Analysis.run(kind, deferred, in);
         }
     };
 };

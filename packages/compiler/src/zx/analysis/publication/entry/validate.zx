@@ -3,9 +3,10 @@ import readU32 from "core/column_view/u32"
 
 import { missing_initializer } from "./const"
 
+import type { Diagnostic } from "../../semantic/resolving/model"
 import type { Input } from "./model"
 
-export type Output = string?
+export type Output = Diagnostic?
 
 export default function (in: Input): Output {
     const { initializer_count, initializers, base_count } = in
@@ -27,5 +28,14 @@ export default function (in: Input): Output {
         return: state => state.valid
     })
 
-    return valid ? null : missing_initializer
+    if (valid) {
+        return null
+    }
+
+    return {
+        code: "contract",
+        start: 0,
+        end: 0,
+        message: missing_initializer
+    }
 }

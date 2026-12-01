@@ -259,59 +259,10 @@ const EntryPublication = struct {
     const Initializer = @import("../modules/compiled.zig").StoreInitializer;
     const rule = @import("generated_analysis_finish_entry");
 
-    const Publication = struct {
-        allocator: std.mem.Allocator,
-        program: *ir.Program,
-        verified: ?*const ir.FunctionTable,
+    const Output = struct {
+        entry: ?ir.FunctionId = null,
         issue: ?zx.Diagnostic = null,
         suffix: ?*const ir.FunctionTable = null,
-        fn commit(self: *Publication, next: anytype) zx.Error!void {
-            if (next.split) |split| try self.register(split);
-
-            if (next.own_natives == true) {
-                self.program.native_modules = try native_context.copy(self.allocator, self.program.native_modules);
-            }
-
-            if (checks.internal and self.verified != null) try self.validatePrefix();
-
-            if (next.issue) |message| {
-                self.issue = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = message };
-            }
-
-            if (next.forwarded) |body| {
-                try @import("../modules/function_body.zig").applyForward(self.allocator, self.program, body);
-            }
-        }
-        fn register(self: *Publication, split: bool) std.mem.Allocator.Error!void {
-            const row = try function_body.single(self.allocator, self.program.*);
-
-            if (split) {
-                const tail = try self.allocator.create(ir.FunctionTable);
-
-                tail.* = row;
-                self.suffix = tail;
-            } else {
-                self.program.functions = row;
-            }
-        }
-        fn validatePrefix(self: *Publication) zx.Error!void {
-            var checked = self.program.*;
-            var temporary = std.heap.ArenaAllocator.init(self.allocator);
-
-            defer temporary.deinit();
-
-            if (self.suffix) |suffix| checked.functions = try @import("../modules/link/function_table.zig").join(temporary.allocator(), checked.functions, suffix.*);
-
-            self.issue = try checks.validateExtending(temporary.allocator(), checked, self.verified.?.*);
-
-            if (self.issue != null) return error.InvalidSource;
-        }
-    };
-
-    const Output = struct {
-        entry: ?ir.FunctionId,
-        issue: ?zx.Diagnostic,
-        suffix: ?*const ir.FunctionTable,
     };
     pub fn finish(allocator: std.mem.Allocator, program: *ir.Program, resolved: ?*const Resolved.Input, declared: bool, initializers: []const Initializer) std.mem.Allocator.Error!Output {
         const column = zx.memory.borrowReadColumn(ir.FunctionId, "function", initializers);
@@ -332,28 +283,57 @@ const EntryPublication = struct {
             .initializer_count = initializers.len,
         };
 
-        var publication: Publication = .{
-            .allocator = allocator,
-            .program = program,
-            .verified = if (resolved) |bindings| &bindings.verified_functions else null,
-        };
-
         const plan = rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };
 
-        publication.commit(plan) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.InvalidSource => {},
-        };
+        const suffix = if (plan.split) |split| try register(allocator, program, split) else null;
 
-        const entry = if (publication.issue == null) plan.entry else null;
+        if (plan.own_natives) program.native_modules = try native_context.copy(allocator, program.native_modules);
+
+        if (checks.internal) {
+            if (resolved) |bindings| {
+                if (try validatePrefix(allocator, program.*, suffix, bindings.verified_functions)) |issue|
+                    return .{ .issue = issue, .suffix = suffix };
+            }
+        }
+
+        if (plan.diagnostic) |issue| {
+            return .{ .issue = try @import("../frontend/parse.zig").Diagnostics.publish(allocator, issue), .suffix = suffix };
+        }
+
+        if (plan.forwarded) |body| try function_body.applyForward(allocator, program, body);
 
         return .{
-            .entry = if (entry) |id| @fromBackingInt(id) else null,
-            .issue = publication.issue,
-            .suffix = publication.suffix,
+            .entry = if (plan.entry) |id| @fromBackingInt(id) else null,
+            .suffix = suffix,
         };
+    }
+    fn register(allocator: std.mem.Allocator, program: *ir.Program, split: bool) std.mem.Allocator.Error!?*const ir.FunctionTable {
+        const row = try function_body.single(allocator, program.*);
+
+        if (split) {
+            const tail = try allocator.create(ir.FunctionTable);
+
+            tail.* = row;
+
+            return tail;
+        }
+
+        program.functions = row;
+
+        return null;
+    }
+    fn validatePrefix(allocator: std.mem.Allocator, program: ir.Program, suffix: ?*const ir.FunctionTable, verified: ir.FunctionTable) std.mem.Allocator.Error!?zx.Diagnostic {
+        var temporary = std.heap.ArenaAllocator.init(allocator);
+
+        defer temporary.deinit();
+
+        var checked = program;
+
+        if (suffix) |rows| checked.functions = try @import("../modules/link/function_table.zig").join(temporary.allocator(), program.functions, rows.*);
+
+        return checks.validateExtending(temporary.allocator(), checked, verified);
     }
 };

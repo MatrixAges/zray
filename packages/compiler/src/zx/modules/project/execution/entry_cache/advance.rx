@@ -42,12 +42,15 @@
             setter={[$store.cache.effect]}
         />
 
-        <Return
-            value={{
-                ...$in,
-                running: false
-            }}
+        <Call
+            fn="next_cursor"
+            in={[
+                $in,
+                false
+            ]}
         />
+
+        <Return value={$ctx.next_cursor} />
     </If>
 
     <If on={$ctx.read.status == Cache.Status.MissingOrigin}>
@@ -74,11 +77,13 @@
         />
     </If>
 
-    <Return
-        value={{
-            ...$in,
-            position: $in.position + 1,
-            running: $in.position + 1 < $in.request.count
-        }}
+    <Call
+        fn="next_cursor"
+        in={[
+            $in,
+            true
+        ]}
     />
+
+    <Return value={$ctx.next_cursor} />
 </Module>

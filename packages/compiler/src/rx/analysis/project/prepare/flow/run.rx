@@ -22,13 +22,12 @@
         />
     </If>
 
-    <If on={$in.body != null && $in.capacity != null}>
+    <If on={$in.indexed != null}>
         <Call
             module="visit"
             in={{
                 invocation: $in.invocation,
-                body: $in.body,
-                capacity: $in.capacity
+                ...$in.indexed
             }}
         />
 
@@ -43,27 +42,14 @@
     <Call module="raw/run" in={$in.source} />
 
     <Call
-        module="visit"
-        in={{
-            invocation: $in.invocation,
-            capacity: $ctx.run.capacity,
-            body: {
-                index: $ctx.run.pick([
-                    "facts",
-                    "events",
-                    "unit_firsts",
-                    "unit_counts",
-                    "step_rows",
-                    "parallel_tasks"
-                ]),
-                tree: {
-                    nodes: [],
-                    borrowed: $ctx.run.nodes,
-                    layout: $in.source.layout
-                }
-            }
-        }}
+        fn="raw_visit"
+        in={[
+            $in,
+            $ctx.run
+        ]}
     />
+
+    <Call module="visit" />
 
     <Return
         value={{

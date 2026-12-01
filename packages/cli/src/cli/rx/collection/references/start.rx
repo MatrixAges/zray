@@ -1,0 +1,29 @@
+<Module>
+    <Type from="../workflow" as="Collection" />
+
+    <Args in={Collection.Input} out={Collection.Input} />
+
+    <If
+        on={$in.phase == Collection.Phase.XmlReferences &&
+            !$in.gateway_execution &&
+            $in.selected != null}
+    >
+        <Return
+            value={{
+                ...$in,
+                event_index: 0,
+                reference_owner: $in.selected.relative,
+                phase: Collection.Phase.NextReference
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            event_index: 0,
+            reference_owner: null,
+            phase: Collection.Phase.NextReference
+        }}
+    />
+</Module>

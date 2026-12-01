@@ -9,16 +9,21 @@
         fn="stage"
         in={{
             action: Link.Action.Bind,
-            row: $in.order[$in.position]
+            graph: $in.graph,
+            row: $in.graph.registration[$in.position],
+            mappings: $in.mappings,
+            functions: $in.functions
         }}
         setter={[$store.link.step]}
     />
 
-    <Return
-        value={{
-            ...$in,
-            position: $in.position + 1,
-            running: $in.position + 1 < $in.order.length
+    <Call
+        fn="advance"
+        in={{
+            cursor: $in,
+            stage: $store.link.step
         }}
     />
+
+    <Return value={$ctx.advance} />
 </Module>

@@ -1,9 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
-const columns = zx.columns;
 const generated = @import("genz_options").generated_analysis;
 const Digest = @import("../memo.zig").Digest;
-const touching = @import("generated_uniqueness_memo_touch");
 const unused = @import("generated_uniqueness_memo_unused");
 const Error = std.mem.Allocator.Error;
 
@@ -24,17 +22,15 @@ pub fn Table(comptime Value: type) type {
             allocator.free(self.buckets);
         }
 
-        pub fn get(self: *const Self, key: Digest) ?Value {
-            const row = self.rowFor(&key) orelse return null;
+        pub fn install(self: *Self, key: Digest, value: Value, slot: anytype) void {
+            if (slot.bucket) |bucket| {
+                self.keys.appendAssumeCapacity(key);
+                self.values.appendAssumeCapacity(value);
 
-            return self.values.items[row];
-        }
-
-        pub fn keep(self: *Self, key: Digest) void {
-            if (self.rowFor(&key)) |row| self.values.items[row].used = true;
-        }
-        pub fn put(self: *Self, allocator: std.mem.Allocator, key: Digest, value: Value, changed: *bool) Error!u32 {
-            return Publication.put(self, allocator, &key, &value, changed);
+                self.buckets[bucket] = slot.row + 1;
+            } else {
+                self.values.items[slot.row] = value;
+            }
         }
         pub fn installCapacity(self: *Self, allocator: std.mem.Allocator, limit: u64, buckets: []const u32) Error!void {
             const next = try Reserve.prepare(self, allocator, @intCast(limit), buckets);
@@ -59,17 +55,6 @@ pub fn Table(comptime Value: type) type {
                 .buckets = self.buckets,
             };
         }
-        fn rowFor(self: *const Self, key: *const Digest) ?u32 {
-            const input: std.meta.Child(touching.Input) = .{
-                .keys = std.mem.sliceAsBytes(self.keys.items),
-                .buckets = self.buckets,
-                .key = key,
-            };
-
-            var scratch = std.heap.FixedBufferAllocator.init(&.{});
-
-            return columns.invoke(touching.executeValue, scratch.allocator(), &input) catch unreachable;
-        }
     };
 }
 
@@ -89,14 +74,20 @@ pub const Record = struct {
 
                 self.target = self.table.view(Target);
             }
+
+            pub fn publish(self: *Self, value: Memo.Result(kind), receipt: anytype) Error!?u32 {
+                const state = receipt orelse return null;
+                self.value = value;
+
+                try self.table.finish(state);
+
+                return @intCast(state.row);
+            }
         };
     }
 };
 
 pub const Publication = struct {
-    const entry = @import("generated_uniqueness_memo_store");
-    const Input = std.meta.Child(entry.Input);
-
     pub fn Write(comptime TableType: type) type {
         return struct {
             const Self = @This();
@@ -154,28 +145,6 @@ pub const Publication = struct {
                 self.changed.* = true;
             }
         };
-    }
-    pub fn put(table: anytype, allocator: std.mem.Allocator, key: anytype, value: anytype, changed: *bool) std.mem.Allocator.Error!u32 {
-        var frame: Write(@TypeOf(table.*)) = undefined;
-
-        frame.open(table, allocator, changed, key, std.mem.asBytes(value));
-
-        const input = frame.view(Input);
-        var scratch_buf: [256]u8 = undefined;
-        var arena = std.heap.ArenaAllocator.init(allocator);
-
-        defer arena.deinit();
-
-        var scratch = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
-
-        const publication = entry.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => std.debug.panic("memo publication failed: {s}", .{@errorName(err)}),
-        };
-
-        try frame.finish(publication);
-
-        return @intCast(publication.row);
     }
 };
 

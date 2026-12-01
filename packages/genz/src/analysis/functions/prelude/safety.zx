@@ -6,11 +6,17 @@ import emptyDeclarations from "../../../ast/declarations/empty"
 import emptyFields from "../../../ast/fields/empty"
 import { ExpressionsBuiltinName } from "../../../printer/model/expressions"
 
-import type { Input, State as Output } from "./model"
+import type { AstOrigin } from "ast_rows"
+import type { Request, State as Output } from "./model"
+
+export type Input = [Request, AstOrigin, u32?]
 
 export default function (in: Input): Output {
+    const [request, bases, task_type] = in
+    const { uses_allocator, uses_scratch, loop_scratch, uses_context, uses_io } = request
+
     const value = boolean({
-        state: initialize(in.bases),
+        state: initialize(bases),
         value: true
     })
 
@@ -22,9 +28,11 @@ export default function (in: Input): Output {
 
     return {
         source: {
-            ...in,
-            uses_allocator: in.uses_allocator || in.uses_scratch != 0 || in.loop_scratch,
-            uses_context: in.uses_context || in.uses_scratch != 0 || in.loop_scratch
+            ...request.omit(["writer"]),
+            bases,
+            task_type,
+            uses_allocator: uses_allocator || uses_scratch != 0 || loop_scratch,
+            uses_context: uses_context || uses_scratch != 0 || loop_scratch
         },
         context: expression({
             state: call.state,
@@ -34,6 +42,6 @@ export default function (in: Input): Output {
         discard: [],
         declarations: emptyDeclarations({}),
         optional_type: [],
-        uses_io: in.uses_io
+        uses_io
     }
 }

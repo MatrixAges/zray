@@ -126,15 +126,33 @@
         </Case>
 
         <Case value={Collection.Phase.ZxReferences}>
-            <Call module="finish_references" in={$in} />
+            <Call module="references/start" in={$in} />
 
-            <Return value={$ctx.finish_references} />
+            <Return value={$ctx.start} />
         </Case>
 
         <Case value={Collection.Phase.XmlReferences}>
-            <Call module="finish_references" in={$in} />
+            <Call module="references/start" in={$in} />
 
-            <Return value={$ctx.finish_references} />
+            <Return value={$ctx.start} />
+        </Case>
+
+        <Case value={Collection.Phase.NextReference}>
+            <Call module="references/next" in={$in} />
+
+            <Return value={$ctx.next} />
+        </Case>
+
+        <Case value={Collection.Phase.SelectReference}>
+            <Call module="references/commit" in={$in} />
+
+            <Return value={$ctx.commit} />
+        </Case>
+
+        <Case value={Collection.Phase.ResolveReference}>
+            <Call module="references/resolve" in={$in} />
+
+            <Return value={$ctx.resolve} />
         </Case>
     </Switch>
 

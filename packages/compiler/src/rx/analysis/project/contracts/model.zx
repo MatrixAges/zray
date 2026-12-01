@@ -1,10 +1,25 @@
+import type { ListColumn } from "memory"
+import type { Layout } from "../../../syntax/tree/layout"
+
 export type Fields = {
     names: string[],
     expressions: string[]
 }
 
-export type Input = Fields.Omit("names") & {
-    owners: u64[]
+export type Input = {
+    children: ListColumn,
+    layout: Layout
+}
+
+export type Origin = {
+    attribute: u8[],
+    location: u8[]
+}
+
+export type Declarations = {
+    owners: u64[],
+    expressions: string[],
+    origins: Origin[]
 }
 
 export type Bytes = {
@@ -12,6 +27,6 @@ export type Bytes = {
     text: u8[]
 }
 
-export type Output = Bytes & {
+export type Output = Bytes & Declarations & {
     names: string[]
 }

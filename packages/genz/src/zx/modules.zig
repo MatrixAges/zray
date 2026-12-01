@@ -223,7 +223,6 @@ fn functionPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, pr
 
     const temporary = arena.allocator();
     var lower = try initialize(temporary, backing, program, names, facts, working, false);
-    const native = program.functions.native_modules[@backingInt(id)] != null;
 
     if (!generated) {
         const context = @import("functions/context.zig");
@@ -231,7 +230,8 @@ fn functionPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, pr
         try lower.selectFunction(id);
 
         context.selectPlan(&lower, id);
-        if (!native) try context.reserve(&lower);
+
+        if (program.functions.native_modules[@backingInt(id)] == null) try context.reserve(&lower);
     }
 
     const declarations = try @import("module/execution/frame.zig").lowerFunction(&lower, id, regular);

@@ -5,10 +5,10 @@ import type { Sections as Input, Work as Output } from "../parallel/model"
 export default function (in: Input): Output {
     const { head, functions } = in
 
-    const head_tail = head.count % hash_batch == 0 ? 0 : 1
-    const function_tail = functions.count % hash_batch == 0 ? 0 : 1
-    const head_blocks = head.count / hash_batch + head_tail
-    const function_blocks = functions.count / hash_batch + function_tail
+    const head_tail = head.length % hash_batch == 0 ? 0 : 1
+    const function_tail = functions.length % hash_batch == 0 ? 0 : 1
+    const head_blocks = head.length / hash_batch + head_tail
+    const function_blocks = functions.length / hash_batch + function_tail
 
     return {
         count: head_blocks + function_blocks,

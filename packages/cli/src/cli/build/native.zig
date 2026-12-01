@@ -11,12 +11,24 @@ const memory = @import("zx").memory;
 const layouts = @import("cli_abi").layouts.@"zig:native_build_host";
 const abi_input = @import("../abi/input.zig");
 const native = @import("cli_abi").native.@"zig:native_build_host";
-const observed = @import("observed.zig");
 const Inputs = @import("watch_inputs").Inputs;
 const Invocation = std.meta.Child(application_entry.Input);
 const Workspace = std.meta.Child(std.meta.Child(@FieldType(Invocation, "workspace")));
 const NodeSources = std.meta.Child(std.meta.Child(@FieldType(Invocation, "node_sources")));
-const ObservedBuild = std.meta.Child(std.meta.Child(@FieldType(Invocation, "observed_result")));
+const ArtifactTarget = std.meta.Child(std.meta.Child(@FieldType(Invocation, "artifact_target")));
+const PublicationInput = std.meta.Child(std.meta.Child(@FieldType(Invocation, "publication_input")));
+
+comptime {
+    const Prefix = std.zig.Server.Message.PathPrefix;
+    const constants = source.backend_cache_constants.@"zx.constants";
+
+    if (@typeInfo(Prefix).@"enum".tag_type != u8) @compileError("Unexpected Zig dependency prefix type");
+
+    for (.{ .{ Prefix.zig_lib, constants.prefix_zig_lib }, .{ Prefix.local_cache, constants.prefix_local_cache }, .{ Prefix.global_cache, constants.prefix_global_cache } }) |pair| {
+        if (@backingInt(pair[0]) != pair[1]) @compileError("Unexpected Zig dependency prefix value");
+    }
+}
+
 const application_entry = source.build_native_application;
 
 fn emptyHistory(comptime State: type) std.meta.Child(State) {
@@ -61,7 +73,13 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     const module_sources = memory.borrowTextColumn("source", bundle.modules);
     var workspace: Workspace = undefined;
     var node_sources: NodeSources = undefined;
-    var observed_build: ObservedBuild = undefined;
+    var artifact: ArtifactTarget = undefined;
+    var publication: PublicationInput = undefined;
+    var publication_paths: std.meta.Child(@FieldType(PublicationInput, "paths")) = undefined;
+    var publication_snapshot: std.meta.Child(@FieldType(PublicationInput, "snapshot")) = undefined;
+    var snapshot: ?Inputs.Snapshot = null;
+
+    defer if (snapshot) |*captured| captured.deinit();
 
     var invocation = (try source.initial_native_application.executeIn(scratch, &.{
         .abi = null,
@@ -170,9 +188,18 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
                 invocation.workspace = &workspace;
             },
             .ResolveArtifact => {
-                observed_build = step.observed_result.?.*;
-                observed_build.executable = try observed.artifactName(context.io, scratch, options);
-                invocation.observed_result = &observed_build;
+                const target = if (options.target == null) builtin.target else
+                    try std.zig.system.resolveTargetQuery(context.io, try target_query);
+
+                artifact = .{
+                    .format = switch (target.ofmt) {
+                        inline else => |format| @field(@FieldType(ArtifactTarget, "format"), @tagName(format)),
+                    },
+                    .executable_suffix = target.os.tag.exeFileExt(target.cpu.arch),
+                    .library_prefix = target.os.tag.libPrefix(target.abi),
+                };
+
+                invocation.artifact_target = &artifact;
             },
             .ReportTranslation => {
                 if (step.response) |response| try reportTranslationFailure(context.io, response);
@@ -188,9 +215,36 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
                 try backend.report(observation.response, context.stderr);
             },
             .PublishObserved => {
-                invocation.observed_published = try observed.publish(context.io, scratch, context.watch.?.inputs, options, invocation.observation.?, invocation.bindings);
+                const inputs = tracking.?;
+
+                snapshot = try inputs.observed(if (inputs.retain_versions) inputs.arena.child_allocator else scratch);
+                publication_paths = try Inputs.collectPaths(scratch, inputs);
+                publication_snapshot = .{ .rows = snapshot.?.entries, .consistent = snapshot.?.consistent };
+
+                publication = .{
+                    .snapshot = &publication_snapshot,
+                    .paths = &publication_paths,
+                    .versioned = inputs.retain_versions,
+                };
+
+                invocation.publication_input = &publication;
             },
-            .Start, .WorkspaceReady, .ObservedReady, .AuthorizePublication, .ObservedPublished => unreachable,
+            .CompletePublication => {
+                const completed = step.publication.?;
+
+                if (completed.failure) |failure| return Inputs.observation.read.failure(failure);
+
+                if (completed.publication_error) |failure| return switch (failure) {
+                    inline else => |value| @field(anyerror, @tagName(value)),
+                };
+
+                if (completed.retain_updates) |updates| {
+                    tracking.?.retainPublished(&snapshot.?, updates);
+
+                    snapshot = null;
+                }
+            },
+            .Start, .WorkspaceReady, .ObservedReady, .AuthorizePublication, .PublicationReady, .ObservedPublished => unreachable,
         }
     };
 

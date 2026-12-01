@@ -37,42 +37,18 @@
         />
     </Task>
 
-    <Call
-        module="../../exports/publish"
-        in={{
-            ...$in.exports,
-            ...$in.pick([
-                "writer",
-                "frame",
-                "io",
-                "process"
-            ])
-        }}
-    />
+    <Call fn="export_inputs" in={$in} />
 
-    <Call
-        module="../../constants/run"
-        in={{
-            ...$in.pick([
-                "writer",
-                "frame"
-            ]),
-            rows: $in.constants,
-            types: $in.shape.types.pick([
-                "first",
-                "names"
-            ])
-        }}
-    />
+    <Call module="../../exports/publish" />
+
+    <Call fn="constant_inputs" in={$in} />
+
+    <Call module="../../constants/run" />
 
     <If on={!$in.type_only}>
-        <Call
-            module="../../../shape/publish"
-            in={{
-                ...$in.shape,
-                writer: $in.writer
-            }}
-        />
+        <Call fn="shape_inputs" in={$in} />
+
+        <Call module="../../../shape/publish" />
 
         <Call
             module="../../exports/publish_contracts"

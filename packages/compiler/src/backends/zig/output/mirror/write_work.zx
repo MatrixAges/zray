@@ -1,0 +1,15 @@
+import type { Sections, Work as Output } from "../parallel/model"
+
+export type Input = [Sections, u32[]]
+
+export default function (in: Input): Output {
+    const [sections, changed] = in
+
+    return {
+        count: changed.length,
+        write: {
+            sections,
+            changed
+        }
+    }
+}

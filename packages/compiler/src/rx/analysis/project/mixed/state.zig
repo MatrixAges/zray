@@ -195,6 +195,51 @@ pub const Entry = struct {
     }
 };
 
+pub fn historySurfaces(comptime Target: type, current: *const Finished, previous: *const Finished, row: usize, sides: *[2]std.meta.Child(@FieldType(Target, "left"))) ?Target {
+    const left = current.get(row) orelse return null;
+    const right = previous.get(row) orelse return null;
+    const Surface = @TypeOf(left.*);
+    const Layout = std.meta.Child(@FieldType(Target, "layout"));
+    const Export = std.meta.Elem(@FieldType(Surface, "exports"));
+    const Constant = std.meta.Elem(@FieldType(Surface, "constant_exports"));
+    const Initializer = std.meta.Elem(@FieldType(Surface, "store_initializers"));
+    const Member = std.meta.Elem(@FieldType(Surface, "members"));
+    const Initializers = std.meta.Child(@FieldType(Target, "initializers"));
+
+    sides.* = .{
+        .{ .bytes = std.mem.asBytes(left), .function = current.functions[row] },
+        .{ .bytes = std.mem.asBytes(right), .function = previous.functions[row] },
+    };
+
+    return .{
+        .left = &sides[0],
+        .right = &sides[1],
+        .layout = &comptime Layout{
+            .input_type = @offsetOf(Surface, "input_type"), .output_type = @offsetOf(Surface, "output_type"),
+            .exports = &.{ .offset = @offsetOf(Surface, "exports"), .width = @sizeOf(Export), .id = @offsetOf(Export, "type_id"), .name = @offsetOf(Export, "name") },
+            .constants = &.{ .offset = @offsetOf(Surface, "constant_exports"), .width = @sizeOf(Constant), .type_id = @offsetOf(Constant, "type_id"), .name = @offsetOf(Constant, "name"), .value = @offsetOf(Constant, "value") },
+            .initializers = &.{ .offset = @offsetOf(Surface, "store_initializers"), .width = @sizeOf(Initializer) },
+            .members = &.{
+                .offset = @offsetOf(Surface, "members"),
+                .width = @sizeOf(Member),
+                .namespace = @offsetOf(Member, "namespace"),
+                .name = @offsetOf(Member, "name"),
+                .id = @offsetOf(Member, "id"),
+                .input_type = @offsetOf(Member, "input_type"),
+                .output_type = @offsetOf(Member, "output_type"),
+                .intrinsic = @offsetOf(Member, "intrinsic"),
+            },
+        },
+        .initializers = &comptime Initializers{
+            .stride = @sizeOf(Initializer),
+            .identity_offset = @offsetOf(Initializer, "identity"),
+            .function_id = @offsetOf(Initializer, "function"),
+            .schema_version = @offsetOf(Initializer, "schema_version"),
+            .little_endian = @import("builtin").target.cpu.arch.endian() == .little,
+        },
+    };
+}
+
 pub fn programView(allocator: std.mem.Allocator, function: ir.Function, id: ir.FunctionId, functions: ir.FunctionTable, types: ir.TypeTable, native_modules: ir.NativeModuleTable) std.mem.Allocator.Error!ir.Program {
     var program = ir.Program{
         .file_name = function.file_name,

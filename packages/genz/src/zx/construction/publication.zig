@@ -139,6 +139,17 @@ pub fn appendExpressionRows(self: *Lower, source: *const Ast.ExpressionRows, for
         if (extra.layouts) |columns| {
             const joined = view.join(source.*, columns.*);
 
+            if (extra.extensions) |extensions| {
+                const extended = view.join(joined, .{
+                    .error_set = extensions.error_set,
+                    .error_union_payload = extensions.error_union_payload,
+                    .error_union_errors = extensions.error_union_errors,
+                    .error_union_inferred = extensions.error_union_inferred,
+                });
+
+                return appendRows(self, target, &extended, mode);
+            }
+
             return appendRows(self, target, &joined, mode);
         }
 

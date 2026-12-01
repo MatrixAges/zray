@@ -28,19 +28,24 @@
             }}
         />
 
-        <Return
-            value={{
-                snapshot: $in,
-                alignment: $ctx.prepare,
-                position: 0
-            }}
+        <Call
+            fn="frame_row"
+            in={[
+                $in,
+                $ctx.prepare
+            ]}
         />
+
+        <Return value={$ctx.frame_row} />
     </If>
 
-    <Return
-        value={{
-            snapshot: $in,
-            position: 0
-        }}
+    <Call
+        fn="frame_row"
+        in={[
+            $in,
+            null
+        ]}
     />
+
+    <Return value={$ctx.frame_row} />
 </Module>

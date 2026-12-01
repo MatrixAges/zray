@@ -1,0 +1,14 @@
+import memory from "memory"
+
+import type { ListColumn } from "memory"
+
+export type Input = {
+    states: ListColumn,
+    row: u64
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    return memory.borrowListBytes(in.states, in.row)
+}

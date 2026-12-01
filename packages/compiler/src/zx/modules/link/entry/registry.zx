@@ -1,0 +1,22 @@
+import type { Cursor } from "./model"
+
+export type Input = u64
+
+export type Output = Cursor.Pick("mappings", "functions")
+
+export default function (in: Input): Output {
+    const empty: u32[] = []
+    const mappings: u32[][] = []
+    const functions: u32?[] = []
+
+    return loop({
+        mappings,
+        functions
+    }, {
+        while: state => state.mappings.length < in,
+        next: state => {
+            state.mappings = state.mappings.push(empty)[0]
+            state.functions = state.functions.push(null)[0]
+        }
+    })
+}

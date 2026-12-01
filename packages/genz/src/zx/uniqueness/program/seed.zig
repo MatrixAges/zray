@@ -7,16 +7,6 @@ const PlanWriter = @import("../root.zig").PlanWriter;
 const Error = std.mem.Allocator.Error;
 
 pub fn run(ctx: *Context) Error!analysis.Result {
-    if (ctx.replay.trace != null) {
-        const replayed = try @import("../replay/shortcut/seed.zig").run(ctx.allocator, ctx.workspace, ctx.temporary, ctx.slots, ctx.summaries, ctx.bodies, ctx.calls.active, ctx.memo, ctx.replay);
-
-        if (replayed) |result| {
-            ctx.release();
-
-            return result;
-        }
-    }
-
     try ctx.openSeed();
 
     var result: analysis.Result = .{ .functions = &.{}, .entry = .{ .flags = &.{} } };
@@ -31,8 +21,6 @@ pub fn run(ctx: *Context) Error!analysis.Result {
     _ = try visitRound(ctx, .Plan, false, &result);
 
     ctx.release();
-
-    if (ctx.replay.recording != null) try ctx.commit();
 
     return result;
 }
@@ -52,24 +40,20 @@ fn visitRound(ctx: *Context, comptime phase: Round.Phase, exhausted: bool, resul
     var round = std.heap.ArenaAllocator.init(ctx.workspace);
 
     defer round.deinit();
-    rounds.ahead.begin(kind);
-    defer rounds.ahead.finish();
 
-    var plans = if (kind == .planned) try PlanWriter.init(ctx.allocator, ctx.calls.active) else {};
+    var plans = if (kind == .planned) try PlanWriter.initSeed(ctx.allocator, ctx.calls.active.len - 1) else {};
 
     const frame: Round.Frame = .{
         .active = ctx.calls.active,
         .outputs = ctx.summaries.output,
-        .dirty = rounds.ahead.dirty,
+        .dirty = &.{},
         .callers = rounds.reverse.callers,
     };
 
     var feedback: ?Round.Feedback = null;
 
     while (true) {
-        const claim = try rounds.work.advance(phase, &frame, feedback, ctx.replay.trace != null);
-
-        if (claim.prefetch) try rounds.ahead.requestSeed(kind, ctx.memo, claim.pending);
+        const claim = try rounds.work.advance(phase, &frame, feedback);
 
         const index = switch (claim.visit) {
             .done => {

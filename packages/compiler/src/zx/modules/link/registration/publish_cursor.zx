@@ -1,26 +1,34 @@
 import { Status } from "../../../analysis/semantic/merging/model"
 
-import type { Traversal as Input } from "./model"
+import type { Traversal } from "./model"
 
-export type Output = Input
+export type Input = {
+    cursor: Traversal,
+    status: Status,
+    mapping: u32[]
+}
+
+export type Output = Traversal
 
 export default function (in: Input): Output {
-    const { source, position, status } = in
+    const { cursor, status, mapping } = in
+    const { source, position } = cursor
     const { order } = source
 
     if (status == Status.Ready) {
         const next = position + 1
 
         return {
-            ...in,
+            ...cursor.omit(["mappings"]),
             position: next,
             status: Status.Ready,
-            running: next < order.length
+            running: next < order.length,
+            mappings: cursor.mappings.with(order[position], mapping)
         }
     }
 
     return {
-        ...in,
+        ...cursor,
         position: order.length,
         status,
         running: false

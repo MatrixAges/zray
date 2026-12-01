@@ -1,17 +1,13 @@
-import { Action, Representation } from "./model"
+import { Action, Admission } from "./model"
 
 export type Input = Action
 
-export type Output = Representation
+export type Output = Admission
 
 export default function (in: Input): Output {
     return match in {
-        Action.Stack => Representation.stack,
-        Action.State => Representation.state,
-        Action.Deep => Representation.deep,
-        Action.Buffered => Representation.buffered,
-        Action.Dereference => Representation.dereference,
-        Action.Reject => Representation.reject,
-        _ => Representation.plain
+        Action.Dereference => Admission.Dereference,
+        Action.Reject => Admission.Reject,
+        _ => Admission.Proceed
     }
 }

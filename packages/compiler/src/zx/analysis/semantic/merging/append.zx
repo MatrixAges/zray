@@ -10,15 +10,23 @@ import origin from "./origin"
 import references from "./references"
 import structural from "./structural"
 
-import type { Input, State } from "./model"
+import type { Input as Merge, State } from "./model"
+
+export type Input = [Merge, u32[]]
 
 export type Output = State
 
 export default function (in: Input): Output {
+    const [merge, mapping] = in
+    const { request, state } = merge
+
     return loop({
-        request: in.request,
-        state: in.state,
-        index: in.request.first - in.request.source_first
+        request,
+        state: {
+            ...state,
+            mapping
+        },
+        index: request.first - request.source_first
     }, {
         while: current =>
             current.state.status == Status.Ready &&

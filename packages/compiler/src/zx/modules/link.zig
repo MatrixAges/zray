@@ -4,9 +4,8 @@ const ir = zx.ir;
 const model = @import("artifact.zig");
 const Origins = @import("nominal_origins.zig");
 const Types = @import("link/types.zig");
-const Builder = @import("link/build.zig");
 const result = model.LinkedProgram;
-pub const Error = Types.Error || Builder.Error || error{ MissingModule, CyclicDependency };
+pub const Error = Types.Error || Binding.Error || error{ MissingModule, CyclicDependency };
 
 pub const Result = struct {
     arena: std.heap.ArenaAllocator,
@@ -19,18 +18,7 @@ pub const Result = struct {
     }
 };
 
-pub const Plan = struct {
-    entry: usize,
-    paths: []const []const u8 = &.{},
-    buckets: []const ?u32 = &.{},
-    offsets: []const u64 = &.{},
-    targets: []const u64 = &.{},
-    pub fn sources(self: Plan, row: usize) []const u64 {
-        return self.targets[@intCast(self.offsets[row])..@intCast(self.offsets[row + 1])];
-    }
-};
-
-const Binding = @import("link/artifact/binding/host.zig").Window;
+const Binding = @import("link/artifact/binding/host.zig");
 
 const Frame = struct {
     owned: std.heap.ArenaAllocator,
@@ -38,10 +26,8 @@ const Frame = struct {
     workspace: std.heap.ArenaAllocator,
     modules: []const model.Module,
     entry: []const u8,
-    plan: Plan = undefined,
     types: Types = undefined,
-    builder: Builder = undefined,
-    binding: Binding = undefined,
+    binding: Binding.Window = undefined,
     program: ir.Program = undefined,
 };
 
@@ -60,7 +46,7 @@ fn slotWith(comptime marker: []const u8) []const u8 {
 }
 
 const stage_slot = slotWith("action");
-const rows_slot = slotWith("mapping");
+const rows_slot = slotWith("publication");
 
 const Host = struct {
     const Stage = stateType(stage_slot);
@@ -86,37 +72,35 @@ const Host = struct {
 
         if (@field(pending, stage_slot)) |step| switch (step.action) {
             .Register => try self.open(step),
-            .Bind => try frame.binding.bind(&frame.builder, step.row.?),
-            .Publish => frame.program = try publish(frame),
+            .Bind => {
+                const graph = step.graph.?;
+                const row: usize = @intCast(step.row.?);
+                const offsets = graph.offsets;
+                const targets = graph.targets[@intCast(offsets[row])..@intCast(offsets[row + 1])];
+
+                self.stage = step.*;
+                self.stage.linked = try frame.binding.bind(&frame.modules[row], row, graph.entry.? == row, targets, step);
+                self.stage.functions = null;
+                self.stage.mappings = null;
+
+                @field(self, stage_slot).* = &self.stage;
+            },
+            .Publish => {
+                const row: usize = @intCast(step.row.?);
+
+                frame.program = try publish(frame, row, step.mappings.?[row]);
+            },
         };
 
         if (@field(pending, rows_slot)) |row| {
-            const allocator = frame.temporary.allocator();
-            const mapping = try allocator.dupe(u32, row.mapping);
-
-            errdefer allocator.free(mapping);
-
             try self.target.commit(row.publication.?);
-
-            frame.builder.type_mappings[row.row] = @ptrCast(mapping);
 
             self.refresh();
         }
     }
     fn open(self: *Host, step: Stage) Error!void {
         const frame = self.frame;
-        const ordered = step.graph.?;
-
-        frame.plan = .{
-            .entry = @intCast(ordered.entry orelse return error.InvalidModule),
-            .paths = ordered.paths,
-            .buckets = ordered.buckets,
-            .offsets = ordered.offsets,
-            .targets = ordered.targets,
-        };
-
-        try initBuilder(frame);
-
+        frame.types = try Types.init(frame.owned.allocator());
         const allocator = frame.owned.allocator();
         const scratch = frame.temporary.allocator();
         const SourceRow = struct { value: Source, types: TypeTable, origins: Nominals };
@@ -153,7 +137,7 @@ const Host = struct {
         self.stage.registration = &self.registration;
 
         @field(self, stage_slot).* = &self.stage;
-        frame.binding.init(&frame.builder, &frame.workspace, &frame.owned);
+        frame.binding.init(frame.modules, &frame.workspace, &frame.owned);
     }
 
     fn refresh(self: *Host) void {
@@ -162,7 +146,7 @@ const Host = struct {
         self.types = ir.TypeTable.borrow(TypeTable, types.items.view());
         self.origins = Origins.Table.borrow(Nominals, types.origins.items.view());
         self.base = .{ .types = &self.types, .origins = &self.origins };
-        self.rows = .{ .row = 0, .mapping = &.{}, .publication = null, .base = &self.base };
+        self.rows = .{ .publication = null, .base = &self.base };
 
         @field(self, rows_slot).* = &self.rows;
     }
@@ -206,7 +190,7 @@ fn execute(frame: *Frame) Error!ir.Program {
 
     var host: Host = .{
         .frame = frame,
-        .stage = .{ .action = .Register, .graph = null, .row = null, .registration = null },
+        .stage = .{ .action = .Register, .graph = null, .row = null, .registration = null, .mappings = null, .functions = null, .linked = null },
         .store_0 = undefined,
         .store_1 = undefined,
     };
@@ -235,36 +219,18 @@ fn execute(frame: *Frame) Error!ir.Program {
     };
 }
 
-fn initBuilder(frame: *Frame) Types.Error!void {
-    const owned = frame.owned.allocator();
-    const scratch = frame.temporary.allocator();
-    const mappings = try scratch.alloc([]const ir.TypeId, frame.modules.len);
-    const ids = try scratch.alloc(?ir.FunctionId, frame.modules.len);
+fn publish(frame: *Frame, row: usize, mapping: []const u32) model.Error!ir.Program {
+    const binding = &frame.binding;
 
-    frame.types = try Types.init(owned);
-
-    @memset(ids, null);
-
-    frame.builder = .{
-        .allocator = owned,
-        .modules = frame.modules,
-        .plan = frame.plan,
-        .type_mappings = mappings,
-        .module_functions = ids,
-    };
-}
-
-fn publish(frame: *Frame) model.Error!ir.Program {
-    const builder = &frame.builder;
     _ = frame.workspace.reset(.free_all);
 
     return EntryPublication.finish(
         frame.owned.allocator(),
         frame.temporary.allocator(),
-        &frame.modules[frame.plan.entry],
-        frame.binding.entry,
-        .{ .types = frame.types.items.view(), .functions = &builder.functions, .native_modules = builder.native_modules.view() },
-        builder.type_mappings[frame.plan.entry],
+        &frame.modules[row],
+        binding.entry,
+        .{ .types = frame.types.items.view(), .functions = &binding.functions, .native_modules = binding.native_modules.view() },
+        @ptrCast(mapping),
     );
 }
 

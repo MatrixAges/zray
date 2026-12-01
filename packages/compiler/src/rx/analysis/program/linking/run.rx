@@ -8,12 +8,12 @@
 
     <Call
         fn="admission"
-        in={{
-            ...$in.plan,
-            body: $ctx.body,
-            symbol_count: $in.source.names.values.length,
-            expression_count: $in.operands.data.kinds.length
-        }}
+        in={[
+            $in.plan,
+            $ctx.body,
+            $in.source.names.values.length,
+            $in.operands.data.kinds.length
+        ]}
     />
 
     <If on={$ctx.admission != Admission.Output.Ready}>
@@ -34,20 +34,15 @@
     />
 
     <Call
-        module="plan"
-        in={{
-            ...$in.plan,
-            body: $ctx.body,
-            expressions: $in.operands.data.pick([
-                "kinds",
-                "payloads",
-                "references",
-                "projection_indices",
-                "projection_targets"
-            ]),
-            scope: $ctx.scope
-        }}
+        fn="plan_input"
+        in={[
+            $in,
+            $ctx.body,
+            $ctx.scope
+        ]}
     />
+
+    <Call module="plan" />
 
     <Call fn="initial_result" />
 
@@ -63,28 +58,14 @@
         <Call module="symbols/publish" />
 
         <Call
-            module="drive"
-            in={{
-                columns: {
-                    kinds: $in.operands.data.kinds,
-                    payloads: $in.operands.data.payloads,
-                    rows: $ctx.initial_result.initial.rows,
-                    literals: $in.literal_bases,
-                    base: $in.plan.base,
-                    count: $ctx.initial_result.initial.count
-                },
-                operands: {
-                    ...$in.operands,
-                    mapping: $ctx.initial_result.initial.rows,
-                    symbols: {
-                        bindings: $ctx.initial_result.initial.bindings,
-                        locals_base: $in.scope.target_names.length,
-                        count: $in.source.names.values.length
-                    }
-                },
-                first: $ctx.initial_result.initial.first
-            }}
+            fn="drive_input"
+            in={[
+                $in,
+                $ctx.initial_result.initial
+            ]}
         />
+
+        <Call module="drive" />
 
         <If on={$ctx.initial_result.initial.first != null && $ctx.drive == null}>
             <Return
@@ -94,29 +75,17 @@
             />
         </If>
 
-        <Return
-            value={{
-                ...$ctx.initial_result,
-                publication: {
-                    symbols: $ctx.publish,
-                    literals: {
-                        ...$in.operands.data.pick([
-                            "booleans",
-                            "enumerations",
-                            "errors",
-                            "floats",
-                            "integers",
-                            "negative_integers"
-                        ]),
-                        strings: {
-                            values: $in.operands.data.strings,
-                            borrowed: $in.source.names.borrowed
-                        }
-                    }
-                },
-                linked: $ctx.drive
-            }}
+        <Call
+            fn="linked_result"
+            in={[
+                $in,
+                $ctx.initial_result.initial,
+                $ctx.publish,
+                $ctx.drive
+            ]}
         />
+
+        <Return value={$ctx.linked_result} />
     </If>
 
     <Return value={$ctx.initial_result} />

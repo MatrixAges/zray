@@ -22,45 +22,52 @@
         <Call fn="registration" in={$store.link.step} />
 
         <If on={$ctx.registration != null}>
+            <Call fn="registry" in={$ctx.order.paths.length} />
+
             <Call
                 module="../registration/register"
                 in={{
                     ...$ctx.registration,
-                    order: $ctx.order.registration
+                    order: $ctx.order.registration,
+                    mappings: $ctx.registry.mappings
                 }}
             />
 
-            <If on={$ctx.register != Merge.Status.Ready}>
+            <If on={$ctx.register.status != Merge.Status.Ready}>
                 <Call
                     fn="status"
                     in={{
                         graph: $ctx.order.status,
-                        registration: $ctx.register
+                        registration: $ctx.register.status
                     }}
                 />
 
                 <Return value={$ctx.status} />
             </If>
-        </If>
 
-        <Loop on={$in.running}>
             <Call
-                module="bind"
-                in={{
-                    order: $ctx.order.registration,
-                    position: 0,
-                    running: $ctx.order.registration.length != 0
-                }}
+                fn="binding_cursor"
+                in={[
+                    $ctx.order,
+                    $ctx.register.mappings,
+                    $ctx.registry.functions
+                ]}
             />
-        </Loop>
 
-        <Call
-            fn="stage"
-            in={{
-                action: Link.Action.Publish
-            }}
-            setter={[$store.link.step]}
-        />
+            <Loop on={$in.running}>
+                <Call module="bind" />
+            </Loop>
+
+            <Call
+                fn="stage"
+                in={{
+                    action: Link.Action.Publish,
+                    row: $ctx.order.entry,
+                    mappings: $ctx.bind.mappings
+                }}
+                setter={[$store.link.step]}
+            />
+        </If>
     </If>
 
     <Call

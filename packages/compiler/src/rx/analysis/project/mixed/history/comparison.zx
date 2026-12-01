@@ -1,0 +1,23 @@
+import type { AssessmentInput, Comparison } from "./model"
+
+export type Input = AssessmentInput
+
+export type Output = Comparison?
+
+export default function (in: Input): Output {
+    const [current, analysis, , , first] = in
+    const { surfaces, functions } = analysis
+
+    if (surfaces == null) {
+        return null
+    }
+
+    return {
+        surfaces,
+        functions: {
+            ...functions,
+            first,
+            end: current.extent.functions
+        }
+    }
+}

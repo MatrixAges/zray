@@ -33,7 +33,7 @@ pub fn resolve(temporary: std.mem.Allocator, graph: *Graph, modules: []const Pre
 
     try source.collect(modules);
 
-    const owners = source.entries.items(.module);
+    const owners = source.owners;
 
     if (owners.len == 0) return .{};
 
@@ -83,7 +83,7 @@ fn validSeed(source: Source, view: anytype, imports: usize, constants: usize, co
 }
 
 fn resolveIndexed(graph: *Graph, modules: []const Prepared.Module, source: *const Source, source_map: SourceMap, text: []const u8, output: anytype) zx.Error!Ports {
-    const owners = source.entries.items(.module);
+    const owners = source.owners;
     const types = try source.allocator.alloc(zx.ir.TypeId, owners.len);
     comptime _ = zx.memory.borrowNamedRows("type_id", @as([]const zx.ir.Export, &.{}));
     const imports = zx.memory.borrowReadColumn([]const zx.ir.Export, "type_imports", modules);
@@ -115,7 +115,7 @@ fn resolveDeclarations(graph: *Graph, modules: []const Prepared.Module, source: 
         graph.types.aliases = previous_aliases;
     }
 
-    const owners = source.entries.items(.module);
+    const owners = source.owners;
     const types = try source.allocator.alloc(zx.ir.TypeId, owners.len);
     var declarations = view.declarations().iterator();
     var start: usize = 0;
@@ -190,35 +190,31 @@ pub fn validateIndexed(text: []const u8, output: anytype, expected: []const []co
 const PortSource = struct {
     const rx = @import("rx");
     const Declarations = @import("prepare.zig").Declarations;
+    const Flow = @import("flow.zig");
     const enabled = @import("rx_options").generated_graph;
     const Self = @This();
     const Entry = struct { module: u64, location: @FieldType(rx.ast.Node, "location"), attribute: *const rx.ast.Attribute, expression: []const u8 };
+    const assemble = if (enabled) @import("generated_rx_args_source") else void;
+    const Output = if (enabled) @typeInfo(@TypeOf(assemble.executeValue(undefined, undefined))).error_union.payload else void;
 
     allocator: std.mem.Allocator,
     text: []const u8 = &.{},
+    owners: []const u64 = &.{},
+    expressions: []const []const u8 = &.{},
+    origins: if (enabled) @FieldType(Output, "origins") else void = if (enabled) &.{} else {},
     entries: std.MultiArrayList(Entry) = .empty,
     names: []const []const u8 = &.{},
     ends: []const u64 = &.{},
     pub fn collect(self: *Self, modules: []const Prepared.Module) std.mem.Allocator.Error!void {
-        for (modules, 0..) |module, index| {
-            var work: Entries = .{ .source = self, .module = index };
+        if (comptime !enabled) return self.seed(modules);
 
-            Declarations.walk(module.source.node, .Arguments, &work) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.InvalidFlow => unreachable,
-            };
-        }
+        const Input = std.meta.Child(assemble.Input);
+        const Layout = std.meta.Child(@FieldType(Input, "layout"));
+        const children = zx.memory.borrowSliceColumn(&.{ "source", "node", "children" }, modules);
 
-        if (self.entries.len == 0) return;
-        if (!enabled) return self.seed();
-
-        const entries = self.entries.slice();
-        const assemble = @import("generated_rx_args_source");
-        const expressions = entries.items(.expression);
-
-        const input: std.meta.Child(assemble.Input) = .{
-            .owners = entries.items(.module),
-            .expressions = expressions,
+        const input: Input = .{
+            .children = @ptrCast(&children),
+            .layout = &comptime rx.astLayout(Layout),
         };
 
         const result = zx.columns.invoke(assemble.executeValue, self.allocator, &input) catch |err| switch (@as(anyerror, err)) {
@@ -227,6 +223,9 @@ const PortSource = struct {
         };
 
         self.text = result.text;
+        self.owners = result.owners;
+        self.expressions = result.expressions;
+        self.origins = result.origins;
         self.names = result.names;
         self.ends = result.ends;
     }
@@ -242,13 +241,27 @@ const PortSource = struct {
             }
         }
     };
-    fn seed(self: *Self) std.mem.Allocator.Error!void {
+    fn seed(self: *Self, modules: []const Prepared.Module) std.mem.Allocator.Error!void {
+        for (modules, 0..) |module, index| {
+            var work: Entries = .{ .source = self, .module = index };
+
+            Declarations.walk(module.source.node, .Arguments, &work) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.InvalidFlow => unreachable,
+            };
+        }
+
         const entries = self.entries.slice();
+
+        if (entries.len == 0) return;
+
+        self.owners = entries.items(.module);
+        self.expressions = entries.items(.expression);
         const names = try self.allocator.alloc([]const u8, entries.len);
         const ends = try self.allocator.alloc(u64, entries.len);
         var text: std.ArrayList(u8) = .empty;
 
-        for (entries.items(.module), entries.items(.expression), 0..) |owner, expression, index| {
+        for (self.owners, self.expressions, 0..) |owner, expression, index| {
             const name = try std.fmt.allocPrint(self.allocator, "Rx{s}{d}", .{ if (index % 2 == 0) "Input" else "Output", owner });
 
             try text.appendSlice(self.allocator, "export type ");
@@ -267,14 +280,19 @@ const PortSource = struct {
     }
     pub fn span(self: Self, source_map: SourceMap, offset: usize) zx.Span {
         const selected = self.locate(offset);
-        const entry = self.entries.slice().get(selected.index);
+        const index = selected.index;
+        const origin = if (comptime enabled) self.origins[index] else self.entries.slice().get(index);
+        const attribute = if (comptime enabled) Flow.borrow(rx.ast.Attribute, origin.attribute) else origin.attribute;
 
         const location = if (selected.relative) |relative|
-            rx.attributeLocation(entry.attribute.*, relative) orelse entry.attribute.value_location
-        else
-            entry.location;
+            rx.attributeLocation(attribute.*, relative) orelse attribute.value_location
 
-        const start = source_map.base(@intCast(entry.module)) + location.offset;
+        else if (comptime enabled)
+            Flow.borrow(rx.ast.Location, origin.location).*
+        else
+            origin.location;
+
+        const start = source_map.base(@intCast(self.owners[index])) + location.offset;
 
         return .{ .start = start, .end = start };
     }
@@ -282,10 +300,8 @@ const PortSource = struct {
     const Location = struct { index: usize, relative: ?usize };
 
     fn locate(self: Self, offset: usize) Location {
-        const expressions = self.entries.items(.expression);
-
         if (!enabled) {
-            for (expressions, self.ends, 0..) |expression, end, index| {
+            for (self.expressions, self.ends, 0..) |expression, end, index| {
                 if (offset >= end) continue;
 
                 const start = end - 1 - expression.len;
@@ -299,7 +315,7 @@ const PortSource = struct {
         var empty = std.heap.FixedBufferAllocator.init(&.{});
 
         const result = @import("generated_rx_args_location").executeValue(empty.allocator(), &.{
-            .expressions = expressions,
+            .expressions = self.expressions,
             .ends = self.ends,
             .offset = offset,
         }) catch unreachable;

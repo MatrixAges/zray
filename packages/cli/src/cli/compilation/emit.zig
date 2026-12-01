@@ -1,7 +1,8 @@
 const std = @import("std");
 const compiler = @import("compiler");
 const native = @import("../build/native.zig");
-const State = @import("state.zig").State;
+const Compilation = @import("state.zig");
+const State = Compilation.State;
 const layouts = @import("cli_abi").layouts.@"zig:compilation_host";
 const TextEmission = layouts.TextEmission;
 const OutputIssue = layouts.OutputIssue;
@@ -127,7 +128,7 @@ fn generationStats(allocator: std.mem.Allocator, cache: ?*Cache, enabled: bool, 
     };
 }
 
-pub fn reportGeneration(cache: ?*Cache, context: *const @import("state.zig").Context) !void {
+pub fn reportGeneration(cache: ?*Cache, context: *const Compilation.Context) !void {
     var arena = std.heap.ArenaAllocator.init(context.allocator);
 
     defer arena.deinit();
@@ -152,14 +153,14 @@ pub fn resolveCompilationToolchain(self: *State) !?[]const u8 {
     return null;
 }
 
-pub fn buildCompilationModules(self: *State) !@import("state.zig").Status {
+pub fn buildCompilationModules(self: *State) !Compilation.Status {
     const bundle = &self.bundle.?;
     const project = try @import("../project.zig").includeStandard(self.context.allocator, self.loaded, bundle.native_modules.import_names, self.paths.standard, bundle.modules);
 
     return native.run(&self.context, bundle, &project, self.paths);
 }
 
-pub fn runFpga(context: @import("state.zig").Context, program: *const compiler.ir.Program, sources: []const compiler.project.Source, entry: []const u8) !bool {
+pub fn runFpga(context: Compilation.Context, program: *const compiler.ir.Program, sources: []const compiler.project.Source, entry: []const u8) !bool {
     var arena = std.heap.ArenaAllocator.init(context.allocator);
 
     defer arena.deinit();
@@ -197,14 +198,10 @@ pub fn runFpga(context: @import("state.zig").Context, program: *const compiler.i
                 if (result.* == .diagnostic) try context.stderr.print("fpga: {s}\n", .{result.diagnostic.message});
             },
             .Render => input.verilog = try compiler.verilog.emitCircuit(allocator, circuit.?.value.module, input.clocked),
-            .Encode => {
-                input.publication = step.publication;
-
-                input.evidence_json = try std.json.Stringify.valueAlloc(allocator, .{
-                    .sources = sources,
-                    .hardware = circuit.?.value.module,
-                }, .{ .whitespace = .indent_2 });
-            },
+            .Encode => input.evidence_json = try std.json.Stringify.valueAlloc(allocator, .{
+                .sources = sources,
+                .hardware = circuit.?.value.module,
+            }, .{ .whitespace = .indent_2 }),
             .Done => {
                 try context.stderr.writeAll(step.notice orelse return false);
 
@@ -218,9 +215,8 @@ const publication = rules.library_publish_step;
 const PublicationStore = std.meta.Child(@FieldType(publication.zx_pending, "store_0"));
 const PublicationHost = @import("watch_inputs").Inputs.StoreHost(publication, null);
 
-pub fn publishLibrary(self: *State) !?bool {
+pub fn publishLibrary(self: *State, destination: []const u8, staging: []const u8, managed_paths: []const []const u8) !?bool {
     const context = &self.context;
-    const build = &self.library_build.?;
     const inputs = self.inputs().?;
     const host = @import("publication_host");
     const io = context.io;
@@ -230,7 +226,6 @@ pub fn publishLibrary(self: *State) !?bool {
     defer arena.deinit();
 
     const allocator = arena.allocator();
-    const destination = try std.fs.path.resolve(allocator, &.{ inputs.cwd, context.options.output.? });
     const observation = @import("watch_inputs").observation;
     var retained = false;
     var snapshot = try inputs.observed(backing);
@@ -252,7 +247,7 @@ pub fn publishLibrary(self: *State) !?bool {
         .separator = std.fs.path.sep,
     };
 
-    var result = try publication.executeIn(allocator, &.{ .publication = &request, .managed = build.managed_paths, .input_path = context.options.input }, &effects, io);
+    var result = try publication.executeIn(allocator, &.{ .publication = &request, .managed = managed_paths, .input_path = context.options.input }, &effects, io);
 
     if (result.scan) |scan| {
         if (scan.failure) |err| return observation.read.failure(err);
@@ -272,12 +267,12 @@ pub fn publishLibrary(self: *State) !?bool {
             inline else => |reason| return @field(anyerror, @tagName(reason)),
         };
 
-        const staged = try std.Io.Dir.cwd().openDir(io, build.staging.?, .{ .iterate = true });
+        const staged = try std.Io.Dir.cwd().openDir(io, staging, .{ .iterate = true });
 
         defer staged.close(io);
 
         request.staged = &.{ .directory = host.handleValue(staged), .retired = retirement.paths };
-        result = try publication.executeIn(allocator, &.{ .publication = &request, .managed = build.managed_paths, .input_path = context.options.input }, &effects, io);
+        result = try publication.executeIn(allocator, &.{ .publication = &request, .managed = managed_paths, .input_path = context.options.input }, &effects, io);
     }
 
     if (result.retain) {
@@ -294,9 +289,8 @@ pub fn publishLibrary(self: *State) !?bool {
     return result.published;
 }
 
-pub fn generateLibraryBundle(self: *State) !bool {
+pub fn generateLibraryBundle(self: *State, build: *Compilation.LibraryResources) !bool {
     const context = &self.context;
-    const build = &self.library_build.?;
 
     const emitted = try compiler.emitLibraryVerified(context.allocator, .{
         .io = context.io,

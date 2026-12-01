@@ -1,16 +1,16 @@
+import capacity from "core/integer/map/capacity"
 import { load_denominator, load_numerator } from "core/integer/map/const"
+import exchange from "core/integer/map/exchange/apply"
 import lookup from "core/integer/map/lookup"
-import put from "core/integer/map/put"
 
 import read from "./read"
 
-import type { Put, State } from "core/integer/map/model"
+import type { Exchange, Put } from "core/integer/map/model"
 import type { Input as Read } from "./read"
 
 export type Input = Put & Read.Omit("key")
 
-export type Output = {
-    state: State,
+export type Output = Exchange & {
     prior: u64
 }
 
@@ -36,20 +36,26 @@ export default function (in: Input): Output {
         })
 
         if (slot != null) {
+            const previous = in.state.values[slot]
+
             return {
                 state: {
                     ...in.state,
                     values: in.state.values.with(slot, in.value)
                 },
+                previous,
                 prior
             }
         }
     }
 
-    const state = put(operand)
+    const updated = exchange({
+        ...operand,
+        state: capacity(in.state)
+    })
 
     return {
-        state,
+        ...updated,
         prior
     }
 }

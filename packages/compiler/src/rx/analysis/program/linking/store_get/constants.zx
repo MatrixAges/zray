@@ -2,15 +2,7 @@ import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
 import type { ConstantColumns as Output } from "../../capture/model"
-import type { Input as Publication } from "./model"
-
-export type Input = Publication.Pick(
-    "first_symbol",
-    "first_expression",
-    "first_constant"
-) & {
-    count: u64
-}
+import type { Input } from "./model"
 
 export default function (in: Input): Output {
     const columns: Output = {
@@ -24,7 +16,7 @@ export default function (in: Input): Output {
         row: 0,
         columns
     }, {
-        while: state => state.row < in.count,
+        while: state => state.row < in.getters.count,
         next: state => {
             const offset = integers.narrow(state.row)
 

@@ -17,15 +17,10 @@
 
     <Call
         fn="../labels"
-        in={{
-            ...$in.pick([
-                "writer",
-                "fields",
-                "field_first"
-            ]),
-            count: $in.tasks.length,
-            bases: $ctx.readAstOrigin
-        }}
+        in={[
+            $in,
+            $ctx.readAstOrigin
+        ]}
     />
 
     <Call
@@ -47,17 +42,15 @@
     />
 
     <Call
-        module="../build"
-        in={{
-            futures: $ctx.branches.futures,
-            results: $ctx.labels.results,
-            values: $ctx.labels.values,
-            fields: $in.fields,
-            field_first: $in.field_first,
-            object_names: $in.object_names,
-            bases: $ctx.labels.bases
-        }}
+        fn="build_input"
+        in={[
+            $in,
+            $ctx.branches.futures,
+            $ctx.labels
+        ]}
     />
+
+    <Call module="../build" />
 
     <Call fn="../../rows.requireAllocation" in={$ctx.build.valid} />
 
@@ -122,7 +115,8 @@
     <Call
         fn="../../../node_headers/block/sequence/record"
         in={[
-            $ctx.branches.sequence,
+            $ctx.branches.sequence.parts,
+            $ctx.branches.sequence.last,
             $ctx.span
         ]}
     />

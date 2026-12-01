@@ -1,14 +1,28 @@
+import type { Published, Request } from "../../prelude/model"
+
 export enum Command {
     Prepare,
     Statements,
-    Prelude
+    Prelude,
+    PublishPrelude
 }
 
-export type Receipt = {
+export type PreludeState = Request.Omit(
+    "writer",
+    "exported",
+    "needs_io",
+    "needs_process",
+    "store_count",
+    "store_mode",
+    "tasks"
+)
+
+export type Receipt = PreludeState & {
     command?: Command,
     errors?: u8[][],
     span: u64,
-    references: u64[]
+    references: u64[],
+    publication?: Published,
     scratch_sites: bool?[],
     scratch_loops: u32[],
     store_backed: bool[],

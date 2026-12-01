@@ -8,7 +8,6 @@ const sources = @import("../sources.zig");
 const toolchain = @import("toolchain_cache");
 const Export = @import("../../package/manifest/model.zig").Export;
 const layouts = @import("cli_abi").layouts.@"zig:compilation_host";
-const StageFailure = layouts.StageFailure;
 const Dependencies = layouts.CompilationDependencies;
 const rules = @import("cli_source");
 const Entry = rules.compile_command;
@@ -49,7 +48,6 @@ pub const State = struct {
     text: ?[]u8 = null,
     bundle: ?compiler.zig.ModuleBundle = null,
     paths: toolchain.Paths = undefined,
-    library_build: ?LibraryBuild = null,
     pub fn options(self: *const State) *const Options {
         return &self.context.options;
     }
@@ -107,7 +105,11 @@ pub fn run(context: Context) !Status {
     try cache_state.initialize();
 
     const result = while (true) {
-        const step = try Entry.executeIn(allocator, &request, context.io);
+        const step = Entry.executeIn(allocator, &request, context.io) catch |err| {
+            if (request.stage != .Configuration) return err;
+
+            return reportOperationFailure(context, "configuration", err, false);
+        };
 
         if (step.notice) |notice| try context.stderr.writeAll(notice);
         if (step.statistics) |statistics| try context.stderr.writeAll(statistics);
@@ -116,10 +118,25 @@ pub fn run(context: Context) !Status {
 
         switch (step.status) {
             .ResolveEntry => request.input = try resolveEntry(&state, step.track_library orelse false),
-            .LoadProject => request.project_failure = try loadProject(allocator, &state),
+            .LoadProject => if (loadProject(&state)) |loaded| {
+                state.loaded = loaded;
+                request.project_diagnostic = loaded.diagnostic;
+            } else |err| {
+                if (err == error.OutOfMemory or err == error.Canceled) return err;
+
+                request.project_error = @errorName(err);
+            },
             .ReadDependencies => {
                 request.source = step.source;
-                request.dependencies = try readDependencies(allocator, &state, step.source.?, settings.cache);
+
+                request.dependencies = readDependencies(allocator, &state, step.source.?, settings.cache) catch |err| dependency: {
+                    if (err == error.OutOfMemory) return err;
+
+                    request.dependency_path = state.libraries.?.failure_path;
+                    request.dependency_error = @errorName(err);
+
+                    break :dependency null;
+                };
             },
             .LoadCache => request.cache_error = (try walkCache(&arena, &state, &cache_state, step.source_count.?)).error_name,
             .Analyze => request.analysis_diagnostic = try emit.analyzeCompilation(&state, settings.cache),
@@ -141,7 +158,7 @@ pub fn run(context: Context) !Status {
             .GenerationReport => request.generation_stats = try emit.finishCompilationGeneration(allocator, &state, settings.cache_stats),
             .ResolveToolchain => request.toolchain_error = try emit.resolveCompilationToolchain(&state),
             .BuildModules => return emit.buildCompilationModules(&state),
-            .PublishText => continue,
+            .Configuration, .PublishText => continue,
             else => break step,
         }
     };
@@ -153,23 +170,17 @@ pub fn run(context: Context) !Status {
 
     if (result.flush_diagnostics orelse false) try context.stderr.flush();
     if (result.stdout) |source| try context.stdout.writeAll(source);
+
+    if (result.configuration_output) |data| context.stdout.writeAll(data) catch |err| {
+        return reportOperationFailure(context, "configuration", err, false);
+    };
+
     if (result.completed) |status| return status;
 
     return switch (result.status) {
         .LintWorkspace => @import("../lint/semantic.zig").runWorkspace(context),
         .LintSemantic => @import("../lint/semantic.zig").run(context),
         .LintSource => @import("../lint/source.zig").run(context),
-        .Configuration => config: {
-            const report = rules.configuration_workflow.executeIn(allocator, &context.options, context.io);
-
-            break :config (if (report) |value| context.writeConfiguration(value) else |err| err) catch |err| {
-                if (err == error.OutOfMemory or err == error.Canceled) return err;
-
-                try context.stderr.print("{s}: configuration: {s}\n", .{ context.options.input, @errorName(err) });
-
-                break :config .failed;
-            };
-        },
         .RunRx => @import("../rx/compile.zig").run(state.context),
         .LibraryProof => runLibraryProof(&state),
         .LibraryBuild => runLibraryBuild(&state, result.library_manifest orelse false),
@@ -194,72 +205,47 @@ fn resolveEntry(self: *State, track_library: bool) ![]const u8 {
     return path;
 }
 
-fn stageFailure(allocator: std.mem.Allocator, path: ?[]const u8, message: []const u8) std.mem.Allocator.Error!*const StageFailure {
-    const issue = try allocator.create(StageFailure);
-
-    issue.* = .{ .path = path, .message = message };
-
-    return issue;
-}
-
-fn loadProject(allocator: std.mem.Allocator, self: *State) !?*const StageFailure {
+fn loadProject(self: *State) !Loaded {
     const context = &self.context;
     const options = &context.options;
 
-    self.loaded = @import("../project.zig").loadWithInputs(context.io, context.allocator, options.input, options.project, self.inputs()) catch |err| {
-        if (err == error.OutOfMemory or err == error.Canceled) return err;
+    return @import("../project.zig").loadWithInputs(context.io, context.allocator, options.input, options.project, self.inputs());
+}
 
-        return try stageFailure(allocator, options.project orelse "pkg.yaml", @errorName(err));
-    };
+fn reportOperationFailure(context: Context, operation: []const u8, err: anyerror, flush: bool) !Status {
+    if (err == error.OutOfMemory or err == error.Canceled) return err;
 
-    const diagnostic = self.loaded.diagnostic orelse return null;
+    const failure = try rules.compilation_operation_failure.executeIn(context.allocator, &.{
+        .path = context.options.input,
+        .operation = operation,
+        .reason = @errorName(err),
+    });
 
-    return try stageFailure(allocator, null, diagnostic);
+    try context.stderr.writeAll(failure);
+    if (flush) try context.stderr.flush();
+
+    return .failed;
 }
 
 fn runLibraryProof(self: *State) !Status {
-    const context = &self.context;
-
-    const result = executeLibraryProof(self) catch |err| {
-        if (err == error.OutOfMemory or err == error.Canceled) return err;
-        try context.stderr.print("{s}: public module verification: {s}\n", .{ context.options.input, @errorName(err) });
-        try context.stderr.flush();
-
-        return .failed;
-    };
-
-    return result;
+    return executeLibraryProof(self) catch |err| reportOperationFailure(self.context, "public module verification", err, true);
 }
 
 fn runLibraryBuild(self: *State, manifest: bool) !Status {
-    const context = &self.context;
-
-    const result = executeLibraryBuild(self, manifest) catch |err| {
-        if (err == error.OutOfMemory or err == error.Canceled) return err;
-        try context.stderr.print("{s}: library build: {s}\n", .{ context.options.input, @errorName(err) });
-        try context.stderr.flush();
-
-        return .failed;
-    };
-
-    return result;
+    return executeLibraryBuild(self, manifest) catch |err| reportOperationFailure(self.context, "library build", err, true);
 }
 
-const LibraryBuild = struct {
-    configured: Loaded,
+pub const LibraryResources = struct {
     fallback: [1]Export = undefined,
     analyzed: ?@import("../library/analyze.zig").Result = null,
     library: ?compiler.library.Result = null,
     sources: std.ArrayList(compiler.project.Source) = .empty,
     bundle: ?compiler.zig.LibraryBundle = null,
     native: Loaded = undefined,
-    staging: ?[]const u8 = null,
-    managed_paths: []const []const u8 = &.{},
-    pub fn deinit(self: *LibraryBuild, context: *const Context) void {
-        if (self.staging) |path| std.Io.Dir.cwd().deleteTree(context.io, path) catch {};
+    fn deinit(self: *LibraryResources, allocator: std.mem.Allocator) void {
         if (self.bundle) |*bundle| bundle.deinit();
 
-        self.sources.deinit(context.allocator);
+        self.sources.deinit(allocator);
 
         if (self.library) |*library| library.deinit();
         if (self.analyzed) |*result| result.deinit();
@@ -269,37 +255,61 @@ const LibraryBuild = struct {
 fn executeLibraryBuild(self: *State, manifest: bool) !Status {
     const context = &self.context;
     const rule = rules.library_build;
-    self.library_build = .{ .configured = self.loaded };
+    var build: LibraryResources = .{};
 
-    defer {
-        self.library_build.?.deinit(context);
+    defer build.deinit(context.allocator);
 
-        self.library_build = null;
-    }
+    var arena = std.heap.ArenaAllocator.init(context.backing);
+
+    defer arena.deinit();
+
+    var stores: rules.@"library_build.State" = .{ .arena = &arena };
+
+    defer stores.deinit();
+
+    try stores.initialize();
+
+    defer if (stores.store_0.*.path.len != 0) {
+        std.Io.Dir.cwd().deleteTree(context.io, stores.store_0.*.path) catch {};
+    };
 
     const cache_digest = @import("cache_identity").digest();
-    var input = (try rules.initial_library_build.executeIn(context.allocator, &.{ .has_exports = self.loaded.config.exports.len != 0, .fallback_entry = if (manifest) self.loaded.config.entry else self.loaded.project.entry, .watching = context.watch != null, .project_root = self.loaded.project.root_dir, .cache_digest = &cache_digest, .cwd = self.inputs().?.cwd })).*;
+
+    var input = (try rules.initial_library_build.executeIn(arena.allocator(), &.{
+        .has_exports = self.loaded.config.exports.len != 0,
+        .fallback_entry = if (manifest) self.loaded.config.entry else self.loaded.project.entry,
+        .watching = context.watch != null,
+        .project_root = self.loaded.project.root_dir,
+        .cache_digest = &cache_digest,
+        .cwd = self.inputs().?.cwd,
+        .output = context.options.output.?,
+    })).*;
+
     const emit = @import("emit.zig");
     var random: [16]u8 = undefined;
-    const build = &self.library_build.?;
 
     while (true) {
-        const step = try rule.executeIn(context.allocator, &input);
+        const step = try rule.executeIn(arena.allocator(), &input, &stores, context.io);
+
+        if (step.notice) |notice| try context.stderr.writeAll(notice);
+        if (step.statistics) |statistics| try context.stderr.writeAll(statistics);
 
         input.stage = step.stage;
 
         switch (step.stage) {
             .Start => unreachable,
             .Analyze => {
+                var configured = self.loaded;
+
                 if (step.fallback) |fallback| {
                     build.fallback = .{.{ .path = fallback.path, .source = fallback.source }};
-                    build.configured.config.exports = &build.fallback;
+                    configured.config.exports = &build.fallback;
                 }
 
                 build.analyzed = try @import("../library/analyze.zig").run(context.allocator, .{
                     .io = context.io,
                     .backing = context.backing,
-                    .loaded = build.configured,
+                    .loaded = configured,
                     .writer = context.stderr,
                     .inputs = self.inputs().?,
                     .parse_cache = if (context.watch) |attempt| attempt.parse_cache else null,
@@ -311,8 +321,8 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
             .Link => build.library = try build.analyzed.?.link(context.allocator),
             .CollectSources => build.sources = try build.analyzed.?.collectSources(context.allocator),
             .OpenGeneration => self.generation = try compiler.zig.GenerationCache.initPersistent(context.allocator, context.io, step.generation_path.?, cache_digest),
-            .Emit => input.accepted = try emit.generateLibraryBundle(self),
-            .ReportGeneration => try emit.reportGeneration(if (self.generation) |*cache| cache else null, context),
+            .Emit => input.accepted = try emit.generateLibraryBundle(self, &build),
+            .ReadGeneration => input.generation_stats = try emit.finishCompilationGeneration(arena.allocator(), self, context.options.cache_stats),
             .ResolveToolchain => self.paths = try toolchain.resolve(context.io, context.allocator, context.environment),
             .ResolveProject => {
                 var publication = self.loaded;
@@ -325,25 +335,21 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
 
                 input.random = &random;
             },
-            .StageFiles => {
-                const staging = step.staging.?;
+            .StageFiles => input.managed_paths = try @import("../library/publish.zig").write(.{
+                .io = context.io,
+                .allocator = context.allocator,
+                .backing = context.backing,
+                .directory = step.staging.?,
+                .library = &build.library.?,
+                .bundle = &build.bundle.?,
+                .loaded = &build.native,
+                .inputs = self.inputs().?,
+            }),
+            .Publish => {
+                const plan = step.publication.?;
 
-                try std.Io.Dir.cwd().createDirPath(context.io, staging);
-
-                build.staging = staging;
-
-                build.managed_paths = try @import("../library/publish.zig").write(.{
-                    .io = context.io,
-                    .allocator = context.allocator,
-                    .backing = context.backing,
-                    .directory = build.staging.?,
-                    .library = &build.library.?,
-                    .bundle = &build.bundle.?,
-                    .loaded = &build.native,
-                    .inputs = self.inputs().?,
-                });
+                input.accepted = try emit.publishLibrary(self, plan.destination, plan.staging, plan.managed_paths) orelse return .failed;
             },
-            .Publish => input.accepted = try emit.publishLibrary(self) orelse return .failed,
             .Done => return step.completed orelse switch (step.failure.?) {
                 inline else => |failure| @field(anyerror, @tagName(failure)),
             },
@@ -436,15 +442,7 @@ fn readDependencies(allocator: std.mem.Allocator, self: *State, source: []const 
     if (cache) self.storage = try Disk.init(context.io, context.allocator, context.backing, self.loaded.project.root_dir);
 
     const result = try allocator.create(Dependencies);
-
-    const detected = sources.readDetectingRx(context.io, context.allocator, source, self.loaded.project, self.watchingParses() orelse &self.semantic.?.parse_cache, self.inputs(), &self.libraries.?) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-
-        const path = self.libraries.?.failure_path orelse context.options.input;
-        result.* = .{ .has_rx = false, .has_compiled_libraries = false, .source_count = 0, .project_root = self.loaded.project.root_dir, .failure = try stageFailure(allocator, path, @errorName(err)) };
-
-        return result;
-    };
+    const detected = try sources.readDetectingRx(context.io, context.allocator, source, self.loaded.project, self.watchingParses() orelse &self.semantic.?.parse_cache, self.inputs(), &self.libraries.?);
 
     self.sources = detected.sources;
 
@@ -463,7 +461,6 @@ fn readDependencies(allocator: std.mem.Allocator, self: *State, source: []const 
         .has_compiled_libraries = !detected.has_rx and self.loaded.project.compiled_libraries.len != 0,
         .source_count = self.sources.len,
         .project_root = self.loaded.project.root_dir,
-        .failure = null,
     };
 
     return result;

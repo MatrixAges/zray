@@ -1,0 +1,104 @@
+<Module>
+    <Type from="model" as="Package" />
+
+    <Args in={Package.Command} out={Package.Report} />
+
+    <Switch on={$in.action}>
+        <Case value={Package.Action.PackageInstall}>
+            <If on={$in.install != null}>
+                <If on={$in.install.valid}>
+                    <Call
+                        module="../../store/install/run"
+                        in={{
+                            options: $in.install,
+                            embedded_index: $in.source,
+                            limit: $in.limit,
+                            cache_environment: $in.cache_environment
+                        }}
+                    />
+
+                    <Call
+                        fn="install_report"
+                        in={{
+                            path: $in.install.path,
+                            result: $ctx.run
+                        }}
+                    />
+
+                    <Return value={$ctx.install_report} />
+                </If>
+            </If>
+        </Case>
+
+        <Case value={Package.Action.PackageInit}>
+            <Call module="../manifest/init/render" in={$in.args} />
+
+            <If on={$ctx.render.valid}>
+                <If on={$ctx.render.body != null}>
+                    <Call
+                        fn="index.createManifestExclusive"
+                        in={[
+                            $in.manifest,
+                            $ctx.render.body
+                        ]}
+                    />
+
+                    <Call fn="init_report" />
+
+                    <Return value={$ctx.init_report} />
+                </If>
+
+                <Call fn="init_report" in={$ctx.render.diagnostic} />
+
+                <Return value={$ctx.init_report} />
+            </If>
+        </Case>
+    </Switch>
+
+    <If
+        on={$in.action == Package.Action.PackageIndex ||
+            $in.action == Package.Action.PackageResolve}
+    >
+        <Call
+            module="../install/registry_command/resolve"
+            in={$in.pick([
+                "source",
+                "path",
+                "limit",
+                "name",
+                "range"
+            ])}
+        />
+
+        <Return
+            value={{
+                ...$ctx.resolve,
+                success: $ctx.resolve.body != null
+            }}
+        />
+    </If>
+
+    <If
+        on={$in.action == Package.Action.PackageInspect ||
+            $in.action == Package.Action.PackageGraph ||
+            $in.action == Package.Action.PackageWorkspace}
+    >
+        <Call
+            module="../graph/command"
+            in={{
+                path: $in.manifest,
+                graph: $in.action == Package.Action.PackageGraph,
+                inspect: $in.action == Package.Action.PackageInspect,
+                limit: $in.limit
+            }}
+        />
+
+        <Call fn="display_report" />
+
+        <Return value={$ctx.display_report} />
+    </If>
+
+    <Call fn="usage" in={$in.action} />
+
+    <Return value={$ctx.usage} />
+</Module>

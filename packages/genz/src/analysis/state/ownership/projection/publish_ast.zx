@@ -11,7 +11,16 @@ import type { PublishAst as Input, Published as Output } from "./execute_model"
 export type { Published as Output } from "./execute_model"
 
 export default function (in: Input): Output {
-    const { writer, output } = in
+    const [writer, root, output] = in
+
+    if (output == null) {
+        return {
+            root,
+            binding: 0,
+            body: 0
+        }
+    }
+
     const { result } = output
 
     requireAllocation(result.valid)

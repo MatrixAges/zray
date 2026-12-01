@@ -18,42 +18,10 @@
     <If on={$ctx.read_selection != null}>
         <Call module="../../../selection/check" in={$ctx.read_selection} />
 
-        <If on={!$ctx.check.coverage.valid}>
-            <Call
-                fn="stage"
-                in={{
-                    step: Operation.Step.RejectSelection,
-                    message: "Switch.on requires an enum, integer, bool or string"
-                }}
-                setter={[$store.operations.effect]}
-            />
-        </If>
+        <Call fn="cases/diagnostic" />
 
-        <If on={$ctx.check.failure.index != null}>
-            <If on={$ctx.check.failure.duplicate}>
-                <Call
-                    fn="stage"
-                    in={{
-                        step: Operation.Step.RejectSelection,
-                        row: $ctx.check.failure.index,
-                        message: "duplicate Switch case value",
-                        name_error: true
-                    }}
-                    setter={[$store.operations.effect]}
-                />
-
-                <Else>
-                    <Call
-                        fn="stage"
-                        in={{
-                            step: Operation.Step.RejectSelection,
-                            row: $ctx.check.failure.index,
-                            message: "Case.value must be a literal or enum member"
-                        }}
-                        setter={[$store.operations.effect]}
-                    />
-                </Else>
-            </If>
+        <If on={$ctx.diagnostic != null}>
+            <Call fn="stage" in={$ctx.diagnostic} setter={[$store.operations.effect]} />
         </If>
 
         <Return value={$ctx.check.coverage.exhaustive} />

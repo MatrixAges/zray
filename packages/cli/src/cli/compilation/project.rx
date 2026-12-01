@@ -4,13 +4,28 @@
 
     <Args in={Compile.Request} out={Compile.Outcome} />
 
-    <If on={$in.project_failure != null}>
-        <Call fn="stage_diagnostic" in={$in.project_failure} />
+    <If on={$in.project_error != null}>
+        <Call
+            fn="stage_diagnostic"
+            in={{
+                path: $in.project_path,
+                message: $in.project_error
+            }}
+        />
 
         <Return
             value={{
                 status: IO.Status.Failed,
                 diagnostic: $ctx.stage_diagnostic
+            }}
+        />
+    </If>
+
+    <If on={$in.project_diagnostic != null}>
+        <Return
+            value={{
+                status: IO.Status.Failed,
+                diagnostic: `${$in.project_diagnostic}\n`
             }}
         />
     </If>

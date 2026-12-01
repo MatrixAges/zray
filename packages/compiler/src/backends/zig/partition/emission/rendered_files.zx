@@ -1,0 +1,25 @@
+import renderedFile from "./rendered_file"
+
+import type { File } from "./render_model"
+
+export type Input = [u64, u8[][], File?]
+
+export type Output = File[]
+
+export default function (in: Input): Output {
+    const [destination, chunks, root] = in
+
+    const file = renderedFile([
+        destination,
+        chunks
+    ])
+
+    if (root != null) {
+        return [
+            file,
+            root
+        ]
+    }
+
+    return [file]
+}

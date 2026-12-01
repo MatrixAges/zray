@@ -1,0 +1,27 @@
+import type { Request } from "../../entry/model"
+import type { Input as Environment } from "../../toolchain/cache/model"
+import type { Output as Graph } from "../graph/command_model"
+import type { Output as InstallOptions } from "../install/options"
+
+export { Action } from "../../entry/model"
+
+export type Input = {
+    request: Request,
+    args: string[],
+    source: u8[],
+    limit: u64,
+    cache_environment: Environment
+}
+
+export type Command = Input.Omit("request") & Request & {
+    manifest: string,
+    install?: InstallOptions
+}
+
+export type Report = {
+    success: bool,
+    body?: string,
+    diagnostic?: string,
+    graph?: Graph,
+    out_of_memory?: bool
+}

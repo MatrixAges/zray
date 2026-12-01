@@ -3,9 +3,7 @@ const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const aggregate = @import("../aggregate.zig");
-const object_fields = @import("../aggregate.zig").ObjectFields;
 const operands = @import("../aggregate.zig").Operands;
-const borrowed_argument = BorrowedArgument;
 const Route = enum { Existing, Object, Tuple, Call };
 
 pub fn borrow(self: *Lower, body: anytype, id: ir.ExprId) Lower.Error!node.ExpressionId {
@@ -20,7 +18,7 @@ pub fn borrow(self: *Lower, body: anytype, id: ir.ExprId) Lower.Error!node.Expre
 
             const layout = try @import("../types.zig").get(self, self.abi_layouts, expression.type_id);
 
-            return borrowed_argument.lower(self, body, .{ .tuple = .{ .layout = layout, .values = values } });
+            return bindAddress(self, body, try self.cast(layout, try self.builder.expression(.{ .tuple = values })));
         },
         .Call => {
             const invocation = self.program.expression(id).value.call;
@@ -90,31 +88,24 @@ fn object(self: *Lower, body: anytype, id: ir.ExprId) Lower.Error!node.Expressio
     }
 
     const field_names = self.program.typeOf(expression.type_id).object.names;
-    const fields = try object_fields.allocate(self, temporary, value.fields.len);
+    const fields = try self.allocator.alloc(node.Field, value.fields.len);
 
     for (0..value.fields.len) |index| {
         const field = value.fields.at(index);
 
-        fields[index] = object_fields.operand(field_names, field.index, try existing(self, body, field.value));
+        fields[index] = .{ .name = field_names[field.index], .value = try existing(self, body, field.value) };
     }
 
-    try operands.retire(self, temporary, body, .{
+    try operands.retire(self, body, .{
         .evaluation = value.evaluation,
         .prior = counts,
         .references = evaluated,
     });
 
     const object_type = try @import("../types.zig").get(self, self.abi_layouts, expression.type_id);
+    const object_value = try self.builder.expression(.{ .object = .{ .type_expr = object_type, .fields = fields } });
 
-    return borrowed_argument.lower(self, body, .{ .object = .{
-        .scratch = temporary,
-        .request = .{
-            .type_expr = object_type,
-            .names = field_names,
-            .indices = value.fields.indices,
-            .fields = fields,
-        },
-    } });
+    return bindAddress(self, body, object_value);
 }
 
 fn existing(self: *Lower, body: anytype, id: ir.ExprId) Lower.Error!node.ExpressionId {
@@ -128,23 +119,10 @@ fn existing(self: *Lower, body: anytype, id: ir.ExprId) Lower.Error!node.Express
     return @import("../state_value/conversion.zig").convert(self, body, type_id, bound, .borrow);
 }
 
-const BorrowedArgument = struct {
-    pub const Source = union(enum) {
-        value: node.ExpressionId,
-        tuple: struct { layout: node.ExpressionId, values: []const node.ExpressionId },
-        object: struct { request: object_fields.Request, scratch: std.mem.Allocator },
-    };
-    pub fn lower(self: *Lower, body: anytype, source: Source) Lower.Error!node.ExpressionId {
-        comptime std.debug.assert(!@import("genz_options").generated_analysis);
+fn bindAddress(self: *Lower, body: anytype, value: node.ExpressionId) Lower.Error!node.ExpressionId {
+    comptime std.debug.assert(!@import("genz_options").generated_analysis);
 
-        const value = switch (source) {
-            .value => |value| value,
-            .tuple => |tuple| try self.cast(tuple.layout, try self.builder.expression(.{ .tuple = tuple.values })),
-            .object => |fields| try object_fields.lower(self, fields.scratch, fields.request),
-        };
+    const reference = try aggregate.bind(self, body, value);
 
-        const reference = try aggregate.bind(self, body, value);
-
-        return self.builder.expression(.{ .address_of = reference });
-    }
-};
+    return self.builder.expression(.{ .address_of = reference });
+}

@@ -100,29 +100,48 @@
 
     <If on={$ctx.task.prepare_body_call.loop_call}>
         <Call
-            module="emit_loop"
+            module="prepare_loop"
             in={$ctx.task.prepare_body_call.field_condition}
         />
-
-        <Return value={$ctx.emit_loop} />
     </If>
 
     <Task name="emit_body_call" out={$ctx.read_id}>
         <Call
             fn="../stage"
             in={{
-                step: Publication.Step.ResolveStores
+                step: Publication.Step.ResolveStores,
+                looped: $ctx.task.prepare_body_call.loop_call
             }}
             setter={[$store.publication.effect]}
         />
 
-        <Call
-            fn="../stage"
-            in={{
-                step: Publication.Step.EmitCall
-            }}
-            setter={[$store.publication.effect]}
-        />
+        <Call fn="../read_call" in={$store.publication.effect} />
+
+        <If on={$ctx.read_call.call_request != null}>
+            <Call
+                module="../../../linking/call/publish"
+                in={$ctx.read_call.call_request}
+            />
+
+            <Call
+                fn="../stage"
+                in={{
+                    step: Publication.Step.EmitCall,
+                    linked_call: $ctx.publish
+                }}
+                setter={[$store.publication.effect]}
+            />
+
+            <Else>
+                <Call
+                    fn="../stage"
+                    in={{
+                        step: Publication.Step.RejectBlock
+                    }}
+                    setter={[$store.publication.effect]}
+                />
+            </Else>
+        </If>
 
         <Call fn="../read_id" in={$store.publication.effect} />
     </Task>

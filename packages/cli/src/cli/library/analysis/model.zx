@@ -16,6 +16,7 @@ export type Input = {
     export_count: u64,
     exports: Exports,
     compiled?: CompiledInput,
+    artifact?: string,
     index: u64,
     entry?: Entry,
     inference?: Inference,
@@ -54,7 +55,7 @@ export type Result = {
 
 export type Step = {
     phase: Phase,
-    compiled?: CompiledSelection,
+    compiled?: CompiledLoad,
     index?: u64,
     entry?: Entry,
     result?: Result
@@ -62,4 +63,10 @@ export type Step = {
 
 export type Turn = Step & {
     next: Input
+}
+
+export type CompiledLoad = {
+    artifact: string,
+    inventory?: string,
+    selection: CompiledSelection
 }

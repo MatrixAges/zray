@@ -3,7 +3,7 @@ import type { Table } from "core/type_table/model"
 import type { Query } from "../../state/queries/model"
 import type { Layout } from "../../types/layout"
 import type { Output as Initial } from "../initial/model"
-import type { Action, Input as Facts, Mode, Representation } from "./model"
+import type { Action, Admission, Input as Facts, Mode } from "./model"
 
 export { Action } from "./model"
 
@@ -34,6 +34,7 @@ export type Request = {
     mode: Mode,
     state_active: bool,
     consumer?: Consumer,
+    fields_allowed: bool,
     postcondition: bool
 }
 
@@ -43,7 +44,8 @@ export type Progress = Request.Omit(
     "subject",
     "mode",
     "state_active",
-    "consumer"
+    "consumer",
+    "fields_allowed"
 ) & {
     type_id: u32,
     state_type: u32,
@@ -54,6 +56,6 @@ export type Progress = Request.Omit(
 }
 
 export type Output = Initial & {
-    representation: Representation,
+    admission: Admission,
     forwarded?: u32
 }

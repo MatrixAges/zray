@@ -160,11 +160,16 @@ fn Delivery(comptime State: type) type {
                 .NativeBody => try emitFunctionModuleBody(frame, .Native),
                 .RegularBody => try emitFunctionModuleBody(frame, .Regular),
                 .ValueBody => try emitFunctionModuleBody(frame, .Value),
-                .TakeRequest => receipt.request = @fromBackingInt(@backingInt(requests.takeModuleFunction(frame))),
+                .TakeRequest => {
+                    const form = requests.takeModuleFunction(frame);
+
+                    receipt.request = @fromBackingInt(@backingInt(form));
+                    receipt.request_id = if (form != .Done) @backingInt(frame.requests.?.current.id) else null;
+                },
                 .RequestedNative => try requests.emitRequestedNative(frame),
-                .RequestedOpen => try requests.openRequestedFunction(frame),
-                .RequestedRegular => try requests.emitRequestedBody(frame, false),
-                .RequestedValue => try requests.emitRequestedBody(frame, true),
+                .RequestedOpen => try requests.openRequestedFunction(frame, operation.function_name.?),
+                .RequestedRegular => try requests.emitRequestedBody(frame, operation.function_name.?, false),
+                .RequestedValue => try requests.emitRequestedBody(frame, operation.function_name.?, true),
                 .RequestedPublish => requests.publishRequestedFunction(frame),
             }
 
@@ -342,7 +347,8 @@ pub const RequestDelivery = struct {
 
         try frame.output.append(lowering.allocator, try @import("../../external.zig").lower(lowering, &signature, index));
     }
-    pub fn openRequestedFunction(frame: *Frame) Error!void {
+
+    fn openRequestedFunction(frame: *Frame, pending_name: []const u8) Error!void {
         const state = frame.requests.?;
         const self = frame.lowering;
         const helper = &state.selected;
@@ -353,7 +359,7 @@ pub const RequestDelivery = struct {
 
         context.selectPlan(helper, id);
 
-        helper.pending_name = try std.fmt.allocPrint(self.allocator, "zx_pending_{d}", .{@backingInt(id)});
+        helper.pending_name = pending_name;
 
         try context.reserve(helper);
 
@@ -374,16 +380,9 @@ pub const RequestDelivery = struct {
     pub fn emitRequestedStore(frame: *Frame) Error!void {
         return @import("emission.zig").emitPendingStore(&frame.requests.?.selected, &frame.output);
     }
-    pub fn emitRequestedBody(frame: *Frame, value: bool) Error!void {
-        const state = frame.requests.?;
-        const helper = &state.selected;
-        const variant: Requests.Variant = if (value) .value else .regular;
-        const name = try variant.name(helper.allocator, state.current.id);
-
-        const declaration = switch (variant) {
-            .regular => try helper.function(name, false),
-            .value => try helper.functionValue(name),
-        };
+    fn emitRequestedBody(frame: *Frame, name: []const u8, value: bool) Error!void {
+        const helper = &frame.requests.?.selected;
+        const declaration = if (value) try helper.functionValue(name) else try helper.function(name, false);
 
         try frame.output.append(helper.allocator, declaration);
     }
@@ -397,7 +396,6 @@ pub const RequestDelivery = struct {
             self.uses_parallel = self.uses_parallel or helper.uses_parallel;
         }
     }
-
     pub fn drainSeed(frame: *Frame) Error!void {
         while (true) {
             const form = takeModuleFunction(frame);
@@ -406,9 +404,18 @@ pub const RequestDelivery = struct {
                 .Done => return,
                 .Native => try emitRequestedNative(frame),
                 .FirstRegular, .Regular, .FirstValue, .Value => {
-                    try openRequestedFunction(frame);
+                    const id = frame.requests.?.current.id;
+                    const owner = frame.lowering.allocator;
+                    const pending_name = try std.fmt.allocPrint(owner, "zx_pending_{d}", .{@backingInt(id)});
+
+                    try openRequestedFunction(frame, pending_name);
+
                     if (form == .FirstRegular or form == .FirstValue) try emitRequestedStore(frame);
-                    try emitRequestedBody(frame, form == .Value or form == .FirstValue);
+
+                    const value = form == .Value or form == .FirstValue;
+                    const variant: Requests.Variant = if (value) .value else .regular;
+
+                    try emitRequestedBody(frame, try variant.name(owner, id), value);
 
                     publishRequestedFunction(frame);
                 },

@@ -1,0 +1,19 @@
+import type { Input as Request, BodySelection as Output } from "./model"
+import type { Mappings } from "./publication/source_model"
+
+export type Input = [Request, Mappings]
+
+export default function (in: Input): Output {
+    const [request, mappings] = in
+
+    return {
+        ...request.pick([
+            "functions",
+            "entry",
+            "file",
+            "max_offset"
+        ]),
+        body: request.prepared.body,
+        mappings
+    }
+}

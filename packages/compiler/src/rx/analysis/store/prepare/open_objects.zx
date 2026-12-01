@@ -1,15 +1,16 @@
-import type { Effect } from "./effect"
+import type { Output as Fields } from "../layout/model"
 import type { Objects as Output, Table } from "./model"
 
-export type Input = [Effect, Table, string]
+export type Input = [Table, Fields, string]
 
 export default function (in: Input): Output {
-    const [effect, table, owner] = in
+    const [table, fields, owner] = in
 
     return {
         table,
+        fields,
         owner,
-        count: effect.count ?? 0,
+        count: table.starts.length,
         row: 0
     }
 }

@@ -1,0 +1,20 @@
+import type { Event } from "./model"
+import type { Request, Scan as Output } from "./workflow"
+
+export type Input = [Request, Event[]]
+
+export default function (in: Input): Output {
+    const [request, events] = in
+    const { control, active, shape } = request
+
+    return {
+        control,
+        active,
+        saved: [],
+        events,
+        call_ids: shape.steps.firsts,
+        selected: null,
+        row: 0,
+        offset: 0
+    }
+}

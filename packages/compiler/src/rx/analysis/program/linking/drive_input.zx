@@ -1,0 +1,31 @@
+import type { Input as Output } from "./open"
+import type { Initial, Request } from "./workflow"
+
+export type Input = [Request, Initial]
+
+export default function (in: Input): Output {
+    const [source, initial] = in
+    const { data } = source.operands
+    const { rows, bindings, count, first } = initial
+
+    return {
+        columns: {
+            kinds: data.kinds,
+            payloads: data.payloads,
+            rows,
+            literals: source.literal_bases,
+            base: source.plan.base,
+            count
+        },
+        operands: {
+            ...source.operands,
+            mapping: rows,
+            symbols: {
+                bindings,
+                locals_base: source.scope.target_names.length,
+                count: source.source.names.values.length
+            }
+        },
+        first
+    }
+}

@@ -3,7 +3,8 @@ const zx = @import("zx");
 const syntax = zx.syntax.borrow;
 const generated = @import("lint_source");
 const Request = std.meta.Child(generated.Input);
-const BorrowedRequest = std.meta.Child(@typeInfo(@TypeOf(generated.executeValue)).@"fn".param_types[1].?);
+const BorrowedParam = @typeInfo(@TypeOf(generated.executeValue)).@"fn".param_types[1].?;
+const BorrowedRequest = if (@typeInfo(BorrowedParam) == .pointer) std.meta.Child(BorrowedParam) else BorrowedParam;
 const BorrowedOutput = @typeInfo(@typeInfo(@TypeOf(generated.executeValue)).@"fn".return_type.?).error_union.payload;
 const EditRows = @typeInfo(@FieldType(Request, "edits")).optional.child;
 const AbiEdit = std.meta.Child(std.meta.Elem(EditRows));
@@ -120,7 +121,7 @@ pub fn formatView(allocator: std.mem.Allocator, source: []const u8, _: anytype, 
 }
 
 fn execute(temporary: std.mem.Allocator, request: BorrowedRequest) std.mem.Allocator.Error!BorrowedOutput {
-    return generated.executeValue(temporary, &request) catch |err| switch (err) {
+    return generated.executeValue(temporary, if (@typeInfo(BorrowedParam) == .pointer) &request else request) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };
@@ -128,6 +129,7 @@ fn execute(temporary: std.mem.Allocator, request: BorrowedRequest) std.mem.Alloc
 
 fn prepareView(temporary: std.mem.Allocator, apply: bool, source: []const u8, view: anytype, contracts: anytype, body: anytype) std.mem.Allocator.Error!BorrowedRequest {
     const indexed = @TypeOf(view) != void and @hasField(@TypeOf(view), "storage");
+    const HeaderField = @typeInfo(@FieldType(BorrowedRequest, "header")).optional.child;
     var tree: @FieldType(BorrowedRequest, "tree") = null;
 
     if (comptime indexed) {
@@ -146,7 +148,7 @@ fn prepareView(temporary: std.mem.Allocator, apply: bool, source: []const u8, vi
         .apply = apply,
         .source = source,
         .edits = null,
-        .header = if (comptime indexed) zx.columns.pointer(@typeInfo(@FieldType(BorrowedRequest, "header")).optional.child, view.storage) else null,
+        .header = if (comptime indexed) (if (comptime @typeInfo(HeaderField) == .pointer) zx.columns.pointer(HeaderField, view.storage) else zx.columns.view(HeaderField, view.storage.*)) else null,
         .tree = tree,
     };
 }
@@ -156,9 +158,10 @@ pub fn checkIndexedExpression(text: []const u8, expression: anytype) ?zx.Diagnos
 }
 
 fn borrowedTree(allocator: std.mem.Allocator, context: anytype, root: ?u64) std.mem.Allocator.Error!@FieldType(BorrowedRequest, "tree") {
-    const result = try allocator.create(std.meta.Child(@typeInfo(@FieldType(BorrowedRequest, "tree")).optional.child));
+    const TreeField = @typeInfo(@FieldType(BorrowedRequest, "tree")).optional.child;
+    const TreeValue = if (@typeInfo(TreeField) == .pointer) std.meta.Child(TreeField) else TreeField;
 
-    result.* = zx.columns.view(@TypeOf(result.*), .{
+    const value = zx.columns.view(TreeValue, .{
         .root = root,
         .blocks = context.storage.blocks,
         .expressions = context.storage.expressions,
@@ -169,6 +172,12 @@ fn borrowedTree(allocator: std.mem.Allocator, context: anytype, root: ?u64) std.
         .expression_order = context.order.expressions,
         .edges = context.order.edges,
     });
+
+    if (comptime @typeInfo(TreeField) != .pointer) return value;
+
+    const result = try allocator.create(TreeValue);
+
+    result.* = value;
 
     return result;
 }

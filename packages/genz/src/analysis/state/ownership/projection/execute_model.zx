@@ -1,5 +1,4 @@
 import type { AstWriter, OwnershipRequest } from "ast_rows"
-import type { Lowering } from "lowering_host"
 import type { Facts } from "../model"
 import type { Output } from "./model"
 import type { Input as Prepare } from "./prepare/model"
@@ -20,11 +19,7 @@ export type Request =
         key: u8[]
     }
 
-export type PublishAst = {
-    frame: Lowering,
-    writer: AstWriter,
-    output: Output
-}
+export type PublishAst = [AstWriter, u32, Output?]
 
 export type Published = {
     root: u32,

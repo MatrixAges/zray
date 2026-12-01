@@ -6,9 +6,7 @@ const Memo = @import("memo.zig");
 const Slots = @import("slots.zig");
 const Summaries = @import("summaries.zig");
 const Bodies = @import("program/bodies.zig");
-const generated = @import("genz_options").generated_analysis;
 const compute = @import("program/visits.zig").Analysis.Compute;
-const Window = @import("work.zig").Round.Window;
 const BodyRows = @import("memo.zig").BodyRows;
 const Error = std.mem.Allocator.Error;
 const Self = @This();
@@ -30,7 +28,8 @@ recursive: []const bool,
 dirty: []bool,
 /// A round publishes only one kind of result. It drains its workers before the table changes kind.
 results: []Result,
-memo_rows: if (generated) BodyRows else void = if (generated) undefined else {},
+
+memo_rows: BodyRows = undefined,
 const result_size = @max(@sizeOf(Settled), @sizeOf(Demanded), @sizeOf(Function.Plan));
 const result_alignment = @max(@alignOf(Settled), @alignOf(Demanded), @alignOf(Function.Plan));
 
@@ -72,58 +71,6 @@ pub fn finish(self: *Self) void {
     self.pool.drain();
     self.pool.forget();
     Schedule.reset(self.states, self.dirty);
-}
-
-/// Queues the bodies of `indices` that have no analysis ahead or one that a summary change made stale, skipping those
-/// whose result the memo already holds.
-pub fn requestSeed(self: *Self, comptime kind: Memo.Kind, memo: *Memo, indices: Window) Error!void {
-    const workers = self.pool.count();
-
-    if (workers == 0 or indices.first.len == 0) return;
-    if (kind != .planned) return self.offer(kind, true, memo, indices, workers);
-
-    switch (memo.persistent) {
-        inline else => |persistent| try self.offer(kind, persistent, memo, indices, workers),
-    }
-}
-
-fn offer(self: *Self, comptime kind: Memo.Kind, comptime persistent: bool, memo: *Memo, indices: Window, workers: usize) Error!void {
-    var first: usize = 0;
-
-    while (Schedule.scan(self.states, self.dirty, self.recursive, indices, first, workers)) |pos| {
-        const index: usize = @intCast(indices.at(pos));
-
-        first = pos + 1;
-
-        if (kind != .planned or persistent) {
-            if (try memo.holds(kind, self.summaries, self.bodies.state(self.summaries, index))) {
-                _ = Schedule.transition(self.states, index, .Hold);
-
-                continue;
-            }
-        }
-
-        _ = Schedule.transition(self.states, index, .Queue);
-
-        if (!self.pool.submit(@intCast(index))) {
-            // An older ring entry can claim the new reservation before submit observes a full ring.
-            _ = Schedule.transition(self.states, index, .Withdraw);
-
-            return;
-        }
-    }
-}
-
-/// The result analyzed ahead for body `index` if every level it read still holds; waits while it is analyzed.
-pub fn take(self: *Self, comptime kind: Memo.Kind, index: usize) Error!?Found(kind) {
-    if (self.pool.count() == 0) return null;
-    if (!try Schedule.take(self.states, self.dirty, index)) return null;
-
-    const found = self.resultSlot(kind, index).*;
-
-    if (kind != .planned and !Function.unchanged(self.summaries, found.reads)) return null;
-
-    return found;
 }
 
 /// Where the calling thread builds the passes over a body it analyzes itself.
@@ -169,7 +116,7 @@ fn Task(comptime kind: Memo.Kind) type {
             if (kind == .demanded) {
                 // A speculative demand can replace its own growth views before the foreground adopts them.
                 const current = &self.bodies.units[index].growth;
-                growth = if (generated) current.* else try current.clone(input.scratch);
+                growth = current.*;
                 input.growth = &growth;
             }
 
@@ -204,9 +151,7 @@ pub const Schedule = struct {
     fn cells(words: []u32) []std.atomic.Value(State) {
         return @ptrCast(words);
     }
-    pub fn scan(words: []u32, dirty: []bool, recursive: []const bool, indices: @import("work.zig").Round.Window, first: usize, workers: usize) ?usize {
-        const end = @min(indices.first.len + indices.second.len, workers * 16);
-
+    pub fn scan(words: []u32, dirty: []bool, recursive: []const bool, indices: @import("work.zig").Round.Window, first: usize, end: usize) ?usize {
         for (first..end) |pos| {
             const index = indices.at(pos);
 

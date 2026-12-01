@@ -6,50 +6,19 @@
 
     <Store from="unification" as="unification" />
 
+    <Call fn="commit_input" in={$in} />
+
+    <Call module="../unification/commit" />
+
     <Call
         fn="stage"
         in={{
-            step: Unification.Step.PublishShape,
+            step: Unification.Step.Publish,
             parent: $in.frame.parent,
             child: $in.frame.child,
             kind: $in.frame.kind,
             argument: $in.frame.argument,
-            members: $in.members
-        }}
-        setter={[$store.unification.effect]}
-    />
-
-    <Call
-        fn="constraint_pair"
-        in={$in.frame.pick([
-            "first_allowed",
-            "second_allowed",
-            "first_fallback",
-            "second_fallback"
-        ])}
-    />
-
-    <Call
-        module="../unification/commit"
-        in={{
-            graph: {
-                parents: $in.view.parents,
-                kinds: $in.view.graph.kinds,
-                arguments: $in.view.graph.arguments,
-                allowed: $in.view.allowed,
-                type_kinds: $in.view.types.kinds,
-                type_arguments: $in.view.types.first
-            },
-            parent: $in.frame.parent,
-            ...$ctx.constraint_pair
-        }}
-    />
-
-    <Call
-        fn="stage"
-        in={{
-            step: Unification.Step.PublishConstraints,
-            parent: $in.frame.parent,
+            members: $in.members,
             ...$ctx.commit
         }}
         setter={[$store.unification.effect]}

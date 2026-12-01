@@ -24,21 +24,6 @@
         <Return value={$ctx.finish} />
     </If>
 
-    <Call fn="should_scan" in={$in.source} />
-
-    <If on={!$ctx.should_scan}>
-        <Call
-            fn="finish"
-            in={[
-                $in.source,
-                null,
-                null
-            ]}
-        />
-
-        <Return value={$ctx.finish} />
-    </If>
-
     <Call module="references" in={$in.source} />
 
     <If on={$ctx.references.diagnostic.message != ""}>

@@ -1,5 +1,4 @@
 import integers from "std:integer"
-import memory from "memory"
 
 import scanBatch from "../../partition/scanning/batch"
 import { batch_size } from "../../partition/scanning/const"
@@ -58,16 +57,15 @@ export default function (in: Input): Output {
     const { head, functions } = write.sections
 
     const selected = integers.widen(write.changed[row])
-    const in_head = selected < head.count
+    const in_head = selected < head.length
     const source = in_head ? head : functions
-    const index = in_head ? selected : selected - head.count
-    const path = (memory.readTextColumn(source.paths, index, false) ?? "")
-    const body = (memory.readTextColumn(source.bodies, index, false) ?? "")
+    const index = in_head ? selected : selected - head.length
+    const file = source[index]
 
     return {
         file: {
-            path,
-            body
+            path: file.path,
+            body: file.source
         }
     }
 }

@@ -11,23 +11,41 @@
         fn="../../program/driver/submit"
         in={{
             step: Effect.Step.ScanReplay,
-            phase: $in.phase,
+            cursor: $in.position,
             recovered: $in.recovered
         }}
         setter={[$store.driver.exchange]}
     />
 
-    <Task name="scan" out={$ctx.read.phase}>
+    <Task name="scan" out={$ctx.read}>
         <Call fn="../../program/driver/read" in={$store.driver.exchange} />
     </Task>
 
-    <If
-        on={$ctx.task.scan == Replay.Phase.Done || $ctx.task.scan == Replay.Phase.Reject}
-    >
+    <If on={$ctx.task.scan.cursor.phase == Replay.Phase.Reject}>
         <Return
             value={{
-                phase: $ctx.task.scan,
+                position: $ctx.task.scan.cursor,
                 recovered: null,
+                batches: [],
+                running: false
+            }}
+        />
+    </If>
+
+    <Call
+        fn="collect_replacements"
+        in={{
+            batches: $in.batches,
+            batch: $ctx.task.scan.replacements
+        }}
+    />
+
+    <If on={$ctx.task.scan.cursor.phase == Replay.Phase.Done}>
+        <Return
+            value={{
+                position: $ctx.task.scan.cursor,
+                recovered: null,
+                batches: $ctx.collect_replacements,
                 running: false
             }}
         />
@@ -37,7 +55,7 @@
         fn="../../program/driver/submit"
         in={{
             step: Effect.Step.RecoverVisit,
-            phase: $ctx.task.scan
+            cursor: $ctx.task.scan.cursor
         }}
         setter={[$store.driver.exchange]}
     />
@@ -46,8 +64,9 @@
 
     <Return
         value={{
-            phase: $ctx.task.scan,
+            position: $ctx.task.scan.cursor,
             recovered: $ctx.read.recovered,
+            batches: $ctx.collect_replacements,
             running: true
         }}
     />

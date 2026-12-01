@@ -1,0 +1,18 @@
+import type { Source } from "../../constants/model"
+import type { Entry } from "./model"
+
+export type Input = Entry
+
+export type Output = Source
+
+export default function (in: Input): Output {
+    return {
+        writer: in.writer,
+        frame: in.frame,
+        rows: in.constants,
+        types: in.shape.types.pick([
+            "first",
+            "names"
+        ])
+    }
+}

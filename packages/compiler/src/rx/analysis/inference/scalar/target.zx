@@ -1,9 +1,7 @@
 import integers from "std:integer"
-import { kind_scalar } from "core/type_table/const"
 
 import representative from "../forest/borrowed_root"
-import { Kind } from "../unification/model"
-import { Shape } from "./model"
+import describe from "./describe"
 
 import type { Current, Target } from "./restriction"
 
@@ -20,30 +18,15 @@ export default function (in: Input): Output {
     })
 
     const index = integers.widen(root)
-    const kind = graph.kinds[index]
-    const allowed = graph.allowed[index]
 
-    const previous: u64? = match {
-        allowed == null => null,
-        _ => integers.widenShort(allowed)
-    }
-
-    if (kind == Kind.Known) {
-        const type_id = integers.widen(graph.arguments[index])
-        const scalar = graph.type_kinds[type_id] == kind_scalar
-
-        return {
-            root,
-            previous,
-            shape: scalar ? Shape.Scalar : Shape.Concrete,
-            scalar: graph.type_arguments[type_id]
-        }
-    }
-
-    return {
+    return describe({
         root,
-        previous,
-        shape: kind == Kind.Unknown ? Shape.Open : Shape.Structure,
-        scalar: 0
-    }
+        kind: graph.kinds[index],
+        argument: graph.arguments[index],
+        allowed: graph.allowed[index],
+        types: graph.pick([
+            "type_kinds",
+            "type_arguments"
+        ])
+    })
 }

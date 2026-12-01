@@ -1,8 +1,13 @@
-import type { AdapterCursor as Input, Adapters as Output } from "./model"
+import type { Adapters as Output, Public } from "./model"
+
+export type Input = [u64, Public]
 
 export default function (in: Input): Output {
+    const [first, public] = in
+
     return {
-        ...in,
+        first,
+        public,
         row: 0,
         rendered: [],
         valid: true

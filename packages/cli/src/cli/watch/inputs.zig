@@ -171,6 +171,13 @@ pub fn observed(self: *const Self, allocator: std.mem.Allocator) !Snapshot {
     return .{ .arena = arena, .entries = views, .values = values, .versions = versions, .consistent = self.registry.consistent };
 }
 
+pub fn retainPublished(self: *Self, snapshot: *Snapshot, updates: anytype) void {
+    std.debug.assert(self.published == null);
+    snapshot.applyUpdates(updates);
+
+    self.published = snapshot.*;
+}
+
 pub fn takePublished(self: *Self) ?Snapshot {
     defer self.published = null;
 

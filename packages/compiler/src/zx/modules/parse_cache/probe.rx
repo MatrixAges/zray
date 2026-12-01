@@ -17,9 +17,18 @@
         <Return value={$ctx.reuse} />
     </If>
 
+    <If on={$in.native}>
+        <Return
+            value={{
+                action: Cache.Action.ParseNative,
+                digest: $ctx.content
+            }}
+        />
+    </If>
+
     <Return
         value={{
-            action: Cache.Action.Parse,
+            action: Cache.Action.ParseModule,
             digest: $ctx.content
         }}
     />

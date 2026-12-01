@@ -155,7 +155,11 @@ pub fn compileTurn(allocator: std.mem.Allocator, self: *State, cache: bool, prev
     }) catch |err| failed: {
         if (err == error.OutOfMemory or err == error.Canceled) return err;
 
-        try turn.diagnostics.writer.print("{s}: {s}\n", .{ self.options.input, @errorName(err) });
+        const diagnostic = try source.cli_diagnostic.executeIn(turn.arena.allocator(), &.{
+            .path = self.options.input, .code = null, .message = @errorName(err), .position = null, .source = null,
+        });
+
+        try turn.diagnostics.writer.writeAll(diagnostic);
 
         break :failed .failed;
     };

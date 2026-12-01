@@ -4,11 +4,25 @@ export type Staged = {
 }
 
 export type Publication = {
-    staged: Staged,
+    entries: Staged,
+    first: u64,
     worker_failed: bool
 }
 
+export type Window = {
+    selected: u64,
+    end: u64,
+    finished: bool
+}
+
+export enum Status {
+    Continue,
+    Complete,
+    WorkerFailed
+}
+
 export type Plan = {
-    rows: u64[],
-    worker_failed: bool
+    selected: u64,
+    end: u64,
+    status: Status
 }

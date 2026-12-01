@@ -4,14 +4,7 @@
 
     <Args in={Access.Input} out={Reads.Output} />
 
-    <Call
-        fn="paths"
-        in={{
-            source: $in.source,
-            tree: $in.tree,
-            root: $in.root
-        }}
-    />
+    <Call fn="paths" in={$in[0]} />
 
     <If on={$ctx.paths.length == 0}>
         <Return value={[]} />
@@ -19,12 +12,10 @@
 
     <Call
         fn="reads"
-        in={{
-            source: $in.source,
-            nodes: $in.tree.nodes,
-            paths: $ctx.paths,
-            names: $in.names
-        }}
+        in={[
+            $in,
+            $ctx.paths
+        ]}
     />
 
     <Return value={$ctx.reads} />

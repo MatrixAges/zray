@@ -13,12 +13,15 @@
     <Call module="../../../../genz/printer/render_checked" />
 
     <If on={$ctx.render_checked != null}>
-        <Return
-            value={{
-                destination: $in.destination,
-                chunks: $ctx.render_checked
-            }}
+        <Call
+            fn="rendered_file"
+            in={[
+                $in.destination,
+                $ctx.render_checked
+            ]}
         />
+
+        <Return value={$ctx.rendered_file} />
     </If>
 
     <Return value={null} />

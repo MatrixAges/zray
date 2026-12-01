@@ -17,13 +17,6 @@ export type Output = {
 export default function (in: Input): Output {
     const state = in.body.expression.state
 
-    if (state.diagnostic.message != "") {
-        return {
-            state,
-            root: null
-        }
-    }
-
     if (
         state.local.output_type != 0 &&
             !in.body.blocks.returns[integers.widen(

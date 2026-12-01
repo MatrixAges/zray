@@ -1,0 +1,22 @@
+import type { Output as Graph } from "../graph/command_model"
+import type { Report } from "./model"
+
+export type Input = Graph
+
+export type Output = Report
+
+export default function (in: Input): Output {
+    if (in.diagnostic != null) {
+        return {
+            success: false,
+            diagnostic: `${in.diagnostic}\n`,
+            out_of_memory: in.out_of_memory
+        }
+    }
+
+    return {
+        success: true,
+        body: in.body,
+        graph: in.body == null ? in : null
+    }
+}

@@ -1,0 +1,41 @@
+import type { Table } from "core/type_table/model"
+import type { Input as Validation } from "../types/validation/shape"
+import type { Preparation, Request } from "./model"
+
+export type Input = Preparation
+
+export type Output = Request.Pick("first", "source_first", "origins", "source") &
+    Preparation.Pick("names", "complete") & {
+        target: Table,
+        validation?: Validation
+    }
+
+export default function (in: Input): Output {
+    const { request, validation } = in
+
+    const starts_at_root = request.source_first == 0
+    const complete = request.first == 0 || request.checked
+    const checked = starts_at_root && complete
+
+    const limits: Validation? = match {
+        !checked || validation == null => null,
+        _ => {
+            ...validation,
+            table: request.source,
+            trusted: false
+        }
+    }
+
+    return {
+        ...request.pick([
+            "first",
+            "source_first",
+            "origins",
+            "source"
+        ]),
+        names: in.names,
+        complete: in.complete,
+        target: request.base,
+        validation: limits
+    }
+}

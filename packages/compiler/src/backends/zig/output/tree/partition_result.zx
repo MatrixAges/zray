@@ -1,0 +1,29 @@
+import type { Output as Emission } from "../../partition/emission/model"
+import type { File } from "../assembly/model"
+import type { Output, Partition } from "./model"
+
+export type Input = [File[], Partition, Emission]
+
+export default function (in: Input): Output {
+    const [head, partition, emission] = in
+    const { placement, status } = emission
+
+    if (placement == null) {
+        return {
+            head,
+            functions: [],
+            status
+        }
+    }
+
+    return {
+        head,
+        functions: placement.files,
+        status,
+        render: {
+            paths: partition.paths,
+            names: partition.names,
+            jobs: placement.jobs
+        }
+    }
+}

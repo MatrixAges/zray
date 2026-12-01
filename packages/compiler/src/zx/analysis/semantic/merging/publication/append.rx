@@ -1,0 +1,49 @@
+<Module>
+    <Type from="core/type_table/model" as="Types" />
+    <Type from="core/type_table/nominal" as="Nominal" />
+    <Type from="model" as="Publication" />
+
+    <Args
+        in={{
+            base: Types.Table,
+            delta: Types.Table,
+            origins: Nominal.Bindings,
+            retain_suffix: bool
+        }}
+        out={Publication.Plan}
+    />
+
+    <If on={$in.retain_suffix}>
+        <Call
+            module="write"
+            in={{
+                base_labels: $in.base.labels,
+                delta: $in.delta,
+                origins: $in.origins,
+                text_mode: Publication.TextMode.Own
+            }}
+        />
+
+        <Return value={$ctx.write} />
+    </If>
+
+    <Call
+        fn="offsets"
+        in={{
+            base: $in.base
+        }}
+    />
+
+    <Call
+        module="write"
+        in={{
+            offsets: $ctx.offsets,
+            base_labels: $in.base.labels,
+            delta: $in.delta,
+            origins: $in.origins,
+            text_mode: Publication.TextMode.Own
+        }}
+    />
+
+    <Return value={$ctx.write} />
+</Module>

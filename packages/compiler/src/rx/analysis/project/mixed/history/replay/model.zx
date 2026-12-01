@@ -3,14 +3,22 @@ import type { Output as Publication } from "../publish/model"
 
 export type Input = {
     window: Window,
-    column_count: u64,
+    origin_offset: u64,
+    function_columns: u64,
     publication: {
         available: bool[],
         reused_before: u64
     }
 }
 
+export enum Table {
+    Types,
+    Origins,
+    Functions
+}
+
 export type Range = {
+    table: Table,
     column: u64,
     first: u64,
     count: u64

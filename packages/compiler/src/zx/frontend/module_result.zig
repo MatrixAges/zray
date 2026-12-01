@@ -146,41 +146,42 @@ pub const Result = union(enum) {
             .indexed => |result| if (indexed_enabled) .{ .has_store = result.output.has_store, .function_start = @intCast(result.output.function_start) } else unreachable,
         };
     }
-
     pub fn checkBarrel(self: *const Self) ?zx.Diagnostic {
-        return switch (self.*) {
-            .native => |result| block: {
-                const program = result.value.parsed.ast;
+        if (comptime indexed_enabled) {
+            const storage = if (self.* == .native) self.native.value.parsed.output else self.indexed.output;
+            const span = storage.local_span orelse return null;
 
-                break :block lint.source.checkBarrel(zx.syntax.header.Native{ .program = program }, program.has_store);
-            },
-            .indexed => |*result| if (indexed_enabled) lint.source.checkBarrel(result.header(), result.output.has_store) else unreachable,
-        };
+            return .{
+                .code = .style,
+                .span = Header.span(span),
+                .message = "index.zx may only re-export from other modules; move declarations to a named ZX file",
+            };
+        }
+
+        const program = self.native.value.parsed.ast;
+
+        return lint.source.checkBarrel(zx.syntax.header.Native{ .program = program }, program.has_store);
     }
     pub fn check(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!?zx.Diagnostic {
         if (self.diagnostic()) |issue| return issue;
 
-        return switch (self.*) {
-            .native => |result| lint.source.check(allocator, .{
-                .source = result.value.parsed.source,
-                .comments = result.value.parsed.lexed.comments,
-                .program = result.value.parsed.ast,
-            }),
-            .indexed => |result| if (indexed_enabled) block: {
-                const header = result.header();
+        if (!indexed_enabled or self.* == .native) {
+            const native = self.native.value.parsed;
 
-                if (result.output.body == null and result.output.contracts.len == 0) break :block try lint.source.checkHeader(allocator, result.source, result.output.comments, header);
+            return lint.source.check(allocator, .{ .source = native.source, .comments = native.lexed.comments, .program = native.ast });
+        }
 
-                var scratch = std.heap.ArenaAllocator.init(allocator);
+        var arena = std.heap.ArenaAllocator.init(allocator);
 
-                defer scratch.deinit();
+        defer arena.deinit();
 
-                const View = IndexedSyntax.View(@TypeOf(result.output));
-                const view = try View.init(scratch.allocator(), result.source, result.output);
-                const program = view.program();
+        const finding = (try self.document(arena.allocator(), true)).finding orelse return null;
+        const message = finding.message orelse return null;
 
-                break :block try lint.source.checkView(allocator, result.source, result.output.comments, header, program.contracts, program.body);
-            } else unreachable,
+        return .{
+            .code = if (finding.naming == true) .naming else if (finding.style == true) .style else .spacing,
+            .span = .{ .start = @intCast(finding.first_start), .end = @intCast(finding.first_end) },
+            .message = message,
         };
     }
     pub fn format(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
@@ -194,17 +195,23 @@ pub const Result = union(enum) {
 
         defer arena.deinit();
 
-        const storage = if (self.* == .native) self.native.value.parsed.output else self.indexed.output;
-        const rule = @import("generated_syntax_document");
-        const Input = std.meta.Child(rule.Input);
+        const output = try self.document(arena.allocator(), false);
 
-        const formatted = rule.executeIn(arena.allocator(), &.{
+        return allocator.dupe(u8, output.formatted.?);
+    }
+
+    const document_rule = @import("generated_syntax_document");
+
+    fn document(self: *const Self, allocator: std.mem.Allocator, check_source: bool) std.mem.Allocator.Error!document_rule.Output {
+        const storage = if (self.* == .native) self.native.value.parsed.output else self.indexed.output;
+        const Input = std.meta.Child(document_rule.Input);
+
+        return document_rule.executeIn(allocator, &.{
             .source = self.text().?,
             .program = zx.columns.pointer(@FieldType(Input, "program"), storage),
-            .native = if (self.* == .native) try zx.columns.bridge(std.meta.Child(@FieldType(Input, "native")), arena.allocator(), self.native.value.parsed.lexed) else null,
+            .native = if (self.* == .native) try zx.columns.bridge(std.meta.Child(@FieldType(Input, "native")), allocator, self.native.value.parsed.lexed) else null,
+            .check = check_source,
         }) catch |err| return IndexedSyntax.generationError(err);
-
-        return allocator.dupe(u8, formatted.?);
     }
 };
 

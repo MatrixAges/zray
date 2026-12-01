@@ -35,14 +35,7 @@
     <Call fn="read_route" in={$store.delivery.effect} />
 
     <If on={$ctx.read_route.route == Delivery.ProjectImportRoute.Resolve}>
-        <Call
-            module="target"
-            in={$in.omit([
-                "completed",
-                "legacy",
-                "cached"
-            ])}
-        />
+        <Call module="target" in={$in} />
 
         <Return value={$ctx.target} />
     </If>
@@ -62,12 +55,14 @@
         <Case value={Delivery.ProjectImportRoute.Legacy}>
             <If on={$in.legacy != null && $ctx.read_route.row != null}>
                 <Call
-                    module="../legacy/bind"
-                    in={{
-                        ...$in.legacy,
-                        first: $ctx.read_route.row
-                    }}
+                    fn="legacy_binding"
+                    in={[
+                        $in.legacy,
+                        $ctx.read_route.row
+                    ]}
                 />
+
+                <Call module="../legacy/bind" />
             </If>
 
             <If on={!$in.signature}>

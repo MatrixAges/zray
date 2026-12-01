@@ -1,0 +1,15 @@
+import type { TextColumn as Output } from "memory"
+import type { Tree as Input } from "../prepare/flow/tree"
+
+export default function (in: Input): Output {
+    const { nodes, layout } = in
+
+    const width = layout.node_width
+
+    return {
+        bytes: nodes,
+        count: nodes.length / width,
+        offset: layout.node_name,
+        stride: width
+    }
+}

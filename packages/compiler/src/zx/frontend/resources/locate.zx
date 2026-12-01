@@ -1,18 +1,38 @@
+import bytes from "std:bytes"
 import memory from "memory"
 
-import type { ReadColumn } from "memory"
+import templateMessage from "./expansion/template_message"
+
+import type { ReadColumn, TextColumn } from "memory"
+
+export type Report = {
+    paths: TextColumn,
+    contents: TextColumn,
+    reference_starts: ReadColumn,
+    end: u64,
+    message: string
+}
 
 export type Input = {
     starts: ReadColumn,
     ends: ReadColumn,
     reference_ends: ReadColumn,
     count: u64,
+    offset: u64,
+    report?: Report
+}
+
+export type Location = {
+    row?: u64,
     offset: u64
 }
 
-export type Output = {
-    row?: u64,
-    offset: u64
+export type Output = Location & {
+    diagnostic?: {
+        start: u64,
+        end: u64,
+        message?: string
+    }
 }
 
 export default function (in: Input): Output {
@@ -48,14 +68,58 @@ export default function (in: Input): Output {
         }
     })
 
-    if (located.row != null) {
+    const mapped = match {
+        located.row == null => offset - located.expanded_end + located.reference_end,
+        offset > located.expanded_end => offset - located.expanded_end,
+        _ => 0
+    }
+
+    const origin = located.row
+
+    const location: Location = {
+        row: origin,
+        offset: mapped
+    }
+
+    const report = in.report
+
+    if (report == null) {
         return {
-            row: located.row,
-            offset: offset > located.expanded_end ? offset - located.expanded_end : 0
+            ...location,
+            diagnostic: null
         }
     }
 
+    if (origin == null) {
+        return {
+            ...location,
+            diagnostic: {
+                start: mapped,
+                end: mapped + report.end - offset
+            }
+        }
+    }
+
+    const message = templateMessage({
+        path: memory.readTextColumn(report.paths, origin, false) ?? "",
+        content:
+            bytes.fromText(
+                memory.readTextColumn(
+                    report.contents,
+                    origin,
+                    false
+                ) ?? ""
+            ),
+        offset: mapped,
+        message: report.message
+    })
+
     return {
-        offset: offset - located.expanded_end + located.reference_end
+        ...location,
+        diagnostic: {
+            start: memory.readColumnIndex(report.reference_starts, origin),
+            end: memory.readColumnIndex(reference_ends, origin),
+            message
+        }
     }
 }

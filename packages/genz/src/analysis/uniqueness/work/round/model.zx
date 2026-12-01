@@ -1,6 +1,7 @@
 import type { AtomicRows } from "memory"
 import type { Cell } from "../../function/updates/model"
 import type { Phase } from "../../program/model"
+import type { Output as PlanRows } from "../../program/visit/initialize"
 import type { Facts } from "../../summaries/model"
 import type { Cursor, Fill, Filled, Notify, Slot, State } from "../model"
 
@@ -16,7 +17,8 @@ export type PrepareSummaries = Input.Omit("facts", "queue") & {
 }
 
 export type Prepared = Filled & {
-    guarantees?: u8[]
+    guarantees?: u8[],
+    plans?: PlanRows
 }
 
 export type Request = {
@@ -51,7 +53,7 @@ export type Prefetch = {
     start: u64,
     first: u64,
     second: u64,
-    workers: u64,
+    limit: u64,
     probe: bool
 }
 

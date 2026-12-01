@@ -1,0 +1,27 @@
+<Module>
+    <Type from="unpack" as="Unpack" />
+
+    <Args in={Unpack.Bound} out={u32} />
+
+    <Store from="unpack_declarations" as="unpack" />
+
+    <Call
+        module="../../iteration/conversion/emit/operand"
+        in={{
+            ...$in,
+            active_iteration: true
+        }}
+    />
+
+    <If on={$ctx.operand != null}>
+        <Call
+            fn="append_unpack_declarations"
+            in={$ctx.operand.span}
+            setter={[$store.unpack.declarations]}
+        />
+
+        <Return value={$ctx.operand.root} />
+    </If>
+
+    <Return value={$in.value} />
+</Module>

@@ -32,11 +32,12 @@ export default function (in: Input): Output {
     const argument = integers.widen(columns.arguments[index])
     const kind = columns.kinds[index]
 
-    const mode = classify({
+    const mode = classify([
         kind,
-        type_kind: kind == Kind.Known ? columns.type_kinds[argument] : 0,
-        count: 0
-    }).mode
+        kind == Kind.Known ? columns.type_kinds[argument] : 0,
+        0,
+        null
+    ]).mode
 
     const empty = match mode {
         Mode.Inferred => columns.members[index].length == 0,

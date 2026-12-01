@@ -37,16 +37,15 @@
     <Call fn="../../tasks/worker/execute/reference" />
 
     <If on={$in.unwrap_empty && $ctx.reference.count == 0}>
-        <Return
-            value={{
-                value: {
-                    root: $ctx.spans.root,
-                    parts: [],
-                    last: 0
-                },
-                uses_context: $in.uses_context
-            }}
+        <Call
+            fn="finished"
+            in={[
+                $ctx.spans.root,
+                $in.uses_context
+            ]}
         />
+
+        <Return value={$ctx.finished} />
     </If>
 
     <Call
@@ -60,14 +59,13 @@
         ]}
     />
 
-    <Return
-        value={{
-            value: {
-                root: $ctx.finish_stored,
-                parts: [],
-                last: 0
-            },
-            uses_context: $in.uses_context
-        }}
+    <Call
+        fn="finished"
+        in={[
+            $ctx.finish_stored,
+            $in.uses_context
+        ]}
     />
+
+    <Return value={$ctx.finished} />
 </Module>

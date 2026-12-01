@@ -11,17 +11,25 @@ export default function (in: Input, {
     $store.driver.exchange = {
         request: in,
         reply: match in.step {
-            Step.PrepareReplay => true,
             Step.ClaimBody => true,
+            Step.VisitBody => true,
             Step.ScanReplay => true,
             Step.RecoverVisit => true,
             _ => false
         },
-        available: false,
         body: null,
         grew: false,
         exhausted: false,
-        phase: Phase.Start,
+        feedback: null,
+        cursor: {
+            body: 0,
+            visit: 0,
+            phase: Phase.Start
+        },
+        replacements: {
+            visits: [],
+            rows: []
+        },
         recovered: null
     }
 }

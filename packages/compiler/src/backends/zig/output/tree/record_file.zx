@@ -2,17 +2,15 @@ import bytes from "std:bytes"
 
 import type { Rendered } from "./model"
 
-export type Input = {
-    row: u64,
-    chunks: u8[][],
-    rendered: Rendered[]
-}
+export type Input = [Rendered[], u64, u8[][]]
 
 export type Output = Rendered[]
 
 export default function (in: Input): Output {
-    return in.rendered.push({
-        row: in.row,
-        source: bytes.join([], in.chunks)
+    const [rendered, row, chunks] = in
+
+    return rendered.push({
+        row,
+        source: bytes.join([], chunks)
     })[0]
 }

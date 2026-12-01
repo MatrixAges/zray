@@ -1,21 +1,15 @@
 <Module>
-    <Type from="model" as="History" />
+    <Type from="table_match" as="Alignment" />
 
-    <Args in={History.Alignment} out={bool} />
+    <Args in={Alignment.Input} out={bool} />
 
-    <Call
-        fn="extent"
-        in={{
-            left: $in.extent_left,
-            right: $in.extent_right
-        }}
-    />
+    <Call fn="check_extents" in={$in} />
 
-    <If on={!$ctx.extent}>
+    <If on={!$ctx.check_extents}>
         <Return value={false} />
     </If>
 
-    <Call fn="../../../../../zx/ir/compare/columns" in={$in.columns} />
+    <Call fn="table_match" in={$in} />
 
-    <Return value={$ctx.columns} />
+    <Return value={$ctx.table_match} />
 </Module>

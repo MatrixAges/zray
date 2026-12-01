@@ -1,4 +1,5 @@
 import { Phase } from "../../program/model"
+import { prefetch_per_worker } from "./const"
 
 import type { Prefetch, Take as Input, Visit as Output } from "./model"
 
@@ -31,6 +32,7 @@ export default function (in: Input): Output {
     const budget = cursor.budget
     const exhausted = limited && budget == 0
     const next_budget = limited && !exhausted ? budget - 1 : budget
+    const lookahead = in.workers * prefetch_per_worker
     const available_workers = in.workers != 0 && prefix != 0
 
     const prefetch: Prefetch? = match {
@@ -38,7 +40,7 @@ export default function (in: Input): Output {
             start: head,
             first: prefix,
             second: count - prefix,
-            workers: in.workers,
+            limit: count < lookahead ? count : lookahead,
             probe: in.phase != Phase.Plan || in.persistent
         }),
         _ => null

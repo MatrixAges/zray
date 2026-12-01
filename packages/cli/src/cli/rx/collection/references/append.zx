@@ -1,0 +1,32 @@
+import strings from "std:string"
+import { ReferenceKind } from "rx_collection_host"
+
+import { resolvePathParts } from "../index"
+
+import type { ReferenceEvent, SourceReference } from "rx_collection_host"
+
+export type Input = {
+    event: ReferenceEvent,
+    root: string,
+    path: string,
+    owner?: string,
+    paths: SourceReference[]
+}
+
+export type Output = SourceReference[]
+
+export default function (in: Input): Output {
+    const { event, root, path, owner } = in
+
+    const row: SourceReference = {
+        path: strings.copy(resolvePathParts([
+            root,
+            path
+        ])),
+        owner: event.kind == ReferenceKind.Import && event.type_import ? owner : null,
+        line: event.line,
+        column: event.column
+    }
+
+    return in.paths.push(row)[0]
+}

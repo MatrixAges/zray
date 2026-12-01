@@ -5,29 +5,46 @@ import retainVectors from "../../retain/vectors"
 import readPlan from "../record/read_plan"
 
 import type { Planned } from "../ordered/model"
-import type { PlanUpdate, PlanUpdates as Output, Plans as Input } from "./model"
+import type { PlansReady as Output, Plans as Input } from "./model"
 
 export default function (in: Input): Output {
     const last = in.changed.length - 1
-    const functions: PlanUpdate[] = []
-    const entry: Planned? = null
+    const functions: Planned[] = []
+
+    const empty: Planned = {
+        flags: [],
+        renewals: {
+            keys: [],
+            paths: []
+        },
+        transfers: [],
+        slot_first: []
+    }
 
     return loop({
         body: 0,
         replacement: 0,
         functions,
-        entry
+        entry: empty
     }, {
         while: state => state.body < in.changed.length,
         next: state => {
             const body = state.body
             const start = in.planned[body]
 
-            if (start != in.planned[body + 1]) {
+            if (start == in.planned[body + 1]) {
+                if (body != last) {
+                    state.functions = state.functions.push(empty)[0]
+                }
+            } else {
                 const replaced = in.changed[body]
+                const row = match {
+                    replaced => in.replacement_rows[state.replacement],
+                    _ => start
+                }
                 const source = readPlan({
                     source: replaced ? in.replacements : in.recorded,
-                    row: replaced ? state.replacement : integers.widen(start)
+                    row: integers.widen(row)
                 })
 
                 const vectors = retainVectors(source.omit(["renewals"]))
@@ -39,10 +56,7 @@ export default function (in: Input): Output {
                 if (body == last) {
                     state.entry = value
                 } else {
-                    state.functions = state.functions.push({
-                        body,
-                        value
-                    })[0]
+                    state.functions = state.functions.push(value)[0]
                 }
 
                 if (replaced) {

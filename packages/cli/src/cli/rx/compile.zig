@@ -52,9 +52,15 @@ pub const State = struct {
         if (self.prepared) |*prepared| prepared.analysis.deinit();
         if (self.parsing) |*parsing| parsing.deinit();
     }
+    fn writeDiagnostic(self: *State, code: ?[]const u8, message: []const u8) !void {
+        try self.context.stderr.writeAll(try @import("cli_source").cli_diagnostic.executeIn(self.context.allocator, &.{
+            .path = self.context.options.input, .code = code, .message = message, .position = null, .source = null,
+        }));
+    }
     fn reportFailure(self: *State, err: anyerror) !bool {
         if (err == error.OutOfMemory or err == error.Canceled) return err;
-        try self.context.stderr.print("{s}: {s}\n", .{ self.context.options.input, @errorName(err) });
+
+        try self.writeDiagnostic(null, @errorName(err));
 
         return false;
     }
@@ -87,7 +93,7 @@ pub const State = struct {
     fn reportDiagnostic(self: *State, issue: compiler.Diagnostic) !bool {
         defer issue.deinit();
 
-        try self.context.stderr.print("{s}: {t}: {s}\n", .{ self.context.options.input, issue.code, issue.message });
+        try self.writeDiagnostic(@tagName(issue.code), issue.message);
 
         return false;
     }
@@ -361,7 +367,7 @@ fn emitGatewayBuildServices(self: *State) !bool {
     if (emitted == .diagnostic) {
         defer emitted.diagnostic.deinit();
 
-        try context.stderr.print("{s}: {t}: {s}\n", .{ options.input, emitted.diagnostic.code, emitted.diagnostic.message });
+        try self.writeDiagnostic(@tagName(emitted.diagnostic.code), emitted.diagnostic.message);
 
         return false;
     }

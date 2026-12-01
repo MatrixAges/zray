@@ -48,3 +48,31 @@ export type SourceReference = {
     line: u64,
     column: u64
 }
+
+export enum ReferenceKind {
+    Local,
+    Qualified,
+    Import,
+    Diagnostic
+}
+
+export type ReferenceEvent = {
+    kind: ReferenceKind,
+    path: string,
+    member?: string,
+    line: u64,
+    column: u64,
+    offset: u64,
+    type_import: bool,
+    module_call: bool,
+    selected: bool,
+    first?: u64,
+    duplicate: bool
+}
+
+export type ReferenceTarget = {
+    path?: string,
+    executable?: bool,
+    diagnostic?: string,
+    compiled: bool
+}

@@ -13,12 +13,15 @@
     />
 
     <If on={$ctx.next.route == Flow.Route.Done}>
-        <Return
-            value={{
-                ...$in,
-                remaining: 0
-            }}
+        <Call
+            fn="advance"
+            in={[
+                $in,
+                $ctx.next
+            ]}
         />
+
+        <Return value={$ctx.advance} />
     </If>
 
     <Call

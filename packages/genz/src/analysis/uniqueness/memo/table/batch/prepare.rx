@@ -1,0 +1,50 @@
+<Module>
+    <Type from="model" as="Batch" />
+
+    <Args in={Batch.Input} out={Batch.Batch} />
+
+    <If on={$in.digests.length == 0}>
+        <Return
+            value={{
+                placements: []
+            }}
+        />
+    </If>
+
+    <Call fn="size" in={$in} />
+
+    <If on={$ctx.size.grow}>
+        <Call module="../reserve" in={$ctx.size.reserve} />
+
+        <Call
+            fn="place"
+            in={[
+                $in,
+                $ctx.size.reserve.current,
+                $ctx.reserve.buckets
+            ]}
+        />
+
+        <Return
+            value={{
+                placements: $ctx.place,
+                reserved: $ctx.reserve
+            }}
+        />
+    </If>
+
+    <Call
+        fn="place"
+        in={[
+            $in,
+            $ctx.size.reserve.current,
+            $in.index.buckets
+        ]}
+    />
+
+    <Return
+        value={{
+            placements: $ctx.place
+        }}
+    />
+</Module>

@@ -1,5 +1,6 @@
 import type { Shared } from "../../../../zx/modules/project/state/model"
 import type { Layout } from "../../../syntax/tree/layout"
+import type { Output as Fields } from "../layout/model"
 import type { Input as AliasCheck } from "../type/aliases"
 
 export type Input = {
@@ -10,6 +11,7 @@ export type Input = {
 export type Table = {
     fragments: u8[],
     starts: u32[],
+    offsets: u64[],
     layout: Layout
 }
 
@@ -18,8 +20,13 @@ export type Request = Input & {
     owner: string
 }
 
+export type Context = Input & {
+    fields: Fields
+}
+
 export type Objects = {
     table: Table,
+    fields: Fields,
     owner: string,
     count: u64,
     row: u64

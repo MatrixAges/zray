@@ -1,0 +1,13 @@
+import type { Block, Output, Signature } from "./model"
+
+export type Input = [Signature, Block?]
+
+export default function (in: Input): Output {
+    const [signature, block] = in
+
+    return {
+        ...signature,
+        start: block == null ? 0 : block.start,
+        count: block == null ? 0 : block.count
+    }
+}

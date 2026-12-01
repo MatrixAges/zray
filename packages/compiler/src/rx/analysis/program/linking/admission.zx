@@ -1,12 +1,9 @@
 import integer from "std:integer"
 import { max_u32 } from "core/const"
 
-import type { Input as Plan } from "./model"
+import type { Body, Input as Plan } from "./model"
 
-export type Input = Plan.Omit("scope", "expressions") & {
-    symbol_count: u64,
-    expression_count: u64
-}
+export type Input = [Plan.Omit("scope", "expressions", "body"), Body, u64, u64]
 
 export enum Output {
     Ready,
@@ -15,17 +12,20 @@ export enum Output {
 }
 
 export default function (in: Input): Output {
-    const length = in.body.count
+    const [plan, body, symbol_count, expression_count] = in
+    const { function_count, store_count, base } = plan
 
-    if (length == 0 || in.symbol_count < length) {
+    const length = body.count
+
+    if (length == 0 || symbol_count < length) {
         return Output.InvalidModule
     }
 
-    if (in.function_count != 0 || in.store_count != 0) {
+    if (function_count != 0 || store_count != 0) {
         return Output.InvalidModule
     }
 
-    if (in.expression_count > integer.widen(max_u32) - in.base) {
+    if (expression_count > integer.widen(max_u32) - base) {
         return Output.OutOfMemory
     }
 

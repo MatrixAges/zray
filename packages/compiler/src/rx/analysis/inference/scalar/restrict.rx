@@ -6,20 +6,12 @@
     <Call fn="target" in={$in.target} />
 
     <Call
-        fn="intersect"
-        in={{
-            left: $ctx.target.previous,
-            right: $in.requested
-        }}
-    />
-
-    <Call
-        fn="admit"
+        module="restrict_current"
         in={[
             $ctx.target,
-            $ctx.intersect
+            $in.requested
         ]}
     />
 
-    <Return value={$ctx.admit} />
+    <Return value={$ctx.restrict_current} />
 </Module>

@@ -1,0 +1,60 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import empty from "../../../ast/expressions/empty"
+import emptyExtensions from "../../../ast/expressions/empty_extensions"
+
+import type { ExpressionPublication } from "ast_rows"
+import type { Expressions } from "../abi/model"
+
+export type Input = {
+    expressions: Expressions,
+    borrow_text: bool
+}
+
+export type Output = ExpressionPublication
+
+export default function (in: Input): Output {
+    const { expressions, borrow_text } = in
+
+    return {
+        source: {
+            ...empty({}),
+            ...expressions.pick([
+                "tags",
+                "offsets",
+                "identifier",
+                "field_target",
+                "field_name",
+                "call_callee",
+                "call_arguments"
+            ])
+        },
+        details: {
+            layouts: {
+                ...expressions.pick([
+                    "optional_type",
+                    "pointer",
+                    "const_pointer",
+                    "const_slice",
+                    "primitive"
+                ]),
+                tuple_type: [],
+                struct_type_start: [],
+                struct_type_len: []
+            },
+            extensions: {
+                ...emptyExtensions({}),
+                ...expressions.pick([
+                    "error_set",
+                    "error_union_payload",
+                    "error_union_errors",
+                    "error_union_inferred"
+                ])
+            }
+        },
+        ownership: match {
+            borrow_text => AstPayloadOwnership.BorrowingText,
+            _ => AstPayloadOwnership.Owned
+        }
+    }
+}

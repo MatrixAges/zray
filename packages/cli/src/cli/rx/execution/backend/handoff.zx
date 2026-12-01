@@ -28,7 +28,8 @@ export default function (in: Input): Output {
         },
         Phase.ResolveArtifact => {
             ...previous,
-            phase: Phase.ObservedReady
+            phase: Phase.ObservedReady,
+            observed_result: step.observed_result
         },
         Phase.ReportObserved => {
             ...previous,
@@ -38,7 +39,13 @@ export default function (in: Input): Output {
         },
         Phase.PublishObserved => {
             ...previous,
-            phase: Phase.ObservedPublished
+            phase: Phase.PublicationReady
+        },
+        Phase.CompletePublication => {
+            ...previous,
+            phase: Phase.ObservedPublished,
+            observed_published: step.publication != null && step.publication.published,
+            publication_input: null
         },
         _ => previous
     }

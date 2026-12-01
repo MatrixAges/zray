@@ -9,7 +9,7 @@ import type { Input as CacheConfig } from "../cache/model"
 export type Input = {
     cache_config: CacheConfig,
     override?: string,
-    expected_marker: string,
+    bundle_digest: string,
     zip: bool,
     zig_source_directory: string,
     standard_archive: u8[],
@@ -17,8 +17,7 @@ export type Input = {
     zig_digest: string,
     zig_archive?: u8[],
     zig_archive_base: string,
-    zig_archive_path: string,
-    completed?: Completed
+    zig_archive_path: string
 }
 
 export type Output = {
@@ -38,7 +37,8 @@ export type Completed = {
     executable?: string
 }
 
-export type Readiness = Input.Pick("expected_marker") & {
+export type Readiness = {
+    expected_marker: string,
     directory: string
 }
 

@@ -1,0 +1,14 @@
+import type { External } from "../../interface/model"
+
+export type Input = [External.Omit("first"), u64]
+
+export type Output = External
+
+export default function (in: Input): Output {
+    const [legacy, first] = in
+
+    return {
+        ...legacy,
+        first
+    }
+}

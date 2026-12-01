@@ -1,0 +1,20 @@
+import { manifest_name } from "../workspace/const"
+
+import type { Report } from "./model"
+
+export type Input = string?
+
+export type Output = Report
+
+export default function (in: Input): Output {
+    return match {
+        in != null => {
+            success: false,
+            diagnostic: `${manifest_name}: ${in}\n`
+        },
+        _ => {
+            success: true,
+            body: `Created ${manifest_name}\n`
+        }
+    }
+}

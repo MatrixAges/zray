@@ -382,7 +382,7 @@ pub const Captures = if (generated) struct {
 pub const ParallelTask = struct {
     const Branch = @import("project/flow.zig").Task;
     const Layout = Captures.Layout;
-    const CaptureSource = @import("program/capture/source.zig");
+    const Lowering = @import("program.zig");
     const Work = struct {
         parent: *Self,
         branch: *const Branch,
@@ -393,7 +393,7 @@ pub const ParallelTask = struct {
         types: frontend.types = undefined,
         captures: Captures = undefined,
         nested: Self = undefined,
-        selected: CaptureSource.Parameters = undefined,
+        selected: Lowering.CaptureParameters = undefined,
         layout: Layout = undefined,
         input_type: zx.ir.TypeId = undefined,
         environment_type: zx.ir.TypeId = undefined,
@@ -657,8 +657,31 @@ pub const ParallelTask = struct {
     }
     fn buildArgument(work: *Work) Error!void {
         const parent = work.parent;
+        const allocator = parent.metadataAllocator();
+        const rule = @import("generated_rx_capture_argument");
+        const span = work.span();
 
-        work.argument = try CaptureSource.argument(parent.metadataAllocator(), parent.owner, parent.types, work.environment_type, work.input_type, work.program.symbols.names, work.layout, work.span());
+        const result = rule.executeIn(allocator, &.{
+            .source_types = zx.columns.storage.view([]const u32, work.layout.source_types),
+            .span = &.{ .start = span.start, .end = span.end },
+            .environment_type = @backingInt(work.environment_type),
+            .parameter_types = zx.columns.storage.view([]const u32, work.layout.parameter_types),
+            .result_type = @backingInt(work.input_type),
+            .symbol_names = work.program.symbols.names,
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        work.argument = .{
+            .file_name = parent.owner,
+            .types = parent.types,
+            .input_type = work.environment_type,
+            .output_type = work.input_type,
+            .symbols = zx.columns.view(ir.SymbolTable, result.symbols),
+            .expressions = zx.columns.view(ir.ExpressionTable, result.expressions),
+            .body = .{ .control = zx.columns.pointer(*const ir.ControlTable, result.control), .root = @fromBackingInt(result.root) },
+        };
 
         if (parent.captures) |outer| outer.observeMapped(work.argument.expressions.references, work.selected.positions);
     }

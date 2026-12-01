@@ -1,0 +1,57 @@
+import outputIssue from "../../compilation/output_issue"
+import issueText from "../../lint/source/issue_text"
+
+export type Position = {
+    line: u64,
+    column: u64
+}
+
+export type Source = {
+    bytes: u8[],
+    offset: u64
+}
+
+export type Input = {
+    path: string,
+    code?: string,
+    message: string,
+    position?: Position,
+    source?: Source
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { path, code, message, position, source } = in
+
+    if (code != null) {
+        if (position != null) {
+            return issueText({
+                path,
+                issue: {
+                    ...position,
+                    code,
+                    message
+                }
+            })
+        }
+
+        if (source != null) {
+            const rendered = outputIssue({
+                path,
+                code,
+                message,
+                source: source.bytes,
+                offset: source.offset
+            })
+
+            if (rendered != null) {
+                return rendered
+            }
+        }
+
+        return `${path}: ${code}: ${message}\n`
+    }
+
+    return `${path}: ${message}\n`
+}

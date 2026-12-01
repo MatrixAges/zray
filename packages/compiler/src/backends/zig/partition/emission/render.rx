@@ -20,25 +20,26 @@
         <Call module="../../../../genz/printer/render_checked" />
 
         <Call
-            module="render_root"
-            in={{
-                paths: $in.paths,
-                names: $in.names,
-                callees: $in.job.root.callees,
-                destination: $in.job.destination + 1
-            }}
+            fn="root_input"
+            in={[
+                $in,
+                $in.job.root
+            ]}
         />
 
+        <Call module="render_root" />
+
         <If on={$ctx.render_root != null && $ctx.render_checked != null}>
-            <Return
-                value={[
-                    {
-                        destination: $in.job.destination,
-                        chunks: $ctx.render_checked
-                    },
+            <Call
+                fn="rendered_files"
+                in={[
+                    $in.job.destination,
+                    $ctx.render_checked,
                     $ctx.render_root
                 ]}
             />
+
+            <Return value={$ctx.rendered_files} />
         </If>
 
         <Return value={null} />
@@ -61,12 +62,16 @@
         <Call module="../../../../genz/printer/render_checked" />
 
         <If on={$ctx.render_checked != null}>
-            <Return
-                value={[{
-                    destination: $in.job.destination,
-                    chunks: $ctx.render_checked
-                }]}
+            <Call
+                fn="rendered_files"
+                in={[
+                    $in.job.destination,
+                    $ctx.render_checked,
+                    null
+                ]}
             />
+
+            <Return value={$ctx.rendered_files} />
         </If>
     </If>
 

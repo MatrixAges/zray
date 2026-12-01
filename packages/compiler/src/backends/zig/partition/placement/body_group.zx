@@ -1,5 +1,4 @@
 import integers from "std:integer"
-import memory from "memory"
 
 import type { BodyGroup as Input, File } from "./model"
 
@@ -18,8 +17,7 @@ export default function (in: Input): Output {
                 0 => name,
                 _ => `${in.prefix}${name}`
             }
-            const source =
-                (memory.readTextColumn(in.files.bodies, callee, false) ?? "")
+            const source = in.files.bodies[callee].source
 
             state.items = state.items.push({
                 path,

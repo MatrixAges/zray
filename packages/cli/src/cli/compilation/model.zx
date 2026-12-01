@@ -3,10 +3,10 @@ import type {
     GenerationStats,
     OutputIssue,
     SemanticCacheStats,
-    StageFailure,
     Status,
     TextEmission
 } from "compilation_host"
+import type { Input as Configuration } from "../configuration/model"
 import type { FormattedSource } from "../lint/data"
 import type { CommandInput } from "../lint/model"
 
@@ -36,6 +36,8 @@ export type Settings = {
 export type Request = {
     settings: Settings,
     lint?: CommandInput,
+    configuration: Configuration,
+    project_path: string,
     cache_digest: u8[],
     watching: bool,
     input: string,
@@ -43,7 +45,10 @@ export type Request = {
     formatting_notice: string,
     stage: Status,
     source?: u8[],
-    project_failure?: StageFailure,
+    project_diagnostic?: string,
+    project_error?: string,
+    dependency_error?: string,
+    dependency_path?: string,
     dependencies?: CompilationDependencies,
     cache_error?: string,
     cache_stats?: SemanticCacheStats,
@@ -61,6 +66,7 @@ export type Outcome = {
     status: Status,
     completed?: CommandStatus,
     stdout?: string,
+    configuration_output?: u8[],
     diagnostic?: string,
     flush_diagnostics?: bool,
     defer_diagnostic_flush?: bool,

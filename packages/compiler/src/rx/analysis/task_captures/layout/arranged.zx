@@ -1,0 +1,14 @@
+import type { Output, Selection } from "./model"
+
+export type Input = [Selection, u32[], u32[]]
+
+export default function (in: Input): Output {
+    const [selection, source_types, parameter_types] = in
+
+    return {
+        positions: selection.positions,
+        source_types,
+        parameter_types,
+        optional_count: selection.optional_count
+    }
+}

@@ -1,0 +1,26 @@
+import type { Replacements as Batch } from "./model"
+
+export type Input = Batch[]
+
+export type Output = Batch
+
+export default function (in: Input): Output {
+    const visits: u32[] = []
+    const rows: u32[] = []
+
+    return loop({
+        visits,
+        rows,
+        position: 0
+    }, {
+        while: state => state.position < in.length,
+        next: state => {
+            const batch = in[state.position]
+
+            state.visits = state.visits.concat(batch.visits)[0]
+            state.rows = state.rows.concat(batch.rows)[0]
+            state.position += 1
+        },
+        return: state => state.omit(["position"])
+    })
+}

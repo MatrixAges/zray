@@ -1,0 +1,27 @@
+import type { Parameters } from "../../../state/locals/model"
+import type { Input as Request } from "../model"
+
+export type Input = [Request, u32]
+
+export type Output = Parameters
+
+export default function (in: Input): Output {
+    const [source, list] = in
+    const { active, types, selected, element_storage } = source.ast.elements
+
+    return {
+        ...source.pick([
+            "facts",
+            "index",
+            "kind",
+            "parameters"
+        ]),
+        active,
+        elements: {
+            types,
+            selected,
+            element_storage,
+            list
+        }
+    }
+}

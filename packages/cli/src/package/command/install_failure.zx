@@ -1,0 +1,45 @@
+import { Status as CacheStatus } from "../../toolchain/cache/model"
+import { Status } from "../install/model"
+
+import type { Result } from "../install/model"
+
+export type Input = Result
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in.status == Status.CacheUnavailable) {
+        return match (in.cache_error ?? CacheStatus.Ready) {
+            CacheStatus.InvalidZxcCacheDirectory => "InvalidZxcCacheDirectory",
+            CacheStatus.MissingUserCacheDirectory => "MissingUserCacheDirectory",
+            CacheStatus.InvalidUserCacheDirectory => "InvalidUserCacheDirectory",
+            _ => "CacheUnavailable"
+        }
+    }
+
+    return match in.status {
+        Status.InvalidWorkspace => "InvalidWorkspace",
+        Status.InvalidRegistry => "InvalidRegistry",
+        Status.LockFileMissing => "LockFileMissing",
+        Status.LockFileUnreadable => "LockFileUnreadable",
+        Status.LockFileOutdated => "LockFileOutdated",
+        Status.WorkspaceChangedDuringInstall => "WorkspaceChangedDuringInstall",
+        Status.LockChangedDuringInstall => "LockChangedDuringInstall",
+        Status.PackageInstallationTooLarge => "PackageInstallationTooLarge",
+        Status.PackageArchiveIdentityMismatch => "PackageArchiveIdentityMismatch",
+        Status.ArchiveContainsWorkspace => "ArchiveContainsWorkspace",
+        Status.InstalledManifestMissing => "FileNotFound",
+        Status.InvalidInstalledManifest => "InvalidInstalledManifest",
+        Status.InstalledManifestDoesNotMatchLock => "InstalledManifestDoesNotMatchLock",
+        Status.InvalidLockPackageCount => "InvalidLockPackageCount",
+        Status.InvalidLockWorkspaceTarget => "InvalidLockWorkspaceTarget",
+        Status.InvalidLockWorkspacePath => "InvalidLockWorkspacePath",
+        Status.LockVersionMismatch => "LockVersionMismatch",
+        Status.InvalidRange => "InvalidRange",
+        Status.InvalidVersion => "InvalidVersion",
+        Status.Overflow => "Overflow",
+        Status.TooManyLockDependencies => "TooManyLockDependencies",
+        Status.PackageVersionNotFound => "PackageVersionNotFound",
+        _ => "ArchiveRequired"
+    }
+}

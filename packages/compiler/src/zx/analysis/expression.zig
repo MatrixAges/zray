@@ -215,7 +215,6 @@ const Generated = struct {
     const Output = std.meta.Child(generated.Output);
     const body_publication = @import("analyzer/host/root.zig").Published;
     const type_table = @import("semantic/merging/commit.zig");
-    const publication = @import("semantic/merging/commit.zig");
 
     pub fn compile(allocator: std.mem.Allocator, parsed: anytype, options: Options, comptime linking: bool) std.mem.Allocator.Error!ProgramResult {
         return run(if (linking) .Linking else .Program, allocator, parsed, options);
@@ -355,9 +354,7 @@ const Generated = struct {
             storage.* = types;
         };
 
-        const backing = options.type_allocator orelse allocator;
-
-        try publication.appendTypes(backing, &types, output.type_delta.*);
+        try type_table.commitPlan(options.type_allocator orelse allocator, &types, null, output.type_publication.?);
 
         return types.view();
     }

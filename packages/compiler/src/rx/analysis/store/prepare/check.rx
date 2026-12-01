@@ -2,7 +2,7 @@
     <Type from="model" as="Definition" />
     <Type from="effect" as="Effect" />
 
-    <Args in={Definition.Input} out={void} />
+    <Args in={Definition.Context} out={void} />
 
     <Store from="definition" as="definition" />
 
@@ -21,7 +21,8 @@
             fn="stage"
             in={{
                 step: Effect.Step.RejectContext,
-                message: $ctx.context_issue
+                message: $ctx.context_issue,
+                layout: $in.fields
             }}
             setter={[$store.definition.effect]}
         />

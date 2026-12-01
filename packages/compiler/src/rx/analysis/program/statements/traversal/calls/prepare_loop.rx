@@ -1,0 +1,36 @@
+<Module>
+    <Type from="../publication" as="Publication" />
+
+    <Args in={bool} out={void} />
+
+    <Store from="../publication" as="publication" />
+
+    <Call
+        fn="../stage"
+        in={{
+            step: Publication.Step.OpenLoop,
+            name: $in ? "$loop_condition" : "$in"
+        }}
+        setter={[$store.publication.effect]}
+    />
+
+    <If on={$in}>
+        <Call
+            fn="../stage"
+            in={{
+                step: Publication.Step.FieldCondition
+            }}
+            setter={[$store.publication.effect]}
+        />
+
+        <Else>
+            <Call
+                fn="../stage"
+                in={{
+                    step: Publication.Step.PredicateCondition
+                }}
+                setter={[$store.publication.effect]}
+            />
+        </Else>
+    </If>
+</Module>

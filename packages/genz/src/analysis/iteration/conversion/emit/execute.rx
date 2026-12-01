@@ -7,7 +7,10 @@
         <Call
             module="returned"
             in={{
-                ...$in.omit(["returned"]),
+                ...$in.omit([
+                    "returned",
+                    "active_iteration"
+                ]),
                 returned: $in.returned
             }}
         />
@@ -15,41 +18,7 @@
         <Return value={$ctx.returned} />
     </If>
 
-    <Call
-        module="../../resources/prepare/input"
-        in={$in.pick([
-            "frame",
-            "source"
-        ])}
-    />
+    <Call module="operand" in={$in.omit(["returned"])} />
 
-    <If on={$ctx.input != null}>
-        <Call fn="../../../../ast/rows/origin" in={$in.writer} />
-
-        <Call
-            module="../emit"
-            in={{
-                plan: $ctx.input.plan,
-                layouts: $ctx.input.layouts,
-                elements: $ctx.input.operands,
-                value: $in.value,
-                ...$ctx.origin
-            }}
-        />
-
-        <Call
-            fn="publish_ast"
-            in={{
-                ...$in.pick([
-                    "frame",
-                    "writer"
-                ]),
-                output: $ctx.emit
-            }}
-        />
-
-        <Return value={$ctx.publish_ast} />
-    </If>
-
-    <Return value={null} />
+    <Return value={$ctx.operand} />
 </Module>

@@ -13,20 +13,77 @@
 
     <Call fn="receipt" in={$store.emission.operation} />
 
-    <If on={$ctx.receipt.running}>
+    <If on={$ctx.receipt.request == Workflow.Request.Native}>
         <Call
-            module="../../../functions/requests/execute/request"
-            in={$ctx.receipt.request}
+            fn="submit"
+            in={Workflow.Step.RequestedNative}
+            setter={[$store.emission.operation]}
         />
 
-        <Call
-            module="publish_request"
-            in={{
-                writer: $in.writer,
-                frame: $in.frame,
-                steps: $ctx.request
-            }}
-        />
+        <Else>
+            <If on={$ctx.receipt.request_id != null}>
+                <Call
+                    fn="request_names"
+                    in={{
+                        request: $ctx.receipt.request,
+                        id: $ctx.receipt.request_id
+                    }}
+                />
+
+                <Task name="open_requested">
+                    <Call
+                        fn="../../../../ast/rows/retain_text"
+                        in={[
+                            $in.writer,
+                            $ctx.request_names.pending
+                        ]}
+                    />
+
+                    <Call
+                        fn="submit_named_request"
+                        in={[
+                            Workflow.Step.RequestedOpen,
+                            $ctx.retain_text
+                        ]}
+                        setter={[$store.emission.operation]}
+                    />
+                </Task>
+
+                <If on={$ctx.request_names.first}>
+                    <Call
+                        module="pending_store"
+                        in={{
+                            writer: $in.writer,
+                            frame: $in.frame,
+                            step: Workflow.Step.RequestedStore
+                        }}
+                    />
+                </If>
+
+                <Call
+                    fn="../../../../ast/rows/retain_text"
+                    in={[
+                        $in.writer,
+                        $ctx.request_names.body
+                    ]}
+                />
+
+                <Call
+                    fn="submit_named_request"
+                    in={[
+                        $ctx.request_names.body_step,
+                        $ctx.retain_text
+                    ]}
+                    setter={[$store.emission.operation]}
+                />
+
+                <Call
+                    fn="submit"
+                    in={Workflow.Step.RequestedPublish}
+                    setter={[$store.emission.operation]}
+                />
+            </If>
+        </Else>
     </If>
 
     <Return

@@ -1,6 +1,5 @@
 const std = @import("std");
-const zx = @import("zx");
-const ir = zx.ir;
+const ir = @import("zx").ir;
 const node = @import("../../../node.zig");
 const Lower = @import("../../lower.zig");
 const Context = @import("root.zig");
@@ -22,30 +21,7 @@ pub fn prepare(self: *Lower, iteration: ir.Iteration, type_id: ir.TypeId, body: 
     for (candidates, 0..) |*candidate, index| candidate.* = worthwhile(self, fields.at(index).type_id);
     if (std.mem.indexOfScalar(bool, candidates, true) == null) return null;
 
-    const plan = blk: {
-        if (comptime !@import("genz_options").generated_analysis) break :blk try @import("seed.zig").create(scratch.allocator(), self.program, iteration, type_id, candidates);
-
-        const generated = @import("generated_loop_fields");
-        const Input = std.meta.Child(generated.Input);
-
-        const input: Input = .{
-            .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &@as(*const ir.Program, &self.program).expressions),
-            .symbol_types = zx.columns.slice(@FieldType(Input, "symbol_types"), self.program.symbols.types),
-            .parameter = @backingInt(iteration.parameter),
-            .condition_parameter = @backingInt(iteration.condition_parameter),
-            .initial = @backingInt(iteration.initial),
-            .body = @backingInt(iteration.body),
-            .condition = @backingInt(iteration.condition),
-            .state_type = @backingInt(type_id),
-            .field_count = fields.len,
-            .candidates = candidates,
-        };
-
-        break :blk generated.executeValue(scratch.allocator(), &input) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => unreachable,
-        };
-    };
+    const plan = try @import("seed.zig").create(scratch.allocator(), self.program, iteration, type_id, candidates);
 
     if (!plan.valid) return null;
 

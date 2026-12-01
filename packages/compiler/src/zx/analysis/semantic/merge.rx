@@ -4,14 +4,7 @@
     <Args in={Model.Input} out={Model.State} />
 
     <If on={$in.request.checked}>
-        <Call
-            fn="merging/preflight/prefix"
-            in={{
-                source: $in.request.source,
-                target: $in.request.base,
-                first: $in.request.first - $in.request.source_first
-            }}
-        />
+        <Call fn="merging/preflight/prefix" in={$in.request} />
 
         <If on={!$ctx.prefix}>
             <Return
@@ -23,24 +16,14 @@
         </If>
     </If>
 
-    <Call
-        fn="merging/initialize"
-        in={$in.request.pick([
-            "source",
-            "first",
-            "source_first"
-        ])}
-    />
+    <Call fn="merging/initialize" in={$in.request} />
 
     <Call
         fn="merging/append"
-        in={{
-            request: $in.request,
-            state: {
-                ...$in.state,
-                mapping: $ctx.initialize
-            }
-        }}
+        in={[
+            $in,
+            $ctx.initialize
+        ]}
     />
 
     <Return value={$ctx.append} />

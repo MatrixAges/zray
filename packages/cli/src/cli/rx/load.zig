@@ -180,7 +180,12 @@ fn buildCheckGraph(self: *State, entry_path: []const u8, roots: []const []const 
     if (result.* == .diagnostic) {
         const issue = result.diagnostic;
 
-        try self.writer.print("{s}:{d}:{d}: {s}: {s}\n", .{ issue.path, issue.location.line, issue.location.column, issue.code, issue.message });
+        const text = try @import("cli_source").cli_diagnostic.executeIn(self.allocator, &.{
+            .path = issue.path, .code = issue.code, .message = issue.message, .source = null,
+            .position = &.{ .line = issue.location.line, .column = issue.location.column },
+        });
+
+        try self.writer.writeAll(text);
 
         return false;
     }
@@ -357,7 +362,7 @@ fn analyzeFunctionSignatures(state: *State) !?*const SignatureCheck {
     const result = &self.signed.?.value;
 
     if (result.* == .diagnostic) {
-        _ = try report(state.writer, inputs, result.diagnostic);
+        _ = try report(self.allocator, state.writer, inputs, result.diagnostic);
 
         return null;
     }
@@ -392,7 +397,7 @@ fn analyzeCheckedFunction(state: *State) !bool {
 
     defer analyzed.deinit();
 
-    if (analyzed.value == .diagnostic) return report(state.writer, inputs, analyzed.value.diagnostic);
+    if (analyzed.value == .diagnostic) return report(self.allocator, state.writer, inputs, analyzed.value.diagnostic);
 
     const checked = named.inspect(self.calls, analyzed.modules, self.path);
     const diagnostic = try @import("cli_source").rx_function_analysis_diagnostic.executeIn(self.allocator, &.{ .path = self.path, .default_call = checked.default_call, .rejected = if (checked.rejected) |index| &self.calls[@intCast(index)] else null, .type_only = analyzed.value.ir.type_only });
@@ -402,11 +407,15 @@ fn analyzeCheckedFunction(state: *State) !bool {
     return diagnostic == null;
 }
 
-fn report(writer: *std.Io.Writer, inputs: []const compiler.project.Source, issue: anytype) !bool {
-    const index = issue.source_index orelse 0;
-    const location = zx.source.locate(inputs[index].original orelse inputs[index].source, issue.span.start);
+fn report(allocator: std.mem.Allocator, writer: *std.Io.Writer, inputs: []const compiler.project.Source, issue: anytype) !bool {
+    const input = inputs[issue.source_index orelse 0];
 
-    try writer.print("{s}:{d}:{d}: {t}: {s}\n", .{ inputs[index].path, location.line, location.column, issue.code, issue.message });
+    const text = try @import("cli_source").cli_diagnostic.executeIn(allocator, &.{
+        .path = input.path, .code = @tagName(issue.code), .message = issue.message, .position = null,
+        .source = &.{ .bytes = input.original orelse input.source, .offset = issue.span.start },
+    });
+
+    try writer.writeAll(text);
 
     return false;
 }

@@ -10,30 +10,40 @@
         fn="submit"
         in={{
             step: Effect.Step.ClaimBody,
-            kind: $in.kind
+            kind: $in.kind,
+            previous: $in.feedback
         }}
         setter={[$store.driver.exchange]}
     />
 
-    <Call fn="read" in={$store.driver.exchange} />
+    <Task name="claim" out={$ctx.read}>
+        <Call fn="read" in={$store.driver.exchange} />
+    </Task>
 
-    <If on={$ctx.read.body != null}>
+    <If on={$ctx.task.claim.body != null}>
         <Call
             fn="submit"
             in={{
                 step: Effect.Step.VisitBody,
                 kind: $in.kind,
-                body: $ctx.read.body
+                body: $ctx.task.claim.body
             }}
             setter={[$store.driver.exchange]}
         />
 
-        <Return value={$in} />
+        <Call fn="read" in={$store.driver.exchange} />
+
+        <Return
+            value={{
+                ...$in,
+                feedback: $ctx.read.feedback
+            }}
+        />
     </If>
 
     <Call
         fn="outcome"
-        in={$ctx.read.pick([
+        in={$ctx.task.claim.pick([
             "exhausted",
             "grew"
         ])}
@@ -43,6 +53,7 @@
         value={{
             ...$in,
             outcome: $ctx.outcome,
+            feedback: null,
             running: false
         }}
     />

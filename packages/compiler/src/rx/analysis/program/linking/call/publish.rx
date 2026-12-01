@@ -3,8 +3,20 @@
 
     <Args in={Call.Input} out={Call.Output} />
 
-    <Call fn="operands" in={$in.operands} />
-    <Call fn="../write_header" in={$in.row} />
+    <Call fn="operands" in={$in} />
+    <Call fn="../write_header" in={$in} />
+
+    <If on={$in.looped}>
+        <Call fn="loop_rows" in={$in.expression} />
+
+        <Return
+            value={{
+                row: $ctx.write_header,
+                operands: $ctx.operands,
+                loop_tail: $ctx.loop_rows
+            }}
+        />
+    </If>
 
     <Return
         value={{

@@ -2,7 +2,7 @@
     <Type from="workflow" as="Fields" />
     <Type from="../object_closure/effect" as="ObjectEffect" />
 
-    <Args in={Fields.Write} out={u32} />
+    <Args in={Fields.Append} out={u32} />
 
     <Store from="../object_closure/object" as="object" />
 
@@ -21,7 +21,8 @@
         in={{
             object_step: ObjectEffect.Step.AppendMember,
             name: $in.name,
-            capacity: $ctx.capacity
+            capacity: $ctx.capacity,
+            revise: $in.revise
         }}
         setter={[$store.object.effect]}
     />

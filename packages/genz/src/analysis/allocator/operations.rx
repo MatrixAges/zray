@@ -1,24 +1,12 @@
 <Module>
     <Type from="model" as="Allocator" />
-    <Type from="const" as="Kinds" />
 
     <Args in={Allocator.State} out={Allocator.State} />
 
+    <Call fn="operation/start" in={$in} />
+
     <Loop on={$in.running}>
-        <Call
-            module="operation/append"
-            in={{
-                state: $in,
-                kinds: [
-                    Kinds.Operation.Allocate,
-                    Kinds.Operation.Resize,
-                    Kinds.Operation.Remap,
-                    Kinds.Operation.Release
-                ],
-                index: 0,
-                running: true
-            }}
-        />
+        <Call module="operation/append" />
     </Loop>
 
     <Return value={$ctx.append.state} />

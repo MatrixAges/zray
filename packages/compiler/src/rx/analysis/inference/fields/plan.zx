@@ -4,16 +4,18 @@ import access from "./access"
 import member from "./member"
 import { Route } from "./model"
 
-import type { Input as Access, Output as Plan } from "./model"
-
-export type Input = Access & {
-    open: bool
-}
+import type { Output as Plan, Receiver } from "./model"
+import type { Read as Input } from "./workflow"
 
 export type Output = Plan
 
 export default function (in: Input): Output {
-    const { receiver, members } = in
+    const { members } = in.site
+
+    const receiver: Receiver = {
+        ...in.site.receiver,
+        name: in.name
+    }
 
     const route = in.open ? Route.Open : access(receiver)
 

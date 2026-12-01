@@ -29,8 +29,8 @@ pub fn state(self: *const Self, summaries: *const Summaries, index: usize) Memo.
     return .{ .identity = digest, .index = index, .input = input(summaries, index), .callees = self.callees[index], .growth = &self.units[index].growth };
 }
 
-pub fn analyze(self: *const Self, allocator: std.mem.Allocator, lasting: std.mem.Allocator, slots: Slots, summaries: *Summaries, index: usize, growth: ?*Growth.Store, record_reads: bool) Error!Function {
-    return self.units[index].analyze(allocator, lasting, View.at(self.program, index), slots, summaries, growth, record_reads);
+pub fn analyze(self: *const Self, allocator: std.mem.Allocator, lasting: std.mem.Allocator, slots: Slots, summaries: *Summaries, index: usize) Error!Function {
+    return self.units[index].analyze(allocator, lasting, View.at(self.program, index), slots, summaries);
 }
 
 fn input(summaries: *const Summaries, index: usize) []const @import("../summaries.zig").Level {
@@ -44,18 +44,18 @@ pub const Unit = struct {
         return .{ .growth = Growth.init(allocator) };
     }
 
-    pub fn analyze(self: *Unit, allocator: std.mem.Allocator, lasting: std.mem.Allocator, view: View, slots: Slots, summaries: *Summaries, growth: ?*Growth.Store, record_reads: bool) Error!Function {
+    pub fn analyze(self: *Unit, allocator: std.mem.Allocator, lasting: std.mem.Allocator, view: View, slots: Slots, summaries: *Summaries) Error!Function {
         const unit: Function.Unit = .{
             .symbols = view.symbols,
             .expressions = view.expressions,
             .function = view.function,
             .input = if (view.function) |index| input(summaries, index) else &.{},
-            .growth = growth orelse &self.growth,
+            .growth = &self.growth,
         };
 
         const passes = try self.facts(lasting, allocator, view, slots, summaries);
 
-        return Function.initialize(allocator, unit, passes, slots, summaries, record_reads);
+        return Function.initialize(allocator, unit, passes, slots, summaries);
     }
     /// The owner outlives all later visits. Only the visiting thread or its claimed worker builds the facts.
     pub fn facts(self: *Unit, owner: std.mem.Allocator, workspace: std.mem.Allocator, view: View, slots: Slots, summaries: *const Summaries) Error!Function.PassesRef {

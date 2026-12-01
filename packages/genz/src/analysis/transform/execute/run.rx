@@ -26,20 +26,16 @@
         <Call fn="../../state/list/selected" />
 
         <Call
-            module="../../sorting/execute/run"
-            in={{
-                ...$in.sort,
-                ...$in.pick([
-                    "id",
-                    "target"
-                ]),
-                writer: $in.ast.writer,
-                lower: $in.ast.lower,
-                elements: $in.ast.elements,
-                list_type: $ctx.type_ids.source,
-                selected: $ctx.selected
-            }}
+            fn="inputs/sort"
+            in={[
+                $in,
+                $in.sort,
+                $ctx.type_ids.source,
+                $ctx.selected
+            ]}
         />
+
+        <Call module="../../sorting/execute/run" />
 
         <Return value={$ctx.run} />
     </If>
@@ -57,21 +53,14 @@
     />
 
     <Call
-        module="../../state/locals/parameters"
-        in={{
-            ...$in.pick([
-                "facts",
-                "index",
-                "kind",
-                "parameters"
-            ]),
-            active: $in.ast.elements.active,
-            elements: {
-                ...$in.ast.elements.omit(["active"]),
-                list: $ctx.type_ids.source
-            }
-        }}
+        fn="inputs/local_parameters"
+        in={[
+            $in,
+            $ctx.type_ids.source
+        ]}
     />
+
+    <Call module="../../state/locals/parameters" />
 
     <Call fn="set_members" setter={[$store.effects.members]} />
 
@@ -111,21 +100,15 @@
     />
 
     <Call
-        module="../../simd/execute/scoped"
-        in={{
-            frame: $in.ast.lower,
-            writer: $in.ast.writer,
-            analysis: {
-                types: $in.ast.elements.types,
-                expressions: $in.expressions,
-                subject: $in.id,
-                consumer: null
-            },
-            result_type: $ctx.type_ids.result,
-            list_selection: $ctx.list_selection,
-            scratch: $in.scratch
-        }}
+        fn="inputs/simd"
+        in={[
+            $in,
+            $ctx.type_ids.result,
+            $ctx.list_selection
+        ]}
     />
+
+    <Call module="../../simd/execute/scoped" />
 
     <If on={$ctx.scoped != null}>
         <Return value={$ctx.scoped} />

@@ -1,0 +1,30 @@
+import type { Extraction as Output, Sources } from "../surface/model"
+import type { Mappings } from "./publication/source_model"
+
+export type Input = [Sources, Mappings]
+
+export default function (in: Input): Output {
+    const [surface, mappings] = in
+    const { types, functions } = mappings
+
+    return {
+        exported: {
+            ...surface.exported,
+            types
+        },
+        imported: {
+            ...surface.imported,
+            types
+        },
+        function_imports: {
+            source: surface.function_imports,
+            types,
+            functions
+        },
+        members: {
+            source: surface.members,
+            types,
+            functions
+        }
+    }
+}

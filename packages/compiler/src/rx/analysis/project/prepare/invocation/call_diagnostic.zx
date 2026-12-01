@@ -1,0 +1,39 @@
+import memory from "memory"
+
+import { Site } from "../../../call/issue"
+
+import type { ReadColumn } from "memory"
+import type { Layout } from "../../../../syntax/tree/layout"
+import type { Issue } from "../../../call/issue"
+import type { FlowIssue as Output } from "./effect"
+import type { Source } from "./source"
+
+export type Input = {
+    issue: Issue,
+    source: Source,
+    layout: Layout,
+    locations: ReadColumn,
+    edge?: u64
+}
+
+export default function (in: Input): Output {
+    const { issue, source, layout, locations, edge } = in
+
+    const width = layout.location_width
+
+    const location = match issue.site {
+        Site.Call => memory.borrowU8Range(source.node, layout.node_location, width),
+        Site.Function => memory.borrowU8Range(
+            source.target ?? [],
+            layout.attribute_value_location,
+            width
+        ),
+        _ => memory.readFixedBytes(locations, edge ?? 0, width)
+    }
+
+    return {
+        location,
+        code: issue.code,
+        message: issue.message
+    }
+}

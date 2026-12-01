@@ -17,17 +17,9 @@
         />
     </If>
 
-    <Call
-        module="apply"
-        in={{
-            control: $in.control,
-            active: $in.active,
-            saved: $in.saved,
-            event: $in.events[$in.row],
-            call_ids: $in.call_ids,
-            offset: $in.offset
-        }}
-    />
+    <Call fn="write_input" in={$in} />
+
+    <Call module="apply" />
 
     <If on={$ctx.apply.effect.scope == null}>
         <Call

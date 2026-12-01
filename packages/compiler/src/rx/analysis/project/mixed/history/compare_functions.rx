@@ -3,7 +3,34 @@
 
     <Args in={History.Comparison} out={bool} />
 
-    <Call module="link" in={$in.link} />
+    <Task name="left" out={$ctx.surface}>
+        <Call
+            fn="surface"
+            in={[
+                $in.surfaces.left,
+                $in.surfaces.layout
+            ]}
+        />
+    </Task>
+
+    <Task name="right" out={$ctx.surface}>
+        <Call
+            fn="surface"
+            in={[
+                $in.surfaces.right,
+                $in.surfaces.layout
+            ]}
+        />
+    </Task>
+
+    <Call
+        module="link"
+        in={{
+            left: $ctx.task.left,
+            right: $ctx.task.right,
+            layout: $in.surfaces.initializers
+        }}
+    />
 
     <If on={!$ctx.link}>
         <Return value={false} />

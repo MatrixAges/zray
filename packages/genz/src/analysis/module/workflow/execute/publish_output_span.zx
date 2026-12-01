@@ -3,10 +3,7 @@ import { Step } from "./operation"
 
 import type { State } from "./operation"
 
-export type Input = {
-    state: State,
-    span: u64
-}
+export type Input = [State, u64]
 
 export type Output = void
 
@@ -14,10 +11,10 @@ export default function (in: Input, {
     $store
 }): Output {
     $store.emission.operation = {
-        ...in.state,
+        ...in[0],
         step: Step.OutputSpan,
         wrapper: null,
         references: null,
-        span: unpackSpan(in.span)
+        span: unpackSpan(in[1])
     }
 }

@@ -1,0 +1,41 @@
+<Module>
+    <Type from="../workflow" as="Collection" />
+
+    <Args in={Collection.Input} out={Collection.Input} />
+
+    <If on={$in.selected_reference != null}>
+        <Call fn="current" in={$in} />
+
+        <Call
+            fn="append"
+            in={{
+                root: $in.root,
+                path: $in.selected_reference,
+                owner: $in.reference_owner,
+                event: $ctx.current,
+                paths: $in.pending_references
+            }}
+        />
+
+        <Return
+            value={{
+                ...$in,
+                phase: Collection.Phase.NextReference,
+                event_index: $in.event_index + 1,
+                selected_reference: null,
+                reference_target: null,
+                pending_references: $ctx.append
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Collection.Phase.NextReference,
+            event_index: $in.event_index + 1,
+            selected_reference: null,
+            reference_target: null
+        }}
+    />
+</Module>

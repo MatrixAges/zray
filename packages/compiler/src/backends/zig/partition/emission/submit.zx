@@ -1,4 +1,4 @@
-import type { Request as Input } from "./model"
+import type { ScanRequest as Input } from "./model"
 
 export type Output = void
 
@@ -6,7 +6,7 @@ export default function (in: Input, {
     $store
 }): Output {
     $store.partition.operation = {
-        ...in,
+        request: in,
         scan_result: []
     }
 }

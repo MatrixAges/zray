@@ -11,19 +11,6 @@ const RenameStatus = abi.@"zig:package_extract_host".RenameStatus;
 const ExtractRule = @import("cli_source").extract_staged_archive;
 const ArchiveInput = std.meta.Child(@FieldType(std.meta.Child(ExtractRule.Input), "archive"));
 const Unpacked = std.meta.Child(@FieldType(ArchiveInput, "payload"));
-
-fn ArchiveHost(comptime Rule: type) type {
-    return struct {
-        const Slot = std.meta.Child(@FieldType(Rule.zx_pending, "store_0"));
-
-        store_0: *Slot,
-        pub fn commit(self: *@This(), pending: Rule.zx_pending) error{}!void {
-            if (pending.store_0) |next| self.store_0.* = next;
-        }
-    };
-}
-
-const PreparationHost = ArchiveHost(prepare_cache);
 const ArchiveTransfer = abi.@"zig:package_download_host".ArchiveTransfer;
 
 pub fn preparePackage(allocator: std.mem.Allocator, io: std.Io, request: *const archive_io.ArchiveRequest) error{OutOfMemory}!*const archive_io.ArchiveResult {
@@ -39,7 +26,7 @@ pub fn preparePackage(allocator: std.mem.Allocator, io: std.Io, request: *const 
 }
 
 pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Release, source_base: []const u8, cache_root: []const u8, offline: bool) ![]u8 {
-    return prepareArchive(io, allocator, &.{ .archive = release.archive, .expected = release.sha256, .base = source_base, .cache = cache_root, .offline = offline });
+    return prepareArchive(io, allocator, &.{ .source = release.archive, .expected = release.sha256, .base = source_base, .cache = cache_root, .offline = offline });
 }
 
 fn prepareArchive(io: std.Io, allocator: std.mem.Allocator, request: *const archive_io.ArchiveRequest) ![]u8 {
@@ -48,11 +35,14 @@ fn prepareArchive(io: std.Io, allocator: std.mem.Allocator, request: *const arch
     defer arena.deinit();
 
     const temporary = arena.allocator();
-    var lease: PreparationHost.Slot = &.{ .path = "" };
-    var host: PreparationHost = .{ .store_0 = &lease };
+    var stores: @import("cli_source").@"materialize_package_archive.State" = .{ .arena = &arena };
 
-    defer if (lease.path.len != 0) {
-        std.Io.Dir.cwd().deleteTree(io, lease.path) catch {};
+    defer stores.deinit();
+
+    try stores.initialize();
+
+    defer if (stores.store_0.*.path.len != 0) {
+        std.Io.Dir.cwd().deleteTree(io, stores.store_0.*.path) catch {};
     };
 
     var nonce: [16]u8 = undefined;
@@ -63,15 +53,31 @@ fn prepareArchive(io: std.Io, allocator: std.mem.Allocator, request: *const arch
         .offline = request.offline,
         .cache = request.cache,
         .expected = request.expected,
-        .source = request.archive,
+        .source = request.source,
         .base = request.base,
         .nonce = &nonce,
-    }, &host, io);
+    }, &stores, io);
 
     return switch (result.status) {
         .Ready => allocator.dupe(u8, result.package.?),
         inline else => |reason| @field(anyerror, @tagName(reason)),
     };
+}
+
+pub fn createManifestExclusive(io: std.Io, path: []const u8, text: []const u8) ?[]const u8 {
+    const dir = std.Io.Dir.cwd();
+    const file = dir.createFile(io, path, .{ .exclusive = true }) catch |err| return @errorName(err);
+    const written = file.writeStreamingAll(io, text);
+
+    file.close(io);
+
+    written catch |err| {
+        dir.deleteFile(io, path) catch {};
+
+        return @errorName(err);
+    };
+
+    return null;
 }
 
 pub fn fetchArchive(allocator: std.mem.Allocator, io: std.Io, source: []const u8) !*const ArchiveTransfer {
@@ -308,11 +314,14 @@ pub fn extractToStage(io: std.Io, staged: Staged) !void {
 
     defer backing.free(unpacked.bytes);
 
-    const Host = ArchiveHost(ExtractRule);
-    var claimed: Host.Slot = &.{ .paths = &.{} };
-    var host: Host = .{ .store_0 = &claimed };
+    var stores: @import("cli_source").@"extract_staged_archive.State" = .{ .arena = &temporary };
+
+    defer stores.deinit();
+
+    try stores.initialize();
+
     const archive_input = archiveInput(&unpacked, package);
-    const result = try ExtractRule.execute(&temporary, &.{ .archive = &archive_input, .staged = staged }, &host, io);
+    const result = try ExtractRule.execute(&temporary, &.{ .archive = &archive_input, .staged = staged }, &stores, io);
 
     try checkExtraction(result);
 }

@@ -1,0 +1,14 @@
+import type { Scan as Input, Write as Output } from "./workflow"
+
+export default function (in: Input): Output {
+    return {
+        ...in.pick([
+            "control",
+            "active",
+            "saved",
+            "call_ids",
+            "offset"
+        ]),
+        event: in.events[in.row]
+    }
+}

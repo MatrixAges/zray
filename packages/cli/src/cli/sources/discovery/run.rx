@@ -3,9 +3,22 @@
 
     <Args in={Discovery.Exchange} out={Discovery.Exchange} />
 
+    <Store from="seen" as="seen" />
+
     <Loop on={!$in.waiting && $in.phase != Discovery.Phase.Done}>
         <Call module="step" in={$in} />
     </Loop>
+
+    <If on={$ctx.step.phase == Discovery.Phase.Done}>
+        <Call fn="result" in={$store.seen.state} />
+
+        <Return
+            value={{
+                ...$ctx.step,
+                result: $ctx.result
+            }}
+        />
+    </If>
 
     <Return value={$ctx.step} />
 </Module>

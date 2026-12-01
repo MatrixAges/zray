@@ -1,19 +1,44 @@
 <Module>
     <Type from="model" as="Cache" />
-    <Type from="initial" as="Initial" />
 
-    <Args in={Initial.Input} out={Cache.Result} />
+    <Args in={Cache.Request} out={Cache.Result} />
 
-    <Call fn="initial" in={$in} />
+    <Call
+        fn="location"
+        in={$in.pick([
+            "cache",
+            "expected"
+        ])}
+    />
 
-    <Call module="prepare" />
+    <If on={$ctx.location.status != Cache.Status.Ready}>
+        <Return
+            value={{
+                status: $ctx.location.status
+            }}
+        />
+    </If>
 
-    <If on={$ctx.prepare.remote != null}>
+    <Call
+        module="ensure"
+        in={{
+            ...$ctx.location.paths,
+            ...$in.pick([
+                "offline",
+                "source",
+                "base",
+                "nonce"
+            ])
+        }}
+    />
+
+    <If on={$ctx.ensure.remote != null}>
         <Call
             module="transfer"
             in={{
-                ...$ctx.initial,
-                target: $ctx.prepare.remote
+                source: $in.source,
+                nonce: $in.nonce,
+                target: $ctx.ensure.remote
             }}
         />
 
@@ -21,7 +46,7 @@
             module="materialize"
             in={{
                 acquired: $ctx.transfer,
-                package: $ctx.prepare.package
+                package: $ctx.location.package
             }}
         />
 
@@ -31,8 +56,8 @@
     <Call
         module="materialize"
         in={{
-            acquired: $ctx.prepare,
-            package: $ctx.prepare.package
+            acquired: $ctx.ensure,
+            package: $ctx.location.package
         }}
     />
 

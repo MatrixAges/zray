@@ -1,1 +1,16 @@
-export { default as readBool } from "core/column_view/bool"
+import readBool from "core/column_view/bool"
+
+import type { ReadColumn } from "memory"
+
+export type Input = [ReadColumn, u64]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [column, row] = in
+
+    return readBool({
+        column,
+        row
+    })
+}

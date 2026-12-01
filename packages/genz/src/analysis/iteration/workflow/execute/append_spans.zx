@@ -16,7 +16,8 @@ export default function (in: Input): Output {
         while: state => state.index < publication.spans.length,
         next: state => {
             state.value = append([
-                state.value,
+                state.value.parts,
+                state.value.last,
                 publication.spans[state.index]
             ])
 
@@ -26,7 +27,8 @@ export default function (in: Input): Output {
     })
 
     return append([
-        sequence,
+        sequence.parts,
+        sequence.last,
         publication.last ?? 0
     ])
 }

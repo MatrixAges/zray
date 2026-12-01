@@ -2,7 +2,6 @@ import { Phase } from "./model"
 import next from "./next"
 import resume from "./resume"
 import selection from "./selection/next"
-import unwind from "./unwind"
 
 import type { Body } from "./model"
 
@@ -11,7 +10,7 @@ export type Input = Body
 export type Output = Body
 
 export default function (in: Input): Output {
-    const result = loop(in, {
+    return loop(in, {
         while: current =>
             current.expression.state.diagnostic.message == "" &&
             current.phase != Phase.Done && current.phase != Phase.Expression,
@@ -33,6 +32,4 @@ export default function (in: Input): Output {
             current.phase = advanced.phase
         }
     })
-
-    return result.expression.state.diagnostic.message == "" ? result : unwind(result)
 }

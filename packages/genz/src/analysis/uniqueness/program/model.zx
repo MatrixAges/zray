@@ -1,14 +1,23 @@
+import type { Input as Identity } from "../identity/program/model"
 import type { Cells, Create } from "../summaries/model"
 import type { Bodies, Calls, Plan } from "../topology/model"
 
 export type Prepare = Create & {
-    bodies: Bodies
+    bodies: Bodies,
+    identity?: Identity,
+    trace_exports?: u8[]
 }
 
 export type Prepared = {
     topology: Calls,
     cells: Cells,
-    rows: SummaryRows
+    rows: SummaryRows,
+    keys: Keys
+}
+
+export type Keys = {
+    program?: u8[],
+    trace?: u8[]
 }
 
 export type SummaryRows = {

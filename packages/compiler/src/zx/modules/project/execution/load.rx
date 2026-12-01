@@ -17,37 +17,45 @@
 
     <If on={$ctx.admit == Load.Admission.Cycle}>
         <Call
+            fn="load/initial_effect"
+            in={[
+                Walk.Action.Cycle,
+                null
+            ]}
+        />
+
+        <Call
             fn="load/commit"
-            in={{
-                action: Walk.Action.Cycle,
-                first: 0,
-                parents: []
-            }}
             setter={[$store.walk.effect]}
         />
     </If>
 
     <If on={$ctx.admit == Load.Admission.Depth}>
         <Call
+            fn="load/initial_effect"
+            in={[
+                Walk.Action.Depth,
+                null
+            ]}
+        />
+
+        <Call
             fn="load/commit"
-            in={{
-                action: Walk.Action.Depth,
-                first: 0,
-                parents: []
-            }}
             setter={[$store.walk.effect]}
         />
     </If>
 
     <If on={$ctx.admit == Load.Admission.Push}>
         <Call
+            fn="load/initial_effect"
+            in={[
+                Walk.Action.Push,
+                $in.row
+            ]}
+        />
+
+        <Call
             fn="load/commit"
-            in={{
-                action: Walk.Action.Push,
-                row: $in.row,
-                first: 0,
-                parents: []
-            }}
             setter={[$store.walk.effect]}
         />
 

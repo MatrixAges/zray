@@ -1,0 +1,31 @@
+import type { Request as Output } from "../../prelude/model"
+import type { Input as Function } from "./model"
+import type { Output as Receipt } from "./receipt"
+
+export type Input = [Function, Receipt]
+
+export default function (in: Input): Output {
+    const [source, receipt] = in
+
+    return {
+        ...receipt.pick([
+            "uses_allocator",
+            "uses_scratch",
+            "loop_scratch",
+            "uses_io",
+            "uses_process",
+            "uses_context",
+            "used_input",
+            "auxiliary_base"
+        ]),
+        ...source.pick([
+            "writer",
+            "exported",
+            "store_count"
+        ]),
+        needs_io: source.io,
+        needs_process: source.process,
+        tasks: source.placement.tasks,
+        store_mode: source.transaction.mode
+    }
+}

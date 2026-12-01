@@ -1,12 +1,33 @@
-import type { Input as Header, Output as Row } from "../write_header"
-import type { Input as Operands, Output as OperandRow } from "./operands"
+import type { ExpressionKind } from "core/expression_table/kinds"
+import type { Span } from "../../capture/model"
+import type { Output as StoreRange } from "../operands/range"
+import type { Output as LoopRows } from "./loop_rows"
 
-export type Input = {
-    row: Header,
-    operands: Operands
+export type Input = Span & {
+    expression: u64,
+    payload: u64,
+    type_id: u32,
+    function_id: u32,
+    argument: u32,
+    store_first: u64,
+    store_count: u64,
+    looped: bool
+}
+
+export type Row = Span & {
+    kind: ExpressionKind,
+    payload: u32,
+    type_id: u32
+}
+
+export type OperandRow = {
+    function_id: u32,
+    argument: u32,
+    stores: StoreRange
 }
 
 export type Output = {
     row: Row,
-    operands: OperandRow
+    operands: OperandRow,
+    loop_tail?: LoopRows
 }

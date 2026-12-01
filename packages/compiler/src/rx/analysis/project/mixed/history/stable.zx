@@ -1,19 +1,32 @@
+import memory from "memory"
+
 import { Assessment } from "./model"
 
-import type { FunctionRange } from "./model"
+import type { AssessmentInput } from "./model"
 
-export type Input = FunctionRange
+export type Input = AssessmentInput
 
 export type Output = Assessment
 
 export default function (in: Input): Output {
-    if (in.store) {
+    const [current, analysis, , position, first] = in
+
+    if (analysis.store) {
         return Assessment.Unchanged
     }
 
-    if (in.linked && in.first == in.previous_first) {
-        return Assessment.CompareFunctions
+    if (analysis.surfaces == null) {
+        return Assessment.Changed
     }
 
-    return Assessment.Changed
+    const { earlier } = analysis
+
+    const function_slot = current.layout.types.length + current.layout.origins.length
+
+    const previous = memory.readColumnIndex(
+        earlier.words,
+        position * earlier.stride + function_slot
+    )
+
+    return first == previous ? Assessment.CompareFunctions : Assessment.Changed
 }

@@ -18,7 +18,7 @@
     />
 
     <Call
-        fn="../../aggregate/execute/publish_operand"
+        module="../../aggregate/binding/operand"
         in={{
             frame: $in.frame,
             writer: $in.writer,
@@ -27,15 +27,18 @@
     />
 
     <Call
-        fn="unpack.convertStateValue"
-        in={[
-            $in.writer,
-            $ctx.unpack,
-            $ctx.publish_operand.root,
-            Unpack.StateValueMode.IterationCall,
-            false,
-            null
-        ]}
+        module="unpack_value"
+        in={{
+            ...$in.pick([
+                "frame",
+                "writer"
+            ]),
+            source: {
+                ...$in.source,
+                root: $ctx.unpack
+            },
+            value: $ctx.operand.root
+        }}
     />
 
     <Call
@@ -44,7 +47,7 @@
             $in.writer,
             [],
             [],
-            [$ctx.publish_operand.span],
+            [$ctx.operand.span],
             0,
             true,
             false
@@ -57,7 +60,7 @@
             $in.frame,
             $in.writer,
             $ctx.collect_spans,
-            $ctx.convertStateValue.root,
+            $ctx.unpack_value,
             null
         ]}
     />

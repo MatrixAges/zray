@@ -1,5 +1,6 @@
 import type { Table } from "core/type_table/model"
 import type { ListColumn, ReadColumn } from "memory"
+import type { Plan } from "../../merging/publication/model"
 import type { Aliases, Cache, Diagnostic, State } from "../model"
 import type { Indexed } from "../source/model"
 
@@ -48,4 +49,8 @@ export type Output = {
     delta: Table,
     diagnostic: Diagnostic,
     ids: u32[]
+}
+
+export type HostOutput = Output.Omit("delta") & {
+    publication?: Plan
 }

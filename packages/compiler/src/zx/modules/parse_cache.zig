@@ -429,8 +429,9 @@ fn publishPrefetched(self: *Self, requests: Registered, work: *const ParseWork) 
     const rule = @import("generated_parse_cache_publish");
     const results = work.results;
 
-    const input: std.meta.Child(rule.Input) = .{
-        .staged = &.{ .items = std.mem.sliceAsBytes(results), .stride = @sizeOf(?*Entry) },
+    var input: std.meta.Child(rule.Input) = .{
+        .entries = &.{ .items = std.mem.sliceAsBytes(results), .stride = @sizeOf(?*Entry) },
+        .first = 0,
         .worker_failed = work.failed.load(.monotonic),
     };
 
@@ -440,27 +441,34 @@ fn publishPrefetched(self: *Self, requests: Registered, work: *const ParseWork) 
         if (candidate) |entry| entry.result.deinit();
     };
 
-    var arena = std.heap.ArenaAllocator.init(self.allocator);
+    var buffer: [256]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    defer arena.deinit();
+    while (true) {
+        scratch.reset();
 
-    var buffer: [4096]u8 = undefined;
-    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+        const plan = zx.columns.invoke(rule.executeValue, scratch.allocator(), @as(*const std.meta.Child(rule.Input), &input)) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => unreachable,
+        };
 
-    const plan = rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-        else => unreachable,
-    };
+        var selected = plan.selected;
 
-    for (plan.rows) |selected| {
-        const row: usize = @intCast(selected);
-        const path = requests.at(row).path;
+        while (selected != 0) {
+            const row: usize = @intCast(input.first + @ctz(selected));
+            const path = requests.paths[row];
 
-        work.output[row] = try self.adopt(path, self.entries.probe(path), results[row].?);
-        committed = row + 1;
+            work.output[row] = try self.adopt(path, self.entries.probe(path), results[row].?);
+            committed = row + 1;
+            selected &= selected - 1;
+        }
+
+        switch (plan.status) {
+            .Complete => return,
+            .WorkerFailed => return error.OutOfMemory,
+            .Continue => input.first = plan.end,
+        }
     }
-
-    if (plan.worker_failed) return error.OutOfMemory;
 }
 
 const Adoption = struct {
@@ -499,10 +507,10 @@ const Replacement = struct {
 
         self.cache.retained_capacity += self.entry.result.queryCapacity();
     }
-    fn queue(self: *const Replacement, plan: retention.Retention) std.mem.Allocator.Error!void {
+    fn queue(self: *const Replacement, plan: retention.Retention, reserve: ?usize) std.mem.Allocator.Error!void {
         const cache = self.cache;
 
-        if (plan.keep_on_abort) try cache.replaced.ensureUnusedCapacity(cache.allocator, cache.transient.items.len + 1);
+        if (reserve) |count| try cache.replaced.ensureUnusedCapacity(cache.allocator, count);
         try cache.transient.append(cache.allocator, .{ .result = self.entry.result, .retention = plan });
     }
 };
@@ -519,6 +527,7 @@ fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *Entry) std.me
             .transactional = self.transactional,
             .mark = if (entry) |previous| previous.mark else null,
             .published = self.clock.published,
+            .pending = self.transient.items.len,
         };
 
         var buffer: [128]u8 = undefined;
@@ -536,7 +545,7 @@ fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *Entry) std.me
             .Queue => try replacement.queue(.{
                 .keep_on_publish = decision.keep_on_publish,
                 .keep_on_abort = decision.keep_on_abort,
-            }),
+            }, if (decision.reserve) |count| @intCast(count) else null),
         }
     } else {
         const previous = entry orelse return adoption.insert(value);
@@ -547,7 +556,9 @@ fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *Entry) std.me
         } else if (!self.transactional) {
             try replacement.keep();
         } else {
-            try replacement.queue(self.clock.classify(previous.mark));
+            const plan = self.clock.classify(previous.mark);
+
+            try replacement.queue(plan, if (plan.keep_on_abort) self.transient.items.len + 1 else null);
         }
     }
 
@@ -563,17 +574,21 @@ fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *Entry) std.me
 fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []const u8) std.mem.Allocator.Error!*Entry {
     var digest: [32]u8 = undefined;
     const found = self.entries.probe(path);
+    const action = lookup(found.existing, source, native, &digest);
 
-    if (lookup(found.existing, source, native, &digest) == .Reuse) {
+    if (action == .Reuse) {
         self.reused += 1;
 
         return found.existing.?;
     }
 
-    var prepared = Entry.init(digest, if (native)
-        .{ .native = try parser.parse(self.allocator, source, path) }
-    else
-        try parser.parseAnalysisModule(self.allocator, source, path));
+    const result: ModuleResult = switch (action) {
+        .ParseNative, .Upgrade => .{ .native = try parser.parse(self.allocator, source, path) },
+        .ParseModule => try parser.parseAnalysisModule(self.allocator, source, path),
+        .Reuse => unreachable,
+    };
+
+    var prepared = Entry.init(digest, result);
 
     errdefer prepared.result.deinit();
 
@@ -581,7 +596,7 @@ fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []cons
 }
 
 const Probe = if (generated) @import("generated_parse_cache_probe") else void;
-const Action = if (generated) @FieldType(@typeInfo(@TypeOf(Probe.executeValue(undefined, undefined))).error_union.payload, "action") else enum { Reuse, Parse };
+const Action = if (generated) @FieldType(@typeInfo(@TypeOf(Probe.executeValue(undefined, undefined))).error_union.payload, "action") else enum { Reuse, Upgrade, ParseNative, ParseModule };
 
 fn lookup(entry: ?*const Entry, source: []const u8, native: bool, digest: *Digest) Action {
     if (comptime generated) {
@@ -612,9 +627,10 @@ fn lookup(entry: ?*const Entry, source: []const u8, native: bool, digest: *Diges
 
     zx.Sha256.hash(source, digest, .{});
 
-    const previous = entry orelse return .Parse;
+    const parse: Action = if (native) .ParseNative else .ParseModule;
+    const previous = entry orelse return parse;
 
-    if (!std.mem.eql(u8, &previous.digest, digest)) return .Parse;
+    if (!std.mem.eql(u8, &previous.digest, digest)) return parse;
 
     return .Reuse;
 }

@@ -69,22 +69,31 @@ export type Names = {
 }
 
 export type Argument = {
-    prefix: Prefix,
+    source_types: u32[],
     parameter_types: u32[],
-    result_type: u32
+    span: Span,
+    environment_type: u32,
+    result_type: u32,
+    symbol_names: string[]
 }
 
 export type ArgumentOutput = {
-    symbols: SymbolColumns,
-    expressions: ExpressionColumns,
-    control: ControlColumns
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root: u32
 }
 
 export type Binding = {
     prefix: Prefix,
-    names: Names
+    names: Names,
+    statement: u32
 }
 
-export type BindingOutput = PrefixOutput & {
-    names: string[]
+export type BindingOutput = {
+    symbols: Symbols,
+    expressions: ExpressionColumns,
+    control: ConstantColumns,
+    statement: u32,
+    constant: u32
 }

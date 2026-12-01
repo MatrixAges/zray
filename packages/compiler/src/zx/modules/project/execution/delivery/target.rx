@@ -2,7 +2,7 @@
     <Type from="model" as="Delivery" />
     <Type from="effect" as="Effect" />
 
-    <Args in={Delivery.Resolve} out={u64?} />
+    <Args in={Delivery.Input} out={u64?} />
 
     <Store from="delivery" as="delivery" />
 
@@ -14,17 +14,16 @@
         setter={[$store.delivery.effect]}
     />
 
-    <Call fn="read_source" in={$store.delivery.effect} />
+    <Call
+        fn="read_source"
+        in={[
+            $in,
+            $store.delivery.effect
+        ]}
+    />
 
-    <If on={$ctx.read_source.path != null}>
-        <Call
-            module="source"
-            in={{
-                ...$in,
-                path: $ctx.read_source.path,
-                row: $ctx.read_source.row
-            }}
-        />
+    <If on={$ctx.read_source != null}>
+        <Call module="source" in={$ctx.read_source} />
 
         <Return value={$ctx.source} />
     </If>

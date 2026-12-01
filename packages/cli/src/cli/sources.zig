@@ -44,16 +44,14 @@ pub const Traversal = struct {
 
         if (traversal.seen_arena == null) traversal.seen_arena = std.heap.ArenaAllocator.init(traversal.allocator);
 
-        var state_value: std.meta.Child(StoreState) = .{ .paths = traversal.seen_paths, .has_rx = false };
-        var state_ptr: StoreState = &state_value;
-        var host: StoreHost = undefined;
-        host.store_0 = &state_ptr;
         const arena = &traversal.seen_arena.?;
+        var host = try Inputs.StoreHost(rule, emptyDiscovery).init(arena.allocator(), null);
 
         var exchange = (try @import("cli_source").initial_source_discovery.executeIn(arena.allocator(), &.{
             .root = project.root_dir,
             .root_path = path,
             .known = known,
+            .prior_paths = traversal.seen_paths,
         })).*;
 
         while (true) {
@@ -71,9 +69,11 @@ pub const Traversal = struct {
                 .SelectFile => exchange.path = try selectImportFile(&load, exchange.owner, exchange.path.?, exchange.imports[@intCast(exchange.index)]),
                 .ReadText => exchange.valid = try loadImportText(&load, exchange.path.?, exchange.bytes),
                 .Done => {
-                    traversal.seen_paths = state_ptr.paths;
+                    const result = exchange.result.?;
 
-                    return state_ptr.has_rx;
+                    traversal.seen_paths = result.paths;
+
+                    return result.has_rx;
                 },
                 .Start, .WalkSource, .AdvanceImport => unreachable,
             }
@@ -92,8 +92,10 @@ fn readInternal(traversal: *Traversal, source: []const u8, recorded: bool) !Dete
 const abi = @import("cli_abi").layouts.@"zig:source_loader_host";
 const rule = @import("cli_source").discover_sources;
 pub const KnownSources = *const abi.KnownSources;
-const StoreState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-const StoreHost = Inputs.StoreHost(rule, null);
+
+fn emptyDiscovery(comptime State: type) std.meta.Child(State) {
+    return .{ .paths = &.{}, .has_rx = false };
+}
 
 const Discovery = struct {
     traversal: *Traversal,

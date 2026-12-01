@@ -7,7 +7,7 @@ export enum Action {
     Publish
 }
 
-export type Registration = RegistrationInput.Omit("order")
+export type Registration = RegistrationInput.Omit("order", "mappings")
 
 export enum Result {
     Ready,
@@ -22,11 +22,16 @@ export type Input = {
     action: Action,
     graph?: Graph,
     row?: u64,
-    registration?: Registration
+    registration?: Registration,
+    mappings?: u32[][],
+    functions?: u32?[],
+    linked?: u32
 }
 
 export type Cursor = {
-    order: u64[],
+    graph: Graph,
+    mappings: u32[][],
+    functions: u32?[],
     position: u64,
     running: bool
 }

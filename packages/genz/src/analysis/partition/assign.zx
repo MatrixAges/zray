@@ -3,27 +3,24 @@ import merge from "./merge"
 
 import type { Closure, Groups, Plan as Output } from "./model"
 
-export type Input = {
-    closures: Closure[],
-    groups: Groups,
-    weights: u64[],
-    capacity: u64
-}
+export type Input = [Closure[], Groups, u64[], u64]
 
 export default function (in: Input): Output {
+    const [closures, groups, weights, capacity] = in
+
     return loop({
-        groups: in.groups,
+        groups,
         index: 0
     }, {
-        while: state => state.index < in.closures.length,
+        while: state => state.index < closures.length,
         next: state => {
-            const row = in.closures[state.index]
+            const row = closures[state.index]
             const owner = choose({
                 nodes: row.nodes,
                 used: state.groups.used,
                 bytes: state.groups.bytes,
-                weights: in.weights,
-                capacity: in.capacity
+                weights,
+                capacity
             })
 
             const updated = merge({
@@ -31,7 +28,7 @@ export default function (in: Input): Output {
                 members: state.groups.members[owner],
                 bytes: state.groups.bytes[owner],
                 nodes: row.nodes,
-                weights: in.weights
+                weights
             })
 
             state.groups.owners[row.index] = owner

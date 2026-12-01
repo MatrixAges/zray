@@ -76,7 +76,19 @@ fn run(analyzer: *Context, arena: *zx.Arena, source: []const u8, syntax: @FieldT
 
     if (output.analysis.diagnostic) |issue| return diagnostic.report(analyzer.allocator, analyzer.reporter, issue);
 
-    return publish(analyzer, output.analysis, output.borrow_prefix, file_name);
+    const table = @import("../../semantic/merging/commit.zig");
+    const allocator = analyzer.allocator;
+
+    if (output.borrow_prefix) |borrowed| {
+        // The resolved project's type names outlive this program.
+        analyzer.types.* = try if (borrowed) table.columns(allocator, analyzer.base_types) else table.storage(allocator, analyzer.base_types);
+
+        try analyzer.origins.copyValidated(analyzer.types.view(), analyzer.base_origins);
+    }
+
+    try table.commitPlan(allocator, analyzer.types, &analyzer.origins.items, output.type_publication.?);
+
+    return publish(analyzer, output.analysis, file_name);
 }
 
 const PreparedInput = struct {
@@ -152,38 +164,8 @@ pub const Abi = struct {
     pub const StoreBindings = std.meta.Child(@FieldType(AnalysisContext, "store_bindings"));
 };
 
-const Publication = struct {
-    analyzer: *Context,
-    output: *const model.Output,
-    fn initializeTypes(self: *Publication, borrowed: bool) std.mem.Allocator.Error!void {
-        const analyzer = self.analyzer;
-        const allocator = analyzer.allocator;
-        const table = @import("../../semantic/merging/commit.zig");
-
-        // The resolved project's type names outlive this program.
-        analyzer.types.* = try if (borrowed) table.columns(allocator, analyzer.base_types) else table.storage(allocator, analyzer.base_types);
-
-        try analyzer.origins.copyValidated(analyzer.types.view(), analyzer.base_origins);
-    }
-    fn appendTypes(self: *Publication) std.mem.Allocator.Error!void {
-        const analyzer = self.analyzer;
-        const output = self.output;
-        const storage = @import("../../semantic/merging/commit.zig");
-
-        if (analyzer.body_scratch == null) {
-            try storage.append(analyzer.allocator, analyzer.types, &analyzer.origins.items, output.type_delta.*, output.nominal_delta.*);
-        } else {
-            try storage.retainSuffix(analyzer.allocator, analyzer.types, &analyzer.origins.items, &analyzer.base_types.labels, output.type_delta.*, output.nominal_delta.*);
-        }
-    }
-};
-
-fn publish(analyzer: *Context, output: *const model.Output, borrow_prefix: ?bool, file_name: []const u8) zx.Error!ir.Program {
+fn publish(analyzer: *Context, output: *const model.Output, file_name: []const u8) zx.Error!ir.Program {
     const PublishInput = std.meta.Child(entry.Input);
-    var publication: Publication = .{ .analyzer = analyzer, .output = output };
-
-    if (borrow_prefix) |borrowed| try publication.initializeTypes(borrowed);
-    try publication.appendTypes();
 
     const input: PublishInput = .{
         .analysis = zx.columns.pointer(@FieldType(PublishInput, "analysis"), output),

@@ -11,7 +11,9 @@ import type { Source as Dependencies } from "../dependencies/publish"
 import type { Prepared } from "../planning/prepare_model"
 import type { Entry } from "../roots/model"
 import type { Sources } from "../surface/model"
+import type { Output as Body } from "./body"
 import type { Owned } from "./function_model"
+import type { Mappings } from "./publication/source_model"
 
 export type Views = {
     surface: Sources,
@@ -29,6 +31,11 @@ export type Input = {
     origins: Bindings,
     modules: Modules,
     prepared: Prepared
+}
+
+export type BodySelection = Input.Pick("functions", "entry", "file", "max_offset") & {
+    body: Body,
+    mappings: Mappings
 }
 
 export type Output = {

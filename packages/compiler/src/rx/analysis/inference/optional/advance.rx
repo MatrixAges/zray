@@ -21,41 +21,52 @@
     <If on={$ctx.lookup.action == Lookup.Action.Depth}>
         <Call fn="reject_depth" in={$ctx.lookup.root} />
 
-        <Return
-            value={{
-                ...$in,
-                action: Lookup.Action.Depth,
-                diagnostic: $ctx.reject_depth
-            }}
+        <Call
+            fn="advance_cursor"
+            in={[
+                $in,
+                $ctx.lookup,
+                null,
+                $ctx.reject_depth
+            ]}
         />
+
+        <Return value={$ctx.advance_cursor} />
     </If>
 
     <If on={$ctx.lookup.action == Lookup.Action.Register}>
         <Call
-            module="register"
-            in={{
-                types: $in.request.view.graph.types,
-                type_id: $ctx.lookup.value,
-                root: $ctx.lookup.root,
-                remaining: $ctx.lookup.remaining,
-                end: $in.end,
-                published: $in.published
-            }}
+            fn="registration_input"
+            in={[
+                $in,
+                $ctx.lookup
+            ]}
         />
 
-        <Return
-            value={{
-                ...$in,
-                ...$ctx.register
-            }}
+        <Call module="register" />
+
+        <Call
+            fn="advance_cursor"
+            in={[
+                $in,
+                $ctx.lookup,
+                $ctx.register,
+                null
+            ]}
         />
+
+        <Return value={$ctx.advance_cursor} />
     </If>
 
-    <Return
-        value={{
-            ...$in,
-            value: $ctx.lookup.value,
-            action: $ctx.lookup.action
-        }}
+    <Call
+        fn="advance_cursor"
+        in={[
+            $in,
+            $ctx.lookup,
+            null,
+            null
+        ]}
     />
+
+    <Return value={$ctx.advance_cursor} />
 </Module>

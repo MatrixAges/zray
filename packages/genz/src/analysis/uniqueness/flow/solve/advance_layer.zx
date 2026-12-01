@@ -25,9 +25,11 @@ export default function (in: Input): Output {
             const update = visit.memo
 
             if (update != null) {
-                if (update.keep) {
-                    state.keep = state.keep.push(update.key)[0]
-                } else {
+                if (update.hit && update.row != null) {
+                    state.keep = state.keep.push(update.row)[0]
+                }
+
+                if (!update.hit) {
                     state.publish = state.publish.push({
                         key: update.key,
                         rows: visit.rows.pick([

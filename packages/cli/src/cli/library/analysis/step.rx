@@ -15,13 +15,22 @@
             />
         </If>
 
-        <If on={$in.compiled != null}>
+        <If on={$in.compiled != null && $in.artifact != null}>
             <Call module="../consumption/manifest" in={$in.compiled} />
+
+            <Call
+                fn="compiled_paths"
+                in={{
+                    root: $in.exports.root,
+                    library: $in.artifact,
+                    selection: $ctx.manifest
+                }}
+            />
 
             <Return
                 value={{
                     phase: Analysis.Phase.Done,
-                    compiled: $ctx.manifest,
+                    compiled: $ctx.compiled_paths,
                     result: {
                         outcome: Analysis.Outcome.Ready
                     }

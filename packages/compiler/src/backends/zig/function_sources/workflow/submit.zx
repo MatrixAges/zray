@@ -1,6 +1,6 @@
 import type { Operation } from "./model"
 
-export type Input = Operation.Omit("reuse")
+export type Input = Operation.Omit("lookup")
 
 export type Output = void
 
@@ -9,11 +9,6 @@ export default function (in: Input, {
 }): Output {
     $store.operation.current = {
         ...in,
-        reuse: {
-            stored: [],
-            ordered: false,
-            hits: 0,
-            pending: 0
-        }
+        lookup: null
     }
 }

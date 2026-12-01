@@ -1,0 +1,86 @@
+import bytes from "std:bytes"
+import memory from "memory"
+
+import type { Input as Capture } from "./snapshot"
+import type { Checkpoints, Column } from "./table_layout"
+
+export type Input = [Capture, Checkpoints, u64[], u64]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [current, earlier, checkpoint, position] = in
+    const { layout } = current
+
+    const width = layout.types.length + layout.origins.length
+    const end = position * earlier.stride
+    const start = position == 0 ? end : end - earlier.stride
+
+    return loop({
+        row: 0,
+        same: true
+    }, {
+        while: state => state.same && state.row < width,
+        next: state => {
+            const row = state.row
+            const before = match position {
+                0 => 0,
+                _ => memory.readColumnIndex(earlier.words, start + row)
+            }
+            const after = memory.readColumnIndex(earlier.words, end + row)
+
+            if (after != checkpoint[row]) {
+                state.same = false
+            } else if (before != after) {
+                const typed = row < layout.types.length
+                const column: Column = match {
+                    typed => layout.types[row],
+                    _ => layout.origins[row - layout.types.length]
+                }
+
+                const previous = {
+                    bytes: typed ? earlier.tables.types : earlier.tables.origins,
+                    list_offset: column.offset,
+                    count: 1,
+                    list_stride: 0,
+                    offset: 0,
+                    stride: column.width
+                }
+
+                const live = {
+                    ...previous,
+                    bytes: typed ? current.tables.types : current.tables.origins
+                }
+
+                if (column.text) {
+                    state.same = loop({
+                        row: before,
+                        equal: true
+                    }, {
+                        while: range => range.equal && range.row < after,
+                        next: range => {
+                            const index = range.row
+                            range.equal = memory.readListText(previous, 0, index) ==
+                                memory.readListText(live, 0, index)
+                            range.row += 1
+                        },
+                        return: range => range.equal
+                    })
+                } else {
+                    const offset = before * column.width
+                    const count = (after - before) * column.width
+                    const left = memory.borrowListBytes(previous, 0)
+                    const right = memory.borrowListBytes(live, 0)
+
+                    state.same = bytes.equals(
+                        memory.borrowU8Range(left, offset, count),
+                        memory.borrowU8Range(right, offset, count)
+                    )
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.same
+    })
+}

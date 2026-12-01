@@ -197,17 +197,21 @@
     />
 
     <Call
-        module="publish_view"
-        in={{
-            writer: $in.writer,
-            inner: $in.inner,
-            value: $ctx.convertStateValue.root,
-            output_type: $ctx.task.layout,
-            parameters_start: $ctx.task.parameters,
-            parameters_count: $ctx.prepare.parameters.name.length,
-            body: $ctx.joinBody
-        }}
+        fn="view_publication"
+        in={[
+            $in.pick([
+                "writer",
+                "inner"
+            ]),
+            $ctx.convertStateValue.root,
+            $ctx.task.layout,
+            $ctx.task.parameters,
+            $ctx.prepare.parameters.name.length,
+            $ctx.joinBody
+        ]}
     />
+
+    <Call module="publish_view" />
 
     <Return value={$ctx.publish_view} />
 </Module>

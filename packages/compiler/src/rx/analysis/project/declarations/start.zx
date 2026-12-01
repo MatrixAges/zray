@@ -1,10 +1,14 @@
 import key from "./key"
+import names from "./names"
 
 import type { Run as Input, Visit as Output } from "./workflow"
 
 export default function (in: Input): Output {
     return {
         ...in,
+        names: names(in.tree),
+        next: 0,
+        edge: 0,
         tag: key(in.kind),
         namespaces: {
             keys: [],

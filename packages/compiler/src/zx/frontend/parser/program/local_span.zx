@@ -1,0 +1,57 @@
+import type { Span } from "../../lexer/token_model"
+import type { BodyStage as Input } from "./body/model"
+
+export type Output = Span?
+
+export default function (in: Input): Output {
+    const { prefix, header } = in
+
+    const found: Span? = null
+
+    const first_import = loop({
+        index: 0,
+        found
+    }, {
+        while: state => state.index < prefix.imports.length && state.found == null,
+        next: state => {
+            const item = prefix.imports[state.index]
+
+            if (!item.exported) {
+                state.found = item.span
+            }
+
+            state.index += 1
+        },
+        return: state => state.found
+    })
+
+    if (first_import != null) {
+        return first_import
+    }
+
+    if (prefix.declarations.length != 0) {
+        return prefix.declarations[0].span
+    }
+
+    if (prefix.constants.length != 0) {
+        return prefix.constants[0].span
+    }
+
+    if (prefix.present) {
+        const start = prefix.function_start
+
+        return {
+            start,
+            end: start
+        }
+    }
+
+    if (header.has_store) {
+        return {
+            start: 0,
+            end: 0
+        }
+    }
+
+    return null
+}

@@ -45,11 +45,35 @@
 
         <Call fn="read" in={$store.flow.rows} />
 
+        <If on={$in.memo != null && $ctx.layer.publish.length != 0}>
+            <Call fn="memo_digests" in={$ctx.layer.publish} />
+
+            <Call
+                fn="memo_batch"
+                in={[
+                    $in.memo,
+                    $ctx.memo_digests
+                ]}
+            />
+
+            <Call module="../../memo/table/batch/prepare" />
+
+            <Return
+                value={{
+                    ...$ctx.read,
+                    keep: $ctx.layer.keep,
+                    publish: $ctx.layer.publish,
+                    publication: $ctx.prepare
+                }}
+            />
+        </If>
+
         <Return
             value={{
                 ...$ctx.read,
                 keep: $ctx.layer.keep,
-                publish: $ctx.layer.publish
+                publish: [],
+                publication: null
             }}
         />
     </If>
@@ -89,7 +113,8 @@
         value={{
             ...$ctx.read,
             keep: [],
-            publish: []
+            publish: [],
+            publication: null
         }}
     />
 </Module>

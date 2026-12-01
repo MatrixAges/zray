@@ -64,7 +64,7 @@ pub fn load(allocator: std.mem.Allocator, options: Options) !?Result {
     return result;
 }
 
-const Collector = @import("references/collector.zig");
+const ReferenceEvents = @import("references/events.zig");
 const PhysicalResolution = @import("cli_abi").layouts.@"zig:rx_collection_host".PhysicalResolution;
 const FileRead = @import("cli_abi").layouts.@"zig:rx_collection_host".FileRead;
 const rule = @import("cli_source").collect_rx_sources;
@@ -78,7 +78,7 @@ pub const State = struct {
     project: compiler.project.Options,
     cache: *compiler.project.ParseCache,
     reference_memory: std.heap.ArenaAllocator,
-    references: std.ArrayList(*const Collector.SourceReference) = .empty,
+    import_scope: compiler.project.ImportScope = undefined,
     documents: std.ArrayList(Document) = .empty,
     checked: ?rx.Result = null,
     pub const Document = union(enum) {
@@ -126,6 +126,7 @@ pub const State = struct {
 
         var physical: PhysicalResolution = undefined;
         var file: FileRead = undefined;
+        var target: collection_layouts.ReferenceTarget = undefined;
 
         while (true) {
             const step = try rule.execute(&store_arena, &input, &stores);
@@ -143,17 +144,27 @@ pub const State = struct {
                     file = try readCollectionFile(&state, input.selected.?.absolute, input.retained);
                     input.file = &file;
                 },
-                .ZxReferences => input.references = try collectZxReferences(&state, input.document.?),
+                .ZxReferences => input.events = try collectReferenceEvents(&state, input.document.?, true),
                 .ParseXml => input.parsed = try parseCollectionXml(&state, input.document.?),
                 .ValidateXml => input.validation = try validateCollectionXml(&state, input.index),
                 .Gateway => input.routes = try prepareCollectionGateway(&state, input.index),
-                .XmlReferences => input.references = try collectXmlReferences(&state, input.index, input.selected.?.absolute),
+                .XmlReferences => input.events = try collectReferenceEvents(&state, input.document.?, false),
+                .SelectReference => {
+                    const event = input.events[@intCast(input.event_index)];
+
+                    input.selected_reference = try @import("../sources.zig").modulePath(options.io, state.reference_memory.allocator(), input.selected_reference.?, false, event.member, options.inputs);
+                },
+                .ResolveReference => {
+                    target = try resolveReference(&state, input.selected.?.absolute, input.events[@intCast(input.event_index)], input.reference_owner != null);
+                    input.reference_target = &target;
+                },
                 .Done => {
                     if (input.issue) |issue| try options.writer.print("{s}: {s}\n", .{ issue.path, issue.message });
+                    if (input.reference_failed) return error.InvalidSourceGraph;
 
                     return try state.finish(input.records orelse return null);
                 },
-                .Start, .Next => unreachable,
+                .Start, .Next, .NextReference => unreachable,
             }
         }
     }
@@ -189,30 +200,12 @@ pub const State = struct {
         self.releaseDocument();
         self.reference_memory.deinit();
         self.documents.deinit(self.backing);
-        self.references.deinit(self.backing);
     }
 
     fn releaseDocument(self: *State) void {
         if (self.checked) |*checked| checked.deinit();
 
         self.checked = null;
-    }
-
-    fn collector(self: *State, owner: []const u8) Collector {
-        const options = self.options;
-
-        return .{
-            .allocator = self.allocator,
-            .temporary = &self.reference_memory,
-            .options = self.project,
-            .owner = owner,
-            .paths = &self.references,
-            .path_allocator = self.backing,
-            .io = options.io,
-            .inputs = options.inputs,
-            .libraries = options.libraries,
-            .writer = options.writer,
-        };
     }
     pub fn fileUnavailable(_: *State, err: anyerror) !FileRead {
         if (err == error.OutOfMemory or err == error.Canceled) return err;
@@ -236,7 +229,6 @@ fn selectCollectionPath(self: *State, row: u64, candidate: []const u8, select_zx
     const absolute = if (select_zx) try @import("../sources.zig").modulePath(options.io, allocator, candidate, false, null, options.inputs) else candidate;
 
     std.debug.assert(row == self.documents.items.len);
-    self.references.clearRetainingCapacity();
 
     try self.documents.append(self.backing, .pending);
 
@@ -285,21 +277,73 @@ fn readCollectionFile(self: *State, absolute: []const u8, retained: bool) !FileR
 }
 
 const abi = @import("cli_abi");
-const CollectionDocument = abi.layouts.@"zig:rx_collection_host".CollectionDocument;
+const collection_layouts = abi.layouts.@"zig:rx_collection_host";
+const CollectionDocument = collection_layouts.CollectionDocument;
 const XmlValidation = abi.native.@"zig:rx_collection_host".XmlValidation;
 
-fn collectZxReferences(self: *State, file: *const CollectionDocument) ![]const *const Collector.SourceReference {
-    self.documents.items[@intCast(file.row)] = .{ .zx = .{ .path = file.relative, .source = file.source } };
+fn collectReferenceEvents(self: *State, file: *const CollectionDocument, is_zx: bool) ![]const *const collection_layouts.ReferenceEvent {
+    self.import_scope = compiler.project.ImportScope.init(self.project.package_scopes, file.absolute);
 
-    const parsed = try self.cache.getModule(file.source, file.absolute);
+    var events: ReferenceEvents = .{ .temporary = &self.reference_memory, .packages = self.import_scope.dependencies(self.project.packages) };
+    const scanner = rx_analysis.project.source_graph.references;
+    const row: usize = @intCast(file.row);
 
-    if (parsed.diagnostic() == null) {
-        var collector = self.collector(file.absolute);
+    if (is_zx) {
+        self.documents.items[row] = .{ .zx = .{ .path = file.relative, .source = file.source } };
 
-        try rx_analysis.project.source_graph.references.collectZx(&collector, parsed);
+        const parsed = try self.cache.getModule(file.source, file.absolute);
+
+        if (parsed.diagnostic() != null) return &.{};
+
+        scanner.collectZx(&events, parsed) catch |err| switch (err) {
+            error.ReferenceDiagnostic => {},
+            else => return err,
+        };
+    } else {
+        scanner.collect(&events, self.documents.items[row].xml.module) catch |err| switch (err) {
+            error.ReferenceDiagnostic => {},
+            else => return err,
+        };
     }
 
-    return self.references.items;
+    return events.rows.items;
+}
+
+fn resolveReference(self: *State, owner: []const u8, event: *const collection_layouts.ReferenceEvent, module: bool) !collection_layouts.ReferenceTarget {
+    const route = compiler.project.importRoute(event.path);
+
+    if (route == .Invalid) return .{ .path = null, .executable = null, .diagnostic = "invalid module reference", .compiled = false };
+    if (route == .Intrinsic or route == .Interface) return .{ .path = null, .executable = null, .diagnostic = null, .compiled = false };
+
+    const zx = @import("zx");
+    var reporter: zx.Reporter = .{};
+    const offset: usize = @intCast(event.offset);
+
+    const known: ?compiler.project.PackageMatch = if (event.selected) .{
+        .first = if (event.first) |index| @intCast(index) else null,
+        .duplicate = event.duplicate,
+    } else null;
+
+    const target = compiler.project.resolveScopedTarget(
+        .{ .source = self.reference_memory.allocator(), .compiled = self.allocator },
+        owner, event.path, route, self.project, self.import_scope, known, &reporter, .{ .start = offset, .end = offset },
+    ) catch |err| {
+        if (err == error.OutOfMemory) return err;
+
+        return .{ .path = null, .executable = null, .diagnostic = reporter.diagnostic.?.message, .compiled = false };
+    };
+
+    switch (target) {
+        .source => |path| return .{ .path = path, .executable = null, .diagnostic = null, .compiled = false },
+        .compiled => |compiled| {
+            const executable: ?bool = if (module and event.type_import) null else if (self.options.libraries) |libraries|
+                (try libraries.add(self.options.io, compiled, self.project, self.options.inputs)).function != null
+
+            else null;
+
+            return .{ .path = null, .executable = executable, .diagnostic = null, .compiled = true };
+        },
+    }
 }
 
 fn parseCollectionXml(self: *State, file: *const CollectionDocument) !bool {
@@ -359,28 +403,20 @@ fn prepareCollectionGateway(self: *State, row: u64) !?*const GatewayRoutes {
 
     const issue = value.diagnostic;
 
-    try self.options.writer.print("{s}:{d}:{d}: {s}: {s}\n", .{ issue.path, issue.location.line, issue.location.column, issue.code, issue.message });
+    _ = try writeDiagnostic(self, issue.path, issue.location.line, issue.location.column, issue.code, issue.message);
 
     return null;
 }
 
-fn collectXmlReferences(self: *State, row: u64, absolute: []const u8) !?[]const *const Collector.SourceReference {
-    var collector = self.collector(absolute);
-    const module = self.documents.items[@intCast(row)].xml.module;
+fn writeDiagnostic(self: *State, path: []const u8, line: usize, column: usize, code: []const u8, message: []const u8) !bool {
+    try self.options.writer.writeAll(try @import("cli_source").cli_diagnostic.executeIn(self.reference_memory.allocator(), &.{
+        .path = path, .code = code, .message = message, .source = null,
+        .position = &.{ .line = line, .column = column },
+    }));
 
-    if (!self.options.gateway_execution) collector.document = module.path;
-
-    rx_analysis.project.source_graph.references.collect(&collector, module) catch |err| {
-        if (err == error.InvalidSourceGraph) return null;
-
-        return err;
-    };
-
-    return self.references.items;
+    return false;
 }
 
 fn diagnose(self: *State, path: []const u8, issue: rx.Diagnostic) !bool {
-    try self.options.writer.print("{s}:{d}:{d}: {t}: {s}\n", .{ path, issue.location.line, issue.location.column, issue.code, issue.message });
-
-    return false;
+    return writeDiagnostic(self, path, issue.location.line, issue.location.column, @tagName(issue.code), issue.message);
 }

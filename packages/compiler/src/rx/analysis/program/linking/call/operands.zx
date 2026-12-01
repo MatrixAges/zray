@@ -1,25 +1,16 @@
+import integers from "std:integer"
+
 import range from "../operands/range"
 
-import type { Input as Stores, Output as StoreRange } from "../operands/range"
-
-export type Input = {
-    function_id: u32,
-    argument: u32,
-    stores: Stores
-}
-
-export type Output = {
-    function_id: u32,
-    argument: u32,
-    stores: StoreRange
-}
+import type { Input, OperandRow as Output } from "./model"
 
 export default function (in: Input): Output {
-    const { function_id, argument, stores } = in
-
     return {
-        function_id,
-        argument,
-        stores: range(stores)
+        function_id: in.function_id,
+        argument: in.argument,
+        stores: range({
+            first: integers.narrow(in.store_first),
+            count: in.store_count
+        })
     }
 }

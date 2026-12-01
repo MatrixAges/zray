@@ -1,7 +1,6 @@
 const std = @import("std");
 const compiler = @import("compiler");
 const rule = @import("cli_source").advance_library_stage;
-const constants = @import("cli_source").library_publication_constants.@"zx.constants";
 const bundle_abi = @import("../abi/input.zig");
 const project = @import("../project.zig");
 const native_sources = @import("native_resource_host");
@@ -131,7 +130,7 @@ pub fn write(request: Request) ![]const []const u8 {
 
                 turn.bundle = try native_sources.write(request.io, request.allocator, request.directory, bundle_request.root, bundle_request.options.*, request.inputs);
             },
-            .Artifact => try writeStageArtifact(directory, request),
+            .Artifact => try writeStageArtifact(directory, request, input.files.library_path),
             .Done => return switch (input.failure orelse return input.managed_paths.?) {
                 inline else => |failure| @field(anyerror, @tagName(failure)),
             },
@@ -140,8 +139,8 @@ pub fn write(request: Request) ![]const []const u8 {
     }
 }
 
-fn writeStageArtifact(directory: std.Io.Dir, request: Request) !void {
-    var file = try directory.createFileAtomic(request.io, constants.library_file, .{ .make_path = true, .replace = true });
+fn writeStageArtifact(directory: std.Io.Dir, request: Request, path: []const u8) !void {
+    var file = try directory.createFileAtomic(request.io, path, .{ .make_path = true, .replace = true });
 
     defer file.deinit(request.io);
 

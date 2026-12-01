@@ -4,18 +4,24 @@
 
     <Args in={Compile.Request} out={Compile.Outcome} />
 
+    <If on={$in.dependency_error != null}>
+        <Call
+            fn="source_failure"
+            in={{
+                path: $in.dependency_path ?? $in.input,
+                message: $in.dependency_error
+            }}
+        />
+
+        <Return
+            value={{
+                status: IO.Status.Failed,
+                diagnostic: $ctx.source_failure
+            }}
+        />
+    </If>
+
     <If on={$in.dependencies != null}>
-        <If on={$in.dependencies.failure != null}>
-            <Call fn="source_failure" in={$in.dependencies.failure} />
-
-            <Return
-                value={{
-                    status: IO.Status.Failed,
-                    diagnostic: $ctx.source_failure
-                }}
-            />
-        </If>
-
         <If on={$in.dependencies.has_rx}>
             <Return
                 value={{

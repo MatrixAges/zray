@@ -9,7 +9,7 @@ const Export = @import("../../package/manifest/model.zig").Export;
 const Text = @import("../sources/text.zig");
 const Libraries = @import("inputs.zig");
 const abi = @import("cli_abi").layouts.@"zig:library_workflow_host";
-const constants = @import("cli_source").library_publication_constants.@"zx.constants";
+const CompiledLoad = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(workflow.Output), "compiled")));
 const rules = @import("cli_source");
 const zx = @import("zx");
 
@@ -109,7 +109,7 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
     defer invocation.deinit();
     defer analysis.deinit();
 
-    var input = (try rules.initial_library_analysis.executeIn(invocation.allocator(), &.{ .export_count = exports.len, .root = options.loaded.project.root_dir, .names = @ptrCast(&names), .sources = @ptrCast(&sources), .modules = @ptrCast(&modules), .has_library = options.loaded.config.library != null, .preserve_legacy = options.preserve_zig_entry })).*;
+    var input = (try rules.initial_library_analysis.executeIn(invocation.allocator(), &.{ .export_count = exports.len, .root = options.loaded.project.root_dir, .names = @ptrCast(&names), .sources = @ptrCast(&sources), .modules = @ptrCast(&modules), .library = options.loaded.config.library, .preserve_legacy = options.preserve_zig_entry })).*;
 
     while (true) {
         const step = try workflow.executeIn(invocation.allocator(), &input);
@@ -269,7 +269,7 @@ fn append(self: *State, row: u64, value: Module) !*const abi.Inference {
     return rules.library_inference_issue.executeIn(allocator, &.{ .path = source.path, .source = source.source, .original = source.original, .offset = issue.span.start, .code = @tagName(issue.code), .message = issue.message });
 }
 
-fn loadCompiled(allocator: std.mem.Allocator, options: Options, selected: *const abi.CompiledSelection) !Result {
+fn loadCompiled(allocator: std.mem.Allocator, options: Options, plan: *const CompiledLoad) !Result {
     const arena = try allocator.create(std.heap.ArenaAllocator);
     arena.* = std.heap.ArenaAllocator.init(allocator);
 
@@ -280,8 +280,8 @@ fn loadCompiled(allocator: std.mem.Allocator, options: Options, selected: *const
 
     const owned = arena.allocator();
     const project = options.loaded.project;
-    const config = options.loaded.config;
-    const path = try std.fs.path.resolve(owned, &.{ project.root_dir, config.library.? });
+    const path = try owned.dupe(u8, plan.artifact);
+    const selected = plan.selection;
 
     var decoded = try Libraries.openArtifact(options.backing, .{
         .io = options.io,
@@ -295,7 +295,7 @@ fn loadCompiled(allocator: std.mem.Allocator, options: Options, selected: *const
     if (!selected.valid) return error.InvalidCompiledExport;
 
     const exports = try zx.columns.bridge([]const compiler.library.PublicReference, owned, selected.references);
-    const legacy_single = selected.legacy and try legacySingle(owned, options);
+    const legacy_single = if (plan.inventory) |inventory| try legacySingle(owned, options, inventory) else false;
 
     const library = try compiler.library.load(allocator, .{
         .instance = project.root_dir,
@@ -309,9 +309,7 @@ fn loadCompiled(allocator: std.mem.Allocator, options: Options, selected: *const
     return .{ .arena = arena, .modules = &.{}, .compiled = library, .legacy_single = legacy_single };
 }
 
-fn legacySingle(allocator: std.mem.Allocator, options: Options) !bool {
-    const path = try std.fs.path.resolve(allocator, &.{ options.loaded.project.root_dir, constants.inventory_name });
-
+fn legacySingle(allocator: std.mem.Allocator, options: Options, path: []const u8) !bool {
     if (options.inputs) |inputs| try inputs.add(options.io, path);
 
     @import("../../package/project.zig").validateWithInputs(options.io, allocator, path, options.loaded.project.package_scopes, options.inputs) catch |err| switch (err) {

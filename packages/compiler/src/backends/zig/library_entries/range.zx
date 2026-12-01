@@ -1,11 +1,16 @@
-export type Input = {
+export type Faces = {
     ends: u64[],
+    constant_only: bool[]
+}
+
+export type Input = Faces & {
     index: u64
 }
 
 export type Output = {
     first: u64,
-    end: u64
+    end: u64,
+    constant_only: bool
 }
 
 export enum Step {
@@ -23,6 +28,7 @@ export default function (in: Input): Output {
 
     return {
         first: index == 0 ? 0 : ends[index - 1],
-        end: ends[index]
+        end: ends[index],
+        constant_only: in.constant_only[index]
     }
 }

@@ -24,12 +24,15 @@
     <Call fn="reject_child" in={$ctx.scan.step} />
 
     <If on={$ctx.reject_child != null}>
-        <Return
-            value={{
-                ...$in,
-                diagnostic: $ctx.reject_child
-            }}
+        <Call
+            fn="fail_cursor"
+            in={[
+                $in,
+                $ctx.reject_child
+            ]}
         />
+
+        <Return value={$ctx.fail_cursor} />
     </If>
 
     <Call
@@ -56,12 +59,15 @@
     <Call fn="diagnose" in={$ctx.child.route} />
 
     <If on={$ctx.diagnose != null}>
-        <Return
-            value={{
-                ...$in,
-                diagnostic: $ctx.diagnose
-            }}
+        <Call
+            fn="fail_cursor"
+            in={[
+                $in,
+                $ctx.diagnose
+            ]}
         />
+
+        <Return value={$ctx.fail_cursor} />
     </If>
 
     <If on={$ctx.child.action == Application.Action.Adopt}>

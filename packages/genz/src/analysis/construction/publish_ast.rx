@@ -1,0 +1,59 @@
+<Module>
+    <Type from="execute_model" as="Construction" />
+
+    <Args in={Construction.PublishAst} out={u32} />
+
+    <Call fn="execute_model.requireAllocation" in={$in.output.valid} />
+
+    <Call
+        fn="execute_model.publishExpressions"
+        in={[
+            $in.writer,
+            {
+                expression: {
+                    source: $in.output.expressions,
+                    forms: $in.output.forms,
+                    ownership: Construction.AstPayloadOwnership.Owned
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="execute_model.publishStatements"
+        in={[
+            $in.writer,
+            {
+                statement: {
+                    source: $in.output.statements,
+                    ownership: Construction.AstPayloadOwnership.Owned
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="../../ast/rows/effects"
+        in={[
+            $in.output.serial,
+            $in.output.uses_allocator
+        ]}
+    />
+
+    <Call
+        fn="execute_model.publishStorage"
+        in={[
+            $in.writer,
+            {
+                effects: $ctx.effects,
+                statement: {
+                    source: $in.output.storage,
+                    variables: $in.output.variables,
+                    ownership: Construction.AstPayloadOwnership.Hoisted
+                }
+            }
+        ]}
+    />
+
+    <Return value={$in.output.root} />
+</Module>

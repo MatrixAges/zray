@@ -1,0 +1,13 @@
+import type { Input as Output } from "../linking/store_get/model"
+import type { GetterRows } from "./model"
+
+export type Input = [Output.Omit("getters"), GetterRows]
+
+export default function (in: Input): Output {
+    const [request, rows] = in
+
+    return {
+        ...request,
+        getters: rows.omit(["paths"])
+    }
+}

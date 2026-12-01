@@ -6,17 +6,17 @@
     <Store from="staging" as="staging" />
 
     <If on={$in.phase == Toolchain.CachePhase.Start}>
-        <Return
-            value={{
-                ...$in,
-                phase: Toolchain.CachePhase.OpenRoot
-            }}
-        />
-    </If>
+        <Call fn="index.openCache" in={$in.cache.paths.root} />
 
-    <If on={$in.phase == Toolchain.CachePhase.OpenRoot}>
-        <If on={$in.opened}>
-            <Call module="begin_probe" in={$in} />
+        <If on={$ctx.openCache}>
+            <Call
+                module="begin_probe"
+                in={{
+                    ...$in,
+                    phase: Toolchain.CachePhase.OpenRoot,
+                    opened: true
+                }}
+            />
 
             <Return value={$ctx.begin_probe} />
         </If>

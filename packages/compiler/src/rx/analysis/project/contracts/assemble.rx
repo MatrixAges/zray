@@ -3,18 +3,20 @@
 
     <Args in={ArgsSource.Input} out={ArgsSource.Output} />
 
-    <Call fn="names" in={$in.owners} />
+    <Call fn="collect" in={$in} />
+    <Call fn="names" in={$ctx.collect.owners} />
 
     <Call
         module="publish"
         in={{
             names: $ctx.names,
-            ...$in.omit(["owners"])
+            expressions: $ctx.collect.expressions
         }}
     />
 
     <Return
         value={{
+            ...$ctx.collect,
             names: $ctx.names,
             ...$ctx.publish
         }}

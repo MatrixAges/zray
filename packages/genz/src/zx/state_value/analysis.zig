@@ -292,7 +292,7 @@ pub const Queries = struct {
         u8;
 
     pub fn read(value: Kind, property: Property) bool {
-        return @import("generated_state_query").executeIn(.failing, &.{ .value = value, .property = property }) catch unreachable;
+        return @import("generated_state_query").executeValue(.failing, .{ .value = value, .property = property }) catch unreachable;
     }
 };
 

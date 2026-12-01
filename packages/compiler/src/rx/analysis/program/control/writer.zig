@@ -47,6 +47,23 @@ pub fn reserve(self: *Self, allocator: std.mem.Allocator, size: StatementCounts)
     try self.allocate(allocator, &.{"results"}, size.results);
 }
 
+pub fn publishConstants(self: *Self, cursor: *Cursor, constants: anytype, statement: u32, next_constant: u32, bindings: *std.ArrayList(ir.SymbolId)) void {
+    inline for (.{ "statement_kinds", "statement_payloads" }) |name| {
+        const column = &@field(self.columns, name);
+
+        @memcpy(column.items[cursor.statement..statement], zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(constants, name)));
+    }
+
+    inline for (.{ "constant_symbols", "constant_values" }) |name| {
+        @memcpy(@field(self.columns, name).items[cursor.counts.constants..next_constant], @field(constants, name));
+    }
+
+    bindings.appendSliceAssumeCapacity(@ptrCast(constants.constant_symbols));
+
+    cursor.statement = statement;
+    cursor.counts.constants = next_constant;
+}
+
 pub fn evaluate(self: *Self, cursor: *Cursor, value: ir.ExprId) void {
     self.binding(cursor, .Evaluate, &self.columns.evaluations.items, null, 0, @backingInt(value));
 }
@@ -203,21 +220,15 @@ pub const Plan = struct {
     size: Counts,
     implicit_return: bool,
     pub fn make(allocator: std.mem.Allocator, shape: *const Shape, blocks: Blocks, capture_count: usize, void_output: bool) Error!Layout {
-        const rows = try allocator.alloc(Row, shape.units.len);
-
-        if (comptime !enabled) return @import("seed.zig").plan(shape, rows, blocks, void_output);
+        if (comptime !enabled) {
+            return @import("seed.zig").plan(shape, try allocator.alloc(Row, shape.units.len), blocks, void_output);
+        }
 
         const rule = @import("generated_rx_control_layout");
         const Parameter = rule.Input;
         const Input = if (comptime @typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
         const Columns = std.meta.Child(@FieldType(Input, "shape"));
         const Steps = std.meta.Child(@FieldType(Columns, "steps"));
-        var arena = std.heap.ArenaAllocator.init(allocator);
-
-        defer arena.deinit();
-
-        var scratch_bytes: [4096]u8 = undefined;
-        var fallback = std.heap.BufferFirstAllocator.init(&scratch_bytes, arena.allocator());
 
         const input: Input = .{
             .shape = &.{
@@ -236,7 +247,7 @@ pub const Plan = struct {
             .void_output = void_output,
         };
 
-        const planned = rule.executeValue(fallback.allocator(), if (comptime @typeInfo(Parameter) == .pointer) &input else input) catch |err| switch (@as(anyerror, err)) {
+        const planned = rule.executeValue(allocator, if (comptime @typeInfo(Parameter) == .pointer) &input else input) catch |err| switch (@as(anyerror, err)) {
             error.IndexOutOfBounds => return error.InvalidModule,
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
@@ -249,20 +260,7 @@ pub const Plan = struct {
             .Overflow => return error.OutOfMemory,
         }
 
-        for (planned.rows, 0..) |row, index| {
-            rows[index] = .{
-                .first = .{
-                    .evaluations = row.evaluations,
-                    .constants = row.constants,
-                    .parallels = row.parallels,
-                    .invocations = row.invocations,
-                    .selections = row.selections,
-                    .cases = row.cases,
-                    .results = row.results,
-                },
-                .tag = row.tag,
-            };
-        }
+        const rows = std.mem.bytesAsSlice(Row, std.mem.sliceAsBytes(planned.layout));
 
         @memcpy(blocks.firsts[0..planned.block_firsts.len], planned.block_firsts);
         @memcpy(blocks.counts[0..planned.block_counts.len], planned.block_counts);

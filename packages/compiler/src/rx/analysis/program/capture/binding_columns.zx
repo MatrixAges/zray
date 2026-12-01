@@ -1,0 +1,28 @@
+import integers from "std:integer"
+
+import type { BindingOutput, PrefixOutput } from "./model"
+
+export type Input = {
+    prefix: PrefixOutput,
+    names: string[],
+    constant: u64,
+    statement: u32
+}
+
+export type Output = BindingOutput
+
+export default function (in: Input): Output {
+    const { prefix, names, constant, statement } = in
+
+    const count = prefix.control.constant_symbols.length
+
+    return {
+        ...prefix,
+        symbols: {
+            ...prefix.symbols,
+            names
+        },
+        statement: integers.narrow(integers.widen(statement) + count),
+        constant: integers.narrow(constant + count)
+    }
+}

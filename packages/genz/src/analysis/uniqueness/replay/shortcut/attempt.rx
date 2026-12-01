@@ -10,42 +10,26 @@
         <Return value={false} />
     </If>
 
-    <Call
-        fn="../../program/driver/submit"
-        in={{
-            step: Effect.Step.BeginReplay
-        }}
-        setter={[$store.driver.exchange]}
-    />
+    <Call fn="start_attempt" in={{}} />
 
     <Loop on={$in.running}>
-        <Call
-            module="attempt_step"
-            in={{
-                phase: Replay.Phase.Start,
-                recovered: null,
-                running: true
-            }}
-        />
+        <Call module="attempt_step" />
     </Loop>
 
-    <If on={$ctx.attempt_step.phase == Replay.Phase.Done}>
+    <If on={$ctx.attempt_step.position.phase == Replay.Phase.Done}>
+        <Call fn="join_replacements" in={$ctx.attempt_step.batches} />
+
         <Call
             fn="../../program/driver/submit"
             in={{
-                step: Effect.Step.PublishReplay
+                step: Effect.Step.PublishReplay,
+                replacements: $ctx.join_replacements
             }}
             setter={[$store.driver.exchange]}
         />
+
+        <Return value={true} />
     </If>
 
-    <Call
-        fn="../../program/driver/submit"
-        in={{
-            step: Effect.Step.FinishReplay
-        }}
-        setter={[$store.driver.exchange]}
-    />
-
-    <Return value={$ctx.attempt_step.phase == Replay.Phase.Done} />
+    <Return value={false} />
 </Module>

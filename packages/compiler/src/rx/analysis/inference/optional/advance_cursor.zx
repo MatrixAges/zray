@@ -1,0 +1,30 @@
+import type { Output as Lookup } from "./lookup"
+import type { Result as Registered } from "./record"
+import type { Cursor as Output, Diagnostic } from "./request"
+
+export type Input = [Output, Lookup, Registered?, Diagnostic?]
+
+export default function (in: Input): Output {
+    const [cursor, lookup, registered, diagnostic] = in
+
+    if (registered != null) {
+        return {
+            ...cursor,
+            ...registered
+        }
+    }
+
+    if (diagnostic != null) {
+        return {
+            ...cursor,
+            action: lookup.action,
+            diagnostic
+        }
+    }
+
+    return {
+        ...cursor,
+        value: lookup.value,
+        action: lookup.action
+    }
+}

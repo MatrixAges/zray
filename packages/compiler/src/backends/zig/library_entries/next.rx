@@ -9,28 +9,25 @@
 
     <Call
         fn="submit"
-        in={{
-            ...$ctx.range,
-            index: $in.index,
-            step: Entries.Step.Analyze
-        }}
+        in={[
+            $ctx.range,
+            $in.index,
+            Entries.Step.Analyze
+        ]}
         setter={[$store.entry.operation]}
     />
 
     <Call
         fn="submit"
-        in={{
-            ...$ctx.range,
-            index: $in.index,
-            step: Entries.Step.Publish
-        }}
+        in={[
+            $ctx.range,
+            $in.index,
+            Entries.Step.Publish
+        ]}
         setter={[$store.entry.operation]}
     />
 
-    <Return
-        value={{
-            ...$in,
-            index: $in.index + 1
-        }}
-    />
+    <Call fn="advance" in={$in} />
+
+    <Return value={$ctx.advance} />
 </Module>

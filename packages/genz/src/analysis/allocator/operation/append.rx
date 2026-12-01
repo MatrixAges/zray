@@ -13,18 +13,11 @@
 
     <Call
         fn="register"
-        in={{
-            state: $ctx.build,
-            kind: $in.kinds[$in.index]
-        }}
+        in={[
+            $in,
+            $ctx.build
+        ]}
     />
 
-    <Return
-        value={{
-            ...$in,
-            state: $ctx.register,
-            index: $in.index + 1,
-            running: $in.index + 1 < $in.kinds.length
-        }}
-    />
+    <Return value={$ctx.register} />
 </Module>

@@ -1,0 +1,13 @@
+import type { Input as Toolchain } from "./model"
+
+export type Input = Toolchain.Pick(
+    "override",
+    "standard_digest",
+    "bundle_digest"
+)
+
+export type Output = string
+
+export default function (in: Input): Output {
+    return in.override != null ? in.standard_digest : in.bundle_digest
+}

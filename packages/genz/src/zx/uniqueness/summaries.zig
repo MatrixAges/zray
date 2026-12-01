@@ -77,12 +77,6 @@ pub fn clear(self: Self) void {
     for (self.output) |values| @memset(values, .none);
 }
 
-/// Forgets demands when the caller exclusively owns the summaries.
-pub fn clearWants(self: Self) void {
-    for (self.inputs) |values| @memset(values, .none);
-    for (self.outputs) |values| @memset(values, .none);
-}
-
 pub const Updates = struct {
     /// Foreground visits publish while workers may still read these same bytes.
     pub fn commit(inputs: [][]Level, outputs: [][]Level, updates: anytype) void {
@@ -107,7 +101,17 @@ pub const Storage = struct {
         guarantees: []u8,
         demands: []u8,
     };
-    pub fn prepare(temporary: std.mem.Allocator, program: *const ir.Program, basis: *const Basis) std.mem.Allocator.Error!struct { calls: Calls, summaries: Self } {
+    pub const Request = struct {
+        program: *const ir.Program,
+        basis: *const Basis,
+        return_allocations: []const bool,
+        persistent: bool,
+        trace_exports: ?[]const ir.FunctionId,
+    };
+    pub fn prepare(temporary: std.mem.Allocator, request: Request) std.mem.Allocator.Error!struct { calls: Calls, summaries: Self, keys: @FieldType(Prepared, "keys") } {
+        const program = request.program;
+        const basis = request.basis;
+
         comptime {
             std.debug.assert(@sizeOf(Level) == @sizeOf(u8));
             std.debug.assert(@alignOf(Level) == @alignOf(u8));
@@ -115,6 +119,7 @@ pub const Storage = struct {
 
         const Input = std.meta.Child(creating.Input);
         const Bodies = std.meta.Child(@FieldType(Input, "bodies"));
+        const Identity = std.meta.Child(std.meta.Child(@FieldType(Input, "identity")));
 
         const input: Input = .{
             .bodies = &.{
@@ -128,6 +133,17 @@ pub const Storage = struct {
                 .input_types = program.functions.input_types,
                 .output_types = program.functions.output_types,
             },
+            .identity = if (request.persistent) &Identity{
+                .types = &basis.types,
+                .input_types = program.functions.input_types,
+                .output_types = program.functions.output_types,
+                .native_modules = program.functions.native_modules,
+                .held = @ptrCast(basis.flow.held),
+                .written = @ptrCast(basis.flow.written),
+                .return_only = std.mem.sliceAsBytes(basis.return_only),
+                .return_allocations = std.mem.sliceAsBytes(request.return_allocations),
+            } else null,
+            .trace_exports = if (request.trace_exports) |ids| std.mem.sliceAsBytes(ids) else null,
         };
 
         const prepared = creating.executeIn(temporary, &input) catch |err| switch (err) {
@@ -152,6 +168,7 @@ pub const Storage = struct {
             .return_only = basis.return_only,
             .effects = basis.effects,
             .storage = model,
+            .return_allocations = request.return_allocations,
         };
 
         const topology = prepared.topology;
@@ -159,6 +176,7 @@ pub const Storage = struct {
         return .{
             .calls = .{ .active = topology.active, .callees = topology.callees, .recursive = topology.recursive },
             .summaries = result,
+            .keys = prepared.keys,
         };
     }
     fn adoptRows(rows: []const []const u8) [][]Level {
@@ -199,10 +217,6 @@ pub const Level = packed struct(u3) {
     }
     pub fn written(value: Level) Level {
         return if (value.unique) value else .{ .headered = value.headered, .unique = true };
-    }
-    /// A summary level that background analyses may read while it is stored.
-    pub fn load(value: *const Level) Level {
-        return @bitCast(@as(u3, @truncate(@atomicLoad(u8, @as(*const u8, @ptrCast(value)), .monotonic))));
     }
 
     pub fn store(value: *Level, next: Level) void {

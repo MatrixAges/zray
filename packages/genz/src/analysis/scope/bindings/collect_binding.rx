@@ -83,13 +83,14 @@
     </If>
 
     <Call
-        module="execute"
-        in={{
-            source: $in.source,
-            binding: $ctx.next,
-            type_id: $in.type_id
-        }}
+        fn="binding_request"
+        in={[
+            $in,
+            $ctx.next
+        ]}
     />
+
+    <Call module="execute" />
 
     <If on={$ctx.execute.publication != null}>
         <Call

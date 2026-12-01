@@ -1,6 +1,5 @@
 import type { Publication } from "../../../call/admission_model"
 import type { Rejection } from "../../../call/compiled_issue"
-import type { Issue } from "../../../call/issue"
 import type { Binding, Expression } from "../../../store/access/model"
 import type { Output as SetterResult } from "../../../store/access/setter"
 import type { Previous } from "./model"
@@ -15,8 +14,6 @@ export enum Step {
     ReadSetter,
     PublishSetter,
     ReadTarget,
-    RejectCall,
-    ResolveLibrary,
     FindLibrary,
     LinkLibrary,
     ReadMembers,
@@ -46,7 +43,6 @@ export type Effect = {
     begin?: Source,
     count?: u64,
     issue?: FlowIssue,
-    call_issue?: Issue,
     edge?: u64,
     index?: u64,
     member?: u64,

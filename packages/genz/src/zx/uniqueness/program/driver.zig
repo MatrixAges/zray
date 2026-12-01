@@ -1,10 +1,11 @@
 const std = @import("std");
-const ir = @import("zx").ir;
+const zx = @import("zx");
+const ir = zx.ir;
 const Analysis = @import("../root.zig");
-const Ahead = @import("../ahead.zig");
 const Identity = @import("../identity.zig");
 const Trace = @import("../trace.zig");
 const Bodies = @import("bodies.zig");
+const Storage = @import("../summaries.zig").Storage;
 const Context = @import("../root.zig").Context;
 const Result = Analysis.Result;
 const program = @import("generated_uniqueness_program");
@@ -12,7 +13,9 @@ const Store = std.meta.Child(@FieldType(program.zx_pending, "store_0"));
 const Exchange = std.meta.Child(Store);
 const Request = std.meta.Child(std.meta.Child(@FieldType(Exchange, "request")));
 pub const RoundKind = std.meta.Child(@FieldType(Request, "kind"));
-pub const ReplayPhase = @FieldType(Exchange, "phase");
+const Cursor = std.meta.Child(@FieldType(Exchange, "cursor"));
+const Feedback = std.meta.Child(std.meta.Child(@FieldType(Exchange, "feedback")));
+const Replacements = std.meta.Child(@FieldType(Exchange, "replacements"));
 const Error = std.mem.Allocator.Error;
 const Self = @This();
 
@@ -23,20 +26,42 @@ pub const Preparation = struct {
 };
 
 ctx: *Context,
-preparation: Preparation,
-shared_identity: Trace.Digest = undefined,
-identities: []const Trace.Digest = &.{},
-ahead: Ahead = undefined,
 result: Result = .{ .functions = &.{}, .entry = .{ .flags = &.{} } },
+
 active: union(enum) { none, round: Round, replay: Replay } = .none,
 pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
-    var frame: Self = .{ .ctx = ctx, .preparation = preparation };
+    const prepared = try Storage.prepare(ctx.temporary, .{
+        .program = preparation.program,
+        .basis = preparation.basis,
+        .return_allocations = preparation.return_allocations,
+        .persistent = ctx.memo.persistent,
+        .trace_exports = if (ctx.memo.persistent and ctx.memo.record_trace) ctx.exported else null,
+    });
+
+    ctx.calls = prepared.calls;
+    ctx.summaries.* = prepared.summaries;
+
+    const identities = if (prepared.keys.program) |shared|
+        try Identity.bodies(ctx.temporary, preparation.program, ctx.calls.active, shared[0..@sizeOf(Trace.Digest)], preparation.basis.contents)
+
+    else
+        &.{};
+
+    ctx.bodies.* = try Bodies.init(ctx.temporary, preparation.program, ctx.calls.callees, identities);
+
+    if (prepared.keys.trace) |key| {
+        const previous = if (ctx.memo.trace) |*trace| trace else null;
+
+        ctx.replay.* = try Trace.Replay.init(ctx.temporary, ctx.memo.arena.child_allocator, previous, key[0..@sizeOf(Trace.Digest)].*, identities, ctx.calls.callees);
+    }
+
+    var frame: Self = .{ .ctx = ctx };
 
     defer frame.close();
 
     const input: std.meta.Child(program.Input) = .{
-        .persistent = ctx.memo.persistent,
-        .recording = ctx.memo.record_trace,
+        .following = ctx.replay.trace != null,
+        .recording = ctx.replay.recording != null,
     };
 
     const commit = execute: {
@@ -51,11 +76,12 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
         var store: Store = &.{
             .request = null,
             .reply = false,
-            .available = false,
             .body = null,
             .grew = false,
             .exhausted = false,
-            .phase = .Start,
+            .feedback = null,
+            .cursor = &.{ .body = 0, .visit = 0, .phase = .Start },
+            .replacements = &.{ .visits = &.{}, .rows = &.{} },
             .recovered = null,
         };
 
@@ -83,36 +109,88 @@ const Host = struct {
         const effect = exchange.request.?;
         const frame = host.frame;
         const ctx = frame.ctx;
-        const reply = if (exchange.reply) try host.temporary.create(Exchange) else null;
+        const replies = exchange.reply;
+        var reply_memory = host.temporary;
         var next = exchange.*;
 
         switch (effect.step) {
-            .PrepareStorage => try frame.prepareStorage(),
-            .PrepareIdentities => try frame.prepareIdentities(),
-            .PrepareReplay => next.available = try frame.prepareReplay(),
-            .PrepareBodies => ctx.bodies.* = try Bodies.init(ctx.temporary, frame.preparation.program, ctx.calls.callees, frame.identities),
-            .PrepareWorkers => frame.ahead = try ctx.prepareWorkers(),
-            .PrepareQueue => try frame.prepareQueue(),
-            .BindMemoRows => ctx.rounds.?.ahead.memo_rows.init(ctx.bodies),
-            .BeginRound => try frame.beginRound(effect.kind.?, effect.exhausted.?),
+            .OpenRounds => {
+                var ahead = try ctx.prepareWorkers();
+                const prepared = try Analysis.Work.open(ctx.workspace, ctx.roundMemory(), ctx.calls.callees, ctx.exported);
+
+                ahead.memo_rows.init(ctx.bodies);
+
+                ctx.rounds = .{ .work = prepared.work, .reverse = prepared.reverse, .ahead = ahead };
+            },
+            .BeginRound => {
+                frame.active = .{ .round = .{ .arena = .init(ctx.workspace) } };
+
+                try frame.active.round.open(ctx, effect.kind.?, effect.exhausted.?);
+            },
             .ClaimBody => {
-                const claim = try frame.active.round.claim(ctx, effect.kind.?);
+                const claim = try frame.active.round.claim(ctx, effect.kind.?, effect.previous);
 
                 next.body = claim.body;
                 next.grew = claim.grew;
                 next.exhausted = claim.exhausted;
             },
-            .VisitBody => try frame.active.round.visit(ctx, effect.kind.?, @intCast(effect.body.?)),
-            .PublishRound => frame.result = frame.active.round.plans.result(),
-            .FinishRound => frame.close(),
-            .BeginReplay => frame.active = .{ .replay = .init(ctx.workspace) },
-            .ScanReplay => next.phase = try frame.active.replay.advance(ctx, effect.phase.?, effect.recovered),
-            .RecoverVisit => next.recovered = try frame.active.replay.recover(ctx, effect.phase.?),
-            .PublishReplay => frame.result = try frame.active.replay.publish(ctx),
-            .FinishReplay => frame.close(),
+            .VisitBody => {
+                const round = &frame.active.round;
+                const visit = try round.visit(ctx, effect.kind.?, @intCast(effect.body.?));
+
+                // The next claim consumes the receipt before another visit resets the arena.
+                reply_memory = round.arena.allocator();
+                const feedback = try reply_memory.create(Feedback);
+
+                feedback.* = .{
+                    .body = visit.body,
+                    .changed = visit.changed,
+                    .levels = std.mem.sliceAsBytes(visit.levels),
+                    .grew = visit.grew,
+                    .plan = visit.plan,
+                };
+
+                next.feedback = feedback;
+            },
+            .FinishRound => {
+                if (effect.publish.?) frame.result = frame.active.round.plans.result();
+
+                frame.close();
+            },
+            .ScanReplay => {
+                const cursor = effect.cursor.?.*;
+
+                if (cursor.phase == .Start) frame.active = .{ .replay = .{ .scratch = .init(ctx.workspace) } };
+
+                const scan = try frame.active.replay.advance(ctx, cursor, effect.recovered);
+                const position = try host.temporary.create(Cursor);
+                position.* = scan.cursor;
+                next.cursor = position;
+
+                if (scan.rows.len != 0 and position.phase != .Reject) {
+                    const replacements = try host.temporary.create(Replacements);
+
+                    replacements.* = .{
+                        .visits = try host.temporary.dupe(u32, scan.visits),
+                        .rows = try host.temporary.dupe(u32, scan.rows),
+                    };
+
+                    next.replacements = replacements;
+                }
+
+                if (position.phase == .Reject) frame.close();
+            },
+            .RecoverVisit => next.recovered = try frame.active.replay.recover(ctx, effect.cursor.?.*),
+            .PublishReplay => {
+                frame.result = try Replay.Publication.apply(ctx, effect.replacements.?.*);
+
+                frame.close();
+            },
         }
 
-        if (reply) |saved| {
+        if (replies) {
+            const saved = try reply_memory.create(Exchange);
+
             saved.* = next;
             host.store_0.* = saved;
         } else {
@@ -131,46 +209,6 @@ fn close(self: *Self) void {
     self.active = .none;
 }
 
-fn prepareStorage(self: *Self) Error!void {
-    const input = &self.preparation;
-    const ctx = self.ctx;
-    const prepared = try @import("../summaries.zig").Storage.prepare(ctx.temporary, input.program, input.basis);
-
-    ctx.calls = prepared.calls;
-    ctx.summaries.* = prepared.summaries;
-    ctx.summaries.return_allocations = input.return_allocations;
-}
-
-fn prepareIdentities(self: *Self) Error!void {
-    const input = &self.preparation;
-    const ctx = self.ctx;
-
-    self.shared_identity = Identity.program(input.program.*, input.basis, input.return_allocations);
-    self.identities = try Identity.bodies(ctx.temporary, input.program, ctx.calls.active, &self.shared_identity, input.basis.contents);
-}
-
-fn prepareReplay(self: *Self) Error!bool {
-    const ctx = self.ctx;
-    const memo = ctx.memo;
-    const previous = if (memo.trace) |*trace| trace else null;
-    const key = Identity.combine(&self.shared_identity, std.mem.sliceAsBytes(ctx.exported));
-    ctx.replay.* = try .init(ctx.temporary, memo.arena.child_allocator, previous, key, self.identities, ctx.calls.callees);
-
-    return ctx.replay.trace != null;
-}
-
-fn prepareQueue(self: *Self) Error!void {
-    const ctx = self.ctx;
-    const prepared = try Analysis.Work.open(ctx.workspace, ctx.roundMemory(), ctx.calls.callees, ctx.exported);
-    ctx.rounds = .{ .work = prepared.work, .reverse = prepared.reverse, .ahead = self.ahead };
-}
-
-fn beginRound(self: *Self, kind: RoundKind, exhausted: bool) Error!void {
-    self.active = .{ .round = .{ .arena = .init(self.ctx.workspace) } };
-
-    try self.active.round.open(self.ctx, kind, exhausted);
-}
-
 const Round = struct {
     const Memo = @import("../memo.zig");
     const Function = @import("../function.zig");
@@ -183,22 +221,19 @@ const Round = struct {
     started: bool = false,
     plans: PlanWriter = undefined,
     columns: WorkRound.Frame = undefined,
-    feedback: ?WorkRound.Feedback = null,
     plan: Function.Plan = undefined,
     pub fn open(self: *Round, ctx: *Context, kind: RoundKind, exhausted: bool) Error!void {
         const rounds = &ctx.rounds.?;
 
         switch (kind) {
             inline else => |phase| {
-                try rounds.work.prepare(ctx.summaries, ctx.calls.active, rounds.reverse.known, @field(WorkRound.Phase, @tagName(phase)), exhausted);
+                self.plans = (try rounds.work.prepare(ctx.summaries, ctx.calls.active, rounds.reverse.known, @field(WorkRound.Phase, @tagName(phase)), exhausted, ctx.allocator)) orelse undefined;
 
                 rounds.ahead.begin(memoKind(phase));
             },
         }
 
         self.started = true;
-
-        if (kind == .Plan) self.plans = try .init(ctx.allocator, ctx.calls.active);
 
         self.columns = .{
             .active = ctx.calls.active,
@@ -214,17 +249,17 @@ const Round = struct {
 
         self.arena.deinit();
     }
-    pub fn claim(self: *Round, ctx: *Context, kind: RoundKind) Error!Work.Claim {
+    pub fn claim(self: *Round, ctx: *Context, kind: RoundKind, previous: ?*const Feedback) Error!Work.Claim {
         const rounds = &ctx.rounds.?;
         const following = ctx.replay.trace != null;
+        const feedback = if (previous) |value| zx.columns.pointer(Work.Receipt, value) else null;
 
         return switch (kind) {
-            inline else => |phase| try rounds.work.advance(memoKind(phase), @field(WorkRound.Phase, @tagName(phase)), &self.columns, self.feedback, following, &rounds.ahead, ctx.memo),
+            inline else => |phase| try rounds.work.advance(memoKind(phase), @field(WorkRound.Phase, @tagName(phase)), &self.columns, feedback, following, &rounds.ahead, ctx.memo),
         };
     }
-
-    pub fn visit(self: *Round, ctx: *Context, kind: RoundKind, body: usize) Error!void {
-        self.feedback = switch (kind) {
+    pub fn visit(self: *Round, ctx: *Context, kind: RoundKind, body: usize) Error!WorkRound.Feedback {
+        return switch (kind) {
             .Settle => try visits.settle(ctx, &self.arena, body),
             .Demand => try visits.demand(ctx, &self.arena, body),
             .Plan => planned: {
@@ -248,57 +283,34 @@ const Replay = struct {
     const compute = @import("visits.zig").Analysis.Compute;
     const Memo = @import("../memo.zig");
     const Growth = @import("../row_output.zig").Growth;
-    const Phase = ReplayPhase;
-    const Cursor = struct { body: usize, visit: usize, phase: Phase };
-    const Replacement = struct { visit: u32, value: Memo.Planned };
 
     scratch: std.heap.ArenaAllocator,
-    staged: std.heap.ArenaAllocator,
-    replacements: std.ArrayList(Replacement) = .empty,
-    body: usize = 0,
-    visit: usize = 0,
     growth: Growth.Rows = undefined,
-    pub fn init(allocator: std.mem.Allocator) Replay {
-        return .{ .scratch = .init(allocator), .staged = .init(allocator) };
-    }
-
     pub fn close(self: *Replay) void {
-        self.staged.deinit();
         self.scratch.deinit();
     }
 
-    pub fn advance(self: *Replay, ctx: *Context, phase: Phase, recovered: ?u32) Error!Phase {
+    pub fn advance(self: *Replay, ctx: *Context, cursor: Cursor, recovered: ?u32) Error!Scan.Prepared {
         if (!self.scratch.reset(.retain_capacity)) return error.OutOfMemory;
 
-        const next = try Scan.advance(ctx, &ctx.memo.trace.?, self.scratch.allocator(), self.staged.allocator(), &self.replacements, .{
-            .body = self.body,
-            .visit = self.visit,
-            .phase = phase,
-        }, recovered);
+        const next = try Scan.advance(ctx, &ctx.memo.trace.?, self.scratch.allocator(), cursor, recovered);
 
-        self.body = next.cursor.body;
-        self.visit = next.cursor.visit;
         self.growth = next.growth;
 
-        return next.cursor.phase;
+        return next;
     }
+    pub fn recover(self: *Replay, ctx: *Context, cursor: Cursor) Error!u32 {
+        const body: usize = @intCast(cursor.body);
+        const scratch = self.scratch.allocator();
 
-    pub fn recover(self: *Replay, ctx: *Context, phase: Phase) Error!u32 {
-        return switch (phase) {
-            .Settled => prepare(.settled, ctx, self.body, &self.growth, self.scratch.allocator()),
-            .Demanded => prepare(.demanded, ctx, self.body, &self.growth, self.scratch.allocator()),
-            .Planned => prepare(.planned, ctx, self.body, &self.growth, self.scratch.allocator()),
+        return switch (cursor.phase) {
+            .Settled => prepare(.settled, ctx, body, &self.growth, scratch),
+            .Demanded => prepare(.demanded, ctx, body, &self.growth, scratch),
+            .Planned => prepare(.planned, ctx, body, &self.growth, scratch),
             else => unreachable,
         };
     }
 
-    pub fn publish(self: *Replay, ctx: *Context) Error!Analysis.Result {
-        var output = try Analysis.PlanWriter.init(ctx.allocator, ctx.calls.active);
-
-        try Publication.apply(ctx.allocator, &ctx.memo.trace.?, ctx.replay, self.replacements.items, &output);
-
-        return output.result();
-    }
     fn prepare(comptime kind: Memo.Kind, ctx: *Context, body: usize, growth: *Growth.Store, scratch: std.mem.Allocator) Error!u32 {
         const result = try compute.run(kind, false, .{
             .bodies = ctx.bodies,
@@ -317,14 +329,17 @@ const Replay = struct {
     }
     const Publication = struct {
         const Function = @import("../function.zig");
-        const PlanWriter = Analysis.PlanWriter;
         const Reads = Trace.OrderedRows.Planned;
         const publishing = @import("generated_uniqueness_shortcut_publish");
         const Input = std.meta.Child(publishing.Input);
 
-        pub fn apply(allocator: std.mem.Allocator, trace: *Trace, replay: *const Trace.Replay, replacements: []const Replacement, output: *PlanWriter) std.mem.Allocator.Error!void {
+        pub fn apply(ctx: *Context, replacements: Replacements) Error!Result {
+            const trace = &ctx.memo.trace.?;
+            const replay = ctx.replay;
+            const plans = ctx.memo.planned.values.items;
+            const allocator = ctx.allocator;
             const recorded = Reads.init(&.{"value"}, trace.planned.entries);
-            const replacement = Reads.init(&.{"value"}, replacements);
+            const replacement = Reads.init(&.{}, plans);
             const View = std.meta.Child(@FieldType(Input, "recorded"));
 
             const input: Input = .{
@@ -332,6 +347,7 @@ const Replay = struct {
                 .changed = replay.changed,
                 .recorded = &recorded.view(View),
                 .replacements = &replacement.view(View),
+                .replacement_rows = replacements.rows,
             };
 
             const result = publishing.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
@@ -339,19 +355,21 @@ const Replay = struct {
                 else => unreachable,
             };
 
-            for (result.functions) |update| output.rows[@intCast(update.body)] = Function.Plan.fromColumns(update.value);
-            if (result.entry) |entry| output.entry = Function.Plan.fromColumns(entry);
+            const functions = try allocator.alloc(Function.Plan, result.functions.len);
 
-            for (replacements) |replacement_row| {
-                trace.planned.entries[replacement_row.visit].value = replacement_row.value;
+            for (functions, result.functions) |*target, plan| target.* = Function.Plan.fromColumns(plan);
+
+            for (replacements.visits, replacements.rows) |visit, row| {
+                trace.planned.entries[visit].value = plans[row];
             }
 
             @memcpy(trace.identities, replay.identities);
+
+            return .{ .functions = functions, .entry = Function.Plan.fromColumns(result.entry) };
         }
     };
     const Scan = struct {
         const updates = @import("../summaries.zig").Updates;
-        const zx = @import("zx");
         const scanning = @import("generated_uniqueness_shortcut_scan");
         const Input = std.meta.Child(scanning.Input);
         const Tables = std.meta.Child(@FieldType(Input, "tables"));
@@ -361,9 +379,9 @@ const Replay = struct {
         const Index = std.meta.Child(@FieldType(Settlement, "index"));
         const Probe = std.meta.Child(@FieldType(Index, "table"));
         const Views = @import("../trace.zig").OrderedRows;
-        pub const Prepared = struct { cursor: Cursor, growth: Growth.Rows };
+        pub const Prepared = struct { cursor: Cursor, growth: Growth.Rows, visits: []const u32, rows: []const u32 };
 
-        pub fn advance(ctx: *Context, trace: *const Trace, scratch: std.mem.Allocator, staged: std.mem.Allocator, replacements: *std.ArrayList(Replacement), cursor: Cursor, recovered: ?u32) Error!Prepared {
+        pub fn advance(ctx: *Context, trace: *const Trace, scratch: std.mem.Allocator, cursor: Cursor, recovered: ?u32) Error!Prepared {
             var settled: BoundIndex = undefined;
             var demanded: BoundIndex = undefined;
             var planned: BoundIndex = undefined;
@@ -389,7 +407,7 @@ const Replay = struct {
                     .planned = trace.planned.starts,
                     .changed = ctx.replay.changed,
                     .demand_count = storage.demands.len,
-                    .cursor = &.{ .body = cursor.body, .visit = cursor.visit, .phase = @fromBackingInt(@intCast(@backingInt(cursor.phase))) },
+                    .cursor = zx.columns.pointer(@FieldType(std.meta.Child(@FieldType(Input, "replay")), "cursor"), &cursor),
                 },
                 .tables = &.{
                     .settled = &.{
@@ -418,16 +436,7 @@ const Replay = struct {
                 else => std.debug.panic("ownership replay scan failed: {s}", .{@errorName(err)}),
             };
 
-            try replacements.ensureUnusedCapacity(staged, result.replacements.len);
-
             const growth = if (result.restored) |restored| try @import("../row_output.zig").growth(scratch, restored.growth) else Growth.Rows{};
-
-            for (result.replacements) |replacement| {
-                replacements.appendAssumeCapacity(.{
-                    .visit = replacement.visit,
-                    .value = ctx.memo.planned.values.items[replacement.row],
-                });
-            }
 
             if (result.cleared) |cleared| @memcpy(storage.demands, cleared);
             if (result.digest) |digest| @memcpy(&ctx.memo.key, digest);
@@ -447,12 +456,10 @@ const Replay = struct {
             }
 
             return .{
-                .cursor = .{
-                    .body = @intCast(result.cursor.body),
-                    .visit = @intCast(result.cursor.visit),
-                    .phase = @fromBackingInt(@intCast(@backingInt(result.cursor.phase))),
-                },
+                .cursor = zx.columns.view(Cursor, result.cursor),
                 .growth = growth,
+                .visits = result.replacements.visits,
+                .rows = result.replacements.rows,
             };
         }
 

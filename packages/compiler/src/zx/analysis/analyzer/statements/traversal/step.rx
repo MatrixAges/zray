@@ -5,10 +5,18 @@
 
     <Call fn="walk" in={$in.body} />
 
-    <If
-        on={$ctx.walk.phase == Statements.Phase.Expression &&
-            $ctx.walk.expression.state.diagnostic.message == ""}
-    >
+    <If on={$ctx.walk.expression.state.diagnostic.message != ""}>
+        <Call fn="unwind" in={$ctx.walk} />
+
+        <Return
+            value={{
+                body: $ctx.unwind,
+                running: false
+            }}
+        />
+    </If>
+
+    <If on={$ctx.walk.phase == Statements.Phase.Expression}>
         <Call module="../../expressions/traversal/advance" in={$ctx.walk.expression} />
 
         <Return

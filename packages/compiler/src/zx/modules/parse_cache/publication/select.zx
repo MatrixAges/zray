@@ -1,14 +1,13 @@
+import integers from "std:integer"
 import columns from "memory/columns"
 
 import type { ReferenceColumn } from "memory/columns"
-import type { Staged as Input } from "./model"
+import type { Publication, Window as Output } from "./model"
 
-export type Output = u64[]
+export type Input = Publication.Pick("entries", "first")
 
 export default function (in: Input): Output {
-    const rows: u64[] = []
-
-    const { items, stride } = in
+    const { items, stride } = in.entries
 
     const rows_view: ReferenceColumn = {
         items,
@@ -19,20 +18,35 @@ export default function (in: Input): Output {
         stride
     }
 
-    return loop({
-        row: 0,
-        rows
+    const width: u64 = 64
+    const first = in.first
+    const remaining = rows_view.count - first
+    const count = remaining < width ? remaining : width
+
+    const selected = loop({
+        offset: 0,
+        selected: 0
     }, {
-        while: state => state.row < rows_view.count,
+        while: state => state.offset < count,
         next: state => {
-            const [failure, _] = try columns.readReferencedBytes(rows_view, state.row)
+            const [failure, _] = try columns.readReferencedBytes(
+                rows_view,
+                first + state.offset
+            )
 
             if (failure == null) {
-                state.rows = state.rows.push(state.row)[0]
+                state.selected =
+                    integers.orBits(state.selected, integers.bitMask(state.offset))
             }
 
-            state.row += 1
+            state.offset += 1
         },
-        return: state => state.rows
+        return: state => state.selected
     })
+
+    return {
+        selected,
+        end: first + count,
+        finished: count == remaining
+    }
 }

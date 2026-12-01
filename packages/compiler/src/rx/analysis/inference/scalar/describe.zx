@@ -1,0 +1,47 @@
+import integers from "std:integer"
+import { kind_scalar } from "core/type_table/const"
+
+import { Kind } from "../unification/model"
+import { Shape } from "./model"
+
+import type { Current, Graph } from "./restriction"
+
+export type Description = {
+    root: u32,
+    kind: Kind,
+    argument: u32,
+    allowed?: u16,
+    types: Graph.Pick("type_kinds", "type_arguments")
+}
+
+export type Input = Description
+
+export type Output = Current
+
+export default function (in: Input): Output {
+    const { root, kind, argument, allowed, types } = in
+
+    const previous: u64? = match {
+        allowed == null => null,
+        _ => integers.widenShort(allowed)
+    }
+
+    if (kind == Kind.Known) {
+        const type_id = integers.widen(argument)
+        const scalar = types.type_kinds[type_id] == kind_scalar
+
+        return {
+            root,
+            previous,
+            shape: scalar ? Shape.Scalar : Shape.Concrete,
+            scalar: types.type_arguments[type_id]
+        }
+    }
+
+    return {
+        root,
+        previous,
+        shape: kind == Kind.Unknown ? Shape.Open : Shape.Structure,
+        scalar: 0
+    }
+}

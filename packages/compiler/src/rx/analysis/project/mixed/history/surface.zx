@@ -1,0 +1,124 @@
+import rowList from "core/column_view/row_list"
+import readU32 from "core/column_view/u32"
+
+import type { Side as Output, Surface, SurfaceLayout } from "./link_model"
+
+export type Input = [Surface, SurfaceLayout]
+
+export default function (in: Input): Output {
+    const [surface, layout] = in
+    const { bytes, function: id } = surface
+    const { exports, members, constants, initializers } = layout
+
+    const export_bytes = rowList({
+        row: bytes,
+        offset: exports.offset,
+        width: exports.width
+    })
+
+    const member_bytes = rowList({
+        row: bytes,
+        offset: members.offset,
+        width: members.width
+    })
+
+    const constant_bytes = rowList({
+        row: bytes,
+        offset: constants.offset,
+        width: constants.width
+    })
+
+    const initializer_bytes = rowList({
+        row: bytes,
+        offset: initializers.offset,
+        width: initializers.width
+    })
+
+    const member_count = member_bytes.length / members.width
+    const constant_count = constant_bytes.length / constants.width
+
+    const member_rows = {
+        bytes: member_bytes,
+        count: member_count,
+        stride: members.width
+    }
+
+    const constant_rows = {
+        bytes: constant_bytes,
+        count: constant_count,
+        stride: constants.width
+    }
+
+    return {
+        port: {
+            function: id,
+            input_type: readU32({
+                bytes,
+                count: 1,
+                offset: layout.input_type,
+                stride: 0,
+                row: 0
+            }),
+            output_type: readU32({
+                bytes,
+                count: 1,
+                offset: layout.output_type,
+                stride: 0,
+                row: 0
+            })
+        },
+        exports: {
+            bytes: export_bytes,
+            count: export_bytes.length / exports.width,
+            id_offset: exports.id,
+            name_offset: exports.name,
+            stride: exports.width
+        },
+        initializers: {
+            data: initializer_bytes,
+            count: initializer_bytes.length / initializers.width
+        },
+        members: {
+            count: member_count,
+            namespace: {
+                ...member_rows,
+                offset: members.namespace
+            },
+            name: {
+                ...member_rows,
+                offset: members.name
+            },
+            id: {
+                ...member_rows,
+                offset: members.id
+            },
+            input_type: {
+                ...member_rows,
+                offset: members.input_type
+            },
+            output_type: {
+                ...member_rows,
+                offset: members.output_type
+            },
+            intrinsic: {
+                ...member_rows,
+                offset: members.intrinsic
+            }
+        },
+        constants: {
+            count: constant_count,
+            names: {
+                ...constant_rows,
+                offset: constants.name
+            },
+            types: {
+                ...constant_rows,
+                offset: constants.type_id
+            },
+            values: {
+                ...constant_rows,
+                offset: constants.value
+            }
+        }
+    }
+}

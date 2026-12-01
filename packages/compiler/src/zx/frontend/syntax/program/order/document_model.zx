@@ -1,3 +1,4 @@
+import type { Output as SourceCheck } from "../../../../../lint/source/model"
 import type { Span } from "../../../lexer/token_model"
 import type { Program } from "../../../parser/syntax/model"
 
@@ -12,10 +13,18 @@ export type SyntaxInput = {
 }
 
 export type Input = SyntaxInput & {
-    source: string
+    source: string,
+    check?: bool
 }
 
 export type Parse = Source.Pick("source") & SyntaxInput
+
+export type Check = Parse.Pick("source", "program")
+
+export type Result = {
+    formatted?: u8[],
+    finding?: SourceCheck
+}
 
 export type NativeToken = {
     span: Span

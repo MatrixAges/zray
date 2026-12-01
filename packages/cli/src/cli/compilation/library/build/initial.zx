@@ -8,6 +8,8 @@ export type Input = Request.Omit(
     "stage",
     "accepted",
     "random",
+    "managed_paths",
+    "generation_stats",
     "windows"
 )
 
@@ -18,6 +20,7 @@ export default function (in: Input): Output {
         ...in,
         stage: Stage.Start,
         accepted: false,
+        managed_paths: [],
         windows: os.platform() == "win32"
     }
 }

@@ -1,0 +1,15 @@
+import type { Input as Output, Request, State } from "./model"
+
+export type Input = [Request.Omit("origin_indices"), u64[], State]
+
+export default function (in: Input): Output {
+    const [request, origin_indices, state] = in
+
+    return {
+        request: {
+            ...request,
+            origin_indices
+        },
+        state
+    }
+}

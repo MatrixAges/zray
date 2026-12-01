@@ -4,7 +4,6 @@ import { Phase } from "./model"
 import scope from "./scopes/enter"
 import next from "./scopes/next"
 import selection from "./scopes/selection/enter"
-import unwind from "./unwind"
 
 import type { Work } from "./model"
 
@@ -13,7 +12,7 @@ export type Input = Work
 export type Output = Work
 
 export default function (in: Input): Output {
-    const result = loop(in, {
+    return loop(in, {
         while: current => {
             const ready = match current.phase {
                 Phase.Intrinsic => false,
@@ -43,6 +42,4 @@ export default function (in: Input): Output {
             current.phase = result.phase
         }
     })
-
-    return result.state.diagnostic.message == "" ? result : unwind(result)
 }

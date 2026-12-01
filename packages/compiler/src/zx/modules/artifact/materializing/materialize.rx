@@ -52,16 +52,14 @@
             <Call fn="mappings" in={$in.prepared.plan} />
 
             <Call
-                module="select_body"
-                in={{
-                    functions: $in.functions,
-                    entry: $in.entry,
-                    file: $in.file,
-                    max_offset: $in.max_offset,
-                    body: $in.prepared.body,
-                    mappings: $ctx.mappings
-                }}
+                fn="body_selection"
+                in={[
+                    $in,
+                    $ctx.mappings
+                ]}
             />
+
+            <Call module="select_body" />
 
             <Call
                 module="content"
@@ -75,28 +73,14 @@
 
             <If on={$ctx.content.valid}>
                 <Call
-                    module="../surface/extract"
-                    in={{
-                        exported: {
-                            ...$in.views.surface.exported,
-                            types: $ctx.mappings.types
-                        },
-                        imported: {
-                            ...$in.views.surface.imported,
-                            types: $ctx.mappings.types
-                        },
-                        function_imports: {
-                            source: $in.views.surface.function_imports,
-                            types: $ctx.mappings.types,
-                            functions: $ctx.mappings.functions
-                        },
-                        members: {
-                            source: $in.views.surface.members,
-                            types: $ctx.mappings.types,
-                            functions: $ctx.mappings.functions
-                        }
-                    }}
+                    fn="surface_request"
+                    in={[
+                        $in.views.surface,
+                        $ctx.mappings
+                    ]}
                 />
+
+                <Call module="../surface/extract" />
 
                 <Call fn="../path" in={$in.views.path} />
 
