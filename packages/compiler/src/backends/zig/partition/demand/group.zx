@@ -33,7 +33,7 @@ export default function (in: Input): Output {
         next: current => {
             const scope = in.keys[current.position] / scope_scale
 
-            current.counts = current.counts.with(scope, current.counts[scope] + 1)
+            current.counts[scope] = current.counts[scope] + 1
             current.position += 1
         },
         return: current => current.counts
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
 
     return loop({
         order,
-        cursors: starts,
+        cursors: starts.slice(),
         position: 0
     }, {
         while: current => current.position < in.keys.length,
@@ -73,8 +73,8 @@ export default function (in: Input): Output {
             const scope = in.keys[current.position] / scope_scale
             const target = current.cursors[scope]
 
-            current.order = current.order.with(target, current.position)
-            current.cursors = current.cursors.with(scope, target + 1)
+            current.order[target] = current.position
+            current.cursors[scope] = target + 1
             current.position += 1
         },
         return: current => ({

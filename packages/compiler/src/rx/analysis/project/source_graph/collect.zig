@@ -250,14 +250,11 @@ pub const Scan = struct {
         try references.collect(self.collector, module);
     }
 
-    pub fn collect(self: *Scan, request: anytype) Error![]const u64 {
-        const owner: usize = @intCast(request.owner);
-        const row: usize = @intCast(request.row);
-
-        switch (request.kind) {
-            .ZX => try self.collectZX(owner),
-            .RX => try self.collectRX(owner, self.modules[row]),
-            .Store => try self.collectRX(owner, self.stores[row]),
+    pub fn collectOwner(self: *Scan, owner: usize) Error![]const u64 {
+        switch (self.collector.sources.at(owner)) {
+            .zx => try self.collectZX(owner),
+            .rx => |row| try self.collectRX(owner, self.modules[row]),
+            .store => |row| try self.collectRX(owner, self.stores[row]),
         }
 
         return self.publish(owner);

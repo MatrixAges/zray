@@ -19,7 +19,7 @@ pub const tree = struct {
     const Bundle = @import("library.zig").Bundle;
 
     pub fn write(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocator, output: []const u8, bundle: Bundle, partitions: u32) !void {
-        var scratch = std.heap.ArenaAllocator.init(workspace);
+        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer scratch.deinit();
 
@@ -227,7 +227,7 @@ const Mirror = struct {
         try remove(io, directory, manifest_name);
         try frame.hash();
 
-        var scratch = std.heap.ArenaAllocator.init(workspace);
+        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer scratch.deinit();
 
@@ -253,7 +253,7 @@ const Mirror = struct {
         arenas: ?parallel.Arenas = null,
         hashing: Hashing = undefined,
         fn publish(self: *Frame, previous: ?[]const u8) !void {
-            var scratch = std.heap.ArenaAllocator.init(self.workspace);
+            var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
             defer scratch.deinit();
 
@@ -350,7 +350,7 @@ const Mirror = struct {
             });
         }
         fn parentsSeed(self: *Frame, changed: []const u32) !void {
-            var temporary = std.heap.ArenaAllocator.init(self.workspace);
+            var temporary = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
             defer temporary.deinit();
 
@@ -364,7 +364,7 @@ const Mirror = struct {
             return parallel.each(self.arenas.?, changed.len, &SeedWriting{ .output = output, .files = self.files, .changed = changed });
         }
         fn trimSeed(self: *Frame, previous: ?ManifestEntries) !void {
-            var scratch = std.heap.ArenaAllocator.init(self.workspace);
+            var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
             defer scratch.deinit();
 

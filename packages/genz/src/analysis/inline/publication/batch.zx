@@ -1,0 +1,19 @@
+import retain from "./retain"
+
+import type { Output as ApplyOutput, Rebuilt } from "../apply"
+
+export type Input = ApplyOutput
+
+export type Output = ApplyOutput
+
+export default function (in: Input): Output {
+    const entry: Rebuilt? = match {
+        in.entry != null => retain(in.entry),
+        _ => null
+    }
+
+    return {
+        functions: in.functions.map(item => retain(item))[0],
+        entry
+    }
+}

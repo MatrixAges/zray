@@ -199,11 +199,13 @@ fn entryPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, progr
 }
 
 fn typesPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis) Error![]u8 {
-    var arena = std.heap.ArenaAllocator.init(backing);
+    _ = backing;
+
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer arena.deinit();
 
-    var lower = try initialize(arena.allocator(), backing, program, names, facts, null, false);
+    var lower = try initialize(arena.allocator(), std.heap.page_allocator, program, names, facts, null, false);
 
     lower.shared_types = false;
 

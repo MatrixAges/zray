@@ -197,6 +197,7 @@ pub const Pool = struct {
         lasting: std.heap.ArenaAllocator,
         scratch: std.heap.ArenaAllocator,
         kept: std.heap.ArenaAllocator,
+        kept_bytes: std.atomic.Value(usize) = .init(0),
     };
 
     const Job = struct { context: *anyopaque, run: *const fn (*anyopaque, *Worker, u32) void };
@@ -256,7 +257,20 @@ pub const Pool = struct {
 
     /// Frees every result kept so far; only once drained.
     pub fn forget(self: *Pool) void {
-        for (self.workers) |*worker| _ = worker.kept.reset(.{ .retain_with_limit = 4 << 20 });
+        for (self.workers) |*worker| {
+            _ = worker.kept.reset(.free_all);
+            _ = worker.scratch.reset(.free_all);
+
+            worker.kept_bytes.store(0, .monotonic);
+        }
+    }
+
+    pub fn keptBytes(self: *const Pool) usize {
+        var total: usize = 0;
+
+        for (self.workers[1..]) |*worker| total += worker.kept_bytes.load(.acquire);
+
+        return total;
     }
     fn start(self: *Pool) void {
         while (self.started < self.threads.len) : (self.started += 1) {
@@ -265,15 +279,17 @@ pub const Pool = struct {
     }
     fn work(self: *Pool, worker: *Worker) void {
         while (self.ring.take()) |index| {
-            _ = worker.scratch.reset(.{ .retain_with_limit = 4 << 20 });
-
             self.job.run(self.job.context, worker, index);
+
+            _ = worker.scratch.reset(.{ .retain_with_limit = 512 << 10 });
+
+            worker.kept_bytes.store(worker.kept.queryCapacity(), .release);
             self.ring.complete();
         }
     }
     const Ring = struct {
-        pub const max_threads = 8;
-        const capacity = 256;
+        pub const max_threads = 4;
+        const capacity = 64;
         const spins = 2000;
 
         ring: []std.atomic.Value(u32),

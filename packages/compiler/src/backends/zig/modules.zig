@@ -142,7 +142,7 @@ fn registerFunctionFiles(owned: std.mem.Allocator, batch: *const Batch, units: [
     const registration = @import("generated_function_files_register");
     const functions = &batch.program.functions;
     const function_names = batch.names.functions;
-    var scratch = std.heap.ArenaAllocator.init(batch.backing);
+    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer scratch.deinit();
 
@@ -328,6 +328,20 @@ pub const Batch = struct {
             return .{ .name = identity.name.?, .key = identity.digest, .source = null };
         }
 
+        return self.namedLookup(scratch, unit, identity.digest);
+    }
+
+    pub fn identifyWithScratch(self: *const Batch, owned: std.mem.Allocator, scratch: std.mem.Allocator, unit: generating.Unit) generating.Error!Lookup {
+        const identity = try fingerprint.identifyWithScratch(owned, scratch, self.program, self.names, unit, self.analysis.value, self.public_members);
+
+        if (comptime @import("parser_options").generated_parser) {
+            return .{ .name = identity.name.?, .key = identity.digest, .source = null };
+        }
+
+        return self.namedLookup(owned, unit, identity.digest);
+    }
+
+    fn namedLookup(self: *const Batch, scratch: std.mem.Allocator, unit: generating.Unit, initial_digest: [32]u8) generating.Error!Lookup {
         const name = switch (unit) {
             .function => |id| self.names.functions[@backingInt(id)],
             // Kept beside the value-only file, so a run that needs both finds each one cached.
@@ -335,7 +349,7 @@ pub const Batch = struct {
             .entry, .types => try std.fmt.allocPrint(scratch, "{s}:{s}", .{ @tagName(unit), self.program.file_name }),
         };
 
-        var key = identity.digest;
+        var key = initial_digest;
 
         if (unit == .entry and self.public_members.len != 0) {
             const Hash = @import("zx").Sha256;
@@ -357,6 +371,7 @@ pub const Batch = struct {
 
         return .{ .name = name, .key = key, .source = null };
     }
+
     /// Pure generation of one unit; threads may share a batch when each passes its own `owned` and a thread-safe `backing`.
     pub fn generate(self: *const Batch, owned: std.mem.Allocator, backing: std.mem.Allocator, unit: generating.Unit, scratch: ?*generating.TypeScratch) generating.Error![]u8 {
         if (unit == .entry and self.public_members.len != 0) return generating.publicEntry(owned, backing, self.program, self.names, self.analysis.value, self.public_members);
@@ -429,7 +444,11 @@ pub const Sources = struct {
         next: std.atomic.Value(usize) = .init(0),
         failure: std.atomic.Value(u32) = .init(0),
         fn run(self: *Search, arena: *std.heap.ArenaAllocator) void {
-            var context = SearchWorker{ .task = self, .allocator = arena.allocator() };
+            var scratch = zx.Arena.init(std.heap.page_allocator);
+
+            defer scratch.deinit();
+
+            var context = SearchWorker{ .task = self, .allocator = arena.allocator(), .scratch = &scratch };
 
             runWorker(self, &context, self.lookups.len, null);
         }
@@ -437,9 +456,12 @@ pub const Sources = struct {
     const SearchWorker = struct {
         task: *Search,
         allocator: std.mem.Allocator,
+        scratch: *zx.Arena,
         fn step(self: *SearchWorker, row: usize, job: Job) generating.Error!void {
             const cache = job.batch.cache orelse return;
-            const found = try job.batch.identify(self.allocator, job.unit);
+            const found = try job.batch.identifyWithScratch(self.allocator, self.scratch.allocator(), job.unit);
+
+            self.scratch.reset(256 << 10);
 
             self.task.lookups[row] = found;
             self.task.fetched[row] = try cache.fetch(found.name, found.key, .shared);
@@ -473,26 +495,26 @@ pub const Sources = struct {
         types: generating.TypeScratch,
         fn step(self: *RenderWorker, row: usize, job: Job) generating.Error!void {
             const scratch = self.scratch.allocator();
-            const backing = if (generated and job.unit == .types) job.batch.backing else scratch;
+            const backing = if (generated and job.unit == .types) std.heap.page_allocator else scratch;
             const cache_owned = generated and job.batch.cache != null;
             const source = try job.batch.generate(if (cache_owned) std.heap.smp_allocator else self.output, backing, job.unit, &self.types);
 
             self.task.results[row] = if (cache_owned) .{ .source = source, .owned = source } else .{ .source = source };
 
-            self.scratch.reset(4 << 20);
+            self.scratch.reset(256 << 10);
         }
     };
     /// Sources of `jobs` in order: cached units are copied into one buffer, the rest are generated; the search, the copies
     /// and the generation run on all cores.
     pub fn createJobs(owned: std.mem.Allocator, jobs: Jobs) generating.Error![][]const u8 {
-        var scratch = std.heap.ArenaAllocator.init(jobs.batch.backing);
+        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer scratch.deinit();
 
         const temporary = scratch.allocator();
         const count = jobs.count();
         const sources = try owned.alloc([]const u8, count);
-        const arenas = try temporary.alloc(std.heap.ArenaAllocator, zx.parallel.width());
+        const arenas = try temporary.alloc(std.heap.ArenaAllocator, @min(zx.parallel.width(), 4));
 
         for (arenas) |*arena| arena.* = .init(std.heap.page_allocator);
 
@@ -768,7 +790,7 @@ pub const Sources = struct {
         if (comptime !generated) return @import("regular_calls_seed.zig").complete(owned, batch, roots, initializers, units, sources);
         if (units.len == 0) return;
 
-        var scratch = std.heap.ArenaAllocator.init(batch.backing);
+        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer scratch.deinit();
 

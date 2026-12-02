@@ -3,7 +3,77 @@
 
     <Args in={Flow.Input} out={Flow.Output} />
 
-    <Store from="execution" as="flow" />
+    <If on={$in.batch != null}>
+        <Call
+            fn="open_batch"
+            in={{
+                input: $in,
+                batch: $in.batch
+            }}
+        />
+
+        <Call module="spread" />
+
+        <If on={$in.memo != null}>
+            <Call fn="batch_publish" in={$ctx.spread.visits} />
+
+            <If on={$ctx.batch_publish.publish.length != 0}>
+                <Call fn="memo_digests" in={$ctx.batch_publish.publish} />
+
+                <Call
+                    fn="memo_batch"
+                    in={[
+                        $in.memo,
+                        $ctx.memo_digests
+                    ]}
+                />
+
+                <Call module="../../memo/table/batch/prepare" />
+
+                <Return
+                    value={{
+                        held: [],
+                        text_held: [],
+                        written: [],
+                        plan: null,
+                        queue: null,
+                        visits: $ctx.spread.visits,
+                        keep: $ctx.batch_publish.keep,
+                        publish: $ctx.batch_publish.publish,
+                        publication: $ctx.prepare
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    held: [],
+                    text_held: [],
+                    written: [],
+                    plan: null,
+                    queue: null,
+                    visits: $ctx.spread.visits,
+                    keep: $ctx.batch_publish.keep,
+                    publish: [],
+                    publication: null
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                held: [],
+                text_held: [],
+                written: [],
+                plan: null,
+                queue: null,
+                visits: $ctx.spread.visits,
+                keep: [],
+                publish: [],
+                publication: null
+            }}
+        />
+    </If>
 
     <Call
         module="../initial/build"
@@ -15,8 +85,6 @@
             layout: $in.environment.layout
         }}
     />
-
-    <Call fn="initialize" setter={[$store.flow.rows]} />
 
     <Call
         module="../../layers/plan"
@@ -31,58 +99,18 @@
     />
 
     <If on={$ctx.plan != null}>
-        <Call
-            fn="open_layer"
-            in={{
-                source: $in,
-                plan: $ctx.plan
-            }}
-        />
-
-        <Loop on={$in.running}>
-            <Call module="layer" />
-        </Loop>
-
-        <Call fn="read" in={$store.flow.rows} />
-
-        <If on={$in.memo != null && $ctx.layer.publish.length != 0}>
-            <Call fn="memo_digests" in={$ctx.layer.publish} />
-
-            <Call
-                fn="memo_batch"
-                in={[
-                    $in.memo,
-                    $ctx.memo_digests
-                ]}
-            />
-
-            <Call module="../../memo/table/batch/prepare" />
-
-            <Return
-                value={{
-                    ...$ctx.read,
-                    keep: $ctx.layer.keep,
-                    publish: $ctx.layer.publish,
-                    publication: $ctx.prepare
-                }}
-            />
-        </If>
-
         <Return
             value={{
-                ...$ctx.read,
-                keep: $ctx.layer.keep,
+                ...$ctx.build,
+                plan: $ctx.plan,
+                queue: null,
+                visits: [],
+                keep: [],
                 publish: [],
                 publication: null
             }}
         />
     </If>
-
-    <Call
-        fn="initialize_facts"
-        in={$in.functions.expressions.length}
-        setter={[$store.flow.retained]}
-    />
 
     <Call
         fn="../fixpoint/create"
@@ -95,23 +123,12 @@
         }}
     />
 
-    <Call
-        fn="open_recursive"
-        in={{
-            queue: $ctx.create,
-            source: $in
-        }}
-    />
-
-    <Loop on={$in.running}>
-        <Call module="recursive" />
-    </Loop>
-
-    <Call fn="read" in={$store.flow.rows} />
-
     <Return
         value={{
-            ...$ctx.read,
+            ...$ctx.build,
+            plan: null,
+            queue: $ctx.create,
+            visits: [],
             keep: [],
             publish: [],
             publication: null

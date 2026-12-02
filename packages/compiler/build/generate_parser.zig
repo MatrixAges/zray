@@ -67,7 +67,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     const Input = std.meta.Child(@FieldType(StepInput, "input"));
     const columns = @import("zx").memory.borrowReadFields(.{ .specifiers = "specifier", .entries = "entry" }, project.packages);
     const packages = columns.bind(std.meta.Child(@FieldType(Input, "packages")));
-    var arena = std.heap.ArenaAllocator.init(allocator);
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer arena.deinit();
 
@@ -104,7 +104,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
         .finalize = null,
     }, io);
 
-    if (stage1.phase == .Done) return stage1.text.?;
+    if (stage1.phase == .Done) return try allocator.dupe(u8, stage1.text.?);
 
     const observed = stage1.observed.?;
     const root_reads = stage1.root_reads.?;
@@ -139,7 +139,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     }, io);
 
     const summary = switch (stage3.phase) {
-        .Done => return stage3.text.?,
+        .Done => return try allocator.dupe(u8, stage3.text.?),
         .CompileFail => {
             _ = try prepareInputs(&context, stage3.preparation.?);
 

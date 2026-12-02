@@ -74,7 +74,9 @@ changed: bool = false,
 /// The visits of the last analysis, which the next analysis of the same program follows; it is not saved.
 trace: if (generated_encoding) ?Trace else void = if (generated_encoding) null else {},
 pub fn init(backing: std.mem.Allocator, persistent: bool) Self {
-    return .{ .arena = .init(backing), .persistent = persistent, .record_trace = persistent };
+    _ = backing;
+
+    return .{ .arena = .init(std.heap.page_allocator), .persistent = persistent, .record_trace = persistent };
 }
 
 pub fn deinit(self: *Self) void {
@@ -297,7 +299,7 @@ pub fn save(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.E
             .flowed = &flowed.bind(&self.flowed),
         };
 
-        var scratch = std.heap.ArenaAllocator.init(allocator);
+        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer scratch.deinit();
 

@@ -27,29 +27,77 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
     const ir = zx.ir;
     const plan = @import("generated_inline_prepare");
     const publish = @import("generated_inline_publish");
-    var scratch = zx.Arena.init(std.heap.page_allocator);
+    const BatchOutput = std.meta.Child(publish.Output);
+    const Rebuilt = std.meta.Elem(@FieldType(BatchOutput, "functions"));
+    var plan_scratch = zx.Arena.init(std.heap.page_allocator);
 
-    defer scratch.deinit();
+    defer plan_scratch.deinit();
 
     var program_view: @import("function_analysis/generated.zig").ProgramView = .{};
     const source = program_view.bind(&program);
     const failure = @import("construction/publication.zig").failure;
-    const changes = (plan.executeIn(scratch.allocator(), &.{ .program = &source }) catch |err| return failure(err)) orelse return program;
-    const columns = publish.executeIn(allocator, changes) catch |err| return failure(err);
+    const planned = plan.executeIn(plan_scratch.allocator(), &.{ .program = &source, .plan = null, .window = null }) catch |err| return failure(err);
+    const inline_plan = planned.plan orelse return program;
+    var unit_scratch = zx.Arena.init(std.heap.page_allocator);
+
+    defer unit_scratch.deinit();
+
+    var retained: std.ArrayList(Rebuilt) = .empty;
+    var entry_rebuilt: @FieldType(BatchOutput, "entry") = null;
+    const count = program.functions.count();
+    var first: u64 = 0;
+
+    while (first <= count) : (first += 16) {
+        const step = plan.executeIn(unit_scratch.allocator(), &.{ .program = &source, .plan = inline_plan, .window = &.{ .first = first, .end = @min(first + 16, count + 1) } }) catch |err| return failure(err);
+
+        if (step.rebuilt) |batch| if (batch.functions.len != 0 or batch.entry != null) {
+            const kept = publish.executeIn(allocator, batch) catch |err| return failure(err);
+
+            try retained.appendSlice(plan_scratch.allocator(), kept.functions);
+            if (kept.entry) |entry| entry_rebuilt = entry;
+        };
+
+        unit_scratch.reset(1 << 20);
+    }
+
+    if (retained.items.len == 0 and entry_rebuilt == null) return program;
+
     var result = program;
 
-    result.symbols = zx.columns.view(ir.SymbolTable, columns.entry.symbols);
-    result.expressions = zx.columns.view(ir.ExpressionTable, columns.entry.expressions);
+    if (entry_rebuilt) |entry| {
+        if (entry.symbols) |symbols| result.symbols = zx.columns.view(ir.SymbolTable, symbols);
 
-    result.body = .{
-        .control = zx.columns.pointer(*const ir.ControlTable, columns.entry.control),
-        .root = if (columns.entry.root) |root| @fromBackingInt(root) else null,
-    };
+        result.expressions = zx.columns.view(ir.ExpressionTable, entry.expressions);
+        result.body = .{ .control = zx.columns.pointer(*const ir.ControlTable, entry.control), .root = @fromBackingInt(entry.root) };
+    }
 
-    const functions = columns.functions.*;
+    if (retained.items.len != 0) {
+        const symbols = try allocator.dupe(*const ir.SymbolTable, program.functions.symbols);
+        const expressions = try allocator.dupe(*const ir.ExpressionTable, program.functions.expressions);
+        const control = try allocator.dupe(*const ir.ControlTable, program.functions.control);
+        const roots = try allocator.dupe(?u32, program.functions.roots);
 
-    inline for (@typeInfo(@TypeOf(functions)).@"struct".field_names) |name| {
-        @field(result.functions, name) = zx.columns.view(@FieldType(ir.FunctionTable, name), @field(functions, name));
+        for (retained.items) |item| {
+            const idx: usize = @intCast(item.unit);
+
+            if (item.symbols) |s| {
+                const sym = try allocator.create(ir.SymbolTable);
+                sym.* = zx.columns.view(ir.SymbolTable, s);
+                symbols[idx] = sym;
+            }
+
+            const expr = try allocator.create(ir.ExpressionTable);
+
+            expr.* = zx.columns.view(ir.ExpressionTable, item.expressions);
+            expressions[idx] = expr;
+            control[idx] = zx.columns.pointer(*const ir.ControlTable, item.control);
+            roots[idx] = item.root;
+        }
+
+        result.functions.symbols = symbols;
+        result.functions.expressions = expressions;
+        result.functions.control = control;
+        result.functions.roots = roots;
     }
 
     return result;

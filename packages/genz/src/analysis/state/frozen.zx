@@ -15,7 +15,7 @@ export type Output = bool[]
 export default function (in: Input): Output {
     return loop({
         types: in.types,
-        boxed: in.boxed,
+        boxed: in.boxed.slice(),
         built: in.built,
         small: in.small,
         index: 0
@@ -29,7 +29,7 @@ export default function (in: Input): Output {
                 current.built[current.index] || current.small[current.index]
 
             if (unboxed_object && !keep_inline) {
-                current.boxed = current.boxed.with(current.index, true)
+                current.boxed[current.index] = true
             }
 
             current.index += 1

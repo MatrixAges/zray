@@ -11,11 +11,13 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
 }
 
 pub fn createWith(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, origins: anytype, known: ?Capabilities) Error!Names {
+    _ = workspace;
+
     if (!@import("genz_options").generated_analysis) return @import("names/seed.zig").createWith(allocator, program, origins, known);
 
     const generated = @import("generated_stable_names");
     const Input = std.meta.Child(generated.Input);
-    var scratch = std.heap.ArenaAllocator.init(workspace);
+    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer scratch.deinit();
 
@@ -46,7 +48,9 @@ pub fn createWith(allocator: std.mem.Allocator, workspace: std.mem.Allocator, pr
 }
 
 pub fn createTypes(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: *const ir.Program, origins: anytype) Error![]const []const u8 {
-    var scratch = std.heap.ArenaAllocator.init(workspace);
+    _ = workspace;
+
+    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer scratch.deinit();
 

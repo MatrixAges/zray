@@ -1,0 +1,20 @@
+import type { Batch, Input as Source, Work as Output } from "./model"
+
+export type Input = {
+    input: Source,
+    batch: Batch
+}
+
+export default function (in: Input): Output {
+    const { input, batch } = in
+
+    return {
+        input,
+        rows: batch.rows,
+        order: batch.order,
+        position: batch.first,
+        end: batch.end,
+        running: batch.first < batch.end,
+        visits: []
+    }
+}

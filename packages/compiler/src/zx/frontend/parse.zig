@@ -47,7 +47,7 @@ pub fn parseAnalysisModuleIn(allocator: std.mem.Allocator, scratch: *zx.Arena, s
     return parseWithMode(.analysis, allocator, scratch, source, file_name);
 }
 
-const scratch_limit = 16 << 20;
+const scratch_limit = 2 << 20;
 
 fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, reused: ?*zx.Arena, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
     var arena = std.heap.ArenaAllocator.init(allocator);
@@ -392,7 +392,7 @@ pub const Retention = struct {
     }
 
     /// Scratch backing for generated parser runs. Releasing the arena returns its memory to the heap.
-    pub const scratch_backing = std.heap.smp_allocator;
+    pub const scratch_backing = std.heap.page_allocator;
 
     fn retentionError(err: anyerror) std.mem.Allocator.Error {
         return switch (err) {

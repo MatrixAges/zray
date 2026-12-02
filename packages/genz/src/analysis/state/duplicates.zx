@@ -1,6 +1,8 @@
 import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
-import traverse from "./traverse"
+import children from "../types/children"
 
 import type { Program } from "../model"
 
@@ -13,41 +15,156 @@ export type Input = {
 export type Output = bool[]
 
 export default function (in: Input): Output {
-    const seen: u64[] = in.program.types.kinds.map(kind => 0)[0]
-
-    const first = traverse({
-        types: in.program.types,
-        boxed: in.boxed,
-        small: in.small,
-        seen,
-        generation: 1,
-        root: in.program.output_type
-    })
+    const seen: u64[] = in.program.types.kinds.map(value => 0)[0]
+    const total = in.program.functions.output_types.length + 1
+    const empty_stack: u32[] = []
+    const empty_queue: u32[] = []
 
     return loop({
-        program: in.program,
-        boxed: first.boxed,
+        types: in.program.types,
+        outputs: in.program.functions.output_types,
+        boxed: in.boxed.slice(),
         small: in.small,
-        seen: first.seen,
+        seen,
+        empty_stack,
+        empty_queue,
         index: 0
     }, {
-        while: current =>
-            current.index < current.program.functions.output_types.length,
+        while: current => current.index < total,
         next: current => {
-            const root = current.program.functions.output_types[current.index]
+            const is_root = current.index == 0
+            const id_u32 = match {
+                is_root => in.program.output_type,
+                _ => current.outputs[current.index - 1]
+            }
+            const root = integers.widen(id_u32)
+            const generation = current.index + 1
+            const already = !is_root && current.seen[root] != 0
+            const target = kind(current.types.kinds[root])
+            const non_container = match target {
+                Kind.Object => false,
+                Kind.Tuple => false,
+                Kind.Optional => false,
+                Kind.List => false,
+                _ => true
+            }
+            const skip = (
+                - already
+                - or current.boxed[root]
+                - or current.small[root]
+                - or non_container
+            )
 
-            if (current.seen[integers.widen(root)] == 0) {
-                const pass = traverse({
-                    types: current.program.types,
+            if (!skip) {
+                const walked = loop({
+                    types: current.types,
                     boxed: current.boxed,
                     small: current.small,
                     seen: current.seen,
-                    generation: current.index + 2,
-                    root
+                    empty_queue: current.empty_queue,
+                    generation,
+                    stack: current.empty_stack.concat([id_u32])[0]
+                }, {
+                    while: state => state.stack.length != 0,
+                    next: state => {
+                        const id = state.stack[state.stack.length - 1]
+                        const index = integers.widen(id)
+                        const node_kind = kind(state.types.kinds[index])
+
+                        state.stack = state.stack.pop()[0]
+
+                        if (!state.boxed[index] && !state.small[index]) {
+                            const aggregate =
+                                node_kind == Kind.Object ||
+                                node_kind == Kind.Tuple
+
+                            if (
+                                aggregate && state.seen[index] == state.generation
+                            ) {
+                                state.boxed[index] = true
+
+                                const closed = loop({
+                                    types: state.types,
+                                    boxed: state.boxed,
+                                    queue: state.empty_queue.concat([id])[0],
+                                    pos: 0
+                                }, {
+                                    while: q => q.pos < q.queue.length,
+                                    next: q => {
+                                        const reached = children({
+                                            types: q.types,
+                                            id: q.queue[q.pos],
+                                            deep: true
+                                        })
+
+                                        const expanded = loop({
+                                            boxed: q.boxed,
+                                            queue: q.queue,
+                                            reached,
+                                            step: 0
+                                        }, {
+                                            while: p => p.step < p.reached.length,
+                                            next: p => {
+                                                const child = p.reached[p.step]
+                                                const child_idx = integers.widen(child)
+
+                                                if (
+                                                    !p.boxed[child_idx]
+                                                ) {
+                                                    p.boxed[child_idx] = true
+                                                    p.queue = p.queue.push(
+                                                        child
+                                                    )[0]
+                                                }
+
+                                                p.step += 1
+                                            }
+                                        })
+
+                                        q.boxed = expanded.boxed
+                                        q.queue = expanded.queue
+                                        q.pos += 1
+                                    },
+                                    return: q => q.boxed
+                                })
+
+                                state.boxed = closed
+                            } else {
+                                if (aggregate) {
+                                    state.seen[index] = state.generation
+                                }
+
+                                const next = children({
+                                    types: state.types,
+                                    id,
+                                    deep: true
+                                })
+
+                                state.stack = loop({
+                                    stack: state.stack,
+                                    next,
+                                    remaining: next.length
+                                }, {
+                                    while: pending => pending.remaining != 0,
+                                    next: pending => {
+                                        pending.remaining -= 1
+                                        pending.stack = pending.stack.push(
+                                            pending.next[pending.remaining]
+                                        )[0]
+                                    },
+                                    return: inner => inner.stack
+                                })
+                            }
+                        }
+                    },
+                    return: state => state.pick([
+                        "boxed",
+                        "seen"
+                    ])
                 })
 
-                current.boxed = pass.boxed
-                current.seen = pass.seen
+                current.boxed = walked.boxed
+                current.seen = walked.seen
             }
 
             current.index += 1

@@ -83,19 +83,6 @@ export default function (in: Input): Output {
 
     const key = crypto.sha256Parts(encoded)
 
-    const added = touch({
-        keys: in.additions.keys,
-        buckets: in.additions.buckets,
-        key
-    })
-
-    if (added != null) {
-        return {
-            key,
-            cached: in.additions.rows[integers.widen(added)]
-        }
-    }
-
     const row = touch({
         keys: memo.keys,
         buckets: memo.buckets,

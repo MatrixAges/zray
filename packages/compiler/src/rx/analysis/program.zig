@@ -5,7 +5,7 @@ const Module = @import("module.zig");
 const Plan = @import("program/control/writer.zig").Plan;
 const Writer = @import("program/control/writer.zig");
 const Statements = @import("program/statements.zig");
-pub const scratch_backing = if (@import("builtin").link_libc) std.heap.c_allocator else std.heap.smp_allocator;
+pub const scratch_backing = std.heap.page_allocator;
 
 pub const CaptureParameters = struct {
     names: []const []const u8,

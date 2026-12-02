@@ -177,21 +177,6 @@ const Construction = struct {
         }
         fn generate(self: *Build, explicit: anytype) Error!model.Value {
             const rule = @import("generated_rx_construct_source_graph");
-            const StoreState = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-
-            const Host = struct {
-                scanner: *Scan,
-                store_0: *StoreState,
-                snapshot: *std.meta.Child(StoreState),
-                pub fn commit(host: *@This(), pending: anytype) Error!void {
-                    const next = pending.store_0 orelse return;
-                    const targets = try host.scanner.collect(next);
-                    host.snapshot.* = next.*;
-                    host.snapshot.targets = targets;
-                    host.store_0.* = host.snapshot;
-                }
-            };
-
             const memory = zx.memory;
             const opts = self.opts;
             const Element = std.meta.Elem(@TypeOf(explicit));
@@ -223,15 +208,13 @@ const Construction = struct {
                 .entry = opts.entry,
                 .include_rx = opts.include_rx_modules,
                 .setup = null,
+                .dependencies = null,
                 .selection = if (opts.selection != null) &.{ .records = @ptrCast(&records), .width = @sizeOf(rx.ModuleSource) } else null,
                 .retain_parses = opts.prefetched != null,
                 .retain_dependencies = opts.retain_source_dependencies,
             };
 
-            var snapshot: std.meta.Child(StoreState) = .{ .owner = 0, .kind = .ZX, .row = 0, .targets = &.{} };
-            var store: StoreState = &snapshot;
-            var host: Host = .{ .scanner = self.scanner, .store_0 = &store, .snapshot = &snapshot };
-            const registered = rule.executeIn(self.allocator, &input, &host) catch |err| return ruleError(err);
+            const registered = rule.executeIn(self.allocator, &input) catch |err| return ruleError(err);
 
             if (registered.path_issue) |issue| return self.rejectRegistration(@intCast(issue.row), issue.normalized, issue.message);
             if (registered.root_issue) |issue| return self.reject(issue.path, root_location, issue.message);
@@ -240,9 +223,52 @@ const Construction = struct {
 
             try self.scanner.open(setup.keys, setup.buckets);
 
-            input.setup = setup;
+            const starts = try self.scratch.alloc(u64, self.modules.len + 1);
+            const ends = try self.scratch.alloc(u64, self.modules.len);
+            const seen = try self.scratch.alloc(bool, self.modules.len);
+            const queue = try self.scratch.alloc(u64, self.modules.len);
 
-            const output = rule.executeIn(self.scratch, &input, &host) catch |err| return ruleError(err);
+            @memset(starts, 0);
+            @memset(ends, 0);
+            @memset(seen, false);
+
+            var end: usize = 0;
+
+            for (setup.roots) |item| {
+                const index: usize = @intCast(item);
+
+                if (!seen[index]) {
+                    seen[index] = true;
+                    queue[end] = item;
+                    end += 1;
+                }
+            }
+
+            var cursor: usize = 0;
+
+            while (cursor < end) : (cursor += 1) {
+                const owner: usize = @intCast(queue[cursor]);
+                const edge_start = self.scanner.collector.targets.items.len;
+                const targets = try self.scanner.collectOwner(owner);
+
+                starts[owner] = edge_start;
+                ends[owner] = targets.len;
+
+                for (targets[edge_start..]) |target| {
+                    const next: usize = @intCast(target);
+
+                    if (!seen[next]) {
+                        seen[next] = true;
+                        queue[end] = target;
+                        end += 1;
+                    }
+                }
+            }
+
+            input.setup = setup;
+            input.dependencies = &.{ .starts = starts, .ends = ends, .targets = self.scanner.collector.targets.items };
+
+            const output = rule.executeIn(self.scratch, &input) catch |err| return ruleError(err);
 
             if (output.cycle) |cycle| return self.rejectCycle(@intCast(cycle.owner), @intCast(cycle.edge));
 

@@ -78,13 +78,18 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
     };
 
     const commit = execute: {
-        var scratch = std.heap.ArenaAllocator.init(ctx.workspace);
+        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         var buffer: [std.heap.page_size_min]u8 = undefined;
         var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
         defer scratch.deinit();
 
         const temporary = memory.allocator();
+        var step_arenas = [2]std.heap.ArenaAllocator{ .init(std.heap.page_allocator), .init(std.heap.page_allocator) };
+
+        defer for (&step_arenas) |*arena| arena.deinit();
+
+        var scope: zx.memory.ArenaScope = .{ .active = temporary };
 
         var store: Store = &.{
             .request = null,
@@ -97,9 +102,9 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
             .recovered = null,
         };
 
-        var host: Host = .{ .frame = &frame, .temporary = temporary, .store_0 = &store };
+        var host: Host = .{ .frame = &frame, .temporary = temporary, .scope = &scope, .step_arenas = &step_arenas, .store_0 = &store };
 
-        break :execute program.executeIn(temporary, &input, &host) catch |err| switch (@as(anyerror, err)) {
+        break :execute program.executeIn(scope.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };
@@ -115,6 +120,9 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
 const Host = struct {
     frame: *Self,
     temporary: std.mem.Allocator,
+    scope: *zx.memory.ArenaScope,
+    step_arenas: *[2]std.heap.ArenaAllocator,
+    step_slot: u1 = 0,
     store_0: *Store,
     pub fn commit(host: *Host, pending: anytype) Error!void {
         const exchange = pending.store_0 orelse return;
@@ -142,7 +150,7 @@ const Host = struct {
                 return;
             },
             .BeginRound => {
-                frame.active = .{ .round = .{ .arena = .init(ctx.workspace) } };
+                frame.active = .{ .round = .{ .arena = .init(std.heap.page_allocator) } };
                 const rounds = &ctx.rounds.?;
 
                 try frame.active.round.open(ctx, effect.kind.?, effect.initial.?);
@@ -152,6 +160,10 @@ const Host = struct {
                 next.queue = queue;
                 next.workers = rounds.ahead.pool.count();
                 next.following = ctx.replay.trace != null;
+                host.step_slot = 0;
+                _ = host.step_arenas[0].reset(.{ .retain_with_limit = 64 << 10 });
+                _ = host.step_arenas[1].reset(.{ .retain_with_limit = 64 << 10 });
+                host.scope.active = host.step_arenas[0].allocator();
             },
             .VisitBody => {
                 const round = &frame.active.round;
@@ -164,9 +176,13 @@ const Host = struct {
                 const body = effect.body orelse return;
                 const visit = try round.visit(ctx, effect.kind.?, @intCast(body));
 
+                if (rounds.ahead.pool.keptBytes() >= 8 << 20) rounds.ahead.finish();
+
+                host.step_slot ^= 1;
+                _ = host.step_arenas[host.step_slot].reset(.{ .retain_with_limit = 64 << 10 });
+                host.scope.active = host.step_arenas[host.step_slot].allocator();
                 // Dispatch consumes the receipt before another visit resets the arena.
                 reply_memory = round.arena.allocator();
-
                 const feedback = try reply_memory.create(Feedback);
 
                 feedback.* = .{
@@ -185,6 +201,9 @@ const Host = struct {
 
                 frame.close();
 
+                host.scope.active = host.temporary;
+                _ = host.step_arenas[host.step_slot ^ 1].reset(.free_all);
+
                 return;
             },
             .ScanReplay, .RecoverVisit, .PublishReplay => {
@@ -192,7 +211,7 @@ const Host = struct {
                     .ScanReplay => {
                         const cursor = effect.cursor.?.*;
 
-                        if (cursor.phase == .Start) frame.active = .{ .replay = .{ .scratch = .init(ctx.workspace) } };
+                        if (cursor.phase == .Start) frame.active = .{ .replay = .{ .scratch = .init(std.heap.page_allocator) } };
 
                         const scan = try frame.active.replay.advance(ctx, &cursor, effect.recovered);
                         const position = try host.temporary.create(Cursor);

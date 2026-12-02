@@ -90,7 +90,7 @@ fn clearResults(self: *Self) void {
 }
 
 fn resetBindings(self: *Self) void {
-    _ = self.bindings.reset(.retain_capacity);
+    _ = self.bindings.reset(.{ .retain_with_limit = 1 << 20 });
 }
 
 /// Analyzes a bounded prefix of the run and returns its module count. Runs below the parallel minimum are left to
@@ -206,7 +206,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
 
             switch (request.action) {
                 .ClearResults => work.ahead.clearResults(),
-                .ResetWorker => _ = work.ahead.arenas[row].reset(.retain_capacity),
+                .ResetWorker => _ = work.ahead.arenas[row].reset(.{ .retain_with_limit = 1 << 20 }),
                 .ResetBindings => work.ahead.resetBindings(),
                 .Reserve => {
                     try work.ahead.initArenas(work.state.allocator);

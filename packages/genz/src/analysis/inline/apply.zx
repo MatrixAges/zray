@@ -1,7 +1,4 @@
-import { type_id_void, type_id_bool } from "core/const"
-
 import { inline_budget } from "../../const"
-import scalar from "../types/scalar"
 import bodyControl from "./body/control"
 import bodyExpressions from "./body/expressions"
 import bodyRoot from "./body/root"
@@ -25,7 +22,11 @@ export type Rebuilt = {
 export type Input = {
     program: Program,
     plan: u64[],
-    call_counts: u64[]
+    call_counts: u64[],
+    void_type: u32,
+    bool_type: u32,
+    first: u64,
+    end: u64
 }
 
 export type Output = {
@@ -37,18 +38,6 @@ export default function (in: Input): Output {
     const functions: Rebuilt[] = []
     const entry: Rebuilt? = null
 
-    const void_type = scalar({
-        kinds: in.program.types.kinds,
-        first: in.program.types.first,
-        scalar: type_id_void
-    })
-
-    const bool_type = scalar({
-        kinds: in.program.types.kinds,
-        first: in.program.types.first,
-        scalar: type_id_bool
-    })
-
     const { program } = in
 
     const count = program.functions.roots.length
@@ -56,15 +45,16 @@ export default function (in: Input): Output {
     return loop({
         program,
         count,
+        end: in.end,
         plan: in.plan,
         call_counts: in.call_counts,
-        void_type,
-        bool_type,
+        void_type: in.void_type,
+        bool_type: in.bool_type,
         functions,
         entry,
-        index: 0
+        index: in.first
     }, {
-        while: current => current.index <= current.count,
+        while: current => current.index < current.end && current.index <= current.count,
         next: current => {
             const index = current.index
             const entry = index == current.count

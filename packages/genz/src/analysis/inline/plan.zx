@@ -69,7 +69,6 @@ export default function (in: Input): Output {
 
                 const counted = loop({
                     table,
-                    costs: current.costs,
                     index: current.index,
                     limit: max_cost,
                     cost:
@@ -94,7 +93,7 @@ export default function (in: Input): Output {
 
                             items.cost = match {
                                 child >= items.index => items.limit + 1,
-                                _ => items.cost + items.costs[child]
+                                _ => items.cost + current.costs[child]
                             }
                         }
 

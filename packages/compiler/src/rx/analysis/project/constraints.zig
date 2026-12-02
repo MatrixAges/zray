@@ -780,6 +780,7 @@ pub const Solver = struct {
         derivation: *Derivation,
         source_map: SourceMap = undefined,
         started: bool = false,
+        graph_open: bool = false,
         workspace: zx.Arena,
         pending: zx.Arena,
         reporter: zx.Reporter = .{},
@@ -811,6 +812,15 @@ pub const Solver = struct {
 
                 self.started = false;
             }
+
+            if (self.graph_open) {
+                self.graph.releasePending();
+
+                self.graph_open = false;
+            }
+
+            self.workspace.reset(0);
+            self.pending.reset(0);
         }
 
         pub fn commit(self: *State, pending: rule.zx_pending, replies: *Replies) Error!void {
@@ -845,9 +855,17 @@ pub const Solver = struct {
                 .result = derivation.allocator,
                 .backing = derivation.backing,
             }, &self.reporter, loaded.project.context.types);
+
+            self.graph_open = true;
         }
 
         fn releasePending(self: *State) void {
+            if (self.graph_open) {
+                self.graph.releasePending();
+
+                self.graph_open = false;
+            }
+
             self.graph.pending = undefined;
 
             self.pending.reset(0);

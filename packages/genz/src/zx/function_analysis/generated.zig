@@ -33,7 +33,9 @@ pub const ProgramView = struct {
 
 /// Borrowed program views remain available until the analyzed result has been published.
 pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId) std.mem.Allocator.Error!Analysis {
-    var scratch = std.heap.ArenaAllocator.init(workspace);
+    _ = workspace;
+
+    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer scratch.deinit();
 

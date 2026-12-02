@@ -3,36 +3,9 @@
 
     <Args in={Flow.Work} out={Flow.Work} />
 
-    <Store from="execution" as="flow" />
-
-    <Call fn="read" in={$store.flow.rows} />
-
-    <Call
-        fn="work_body"
-        in={{
-            work: $in,
-            rows: $ctx.read
-        }}
-    />
+    <Call fn="work_body" in={$in} />
 
     <Call module="memo_row" />
-
-    <If
-        on={$in.input.prepared_columns &&
-            ($ctx.memo_row.rows.changed || $ctx.memo_row.rows.hit)}
-    >
-        <Call fn="row_index" in={$ctx.memo_row.index} />
-
-        <Call
-            fn="publish_row"
-            in={[
-                $ctx.row_index,
-                $ctx.memo_row.rows,
-                $store.flow.rows
-            ]}
-            setter={[$store.flow.rows]}
-        />
-    </If>
 
     <Call
         fn="advance_worker"

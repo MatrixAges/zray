@@ -42,7 +42,12 @@ const Constraints = struct {
     nonnull: std.MultiArrayList(NonNullProjection) = .empty,
     known_types: if (generated) KnownTable else std.AutoHashMapUnmanaged(zx.ir.TypeId, Id) =
         if (generated) &.{ .count = 0, .metadata = &.{}, .keys = &.{}, .values = &.{} } else .empty,
+    known_storage: if (generated) KnownStorage else void = if (generated) .{} else {},
 };
+
+pub fn releasePending(self: *Self) void {
+    if (comptime generated) self.pending.known_storage.deinit(self.scratch);
+}
 
 pub const Memory = struct {
     graph: std.mem.Allocator,
@@ -73,6 +78,51 @@ pub fn mutableFields(self: *const Self, column: []const u32) Fields {
 pub const add = Nodes.append;
 const known_rule = @import("generated_rx_register_known_types");
 const KnownTable = @FieldType(std.meta.Child(known_rule.Output), "table");
+
+const KnownStorage = struct {
+    table: std.meta.Child(KnownTable) = .{ .count = 0, .metadata = &.{}, .keys = &.{}, .values = &.{} },
+    metadata: []u8 = &.{},
+    keys: []u32 = &.{},
+    values: []u32 = &.{},
+    pub fn replace(self: *KnownStorage, allocator: std.mem.Allocator, next: KnownTable) std.mem.Allocator.Error!KnownTable {
+        if (next.count == self.table.count and next.metadata.len == self.metadata.len) return &self.table;
+
+        if (next.metadata.len != self.metadata.len) {
+            const metadata = try allocator.dupe(u8, next.metadata);
+
+            errdefer allocator.free(metadata);
+
+            const keys = try allocator.dupe(u32, next.keys);
+
+            errdefer allocator.free(keys);
+
+            const values = try allocator.dupe(u32, next.values);
+
+            self.deinit(allocator);
+
+            self.metadata = metadata;
+            self.keys = keys;
+            self.values = values;
+        } else {
+            @memcpy(self.metadata, next.metadata);
+            @memcpy(self.keys, next.keys);
+            @memcpy(self.values, next.values);
+        }
+
+        self.table = .{ .count = next.count, .metadata = self.metadata, .keys = self.keys, .values = self.values };
+
+        return &self.table;
+    }
+    pub fn deinit(self: *KnownStorage, allocator: std.mem.Allocator) void {
+        if (self.metadata.len == 0) return;
+
+        allocator.free(self.metadata);
+        allocator.free(self.keys);
+        allocator.free(self.values);
+
+        self.* = .{};
+    }
+};
 
 pub fn knownView(self: *const Self, comptime Table: type) Table {
     return zx.columns.view(Table, self.pending.known_types.*);
@@ -112,7 +162,14 @@ pub fn known(self: *Self, type_id: zx.ir.TypeId, span: zx.Span) zx.Error!Id {
 const Registration = std.meta.Child(known_rule.Output);
 
 pub fn registerKnown(self: *Self, members: []const u32, remaining: ?u64, span: zx.Span) zx.Error!Registration {
-    const result = known_rule.executeIn(self.pending.allocator, &.{
+    var arena = std.heap.ArenaAllocator.init(self.scratch);
+
+    defer arena.deinit();
+
+    var buffer: [2048]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+    const result = known_rule.executeIn(scratch.allocator(), &.{
         .types = &.{ .kinds = self.types.items.kinds.items, .children = self.types.items.first.items },
         .members = members,
         .remaining = remaining,
@@ -122,11 +179,11 @@ pub fn registerKnown(self: *Self, members: []const u32, remaining: ?u64, span: z
 
     try self.publishKnown(result.created, span);
 
-    self.pending.known_types = result.table;
+    self.pending.known_types = try self.pending.known_storage.replace(self.scratch, result.table);
 
     if (result.failure) |failure| return if (failure == .Invalid) self.invalidType(span) else error.OutOfMemory;
 
-    return result.*;
+    return .{ .value = result.value, .remaining = result.remaining, .table = self.pending.known_types, .created = &.{}, .failure = result.failure };
 }
 
 fn publishKnown(self: *Self, created: []const u32, span: zx.Span) zx.Error!void {
@@ -238,13 +295,11 @@ pub fn expectMany(self: *Self, values: []const Id, spans: []const zx.Span, targe
 
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-    const allocator = if (targets == .declared) self.pending.allocator else scratch.allocator();
-    const result = rule.executeIn(allocator, &input) catch |err| return registrationError(err);
+    const result = rule.executeIn(scratch.allocator(), &input) catch |err| return registrationError(err);
 
     try self.nodes.ensureUnusedCapacity(self.allocator, result.declared.len);
-
     for (result.declared) |row| _ = try self.add(.{ .known = @fromBackingInt(row.type_id) }, spans[@intCast(row.span_index)]);
-    if (targets == .declared) self.pending.known_types = zx.columns.pointer(KnownTable, result.table);
+    if (targets == .declared) self.pending.known_types = try self.pending.known_storage.replace(self.scratch, zx.columns.pointer(KnownTable, result.table));
     if (result.failure) |failure| return if (failure.action == .Invalid) self.invalidType(spans[@intCast(failure.span_index)]) else error.OutOfMemory;
     if (result.overflow) return error.OutOfMemory;
 
@@ -1042,7 +1097,13 @@ fn queryOptional(graph: *Self, source: Id, mode: @FieldType(QueryInput, "mode"),
         .value = @backingInt(source),
     };
 
-    const result = query_rule.executeIn(graph.pending.allocator, &input) catch |err| return registrationError(err);
+    var arena = std.heap.ArenaAllocator.init(graph.scratch);
+
+    defer arena.deinit();
+
+    var buffer: [2048]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+    const result = query_rule.executeIn(scratch.allocator(), &input) catch |err| return registrationError(err);
 
     for (result.published) |batch| {
         const origin = span orelse graph.nodes.items(.span)[batch.root];
@@ -1050,14 +1111,14 @@ fn queryOptional(graph: *Self, source: Id, mode: @FieldType(QueryInput, "mode"),
         try graph.publishKnown(batch.types, origin);
     }
 
-    graph.pending.known_types = zx.columns.pointer(KnownTable, result.table);
+    graph.pending.known_types = try graph.pending.known_storage.replace(graph.scratch, zx.columns.pointer(KnownTable, result.table));
 
     if (result.failure) |failure| return if (failure.action == .Invalid)
         graph.invalidType(span orelse graph.nodes.items(.span)[failure.root])
     else
         error.OutOfMemory;
 
-    if (result.diagnostic) |issue| return graph.reporter.fail(.unsupported, graph.nodes.items(.span)[issue.root], issue.message);
+    if (result.diagnostic) |issue| return graph.reporter.fail(.unsupported, graph.nodes.items(.span)[issue.root], try graph.allocator.dupe(u8, issue.message));
 
     return if (result.value) |id| @fromBackingInt(id) else null;
 }

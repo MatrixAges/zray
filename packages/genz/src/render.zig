@@ -99,7 +99,6 @@ pub const Generated = struct {
     const Selection = std.meta.Child(selection.Input);
     const Ast = std.meta.Child(std.meta.Elem(@FieldType(Selection, "ast")));
     const Batch = @typeInfo(@typeInfo(@TypeOf(selection.executeValue)).@"fn".return_type.?).error_union.payload;
-    const Ranges = std.meta.Child(@typeInfo(@FieldType(Selection, "ranges")).optional.child);
     const schema = @import("node/columns.zig").Schema;
     const view = @import("node/view.zig");
     const Shape = enum { range, scoped, indices };
@@ -193,18 +192,24 @@ pub const Generated = struct {
 
         defer arena.deinit();
 
-        const starts = if (shape == .scoped) zx.memory.borrowReadColumn(u32, "start", rows) else {};
-        const lengths = if (shape == .scoped) zx.memory.borrowReadColumn(u32, "len", rows) else {};
+        if (shape == .scoped or (shape == .range and rows.len > 256)) {
+            var output: std.ArrayList(u8) = .empty;
 
-        const ranges: Ranges = if (shape == .scoped) .{
-            .starts = @ptrCast(&starts),
-            .lengths = @ptrCast(&lengths),
-            .count = rows.len,
-        } else undefined;
+            errdefer output.deinit(allocator);
+
+            if (shape == .scoped) {
+                for (rows) |range| try appendSpan(allocator, &output, &arena, &ast, range);
+            } else {
+                try appendSpan(allocator, &output, &arena, &ast, rows);
+            }
+
+            return output.toOwnedSlice(allocator);
+        }
+
         const input: Selection = .{
             .ast = &.{&ast},
             .span = if (shape == .range) &.{ .first = rows.start, .count = rows.len } else null,
-            .ranges = if (shape == .scoped) &ranges else null,
+            .ranges = null,
             .indices = if (shape == .indices) rows else null,
         };
 
@@ -212,6 +217,23 @@ pub const Generated = struct {
         const batch = result orelse if (comptime shape == .indices) return error.InvalidAst else unreachable;
 
         return measuredBytes(allocator, batch.chunks, batch.size);
+    }
+    fn appendSpan(allocator: std.mem.Allocator, output: *std.ArrayList(u8), arena: *zx.Arena, ast: *const Ast, range: Range) std.mem.Allocator.Error!void {
+        var offset: u32 = 0;
+
+        while (offset < range.len) {
+            const step: u32 = @min(256, range.len - offset);
+            const input: Selection = .{ .ast = &.{ast}, .span = &.{ .first = range.start + offset, .count = step }, .ranges = null, .indices = null };
+            const batch = (try selectedChunks(arena.allocator(), &input)) orelse unreachable;
+            const count = std.math.cast(usize, batch.size) orelse return error.OutOfMemory;
+
+            try output.ensureUnusedCapacity(allocator, count);
+            for (batch.chunks) |chunk| output.appendSliceAssumeCapacity(chunk);
+
+            arena.reset(512 << 10);
+
+            offset += step;
+        }
     }
     fn selectedChunks(allocator: std.mem.Allocator, input: *const Selection) std.mem.Allocator.Error!Batch {
         return zx.columns.invoke(selection.executeValue, allocator, input) catch |err| return failure(err);

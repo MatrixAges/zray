@@ -15,44 +15,34 @@ export default function (in: Input): Output {
 
     return loop({
         counts: empty,
-        program: in.program,
-        total,
-        unit: 0
+        unit: 0,
+        position: 0
     }, {
-        while: current => current.unit <= current.total,
-        next: current => {
+        while: state => state.unit <= total,
+        next: state => {
             const table = match {
-                current.unit == current.total => current.program.expressions,
-                _ => current.program.functions.expressions[current.unit]
+                state.unit == total => in.program.expressions,
+                _ => in.program.functions.expressions[state.unit]
             }
 
-            current.counts = loop({
-                counts: current.counts,
-                table,
-                position: 0
-            }, {
-                while: items => items.position < items.table.kinds.length,
-                next: items => {
-                    if (
-                        items.table.kinds[items.position] == ExpressionKind.Call
-                    ) {
-                        const callee =
-                            integers.widen(
-                                items.table
-                                    .call_functions[integers.widen(
-                                        items.table.payloads[items.position]
-                                    )]
-                            )
+            if (state.position < table.kinds.length) {
+                if (table.kinds[state.position] == ExpressionKind.Call) {
+                    const callee =
+                        integers.widen(
+                            table
+                                .call_functions[integers.widen(
+                                    table.payloads[state.position]
+                                )]
+                        )
 
-                        items.counts[callee] = items.counts[callee] + 1
-                    }
+                    state.counts[callee] = state.counts[callee] + 1
+                }
 
-                    items.position += 1
-                },
-                return: state => state.counts
-            })
-
-            current.unit += 1
+                state.position += 1
+            } else {
+                state.unit += 1
+                state.position = 0
+            }
         },
         return: state => state.counts
     })

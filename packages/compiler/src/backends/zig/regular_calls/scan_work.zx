@@ -21,14 +21,14 @@ export default function (in: Input): Output {
 
     const wanted = loop({
         index: 0,
-        wanted: in.wanted
+        wanted: in.wanted.slice()
     }, {
         while: hit => hit.index < hits.length,
         next: hit => {
             const group = hits[hit.index]
 
             if (!hit.wanted[group]) {
-                hit.wanted = hit.wanted.with(group, true)
+                hit.wanted[group] = true
             }
 
             hit.index += 1

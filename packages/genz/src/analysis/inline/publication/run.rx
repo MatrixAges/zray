@@ -1,31 +1,9 @@
 <Module>
-    <Type from="model" as="Publication" />
+    <Type from="../apply" as="Apply" />
 
-    <Args in={Publication.Input} out={Publication.Output} />
+    <Args in={Apply.Output} out={Apply.Output} />
 
-    <Call fn="entry" in={$in.entry} />
+    <Call fn="batch" in={$in} />
 
-    <If on={$in.changes.length != 0}>
-        <Call
-            fn="functions"
-            in={$in.pick([
-                "source",
-                "changes"
-            ])}
-        />
-
-        <Return
-            value={{
-                entry: $ctx.entry,
-                functions: $ctx.functions
-            }}
-        />
-    </If>
-
-    <Return
-        value={{
-            entry: $ctx.entry,
-            functions: $in.source
-        }}
-    />
+    <Return value={$ctx.batch} />
 </Module>

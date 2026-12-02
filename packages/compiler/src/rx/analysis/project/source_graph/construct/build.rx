@@ -3,21 +3,11 @@
 
     <Args in={Graph.Input} out={Graph.Output} />
 
-    <If on={$in.setup != null}>
-        <Call
-            fn="visit_input"
-            in={[
-                $in,
-                $in.setup
-            ]}
-        />
-
-        <Call module="../scan/visit" />
-
+    <If on={$in.setup != null && $in.dependencies != null}>
         <Call
             fn="schedule_input"
             in={[
-                $ctx.visit,
+                $in.dependencies,
                 $in.setup.roots
             ]}
         />
@@ -30,7 +20,7 @@
                 $in,
                 $in.setup,
                 $ctx.schedule,
-                $ctx.visit
+                $in.dependencies
             ]}
         />
 

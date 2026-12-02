@@ -5,7 +5,7 @@ import children from "./fresh_outputs/children"
 import type { Program } from "../model"
 
 export type Input = {
-    program: Program,
+    program: Program
 }
 
 export type Output = bool[]
@@ -16,6 +16,7 @@ export default function (in: Input): Output {
     const seen: u32[] = program.types.kinds.map(kind => 0)[0]
     const pending: u32[] = []
     const fresh: bool[] = []
+    const total = program.functions.input_types.length
 
     return loop({
         types: program.types,
@@ -23,55 +24,62 @@ export default function (in: Input): Output {
         seen,
         pending,
         fresh,
-        index: 0
+        total,
+        index: 0,
+        active: false,
+        count: 0,
+        round: integers.narrow(1),
+        input: integers.narrow(0),
+        fresh_current: true
     }, {
-        while: current => current.index < current.functions.input_types.length,
+        while: current => current.index < current.total,
         next: current => {
-            const initial = children({
-                types: current.types,
-                id: current.functions.output_types[current.index],
-                pending: current.pending,
-                count: 0
-            })
+            if (!current.active) {
+                const initial = children({
+                    types: current.types,
+                    id: current.functions.output_types[current.index],
+                    pending: current.pending,
+                    count: 0
+                })
 
-            const visited = loop({
-                types: current.types,
-                input: current.functions.input_types[current.index],
-                round: integers.narrow(current.index + 1),
-                seen: current.seen,
-                pending: initial.pending,
-                count: initial.count,
-                fresh: true
-            }, {
-                while: walk => walk.fresh && walk.count != 0,
-                next: walk => {
-                    walk.count -= 1
+                current.pending = initial.pending
+                current.count = initial.count
 
-                    const id = walk.pending[walk.count]
-                    const index = integers.widen(id)
-
-                    if (id == walk.input) {
-                        walk.fresh = false
-                    } else if (walk.seen[index] != walk.round) {
-                        walk.seen[index] = walk.round
-
-                        const nested = children({
-                            types: walk.types,
-                            id,
-                            pending: walk.pending,
-                            count: walk.count
-                        })
-
-                        walk.pending = nested.pending
-                        walk.count = nested.count
-                    }
+                if (initial.count == 0) {
+                    current.fresh = current.fresh.push(true)[0]
+                    current.index += 1
+                } else {
+                    current.input = current.functions.input_types[current.index]
+                    current.round = integers.narrow(current.index + 1)
+                    current.fresh_current = true
+                    current.active = true
                 }
-            })
+            } else if (!current.fresh_current || current.count == 0) {
+                current.fresh = current.fresh.push(current.fresh_current)[0]
+                current.index += 1
+                current.active = false
+            } else {
+                current.count -= 1
 
-            current.seen = visited.seen
-            current.pending = visited.pending
-            current.fresh = current.fresh.push(visited.fresh)[0]
-            current.index += 1
+                const id = current.pending[current.count]
+                const pos = integers.widen(id)
+
+                if (id == current.input) {
+                    current.fresh_current = false
+                } else if (current.seen[pos] != current.round) {
+                    current.seen[pos] = current.round
+
+                    const nested = children({
+                        types: current.types,
+                        id,
+                        pending: current.pending,
+                        count: current.count
+                    })
+
+                    current.pending = nested.pending
+                    current.count = nested.count
+                }
+            }
         },
         return: current => current.fresh
     })

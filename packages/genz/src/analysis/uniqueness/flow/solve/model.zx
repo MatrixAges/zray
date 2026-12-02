@@ -1,17 +1,13 @@
 import type { Control } from "core/control_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Functions, Plan } from "../../layers/model"
-import type { Batch, Index } from "../../memo/table/batch/model"
+import type { Batch as BatchPlan, Index } from "../../memo/table/batch/model"
 import type { Input as Source } from "../../order/model"
 import type { Environment, Summary, Visited } from "../body/model"
 import type { Advance } from "../fixpoint/model"
 import type { Input as Initial, Plan as InitialRows } from "../initial/model"
 
 export type Rows = InitialRows
-
-export type Cached = Index & {
-    rows: Summary[]
-}
 
 export type Saved = Summary & {
     used: bool
@@ -30,11 +26,18 @@ export type Bodies = Functions & {
     symbols: Symbols[]
 }
 
+export type Batch = {
+    order: u32[],
+    first: u64,
+    end: u64,
+    rows: Rows
+}
+
 export type Input = {
     functions: Bodies,
     environment: Environment,
     initial: Initial.Omit("native_modules", "counts", "kinds", "layout"),
-    prepared_columns: bool,
+    batch?: Batch,
     memo?: Memo
 }
 
@@ -50,19 +53,12 @@ export type MemoWrite = {
 }
 
 export type Output = Rows & {
+    plan?: Plan,
+    queue?: Advance,
+    visits: Visit[],
     keep: u32[],
     publish: MemoWrite[],
-    publication?: Batch
-}
-
-export type LayerCursor = Plan & {
-    source: Input,
-    layer: u64,
-    first: u64,
-    running: bool,
-    additions: Cached,
-    keep: u32[],
-    publish: MemoWrite[]
+    publication?: BatchPlan
 }
 
 export type VisitBody = {
@@ -73,8 +69,7 @@ export type VisitBody = {
 }
 
 export type Body = VisitBody & {
-    memo?: Memo,
-    additions: Cached
+    memo?: Memo
 }
 
 export type Visit = {
@@ -85,16 +80,10 @@ export type Visit = {
 
 export type Work = {
     input: Input,
-    additions: Cached,
+    rows: Rows,
     order: u32[],
     position: u64,
     end: u64,
     running: bool,
     visits: Visit[]
-}
-
-export type RecursiveCursor = {
-    queue: Advance,
-    source: Input,
-    running: bool
 }

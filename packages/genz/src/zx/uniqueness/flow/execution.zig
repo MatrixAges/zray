@@ -24,25 +24,14 @@ const Request = struct {
 };
 
 pub fn solve(options: Request) Error!Flow {
-    var arena = std.heap.ArenaAllocator.init(options.workspace);
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer arena.deinit();
 
-    var state: entry.State = .{ .arena = &arena };
-
-    defer state.deinit();
-    state.initialize() catch |err| return allocationError(err);
-
-    var request = state.request();
-
-    defer request.deinit();
-
-    const allocator = arena.allocator();
     const functions = &options.program.functions;
     const slots = options.slots;
-    const memo = if (options.memo) |cache| try memoView(allocator, cache, &options.types, options.contents) else null;
 
-    const input: Input = .{
+    var input: Input = .{
         .functions = &zx.columns.view(std.meta.Child(@FieldType(Input, "functions")), functions.*),
         .environment = &.{
             .layout = &.{ .offsets = slots.offsets, .members = @ptrCast(slots.members), .unwrapped = @ptrCast(slots.unwrapped) },
@@ -50,33 +39,121 @@ pub fn solve(options: Request) Error!Flow {
             .type_first = slots.types.first,
             .counts = slots.counts,
         },
-        .initial = &.{
-            .input_types = functions.input_types,
-            .output_types = functions.output_types,
-            .texts = options.texts,
-        },
-        .memo = if (memo) |*value| value else null,
-        // The pinned bootstrap can generate this entry with the older Store companion.
-        .prepared_columns = @hasDecl(entry.State.Request, "zxApplyPreparedEdits"),
+        .initial = &.{ .input_types = functions.input_types, .output_types = functions.output_types, .texts = options.texts },
+        .batch = null,
+        .memo = null,
     };
 
-    const output = request.execute(&input) catch |err| return allocationError(err);
-
-    if (options.memo) |cache| try publishMemo(cache, output);
-
+    const output = entry.executeIn(arena.allocator(), &input) catch |err| return allocationError(err);
     const Tables = std.meta.Child(@FieldType(Retention, "tables"));
+    const retained = (try Retain.retain(retaining, options.allocator, Retention{ .tables = zx.columns.view(Tables, output.*), .publication = null })).tables.?;
+    const held = try options.allocator.dupe([]const bool, retained.held);
+    const text_held = try options.allocator.dupe([]const bool, retained.text_held);
+    const written = try options.allocator.dupe([]const bool, retained.written);
+    var step_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
-    const retained = (try Retain.retain(retaining, options.allocator, Retention{
-        .tables = zx.columns.view(Tables, output.*),
-        .publication = null,
-    })).tables.?;
+    defer step_arena.deinit();
 
-    return .{
-        .held = retained.held,
-        .text_held = retained.text_held,
-        .written = retained.written,
-        .mutable = {},
-    };
+    if (output.plan) |plan| {
+        var memo_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+        defer memo_arena.deinit();
+
+        var memo_view: MemoView = undefined;
+        var memo_dirty = options.memo != null;
+        var layer_start: usize = 0;
+
+        for (plan.ends) |end_u64| {
+            const layer_end: usize = @intCast(end_u64);
+            var first = layer_start;
+
+            while (first < layer_end) : (first += 64) {
+                if (options.memo) |cache| {
+                    if (memo_dirty) {
+                        _ = memo_arena.reset(.{ .retain_with_limit = 1 << 20 });
+                        memo_view = try memoView(memo_arena.allocator(), cache, &options.types, options.contents);
+                    }
+
+                    input.memo = &memo_view;
+                }
+
+                const res = try runBatch(options.allocator, &step_arena, &input, plan.order, first, @min(first + 64, layer_end), held, text_held, written);
+
+                if (options.memo) |cache| {
+                    memo_dirty = res.out.publication != null;
+
+                    try publishMemo(cache, res.out);
+                }
+
+                _ = step_arena.reset(.{ .retain_with_limit = 1 << 20 });
+            }
+
+            layer_start = layer_end;
+        }
+    } else if (output.queue) |queue| {
+        var stack: std.ArrayList(u32) = .empty;
+
+        try stack.appendSlice(arena.allocator(), queue.indices[0..@intCast(queue.count)]);
+
+        const queued = try arena.allocator().alloc(bool, held.len);
+
+        @memset(queued, false);
+
+        for (stack.items) |id| queued[id] = true;
+
+        var ops: usize = 0;
+        var single: [1]u32 = undefined;
+
+        while (stack.pop()) |id| {
+            queued[id] = false;
+
+            if (std.mem.allEqual(bool, held[id], true) and std.mem.allEqual(bool, text_held[id], true) and std.mem.allEqual(bool, written[id], true)) continue;
+
+            single[0] = id;
+            const res = try runBatch(options.allocator, &step_arena, &input, &single, 0, 1, held, text_held, written);
+
+            if (res.changed) for (queue.items[@intCast(queue.first[id])..@intCast(queue.first[id + 1])]) |caller| {
+                if (!queued[caller]) {
+                    queued[caller] = true;
+
+                    try stack.append(arena.allocator(), caller);
+                }
+            };
+
+            ops += 1;
+
+            if (ops & 63 == 0) _ = step_arena.reset(.{ .retain_with_limit = 1 << 20 });
+        }
+    }
+
+    return .{ .held = held, .text_held = text_held, .written = written, .mutable = {} };
+}
+
+fn dupeFlags(allocator: std.mem.Allocator, row: []const bool) Error![]const bool {
+    return if (row.len == 0) &.{} else allocator.dupe(bool, row);
+}
+
+fn runBatch(allocator: std.mem.Allocator, step_arena: *std.heap.ArenaAllocator, input: *Input, order: []const u32, first: usize, end: usize, held: [][]const bool, text_held: [][]const bool, written: [][]const bool) Error!struct { out: entry.Output, changed: bool } {
+    const Batch = std.meta.Child(@typeInfo(@FieldType(Input, "batch")).optional.child);
+    const RowsView = std.meta.Child(@FieldType(Batch, "rows"));
+    const rows: RowsView = .{ .held = held, .text_held = text_held, .written = written };
+    const batch: Batch = .{ .order = order, .first = first, .end = end, .rows = &rows };
+    input.batch = &batch;
+
+    const out = entry.executeIn(step_arena.allocator(), input) catch |err| return allocationError(err);
+    var changed = false;
+
+    for (out.visits) |v| {
+        if (!v.rows.changed and !v.rows.hit) continue;
+
+        const idx: usize = @intCast(v.index);
+        held[idx] = try dupeFlags(allocator, v.rows.held);
+        text_held[idx] = try dupeFlags(allocator, v.rows.text_held);
+        written[idx] = try dupeFlags(allocator, v.rows.written);
+        changed = changed or v.rows.changed;
+    }
+
+    return .{ .out = out, .changed = changed };
 }
 
 fn memoView(allocator: std.mem.Allocator, memo: *const Memo, types: *const Memo.Digest, contents: []const Memo.Digest) Error!MemoView {

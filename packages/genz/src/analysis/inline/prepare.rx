@@ -1,16 +1,37 @@
 <Module>
-    <Type from="../model" as="Model" />
-    <Type from="publication/prepare_input" as="Publication" />
+    <Type from="prepare_model" as="Prepare" />
 
-    <Args
-        in={{
-            program: Model.Program
-        }}
-        out={Publication.Output}
-    />
+    <Args in={Prepare.Input} out={Prepare.Output} />
+
+    <If on={$in.plan != null && $in.window != null}>
+        <Call
+            fn="apply"
+            in={{
+                program: $in.program,
+                plan: $in.plan.costs,
+                call_counts: $in.plan.call_counts,
+                void_type: $in.plan.void_type,
+                bool_type: $in.plan.bool_type,
+                first: $in.window.first,
+                end: $in.window.end
+            }}
+        />
+
+        <Return
+            value={{
+                plan: null,
+                rebuilt: $ctx.apply
+            }}
+        />
+    </If>
 
     <If on={$in.program.functions.roots.length == 0}>
-        <Return value={null} />
+        <Return
+            value={{
+                plan: null,
+                rebuilt: null
+            }}
+        />
     </If>
 
     <Call
@@ -30,7 +51,12 @@
     />
 
     <If on={!$ctx.plan.available}>
-        <Return value={null} />
+        <Return
+            value={{
+                plan: null,
+                rebuilt: null
+            }}
+        />
     </If>
 
     <Call
@@ -41,27 +67,22 @@
     />
 
     <Call
-        fn="apply"
+        fn="scalars"
         in={{
-            program: $in.program,
-            plan: $ctx.plan.costs,
-            call_counts: $ctx.call_counts
+            kinds: $in.program.types.kinds,
+            first: $in.program.types.first
         }}
     />
 
-    <Call
-        fn="publication/prepare_input"
-        in={{
-            program: $in.program.pick([
-                "functions",
-                "symbols",
-                "expressions",
-                "control",
-                "root"
-            ]),
-            rebuilt: $ctx.apply
+    <Return
+        value={{
+            plan: {
+                costs: $ctx.plan.costs,
+                call_counts: $ctx.call_counts,
+                void_type: $ctx.scalars.void_type,
+                bool_type: $ctx.scalars.bool_type
+            },
+            rebuilt: null
         }}
     />
-
-    <Return value={$ctx.prepare_input} />
 </Module>

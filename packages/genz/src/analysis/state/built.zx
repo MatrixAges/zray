@@ -1,9 +1,9 @@
 import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import shared from "../value/shares_aggregate"
-import constructed from "./constructed"
 
 import type { Program } from "../model"
 
@@ -12,29 +12,103 @@ export type Input = Program
 export type Output = bool[]
 
 export default function (in: Input): Output {
-    const own = constructed({
-        built: in.types.kinds.map(kind => false)[0],
-        tables: [in.expressions].concat(in.contracts.expressions)[0]
+    const initial_built: bool[] = in.types.kinds.map(value => false)[0]
+    const root_tables = [in.expressions].concat(in.contracts.expressions)[0]
+
+    const own = loop({
+        tables: root_tables,
+        built: initial_built,
+        table: 0,
+        index: 0
+    }, {
+        while: current => current.table < current.tables.length,
+        next: current => {
+            const expressions = current.tables[current.table]
+
+            if (current.index < expressions.kinds.length) {
+                const target_kind = expressions.kinds[current.index]
+                const is_constructed = match target_kind {
+                    ExpressionKind.Object => true,
+                    ExpressionKind.Tuple => true,
+                    ExpressionKind.Parallel => true,
+                    _ => false
+                }
+
+                if (is_constructed) {
+                    current.built[integers.widen(
+                        expressions.types[current.index]
+                    )] = true
+                }
+
+                current.index += 1
+            } else {
+                current.table += 1
+                current.index = 0
+            }
+        },
+        return: current => current.built
     })
 
     const built = loop({
         functions: in.functions,
         built: own,
+        fn_index: 0,
+        contract: 0,
+        in_contract: false,
         index: 0
     }, {
-        while: current => current.index < current.functions.expressions.length,
+        while: current => current.fn_index < current.functions.expressions.length,
         next: current => {
-            const tables =
-                [current.functions.expressions[current.index]].concat(
-                    current.functions.contracts[current.index].expressions
-                )[0]
+            const expressions = match {
+                current.in_contract =>
+                    current.functions.contracts[current.fn_index]
+                    .expressions[
+                        current.contract
+                    ],
+                _ => current.functions.expressions[current.fn_index]
+            }
 
-            current.built = constructed({
-                built: current.built,
-                tables
-            })
+            if (current.index < expressions.kinds.length) {
+                const target_kind = expressions.kinds[current.index]
+                const is_constructed = match target_kind {
+                    ExpressionKind.Object => true,
+                    ExpressionKind.Tuple => true,
+                    ExpressionKind.Parallel => true,
+                    _ => false
+                }
 
-            current.index += 1
+                if (is_constructed) {
+                    current.built[integers.widen(
+                        expressions.types[current.index]
+                    )] = true
+                }
+
+                current.index += 1
+            } else if (!current.in_contract) {
+                const has_contracts =
+                    current.functions.contracts[current.fn_index].expressions.length !=
+                    0
+
+                if (has_contracts) {
+                    current.in_contract = true
+                    current.contract = 0
+                    current.index = 0
+                } else {
+                    current.fn_index += 1
+                    current.index = 0
+                }
+            } else if (
+                current.contract + 1 <
+                    current.functions.contracts[current.fn_index].expressions.length
+            ) {
+                current.contract += 1
+                current.index = 0
+            } else {
+                current.in_contract = false
+                current.contract = 0
+                current.fn_index += 1
+                current.index = 0
+            }
         },
         return: state => state.built
     })
@@ -62,7 +136,7 @@ export default function (in: Input): Output {
                     input,
                     output: in.functions.output_types[state.index]
                 })) {
-                    state.built = state.built.with(row, true)
+                    state.built[row] = true
                 }
             }
 

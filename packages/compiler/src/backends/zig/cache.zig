@@ -738,7 +738,7 @@ pub const Fingerprint = struct {
         return (try identify(scratch, program, names, unit, facts, public_members)).digest;
     }
     pub fn identify(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember) std.mem.Allocator.Error!Identity {
-        if (comptime generated) return Source.identify(scratch, &program, names, unit, &facts, public_members);
+        if (comptime generated) return Source.identify(scratch, null, &program, names, unit, &facts, public_members);
 
         var self = Fingerprint{
             .hash = Hash.init(.{}),
@@ -749,6 +749,12 @@ pub const Fingerprint = struct {
         };
 
         return self.finish(unit);
+    }
+
+    pub fn identifyWithScratch(allocator: std.mem.Allocator, scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember) std.mem.Allocator.Error!Identity {
+        if (comptime generated) return Source.identify(allocator, scratch, &program, names, unit, &facts, public_members);
+
+        return identify(allocator, program, names, unit, facts, public_members);
     }
     fn finish(self: *Fingerprint, unit: Unit) Identity {
         const program = &self.program;
@@ -981,13 +987,13 @@ pub const Fingerprint = struct {
 
             return result;
         }
-        fn identify(allocator: std.mem.Allocator, program: *const ir.Program, names: Names, unit: Unit, facts: *const Facts, public_members: []const @import("genz").zx.modules.PublicMember) std.mem.Allocator.Error!Identity {
-            var arena = std.heap.ArenaAllocator.init(allocator);
+        fn identify(allocator: std.mem.Allocator, scratch_backing: ?std.mem.Allocator, program: *const ir.Program, names: Names, unit: Unit, facts: *const Facts, public_members: []const @import("genz").zx.modules.PublicMember) std.mem.Allocator.Error!Identity {
+            var arena = if (scratch_backing == null) std.heap.ArenaAllocator.init(std.heap.page_allocator) else undefined;
 
-            defer arena.deinit();
+            defer if (scratch_backing == null) arena.deinit();
 
             var buffer: [8192]u8 = undefined;
-            var local = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+            var local = std.heap.BufferFirstAllocator.init(&buffer, scratch_backing orelse arena.allocator());
             const scratch = local.allocator();
             const rule = @import("generated_generation_fingerprint");
             const function_rule = @import("generated_generation_key_function");

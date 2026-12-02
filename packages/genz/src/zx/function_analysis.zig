@@ -22,11 +22,13 @@ pub const Entry = struct {
     };
 
     pub fn analyze(workspace: std.mem.Allocator, program: ir.Program, functions: Functions) std.mem.Allocator.Error!Flags {
+        _ = workspace;
+
         if (!generated_analysis) return @import("entry_flags/seed.zig").analyze(program, functions);
 
         const generated = @import("generated_analysis_reentry");
         const Input = std.meta.Child(generated.Input);
-        var scratch = std.heap.ArenaAllocator.init(workspace);
+        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer scratch.deinit();
 

@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     const carriers: bool[] = []
 
     return loop({
-        built: in.built,
+        built: in.built.slice(),
         carriers,
         index: 0
     }, {
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
             }
 
             if (row) {
-                state.built = state.built.with(first, true)
+                state.built[first] = true
             }
 
             const nested_initial = {
@@ -75,7 +75,7 @@ export default function (in: Input): Output {
             state.carriers = state.carriers.push(carrier)[0]
 
             if (target == Kind.Object && carrier) {
-                state.built = state.built.with(state.index, true)
+                state.built[state.index] = true
             }
 
             state.index += 1

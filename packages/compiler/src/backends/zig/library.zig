@@ -122,11 +122,11 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const public_batches = entries.batches;
     const graph = try references.plan(workspace, allocator, program.functions, entries.roots, publication.member_ids);
     const units = try modules.publishFunctionUnits(workspace, graph, publication.regular);
-    const generated = try @import("modules.zig").Sources.createJobs(owned, .{ .batch = &batch, .entries = public_batches, .types = true, .functions = units });
+    const type_source = try batch.emit(owned, .types);
+    const generated = try @import("modules.zig").Sources.createJobs(owned, .{ .batch = &batch, .entries = public_batches, .types = false, .functions = units });
 
     for (public_modules, generated[0..public_batches.len]) |*facade, source| facade.file.source = source;
 
-    const type_source = generated[public_batches.len];
     const initializers = try InitializerPublication.publishBacked(owned, &batch, library.store_initializers);
     var support: std.ArrayList(modules.File) = .fromOwnedSlice(initializers.files);
     var state: modules.state.Bindings = .{ .allocator = owned, .temporary = workspace, .initializers = initializers.entries, .cache = cache };
@@ -143,7 +143,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     };
 
     const native_modules = try modules.nativeModules(owned, program);
-    const files = try modules.functionFilesFrom(owned, &batch, units, generated[public_batches.len + 1 ..], generated[0..public_batches.len], native_modules.import_names, support.items);
+    const files = try modules.functionFilesFrom(owned, &batch, units, generated[public_batches.len..], generated[0..public_batches.len], native_modules.import_names, support.items);
     const type_names = try modules.typeNamesAnalyzed(owned, batch.backing, program, identities, batch.analysis.value.value.state);
 
     return .{
@@ -423,7 +423,7 @@ pub const InitializerPublication = struct {
             const identities = zx.memory.borrowTextColumn("identity", initializers);
             const functions = zx.memory.borrowReadColumn(zx.ir.FunctionId, "function", initializers);
             const versions = zx.memory.borrowReadColumn(u32, "schema_version", initializers);
-            var arena = std.heap.ArenaAllocator.init(batch.backing);
+            var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
             defer arena.deinit();
 
@@ -459,7 +459,7 @@ pub const InitializerPublication = struct {
         return .{ .files = files, .entries = entries };
     }
     fn emitFromBatch(allocator: std.mem.Allocator, parent: *const Batch, identity: Identity, version: u32, body: anytype) modules.Error!@This() {
-        var scratch = std.heap.ArenaAllocator.init(parent.backing);
+        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer scratch.deinit();
 
@@ -505,7 +505,7 @@ pub const Gateway = struct {
             break :block result;
         };
 
-        var scratch = std.heap.ArenaAllocator.init(allocator);
+        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer scratch.deinit();
 
@@ -558,7 +558,7 @@ pub const Gateway = struct {
     const Bindings = std.meta.Child(@typeInfo(@FieldType(Request, "library")).optional.child);
     const BindingError = name_generator.Error || error{ UnsupportedHostReference, InvalidModule, ConflictingStore, MissingInitializer, InvalidInitializer };
     fn assemble(arena: *std.heap.ArenaAllocator, bundle: ?*const Bundle, library: ?*const Library, options: Gateway.Options) BindingError!modules.Bundle {
-        var scratch = std.heap.ArenaAllocator.init(arena.child_allocator);
+        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer scratch.deinit();
 
@@ -887,9 +887,11 @@ pub const store_initializers = struct {
         };
     }
     fn validateInitializer(workspace: std.mem.Allocator, program: *const zx.ir.Program) std.mem.Allocator.Error!bool {
+        _ = workspace;
+
         const entry = @import("generated_store_initializer_validation");
         const Storage = frontend.ir_validation_input.Storage(std.meta.Child(entry.Input));
-        var arena = std.heap.ArenaAllocator.init(workspace);
+        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer arena.deinit();
 

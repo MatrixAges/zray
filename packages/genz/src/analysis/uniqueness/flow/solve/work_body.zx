@@ -1,26 +1,22 @@
 import bodySource from "./body_source"
 
-import type { Body as Output, Rows, Work } from "./model"
+import type { Body, Work } from "./model"
 
-export type Input = {
-    work: Work,
-    rows: Rows
-}
+export type Input = Work
+
+export type Output = Body
 
 export default function (in: Input): Output {
-    const { work, rows } = in
-
-    const index = work.order[work.position]
+    const index = in.order[in.position]
 
     return {
         index,
         source: bodySource({
-            functions: work.input.functions,
+            functions: in.input.functions,
             index
         }),
-        environment: work.input.environment,
-        rows,
-        memo: work.input.memo,
-        additions: work.additions
+        environment: in.input.environment,
+        rows: in.rows,
+        memo: in.input.memo
     }
 }

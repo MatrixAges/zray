@@ -1,0 +1,28 @@
+import { type_id_bool, type_id_void } from "core/const"
+
+import scalar from "../types/scalar"
+
+export type Input = {
+    kinds: u8[],
+    first: u32[]
+}
+
+export type Output = {
+    void_type: u32,
+    bool_type: u32
+}
+
+export default function (in: Input): Output {
+    return {
+        void_type: scalar({
+            kinds: in.kinds,
+            first: in.first,
+            scalar: type_id_void
+        }),
+        bool_type: scalar({
+            kinds: in.kinds,
+            first: in.first,
+            scalar: type_id_bool
+        })
+    }
+}

@@ -195,14 +195,17 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
 
     library.arena = analyzed.arena;
 
-    if (resident.request == null) resident.parse_cache.releaseSyntax();
+    if (resident.request == null) {
+        resident.parse_cache.releaseSyntax();
+        resident.modules.discard();
+    }
 
     const summary = try emit(target, &library, .{
         .entries = entries.len,
         .analyzed = history.analyzed,
         .reused = history.reused,
         .bodies_only = history.bodies_only,
-    }, started);
+    }, started, if (resident.request == null) &analyzed.arena else null, if (resident.request == null) &kept else null);
 
     if (resident.request != null) {
         kept = true;
@@ -219,14 +222,14 @@ pub fn restore(target: Target, analysis_snapshot: Resident.Restored, entry_count
         .analyzed = 0,
         .reused = analysis_snapshot.module_count,
         .bodies_only = false,
-    }, std.Io.Timestamp.now(target.io, .awake));
+    }, std.Io.Timestamp.now(target.io, .awake), null, null);
 
     target.resident.restoreAnalysis(analysis_snapshot.parent_count);
 
     return summary;
 }
 
-fn emit(target: Target, library: *const compiler.library.Result, counts: Counts, started: std.Io.Timestamp) ![]const u8 {
+fn emit(target: Target, library: *const compiler.library.Result, counts: Counts, started: std.Io.Timestamp, one_shot_analysis: ?*std.heap.ArenaAllocator, released: ?*bool) ![]const u8 {
     const io = target.io;
     const resident = target.resident;
     const inferred = std.Io.Timestamp.now(io, .awake);
@@ -235,6 +238,12 @@ fn emit(target: Target, library: *const compiler.library.Result, counts: Counts,
     const reused = cache.reused;
     const workspace = cache.allocator;
     const bundle = try compiler.zig.emitLibraryFilesCachedConcurrentWith(workspace, resident.emissionAllocator(), library, cache, .{ .signatures = target.partitions != 0 and !compiler.zig.partition.groups.available });
+
+    if (one_shot_analysis) |analysis_arena| {
+        released.?.* = true;
+
+        analysis_arena.deinit();
+    }
 
     defer resident.discard(bundle.arena);
 

@@ -1,35 +1,41 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import scan from "./scan"
+import { many_constructions } from "./const"
 
 import type { Program } from "../../model"
-import type { Output } from "./scan"
 
 export type Input = {
     program: Program,
     boxed: bool[]
 }
 
+export type Output = {
+    counts: u32[],
+    roots: u32[]
+}
+
 export default function (in: Input): Output {
-    const counts: u32[] = in.program.types.kinds.map(kind => 0)[0]
+    const { program } = in
 
-    const roots_initial = {
-        roots:
-            [in.program.output_type].concat(in.program.functions.output_types)[0],
+    const counts: u32[] = program.types.kinds.map(code => 0)[0]
+    const empty_u32: u32[] = []
+
+    const initial = [program.output_type].concat(program.functions.output_types)[0]
+
+    const roots = loop({
+        types: program.types,
+        roots: initial,
         index: 0
-    }
-
-    const readonly_program = in.program
-
-    const roots = loop(roots_initial, {
-        while: state => state.index < readonly_program.types.kinds.length,
+    }, {
+        while: state => state.index < state.types.kinds.length,
         next: state => {
-            const target = kind(readonly_program.types.kinds[state.index])
+            const target = kind(state.types.kinds[state.index])
 
             if (target == Kind.List || target == Kind.Task) {
-                state.roots =
-                    state.roots.push(readonly_program.types.first[state.index])[0]
+                state.roots = state.roots.push(state.types.first[state.index])[0]
             }
 
             state.index += 1
@@ -37,36 +43,117 @@ export default function (in: Input): Output {
         return: state => state.roots
     })
 
-    const own = scan({
-        tables:
-            [in.program.expressions].concat(in.program.contracts.expressions)[0],
-        boxed: in.boxed,
-        counts,
-        roots
-    })
+    const owners = 1 + program.functions.expressions.length
 
     return loop({
-        counts: own.counts,
-        roots: own.roots,
+        program,
+        boxed: in.boxed,
+        counts,
+        roots,
+        empty_u32,
+        constructed: empty_u32,
+        repeated: false,
+        owner: 0,
+        table: 0,
         index: 0
     }, {
-        while: state =>
-            state.index < in.program.functions.expressions.length,
+        while: state => state.owner < owners,
         next: state => {
-            const functions = in.program.functions
+            const is_entry = state.owner == 0
+            const fn_index = is_entry ? 0 : state.owner - 1
 
-            const result = scan({
-                tables: [functions.expressions[state.index]].concat(
-                    functions.contracts[state.index].expressions
-                )[0],
-                boxed: in.boxed,
-                counts: state.counts,
-                roots: state.roots
-            })
+            const contract_tables = match {
+                is_entry => state.program.contracts.expressions,
+                _ => state.program.functions.contracts[fn_index].expressions
+            }
+            const table_count = 1 + contract_tables.length
 
-            state.counts = result.counts
-            state.roots = result.roots
-            state.index += 1
+            if (state.table < table_count) {
+                const expressions = match {
+                    state.table == 0 && is_entry => state.program.expressions,
+                    state.table == 0 => state.program.functions.expressions[fn_index],
+                    _ => contract_tables[state.table - 1]
+                }
+
+                if (state.index == expressions.kinds.length) {
+                    state.table += 1
+                    state.index = 0
+                } else {
+                    const expr_kind = expressions.kinds[state.index]
+                    const type_id = integers.widen(expressions.types[state.index])
+                    const payload = integers.widen(expressions.payloads[state.index])
+
+                    if (
+                        expr_kind == ExpressionKind.Object && !state.boxed[type_id]
+                    ) {
+                        const previous = state.counts[type_id]
+
+                        state.counts[type_id] = previous == 0 ? 1 : many_constructions
+                        state.constructed = state.constructed.push(
+                            expressions.types[state.index]
+                        )[0]
+                    }
+
+                    if (expr_kind == ExpressionKind.Scope) {
+                        const res = expressions.scope_results[payload]
+
+                        state.roots = state.roots.push(
+                            expressions.types[integers.widen(
+                                res
+                            )]
+                        )[0]
+                    }
+
+                    const rep = (
+                        match expr_kind {
+                            ExpressionKind.Iteration => true,
+                            ExpressionKind.Transform => true,
+                            ExpressionKind.Task => true,
+                            ExpressionKind.Parallel => true,
+                            _ => false
+                        }
+                    )
+
+                    if (rep) {
+                        state.repeated = true
+
+                        if (expr_kind == ExpressionKind.Iteration) {
+                            const init_id = expressions.iteration_initials[payload]
+
+                            state.roots = state.roots.push(
+                                expressions.types[integers.widen(
+                                    init_id
+                                )]
+                            )[0]
+                        }
+                    }
+
+                    state.index += 1
+                }
+            } else {
+                if (state.repeated && state.constructed.length != 0) {
+                    state.counts = loop({
+                        counts: state.counts,
+                        constructed: state.constructed,
+                        pos: 0
+                    }, {
+                        while: mark => mark.pos < mark.constructed.length,
+                        next: mark => {
+                            const id = integers.widen(mark.constructed[mark.pos])
+
+                            mark.counts[id] = many_constructions
+                            mark.pos += 1
+                        },
+                        return: mark => mark.counts
+                    })
+                }
+
+                state.constructed = state.empty_u32
+                state.repeated = false
+                state.owner += 1
+                state.table = 0
+                state.index = 0
+            }
         },
         return: state => state.pick([
             "counts",
