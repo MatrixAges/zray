@@ -98,6 +98,7 @@ pub const Emission = struct {
             .selected = self.state_plan.selected,
             .element_storage = self.state_plan.element_storage,
             .referenced = self.state_plan.borrowed,
+            .unboxed = self.state_plan.unboxed,
             .tables = tables,
             .shared = self.shared_types,
         };

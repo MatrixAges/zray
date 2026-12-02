@@ -1,0 +1,15 @@
+import helper from "./helper"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [err, res] = try helper(in)
+
+    if (err != null) {
+        return err == error.NativeFailure ? 101 : 102
+    }
+
+    return res
+}

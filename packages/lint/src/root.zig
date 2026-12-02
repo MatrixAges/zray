@@ -303,7 +303,7 @@ fn checkNestedExpression(expression: anytype, nested: bool, context: ExpressionC
         },
         .field => |field| return checkNestedExpression(field.target, nested, context),
         .index => |item| return checkNestedExpression(item.target, nested, context) orelse checkNestedExpression(item.index, nested, context),
-        .capture, .task, .await_task, .cancel_task => |child| return checkNestedExpression(child, nested, context),
+        .capture, .propagate, .task, .await_task, .cancel_task => |child| return checkNestedExpression(child, nested, context),
         .unary => |unary| return checkNestedExpression(unary.operand, nested, context),
         .binary => |binary| return checkNestedExpression(binary.left, nested, context) orelse checkNestedExpression(binary.right, nested, context),
         .pipeline => {

@@ -69,3 +69,11 @@ test "misspelled error member is rejected within its finite set" {
 test "empty finite error set cannot provide a named error member" {
     try fixture.rejected(std.testing.allocator, .{ .body = prefix ++ "  if (err != null) {\n    return err == error.NativeFailure ? 1 : 0\n  }\n\n  return res", .declaration = "export declare function apply(input: u64): u64 throws {}\n" }, .{ .code = .name, .message = "error is not a member of this expression's finite error set" });
 }
+
+test "unknown native throws cannot be propagated with try!" {
+    try fixture.rejected(std.testing.allocator, .{ .body = "  return try! native.apply(in)", .declaration = "export declare function apply(input: u64): u64 throws\n" }, .{ .message = "try requires a finite error contract; declare the native function's throws members" });
+}
+
+test "unknown void native throws cannot be propagated as a standalone try! statement" {
+    try fixture.rejected(std.testing.allocator, .{ .body = "  try! native.apply(in)\n\n  return in", .declaration = "export declare function apply(input: u64): void throws\n" }, .{ .message = "try requires a finite error contract; declare the native function's throws members" });
+}

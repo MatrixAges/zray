@@ -29,13 +29,14 @@ export default function (in: Input): Output {
             const index = current.index
             const target = kind(current.source.types.kinds[index])
             const selected = current.source.selected[index]
+            const unboxed = current.source.unboxed[index]
             const first = integers.widen(current.source.types.first[index])
             const count = integers.widen(current.source.types.second[index])
             const aggregate = target == Kind.Object || target == Kind.Tuple
             const child = target == Kind.Optional ? current.changed[first] : false
 
             const different = match {
-                selected && aggregate => loop({
+                selected && aggregate && !unboxed => loop({
                     source: current.source.types,
                     changed: current.changed,
                     object: target == Kind.Object,
@@ -77,7 +78,7 @@ export default function (in: Input): Output {
                     different || current.source.borrowed[index]
                 )[0],
                 origins: current.origins.push(match {
-                    selected && target == Kind.Object => origin({
+                    selected && target == Kind.Object && !unboxed => origin({
                         names: current.source.types.field_names,
                         start: first,
                         count

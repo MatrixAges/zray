@@ -1,0 +1,65 @@
+import advanceEntry from "./advance_entry"
+import bumpId from "./bump_id"
+import bumpTuple from "./bump_tuple"
+import flipKind from "./flip_kind"
+import kindScore from "./kind_score"
+import mapIds from "./map_ids"
+import maybeBump from "./maybe_bump"
+import sumIds from "./sum_ids"
+import { Kind } from "./types"
+
+import type {
+    ExprId,
+    KindWrapper,
+    ListId,
+    NodeEntry,
+    SlotTuple
+} from "./types"
+
+export type Input = {
+    base: u32,
+    items: u32[],
+    use_add: bool,
+    present: bool
+}
+
+export type Output = {
+    total: u32,
+    last_id?: u32,
+    tag: u32,
+    kind_tag: u32,
+    list_sum: u32
+}
+
+export default function (in: Input): Output {
+    const seed_id: ExprId = {
+        id: in.base
+    }
+
+    const entry: NodeEntry = advanceEntry({
+        node: bumpId(seed_id),
+        count: 1
+    })
+
+    const maybe_input: ExprId? = in.present ? entry.node : null
+    const maybe_id = maybeBump(maybe_input)
+    const tuple_seed: SlotTuple = [in.base]
+
+    const [tag] = bumpTuple(tuple_seed)
+
+    const kind_seed: KindWrapper = {
+        kind: in.use_add ? Kind.Add : Kind.Literal
+    }
+
+    const kind_tag = kindScore(flipKind(kind_seed))
+    const ids: ListId[] = mapIds(in.items)
+    const list_sum = sumIds(ids)
+
+    return {
+        total: entry.node.id + entry.count,
+        last_id: maybe_id == null ? null : maybe_id.id,
+        tag,
+        kind_tag,
+        list_sum
+    }
+}

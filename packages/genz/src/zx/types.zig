@@ -312,6 +312,7 @@ const TypeDefinitions = struct {
             .selected = self.state_plan.selected,
             .element_storage = self.state_plan.element_storage,
             .borrowed = self.state_plan.borrowed,
+            .unboxed = self.state_plan.unboxed,
             .keys = std.mem.sliceAsBytes(self.state_plan.keys),
             .names = self.type_names,
             .origin = &@import("construction/publication.zig").snapshot(std.meta.Child(@FieldType(Input, "origin")), self),

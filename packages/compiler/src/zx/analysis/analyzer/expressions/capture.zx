@@ -15,7 +15,8 @@ export type Input = {
     state: Prepared,
     functions: Functions,
     operand: u32,
-    span: Span
+    span: Span,
+    propagate?: bool
 }
 
 export type Output = Result
@@ -40,6 +41,13 @@ export default function (in: Input): Output {
                 }
             },
             value: 0
+        }
+    }
+
+    if (in.propagate ?? false) {
+        return {
+            state: in.state,
+            value: in.operand
         }
     }
 

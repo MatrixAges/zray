@@ -7,13 +7,18 @@ import type { AstWriter } from "ast_rows"
 export type Input = {
     writer: AstWriter,
     type_id: u32,
-    value?: u32
+    value?: u32,
+    unboxed: bool
 }
 
 export type Output = u32
 
 export default function (in: Input): Output {
     const value = requireRow(in.value)
+
+    if (in.unboxed) {
+        return value
+    }
 
     return convertStateValue(
         in.writer,

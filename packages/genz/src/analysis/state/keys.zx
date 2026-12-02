@@ -8,7 +8,8 @@ import {
     value_layout_identity,
     inline_layout_flag,
     reference_layout_flag,
-    element_layout_flag
+    element_layout_flag,
+    unboxed_layout_flag
 } from "./const"
 import material from "./material"
 
@@ -20,6 +21,7 @@ export type Input = {
     element_storage: bool[],
     boxed: bool[],
     borrowed: bool[],
+    unboxed: bool[],
 }
 
 export type Output = State
@@ -33,6 +35,7 @@ export default function (in: Input): Output {
         element_storage: in.element_storage,
         boxed: in.boxed,
         borrowed: in.borrowed,
+        unboxed: in.unboxed,
         prefix: encoding.encodeUtf8(value_layout_identity),
         selected: initial_selected,
         keys: initial_keys,
@@ -50,6 +53,8 @@ export default function (in: Input): Output {
             )
             const flag: u8 = match {
                 current.borrowed[current.index] => reference_layout_flag,
+                chosen && current.unboxed[current.index] =>
+                    inline_layout_flag + unboxed_layout_flag,
                 chosen => inline_layout_flag,
                 _ => 0
             }
@@ -78,6 +83,7 @@ export default function (in: Input): Output {
         element_storage: in.element_storage,
         selected: processed.selected,
         borrowed: in.borrowed,
+        unboxed: in.unboxed,
         keys: processed.keys
     }
 }

@@ -6,6 +6,7 @@ import { Kind } from "core/type_table/model"
 
 import appendDeclaration from "../../../../ast/declarations/append_constant"
 import { ExpressionsKind } from "../../../../printer/model/expressions"
+import scalarWrapper from "../../scalar_wrapper"
 import { view_prefix } from "../const"
 import aggregate from "./aggregate"
 import list from "./list"
@@ -21,6 +22,7 @@ export default function (in: Input): Output {
     const index = state.index
     const source = state.source.source
     const target = kind(source.types.kinds[index])
+    const unboxed = source.unboxed[index]
     const name = state.source.names[index]
     const fresh = !state.state_claimed[in.slot]
 
@@ -30,6 +32,7 @@ export default function (in: Input): Output {
     }
 
     const constructed = match {
+        unboxed => claimed,
         target == Kind.List => list({
             ...in,
             state: claimed
@@ -41,13 +44,26 @@ export default function (in: Input): Output {
         })
     }
 
+    const child = match {
+        unboxed => scalarWrapper({
+            types: source.types,
+            id: integers.narrow(index)
+        }),
+        _ => null
+    }
+
+    const declaration_value = match {
+        child != null => source.abi_types[integers.widen(child)],
+        _ => in.value - 1
+    }
+
     const declaration = match {
         fresh => appendDeclaration({
             table: constructed.declarations,
             value: {
                 name: bytes.fromText(name),
                 type_expr: null,
-                value: in.value - 1,
+                value: declaration_value,
                 exported: source.exported
             }
         }),

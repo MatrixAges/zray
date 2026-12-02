@@ -1,0 +1,49 @@
+import integers from "std:integer"
+import { scalar_string, scalar_void } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    types: Table,
+    id: u32
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const index = integers.widen(in.id)
+    const target = kind(in.types.kinds[index])
+
+    if (target != Kind.Object && target != Kind.Tuple) {
+        return null
+    }
+
+    if (in.types.second[index] != 1) {
+        return null
+    }
+
+    const first = integers.widen(in.types.first[index])
+
+    const child = match target {
+        Kind.Object => in.types.field_types[first],
+        _ => in.types.children[first]
+    }
+
+    const child_index = integers.widen(child)
+    const child_kind = kind(in.types.kinds[child_index])
+    const primitive = in.types.first[child_index]
+
+    const scalar = (
+        - child_kind == Kind.Scalar
+        - and primitive != scalar_void
+        - and primitive != scalar_string
+    )
+
+    if (scalar || child_kind == Kind.Enumeration) {
+        return child
+    }
+
+    return null
+}

@@ -41,7 +41,13 @@ export type Target = {
     value?: ValuePolicy.Pick("legacy", "legacy_deref", "result")
 }
 
-export type Tuple = LayoutTuple.Pick("expressions", "types", "active", "selected")
+export type Tuple = LayoutTuple.Pick(
+    "expressions",
+    "types",
+    "active",
+    "selected",
+    "unboxed"
+)
 
 export type Input = {
     frame: Lowering,
@@ -104,6 +110,7 @@ export type Request = Input.Pick(
     reference: Reference,
     tuple_expressions: SequenceColumns,
     selected: bool[],
+    unboxed: bool[],
     borrowed: bool,
     pointer?: bool,
     scratch?: bool,

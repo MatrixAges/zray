@@ -2,6 +2,8 @@ import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import field from "../../../../ast/context/field"
+import isInput from "../is_input"
+import isView from "../is_view"
 import { Operation } from "../model"
 
 import type { Node as Output } from "../../../../ast/context/model"
@@ -36,6 +38,17 @@ export default function (in: Input): Output {
         return {
             state: in.state.context,
             id: in.state.nodes[row].child
+        }
+    }
+
+    const parent_mode = in.source.plan.modes[row]
+    const parent_type = integers.widen(in.source.plan.types[row])
+    const parent_outbound = !isInput(parent_mode) && !isView(parent_mode)
+
+    if (parent_outbound && in.source.unboxed[parent_type]) {
+        return {
+            state: in.state.context,
+            id: in.state.nodes[row].input
         }
     }
 

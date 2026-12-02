@@ -127,3 +127,95 @@ test "nested capture separates the inner errors from outer tuple allocation" {
 
     try std.testing.expectEqual(@as(usize, 2), count);
 }
+
+test "try! returns the operand type directly without creating a capture tuple" {
+    var result = try fixture.analyze(std.testing.allocator, .{ .body = "  return try! native.apply(in)" });
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) std.debug.print("unexpected diagnostic: {s}\n", .{result.value.diagnostic.message});
+
+    try std.testing.expect(result.value == .ir);
+
+    const program = result.value.ir;
+
+    try std.testing.expect(try compiler.validateIr(std.testing.allocator, program) == null);
+
+    var captures: usize = 0;
+    var calls: usize = 0;
+
+    for (0..program.expressions.count()) |expression_index| {
+        const expression = program.expressions.at(expression_index);
+
+        if (expression.value == .capture) captures += 1;
+
+        if (expression.value == .call) {
+            calls += 1;
+
+            const target = program.typeOf(expression.type_id);
+
+            try std.testing.expect(target == .scalar);
+            try std.testing.expectEqual(.u64, target.scalar);
+        }
+    }
+
+    try std.testing.expectEqual(@as(usize, 0), captures);
+    try std.testing.expectEqual(@as(usize, 1), calls);
+}
+
+test "try with whitespace before !flag continues to parse as error capture" {
+    var result = try fixture.analyze(std.testing.allocator, .{ .body = "  const flag = in == 0\n  const [err, res] = try !flag\n\n  return err == null && (res ?? false) ? 1 : 0" });
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) std.debug.print("unexpected diagnostic: {s}\n", .{result.value.diagnostic.message});
+
+    try std.testing.expect(result.value == .ir);
+
+    const program = result.value.ir;
+
+    try std.testing.expect(try compiler.validateIr(std.testing.allocator, program) == null);
+
+    var count: usize = 0;
+
+    for (0..program.expressions.count()) |expression_index| {
+        const expression = program.expressions.at(expression_index);
+
+        if (expression.value != .capture) continue;
+
+        count += 1;
+        const tuple = program.typeOf(expression.type_id);
+
+        try std.testing.expect(tuple == .tuple);
+        try std.testing.expectEqual(@as(usize, 2), tuple.tuple.len);
+
+        const errors = program.typeOf(tuple.tuple.at(0));
+
+        try std.testing.expect(errors == .optional);
+        try fixture.expectErrors(program.typeOf(errors.optional).error_set, &.{});
+
+        const payload = program.typeOf(tuple.tuple.at(1));
+
+        try std.testing.expect(payload == .optional);
+
+        const inner = program.typeOf(payload.optional);
+
+        try std.testing.expect(inner == .scalar);
+        try std.testing.expectEqual(.bool, inner.scalar);
+    }
+
+    try std.testing.expectEqual(@as(usize, 1), count);
+}
+
+test "standalone try! statement accepts a finite void native effect" {
+    var result = try fixture.analyze(std.testing.allocator, .{
+        .body = "  try! native.apply(in)\n\n  return in",
+        .declaration = "export declare function apply(input: u64): void throws { NativeFailure }\n",
+    });
+
+    defer result.deinit();
+
+    if (result.value == .diagnostic) std.debug.print("unexpected diagnostic: {s}\n", .{result.value.diagnostic.message});
+    try std.testing.expect(result.value == .ir);
+    try std.testing.expect(try compiler.validateIr(std.testing.allocator, result.value.ir) == null);
+}

@@ -1025,6 +1025,7 @@ const Expressions = struct {
                 return self.reporter.fail(.name, field.name.span, "unknown object field");
             },
             .capture => |child| return captureError(self, child, span),
+            .propagate => |child| return propagateError(self, child, span, expected),
             .task => |child| return Tasks.start(self, child, span),
             .await_task => |child| return Tasks.wait(self, child, span),
             .cancel_task => |child| return Tasks.cancel(self, child, span),
@@ -1362,6 +1363,13 @@ const Expressions = struct {
         const result = if (payload == Types.scalarId(.void)) payload else try self.types.wrap(.optional, payload);
 
         return self.append(.{ .span = span, .type_id = try self.types.tuple(&.{ errors, result }), .value = .{ .capture = operand } });
+    }
+    fn propagateError(self: *Analyzer, child: anytype, span: zx.Span, expected: ?ir.TypeId) zx.Error!ir.ExprId {
+        const operand = try self.expression(child, expected);
+
+        _ = try zx.error_effects.expression(self.allocator, self.types.items.view(), self.functions, self.nodes.view(), operand) orelse return self.reporter.fail(.type_mismatch, span, "try requires a finite error contract; declare the native function's throws members");
+
+        return operand;
     }
     fn errorMember(self: *Analyzer, name: zx.ast.Name, span: zx.Span, expected: ?ir.TypeId) zx.Error!ir.ExprId {
         const type_id = expected orelse return self.reporter.fail(.type_mismatch, span, "an error member requires a finite error-set context");

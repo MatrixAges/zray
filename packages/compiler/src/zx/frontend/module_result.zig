@@ -297,6 +297,7 @@ pub const IndexedSyntax = struct {
                     boolean: bool,
                     null_value,
                     capture: Expression,
+                    propagate: Expression,
                     task: Expression,
                     await_task: Expression,
                     cancel_task: Expression,

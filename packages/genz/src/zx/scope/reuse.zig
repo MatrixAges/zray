@@ -33,6 +33,7 @@ pub const Matching = struct {
             .flags = std.mem.sliceAsBytes(flags),
             .selected = lowering.state_plan.selected,
             .borrowed = lowering.state_plan.borrowed,
+            .unboxed = lowering.state_plan.unboxed,
             .state_active = lowering.state_active,
             .iteration = lowering.iteration_value != null,
             .loop_fields = lowering.loop_fields != null,

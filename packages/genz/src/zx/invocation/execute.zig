@@ -68,6 +68,7 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowe
         .expression = if (by_id) @backingInt(request) else null,
         .local = if (@TypeOf(request) == Local) &request else null,
         .selected = self.state_plan.selected,
+        .unboxed = self.state_plan.unboxed,
         .borrowed = borrowed_argument,
         .pointer = pointer,
         .scratch = if (by_id) self.scratchFor(request) else null,

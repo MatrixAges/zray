@@ -91,6 +91,16 @@
     />
 
     <Call
+        fn="unboxed"
+        in={{
+            program: $in.program,
+            boundaries: $in.boundaries,
+            boxed: $ctx.frozen,
+            borrowed: $ctx.plan
+        }}
+    />
+
+    <Call
         fn="element_storage"
         in={{
             program: $in.program
@@ -103,7 +113,8 @@
             types: $in.program.types,
             boxed: $ctx.frozen,
             element_storage: $ctx.element_storage,
-            borrowed: $ctx.plan
+            borrowed: $ctx.plan,
+            unboxed: $ctx.unboxed
         }}
     />
 

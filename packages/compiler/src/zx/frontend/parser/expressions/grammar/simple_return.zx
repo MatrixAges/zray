@@ -26,6 +26,7 @@ export default function (in: Input): Output {
     const condition = (
         match in.frame.kind {
             FrameKind.Capture => true,
+            FrameKind.Propagate => true,
             FrameKind.Async => true,
             FrameKind.Await => true,
             FrameKind.Cancel => true,
@@ -36,6 +37,7 @@ export default function (in: Input): Output {
     if (condition) {
         const kind = match in.frame.kind {
             FrameKind.Capture => ExprKind.Capture,
+            FrameKind.Propagate => ExprKind.Propagate,
             FrameKind.Async => ExprKind.Async,
             FrameKind.Await => ExprKind.Await,
             _ => ExprKind.Cancel

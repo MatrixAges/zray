@@ -5,8 +5,15 @@ pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
     const args = try init.minimal.args.toSlice(allocator);
     const source = try std.Io.Dir.cwd().readFileAlloc(init.io, args[1], allocator, .limited(1024 * 1024));
+    var sources: std.ArrayList(compiler.project.Source) = .empty;
 
-    var result = try compiler.project.analyze(allocator, &.{.{ .path = "main.zx", .source = source }}, .{
+    try sources.append(allocator, .{ .path = "main.zx", .source = source });
+
+    for (args[4..]) |path| {
+        try sources.append(allocator, .{ .path = std.fs.path.basename(path), .source = try std.Io.Dir.cwd().readFileAlloc(init.io, path, allocator, .limited(1024 * 1024)) });
+    }
+
+    var result = try compiler.project.analyze(allocator, sources.items, .{
         .entry = "main.zx",
         .root_dir = "/project",
         .native_interfaces = &.{.{ .specifier = "zig:host", .path = "host.d.zx", .source = @embedFile("native/host.d.zx"), .module = "host" }},

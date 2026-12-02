@@ -42,7 +42,7 @@ fn mentions(expression: *const zx.ast.Expression, name: []const u8) bool {
             break :block mentions(selection.fallback, name);
         },
         .number, .string, .boolean, .null_value => false,
-        .capture, .task, .await_task, .cancel_task, .lambda, .state_block, .pipeline => unreachable,
+        .capture, .propagate, .task, .await_task, .cancel_task, .lambda, .state_block, .pipeline => unreachable,
     };
 }
 

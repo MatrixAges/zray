@@ -1,0 +1,131 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import scalarWrapper from "../types/scalar_wrapper"
+import publicRoots from "./public_roots"
+
+import type { Boundaries, Program } from "../model"
+
+export type Input = {
+    program: Program,
+    boundaries: Boundaries,
+    boxed: bool[],
+    borrowed: bool[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const types = in.program.types
+    const empty: bool[] = []
+    const unboxed_initial: bool[] = []
+
+    const initial = loop(empty, {
+        while: items => items.length < types.kinds.length,
+        next: items => {
+            items = items.push(false)[0]
+        }
+    })
+
+    const root_marked = loop({
+        flags: initial,
+        expressions: in.program.expressions,
+        index: 0
+    }, {
+        while: state => state.index < state.expressions.kinds.length,
+        next: state => {
+            if (
+                state.expressions.kinds[state.index] == ExpressionKind.Iteration
+            ) {
+                const row = integers.widen(state.expressions.types[state.index])
+
+                state.flags[row] = true
+            }
+
+            state.index += 1
+        },
+        return: state => state.flags
+    })
+
+    const iteration_types = loop({
+        flags: root_marked,
+        functions: in.program.functions.expressions,
+        index: 0
+    }, {
+        while: state => state.index < state.functions.length,
+        next: state => {
+            state.flags = loop({
+                flags: state.flags,
+                expressions: state.functions[state.index],
+                index: 0
+            }, {
+                while: inner => inner.index < inner.expressions.kinds.length,
+                next: inner => {
+                    if (
+                        inner.expressions.kinds[inner.index] ==
+                            ExpressionKind.Iteration
+                    ) {
+                        const row = integers.widen(
+                            inner.expressions.types[inner.index]
+                        )
+
+                        inner.flags[row] = true
+                    }
+
+                    inner.index += 1
+                },
+                return: inner => inner.flags
+            })
+
+            state.index += 1
+        },
+        return: state => state.flags
+    })
+
+    const public_inputs = publicRoots({
+        types,
+        exported: in.boundaries.exported,
+        ports: in.program.functions.input_types,
+        entry: in.boundaries.input_type
+    })
+
+    const public_outputs = publicRoots({
+        types,
+        exported: in.boundaries.exported,
+        ports: in.program.functions.output_types,
+        entry: in.boundaries.output_type
+    })
+
+    return loop({
+        types,
+        boxed: in.boxed,
+        borrowed: in.borrowed,
+        iteration: iteration_types,
+        public_inputs,
+        public_outputs,
+        unboxed: unboxed_initial,
+        index: 0
+    }, {
+        while: state => state.index < state.types.kinds.length,
+        next: state => {
+            const index = state.index
+
+            const eligible = (
+                - !state.boxed[index]
+                - and !state.borrowed[index]
+                - and !state.iteration[index]
+                - and !state.public_inputs[index]
+                - and !state.public_outputs[index]
+            )
+
+            const value = eligible && scalarWrapper({
+                types: state.types,
+                id: integers.narrow(index)
+            }) != null
+
+            state.unboxed = state.unboxed.push(value)[0]
+            state.index += 1
+        },
+        return: state => state.unboxed
+    })
+}

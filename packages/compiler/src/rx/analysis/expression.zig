@@ -328,7 +328,7 @@ pub const Attribute = struct {
 
                     return object_selection.validate(expression) orelse validateValue(syntax.value(syntax.value(expression).call.callee).field.target);
                 },
-                .pipeline, .lambda, .state_block, .capture, .task, .await_task, .cancel_task => return .{ .code = .unsupported, .span = expression.span, .message = message },
+                .pipeline, .lambda, .state_block, .capture, .propagate, .task, .await_task, .cancel_task => return .{ .code = .unsupported, .span = expression.span, .message = message },
                 .field => |field| return validateValue(field.target),
                 .index => |item| return validateValue(item.target) orelse validateValue(item.index),
                 .unary => |unary| return validateValue(unary.operand),

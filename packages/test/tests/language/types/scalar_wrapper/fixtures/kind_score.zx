@@ -1,0 +1,15 @@
+import { Kind } from "./types"
+
+import type { KindWrapper } from "./types"
+
+export type Input = KindWrapper
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    return match in.kind {
+        Kind.Literal => 1,
+        Kind.Add => 2,
+        _ => 3
+    }
+}

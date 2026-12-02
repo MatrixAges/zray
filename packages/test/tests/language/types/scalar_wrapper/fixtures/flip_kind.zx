@@ -1,0 +1,21 @@
+import { Kind } from "./types"
+
+import type { KindWrapper } from "./types"
+
+export type Input = KindWrapper
+
+export type Output = KindWrapper
+
+export default function (in: Input): Output {
+    return match in.kind {
+        Kind.Literal => {
+            kind: Kind.Add
+        },
+        Kind.Add => {
+            kind: Kind.Call
+        },
+        _ => {
+            kind: Kind.Literal
+        }
+    }
+}

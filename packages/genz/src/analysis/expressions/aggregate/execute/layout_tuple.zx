@@ -25,19 +25,22 @@ export default function (in: Input): Output {
 
     const value = requireRow(evaluated.root)
 
-    const converted = convertStateValue(
-        in.writer,
-        in.type_id,
-        value,
-        StateValueMode.TupleOrigin,
-        false,
-        null
-    )
+    const result = match {
+        tuple.unboxed => value,
+        _ => convertStateValue(
+            in.writer,
+            in.type_id,
+            value,
+            StateValueMode.TupleOrigin,
+            false,
+            null
+        ).root
+    }
 
     return finishSpans({
         frame: in.frame,
         writer: in.writer,
-        value: converted.root,
+        value: result,
         spans: evaluated.spans
     })
 }

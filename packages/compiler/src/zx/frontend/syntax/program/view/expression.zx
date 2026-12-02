@@ -11,6 +11,7 @@ export enum Kind {
     boolean,
     null_value,
     capture,
+    propagate,
     task,
     await_task,
     cancel_task,
@@ -40,6 +41,7 @@ export type Output = {
     text?: string,
     boolean?: bool,
     capture?: u64,
+    propagate?: u64,
     task?: u64,
     await_task?: u64,
     cancel_task?: u64,
@@ -136,6 +138,10 @@ export default function (in: Input): Output {
         ExprKind.Capture => {
             kind: Kind.capture,
             capture: first
+        },
+        ExprKind.Propagate => {
+            kind: Kind.propagate,
+            propagate: first
         },
         ExprKind.Async => {
             kind: Kind.task,

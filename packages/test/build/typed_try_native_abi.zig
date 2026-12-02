@@ -3,13 +3,17 @@ const std = @import("std");
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-typed-try-native-abi", "Validate finite errors against statically linked native implementations");
     const directory = "tests/language/expressions/typed_try/native_abi";
+    const generated_objects = compiler.builder.modules.get("generated_objects");
 
     const tool = b.addExecutable(.{ .name = "compile-typed-try-native-abi", .root_module = b.createModule(.{
         .root_source_file = b.path(directory ++ "/compile.zig"),
         .target = target,
         .optimize = optimize,
+        .strip = if (optimize == .safe) true else null,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
     }) });
+
+    if (generated_objects) |objects| tool.root_module.addImport("zxc_generated_objects", objects);
 
     for ([_][]const u8{ "scalar", "optional", "void", "empty", "opaque", "exact", "subset", "infallible" }) |name| {
         const generate = b.addRunArtifact(tool);

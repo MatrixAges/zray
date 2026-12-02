@@ -30,6 +30,21 @@ export default function (in: Input): Output {
     const { source, raw } = in
     const { frame, writer, projection, members, type_id, target_type, index } = in
 
+    const active = projection != null && !in.iteration && projection.active
+    const target_index = integers.widen(target_type)
+    const known = target_index < members.unboxed.length
+
+    const unboxed = (
+        - !raw
+        - and active
+        - and known
+        - and members.unboxed[target_index]
+    )
+
+    if (unboxed) {
+        return source
+    }
+
     const tuple = in.action == ReadAction.TupleField
 
     const name = memberName({

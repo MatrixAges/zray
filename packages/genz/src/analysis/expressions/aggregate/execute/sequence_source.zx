@@ -20,7 +20,8 @@ export type Input =
         expressions: SequenceColumns,
         id: u32,
         active: bool,
-        selected: bool[]
+        selected: bool[],
+        unboxed: bool[]
     }
 
 export type Output = Sequence
@@ -35,6 +36,9 @@ export default function (in: Input): Output {
     const selected = in.kind == ExpressionKind.Tuple &&
         in.active && in.selected[integers.widen(in.type_id)]
 
+    const unboxed = in.kind == ExpressionKind.Tuple &&
+        in.active && in.unboxed[integers.widen(in.type_id)]
+
     return {
         ...in.pick([
             "frame",
@@ -48,6 +52,7 @@ export default function (in: Input): Output {
         state_active: in.active,
         layout: false,
         selected,
+        unboxed,
         items: expressions.sequence_items,
         first_item: first,
         item_count: count

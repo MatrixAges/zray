@@ -1,7 +1,7 @@
 import type { Table } from "core/type_table/model"
 import type { Request, Tuple } from "./model"
 
-export type Input = Request.Pick("tuple_expressions", "selected") & {
+export type Input = Request.Pick("tuple_expressions", "selected", "unboxed") & {
     types: Table,
     active: bool,
     enabled: bool
@@ -18,6 +18,7 @@ export default function (in: Input): Output {
         expressions: in.tuple_expressions,
         types: in.types,
         active: in.active,
-        selected: in.selected
+        selected: in.selected,
+        unboxed: in.unboxed
     }
 }

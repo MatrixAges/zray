@@ -10,6 +10,7 @@ pub fn functions(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allo
     allocator.free(summary.local);
     allocator.free(summary.state.selected);
     allocator.free(summary.state.borrowed);
+    allocator.free(summary.state.unboxed);
     allocator.free(summary.state.keys);
     allocator.free(summary.state.queries);
     allocator.free(summary.state.element_storage);
@@ -46,6 +47,7 @@ pub fn analyzeExported(allocator: std.mem.Allocator, program: ir.Program, export
 
     errdefer allocator.free(state.selected);
     errdefer allocator.free(state.borrowed);
+    errdefer allocator.free(state.unboxed);
     errdefer allocator.free(state.keys);
     errdefer allocator.free(state.queries);
     errdefer allocator.free(state.element_storage);

@@ -1,0 +1,19 @@
+import native from "zig:host"
+
+export type Input = u64
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const flag = in >= 10
+
+    const [err, negated] = try !flag
+
+    if (err != null) {
+        return 999
+    }
+
+    const value: u64 = try! native.value(in)
+
+    return negated ? value + 10 : value
+}

@@ -23,18 +23,30 @@ export type Output = Work
 export default function (in: Input): Output {
     const work = in.work
 
-    if (in.action == Action.TaskValue || in.action == Action.CaptureValue) {
+    const single_task = in.action == Action.TaskValue
+    const single_capture = in.action == Action.CaptureValue
+    const single_propagate = in.action == Action.PropagateValue
+
+    const single = (
+        - single_task
+        - or single_capture
+        - or single_propagate
+    )
+
+    if (single) {
         const node =
             work.source.tree
             .nodes[work.frames.singles[work.frames.singles.length - 1]]
 
         const result = match {
-            in.action == Action.CaptureValue => capture({
-                state: work.state,
-                functions: work.functions,
-                operand: work.value,
-                span: node.span
-            }),
+            in.action == Action.CaptureValue || in.action == Action.PropagateValue =>
+                capture({
+                    state: work.state,
+                    functions: work.functions,
+                    operand: work.value,
+                    span: node.span,
+                    propagate: in.action == Action.PropagateValue
+                }),
             _ => consume({
                 state: work.state,
                 operand: work.value,

@@ -5,6 +5,7 @@ import { Kind } from "core/type_table/model"
 
 import integer from "../../../printer/text/integer"
 import origin from "../../construction/origin/describe"
+import scalarWrapper from "../../types/scalar_wrapper"
 import fields from "./fields"
 import list from "./list"
 import save from "./save"
@@ -14,7 +15,12 @@ import type { Step as Input, State as Output } from "./model"
 export default function collect(in: Input): Output {
     const index = integers.widen(in.type_id)
 
-    if (!in.source.selected[index]) {
+    const unboxed = scalarWrapper({
+        types: in.source.types,
+        id: in.type_id
+    }) != null
+
+    if (!in.source.selected[index] || unboxed) {
         return save(in.omit([
             "source",
             "type_id"

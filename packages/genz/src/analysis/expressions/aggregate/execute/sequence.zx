@@ -32,6 +32,7 @@ export type Input = {
     layout: bool,
     state_active: bool,
     selected: bool,
+    unboxed: bool,
     items: u32[],
     first_item: u64,
     item_count: u64
@@ -103,6 +104,14 @@ export default function (in: Input): Output {
     const { expressions } = evaluated
 
     if (plan.result == Result.Tuple || plan.result == Result.LayoutTuple) {
+        if (in.unboxed && item_count == 1) {
+            return {
+                result: plan.result,
+                root: expressions[0],
+                ...evaluated
+            }
+        }
+
         const base = astExpressionCount(writer)
 
         const columns = operandsColumns({

@@ -7,6 +7,7 @@ import fail from "../state/fail"
 import frame from "../state/frame"
 import { Phase, FrameKind } from "../state/model"
 import startCondition from "./condition/start"
+import keywordPrefix from "./keyword_prefix"
 import literal from "./literal"
 import startLambda from "./start_lambda"
 import startTemplate from "./start_template"
@@ -103,31 +104,7 @@ export default function (in: Input): Output {
     )
 
     if (condition_2) {
-        const kind = match state.control.token.word {
-            Keyword.Try => FrameKind.Capture,
-            Keyword.Async => FrameKind.Async,
-            Keyword.Await => FrameKind.Await,
-            _ => FrameKind.Cancel
-        }
-
-        const continuation = frame({
-            kind: kind,
-            start,
-            depth
-        })
-
-        const frames = state.frames.push(continuation)[0]
-
-        return consume({
-            state: {
-                prepared: state.prepared,
-                tree: state.tree,
-                types: state.types,
-                frames: frames,
-                control: state.control
-            },
-            phase: Phase.Primary
-        })
+        return keywordPrefix(state)
     }
 
     if (

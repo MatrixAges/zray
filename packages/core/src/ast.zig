@@ -31,6 +31,7 @@ pub const Expression = struct {
         boolean: bool,
         null_value,
         capture: *const Expression,
+        propagate: *const Expression,
         task: *const Expression,
         await_task: *const Expression,
         cancel_task: *const Expression,

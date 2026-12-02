@@ -5,6 +5,7 @@ const Self = @This();
 element_storage: []const bool = &.{},
 selected: []const bool,
 borrowed: []const bool,
+unboxed: []const bool = &.{},
 keys: []const [32]u8,
 queries: []const Queries.Kind = &.{},
 pub fn create(allocator: std.mem.Allocator, program: ir.Program, local: []const bool, exported: []const ir.FunctionId) std.mem.Allocator.Error!Self {
@@ -81,6 +82,12 @@ pub fn create(allocator: std.mem.Allocator, program: ir.Program, local: []const 
 
     errdefer allocator.free(element_storage);
 
+    const unboxed = try allocator.alloc(bool, program.types.count());
+
+    errdefer allocator.free(unboxed);
+
+    @memset(unboxed, false);
+
     const keys = try allocator.alloc([32]u8, program.types.count());
 
     errdefer allocator.free(keys);
@@ -114,7 +121,7 @@ pub fn create(allocator: std.mem.Allocator, program: ir.Program, local: []const 
         hash.final(&keys[index]);
     }
 
-    return .{ .selected = selected, .borrowed = borrowed, .keys = keys, .element_storage = element_storage };
+    return .{ .selected = selected, .borrowed = borrowed, .unboxed = unboxed, .keys = keys, .element_storage = element_storage };
 }
 
 fn duplicates(program: ir.Program, boxed: []bool, seen: []u32, round: u32, id: ir.TypeId) void {

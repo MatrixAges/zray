@@ -1,0 +1,80 @@
+import { Keyword } from "../../../lexer/keyword_model"
+import { Symbol } from "../../../lexer/token_model"
+import consume from "../state/consume"
+import frame from "../state/frame"
+import { Phase, FrameKind } from "../state/model"
+
+import type { ExprState } from "../state/model"
+
+export type Input = ExprState
+
+export type Output = ExprState
+
+export default function (in: Input): Output {
+    const start = in.control.token.span.start
+    const depth = in.control.depth
+
+    const tokens = match {
+        in.control.stream == 0 => in.prepared.lexical.lexed.tokens,
+        _ =>
+            in.prepared.lexical.interpolations[in.control.stream -
+                1].lexed.tokens
+    }
+
+    const next_index = in.control.index + 1
+
+    const is_try = in.control.token.word == Keyword.Try
+    const has_next = next_index < tokens.length
+    const is_not = has_next && tokens[next_index].symbol == Symbol.Not
+
+    const attached =
+        has_next && tokens[next_index].span.start == in.control.token.span.end
+
+    const propagate = (
+        - is_try
+        - and is_not
+        - and attached
+    )
+
+    const kind = match {
+        propagate => FrameKind.Propagate,
+        in.control.token.word == Keyword.Try => FrameKind.Capture,
+        in.control.token.word == Keyword.Async => FrameKind.Async,
+        in.control.token.word == Keyword.Await => FrameKind.Await,
+        _ => FrameKind.Cancel
+    }
+
+    const continuation = frame({
+        kind: kind,
+        start,
+        depth
+    })
+
+    const frames = in.frames.push(continuation)[0]
+
+    const stepped = consume({
+        state: {
+            prepared: in.prepared,
+            tree: in.tree,
+            types: in.types,
+            frames: frames,
+            control: in.control
+        },
+        phase: Phase.Primary
+    })
+
+    if (propagate) {
+        return consume({
+            state: {
+                ...stepped,
+                control: {
+                    ...stepped.control,
+                    token: tokens[next_index]
+                }
+            },
+            phase: Phase.Primary
+        })
+    }
+
+    return stepped
+}

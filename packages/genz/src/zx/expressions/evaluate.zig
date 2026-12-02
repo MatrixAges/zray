@@ -148,6 +148,7 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         input.projection = &.{
             .field_names = self.program.types.field_names,
             .selected = self.state_plan.selected,
+            .unboxed = self.state_plan.unboxed,
             .element_storage = self.state_plan.element_storage,
             .value_functions = self.value_functions,
             .flags = std.mem.sliceAsBytes(self.plan.flags),
@@ -199,6 +200,7 @@ pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .cache = &self.cache.view(std.meta.Child(@FieldType(Input, "cache"))),
         .flags = std.mem.sliceAsBytes(self.plan.flags),
         .selected = self.state_plan.selected,
+        .unboxed = self.state_plan.unboxed,
         .queries = zx.columns.slice(@FieldType(Input, "queries"), self.state_plan.queries),
         .value_functions = self.value_functions,
     };

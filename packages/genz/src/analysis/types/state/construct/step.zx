@@ -22,6 +22,7 @@ export default function (in: Input): Output {
     const first = source.types.first[index]
     const second = source.types.second[index]
     const selected_type = source.selected[index]
+    const unboxed = selected_type && source.unboxed[index]
     const borrowed = source.borrowed[index]
     const changed = in.source.changed[index]
     const aggregate = target == Kind.Object || target == Kind.Tuple
@@ -29,14 +30,16 @@ export default function (in: Input): Output {
     const count = match {
         target == Kind.Optional => changed ? 2 : 1,
         !selected_type => 0,
+        unboxed => 1,
         target == Kind.List => list_nodes,
         target == Kind.Object => object_nodes * (changed ? 2 : 1),
         _ => tuple_nodes * (changed ? 2 : 1)
     }
 
     const field_count = match {
-        selected_type && target == Kind.List => integers.widen(list_field_count),
-        selected_type && target == Kind.Object =>
+        selected_type && !unboxed && target == Kind.List =>
+            integers.widen(list_field_count),
+        selected_type && !unboxed && target == Kind.Object =>
             (integers.widen(second) + 1) * (changed ? 2 : 1),
         _ => 0
     }

@@ -96,6 +96,7 @@ export default function (in: Input): Output {
             ExprKind.Await => true,
             ExprKind.Cancel => true,
             ExprKind.Capture => true,
+            ExprKind.Propagate => true,
             _ => false
         }
     )
@@ -104,13 +105,14 @@ export default function (in: Input): Output {
         return {
             ...work,
             node: node.first,
-            expected: null,
+            expected: node.kind == ExprKind.Propagate ? work.expected : null,
             frames: {
                 ...frames,
                 actions:
                     frames.actions.push(
                         match {
                             node.kind == ExprKind.Capture => Action.CaptureValue,
+                            node.kind == ExprKind.Propagate => Action.PropagateValue,
                             _ => Action.TaskValue
                         }
                     )[0],

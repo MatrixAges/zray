@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import assignment from "../../../../ast/body/assignment"
 import address from "../../../../ast/context/address"
 import binary from "../../../../ast/context/binary"
@@ -63,6 +65,36 @@ export default function (in: Input): Output {
         target: slot.id,
         value: frame.result
     })
+
+    const unboxed = in.source
+        .unboxed[integers.widen(in.source.plan.types[in.node])]
+
+    if (unboxed) {
+        const pointer = address({
+            state: assigned.context,
+            value: slot.id
+        })
+
+        const fallback = finish({
+            state: pointer.state,
+            body: assigned.body,
+            value: pointer.id
+        })
+
+        return {
+            ...in.state,
+            context: fallback.state,
+            body: frame.outer,
+            borrow_storage: declared.statements.pick([
+                "tags",
+                "offsets"
+            ]),
+            nodes: in.state.nodes.with(in.node, {
+                ...frame,
+                result: fallback.id
+            })
+        }
+    }
 
     const origin = field({
         state: assigned.context,

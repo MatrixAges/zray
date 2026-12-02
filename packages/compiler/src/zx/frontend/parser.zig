@@ -115,7 +115,7 @@ pub fn make(self: *Self, start: usize, value: @FieldType(ast.Expression, "value"
     switch (value) {
         .field => |field| child_depth = field.target.depth,
         .index => |item| child_depth = @max(item.target.depth, item.index.depth),
-        .capture, .task, .await_task, .cancel_task => |child| child_depth = child.depth,
+        .capture, .propagate, .task, .await_task, .cancel_task => |child| child_depth = child.depth,
         .unary => |unary| child_depth = unary.operand.depth,
         .binary => |binary| child_depth = @max(binary.left.depth, binary.right.depth),
         .pipeline => |pipe| child_depth = @max(pipe.input.depth, pipe.stage.depth),
@@ -331,6 +331,10 @@ const GrammarExpressions = struct {
         } else if (parser.take("cancel")) {
             return parser.make(token.span.start, .{ .cancel_task = try primary(parser, allow_lambda) });
         } else if (parser.take("try")) {
+            if (parser.current().span.start == token.span.end and parser.take("!")) {
+                return parser.make(token.span.start, .{ .propagate = try primary(parser, allow_lambda) });
+            }
+
             return parser.make(token.span.start, .{ .capture = try primary(parser, allow_lambda) });
         } else if (parser.take("match")) {
             result = try matchExpression(parser, token.span.start);
@@ -591,7 +595,7 @@ const GrammarIteration = struct {
 
         if (!parser.take("=")) {
             const candidate = zx.syntax.Operator.parse(parser.current().text(parser.source)) orelse {
-                if (target.value != .call and target.value != .await_task and target.value != .cancel_task) return parser.reporter.fail(.syntax, target.span, "expected a state update, call, await or cancel");
+                if (target.value != .call and target.value != .await_task and target.value != .cancel_task and target.value != .propagate) return parser.reporter.fail(.syntax, target.span, "expected a state update, call, await or cancel");
 
                 try parser.endStatement();
 
@@ -750,12 +754,12 @@ const GrammarStatements = struct {
         pub const Value = StatementValue;
 
         pub fn parse(parser: *Parser) zx.Error!grammar.Match(@This().Value) {
-            if (parser.current().kind != .identifier and !parser.at("(") and !parser.at("[") and !parser.at("await") and !parser.at("cancel")) return .miss;
+            if (parser.current().kind != .identifier and !parser.at("(") and !parser.at("[") and !parser.at("await") and !parser.at("cancel") and !parser.at("try")) return .miss;
             if (parser.state_block_depth != 0) return .{ .hit = try GrammarIteration.statement(parser) };
 
             const value = try parser.expression(0);
 
-            if (value.value != .call and value.value != .pipeline and value.value != .await_task and value.value != .cancel_task) return parser.reporter.fail(.syntax, value.span, "only calls, pipelines, await and cancel can be used as standalone expressions");
+            if (value.value != .call and value.value != .pipeline and value.value != .await_task and value.value != .cancel_task and value.value != .propagate) return parser.reporter.fail(.syntax, value.span, "only calls, pipelines, await and cancel can be used as standalone expressions");
 
             try parser.endStatement();
 

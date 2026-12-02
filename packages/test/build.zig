@@ -4,7 +4,8 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const stage0 = b.option([]const u8, "stage0", "Pinned bootstrap generator executable") orelse "";
-    const compiler = b.dependency("compiler", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = @as(u32, 0) });
+    const partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects (0 = one unit)") orelse 0;
+    const compiler = b.dependency("compiler", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"generated-partitions" = partitions });
     const zig_archive = b.option([]const u8, "zig-archive", "Official Zig archive for the zxc host");
     const cli_dependency = if (zig_archive) |path| b.dependency("cli", .{ .target = target, .optimize = optimize, .@"zig-archive" = path, .stage0 = stage0 }) else b.dependency("cli", .{ .target = target, .optimize = optimize, .stage0 = stage0 });
     const pkgs = b.dependency("pkgs", .{ .target = target, .optimize = optimize, .stage0 = stage0, .@"share-compiler-standard" = true, .@"generated-partitions" = @as(u32, 0) });
@@ -76,6 +77,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(@import("build/rx_value_policy.zig").add(b, compiler, cli_dependency, target, optimize));
     test_step.dependOn(@import("build/rx_task_output.zig").add(b, compiler, cli_dependency, target, optimize));
     test_step.dependOn(@import("build/typed_try.zig").add(b, compiler, target, optimize));
+    test_step.dependOn(@import("build/scalar_wrapper.zig").add(b, compiler, target, optimize));
 
     const native_reference_tests = @import("build/native_references.zig").add(b, compiler, target, optimize);
 

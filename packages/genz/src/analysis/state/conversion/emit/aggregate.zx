@@ -18,6 +18,34 @@ import type { Step as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const values: u32[] = []
     const category = in.source.plan.kinds[in.node]
+    const mode = in.source.plan.modes[in.node]
+    const view = isView(mode)
+    const input = isInput(mode)
+    const provenance_field = input || view
+
+    const unboxed = in.source
+        .unboxed[integers.widen(in.source.plan.types[in.node])]
+
+    if (unboxed && provenance_field) {
+        const child0 = integers.widen(
+            in.source.plan.children[in.source.plan.first[in.node]]
+        )
+
+        return {
+            ...in.state,
+            body: {
+                tags:
+                    in.state.nodes[in.node].outer.tags.concat(in.state.body.tags)[0],
+                offsets: in.state.nodes[in.node].outer.offsets.concat(
+                    in.state.body.offsets
+                )[0]
+            },
+            nodes: in.state.nodes.with(in.node, {
+                ...in.state.nodes[in.node],
+                result: in.state.nodes[child0].result
+            })
+        }
+    }
 
     const children = loop({
         fields: in.state.fields,
@@ -45,11 +73,6 @@ export default function (in: Input): Output {
             current.index += 1
         }
     })
-
-    const mode = in.source.plan.modes[in.node]
-    const view = isView(mode)
-    const input = isInput(mode)
-    const provenance_field = input || view
 
     const provenance = match {
         provenance_field => origin(in),

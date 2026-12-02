@@ -35,6 +35,7 @@ export type Input = {
     types: Table,
     id: u32,
     selected: bool[],
+    unboxed: bool[],
     queries: Query[],
     value_functions: bool[]
 }
@@ -141,7 +142,8 @@ export default function (in: Input): Output {
             types: in.types,
             type_id: expressions.types[integers.widen(id)],
             active: in.active,
-            selected: in.selected
+            selected: in.selected,
+            unboxed: in.unboxed
         })
         case Expression.Collection: return host.lowerTerm(
             frame,
