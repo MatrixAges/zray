@@ -1,25 +1,24 @@
 import bytes from "std:bytes"
 
-import type { Envelope as Output } from "../model"
-import type { Cursor, Operation } from "./fields"
+import readIdentity from "./read_identity"
 
-export type Input = [Cursor, Operation]
+import type { Envelope as Output } from "../model"
+import type { Raw as Input } from "./fields"
 
 export default function (in: Input): Output {
-    const [cursor, operation] = in
-    const { identity, fields } = cursor
+    const identity = readIdentity(in.identity)
 
     return {
         caller: {
             ...identity,
-            path: fields[0]
+            path: in.fields[0]
         },
-        cwd: fields[1],
+        cwd: in.fields[1],
         request: {
-            manifest: fields[2],
-            output: fields[3],
-            cache: fields[4],
-            partitions: bytes.readU32(operation.bytes, 0, true),
+            manifest: in.fields[2],
+            output: in.fields[3],
+            cache: in.fields[4],
+            partitions: bytes.readU32(in.options, 0, true),
             write: true
         }
     }

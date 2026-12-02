@@ -1,21 +1,14 @@
-import type { Collected } from "./model"
-import type { Level, Step as Output } from "./scan_shape"
+import type { Level as Input, Step as Output } from "./scan_shape"
 
-export type Input = [Collected, Level]
-
-export default function (in: Input, {
-    $store
-}): Output {
-    const [collected, level] = in
-
-    if (level.files.length != 0) {
-        $store.entries.collected = {
-            levels: collected.levels.push(level.files)[0]
-        }
+export default function (in: Input): Output {
+    const levels = match {
+        in.files.length != 0 => in.step.levels.push(in.files)[0],
+        _ => in.step.levels
     }
 
     return {
-        scan: level.step.scan,
-        parents: level.children
+        scan: in.step.scan,
+        parents: in.children,
+        levels
     }
 }

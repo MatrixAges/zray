@@ -207,41 +207,58 @@ pub fn link(allocator: std.mem.Allocator, inputs: []const Input) Error!Result {
         .types = try Types.init(owned),
         .initializers = .{ .allocator = allocator },
         .exports = try owned.alloc(Export, inputs.len),
-        .operation = &.{
-            .step = .Bind,
-            .source = 0,
-            .initializer = null,
-            .append_body = false,
-            .function_id = null,
-            .count = 0,
-            .owned = 0,
-            .entry = &.{ .count = 0, .first = 0, .next = 0, .requested = null, .type_only = false },
-        },
-        .store_0 = undefined,
     };
 
     defer frame.initializers.deinit();
-
-    frame.store_0 = &frame.operation;
 
     const analyzed = try scratch.alloc(bool, inputs.len);
 
     for (analyzed, inputs) |*valid, input| valid.* = input.analysis.value == .ir;
 
     const names = zx.memory.borrowTextColumn("name", inputs);
-    const request: std.meta.Child(Link.rule.Input) = .{ .names = @ptrCast(&names), .analyzed = analyzed };
+    const request: Link.RuleInput = .{ .names = @ptrCast(&names), .analyzed = analyzed };
+    var cursor: @FieldType(Link.StepInput, "cursor") = null;
 
-    const status = Link.rule.executeIn(scratch, &request, &frame) catch |err| switch (@as(anyerror, err)) {
-        error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-        else => return @errorCast(err),
-    };
+    while (true) {
+        const step = try Link.step(scratch, &.{ .input = &request, .cursor = cursor, .entry = null });
 
-    switch (status) {
-        .Accepted => {},
-        .InvalidName, .InvalidEntry => return error.InvalidModule,
-        .Duplicate => return error.DuplicateExport,
-        .InvalidAnalysis => return error.InvalidAnalysis,
-        .Full => return error.OutOfMemory,
+        try Link.checkStatus(step.status);
+
+        if (step.done) break;
+
+        cursor = step.cursor;
+
+        const row: usize = @intCast(step.source.?);
+        const input = inputs[row];
+
+        try frame.bind(input);
+
+        for (input.initializers) |init| {
+            try artifact.source_initializer.publish(&frame.types, frame.scratch, &frame.functions, &frame.initializers, init.borrow(), input.analysis.nominal_types);
+        }
+
+        for (input.borrowed_initializers) |init| {
+            try artifact.source_initializer.publish(&frame.types, frame.scratch, &frame.functions, &frame.initializers, init, input.analysis.nominal_types);
+        }
+
+        const range = frame.nodes.functions.range;
+
+        const entry_req: Link.Entry = .{
+            .requested = if (input.analysis.entry_function) |id| @backingInt(id) else null,
+            .first = range.first,
+            .count = range.count,
+            .next = frame.functions.count(),
+            .type_only = input.analysis.value.ir.type_only,
+        };
+
+        const plan = try Link.step(scratch, &.{ .input = &request, .cursor = null, .entry = &entry_req });
+
+        try Link.checkStatus(plan.status);
+        if (plan.append_body) try frame.nodes.appendProgram(&frame.functions, &input.analysis.value.ir, frame.scratch);
+
+        const function: ?ir.FunctionId = if (plan.function_id) |id| @fromBackingInt(id) else null;
+
+        try frame.publish(row, input, function);
     }
 
     const result: Result = .{
@@ -259,9 +276,9 @@ pub fn link(allocator: std.mem.Allocator, inputs: []const Input) Error!Result {
 
 const Link = struct {
     const rule = @import("generated_library_export_admission");
-    const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-    const Operation = std.meta.Child(Store);
-    const Entry = std.meta.Child(@FieldType(Operation, "entry"));
+    const StepInput = std.meta.Child(rule.Input);
+    const RuleInput = std.meta.Child(@FieldType(StepInput, "input"));
+    const Entry = std.meta.Child(@typeInfo(@FieldType(StepInput, "entry")).optional.child);
     const memory = zx.memory;
     const Member = frontend.project.FunctionImport;
 
@@ -274,56 +291,19 @@ const Link = struct {
     initializers: compiled.InitializerRegistry,
     exports: []Export,
     nodes: frontend.ArtifactNodes = undefined,
-    operation: Store,
-    prepared: Operation = undefined,
-    entry: Entry = undefined,
-    store_0: *Store,
-    pub fn commit(self: *Link, pending: anytype) Error!void {
-        const operation = pending.store_0 orelse return;
-        const input = self.inputs[@intCast(operation.source)];
-
-        switch (operation.step) {
-            .Bind => {
-                try self.bind(input);
-
-                const range = self.nodes.functions.range;
-
-                self.entry = .{
-                    .requested = if (input.analysis.entry_function) |id| @backingInt(id) else null,
-                    .first = range.first,
-                    .count = range.count,
-                    .next = self.functions.count(),
-                    .type_only = input.analysis.value.ir.type_only,
-                };
-
-                self.prepared = operation.*;
-                self.prepared.owned = input.initializers.len;
-                self.prepared.count = self.prepared.owned + input.borrowed_initializers.len;
-                self.prepared.entry = &self.entry;
-                self.store_0.* = &self.prepared;
-            },
-            .Initializer => {
-                const row = operation.initializer.?;
-
-                const initializer = if (row.borrowed)
-                    input.borrowed_initializers[@intCast(row.row)]
-                else
-                    input.initializers[@intCast(row.row)].borrow();
-
-                try artifact.source_initializer.publish(&self.types, self.scratch, &self.functions, &self.initializers, initializer, input.analysis.nominal_types);
-
-                self.entry.next = self.functions.count();
-                self.store_0.* = &self.prepared;
-            },
-            .Publish => {
-                if (operation.append_body) try self.nodes.appendProgram(&self.functions, &input.analysis.value.ir, self.scratch);
-
-                const function: ?ir.FunctionId = if (operation.function_id) |id| @fromBackingInt(id) else null;
-
-                try self.publish(@intCast(operation.source), input, function);
-
-                self.store_0.* = operation;
-            },
+    fn step(allocator: std.mem.Allocator, input: rule.Input) Error!rule.Output {
+        return rule.executeIn(allocator, input) catch |err| switch (@as(anyerror, err)) {
+            error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => return @errorCast(err),
+        };
+    }
+    fn checkStatus(status: anytype) Error!void {
+        switch (status) {
+            .Accepted => {},
+            .InvalidName, .InvalidEntry => return error.InvalidModule,
+            .Duplicate => return error.DuplicateExport,
+            .InvalidAnalysis => return error.InvalidAnalysis,
+            .Full => return error.OutOfMemory,
         }
     }
     fn bind(self: *Link, input: Input) Error!void {

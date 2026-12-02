@@ -63,7 +63,8 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     if (comptime !generated) return context.seed(io, stamp_path);
 
     const workflow = @import("generated_generation_request");
-    const Input = std.meta.Child(workflow.Input);
+    const StepInput = std.meta.Child(workflow.Input);
+    const Input = std.meta.Child(@FieldType(StepInput, "input"));
     const columns = @import("zx").memory.borrowReadFields(.{ .specifiers = "specifier", .entries = "entry" }, project.packages);
     const packages = columns.bind(std.meta.Child(@FieldType(Input, "packages")));
     var arena = std.heap.ArenaAllocator.init(allocator);
@@ -90,11 +91,92 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
         .now = &.{ .high = now.high, .low = now.low },
     };
 
-    const result = try GenerationStore(workflow).execute(scratch, &input, &context, io);
+    const CatalogStage = std.meta.Child(@typeInfo(@FieldType(StepInput, "catalog")).optional.child);
+    const PlanStage = std.meta.Child(@typeInfo(@FieldType(StepInput, "plan")).optional.child);
+    const ExternalReadField = @FieldType(PlanStage, "external_read");
+    const ReadResult = if (comptime @typeInfo(ExternalReadField) == .pointer) std.meta.Child(ExternalReadField) else ExternalReadField;
+    const Batch = std.meta.Elem(@FieldType(CatalogStage, "batches"));
 
-    if (result.failure) |code| return @errorFromInt(code);
+    const stage1 = try workflow.executeIn(scratch, &.{
+        .input = &input,
+        .catalog = null,
+        .plan = null,
+        .finalize = null,
+    }, io);
 
-    return result.text.?;
+    if (stage1.phase == .Done) return stage1.text.?;
+
+    const observed = stage1.observed.?;
+    const root_reads = stage1.root_reads.?;
+    const batches = try scratch.alloc(Batch, root_reads.len);
+
+    for (root_reads, batches) |read_req, *batch| {
+        const loaded = try readRequestFiles(ReadResult, &context, scratch, io, read_req);
+
+        batch.* = loaded.documents;
+    }
+
+    const stage2 = try workflow.executeIn(scratch, &.{
+        .input = &input,
+        .catalog = &.{ .observed = observed, .batches = batches },
+        .plan = null,
+        .finalize = null,
+    }, io);
+
+    const ext_read = try readRequestFiles(ReadResult, &context, scratch, io, stage2.interface_read.?);
+
+    const stage3 = try workflow.executeIn(scratch, &.{
+        .input = &input,
+        .catalog = null,
+        .plan = &.{
+            .observed = observed,
+            .batches = batches,
+            .catalog = stage2.catalog.?,
+            .rows = stage2.interface_rows.?,
+            .external_read = if (comptime @typeInfo(ExternalReadField) == .pointer) &ext_read else ext_read,
+        },
+        .finalize = null,
+    }, io);
+
+    const summary = switch (stage3.phase) {
+        .Done => return stage3.text.?,
+        .CompileFail => {
+            _ = try prepareInputs(&context, stage3.preparation.?);
+
+            return @errorFromInt(stage3.failure.?);
+        },
+        .Restore => try generation.restore(context.target(io), resident.analysisAt(@intCast(stage3.cached.?)), project.entries.len),
+        .Compile => blk: {
+            const prepared = try prepareInputs(&context, stage3.preparation.?);
+            const emission = stage3.emission.?;
+
+            break :blk try context.emit(
+                io,
+                try materializeDigests(context.owned, emission.fingerprints),
+                prepared.packages,
+                try materializeInterfaces(&context, emission.registered),
+                prepared.sources,
+                prepared.modules,
+            );
+        },
+        else => unreachable,
+    };
+
+    if (observed.enabled or observed.snapshot != null) {
+        _ = try workflow.executeIn(scratch, &.{
+            .input = &input,
+            .catalog = null,
+            .plan = null,
+            .finalize = &.{
+                .observed = observed,
+                .batches = batches,
+                .external = stage3.external.?,
+                .digest = stage3.digest.?,
+            },
+        }, io);
+    }
+
+    return summary;
 }
 
 const PreparedInputs = struct {
@@ -299,132 +381,46 @@ fn generationInterfaces(comptime Row: type, allocator: std.mem.Allocator, projec
     return result;
 }
 
-fn GenerationStore(comptime workflow: type) type {
-    const Layout = struct {
-        fn Store(comptime name: []const u8) type {
-            return @typeInfo(@FieldType(workflow.zx_pending, name)).optional.child;
-        }
-        fn slot(comptime field: []const u8) []const u8 {
-            inline for (@typeInfo(workflow.zx_pending).@"struct".field_names) |name| {
-                if (@hasField(std.meta.Child(Store(name)), field)) return name;
-            }
+fn readRequestFiles(comptime ReadResult: type, context: *const GenerationIO, allocator: std.mem.Allocator, io: std.Io, input: anytype) !ReadResult {
+    const directory = if (input.root) |root| try std.Io.Dir.cwd().openDir(io, root, .{}) else std.Io.Dir.cwd();
 
-            @compileError("generation Store field missing: " ++ field);
-        }
-    };
+    defer if (input.root != null) directory.close(io);
 
-    const Store = Layout.Store;
-    const slot = Layout.slot;
-    const entries_slot = comptime slot("levels");
-    const documents_slot = comptime slot("batches");
-    const operation_slot = comptime slot("generation_request");
-    const Entries = Store(entries_slot);
-    const Documents = Store(documents_slot);
-    const Operation = Store(operation_slot);
-    const Result = std.meta.Child(@FieldType(std.meta.Child(Operation), "result"));
+    const Document = std.meta.Elem(@FieldType(ReadResult, "documents"));
+    const Version = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(Document), "version")).optional.child);
+    const fields = try allocator.alloc(std.meta.Child(Document), input.files.len);
+    const documents = try allocator.alloc(Document, input.files.len);
+    const digests = try allocator.alloc(fingerprint.Digest, if (input.root != null) input.files.len else 0);
+    const versions = try allocator.alloc(Version, if (context.request.write) input.files.len else 0);
+    const files = &context.resident.files;
+    var failure: ?u16 = null;
 
-    return struct {
-        context: *const GenerationIO,
-        allocator: std.mem.Allocator,
-        io: std.Io,
-        response: Result = undefined,
-        exchange: std.meta.Child(Operation) = undefined,
-        store_0: *Store("store_0") = undefined,
-        store_1: *Store("store_1") = undefined,
-        store_2: *Store("store_2") = undefined,
-        fn execute(allocator: std.mem.Allocator, input: workflow.Input, context: *const GenerationIO, io: std.Io) !workflow.Output {
-            var entries: Entries = &.{ .levels = &.{} };
-            var documents: Documents = &.{ .batches = &.{} };
+    for (input.files, fields, documents, 0..) |item, *field, *document, row| {
+        const key = if (input.root != null) item.path else try std.fs.path.resolve(allocator, &.{item.path});
 
-            var operation: Operation = &.{
-                .generation_request = null,
-                .result = &.{ .documents = &.{}, .failure = null, .summary = null },
-            };
+        const read = files.readObserved(io, directory, item.relative, key, item.retain, listedMetadata(item)) catch |err| read: {
+            if (!input.optional) return err;
+            if (failure == null) failure = @intFromError(err);
 
-            var host: @This() = .{ .context = context, .allocator = allocator, .io = io };
+            break :read null;
+        };
 
-            @field(host, entries_slot) = &entries;
-            @field(host, documents_slot) = &documents;
-            @field(host, operation_slot) = &operation;
+        const source = if (read) |value| value.text else "";
+        const path = if (read) |value| value.key else key;
 
-            return workflow.executeIn(allocator, input, &host, io);
-        }
-        pub fn commit(host: *@This(), pending: workflow.zx_pending) anyerror!void {
-            if (@field(pending, entries_slot)) |next| @field(host, entries_slot).* = next;
-            if (@field(pending, documents_slot)) |next| @field(host, documents_slot).* = next;
+        const digest: []const u8 = if (input.root != null) digest: {
+            digests[row] = files.digest(key, source);
 
-            if (@field(pending, operation_slot)) |next| {
-                try host.consume(next.generation_request.?);
+            break :digest &digests[row];
+        } else &.{};
 
-                host.exchange = .{ .generation_request = null, .result = &host.response };
+        const version = if (context.request.write and read != null) observedVersion(read.?.version, &versions[row]) else null;
 
-                @field(host, operation_slot).* = &host.exchange;
-            }
-        }
-        fn consume(host: *@This(), request: anytype) !void {
-            const context = host.context;
+        field.* = .{ .path = path, .source = source, .digest = digest, .version = version };
+        document.* = field;
+    }
 
-            host.response = .{ .documents = &.{}, .failure = null, .summary = null };
-
-            switch (request.step) {
-                .Read => try host.readFiles(request.read.?),
-                .Compile => {
-                    const prepared = try prepareInputs(context, request.preparation.?);
-                    const plan = request.emission orelse return;
-                    const digests = try materializeDigests(context.owned, plan.fingerprints);
-                    const bindings = try materializeInterfaces(context, plan.registered);
-                    host.response.summary = try context.emit(host.io, digests, prepared.packages, bindings, prepared.sources, prepared.modules);
-                },
-                .Restore => {
-                    const saved = context.resident.analysisAt(@intCast(request.cached.?));
-                    host.response.summary = try generation.restore(context.target(host.io), saved, context.project.entries.len);
-                },
-            }
-        }
-        fn readFiles(host: *@This(), input: anytype) !void {
-            const context = host.context;
-            const allocator = host.allocator;
-            const io = host.io;
-            const directory = if (input.root) |root| try std.Io.Dir.cwd().openDir(io, root, .{}) else std.Io.Dir.cwd();
-
-            defer if (input.root != null) directory.close(io);
-
-            const Document = std.meta.Elem(@FieldType(Result, "documents"));
-            const Version = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(Document), "version")).optional.child);
-            const fields = try allocator.alloc(std.meta.Child(Document), input.files.len);
-            const documents = try allocator.alloc(Document, input.files.len);
-            const digests = try allocator.alloc(fingerprint.Digest, if (input.root != null) input.files.len else 0);
-            const versions = try allocator.alloc(Version, if (context.request.write) input.files.len else 0);
-            const files = &context.resident.files;
-
-            for (input.files, fields, documents, 0..) |item, *field, *document, row| {
-                const key = if (input.root != null) item.path else try std.fs.path.resolve(allocator, &.{item.path});
-
-                const read = files.readObserved(io, directory, item.relative, key, item.retain, listedMetadata(item)) catch |err| read: {
-                    if (!input.optional) return err;
-                    if (host.response.failure == null) host.response.failure = @intFromError(err);
-
-                    break :read null;
-                };
-
-                const source = if (read) |value| value.text else "";
-                const path = if (read) |value| value.key else key;
-
-                const digest: []const u8 = if (input.root != null) digest: {
-                    digests[row] = files.digest(key, source);
-
-                    break :digest &digests[row];
-                } else &.{};
-
-                const version = if (context.request.write and read != null) observedVersion(read.?.version, &versions[row]) else null;
-
-                field.* = .{ .path = path, .source = source, .digest = digest, .version = version };
-                document.* = field;
-            }
-
-            host.response.documents = documents;
-        }
-    };
+    return .{ .documents = documents, .failure = failure };
 }
 
 fn listedMetadata(value: anytype) ?Files.Metadata {

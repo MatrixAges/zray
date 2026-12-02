@@ -2,12 +2,6 @@ import type { DigestRow, Document } from "../../../fingerprint/model"
 import type { Output as Catalog } from "../catalog"
 import type { GenerationPath } from "../paths"
 
-export enum Step {
-    Read,
-    Compile,
-    Restore
-}
-
 export type Read = {
     root?: string,
     files: GenerationPath[],
@@ -50,21 +44,4 @@ export type GenerationRegistration = {
 export type Emission = {
     fingerprints: Fingerprints,
     registered: GenerationRegistration
-}
-
-export type Request = {
-    step: Step,
-    read?: Read,
-    preparation?: Preparation,
-    emission?: Emission,
-    cached?: u64
-}
-
-export type Result = ReadResult & {
-    summary?: string
-}
-
-export type Exchange = {
-    generation_request?: Request,
-    result: Result
 }

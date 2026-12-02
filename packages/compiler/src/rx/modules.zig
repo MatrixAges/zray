@@ -130,7 +130,6 @@ fn validateAs(comptime Item: type, allocator: std.mem.Allocator, sources: []cons
 
 const Decode = struct {
     const rule = if (generated_graph) @import("generated_rx_register_graph_modules") else void;
-    const Slot = if (generated_graph) std.meta.Child(@FieldType(rule.zx_pending, "store_0")) else void;
 
     allocator: std.mem.Allocator,
     schemas: std.mem.Allocator,
@@ -138,7 +137,6 @@ const Decode = struct {
     sources: []const Source,
     row: usize = 0,
     reporter: dsl.Reporter = .{},
-    store_0: if (generated_graph) *Slot else void = undefined,
     fn run(self: *Decode, backing: std.mem.Allocator, selection: ?*Selection) dsl.Error!struct { []const usize, []const []const u8 } {
         if (comptime !generated_graph) return .{ &.{}, try self.seed() };
 
@@ -151,34 +149,33 @@ const Decode = struct {
 
         defer scratch.allocator().free(buckets);
 
-        const first: std.meta.Child(Slot) = .{ .row = 0, .path = null, .message = null };
-        var slot: Slot = &first;
-        self.store_0 = &slot;
-
         const input: std.meta.Child(rule.Input) = .{
             .source = @ptrCast(&source_paths),
             .count = self.sources.len,
             .buckets = buckets,
         };
 
-        const registered = rule.executeIn(self.allocator, &input, self) catch |err| switch (@as(anyerror, err)) {
+        const registered = rule.executeIn(self.allocator, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             error.InvalidDsl => return error.InvalidDsl,
             else => unreachable,
         };
 
+        for (registered.keys, 0..) |path, row| {
+            self.row = row;
+
+            try self.module(path);
+        }
+
+        if (registered.issue) |message| {
+            self.row = registered.keys.len;
+
+            return self.fail(message);
+        }
+
         const order = try DependencyGraph.validateGraph(self, backing, registered, selection);
 
         return .{ order, registered.keys };
-    }
-
-    pub fn commit(self: *Decode, pending: if (generated_graph) rule.zx_pending else void) dsl.Error!void {
-        const effect = pending.store_0 orelse return;
-
-        self.row = @intCast(effect.row);
-
-        if (effect.message) |message| return self.fail(message);
-        try self.module(effect.path.?);
     }
     fn seed(self: *Decode) dsl.Error![]const []const u8 {
         const normalized = try self.allocator.alloc([]const u8, self.sources.len);

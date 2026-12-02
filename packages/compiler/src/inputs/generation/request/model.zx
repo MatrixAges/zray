@@ -1,13 +1,30 @@
 import type { History } from "../../../rx/analysis/project/history/resident/exact"
+import type { Row as InterfaceRow } from "../../collection/interface/publish"
 import type { Document } from "../../fingerprint/model"
 import type { Time } from "../../snapshot/age"
 import type { Snapshot } from "../../snapshot/records/model"
 import type { Output as GenerationCatalog } from "./catalog"
-import type { Fingerprints, GenerationRegistration } from "./operation/model"
+import type {
+    Emission,
+    Fingerprints,
+    GenerationRegistration,
+    Preparation,
+    Read,
+    ReadResult
+} from "./operation/model"
 import type { Fields as PackageFields } from "./packages"
-import type { GenerationInterface, ObservedRoot, GenerationRoot } from "./paths"
+import type { GenerationInterface, GenerationRoot, ObservedRoot } from "./paths"
 
 export type { History } from "../../../rx/analysis/project/history/resident/exact"
+
+export enum Phase {
+    Done,
+    ReadRoots,
+    ReadInterfaces,
+    Restore,
+    Compile,
+    CompileFail
+}
 
 export type Input = {
     history: History,
@@ -58,30 +75,15 @@ export type Observation = {
     digest?: u8[]
 }
 
-export type Summary = {
-    text?: string,
-    failure?: u16
-}
-
 export type Analysis = {
     catalog: GenerationCatalog,
     registered: GenerationRegistration,
     fingerprints: Fingerprints
 }
 
-export type Prepared = Analysis & {
-    external: Document[]
-}
-
 export type Analyze = Analysis & {
     history: History,
     packages: PackageFields
-}
-
-export type Refresh = Analyze & {
-    stamp_path: string,
-    observed: bool,
-    current: bool
 }
 
 export type Load = Input.Pick("roots") & {
@@ -93,13 +95,51 @@ export type LoadStep = {
     row: u64
 }
 
-export type Prepare =
-    Input.Pick(
-        "packages",
-        "generator",
-        "manifest",
-        "partitions",
-        "interfaces"
-    ) & {
-        documents: Document[][]
-    }
+export type RootPlanStep = {
+    load: Load,
+    row: u64,
+    reads: Read[]
+}
+
+export type CatalogStage = {
+    observed: Observation,
+    batches: Document[][]
+}
+
+export type PlanStage = {
+    observed: Observation,
+    batches: Document[][],
+    catalog: GenerationCatalog,
+    rows: InterfaceRow[],
+    external_read: ReadResult
+}
+
+export type FinalizeStage = {
+    observed: Observation,
+    batches: Document[][],
+    external: Document[],
+    digest: u8[]
+}
+
+export type StepInput = {
+    input: Input,
+    catalog?: CatalogStage,
+    plan?: PlanStage,
+    finalize?: FinalizeStage
+}
+
+export type StepOutput = {
+    phase: Phase,
+    text?: string,
+    failure?: u16,
+    observed?: Observation,
+    root_reads?: Read[],
+    catalog?: GenerationCatalog,
+    interface_rows?: InterfaceRow[],
+    interface_read?: Read,
+    cached?: u64,
+    preparation?: Preparation,
+    emission?: Emission,
+    external?: Document[],
+    digest?: u8[]
+}

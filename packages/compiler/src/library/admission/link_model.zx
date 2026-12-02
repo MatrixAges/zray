@@ -1,16 +1,9 @@
 import type { Index } from "core/bytes/index/model"
 import type { TextColumn } from "memory"
 import type { Input as Entry } from "../entry/plan"
-import type { Output as InitializerPosition } from "./initializer_position"
 import type { Status } from "./model"
 
 export { Status } from "./model"
-
-export enum Step {
-    Bind,
-    Initializer,
-    Publish
-}
 
 export type Input = {
     names: TextColumn,
@@ -23,23 +16,17 @@ export type Cursor = Input & {
     status: Status
 }
 
-export type Initializers = {
-    source: u64,
-    position: u64,
-    owned: u64,
-    count: u64
+export type StepInput = {
+    input: Input,
+    cursor?: Cursor,
+    entry?: Entry
 }
 
-export type Request = {
-    step: Step,
-    source: u64,
-    initializer?: InitializerPosition,
+export type StepOutput = {
+    status: Status,
+    done: bool,
+    cursor?: Cursor,
+    source?: u64,
     append_body: bool,
     function_id?: u32
-}
-
-export type Operation = Request & {
-    count: u64,
-    owned: u64,
-    entry: Entry
 }

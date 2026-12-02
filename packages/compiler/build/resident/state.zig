@@ -57,7 +57,7 @@ pub fn init(io: std.Io, gpa: std.mem.Allocator) !Self {
 
     defer scratch.deinit();
 
-    return .{ .gpa = gpa, .digest = try @import("../generator_digest.zig").create(io, scratch.allocator()), .parse_cache = .{ .allocator = gpa, .keeps_replaced = true, .transactional = true }, .files = .{ .gpa = gpa }, .modules = .{ .gpa = gpa }, .emission = .init(gpa) };
+    return .{ .gpa = gpa, .digest = try @import("../generator_digest.zig").create(io, scratch.allocator()), .parse_cache = .{ .allocator = gpa, .keeps_replaced = true, .transactional = true }, .files = .{ .gpa = gpa }, .modules = .{ .gpa = gpa }, .emission = .init(std.heap.page_allocator) };
 }
 
 pub fn deinit(self: *Self) void {

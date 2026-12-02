@@ -3,8 +3,6 @@
 
     <Args in={Cache.Input} out={bool} />
 
-    <Store from="state" as="state" />
-
     <Call
         fn="../prefix"
         in={{
@@ -106,21 +104,13 @@
         <Return value={false} />
     </If>
 
-    <Call
-        fn="update_valid"
-        in={{
-            valid: $ctx.schedule.valid ?? $ctx.presence_step.present,
-            completed: []
-        }}
-        setter={[$store.state.objects]}
-    />
-
     <If on={$ctx.schedule.invalidate}>
         <Call
             module="publish"
             in={{
                 path: $ctx.fromText,
-                digests: $ctx.key_step.digests
+                digests: $ctx.key_step.digests,
+                valid: $ctx.schedule.valid ?? $ctx.presence_step.present
             }}
         />
     </If>
@@ -148,10 +138,9 @@
     <Call
         fn="update_valid"
         in={{
-            valid: $store.state.objects.valid,
+            valid: $ctx.schedule.valid ?? $ctx.presence_step.present,
             completed: $ctx.complete.completed
         }}
-        setter={[$store.state.objects]}
     />
 
     <Loop on={$in.row < $in.failures.length}>
@@ -169,7 +158,8 @@
         module="publish"
         in={{
             path: $ctx.fromText,
-            digests: $ctx.key_step.digests
+            digests: $ctx.key_step.digests,
+            valid: $ctx.update_valid
         }}
     />
 

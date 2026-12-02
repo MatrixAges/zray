@@ -4,21 +4,15 @@
 
     <Args in={Directory.Input} out={Files.Collected} />
 
-    <Store from="entries" as="entries" />
-
-    <Call
-        fn="clear_entries"
-        in={$store.entries.collected}
-        setter={[$store.entries.collected]}
-    />
-
     <Call fn="open_scan" in={$in} />
 
     <Loop on={$in.parents.length != 0}>
         <Call module="scan_level" />
     </Loop>
 
-    <Call fn="read_entries" in={$store.entries.collected} />
-
-    <Return value={$ctx.read_entries} />
+    <Return
+        value={{
+            levels: $ctx.scan_level.levels
+        }}
+    />
 </Module>

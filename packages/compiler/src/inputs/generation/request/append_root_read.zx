@@ -1,0 +1,20 @@
+import type { RootPlanStep } from "./model"
+import type { GenerationPath } from "./paths"
+
+export type Input = [RootPlanStep, GenerationPath[]]
+
+export type Output = RootPlanStep
+
+export default function (in: Input): Output {
+    const [step, files] = in
+
+    return {
+        load: step.load,
+        row: step.row + 1,
+        reads: step.reads.push({
+            root: step.load.roots[step.row].path,
+            files,
+            optional: false
+        })[0]
+    }
+}

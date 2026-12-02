@@ -3,22 +3,13 @@
 
     <Args in={Directory.Step} out={Directory.Step} />
 
-    <Store from="entries" as="entries" />
-
     <Call fn="open_level" in={$in} />
 
     <Loop on={$in.row < $in.step.parents.length}>
         <Call module="scan_parent" />
     </Loop>
 
-    <Call
-        fn="append_entries"
-        in={[
-            $store.entries.collected,
-            $ctx.scan_parent
-        ]}
-        setter={[$store.entries.collected]}
-    />
+    <Call fn="append_entries" />
 
     <Return value={$ctx.append_entries} />
 </Module>

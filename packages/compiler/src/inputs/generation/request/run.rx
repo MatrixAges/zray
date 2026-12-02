@@ -1,11 +1,203 @@
 <Module>
     <Type from="model" as="Request" />
 
-    <Args in={Request.Input} out={Request.Summary} />
+    <Args in={Request.StepInput} out={Request.StepOutput} />
+
+    <If on={$in.finalize != null}>
+        <If on={$in.finalize.observed.enabled}>
+            <Call fn="../stamp" in={$in.finalize.digest} />
+
+            <Call
+                fn="filesystem.writeText"
+                in={{
+                    path: $in.input.stamp_path,
+                    text: $ctx.stamp
+                }}
+            />
+        </If>
+
+        <If on={$in.finalize.observed.snapshot != null}>
+            <Call
+                module="../../snapshot/records/publish"
+                in={{
+                    target: $in.finalize.observed.snapshot,
+                    digest: $in.finalize.digest,
+                    batches: $in.finalize.batches,
+                    external: $in.finalize.external
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                phase: Request.Phase.Done,
+                text: ""
+            }}
+        />
+    </If>
+
+    <If on={$in.plan != null}>
+        <Call
+            fn="../../collection/interface/binding"
+            in={{
+                rows: $in.plan.rows,
+                ...$in.plan.external_read
+            }}
+        />
+
+        <Call
+            module="../../fingerprint/frame"
+            in={{
+                generator: $in.input.generator,
+                manifest: $in.input.manifest,
+                modules: $in.plan.catalog.modules,
+                interfaces: $ctx.binding.sources
+            }}
+        />
+
+        <Call
+            module="../../fingerprint/output"
+            in={{
+                frame: $ctx.frame.content,
+                partitions: $in.input.partitions,
+                sources: $in.plan.catalog.sources,
+                templates: $in.plan.catalog.templates
+            }}
+        />
+
+        <Call
+            module="current"
+            in={{
+                stamp_path: $in.input.stamp_path,
+                digest: $ctx.output,
+                enabled:
+                    $in.plan.observed.enabled &&
+                    $ctx.binding.registered.failure == null
+            }}
+        />
+
+        <If on={$ctx.current}>
+            <If on={$in.plan.observed.snapshot != null}>
+                <Call
+                    module="../../snapshot/records/publish"
+                    in={{
+                        target: $in.plan.observed.snapshot,
+                        digest: $ctx.output,
+                        batches: $in.plan.batches,
+                        external: $ctx.binding.documents
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    phase: Request.Phase.Done,
+                    text: ""
+                }}
+            />
+        </If>
+
+        <If on={$in.plan.observed.enabled}>
+            <Call fn="filesystem.unlinkIfExists" in={$in.input.stamp_path} />
+        </If>
+
+        <If on={$ctx.binding.registered.failure == null}>
+            <Call
+                fn="../../../rx/analysis/project/history/resident/exact"
+                in={[
+                    $in.input.history,
+                    $ctx.output
+                ]}
+            />
+
+            <If on={$ctx.exact != 0}>
+                <Return
+                    value={{
+                        phase: Request.Phase.Restore,
+                        cached: $ctx.exact,
+                        external: $ctx.binding.documents,
+                        digest: $ctx.output
+                    }}
+                />
+            </If>
+        </If>
+
+        <Call
+            module="analysis_inputs"
+            in={{
+                catalog: $in.plan.catalog,
+                registered: $ctx.binding.registered,
+                fingerprints: {
+                    digest: $ctx.output,
+                    ...$ctx.frame
+                },
+                history: $in.input.history,
+                packages: $in.input.packages
+            }}
+        />
+
+        <If on={$ctx.binding.registered.failure != null}>
+            <Return
+                value={{
+                    phase: Request.Phase.CompileFail,
+                    preparation: $ctx.analysis_inputs,
+                    failure: $ctx.binding.registered.failure
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                phase: Request.Phase.Compile,
+                preparation: $ctx.analysis_inputs,
+                emission: {
+                    fingerprints: {
+                        digest: $ctx.output,
+                        ...$ctx.frame
+                    },
+                    registered: $ctx.binding.registered
+                },
+                external: $ctx.binding.documents,
+                digest: $ctx.output
+            }}
+        />
+    </If>
+
+    <If on={$in.catalog != null}>
+        <Call fn="packages" in={$in.input.packages} />
+
+        <Call
+            fn="catalog"
+            in={{
+                batches: $in.catalog.batches,
+                packages: $ctx.packages
+            }}
+        />
+
+        <Call
+            fn="../../collection/interface/publish"
+            in={{
+                declarations: $in.input.interfaces,
+                sources: $ctx.catalog.sources
+            }}
+        />
+
+        <Return
+            value={{
+                phase: Request.Phase.ReadInterfaces,
+                catalog: $ctx.catalog,
+                interface_rows: $ctx.publish.rows,
+                interface_read: {
+                    files: $ctx.publish.files,
+                    optional: true
+                }
+            }}
+        />
+    </If>
 
     <Call
         module="observe"
-        in={$in.pick([
+        in={$in.input.pick([
             "write",
             "roots",
             "interfaces",
@@ -18,11 +210,11 @@
         ])}
     />
 
-    <If on={$in.write}>
+    <If on={$in.input.write}>
         <Call
             module="current"
             in={{
-                stamp_path: $in.stamp_path,
+                stamp_path: $in.input.stamp_path,
                 digest: $ctx.observe.digest,
                 enabled: true
             }}
@@ -31,68 +223,30 @@
         <If on={$ctx.current}>
             <Return
                 value={{
-                    text: "",
-                    failure: null
+                    phase: Request.Phase.Done,
+                    text: ""
                 }}
             />
         </If>
     </If>
 
     <Call
-        module="load"
+        fn="open_load"
         in={{
-            roots: $in.roots,
+            roots: $in.input.roots,
             observed: $ctx.observe
         }}
     />
 
-    <Call
-        module="prepare"
-        in={{
-            documents: $ctx.load,
-            packages: $in.packages,
-            generator: $in.generator,
-            manifest: $in.manifest,
-            partitions: $in.partitions,
-            interfaces: $in.interfaces
+    <Loop on={$in.row < $in.load.roots.length}>
+        <Call module="root_step" />
+    </Loop>
+
+    <Return
+        value={{
+            phase: Request.Phase.ReadRoots,
+            observed: $ctx.observe,
+            root_reads: $ctx.root_step.reads
         }}
     />
-
-    <Call
-        module="current"
-        in={{
-            stamp_path: $in.stamp_path,
-            digest: $ctx.prepare.fingerprints.digest,
-            enabled:
-                $ctx.observe.enabled && $ctx.prepare.registered.failure == null
-        }}
-    />
-
-    <Call
-        module="refresh"
-        in={{
-            catalog: $ctx.prepare.catalog,
-            history: $in.history,
-            packages: $in.packages,
-            registered: $ctx.prepare.registered,
-            fingerprints: $ctx.prepare.fingerprints,
-            stamp_path: $in.stamp_path,
-            observed: $ctx.observe.enabled,
-            current: $ctx.current
-        }}
-    />
-
-    <If on={$ctx.refresh.failure == null && $ctx.observe.snapshot != null}>
-        <Call
-            module="../../snapshot/records/publish"
-            in={{
-                target: $ctx.observe.snapshot,
-                digest: $ctx.prepare.fingerprints.digest,
-                batches: $ctx.load,
-                external: $ctx.prepare.external
-            }}
-        />
-    </If>
-
-    <Return value={$ctx.refresh} />
 </Module>

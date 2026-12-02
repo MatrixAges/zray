@@ -1,13 +1,51 @@
 <Module>
     <Type from="link_model" as="Link" />
+    <Type from="../entry/plan" as="Entry" />
 
-    <Args in={Link.Input} out={Link.Status} />
+    <Args in={Link.StepInput} out={Link.StepOutput} />
 
-    <Call fn="start" in={$in} />
+    <If on={$in.entry != null}>
+        <Call fn="../entry/plan" in={$in.entry} />
 
-    <Loop on={$in.row < $in.analyzed.length && $in.status == Link.Status.Accepted}>
-        <Call module="link_source" />
-    </Loop>
+        <If on={$ctx.plan.kind == Entry.Kind.Invalid}>
+            <Return
+                value={{
+                    status: Link.Status.InvalidEntry,
+                    done: true,
+                    append_body: false
+                }}
+            />
+        </If>
 
-    <Return value={$ctx.link_source.status} />
+        <If on={$ctx.plan.kind == Entry.Kind.Full}>
+            <Return
+                value={{
+                    status: Link.Status.Full,
+                    done: true,
+                    append_body: false
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                status: Link.Status.Accepted,
+                done: false,
+                append_body: $ctx.plan.kind == Entry.Kind.Body,
+                function_id: $ctx.plan.id
+            }}
+        />
+    </If>
+
+    <If on={$in.cursor != null}>
+        <Call module="validate_step" in={$in.cursor} />
+
+        <Return value={$ctx.validate_step} />
+    </If>
+
+    <Call fn="start" in={$in.input} />
+
+    <Call module="validate_step" />
+
+    <Return value={$ctx.validate_step} />
 </Module>

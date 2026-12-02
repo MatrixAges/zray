@@ -3,33 +3,7 @@
 
     <Args in={Registration.Request} out={Registration.Result} />
 
-    <Store from="registration" as="registration" />
-
     <Call fn="register" in={$in} />
-
-    <Call
-        fn="cursor"
-        in={[
-            $ctx.register.keys,
-            0
-        ]}
-    />
-
-    <Loop on={$in.row < $in.keys.length}>
-        <Call module="decode" />
-    </Loop>
-
-    <If on={$ctx.register.issue != null}>
-        <Call
-            fn="stage"
-            in={[
-                $ctx.register.keys.length,
-                null,
-                $ctx.register.issue
-            ]}
-            setter={[$store.registration.effect]}
-        />
-    </If>
 
     <Return value={$ctx.register} />
 </Module>

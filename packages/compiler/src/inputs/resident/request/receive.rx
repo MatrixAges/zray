@@ -2,35 +2,9 @@
     <Type from="../model" as="Protocol" />
     <Type from="fields" as="Fields" />
 
-    <Args in={void} out={Protocol.Envelope} />
+    <Args in={Fields.Raw} out={Protocol.Envelope} />
 
-    <Store from="stream" as="frame" />
-
-    <Call
-        fn="read"
-        in={Fields.Part.Identity}
-        setter={[$store.frame.operation]}
-    />
-
-    <Call fn="open" in={$store.frame.operation} />
-
-    <Loop on={$in.fields.length < $in.count}>
-        <Call module="next_field" />
-    </Loop>
-
-    <Call
-        fn="read"
-        in={Fields.Part.Options}
-        setter={[$store.frame.operation]}
-    />
-
-    <Call
-        fn="frame"
-        in={[
-            $ctx.next_field,
-            $store.frame.operation
-        ]}
-    />
+    <Call fn="frame" in={$in} />
 
     <Return value={$ctx.frame} />
 </Module>

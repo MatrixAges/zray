@@ -119,7 +119,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
     const selected = if (history.bodies_only) history.previous.?.modules else modules: {
         var reachable: []const ModuleSource = undefined;
 
-        var graph = try analysis.project.source_graph.build(resident.gpa, .{
+        var graph = try analysis.project.source_graph.build(std.heap.page_allocator, .{
             .entry = roots[0],
             .additional_roots = roots[1..],
             .modules = partitioned.modules,
@@ -143,8 +143,8 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         break :modules reachable;
     };
 
-    // Retired analysis epochs can release their pages without keeping large blocks in malloc.
-    const analysis_allocator = if (resident.request != null) std.heap.page_allocator else resident.gpa;
+    // Retired analysis epochs and temporary analysis/graph arenas release pages immediately back to the OS.
+    const analysis_allocator = std.heap.page_allocator;
 
     var analyzed = try analysis.project.infer(analysis_allocator, .{
         .entry = roots[0],
@@ -153,7 +153,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         .stores = partitioned.stores,
         .sources = inputs.sources,
         .project = project,
-        .scratch_allocator = resident.gpa,
+        .scratch_allocator = std.heap.page_allocator,
         .parse_cache = parse_cache,
         .history = history,
     });

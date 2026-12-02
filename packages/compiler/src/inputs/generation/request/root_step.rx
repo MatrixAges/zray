@@ -1,0 +1,23 @@
+<Module>
+    <Type from="model" as="Request" />
+
+    <Args in={Request.RootPlanStep} out={Request.RootPlanStep} />
+
+    <Call
+        module="root_paths"
+        in={$in.pick([
+            "load",
+            "row"
+        ])}
+    />
+
+    <Call
+        fn="append_root_read"
+        in={[
+            $in,
+            $ctx.root_paths
+        ]}
+    />
+
+    <Return value={$ctx.append_root_read} />
+</Module>
