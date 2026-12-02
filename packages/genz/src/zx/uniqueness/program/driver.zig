@@ -317,7 +317,7 @@ const Replay = struct {
     scratch: std.heap.ArenaAllocator,
     growth: Growth.Rows = undefined,
     pub fn advance(self: *Replay, ctx: *Context, cursor: *const Cursor, recovered: ?u32) Error!Scan.scanning.Output {
-        if (!self.scratch.reset(.retain_capacity)) return error.OutOfMemory;
+        if (!self.scratch.reset(.{ .retain_with_limit = 4 << 20 })) return error.OutOfMemory;
 
         const result = try Scan.advance(ctx, &ctx.memo.trace.?, self.scratch.allocator(), cursor, recovered);
 

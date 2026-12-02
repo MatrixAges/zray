@@ -3,33 +3,7 @@
 
     <Args in={Publish.Input} out={Publish.Output} />
 
-    <Store from="cache" as="cache" />
-
     <Call fn="fingerprint" in={$in} />
-
-    <If on={$ctx.fingerprint != null}>
-        <Call
-            fn="request"
-            in={{
-                name: $in.name,
-                key: $ctx.fingerprint
-            }}
-            setter={[$store.cache.lookup]}
-        />
-
-        <Call fn="cached_source" in={$store.cache.lookup} />
-
-        <If on={$ctx.cached_source != null}>
-            <Return
-                value={{
-                    source: $ctx.cached_source,
-                    name: $in.name,
-                    imports: $in.key.imports
-                }}
-            />
-        </If>
-    </If>
-
     <Call fn="render_imports" in={$in.key.imports} />
 
     <Return

@@ -256,7 +256,7 @@ pub const Pool = struct {
 
     /// Frees every result kept so far; only once drained.
     pub fn forget(self: *Pool) void {
-        for (self.workers) |*worker| _ = worker.kept.reset(.retain_capacity);
+        for (self.workers) |*worker| _ = worker.kept.reset(.{ .retain_with_limit = 4 << 20 });
     }
     fn start(self: *Pool) void {
         while (self.started < self.threads.len) : (self.started += 1) {
@@ -265,7 +265,7 @@ pub const Pool = struct {
     }
     fn work(self: *Pool, worker: *Worker) void {
         while (self.ring.take()) |index| {
-            _ = worker.scratch.reset(.retain_capacity);
+            _ = worker.scratch.reset(.{ .retain_with_limit = 4 << 20 });
 
             self.job.run(self.job.context, worker, index);
             self.ring.complete();

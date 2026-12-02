@@ -22,10 +22,12 @@ pub fn prepare(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.All
 pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!zx.ir.Program {
     if (!generated) return program;
 
+    _ = workspace;
+
     const ir = zx.ir;
     const plan = @import("generated_inline_prepare");
     const publish = @import("generated_inline_publish");
-    var scratch = zx.Arena.init(workspace);
+    var scratch = zx.Arena.init(std.heap.page_allocator);
 
     defer scratch.deinit();
 

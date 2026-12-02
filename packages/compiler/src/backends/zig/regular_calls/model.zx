@@ -56,8 +56,7 @@ export type Cursor = {
     groups: u64[],
     pending: u64[],
     first: bool,
-    wanted: bool[],
-    changes: Change[]
+    wanted: bool[]
 }
 
 export type ScanWork = {
@@ -68,17 +67,13 @@ export type ScanWork = {
     position: u64
 }
 
-export type Operation = {
-    ready: u64[],
+export type StepInput = {
+    request: Request,
+    cursor?: Cursor,
     generated: string[]
 }
 
-export type Change = {
-    position: u64,
-    source: string
-}
-
-export type Rendered = {
-    sources: string[],
-    changes: Change[]
+export type StepOutput = {
+    cursor: Cursor,
+    ready: u64[]
 }

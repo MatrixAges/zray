@@ -76,7 +76,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
     errdefer arena.deinit();
 
-    var publication_arena = std.heap.ArenaAllocator.init(allocator);
+    var publication_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer publication_arena.deinit();
 

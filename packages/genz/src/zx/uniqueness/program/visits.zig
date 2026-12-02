@@ -178,7 +178,7 @@ const Intake = struct {
             break :bound .{ .reads = &reads, .tables = &tables };
         } else null;
 
-        _ = scratch.reset(.retain_capacity);
+        _ = scratch.reset(.{ .retain_with_limit = 4 << 20 });
 
         const input: Input = .{
             .memo = if (persistent) &probe else null,

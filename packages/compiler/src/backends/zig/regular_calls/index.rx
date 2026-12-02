@@ -1,13 +1,68 @@
 <Module>
     <Type from="model" as="Calls" />
 
-    <Args in={Calls.Request} out={Calls.Change[]} />
+    <Args in={Calls.StepInput} out={Calls.StepOutput} />
 
-    <Call fn="build" in={$in} />
+    <Call fn="open" in={$in} />
 
-    <Loop on={$in.pending.length != 0}>
-        <Call module="advance" />
-    </Loop>
+    <If on={$ctx.open.pending.length == 0}>
+        <Return
+            value={{
+                cursor: $ctx.open,
+                ready: []
+            }}
+        />
+    </If>
 
-    <Return value={$ctx.advance.changes} />
+    <Call
+        fn="ranges"
+        in={{
+            sources: $ctx.open.sources,
+            first: $ctx.open.first
+        }}
+    />
+
+    <Call
+        module="scan_sources"
+        in={{
+            sources: $ctx.open.sources,
+            ranges: $ctx.ranges,
+            table: $ctx.open.table,
+            wanted: $ctx.open.wanted,
+            position: 0
+        }}
+    />
+
+    <Call
+        fn="select"
+        in={{
+            pending: $ctx.open.pending,
+            groups: $ctx.open.groups,
+            wanted: $ctx.scan_sources
+        }}
+    />
+
+    <If on={$ctx.select.wave == Calls.Wave.Converged}>
+        <Return
+            value={{
+                cursor: {
+                    ...$ctx.open,
+                    pending: []
+                },
+                ready: []
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            cursor: {
+                ...$ctx.open,
+                pending: $ctx.select.pending,
+                wanted: $ctx.scan_sources,
+                first: false
+            },
+            ready: $ctx.select.ready
+        }}
+    />
 </Module>

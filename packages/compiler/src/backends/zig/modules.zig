@@ -479,7 +479,7 @@ pub const Sources = struct {
 
             self.task.results[row] = if (cache_owned) .{ .source = source, .owned = source } else .{ .source = source };
 
-            self.scratch.reset(32 << 20);
+            self.scratch.reset(4 << 20);
         }
     };
     /// Sources of `jobs` in order: cached units are copied into one buffer, the rest are generated; the search, the copies
@@ -494,7 +494,7 @@ pub const Sources = struct {
         const sources = try owned.alloc([]const u8, count);
         const arenas = try temporary.alloc(std.heap.ArenaAllocator, zx.parallel.width());
 
-        for (arenas) |*arena| arena.* = .init(std.heap.smp_allocator);
+        for (arenas) |*arena| arena.* = .init(std.heap.page_allocator);
 
         defer for (arenas) |*arena| arena.deinit();
 
@@ -775,7 +775,8 @@ pub const Sources = struct {
     }
 
     const indexing = @import("generated_regular_calls_index");
-    const BuildInput = std.meta.Child(indexing.Input);
+    const StepInput = std.meta.Child(indexing.Input);
+    const BuildInput = std.meta.Child(@FieldType(StepInput, "request"));
 
     pub fn completeRegularCalls(owned: std.mem.Allocator, batch: *const Batch, roots: []const []const u8, initializers: []const File, units: []generating.FunctionUnit, sources: [][]const u8) generating.Error!void {
         if (comptime !generated) return @import("regular_calls_seed.zig").complete(owned, batch, roots, initializers, units, sources);
@@ -803,47 +804,38 @@ pub const Sources = struct {
             },
         };
 
-        var operation: RegularCalls.Store = &.{ .ready = &.{}, .generated = &.{} };
+        var cursor: @FieldType(StepInput, "cursor") = null;
+        var generated_sources: []const []const u8 = &.{};
 
-        var host: RegularCalls = .{
-            .owned = owned,
-            .temporary = temporary,
-            .batch = batch,
-            .units = units,
-            .store_0 = &operation,
-        };
+        while (true) {
+            const step_input: StepInput = .{
+                .request = &input,
+                .cursor = cursor,
+                .generated = generated_sources,
+            };
 
-        const changes = indexing.executeIn(temporary, &input, &host) catch |err| return generationError(err);
+            const step = indexing.executeIn(temporary, &step_input) catch |err| return generationError(err);
 
-        for (changes) |change| {
-            units[@intCast(change.position)].regular = true;
-            sources[@intCast(change.position)] = change.source;
-        }
-    }
+            if (step.ready.len == 0) break;
 
-    const RegularCalls = struct {
-        const Store = std.meta.Child(@FieldType(indexing.zx_pending, "store_0"));
-        const Operation = std.meta.Child(Store);
-        owned: std.mem.Allocator,
-        temporary: std.mem.Allocator,
-        batch: *const Batch,
-        units: []const generating.FunctionUnit,
-        store_0: *Store,
-        pub fn commit(self: *RegularCalls, pending: indexing.zx_pending) generating.Error!void {
-            const request = pending.store_0 orelse return;
-            const reply = try self.temporary.create(Operation);
-            reply.* = request.*;
-
-            reply.generated = try createJobs(self.owned, .{
-                .batch = self.batch,
-                .functions = self.units,
-                .positions = request.ready,
+            generated_sources = try createJobs(owned, .{
+                .batch = batch,
+                .functions = units,
+                .positions = step.ready,
                 .force_regular = true,
             });
 
-            self.store_0.* = reply;
+            for (step.ready, generated_sources) |pos, src| {
+                units[@intCast(pos)].regular = true;
+                sources[@intCast(pos)] = src;
+            }
+
+            if (step.cursor.pending.len == 0) break;
+
+            cursor = step.cursor;
         }
-    };
+    }
+
     const Publication = struct {
         pub const Result = struct { source: ?[]const u8, owned: ?[]u8 = null };
     };
@@ -906,9 +898,7 @@ pub const state = struct {
             .cached = bindings.cache != null,
         };
 
-        var lookup: Publication.Store = &.{ .name = "", .key = &.{}, .source = null };
-        var host: Publication = .{ .cache = bindings.cache, .store_0 = &lookup };
-        const plan = entry.executeIn(bindings.allocator, &input, &host) catch |err| return failure(err);
+        const plan = entry.executeIn(bindings.allocator, &input) catch |err| return failure(err);
 
         switch (plan.status) {
             .Ready => {},
@@ -923,17 +913,21 @@ pub const state = struct {
         const file = plan.file.?;
         const allocator = bindings.allocator;
 
-        const source = if (file.render) |render|
-            try renderState(allocator, bindings.temporary, render)
+        const source = if (file.cache_key) |key|
+            if (try bindings.cache.?.get(file.name, key[0..32].*)) |hit|
+                try allocator.dupe(u8, hit)
+            else blk: {
+                const rendered = try renderState(allocator, bindings.temporary, file.render.?);
+
+                bindings.cache.?.generated += 1;
+
+                try bindings.cache.?.put(file.name, key[0..32].*, rendered);
+
+                break :blk rendered;
+            }
+
         else
-            try allocator.dupe(u8, file.source.?);
-
-        if (file.cache_key) |key| {
-            const cache = bindings.cache.?;
-            cache.generated += 1;
-
-            try cache.put(file.name, key[0..32].*, source);
-        }
+            try renderState(allocator, bindings.temporary, file.render.?);
 
         return .{ .name = file.name, .source = source, .imports = file.imports };
     }
@@ -984,17 +978,7 @@ pub const state = struct {
     }
     const Publication = struct {
         const entry = @import("generated_publish_state");
-        const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
-        const Lookup = std.meta.Child(Store);
-        cache: ?*Cache,
-        store_0: *Store,
-        reply: Lookup = undefined,
-        pub fn commit(self: *Publication, pending: entry.zx_pending) std.mem.Allocator.Error!void {
-            const request = pending.store_0 orelse return;
-            self.reply = request.*;
-            self.reply.source = try self.cache.?.get(request.name, request.key[0..32].*);
-            self.store_0.* = &self.reply;
-        }
+
         fn appendFile(bundle: *Modules.Bundle, file: Modules.File) std.mem.Allocator.Error!void {
             const old = bundle.modules;
             const files = try bundle.arena.allocator().alloc(Modules.File, old.len + 1);
