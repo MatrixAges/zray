@@ -21,11 +21,11 @@ pub fn scan(io: std.Io, allocator: std.mem.Allocator, paths: std.mem.Allocator, 
     const width = if (stat and listing.bulk_metadata) 1 else @min(compiler.parallel.width(), listers);
     const arenas = try allocator.alloc(std.heap.ArenaAllocator, width);
 
-    for (arenas) |*arena| arena.* = .init(std.heap.smp_allocator);
+    for (arenas) |*arena| arena.* = .init(std.heap.page_allocator);
 
     defer for (arenas) |*arena| arena.deinit();
 
-    var levels = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
+    var levels = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer levels.deinit();
 
@@ -81,7 +81,7 @@ const DirectoryReader = struct {
 
 fn seedScan(io: std.Io, allocator: std.mem.Allocator, reader: *const DirectoryReader) ![]const Entry {
     const directory = inputs.directory;
-    var frontier: [2]std.heap.ArenaAllocator = @splat(.init(std.heap.smp_allocator));
+    var frontier: [2]std.heap.ArenaAllocator = @splat(.init(std.heap.page_allocator));
     var active: usize = 0;
     var parents: []const []const u8 = &.{""};
     var entries: std.ArrayList(Entry) = .empty;

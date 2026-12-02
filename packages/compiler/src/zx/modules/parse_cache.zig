@@ -246,7 +246,7 @@ fn prefetchInto(self: *Self, requests: Registered, output: []*const Entry) std.m
     defer self.allocator.free(staging);
     defer for (staging) |*arena| arena.deinit();
     @memset(results, null);
-    @memset(staging, .init(std.heap.smp_allocator));
+    @memset(staging, .init(std.heap.page_allocator));
 
     var work: ParseWork = .{
         .cache = self,

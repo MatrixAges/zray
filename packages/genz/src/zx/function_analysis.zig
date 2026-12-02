@@ -147,7 +147,7 @@ pub fn createRememberedConcurrent(backing: std.mem.Allocator, program: ir.Progra
 }
 
 fn createWithConcurrency(backing: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, memo: ?*Uniqueness.Memo, comptime concurrent: bool) std.mem.Allocator.Error!Owned {
-    var arena = std.heap.ArenaAllocator.init(backing);
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     errdefer arena.deinit();
 

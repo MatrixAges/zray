@@ -22,7 +22,7 @@ pub const Window = struct { first: usize, end: usize };
 
 arenas: []std.heap.ArenaAllocator = &.{},
 /// Holds the prepared bindings of the current run.
-bindings: std.heap.ArenaAllocator = .init(std.heap.smp_allocator),
+bindings: std.heap.ArenaAllocator = .init(std.heap.page_allocator),
 items: std.MultiArrayList(Item) = .empty,
 const Item = struct {
     position: u64,
@@ -52,7 +52,7 @@ fn initArenas(self: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error
 
     self.arenas = try allocator.alloc(std.heap.ArenaAllocator, zx.parallel.width());
 
-    for (self.arenas) |*arena| arena.* = .init(std.heap.smp_allocator);
+    for (self.arenas) |*arena| arena.* = .init(std.heap.page_allocator);
 }
 
 pub fn deinit(self: *Self) void {

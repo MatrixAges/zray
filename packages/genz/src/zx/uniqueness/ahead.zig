@@ -206,7 +206,7 @@ pub const Pool = struct {
         const workers = try allocator.alloc(Worker, cores);
         const ring = try Ring.init(allocator);
 
-        for (workers) |*worker| worker.* = .{ .lasting = .init(std.heap.smp_allocator), .scratch = .init(std.heap.smp_allocator), .kept = .init(std.heap.smp_allocator) };
+        for (workers) |*worker| worker.* = .{ .lasting = .init(std.heap.page_allocator), .scratch = .init(std.heap.page_allocator), .kept = .init(std.heap.page_allocator) };
 
         return .{ .workers = workers, .threads = try allocator.alloc(std.Thread, cores - 1), .ring = ring };
     }

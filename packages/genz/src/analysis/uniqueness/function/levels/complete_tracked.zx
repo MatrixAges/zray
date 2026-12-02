@@ -1,0 +1,68 @@
+import finish from "./finish"
+import materialize from "./materialize"
+import { Operation } from "./model"
+import unique from "./unique"
+
+import type { Context, Request, TrackedOutput as Output } from "./model"
+
+export type Input = {
+    context: Context,
+    request: Request,
+    destination?: u64,
+    operation: Operation,
+    linear_root: u32,
+    empty: bool,
+    result: Output
+}
+
+export default function (in: Input): Output {
+    const result = in.result
+
+    const unchanged = in.operation == Operation.Pass && !unique(result.value)
+
+    const raw = match {
+        unchanged => result.value,
+        _ => finish({
+            context: in.context,
+            ...in.pick([
+                "operation",
+                "linear_root",
+                "empty"
+            ]),
+            slot: in.request.slot,
+            value: result.value
+        })
+    }
+
+    const demanded = !in.request.raw &&
+        (in.context.normalized.count != 0 || in.context.renewed.count != 0)
+
+    const value = match {
+        demanded => materialize({
+            context: in.context,
+            ...in.request.pick([
+                "node",
+                "slot"
+            ]),
+            value: raw
+        }),
+        _ => raw
+    }
+
+    const slot_deps: u64[] = match {
+        in.destination == null || in.destination >= result.slot_deps.length =>
+            result.slot_deps,
+        _ => result.slot_deps.with(in.destination, result.dep_mask)
+    }
+
+    return {
+        known: match {
+            in.destination == null => result.known,
+            _ => result.known.with(in.destination, value)
+        },
+        reads: result.reads,
+        value,
+        slot_deps,
+        dep_mask: result.dep_mask
+    }
+}

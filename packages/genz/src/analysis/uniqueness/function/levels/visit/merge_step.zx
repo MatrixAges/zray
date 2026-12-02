@@ -1,0 +1,32 @@
+import integers from "std:integer"
+
+import meet from "../meet"
+
+import type { Knowledge, TrackedOutput as Output } from "../model"
+
+export type Input = {
+    value: Knowledge,
+    mask: u64,
+    output: Output,
+    apply: bool
+}
+
+export default function (in: Input): Output {
+    const dep_mask = integers.orBits(in.mask, in.output.dep_mask)
+
+    if (!in.apply) {
+        return {
+            ...in.output,
+            dep_mask
+        }
+    }
+
+    return {
+        ...in.output,
+        value: meet({
+            left: in.value,
+            right: in.output.value
+        }),
+        dep_mask
+    }
+}

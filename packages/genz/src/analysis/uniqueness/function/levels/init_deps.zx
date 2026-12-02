@@ -1,0 +1,66 @@
+import integers from "std:integer"
+
+import type { Repetition } from "./closure_model"
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    repetitions: Repetition[]
+}
+
+export type Output = {
+    slot_deps: u64[],
+    item_deps: u64[],
+    item_offsets: u64[]
+}
+
+export default function (in: Input): Output {
+    const empty: u64[] = []
+    const zero: u64 = 0
+
+    const slot_deps = loop({
+        values: empty,
+        index: 0
+    }, {
+        while: current => current.index < in.state.known.length,
+        next: current => {
+            current.values = current.values.push(zero)[0]
+            current.index += 1
+        },
+        return: state => state.values
+    })
+
+    const offsets_result = loop({
+        offsets: empty,
+        total: zero,
+        index: 0
+    }, {
+        while: current => current.index < in.repetitions.length,
+        next: current => {
+            const owner = integers.widen(in.repetitions[current.index].owner)
+            const count = in.state.carried[owner].length
+
+            current.offsets = current.offsets.push(current.total)[0]
+            current.total += count
+            current.index += 1
+        }
+    })
+
+    const item_deps = loop({
+        values: empty,
+        index: 0
+    }, {
+        while: current => current.index < offsets_result.total,
+        next: current => {
+            current.values = current.values.push(zero)[0]
+            current.index += 1
+        },
+        return: state => state.values
+    })
+
+    return {
+        slot_deps,
+        item_deps,
+        item_offsets: offsets_result.offsets
+    }
+}

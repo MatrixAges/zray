@@ -56,7 +56,7 @@ pub const Context = struct {
         reverse: TopologyPlan,
     };
     pub fn roundMemory(self: *Context) std.mem.Allocator {
-        if (self.round_memory == null) self.round_memory = .init(self.workspace);
+        if (self.round_memory == null) self.round_memory = .init(std.heap.page_allocator);
 
         return self.round_memory.?.allocator();
     }
@@ -110,7 +110,7 @@ pub fn analyzeConcurrent(allocator: std.mem.Allocator, workspace: std.mem.Alloca
 }
 
 fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool, persistent: ?*Memo, comptime concurrent: bool) std.mem.Allocator.Error!Result {
-    var scratch = std.heap.ArenaAllocator.init(workspace);
+    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer scratch.deinit();
 
@@ -167,9 +167,11 @@ fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Alloc
 /// The plan of an entry body analyzed on its own, as a host entry into functions planned for another program: no
 /// callee summary is known, so only the body's own appends and growth copies count.
 pub fn analyzeEntry(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, basis: *const Basis) std.mem.Allocator.Error!Plan {
+    _ = workspace;
+
     if (program.type_only) return .{ .flags = &.{} };
 
-    var scratch = std.heap.ArenaAllocator.init(workspace);
+    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer scratch.deinit();
 

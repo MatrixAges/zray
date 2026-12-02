@@ -1,0 +1,35 @@
+import index from "./slot_index"
+import visit from "./visit_tracked"
+
+import type { Context, Request, State, TrackedOutput as Output } from "./model"
+
+export type Input = {
+    context: Context,
+    state: State,
+    slot_deps: u64[],
+    request: Request
+}
+
+export default function (in: Input): Output {
+    const destination = match {
+        in.request.raw => null,
+        _ => index({
+            first: in.context.body.facts.usage.plan.slot_first,
+            symbols: in.context.body.symbols,
+            node: in.request.node,
+            slot: in.request.slot
+        })
+    }
+
+    return visit({
+        environment: {
+            context: in.context,
+            carried: in.state.carried
+        },
+        known: in.state.known,
+        reads: in.state.reads,
+        slot_deps: in.slot_deps,
+        request: in.request,
+        destination
+    })
+}

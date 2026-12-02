@@ -1,0 +1,240 @@
+import complete from "./complete_tracked"
+import { Knowledge } from "./model"
+import read from "./read"
+import index from "./slot_index"
+import carriedInfo from "./visit/carried_info"
+import childTarget from "./visit/child_target"
+import mergeStep from "./visit/merge_step"
+import resolve from "./visit/resolve"
+import rightNode from "./visit/right_node"
+
+import type {
+    Environment,
+    Read,
+    Request,
+    TrackedOutput as Output
+} from "./model"
+
+export type Input = {
+    environment: Environment,
+    known: Knowledge[],
+    reads: Read[],
+    slot_deps: u64[],
+    request: Request,
+    destination?: u64
+}
+
+export default function visit(in: Input): Output {
+    const context = in.environment.context
+    const body = context.body
+
+    const { request, destination } = in
+
+    const cached = destination == null ? Knowledge.Unknown : in.known[destination]
+
+    if (cached != Knowledge.Unknown) {
+        const dep_mask: u64 = match {
+            destination != null && destination < in.slot_deps.length =>
+                in.slot_deps[destination],
+            _ => 0
+        }
+
+        return {
+            known: in.known,
+            reads: in.reads,
+            value: cached,
+            slot_deps: in.slot_deps,
+            dep_mask
+        }
+    }
+
+    const dependency = resolve({
+        body,
+        function_index: context.function_index,
+        request
+    })
+
+    const carried = carriedInfo({
+        carried: in.environment.carried,
+        carried_node: dependency.carried_node,
+        fallback: dependency.value,
+        slot: request.slot
+    })
+
+    const expressions = body.expressions
+
+    const child = childTarget({
+        expressions,
+        iteration_owner: dependency.iteration_owner,
+        child_node: dependency.child_node
+    })
+
+    const slots = {
+        first: body.facts.usage.plan.slot_first,
+        symbols: body.symbols
+    }
+
+    const zero_mask: u64 = 0
+
+    const first: Output = match {
+        child != null => visit({
+            environment: in.environment,
+            known: in.known,
+            reads: in.reads,
+            slot_deps: in.slot_deps,
+            request: {
+                node: child,
+                slot: dependency.child_slot,
+                raw: false
+            },
+            destination: index({
+                ...slots,
+                node: child,
+                slot: dependency.child_slot
+            })
+        }),
+        dependency.read_table != null => {
+            known: in.known,
+            ...read({
+                context,
+                reads: in.reads,
+                table: dependency.read_table,
+                function_index: dependency.read_function,
+                slot: request.slot
+            }),
+            slot_deps: in.slot_deps,
+            dep_mask: zero_mask
+        },
+        _ => {
+            known: in.known,
+            reads: in.reads,
+            value: carried.value,
+            slot_deps: in.slot_deps,
+            dep_mask: zero_mask
+        }
+    }
+
+    const completion = {
+        context,
+        request,
+        destination,
+        ...dependency.pick([
+            "operation",
+            "linear_root",
+            "empty"
+        ])
+    }
+
+    const initial = mergeStep({
+        value: carried.value,
+        mask: carried.mask,
+        output: first,
+        apply: dependency.carried_node != null && child != null
+    })
+
+    const leaf = (
+        - child == null
+        - and !dependency.paired
+        - and dependency.arms_count == 0
+    )
+
+    if (leaf) {
+        return complete({
+            ...completion,
+            result: initial
+        })
+    }
+
+    const initial_value = initial.value
+    const initial_mask = initial.dep_mask
+
+    const right_node: u32? = match {
+        !dependency.paired => null,
+        _ => rightNode({
+            table: expressions,
+            node: request.node
+        })
+    }
+
+    const right = match {
+        right_node == null => initial,
+        _ => visit({
+            environment: in.environment,
+            ...initial.pick([
+                "known",
+                "reads",
+                "slot_deps"
+            ]),
+            request: {
+                node: right_node,
+                slot: request.slot,
+                raw: false
+            },
+            destination: index({
+                ...slots,
+                node: right_node,
+                slot: request.slot
+            })
+        })
+    }
+
+    const paired = mergeStep({
+        value: initial_value,
+        mask: initial_mask,
+        output: right,
+        apply: dependency.paired
+    })
+
+    const environment = in.environment
+    const results = expressions.match_results
+    const first_arm = dependency.arms_first
+    const arm_count = dependency.arms_count
+    const slot = request.slot
+
+    const result = loop({
+        ...paired,
+        cursor: 0
+    }, {
+        while: state => state.cursor < arm_count,
+        next: state => {
+            const node = results[first_arm + state.cursor]
+
+            const arm = visit({
+                environment,
+                ...state.pick([
+                    "known",
+                    "reads",
+                    "slot_deps"
+                ]),
+                request: {
+                    node,
+                    slot,
+                    raw: false
+                },
+                destination: index({
+                    ...slots,
+                    node,
+                    slot
+                })
+            })
+
+            state = {
+                ...mergeStep({
+                    value: state.value,
+                    mask: state.dep_mask,
+                    output: arm,
+                    apply: true
+                }),
+                cursor: state.cursor + 1
+            }
+        },
+        return: state => state.omit([
+            "cursor"
+        ])
+    })
+
+    return complete({
+        ...completion,
+        result
+    })
+}

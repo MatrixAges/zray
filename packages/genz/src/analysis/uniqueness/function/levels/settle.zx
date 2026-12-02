@@ -1,10 +1,13 @@
 import integers from "std:integer"
 
+import carriedBit from "./carried_bit"
 import entering from "./entering"
+import initDeps from "./init_deps"
 import invalidate from "./invalidate"
 import meet from "./meet"
 import { Knowledge } from "./model"
-import query from "./query"
+import queryTracked from "./query_tracked"
+import settleSimple from "./settle_simple"
 
 import type { Settlement as Input } from "./closure_model"
 import type { State as Output } from "./model"
@@ -14,8 +17,23 @@ export default function (in: Input): Output {
         return in.state
     }
 
+    if (in.repetitions.length == 1) {
+        return settleSimple(in)
+    }
+
+    const deps = initDeps({
+        state: in.state,
+        repetitions: in.repetitions
+    })
+
+    const item_offsets = deps.item_offsets
+    const zero_mask: u64 = 0
+
     const result = loop({
         state: in.state,
+        slot_deps: deps.slot_deps,
+        item_deps: deps.item_deps,
+        active_mask: zero_mask,
         changed: true,
         first: true
     }, {
@@ -23,27 +41,32 @@ export default function (in: Input): Output {
         next: current => {
             const round = loop({
                 state: current.state,
+                slot_deps: current.slot_deps,
+                item_deps: current.item_deps,
                 index: 0,
-                changed: false
+                changed_mask: zero_mask
             }, {
                 while: scan => scan.index < in.repetitions.length,
                 next: scan => {
                     const repetition = in.repetitions[scan.index]
                     const computed_owner = integers.widen(repetition.owner)
-
                     const row = scan.state.carried[computed_owner]
 
                     const slots_initial = {
                         state: scan.state,
+                        slot_deps: scan.slot_deps,
+                        item_deps: scan.item_deps,
                         slot: 0,
-                        changed: false
+                        changed_mask: zero_mask
                     }
 
                     const slots_scope = {
                         context: in.context,
                         repetition,
                         size: row.length,
-                        first: current.first
+                        first: current.first,
+                        active_mask: current.active_mask,
+                        dep_offset: item_offsets[scan.index]
                     }
 
                     const slots = loop(slots_initial, {
@@ -54,14 +77,24 @@ export default function (in: Input): Output {
                                 integers.widen(slots_scope.repetition.owner)
                             const previous =
                                 item.state.carried[owner][item.slot]
+                            const dep_idx = slots_scope.dep_offset + item.slot
+                            const row_deps = item.item_deps[dep_idx]
 
-                            if (
+                            const active =
                                 slots_scope.first ||
-                                    previous != Knowledge.Deferred
-                            ) {
-                                const before = query({
+                                (
+                                    previous != Knowledge.Deferred &&
+                                        integers.andBits(
+                                            row_deps,
+                                            slots_scope.active_mask
+                                        ) != 0
+                                )
+
+                            if (active) {
+                                const before = queryTracked({
                                     context: slots_scope.context,
                                     state: item.state,
+                                    slot_deps: item.slot_deps,
                                     request: {
                                         node: slots_scope.repetition.initial,
                                         slot,
@@ -87,6 +120,11 @@ export default function (in: Input): Output {
                                     right: start
                                 })
 
+                                const self_bit = carriedBit({
+                                    owner: slots_scope.repetition.owner,
+                                    slot
+                                })
+
                                 if (
                                     !slots_scope.first &&
                                         after_start == Knowledge.Deferred
@@ -101,11 +139,20 @@ export default function (in: Input): Output {
                                             )
                                         )
                                     }
-                                    item.changed = true
+                                    item.slot_deps = before.slot_deps
+                                    item.item_deps[dep_idx] = integers.orBits(
+                                        row_deps,
+                                        before.dep_mask
+                                    )
+                                    item.changed_mask = integers.orBits(
+                                        item.changed_mask,
+                                        self_bit
+                                    )
                                 } else {
-                                    const body = query({
+                                    const body = queryTracked({
                                         context: slots_scope.context,
                                         state: before_state,
+                                        slot_deps: before.slot_deps,
                                         request: {
                                             node: slots_scope.repetition.body,
                                             slot,
@@ -118,6 +165,14 @@ export default function (in: Input): Output {
                                         right: body.value
                                     })
 
+                                    item.slot_deps = body.slot_deps
+                                    item.item_deps[dep_idx] = integers.orBits(
+                                        row_deps,
+                                        integers.orBits(
+                                            before.dep_mask,
+                                            body.dep_mask
+                                        )
+                                    )
                                     item.state = {
                                         known: body.known,
                                         carried: before_state.carried,
@@ -135,7 +190,10 @@ export default function (in: Input): Output {
                                                 )
                                             )
                                         }
-                                        item.changed = true
+                                        item.changed_mask = integers.orBits(
+                                            item.changed_mask,
+                                            self_bit
+                                        )
                                     }
                                 }
                             }
@@ -145,19 +203,28 @@ export default function (in: Input): Output {
                     })
 
                     scan.state = slots.state
-                    scan.changed = scan.changed || slots.changed
+                    scan.slot_deps = slots.slot_deps
+                    scan.item_deps = slots.item_deps
+                    scan.changed_mask =
+                        integers.orBits(scan.changed_mask, slots.changed_mask)
                     scan.index += 1
                 }
             })
 
-            current.state = match {
-                round.changed => {
-                    ...round.state,
-                    known: invalidate(round.state.known)
-                },
-                _ => round.state
+            const invalid = invalidate({
+                known: round.state.known,
+                slot_deps: round.slot_deps,
+                mask: round.changed_mask
+            })
+
+            current.state = {
+                ...round.state,
+                known: invalid.known
             }
-            current.changed = round.changed
+            current.slot_deps = invalid.slot_deps
+            current.item_deps = round.item_deps
+            current.active_mask = round.changed_mask
+            current.changed = round.changed_mask != 0
             current.first = false
         }
     })

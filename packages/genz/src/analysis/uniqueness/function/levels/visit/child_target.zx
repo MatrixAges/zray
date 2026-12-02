@@ -1,0 +1,22 @@
+import integers from "std:integer"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    iteration_owner?: u32,
+    child_node?: u32
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    return match {
+        in.iteration_owner == null => in.child_node,
+        in.expressions.iteration_postconditions[integers.widen(
+            in.iteration_owner
+        )] =>
+            null,
+        _ => in.expressions.iteration_initials[integers.widen(in.iteration_owner)]
+    }
+}

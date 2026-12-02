@@ -492,7 +492,7 @@ pub const Workers = struct {
         pub fn init(io: std.Io, allocator: std.mem.Allocator, jobs: usize) std.mem.Allocator.Error!Arenas {
             const items = try allocator.alloc(std.heap.ArenaAllocator, @max(@min(std.Thread.getCpuCount() catch 1, jobs), 1));
 
-            for (items) |*arena| arena.* = .init(std.heap.smp_allocator);
+            for (items) |*arena| arena.* = .init(std.heap.page_allocator);
 
             return .{ .io = io, .items = items };
         }

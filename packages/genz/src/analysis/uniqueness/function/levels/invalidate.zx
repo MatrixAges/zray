@@ -1,19 +1,43 @@
+import integers from "std:integer"
+
 import { Knowledge } from "./model"
 
-export type Input = Knowledge[]
+export type Input = {
+    known: Knowledge[],
+    slot_deps: u64[],
+    mask: u64
+}
 
-export type Output = Input
+export type Output = {
+    known: Knowledge[],
+    slot_deps: u64[]
+}
 
 export default function (in: Input): Output {
+    if (in.mask == 0) {
+        return {
+            known: in.known,
+            slot_deps: in.slot_deps
+        }
+    }
+
     return loop({
-        values: in,
+        values: in.known,
+        deps: in.slot_deps,
         index: 0
     }, {
         while: current => current.index < current.values.length,
         next: current => {
-            current.values[current.index] = Knowledge.Unknown
+            if (integers.andBits(current.deps[current.index], in.mask) != 0) {
+                current.values[current.index] = Knowledge.Unknown
+                current.deps[current.index] = 0
+            }
+
             current.index += 1
         },
-        return: state => state.values
+        return: state => {
+            known: state.values,
+            slot_deps: state.deps
+        }
     })
 }

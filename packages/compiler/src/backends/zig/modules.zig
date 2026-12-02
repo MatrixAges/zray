@@ -555,24 +555,30 @@ pub const Sources = struct {
 
                 try frame.generate(gen_count, pending);
 
-                const pub_sources = zx.memory.borrowReadColumn(?[]const u8, "source", frame.results);
+                if (pending) |positions| {
+                    for (positions, frame.results) |row, result| {
+                        sources[@intCast(row)] = result.owned.?;
+                    }
 
-                const publication: Workflow.Published = .{
-                    .items = zx.columns.pointer(@FieldType(Workflow.Published, "items"), @as(*const zx.memory.ReadColumn, &pub_sources)),
-                    .count = frame.results.len,
-                    .limit = std.math.maxInt(usize),
-                    .positions = pending,
-                    .reused = null,
-                };
+                    try frame.commit(positions);
+                } else {
+                    const pub_sources = zx.memory.borrowReadColumn(?[]const u8, "source", frame.results);
 
-                const res = Workflow.entry.executeIn(buffered.allocator(), &.{
-                    .lookup = null,
-                    .publication = &publication,
-                }) catch |err| return generationError(err);
+                    const publication: Workflow.Published = .{
+                        .items = zx.columns.pointer(@FieldType(Workflow.Published, "items"), @as(*const zx.memory.ReadColumn, &pub_sources)),
+                        .count = frame.results.len,
+                        .limit = std.math.maxInt(usize),
+                        .positions = null,
+                        .reused = null,
+                    };
 
-                try frame.copy(res.packing.?.*);
+                    const res = Workflow.entry.executeIn(buffered.allocator(), &.{
+                        .lookup = null,
+                        .publication = &publication,
+                    }) catch |err| return generationError(err);
 
-                if (pending) |positions| try frame.commit(positions);
+                    try frame.copy(res.packing.?.*);
+                }
             }
 
             return sources;
