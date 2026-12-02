@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { type_id_u8, type_id_u64, type_id_string, type_id_void } from "core/const"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -18,16 +19,28 @@ export default function (in: Input): Output {
     const context = in.context
     const expressions = context.expressions
     const table = context.table
-    const source_index = integers.widen(expressions.collection_targets[in.payload])
+
+    const source_index =
+        integers.widen(
+            expressions.extra[integers.widen(
+                expressions.lhs[in.payload]
+            ) + 1]
+        )
 
     if (source_index >= context.index) {
         return false
     }
 
-    const operation = expressions.collection_kinds[in.payload]
+    const operation =
+        decodeCollectionKind(
+            expressions.extra[integers.widen(
+                expressions.lhs[in.payload]
+            )]
+        )
+
     const source_id = expressions.types[source_index]
     const source_type = integers.widen(source_id)
-    const count = integers.widen(expressions.collection_count[in.payload])
+    const count = integers.widen(expressions.rhs[in.payload])
 
     if (kind(table.kinds[source_type]) != Kind.List) {
         return false
@@ -69,7 +82,7 @@ export default function (in: Input): Output {
 
     const arguments = loop({
         context,
-        first: integers.widen(expressions.collection_first[in.payload]),
+        first: integers.widen(expressions.lhs[in.payload]) + 2,
         count,
         operation,
         element,
@@ -87,7 +100,7 @@ export default function (in: Input): Output {
             const context = current.context
 
             const id =
-                context.expressions.collection_arguments[current.first + current.index]
+                context.expressions.extra[current.first + current.index]
             const valid_argument = typed({
                 expressions: context.expressions,
                 index: context.index,

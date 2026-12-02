@@ -8,18 +8,12 @@ export default function (in: Input): Output {
     const [request, object, definitions] = in
     const { columns, payload } = request
 
-    const count = match object {
-        true => columns.object_count[payload],
-        _ => columns.sequence_count[payload]
-    }
+    const count = integers.widen(columns.rhs[payload])
+    const base = integers.widen(columns.lhs[payload])
+    const first = object ? base + 1 : base
 
-    const first = match object {
-        true => columns.object_first[payload],
-        _ => columns.sequence_first[payload]
-    }
-
-    const watched = match object {
-        true => columns.object_evaluation_count[payload],
+    const watched = match {
+        object => integers.widen(columns.extra[base]),
         _ => 0
     }
 
@@ -27,9 +21,9 @@ export default function (in: Input): Output {
         ...request,
         object,
         field: 0,
-        first: integers.widen(first),
-        end: integers.widen(count) + integers.widen(watched),
-        watch_end: integers.widen(watched),
+        first,
+        end: count + watched,
+        watch_end: watched,
         safe: smt_true,
         fields: [],
         definitions

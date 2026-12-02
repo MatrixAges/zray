@@ -10,7 +10,6 @@ export default function (in: Input): Output {
     const { expressions, id } = in
 
     const row = integers.widen(id)
-    const payload = integers.widen(expressions.payloads[row])
     const kind = expressions.kinds[row]
 
     const target = {
@@ -23,20 +22,28 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Object) {
-        const first = integers.widen(expressions.object_first[payload])
-        const count = integers.widen(expressions.object_count[payload])
+        const first = integers.widen((expressions.lhs[row] + 1))
+        const count = integers.widen(expressions.rhs[row])
 
         return {
             ...target,
             mode: Mode.Object,
             operands: borrowU32Range(
-                expressions.object_evaluation_values,
-                integers.widen(expressions.object_evaluation_first[payload]),
-                integers.widen(expressions.object_evaluation_count[payload])
+                expressions.extra,
+                integers.widen(
+                    (
+                        expressions.lhs[row] + 1 + 2 * expressions.rhs[row]
+                    )
+                ),
+                integers.widen(
+                    expressions.extra[integers.widen(
+                        expressions.lhs[row]
+                    )]
+                )
             ),
-            fields: borrowU32Range(expressions.object_field_values, first, count),
+            fields: borrowU32Range(expressions.extra, first + count, count),
             field_indices:
-                borrowU32Range(expressions.object_field_indices, first, count)
+                borrowU32Range(expressions.extra, first, count)
         }
     }
 
@@ -44,9 +51,9 @@ export default function (in: Input): Output {
         ...target,
         mode: kind == ExpressionKind.List ? Mode.List : Mode.Tuple,
         operands: borrowU32Range(
-            expressions.sequence_items,
-            integers.widen(expressions.sequence_first[payload]),
-            integers.widen(expressions.sequence_count[payload])
+            expressions.extra,
+            integers.widen(expressions.lhs[row]),
+            integers.widen(expressions.rhs[row])
         ),
         fields: null,
         field_indices: []

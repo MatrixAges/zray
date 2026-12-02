@@ -15,8 +15,8 @@ export default function (in: Input): Output {
     if (in.index < in.count) {
         const position = integers.widen(in.first) + integers.widen(in.index)
 
-        if (in.expressions.object_field_indices[position] == in.index) {
-            return in.expressions.object_field_values[position]
+        if (in.expressions.extra[position] == in.index) {
+            return in.expressions.extra[position + integers.widen(in.count)]
         }
     }
 
@@ -32,10 +32,11 @@ export default function (in: Input): Output {
             const position = integers.widen(in.first) + state.position
 
             if (
-                in.expressions.object_field_indices[position] ==
+                in.expressions.extra[position] ==
                     in.index
             ) {
-                state.value = in.expressions.object_field_values[position]
+                state.value =
+                    in.expressions.extra[position + integers.widen(in.count)]
             }
 
             state.position += 1

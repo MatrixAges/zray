@@ -5,13 +5,7 @@ import type { Expressions } from "core/expression_table/model"
 import type { Input as Comparator } from "./model"
 
 export type Rows = Expressions.Pick(
-    "types",
-    "payloads",
-    "transform_bodies",
-    "transform_targets",
-    "transform_parameters",
-    "transform_first",
-    "transform_count"
+    "types", "lhs", "extra", "rhs"
 )
 
 export type Input = Comparator.Omit(
@@ -28,9 +22,16 @@ export type Output = Comparator
 
 export default function (in: Input): Output {
     const rows = in.expressions
-    const payload = integers.widen(rows.payloads[integers.widen(in.transform)])
-    const target = rows.transform_targets[payload]
-    const body = rows.transform_bodies[payload]
+
+    const target =
+        rows.extra[integers.widen(rows.lhs[integers.widen(
+            in.transform
+        )]) + 1]
+
+    const body =
+        rows.extra[integers.widen(rows.lhs[integers.widen(
+            in.transform
+        )]) + 2]
 
     return {
         ...in.omit([
@@ -38,9 +39,9 @@ export default function (in: Input): Output {
             "expressions"
         ]),
         parameters: memory.borrowU32Range(
-            rows.transform_parameters,
-            integers.widen(rows.transform_first[payload]),
-            integers.widen(rows.transform_count[payload])
+            rows.extra,
+            integers.widen((rows.lhs[integers.widen(in.transform)] + 4)),
+            integers.widen(rows.rhs[integers.widen(in.transform)])
         ),
         list_type: rows.types[integers.widen(target)],
         body_expr: body,

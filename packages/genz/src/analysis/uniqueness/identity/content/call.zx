@@ -15,15 +15,21 @@ export default function (in: Input): Output {
         [
             bytes.encodeU64sLe([
                 integers.widen(
-                    expressions.call_functions[payload]
+                    expressions.extra[integers.widen(
+                        expressions.lhs[payload]
+                    )]
                 ),
-                integers.widen(expressions.call_arguments[payload])
+                integers.widen(
+                    expressions.extra[integers.widen(
+                        expressions.lhs[payload]
+                    ) + 1]
+                )
             ]),
             words(
                 memory.borrowU32Range(
-                    expressions.call_stores,
-                    integers.widen(expressions.call_store_first[payload]),
-                    integers.widen(expressions.call_store_count[payload])
+                    expressions.extra,
+                    integers.widen((expressions.lhs[payload] + 2)),
+                    integers.widen(expressions.rhs[payload])
                 )
             )
         ]

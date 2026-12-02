@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { ExpressionKind, CollectionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -22,29 +23,36 @@ export default function (in: Input): Output {
         while: state => state.active,
         next: state => {
             const index = integers.widen(state.value)
-            const payload = integers.widen(expressions.payloads[index])
-
             const kind = expressions.kinds[index]
 
             if (kind == ExpressionKind.Scope) {
-                state.value = expressions.scope_results[payload]
+                state.value =
+                    expressions.extra[integers.widen(expressions.lhs[index])]
             } else if (kind == ExpressionKind.TupleField) {
-                const target = integers.widen(expressions.projection_targets[payload])
-                const target_payload = integers.widen(expressions.payloads[target])
-
+                const target = integers.widen(expressions.lhs[index])
                 if (
-                    expressions.projection_indices[payload] != 0 ||
+                    expressions.rhs[index] != 0 ||
                         expressions.kinds[target] != ExpressionKind.ListOperation
                 ) {
                     state.active = false
                 } else {
-                    const operation = expressions.collection_kinds[target_payload]
+                    const operation =
+                        decodeCollectionKind(
+                            expressions
+                                .extra[integers.widen(
+                                    expressions.lhs[target]
+                                )]
+                        )
                     const is_push = operation == CollectionKind.Push
                     const is_concat = operation == CollectionKind.Concat
 
                     state.active = is_push || is_concat
                     state.appended = state.active
-                    state.value = expressions.collection_targets[target_payload]
+                    state.value =
+                        expressions
+                        .extra[integers.widen(
+                            expressions.lhs[target]
+                        ) + 1]
                 }
             } else {
                 state.found = kind == ExpressionKind.Index && state.appended

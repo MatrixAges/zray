@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 import lookup from "core/integer/map/lookup"
 
@@ -6,7 +7,7 @@ import type { ReadExpressions, SpliceSource } from "./model"
 
 export type Input = {
     operand: u32,
-    expressions: ReadExpressions.Pick("kinds", "payloads", "collection_kinds"),
+    expressions: ReadExpressions.Pick("kinds", "lhs", "extra"),
     splice: SpliceSource
 }
 
@@ -21,9 +22,13 @@ export default function (in: Input): Output {
         return false
     }
 
-    const payload = integers.widen(expressions.payloads[row])
-
-    if (expressions.collection_kinds[payload] != CollectionKind.Splice) {
+    if (
+        decodeCollectionKind(
+            expressions.extra[integers.widen(
+                expressions.lhs[row]
+            )]
+        ) != CollectionKind.Splice
+    ) {
         return false
     }
 

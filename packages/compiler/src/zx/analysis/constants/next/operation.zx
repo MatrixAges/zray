@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import binary from "../scalar/binary"
@@ -13,12 +15,12 @@ export type Output = Action
 export default function (in: Input): Output {
     const expressions = in.input.expressions
     const index = integers.widen(in.frame.id)
-    const payload = integers.widen(expressions.payloads[index])
+    const payload = index
     const single = expressions.kinds[index] == ExpressionKind.Unary
 
     const left_id = match {
-        single => expressions.unary_operands[payload],
-        _ => expressions.binary_left[payload]
+        single => expressions.lhs[payload],
+        _ => expressions.extra[integers.widen(expressions.lhs[payload])]
     }
 
     const left = in.cursor.values[integers.widen(left_id)]
@@ -35,7 +37,7 @@ export default function (in: Input): Output {
     if (single) {
         const result = unary({
             value: left,
-            operator: expressions.unary_operators[payload]
+            operator: decodeUnaryOperator(expressions.rhs[payload])
         })
 
         return {
@@ -46,7 +48,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const operator = expressions.binary_operators[payload]
+    const operator = decodeBinaryOperator(expressions.rhs[payload])
 
     const is_logical_and = operator == BinaryOperator.LogicalAnd
 
@@ -71,7 +73,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const right_id = expressions.binary_right[payload]
+    const right_id = expressions
+        .extra[integers.widen(expressions.lhs[payload]) + 1]
+
     const right = in.cursor.values[integers.widen(right_id)]
 
     if (right == null) {

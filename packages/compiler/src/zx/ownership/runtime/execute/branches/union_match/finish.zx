@@ -1,0 +1,71 @@
+import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+
+import rewrite from "../../../../facts/rewrite"
+import { RewriteAction } from "../../../../facts/rewrite/model"
+import apply from "../../../snapshots/apply"
+import drop from "../../../snapshots/drop"
+import { Action } from "../../../snapshots/model"
+
+import type { Frame } from "../../../work/model"
+import type { Machine } from "../../model"
+
+export type Input = [Machine, Frame]
+
+export type Output = Machine
+
+export default function (in: Input): Output {
+    const [current, frame] = in
+
+    const expressions = current.program.expressions
+    const count = expressions.rhs[frame.subject]
+    const first = integers.widen(expressions.lhs[frame.subject])
+    const fallback = decodeOptional(expressions.extra[first + 1])
+
+    const memory = match {
+        count == 0 => current.memory,
+        _ => apply({
+            types: current.program.types,
+            references: current.references,
+            layout: current.layout.tree,
+            memory: current.memory,
+            stack: current.snapshots,
+            frame: frame.index + 1,
+            action: match {
+                fallback == null => Action.RestoreStates,
+                _ => Action.MergeStates
+            }
+        })
+    }
+
+    const snapshots = drop({
+        stack: current.snapshots,
+        frame: frame.index
+    })
+
+    const combined = match {
+        fallback == null => {
+            forest: memory.forest,
+            fact: current.values[current.values.length - 1]
+        },
+        _ => rewrite({
+            types: current.program.types,
+            references: current.references,
+            forest: memory.forest,
+            left: current.values[current.values.length - 1],
+            right: current.value,
+            action: RewriteAction.Join
+        })
+    }
+
+    return {
+        ...current,
+        snapshots,
+        memory: {
+            ...memory,
+            forest: combined.forest
+        },
+        value: combined.fact,
+        values: current.values.pop()[0].pop()[0]
+    }
+}

@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -30,20 +31,25 @@ export default function (in: Input): Output {
                 node: 0,
                 values: state.values
             }, {
-                while: row => row.node < expressions.update_targets.length,
+                while: row => row.node < expressions.kinds.length,
                 next: row => {
-                    if (nestedAppend({
-                        expressions,
-                        value: expressions.update_values[row.node]
-                    })) {
-                        const target = integers.widen(
-                            expressions.update_targets[row.node]
-                        )
+                    if (expressions.kinds[row.node] == ExpressionKind.ListUpdate &&
+                        nestedAppend({
+                            expressions,
+                            value:
+                                expressions
+                                .extra[integers.widen(
+                                    expressions.lhs[row.node]
+                                ) + 1]
+                        })) {
+                            const target = integers.widen(
+                                expressions.rhs[row.node]
+                            )
 
-                        row.values[integers.widen(
-                            expressions.types[target]
-                        )] = true
-                    }
+                            row.values[integers.widen(
+                                expressions.types[target]
+                            )] = true
+                        }
 
                     row.node += 1
                 },

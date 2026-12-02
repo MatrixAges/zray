@@ -28,18 +28,18 @@ export default function (in: Input): Output {
                 state.searching = false
             } else {
                 const row = integers.widen(state.id)
-                const payload = integers.widen(table.payloads[row])
+                const payload = row
                 const kind = table.kinds[row]
 
                 if (kind == ExpressionKind.List) {
-                    const count = integers.widen(table.sequence_count[payload])
+                    const count = integers.widen(table.rhs[row])
 
                     state.fresh = count != 0 && !staticList({
                         types,
                         kinds: table.kinds,
                         type_id: table.types[row],
-                        items: table.sequence_items,
-                        first_item: integers.widen(table.sequence_first[payload]),
+                        items: table.extra,
+                        first_item: integers.widen(table.lhs[row]),
                         item_count: count
                     })
                     state.searching = false

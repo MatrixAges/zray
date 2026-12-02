@@ -29,13 +29,13 @@ export default function (in: Input): Output {
             const source = in.source
             const node = integers.widen(source.operations[state.index])
             const expressions = source.context.body.expressions
-            const payload = integers.widen(expressions.payloads[node])
-
             const target = match expressions.kinds[node] {
-                ExpressionKind.Call => expressions.call_arguments[payload],
-                ExpressionKind.ListUpdate => expressions.update_targets[payload],
-                ExpressionKind.Transform => expressions.transform_targets[payload],
-                _ => expressions.collection_targets[payload]
+                ExpressionKind.Call =>
+                    expressions.extra[integers.widen(expressions.lhs[node]) + 1],
+                ExpressionKind.ListUpdate => expressions.rhs[node],
+                ExpressionKind.Transform =>
+                    expressions.extra[integers.widen(expressions.lhs[node]) + 1],
+                _ => expressions.extra[integers.widen(expressions.lhs[node]) + 1]
             }
 
             if (expressions.kinds[node] == ExpressionKind.Call) {
@@ -80,15 +80,18 @@ export default function (in: Input): Output {
             const node = integers.widen(readonly_source.repeated[state.index])
 
             if (expressions.kinds[node] == ExpressionKind.Iteration) {
-                const payload = integers.widen(expressions.payloads[node])
-
                 state
                     .selected[integers.widen(
-                        expressions.iteration_initials[payload]
+                        expressions.extra[integers.widen(
+                            expressions.lhs[node]
+                        )]
                     )] = true
                 state
                     .selected[integers.widen(
-                        expressions.iteration_bodies[payload]
+                        expressions
+                            .extra[integers.widen(
+                                expressions.lhs[node]
+                            ) + 5]
                     )] = true
             }
 

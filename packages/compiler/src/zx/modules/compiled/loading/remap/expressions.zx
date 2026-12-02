@@ -1,6 +1,8 @@
-import integers from "std:integer"
+import { u32_shift } from "core/expression_table/const"
 import own from "core/ir/copy/expressions"
 
+import remapExtra from "../../../artifact/remapping/extra"
+import { Kind } from "../../../artifact/remapping/model"
 import copyNames from "../../../copy_names"
 import ids from "./ids"
 
@@ -22,13 +24,21 @@ export default function (in: Input): Output {
             values: in.source.types,
             mapping: in.mapping
         }),
-        call_functions:
-            in.source.call_functions.map(
-                value => integers.narrow(
-                    in.first + integers.widen(
-                        value
-                    )
-                )
-            )[0]
+        extra: remapExtra({
+            expressions: in.source.pick([
+                "kinds",
+                "lhs",
+                "extra"
+            ]),
+            mapping: {
+                kind: Kind.Range,
+                dense: [],
+                sparse: [],
+                planned: [],
+                first: in.first,
+                prefix: 0,
+                count: u32_shift
+            }
+        })
     })
 }

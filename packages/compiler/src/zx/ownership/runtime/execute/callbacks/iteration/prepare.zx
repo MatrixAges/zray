@@ -31,17 +31,21 @@ export default function (in: Input): Output {
     const machine = in.machine
 
     const iteration =
-        integers.widen(
-            machine.program.expressions.payloads[in.expression]
-        )
+        in.expression
 
     const parameter =
         integers.widen(
             match {
                 in.condition =>
                     machine.program.expressions
-                    .iteration_condition_parameters[iteration],
-                _ => machine.program.expressions.iteration_parameters[iteration]
+                    .extra[integers.widen(
+                        machine.program.expressions.lhs[iteration]
+                    ) + 1],
+                _ =>
+                    machine.program.expressions
+                    .extra[integers.widen(
+                        machine.program.expressions.lhs[iteration]
+                    ) + 2]
             }
         )
 
@@ -49,8 +53,15 @@ export default function (in: Input): Output {
         integers.widen(
             match {
                 in.condition =>
-                    machine.program.expressions.iteration_conditions[iteration],
-                _ => machine.program.expressions.iteration_bodies[iteration]
+                    machine.program.expressions
+                    .extra[integers.widen(
+                        machine.program.expressions.lhs[iteration]
+                    ) + 4],
+                _ =>
+                    machine.program.expressions
+                    .extra[integers.widen(
+                        machine.program.expressions.lhs[iteration]
+                    ) + 5]
             }
         )
 

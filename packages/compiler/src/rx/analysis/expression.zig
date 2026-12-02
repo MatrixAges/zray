@@ -91,15 +91,14 @@ fn relocate(arena: std.mem.Allocator, attribute: rx.ast.Attribute, program: *zx.
         .decoded = if (attribute.raw_value != null) attribute.value else "",
         .expression = attribute.kind == .expression,
         .start = attribute.value_location.offset,
-        .expressions = &.{ .starts = program.expressions.span_start, .ends = program.expressions.span_end },
+        .expressions = program.expressions.spans,
         .symbols = &.{ .starts = program.symbols.span_start, .ends = program.symbols.span_end },
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
     };
 
-    program.expressions.span_start = result.expressions.starts;
-    program.expressions.span_end = result.expressions.ends;
+    program.expressions.spans = result.expressions;
     program.symbols.span_start = result.symbols.starts;
     program.symbols.span_end = result.symbols.ends;
 

@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions as Input } from "core/expression_table/model"
 
@@ -16,59 +17,64 @@ export default function (in: Input): Output {
         values: empty,
         index: 0
     }, {
-        while: state => state.index < in.object_first.length,
+        while: state => state.index < in.kinds.length,
         next: state => {
-            const first = integers.widen(in.object_first[state.index])
-            const count = integers.widen(in.object_count[state.index])
-            const target = state.values.length
-            state.first = state.first.push(target)[0]
+            state.first = state.first.push(state.values.length)[0]
 
-            const values_initial = {
-                values: state.values,
-                position: first
+            if (in.kinds[state.index] == ExpressionKind.Object) {
+                const first = integers.widen(in.lhs[state.index]) + 1
+                const count = integers.widen(in.rhs[state.index])
+                const target = state.values.length
+
+                const values_initial = {
+                    values: state.values,
+                    position: first
+                }
+
+                const values_scope = {
+                    source: in,
+                    first,
+                    count
+                }
+
+                const values = loop(values_initial, {
+                    while: field =>
+                        field.position < values_scope.first + values_scope.count,
+                    next: field => {
+                        field.values = field.values.push(
+                            values_scope.source.extra[field.position + count]
+                        )[0]
+                        field.position += 1
+                    },
+                    return: state => state.values
+                })
+
+                const loop_initial = {
+                    values,
+                    position: first
+                }
+
+                const loop_scope = {
+                    source: in,
+                    first,
+                    count,
+                    target
+                }
+
+                state.values = loop(loop_initial, {
+                    while: field => field.position < loop_scope.first + loop_scope.count,
+                    next: field => {
+                        const index = integers.widen(
+                            loop_scope.source.extra[field.position]
+                        )
+                        field.values[loop_scope.target + index] =
+                            loop_scope.source.extra[field.position + count]
+                        field.position += 1
+                    },
+                    return: state => state.values
+                })
             }
 
-            const values_scope = {
-                source: in,
-                first,
-                count
-            }
-
-            const values = loop(values_initial, {
-                while: field => field.position < values_scope.first + values_scope.count,
-                next: field => {
-                    field.values = field.values.push(
-                        values_scope.source.object_field_values[field.position]
-                    )[0]
-                    field.position += 1
-                },
-                return: state => state.values
-            })
-
-            const loop_initial = {
-                values,
-                position: first
-            }
-
-            const loop_scope = {
-                source: in,
-                first,
-                count,
-                target
-            }
-
-            state.values = loop(loop_initial, {
-                while: field => field.position < loop_scope.first + loop_scope.count,
-                next: field => {
-                    const index = integers.widen(
-                        loop_scope.source.object_field_indices[field.position]
-                    )
-                    field.values[loop_scope.target + index] =
-                        loop_scope.source.object_field_values[field.position]
-                    field.position += 1
-                },
-                return: state => state.values
-            })
             state.index += 1
         },
         return: state => state.pick([

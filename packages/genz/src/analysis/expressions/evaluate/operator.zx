@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 
 import type { AstWriter } from "ast_rows"
 import type { UnaryOperator } from "core/expression_table/kinds"
@@ -31,8 +33,6 @@ export type Output = {
 export default function (in: Input): Output {
     const { frame, writer, expressions, types, id } = in
 
-    const payload = integers.widen(expressions.payloads[integers.widen(id)])
-
     if (in.binary) {
         return {
             binary: {
@@ -43,9 +43,21 @@ export default function (in: Input): Output {
                     "types"
                 ]),
                 types,
-                operator: expressions.binary_operators[payload],
-                left_ir: expressions.binary_left[payload],
-                right_ir: expressions.binary_right[payload]
+                operator: decodeBinaryOperator(expressions.rhs[integers.widen(id)]),
+                left_ir:
+                    expressions
+                    .extra[integers.widen(
+                        expressions.lhs[integers.widen(
+                            id
+                        )]
+                    )],
+                right_ir:
+                    expressions
+                    .extra[integers.widen(
+                        expressions.lhs[integers.widen(
+                            id
+                        )]
+                    ) + 1]
             }
         }
     }
@@ -53,8 +65,8 @@ export default function (in: Input): Output {
     return {
         unary: {
             writer,
-            operator: expressions.unary_operators[payload],
-            operand: expressions.unary_operands[payload]
+            operator: decodeUnaryOperator(expressions.rhs[integers.widen(id)]),
+            operand: expressions.lhs[integers.widen(id)]
         }
     }
 }

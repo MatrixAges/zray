@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
     BinaryOperator,
     ExpressionKind,
@@ -28,12 +30,13 @@ export default function (in: Input): Output {
         return typed({
             expressions,
             index: context.index,
-            id: expressions.unary_operands[in.payload],
+            id: expressions.lhs[in.payload],
             type_id: in.type_id
         }) &&
             (
                 match {
-                    expressions.unary_operators[in.payload] == UnaryOperator.Not =>
+                    decodeUnaryOperator(expressions.rhs[in.payload]) ==
+                        UnaryOperator.Not =>
                         in.type_id ==
                         1,
                     _ => number == Numeric.Signed || number == Numeric.Float
@@ -41,8 +44,19 @@ export default function (in: Input): Output {
             )
     }
 
-    const left_index = integers.widen(expressions.binary_left[in.payload])
-    const right_index = integers.widen(expressions.binary_right[in.payload])
+    const left_index =
+        integers.widen(
+            expressions.extra[integers.widen(
+                expressions.lhs[in.payload]
+            )]
+        )
+
+    const right_index =
+        integers.widen(
+            expressions.extra[integers.widen(
+                expressions.lhs[in.payload]
+            ) + 1]
+        )
 
     if (left_index >= context.index || right_index >= context.index) {
         return false
@@ -51,7 +65,7 @@ export default function (in: Input): Output {
     const left = expressions.types[left_index]
     const right = expressions.types[right_index]
     const target = kind(context.table.kinds[integers.widen(left)])
-    const operator = expressions.binary_operators[in.payload]
+    const operator = decodeBinaryOperator(expressions.rhs[in.payload])
 
     if (operator == BinaryOperator.Coalesce) {
         return target == Kind.Optional &&

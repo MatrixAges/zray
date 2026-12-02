@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -19,8 +20,8 @@ export default function (in: Input): Output {
 
     const result = loop({
         check: in,
-        first: integers.widen(expressions.parallel_first[in.payload]),
-        count: integers.widen(expressions.parallel_count[in.payload]),
+        first: integers.widen(expressions.lhs[in.payload]),
+        count: integers.widen(expressions.rhs[in.payload]),
         index: 0,
         fields: 0,
         valid: true
@@ -32,7 +33,7 @@ export default function (in: Input): Output {
             const expressions = context.expressions
             const table = context.table
             const position = current.first + current.index
-            const task = expressions.parallel_tasks[position]
+            const task = expressions.extra[position]
             const task_index = integers.widen(task)
 
             const condition = match {
@@ -54,7 +55,8 @@ export default function (in: Input): Output {
                     table.first[integers.widen(
                         expressions.types[task_index]
                     )]
-                const field = expressions.parallel_fields[position]
+                const field =
+                    decodeOptional(expressions.extra[position + current.count])
                 const type_index = integers.widen(check.type_id)
 
                 if (field != null) {
@@ -75,9 +77,10 @@ export default function (in: Input): Output {
                 }
 
                 const duplicate = loop({
-                    tasks: expressions.parallel_tasks,
-                    fields: expressions.parallel_fields,
+                    tasks: expressions.extra,
+                    fields: expressions.extra,
                     first: current.first,
+                    fields_start: current.first + current.count,
                     limit: current.index,
                     task,
                     field,
@@ -93,7 +96,11 @@ export default function (in: Input): Output {
                             previous.tasks[position] == previous.task ||
                             (
                                 previous.field != null &&
-                                    previous.fields[position] == previous.field
+                                    decodeOptional(
+                                        previous
+                                            .fields[previous.fields_start +
+                                                previous.index]
+                                    ) == previous.field
                             )
                         previous.index += 1
                     }

@@ -18,16 +18,14 @@ export default function (in: Input): Output {
         return null
     }
 
-    const payload = integers.widen(in.expressions.payloads[subject])
-    const target = integers.widen(in.expressions.projection_targets[payload])
-    const reference = integers.widen(in.expressions.payloads[target])
+    const target = integers.widen(in.expressions.lhs[subject])
 
     if (
         in.expressions.kinds[target] != ExpressionKind.Reference ||
-            in.expressions.references[reference] != in.symbol
+            in.expressions.lhs[target] != in.symbol
     ) {
         return null
     }
 
-    return in.expressions.projection_indices[payload]
+    return in.expressions.rhs[subject]
 }

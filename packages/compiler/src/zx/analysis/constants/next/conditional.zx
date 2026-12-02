@@ -10,13 +10,9 @@ export default function (in: Input): Output {
     const expressions = in.input.expressions
 
     const payload =
-        integers.widen(
-            expressions.payloads[integers.widen(
-                in.frame.id
-            )]
-        )
+        integers.widen(in.frame.id)
 
-    const condition_id = expressions.conditional_conditions[payload]
+    const condition_id = expressions.rhs[payload]
     const condition = in.cursor.values[integers.widen(condition_id)]
 
     if (condition == null) {
@@ -29,8 +25,9 @@ export default function (in: Input): Output {
     }
 
     const selected = match {
-        condition.boolean => expressions.conditional_yes[payload],
-        _ => expressions.conditional_no[payload]
+        condition.boolean =>
+            expressions.extra[integers.widen(expressions.lhs[payload])],
+        _ => expressions.extra[integers.widen(expressions.lhs[payload]) + 1]
     }
 
     const value = in.cursor.values[integers.widen(selected)]

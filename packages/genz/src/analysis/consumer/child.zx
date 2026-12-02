@@ -11,14 +11,16 @@ export default function (in: Input): Output {
         return child(in)
     }
 
-    const payload = integers.widen(in.table.payloads[in.id])
-    const evaluations = integers.widen(in.table.object_evaluation_count[payload])
-    const fields = integers.widen(in.table.object_count[payload])
+    const evaluations =
+        integers.widen(in.table.extra[integers.widen(in.table.lhs[in.id])])
+
+    const fields = integers.widen(in.table.rhs[in.id])
 
     if (in.index < evaluations) {
-        const first = integers.widen(in.table.object_evaluation_first[payload])
+        const first =
+            integers.widen((in.table.lhs[in.id] + 1 + 2 * in.table.rhs[in.id]))
 
-        return in.table.object_evaluation_values[first + in.index]
+        return in.table.extra[first + in.index]
     }
 
     const index = in.index - evaluations
@@ -27,7 +29,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const first = integers.widen(in.table.object_first[payload])
+    const first = integers.widen((in.table.lhs[in.id] + 1))
 
-    return in.table.object_field_values[first + index]
+    return in.table.extra[first + fields + index]
 }

@@ -31,9 +31,7 @@ export default function (in: Input): Output {
             })) {
                 state.valid = false
             } else if (expressions.kinds[node] == ExpressionKind.Field) {
-                const payload = integers.widen(expressions.payloads[node])
-
-                state.id = expressions.projection_targets[payload]
+                state.id = expressions.lhs[node]
             } else {
                 state.valid = expressions.kinds[node] == ExpressionKind.Reference
                 state.done = true
@@ -45,7 +43,5 @@ export default function (in: Input): Output {
         return null
     }
 
-    const payload = integers.widen(expressions.payloads[integers.widen(root.id)])
-
-    return expressions.references[payload]
+    return expressions.lhs[integers.widen(root.id)]
 }

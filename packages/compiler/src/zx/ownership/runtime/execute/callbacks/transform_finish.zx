@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { TransformKind } from "core/expression_table/kinds"
 import row from "core/type_table/row"
 
@@ -48,9 +50,7 @@ export default function (in: Input): Output {
 
             if (frame.action == WorkAction.TransformBody) {
                 const transform =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
+                    frame.subject
                 const initial = summary({
                     forest: current.memory.forest,
                     fact: current.values[current.values.length - 1]
@@ -67,7 +67,13 @@ export default function (in: Input): Output {
                     }
                 })
 
-                const kind = current.program.expressions.transform_kinds[transform]
+                const kind =
+                    decodeTransformKind(
+                        current.program.expressions
+                            .extra[integers.widen(
+                                current.program.expressions.lhs[transform]
+                            )]
+                    )
                 const borrowed = match kind {
                     TransformKind.Reduce => summary({
                         forest: current.memory.forest,
@@ -98,9 +104,7 @@ export default function (in: Input): Output {
                 }
             } else if (frame.action == WorkAction.TransformFinish) {
                 const transform =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
+                    frame.subject
                 const initial_state = summary({
                     forest: current.memory.forest,
                     fact: current.values[current.values.length - 2]
@@ -113,7 +117,9 @@ export default function (in: Input): Output {
                     current.program.expressions
                         .types[integers.widen(
                             current.program.expressions
-                                .transform_targets[transform]
+                                .extra[integers.widen(
+                                    current.program.expressions.lhs[transform]
+                                ) + 1]
                         )]
                 )
 
@@ -121,7 +127,13 @@ export default function (in: Input): Output {
                     tables: current.program.types,
                     id: integers.narrow(element_input)
                 }).first)
-                const kind = current.program.expressions.transform_kinds[transform]
+                const kind =
+                    decodeTransformKind(
+                        current.program.expressions
+                            .extra[integers.widen(
+                                current.program.expressions.lhs[transform]
+                            )]
+                    )
                 const predicate =
                     kind == TransformKind.Every || kind == TransformKind.Some
                 const retained =
@@ -149,7 +161,12 @@ export default function (in: Input): Output {
                 if (borrowed) {
                     const initial =
                         optionalId(
-                            current.program.expressions.transform_initials[transform]
+                            decodeOptional(
+                                current.program.expressions
+                                    .extra[integers.widen(
+                                        current.program.expressions.lhs[transform]
+                                    ) + 3]
+                            )
                         )
 
                     current.memory = borrow({
@@ -161,14 +178,21 @@ export default function (in: Input): Output {
                         expression:
                             integers.widen(
                                 current.program.expressions
-                                    .transform_targets[transform]
+                                    .extra[integers.widen(
+                                        current.program.expressions.lhs[transform]
+                                    ) + 1]
                             ),
                         permanent: true
                     })
 
                     if (
                         initial != null &&
-                            current.program.expressions.transform_kinds[transform] !=
+                            decodeTransformKind(
+                                current.program.expressions
+                                    .extra[integers.widen(
+                                        current.program.expressions.lhs[transform]
+                                    )]
+                            ) !=
                             TransformKind.Filter
                     ) {
                         current.memory = borrow({

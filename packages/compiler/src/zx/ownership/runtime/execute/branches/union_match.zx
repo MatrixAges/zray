@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 
 import project from "../../../facts/project"
 import rewrite from "../../../facts/rewrite"
@@ -8,7 +9,6 @@ import optionalId from "../../../ir/widen_optional"
 import { Operation, State } from "../../../places/model"
 import place from "../../place"
 import apply from "../../snapshots/apply"
-import drop from "../../snapshots/drop"
 import { Action, Capture } from "../../snapshots/model"
 import save from "../../snapshots/save"
 import update from "../../snapshots/update"
@@ -16,6 +16,7 @@ import { WorkAction } from "../../work/model"
 import pop from "../../work/pop"
 import push from "../../work/push"
 import top from "../../work/top"
+import finish from "./union_match/finish"
 
 import type { Machine } from "../model"
 
@@ -89,17 +90,13 @@ export default function (in: Input): Output {
                     }
                 })
             } else if (frame.action == WorkAction.UnionMatchArm) {
-                const selection = integers.widen(
-                    current.program.expressions.payloads[frame.subject]
-                )
-                const count = integers.widen(
-                    current.program.expressions.union_match_count[selection]
-                )
+                const expressions = current.program.expressions
+                const first = integers.widen(expressions.lhs[frame.subject])
+                const count = integers.widen(expressions.rhs[frame.subject])
+                const extra = expressions.extra
 
                 if (frame.index >= count) {
-                    const fallback = optionalId(
-                        current.program.expressions.union_match_fallbacks[selection]
-                    )
+                    const fallback = optionalId(decodeOptional(extra[first + 1]))
 
                     if (fallback != null) {
                         current.work = push({
@@ -113,19 +110,15 @@ export default function (in: Input): Output {
                         })
                     }
                 } else {
-                    const pos =
-                        integers.widen(
-                            current.program.expressions.union_match_first[selection]
-                        ) + frame.index
-                    const arm_symbol = optionalId(
-                        current.program.expressions.union_match_symbols[pos]
-                    )
+                    const pos = first + 2 + frame.index
+                    const arm_symbol =
+                        optionalId(decodeOptional(extra[pos + count]))
 
                     if (arm_symbol != null) {
                         const subject_fact =
                             current.values[current.values.length - 2]
                         const variant = integers.widen(
-                            current.program.expressions.union_match_variants[pos]
+                            extra[pos]
                         )
                         const payload_type = integers.widen(
                             current.program.symbols.types[arm_symbol]
@@ -163,7 +156,7 @@ export default function (in: Input): Output {
                         frame: {
                             action: WorkAction.Value,
                             subject: integers.widen(
-                                current.program.expressions.union_match_results[pos]
+                                extra[pos + 2 * count]
                             ),
                             moving: frame.moving,
                             index: 0
@@ -217,57 +210,10 @@ export default function (in: Input): Output {
                     }
                 })
             } else if (frame.action == WorkAction.UnionMatchFinish) {
-                const selection = integers.widen(
-                    current.program.expressions.payloads[frame.subject]
-                )
-                const count = integers.widen(
-                    current.program.expressions.union_match_count[selection]
-                )
-                const fallback = optionalId(
-                    current.program.expressions.union_match_fallbacks[selection]
-                )
-
-                if (count != 0) {
-                    current.memory = apply({
-                        types: current.program.types,
-                        references: current.references,
-                        layout: current.layout.tree,
-                        memory: current.memory,
-                        stack: current.snapshots,
-                        frame: frame.index + 1,
-                        action: match {
-                            fallback == null => Action.RestoreStates,
-                            _ => Action.MergeStates
-                        }
-                    })
-                }
-
-                current.snapshots = drop({
-                    stack: current.snapshots,
-                    frame: frame.index
-                })
-
-                const combined = match {
-                    fallback == null => {
-                        forest: current.memory.forest,
-                        fact: current.values[current.values.length - 1]
-                    },
-                    _ => rewrite({
-                        types: current.program.types,
-                        references: current.references,
-                        forest: current.memory.forest,
-                        left: current.values[current.values.length - 1],
-                        right: current.value,
-                        action: RewriteAction.Join
-                    })
-                }
-
-                current.memory = {
-                    ...current.memory,
-                    forest: combined.forest
-                }
-                current.value = combined.fact
-                current.values = current.values.pop()[0].pop()[0]
+                current = finish([
+                    current,
+                    frame
+                ])
             }
         }
     })

@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import {
     CollectionKind,
     ExpressionKind,
@@ -25,43 +27,65 @@ export default function (in: Input): Output {
             const index = state.index
 
             if (in.body.seen[index]) {
-                const payload = integers.widen(expressions.payloads[index])
+                const payload = index
                 const kind = expressions.kinds[index]
 
                 if (kind == ExpressionKind.ListUpdate) {
                     state.roots = state.roots.push({
-                        node: expressions.update_targets[payload],
+                        node: expressions.rhs[index],
                         slot: buffer_slot
                     })[0]
                 } else if (kind == ExpressionKind.ListOperation) {
-                    const writes = match expressions.collection_kinds[payload] {
-                        CollectionKind.Sort => true,
-                        CollectionKind.Reverse => true,
-                        CollectionKind.Pop => true,
-                        CollectionKind.Splice => prefix({
-                            expressions,
-                            operation: payload
-                        }),
-                        _ => false
-                    }
+                    const writes =
+                        match decodeCollectionKind(
+                            expressions
+                                .extra[integers.widen(
+                                    expressions.lhs[index]
+                                )]
+                        ) {
+                            CollectionKind.Sort => true,
+                            CollectionKind.Reverse => true,
+                            CollectionKind.Pop => true,
+                            CollectionKind.Splice => prefix({
+                                expressions,
+                                operation: payload
+                            }),
+                            _ => false
+                        }
 
                     if (writes) {
                         state.roots = state.roots.push({
-                            node: expressions.collection_targets[payload],
+                            node:
+                                expressions
+                                .extra[integers.widen(
+                                    expressions.lhs[index]
+                                ) + 1],
                             slot: buffer_slot
                         })[0]
                     }
                 } else if (kind == ExpressionKind.Transform) {
                     if (
-                        expressions.transform_kinds[payload] == TransformKind.Sort
+                        decodeTransformKind(
+                            expressions
+                                .extra[integers.widen(
+                                    expressions.lhs[index]
+                                )]
+                        ) == TransformKind.Sort
                     ) {
                         state.roots = state.roots.push({
-                            node: expressions.transform_targets[payload],
+                            node:
+                                expressions
+                                .extra[integers.widen(
+                                    expressions.lhs[index]
+                                ) + 1],
                             slot: buffer_slot
                         })[0]
                     }
                 } else if (kind == ExpressionKind.Call) {
-                    const callee = expressions.call_functions[payload]
+                    const callee =
+                        expressions.extra[integers.widen(
+                            expressions.lhs[index]
+                        )]
 
                     const values = in.written[integers.widen(callee)]
 
@@ -72,7 +96,11 @@ export default function (in: Input): Output {
 
                     const loop_scope = {
                         values,
-                        argument: expressions.call_arguments[payload]
+                        argument:
+                            expressions
+                            .extra[integers.widen(
+                                expressions.lhs[index]
+                            ) + 1]
                     }
 
                     state.roots = loop(loop_initial, {

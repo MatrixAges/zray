@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import memory from "memory"
 
@@ -25,7 +26,6 @@ export default function (in: Input): Output {
     const request = in.request
     const expressions = body.expressions
     const node = integers.widen(request.node)
-    const payload = integers.widen(expressions.payloads[node])
     const kind = expressions.kinds[node]
 
     const base: Output = {
@@ -38,7 +38,6 @@ export default function (in: Input): Output {
         paired: false,
         arms_first: 0,
         arms_count: 0,
-        union_arms: false,
         carried_node: null,
         iteration_owner: null,
         read_table: null,
@@ -49,8 +48,8 @@ export default function (in: Input): Output {
         const selected = projection({
             body,
             slot: request.slot,
-            target: expressions.projection_targets[payload],
-            index: expressions.projection_indices[payload]
+            target: expressions.lhs[node],
+            index: expressions.rhs[node]
         })
 
         return {
@@ -63,7 +62,7 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.OptionalValue) {
         return {
             ...base,
-            child_node: expressions.optional_values[payload]
+            child_node: expressions.lhs[node]
         }
     }
 
@@ -77,7 +76,7 @@ export default function (in: Input): Output {
     const current = {
         ...base,
         linear_root: integers.narrow(body.symbols + node),
-        empty: kind == ExpressionKind.List && expressions.sequence_count[payload] == 0
+        empty: kind == ExpressionKind.List && expressions.rhs[node] == 0
     }
 
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
@@ -109,7 +108,7 @@ export default function (in: Input): Output {
                 return current
             }
 
-            const callee = expressions.call_functions[payload]
+            const callee = expressions.extra[integers.widen(expressions.lhs[node])]
 
             return match {
                 integers.widen(request.slot) >= memory.readColumnIndex(
@@ -134,26 +133,27 @@ export default function (in: Input): Output {
             return {
                 ...current,
                 operation: Operation.Written,
-                child_node: expressions.update_targets[payload],
+                child_node: expressions.rhs[node],
                 child_slot: buffer_slot
             }
 
         case ExpressionKind.Some:
             return {
                 ...current,
-                child_node: expressions.some[payload]
+                child_node: expressions.lhs[node]
             }
 
         case ExpressionKind.UnionValue:
             return {
                 ...current,
-                child_node: expressions.union_payloads[payload]
+                child_node: decodeOptional(expressions.rhs[node])
             }
 
         case ExpressionKind.Scope:
             return {
                 ...current,
-                child_node: expressions.scope_results[payload]
+                child_node: expressions
+                    .extra[integers.widen(expressions.lhs[node])]
             }
 
         default:

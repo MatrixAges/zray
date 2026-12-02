@@ -22,19 +22,17 @@ export default function (in: Input): Output {
     const context = working.context
     const expressions = context.body.expressions
     const owner = integers.widen(in.owner)
-    const payload = integers.widen(expressions.payloads[owner])
     const iteration = expressions.kinds[owner] == ExpressionKind.Iteration
 
     const parameter = match {
-        iteration => expressions.iteration_parameters[payload],
-        _ => expressions
-            .transform_parameters[integers.widen(
-                expressions.transform_first[payload]
-            )]
+        iteration => expressions.extra[integers.widen(expressions.lhs[owner]) + 2],
+        _ => expressions.extra[integers.widen(
+            (expressions.lhs[owner] + 4)
+        )]
     }
 
     const condition: u32? = match {
-        iteration => expressions.iteration_condition_parameters[payload],
+        iteration => expressions.extra[integers.widen(expressions.lhs[owner]) + 1],
         _ => null
     }
 
@@ -87,8 +85,9 @@ export default function (in: Input): Output {
         },
         request: {
             node: match {
-                iteration => expressions.iteration_bodies[payload],
-                _ => expressions.transform_bodies[payload]
+                iteration =>
+                    expressions.extra[integers.widen(expressions.lhs[owner]) + 5],
+                _ => expressions.extra[integers.widen(expressions.lhs[owner]) + 2]
             },
             slot: in.trace.request.slot,
             outer: null,

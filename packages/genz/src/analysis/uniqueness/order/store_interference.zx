@@ -39,10 +39,14 @@ export default function (in: Input): Output {
             )
 
             if (candidate) {
-                const payload = integers.widen(expressions.payloads[row])
-                const callee = integers.widen(expressions.call_functions[payload])
+                const callee =
+                    integers.widen(
+                        expressions.extra[integers.widen(
+                            expressions.lhs[row]
+                        )]
+                    )
 
-                state.blocked = expressions.call_store_count[payload] != 0 ||
+                state.blocked = expressions.rhs[row] != 0 ||
                     native_modules[callee] != null
             }
 

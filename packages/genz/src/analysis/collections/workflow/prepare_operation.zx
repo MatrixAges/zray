@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import memory from "memory"
 
 import represented from "../../state/list/selected"
@@ -10,13 +11,7 @@ import type { Capacity as Limit } from "../../iteration/fields/model"
 import type { Capacity, Input as Operation } from "./model"
 
 export type Rows = Expressions.Pick(
-    "types",
-    "payloads",
-    "collection_kinds",
-    "collection_targets",
-    "collection_first",
-    "collection_count",
-    "collection_arguments"
+    "types", "lhs", "extra", "rhs"
 )
 
 export type LoopFields = {
@@ -52,9 +47,11 @@ export type Output = Operation
 
 export default function (in: Input): Output {
     const id = integers.widen(in.id)
-    const payload = integers.widen(in.rows.payloads[id])
-    const kind = in.rows.collection_kinds[payload]
-    const target = in.rows.collection_targets[payload]
+
+    const kind =
+        decodeCollectionKind(in.rows.extra[integers.widen(in.rows.lhs[id])])
+
+    const target = in.rows.extra[integers.widen(in.rows.lhs[id]) + 1]
     const source_type = in.rows.types[integers.widen(target)]
     const result_type = in.rows.types[id]
     const elements = in.ast.elements
@@ -116,9 +113,9 @@ export default function (in: Input): Output {
             shared: conversion.shared
         },
         arguments: memory.borrowU32Range(
-            in.rows.collection_arguments,
-            integers.widen(in.rows.collection_first[payload]),
-            integers.widen(in.rows.collection_count[payload])
+            in.rows.extra,
+            integers.widen((in.rows.lhs[id] + 2)),
+            integers.widen(in.rows.rhs[id])
         ),
         ...flags,
         capacity,

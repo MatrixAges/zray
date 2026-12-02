@@ -17,8 +17,7 @@ import type { Lowering, OperandCapture } from "lowering_host"
 
 export type CaptureExpressions = {
     types: u32[],
-    payloads: u32[],
-    captures: u32[]
+    lhs: u32[]
 }
 
 export type Input = {
@@ -45,7 +44,7 @@ export default function (in: Input): Output {
     const { frame, writer, types, expressions } = in
 
     const row = integers.widen(in.id)
-    const child = expressions.captures[integers.widen(expressions.payloads[row])]
+    const child = expressions.lhs[row]
     const type_id = expressions.types[row]
     const payload = integers.widen(expressions.types[integers.widen(child)])
     const layout = host.materializeType(frame, type_id, StoredType.Layout)

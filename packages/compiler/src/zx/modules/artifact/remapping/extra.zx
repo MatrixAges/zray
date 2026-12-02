@@ -1,0 +1,52 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+import remapCalls from "core/expression_table/remap_calls"
+
+import id from "./id"
+import { Kind } from "./model"
+
+import type { Input as CallRows } from "core/expression_table/calls"
+import type { Mapping } from "./model"
+
+export type Input = {
+    expressions: CallRows,
+    mapping: Mapping
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const { expressions, mapping } = in
+
+    if (mapping.kind == Kind.Dense) {
+        return remapCalls({
+            expressions: {
+                ...expressions,
+                extra: expressions.extra.slice()
+            },
+            mapping: mapping.dense
+        })
+    }
+
+    const { kinds, lhs } = expressions
+
+    return loop({
+        row: 0,
+        extra: expressions.extra.slice()
+    }, {
+        while: state => state.row < kinds.length,
+        next: state => {
+            if (kinds[state.row] == ExpressionKind.Call) {
+                const first = integers.widen(lhs[state.row])
+
+                state.extra[first] = id({
+                    id: state.extra[first],
+                    mapping
+                })
+            }
+
+            state.row += 1
+        },
+        return: state => state.extra
+    })
+}

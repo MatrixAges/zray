@@ -10,7 +10,7 @@ export type Output = Child
 
 export default function (in: Input): Output {
     const kind = in.expressions.kinds[in.expression]
-    const payload = integers.widen(in.expressions.payloads[in.expression])
+    const payload = in.expression
 
     const condition = (
         match kind {
@@ -22,8 +22,8 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        const count = integers.widen(in.expressions.sequence_count[payload])
-        const first = integers.widen(in.expressions.sequence_first[payload])
+        const count = integers.widen(in.expressions.rhs[payload])
+        const first = integers.widen(in.expressions.lhs[payload])
 
         return {
             found: in.index < count,
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
                 match {
                     in.index <
                         count => integers.widen(
-                            in.expressions.sequence_items[first + in.index]
+                            in.expressions.extra[first + in.index]
                         ),
                     _ => 0
                 }
@@ -39,8 +39,8 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Parallel) {
-        const count = integers.widen(in.expressions.parallel_count[payload])
-        const first = integers.widen(in.expressions.parallel_first[payload])
+        const count = integers.widen(in.expressions.rhs[payload])
+        const first = integers.widen(in.expressions.lhs[payload])
 
         return {
             found: in.index < count,
@@ -48,7 +48,7 @@ export default function (in: Input): Output {
                 match {
                     in.index <
                         count => integers.widen(
-                            in.expressions.parallel_tasks[first + in.index]
+                            in.expressions.extra[first + in.index]
                         ),
                     _ => 0
                 }
@@ -58,10 +58,12 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Object) {
         const evaluations =
             integers.widen(
-                in.expressions.object_evaluation_count[payload]
+                in.expressions.extra[integers.widen(
+                    in.expressions.lhs[payload]
+                )]
             )
 
-        const fields = integers.widen(in.expressions.object_count[payload])
+        const fields = integers.widen(in.expressions.rhs[payload])
 
         if (in.index < evaluations) {
             return {
@@ -69,9 +71,10 @@ export default function (in: Input): Output {
                 expression:
                     integers.widen(
                         in.expressions
-                            .object_evaluation_values[integers.widen(
-                                in.expressions.object_evaluation_first[payload]
-                            ) + in.index]
+                            .extra[integers.widen(
+                                in.expressions.lhs[payload]
+                            ) + 1 + 2 * integers.widen(in.expressions.rhs[payload]) +
+                                in.index]
                     )
             }
         }
@@ -85,9 +88,9 @@ export default function (in: Input): Output {
                     index <
                         fields => integers.widen(
                             in.expressions
-                                .object_field_values[integers.widen(
-                                    in.expressions.object_first[payload]
-                                ) + index]
+                                .extra[integers.widen(
+                                    in.expressions.lhs[payload]
+                                ) + 1 + index + fields]
                         ),
                     _ => 0
                 }
@@ -95,8 +98,8 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Scope) {
-        const count = integers.widen(in.expressions.scope_count[payload])
-        const first = integers.widen(in.expressions.scope_first[payload])
+        const count = integers.widen(in.expressions.rhs[payload])
+        const first = integers.widen(in.expressions.lhs[payload]) + 1
 
         return {
             found: in.index <= count,
@@ -104,10 +107,13 @@ export default function (in: Input): Output {
                 match {
                     in.index <
                         count => integers.widen(
-                            in.expressions.scope_values[first + in.index]
+                            in.expressions.extra[first + in.index + count]
                         ),
                     _ => integers.widen(
-                        in.expressions.scope_results[payload]
+                        in.expressions
+                            .extra[integers.widen(
+                                in.expressions.lhs[payload]
+                            )]
                     )
                 }
         }
@@ -118,14 +124,17 @@ export default function (in: Input): Output {
             return {
                 found: true,
                 expression: integers.widen(
-                    in.expressions.collection_targets[payload]
+                    in.expressions
+                        .extra[integers.widen(
+                            in.expressions.lhs[payload]
+                        ) + 1]
                 )
             }
         }
 
         const index = in.index - 1
-        const count = integers.widen(in.expressions.collection_count[payload])
-        const first = integers.widen(in.expressions.collection_first[payload])
+        const count = integers.widen(in.expressions.rhs[payload])
+        const first = integers.widen(in.expressions.lhs[payload]) + 2
 
         return {
             found: index < count,
@@ -133,7 +142,7 @@ export default function (in: Input): Output {
                 match {
                     index <
                         count => integers.widen(
-                            in.expressions.collection_arguments[first + index]
+                            in.expressions.extra[first + index]
                         ),
                     _ => 0
                 }

@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { ExpressionKind, BinaryOperator } from "core/expression_table/kinds"
 
 import field from "../expression/field"
@@ -17,39 +18,44 @@ export default function (in: Input): Output {
 
     const expressions = in.expressions
 
-    const payload =
-        integers.widen(expressions.payloads[integers.widen(iteration.next)])
+    const count = integers.widen(expressions.rhs[integers.widen(iteration.next)])
 
-    const first = integers.widen(expressions.object_first[payload])
+    const first =
+        integers.widen((expressions.lhs[integers.widen(iteration.next)] + 1))
 
     return loop({
         expressions,
         iteration,
         index: first,
-        end: first + integers.widen(expressions.object_count[payload]),
+        end: first + count,
         valid: true
     }, {
         while: current => current.valid && current.index < current.end,
         next: current => {
-            const member = current.expressions.object_field_indices[current.index]
-            const subject = current.expressions.object_field_values[current.index]
+            const member = current.expressions.extra[current.index]
+            const subject = current.expressions.extra[current.index + count]
 
             if (member != current.iteration.result_index) {
                 if (member == current.iteration.index_index) {
                     const index = integers.widen(subject)
-                    const step = integers.widen(current.expressions.payloads[index])
+                    const step = index
 
                     const expressions = current.expressions
                     const binary = expressions.kinds[index] == ExpressionKind.Binary
                     const added = match {
                         binary =>
-                            expressions.binary_operators[step] == BinaryOperator.Add,
+                            decodeBinaryOperator(expressions.rhs[index]) ==
+                            BinaryOperator.Add,
                         _ => false
                     }
                     const increment = match {
                         added => integer({
                             expressions,
-                            subject: expressions.binary_right[step],
+                            subject:
+                                expressions
+                                .extra[integers.widen(
+                                    expressions.lhs[index]
+                                ) + 1],
                             expected: 1
                         }),
                         _ => false
@@ -57,7 +63,11 @@ export default function (in: Input): Output {
 
                     current.valid = increment && field({
                         expressions,
-                        subject: expressions.binary_left[step],
+                        subject:
+                            expressions
+                            .extra[integers.widen(
+                                expressions.lhs[index]
+                            )],
                         symbol: current.iteration.parameter
                     }) == member
                 } else {

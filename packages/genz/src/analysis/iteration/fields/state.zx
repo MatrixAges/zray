@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import all from "../all"
@@ -19,10 +20,9 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const kind = in.input.expressions.kinds[in.index]
-    const payload = integers.widen(in.input.expressions.payloads[in.index])
 
     if (kind == ExpressionKind.Reference) {
-        const symbol = in.input.expressions.references[payload]
+        const symbol = in.input.expressions.lhs[in.index]
 
         return match {
             symbol == in.input.parameter => true,
@@ -35,42 +35,66 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Scope) {
         return in
             .states[integers.widen(
-                in.input.expressions.scope_results[payload]
+                in.input.expressions
+                    .extra[integers.widen(
+                        in.input.expressions.lhs[in.index]
+                    )]
             )]
     }
 
     if (kind == ExpressionKind.Conditional) {
         return in
             .states[integers.widen(
-                in.input.expressions.conditional_yes[payload]
+                in.input.expressions
+                    .extra[integers.widen(
+                        in.input.expressions.lhs[in.index]
+                    )]
             )] &&
-            in.states[integers.widen(
-                in.input.expressions.conditional_no[payload]
+            in
+            .states[integers.widen(
+                in.input.expressions
+                    .extra[integers.widen(
+                        in.input.expressions.lhs[in.index]
+                    ) + 1]
             )]
     }
 
     if (kind == ExpressionKind.Match) {
         return in
             .states[integers.widen(
-                in.input.expressions.match_fallbacks[payload]
+                in.input.expressions
+                    .extra[integers.widen(
+                        in.input.expressions.lhs[in.index]
+                    ) + 1]
             )] && all({
                 safe: in.states,
-                values: in.input.expressions.match_results,
-                first: integers.widen(in.input.expressions.match_first[payload]),
-                count: integers.widen(in.input.expressions.match_count[payload])
+                values: in.input.expressions.extra,
+                first:
+                    integers.widen(in.input.expressions.lhs[in.index]) + 2 +
+                    integers.widen(in.input.expressions.rhs[in.index]),
+                count: integers.widen(in.input.expressions.rhs[in.index])
             })
     }
 
     if (kind == ExpressionKind.UnionMatch) {
-        const fallback = in.input.expressions.union_match_fallbacks[payload]
+        const fallback =
+            decodeOptional(
+                in.input.expressions
+                    .extra[integers.widen(
+                        in.input.expressions.lhs[in.index]
+                    ) + 1]
+            )
+
         const base = fallback == null || in.states[integers.widen(fallback)]
 
         return base && all({
             safe: in.states,
-            values: in.input.expressions.union_match_results,
-            first: integers.widen(in.input.expressions.union_match_first[payload]),
+            values: in.input.expressions.extra,
+            first:
+                integers.widen(in.input.expressions.lhs[in.index]) + 2 +
+                2 * integers.widen(in.input.expressions.rhs[in.index]),
             count: integers.widen(
-                in.input.expressions.union_match_count[payload]
+                in.input.expressions.rhs[in.index]
             )
         })
     }
@@ -79,8 +103,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    const first = integers.widen(in.input.expressions.object_first[payload])
-    const count = integers.widen(in.input.expressions.object_count[payload])
+    const first = integers.widen((in.input.expressions.lhs[in.index] + 1))
+    const count = integers.widen(in.input.expressions.rhs[in.index])
 
     return loop({
         table: in.input.expressions,
@@ -95,13 +119,13 @@ export default function (in: Input): Output {
         next: current => {
             if (
                 integers.widen(
-                    current.table.object_field_indices[current.index]
+                    current.table.extra[current.index]
                 ) == current.field
             ) {
                 current.found = true
                 current.preserved = current
                     .values[integers.widen(
-                        current.table.object_field_values[current.index]
+                        current.table.extra[current.index + count]
                     )]
             }
 

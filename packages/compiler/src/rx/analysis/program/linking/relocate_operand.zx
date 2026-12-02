@@ -1,0 +1,48 @@
+import integers from "std:integer"
+import { none_id } from "core/expression_table/const"
+
+import { Role } from "../../../../zx/ir/canonical/expressions/validation/segment_role"
+import symbol from "./operands/symbol"
+
+import type { Symbols } from "./operands/symbol"
+
+export type Input = {
+    symbols: Symbols,
+    rows: u32[],
+    row: u64,
+    role: Role,
+    value: u32
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const { role, value } = in
+
+    if (value == none_id) {
+        if (role == Role.OptionalExpression || role == Role.OptionalSymbol) {
+            return value
+        }
+    }
+
+    if (role == Role.Symbol || role == Role.OptionalSymbol) {
+        const mapped = symbol({
+            symbols: in.symbols,
+            source: value
+        })
+
+        return mapped == none_id ? null : mapped
+    }
+
+    if (role == Role.Expression || role == Role.OptionalExpression) {
+        const index = integers.widen(value)
+
+        if (index >= in.row || in.rows[index] == none_id) {
+            return null
+        }
+
+        return in.rows[index]
+    }
+
+    return value
+}

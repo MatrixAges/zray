@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { max_u32 } from "core/const"
+import { none_id } from "core/expression_table/const"
 
 import type { Expressions } from "core/expression_table/model"
 
@@ -8,226 +8,24 @@ export type Input = Expressions
 export type Output = bool
 
 export default function (in: Input): Output {
-    if (in.kinds.length > integers.widen(max_u32)) {
-        return false
-    }
+    const rows = in.kinds.length
+    const limit = integers.widen(none_id)
 
-    const not_length = in.kinds.length != in.types.length
-    const not_length_2 = in.kinds.length != in.span_start.length
-    const not_length_3 = in.kinds.length != in.span_end.length
-    const not_length_4 = in.kinds.length != in.payloads.length
-
-    const condition = (
-        - not_length
-        - or not_length_2
-        - or not_length_3
-        - or not_length_4
+    const oversized = (
+        - rows > limit
+        - or in.extra.length > limit
+        - or in.strings.length > limit
     )
 
-    if (condition) {
-        return false
-    }
-
-    if (in.sequence_first.length != in.sequence_count.length) {
-        return false
-    }
-
-    if (in.projection_targets.length != in.projection_indices.length) {
-        return false
-    }
-
-    if (in.index_targets.length != in.index_values.length) {
-        return false
-    }
-
-    if (
-        in.task_bodies.length != in.task_capture_first.length ||
-            in.task_bodies.length != in.task_capture_count.length
-    ) {
-        return false
-    }
-
-    if (in.parallel_first.length != in.parallel_count.length) {
-        return false
-    }
-
-    if (in.parallel_tasks.length != in.parallel_fields.length) {
-        return false
-    }
-
-    const not_length_5 = in.collection_kinds.length != in.collection_targets.length
-    const not_length_6 = in.collection_kinds.length != in.collection_first.length
-    const not_length_7 = in.collection_kinds.length != in.collection_count.length
-
-    const condition_2 = (
-        - not_length_5
-        - or not_length_6
-        - or not_length_7
+    const mismatched = (
+        - rows != in.types.length
+        - or rows != in.lhs.length
+        - or rows != in.rhs.length
     )
 
-    if (condition_2) {
+    if (oversized || mismatched) {
         return false
     }
 
-    const not_length_8 = in.transform_kinds.length != in.transform_targets.length
-    const not_length_9 = in.transform_kinds.length != in.transform_bodies.length
-    const not_length_10 = in.transform_kinds.length != in.transform_initials.length
-    const not_length_11 = in.transform_kinds.length != in.transform_first.length
-    const not_length_12 = in.transform_kinds.length != in.transform_count.length
-
-    const condition_3 = (
-        - not_length_8
-        - or not_length_9
-        - or not_length_10
-        - or not_length_11
-        - or not_length_12
-    )
-
-    if (condition_3) {
-        return false
-    }
-
-    if (
-        in.scope_results.length != in.scope_first.length ||
-            in.scope_results.length != in.scope_count.length
-    ) {
-        return false
-    }
-
-    if (
-        in.scope_symbols.length != in.scope_values.length ||
-            in.scope_symbols.length != in.scope_borrows.length
-    ) {
-        return false
-    }
-
-    const not_length_13 =
-        in.iteration_initials.length != in.iteration_condition_parameters.length
-
-    const not_length_14 = in.iteration_initials.length != in.iteration_parameters.length
-
-    const not_length_15 =
-        in.iteration_initials.length != in.iteration_environment_symbols.length
-
-    const not_length_16 = in.iteration_initials.length != in.iteration_conditions.length
-    const not_length_17 = in.iteration_initials.length != in.iteration_bodies.length
-
-    const not_length_18 =
-        in.iteration_initials.length != in.iteration_postconditions.length
-
-    const condition_4 = (
-        - not_length_13
-        - or not_length_14
-        - or not_length_15
-        - or not_length_16
-        - or not_length_17
-        - or not_length_18
-    )
-
-    if (condition_4) {
-        return false
-    }
-
-    if (
-        in.update_targets.length != in.update_indices.length ||
-            in.update_targets.length != in.update_values.length
-    ) {
-        return false
-    }
-
-    const not_length_19 = in.call_functions.length != in.call_arguments.length
-    const not_length_20 = in.call_functions.length != in.call_store_first.length
-    const not_length_21 = in.call_functions.length != in.call_store_count.length
-
-    const condition_5 = (
-        - not_length_19
-        - or not_length_20
-        - or not_length_21
-    )
-
-    if (condition_5) {
-        return false
-    }
-
-    if (in.unary_operators.length != in.unary_operands.length) {
-        return false
-    }
-
-    if (
-        in.binary_operators.length != in.binary_left.length ||
-            in.binary_operators.length != in.binary_right.length
-    ) {
-        return false
-    }
-
-    if (
-        in.conditional_conditions.length != in.conditional_yes.length ||
-            in.conditional_conditions.length != in.conditional_no.length
-    ) {
-        return false
-    }
-
-    const not_length_22 = in.match_subjects.length != in.match_fallbacks.length
-    const not_length_23 = in.match_subjects.length != in.match_first.length
-    const not_length_24 = in.match_subjects.length != in.match_count.length
-
-    const condition_6 = (
-        - not_length_22
-        - or not_length_23
-        - or not_length_24
-    )
-
-    if (condition_6) {
-        return false
-    }
-
-    if (in.match_conditions.length != in.match_results.length) {
-        return false
-    }
-
-    const not_length_25 = in.object_first.length != in.object_count.length
-    const not_length_26 = in.object_first.length != in.object_evaluation_first.length
-    const not_length_27 = in.object_first.length != in.object_evaluation_count.length
-
-    const condition_7 = (
-        - not_length_25
-        - or not_length_26
-        - or not_length_27
-    )
-
-    if (condition_7) {
-        return false
-    }
-
-    if (in.object_field_indices.length != in.object_field_values.length) {
-        return false
-    }
-
-    if (in.union_variants.length != in.union_payloads.length) {
-        return false
-    }
-
-    const subj_len = in.union_match_subjects.length
-    const bad_fb = subj_len != in.union_match_fallbacks.length
-    const bad_first = subj_len != in.union_match_first.length
-    const bad_count = subj_len != in.union_match_count.length
-
-    const bad_match = (
-        - bad_fb
-        - or bad_first
-        - or bad_count
-    )
-
-    if (bad_match) {
-        return false
-    }
-
-    if (
-        in.union_match_variants.length != in.union_match_symbols.length ||
-            in.union_match_variants.length != in.union_match_results.length
-    ) {
-        return false
-    }
-
-    return true
+    return in.spans.length == rows * 2
 }

@@ -1,5 +1,7 @@
 import integers from "std:integer"
 import { max_u64 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
     BinaryOperator,
     ExpressionKind,
@@ -53,10 +55,10 @@ export default function (in: Input): Output {
 
             const expressions = current.expressions
             const kind = expressions.kinds[condition]
-            const payload = integers.widen(expressions.payloads[condition])
+            const payload = condition
 
             if (kind == ExpressionKind.Reference) {
-                const symbol = integers.widen(expressions.references[payload])
+                const symbol = integers.widen(expressions.lhs[payload])
 
                 if (symbol < current.state.facts.predicates.length) {
                     const predicate = current.state.facts.predicates[symbol]
@@ -87,23 +89,26 @@ export default function (in: Input): Output {
                 current.state.conditions =
                     current.state.conditions.push(
                         integers.widen(
-                            expressions.scope_results[payload]
+                            expressions
+                                .extra[integers.widen(
+                                    expressions.lhs[payload]
+                                )]
                         )
                     )[0]
                 current.state.truths = current.state.truths.push(truth)[0]
             } else if (
                 kind == ExpressionKind.Unary &&
-                    expressions.unary_operators[payload] == UnaryOperator.Not
+                    decodeUnaryOperator(expressions.rhs[payload]) == UnaryOperator.Not
             ) {
                 current.state.conditions =
                     current.state.conditions.push(
                         integers.widen(
-                            expressions.unary_operands[payload]
+                            expressions.lhs[payload]
                         )
                     )[0]
                 current.state.truths = current.state.truths.push(!truth)[0]
             } else if (kind == ExpressionKind.Binary) {
-                const operator = expressions.binary_operators[payload]
+                const operator = decodeBinaryOperator(expressions.rhs[payload])
 
                 const is_logical_and = operator == BinaryOperator.LogicalAnd
 
@@ -119,13 +124,19 @@ export default function (in: Input): Output {
                     current.state.conditions =
                         current.state.conditions.push(
                             integers.widen(
-                                expressions.binary_right[payload]
+                                expressions
+                                    .extra[integers.widen(
+                                        expressions.lhs[payload]
+                                    ) + 1]
                             )
                         )[0]
                     current.state.conditions =
                         current.state.conditions.push(
                             integers.widen(
-                                expressions.binary_left[payload]
+                                expressions
+                                    .extra[integers.widen(
+                                        expressions.lhs[payload]
+                                    )]
                             )
                         )[0]
                     current.state.truths = current.state.truths.push(truth)[0]

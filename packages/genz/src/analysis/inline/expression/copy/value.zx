@@ -5,13 +5,9 @@ import shifted from "../shift_symbol"
 
 export type Input = {
     kind: ExpressionKind,
-    payload: u64,
+    operand: u32,
     mapped: u32[],
-    offset: u64,
-    enumerations: u32[],
-    errors: u32[],
-    references: u32[],
-    stores: u32[]
+    offset: u64
 }
 
 export type Output = {
@@ -44,13 +40,13 @@ export default function (in: Input): Output {
     return {
         kind: selected,
         value: match in.kind {
-            ExpressionKind.EnumValue => in.enumerations[in.payload],
-            ExpressionKind.ErrorValue => in.errors[in.payload],
+            ExpressionKind.EnumValue => in.operand,
+            ExpressionKind.ErrorValue => in.operand,
             ExpressionKind.Reference => shifted({
-                symbol: in.references[in.payload],
+                symbol: in.operand,
                 offset: in.offset
             }),
-            ExpressionKind.StoreGet => in.stores[in.payload],
+            ExpressionKind.StoreGet => in.operand,
             _ => in.mapped[0]
         }
     }

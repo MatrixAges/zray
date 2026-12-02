@@ -1,5 +1,5 @@
 import type { StatementKind } from "core/control_table/model"
-import type { ExpressionKind } from "core/expression_table/kinds"
+import type { Expressions as Table } from "core/expression_table/model"
 
 export type Body = {
     first: u64,
@@ -11,13 +11,7 @@ export type Body = {
     results: u32?[]
 }
 
-export type Expressions = {
-    kinds: ExpressionKind[],
-    payloads: u32[],
-    references: u32[],
-    projection_indices: u32[],
-    projection_targets: u32[]
-}
+export type Expressions = Table.Pick("kinds", "lhs", "rhs")
 
 export type Scope = {
     names: string[],

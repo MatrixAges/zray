@@ -1,11 +1,10 @@
-import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 
 import shifted from "../shift_symbol"
 import split from "../split"
 
 export type Input = {
-    symbols: u32?[],
-    borrows: bool[],
+    extra: u32[],
     first: u64,
     count: u64,
     mapped: u32[],
@@ -30,7 +29,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.position < in.first + in.count,
         next: state => {
-            const symbol = in.symbols[state.position]
+            const symbol = decodeOptional(in.extra[state.position])
             const value: u32? = match {
                 symbol == null => null,
                 _ => shifted({
@@ -40,7 +39,8 @@ export default function (in: Input): Output {
             }
 
             state.symbols = state.symbols.push(value)[0]
-            state.borrows = state.borrows.push(in.borrows[state.position])[0]
+            state.borrows =
+                state.borrows.push(in.extra[state.position + 2 * in.count] != 0)[0]
             state.position += 1
         },
         return: state => state.pick([

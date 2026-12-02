@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind, BinaryOperator } from "core/expression_table/kinds"
 
 import descendant from "../types/descendant"
@@ -16,19 +18,27 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const payload = integers.widen(in.table.payloads[in.index])
-
     if (in.table.kinds[in.index] == ExpressionKind.Binary) {
-        const operator = in.table.binary_operators[payload]
+        const operator = decodeBinaryOperator(in.table.rhs[in.index])
 
         if (operator != BinaryOperator.Equal && operator != BinaryOperator.NotEqual) {
             return false
         }
 
-        const left = in.table.types[integers.widen(in.table.binary_left[payload])]
+        const left =
+            in.table
+            .types[integers.widen(
+                in.table.extra[integers.widen(
+                    in.table.lhs[in.index]
+                )]
+            )]
 
         const right = in.table
-            .types[integers.widen(in.table.binary_right[payload])]
+            .types[integers.widen(
+                in.table.extra[integers.widen(
+                    in.table.lhs[in.index]
+                ) + 1]
+            )]
 
         if (left == in.root || right == in.root) {
             return true
@@ -50,8 +60,13 @@ export default function (in: Input): Output {
             in.table.kinds[in.index] == ExpressionKind.UnionMatch
     ) {
         const subject = match in.table.kinds[in.index] {
-            ExpressionKind.Match => in.table.match_subjects[payload],
-            _ => in.table.union_match_subjects[payload]
+            ExpressionKind.Match =>
+                decodeOptional(
+                    in.table.extra[integers.widen(
+                        in.table.lhs[in.index]
+                    )]
+                ),
+            _ => in.table.extra[integers.widen(in.table.lhs[in.index])]
         }
 
         if (subject != null) {

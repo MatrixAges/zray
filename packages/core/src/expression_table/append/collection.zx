@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import encodeCollectionKind from "../encode/collection_kind"
 import { ExpressionKind } from "../kinds"
 import header from "./header"
 
@@ -18,35 +19,23 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const result = header({
-        table: in.table,
+    const lhs = integers.narrow(in.table.extra.length)
+
+    const extra = in.table.extra
+        .push(encodeCollectionKind(in.kind))[0]
+        .push(in.target)[0]
+        .concat(
+            in.arguments
+        )[0]
+
+    return header({
+        table: {
+            ...in.table,
+            extra
+        },
         metadata: in.metadata,
         kind: ExpressionKind.ListOperation,
-        payload: integers.narrow(in.table.collection_kinds.length)
+        lhs,
+        rhs: integers.narrow(in.arguments.length)
     })
-
-    return {
-        table: {
-            ...result.table,
-            collection_kinds: result.table.collection_kinds.push(in.kind)[0],
-            collection_targets: result.table.collection_targets.push(in.target)[0],
-            collection_first:
-                result.table.collection_first.push(
-                    integers.narrow(
-                        result.table.collection_arguments.length
-                    )
-                )[0],
-            collection_count:
-                result.table.collection_count.push(
-                    integers.narrow(
-                        in.arguments.length
-                    )
-                )[0],
-            collection_arguments:
-                result.table.collection_arguments.concat(
-                    in.arguments
-                )[0]
-        },
-        id: result.id
-    }
 }

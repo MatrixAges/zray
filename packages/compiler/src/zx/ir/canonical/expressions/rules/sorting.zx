@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { type_id_u8, type_id_f64 } from "core/const"
+import decodeOptional from "core/expression_table/decode/optional"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -12,19 +13,19 @@ export type Output = bool
 export default function (in: Input): Output {
     const context = in.context
     const expressions = context.expressions
-    const payload = in.payload
-    const initial = expressions.transform_initials[payload]
-    const target = expressions.transform_targets[payload]
+    const row = in.payload
+
+    const first = integers.widen(expressions.lhs[row])
+    const initial = decodeOptional(expressions.extra[first + 3])
+    const target = expressions.extra[first + 1]
     const source = expressions.types[integers.widen(target)]
-    const first = integers.widen(expressions.transform_first[payload])
 
     const source_kind = kind(context.table.kinds[integers.widen(source)])
-    const counts = expressions.transform_count
 
     const valid = (
         - source_kind == Kind.List
         - and initial != null
-        - and counts[payload] == 3
+        - and expressions.rhs[row] == 3
         - and in.type_id == source
     )
 
@@ -39,7 +40,7 @@ export default function (in: Input): Output {
 
     const parameters_scope = {
         expressions,
-        first,
+        first: first + 4,
         initial,
         context,
         source
@@ -50,9 +51,7 @@ export default function (in: Input): Output {
         next: current => {
             const symbol = integers.widen(
                 parameters_scope.expressions
-                    .transform_parameters[
-                        parameters_scope.first + current.index
-                    ]
+                    .extra[parameters_scope.first + current.index]
             )
             const expected = match {
                 current.index == 2 => parameters_scope.expressions
@@ -74,10 +73,8 @@ export default function (in: Input): Output {
         return: current => current.valid
     })
 
-    const body_type = expressions
-        .types[integers.widen(
-            expressions.transform_bodies[payload]
-        )]
+    const body_type =
+        expressions.types[integers.widen(expressions.extra[first + 2])]
 
     return parameters && body_type >= type_id_u8 && body_type <= type_id_f64
 }

@@ -42,12 +42,10 @@ export default function (in: Input): Output {
             current.work = pop(current.work)
 
             const iteration =
-                integers.widen(
-                    current.program.expressions.payloads[frame.subject]
-                )
+                frame.subject
             const condition = frame.action == WorkAction.IterationCondition
             const postcondition =
-                current.program.expressions.iteration_postconditions[iteration]
+                (current.program.expressions.rhs[iteration] == 1)
             const boundary = current.loops.boundaries[frame.index]
 
             current.memory = apply({
@@ -69,7 +67,9 @@ export default function (in: Input): Output {
                     current.memory
                     .facts[integers.widen(
                         current.program.expressions
-                            .iteration_condition_parameters[iteration]
+                            .extra[integers.widen(
+                                current.program.expressions.lhs[iteration]
+                            ) + 1]
                     )]
                 const captured = capture({
                     types: current.program.types,

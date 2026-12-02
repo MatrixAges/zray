@@ -34,8 +34,6 @@ export default function (in: Input): Output {
                     current.input.expressions.types[id] == current.input.state_type
 
                 const kind = current.input.expressions.kinds[id]
-                const payload = integers.widen(current.input.expressions.payloads[id])
-
                 current.valid =
                     (
                         match kind {
@@ -50,7 +48,7 @@ export default function (in: Input): Output {
                 if (current.states[id] && kind == ExpressionKind.Reference) {
                     current
                         .symbols[integers.widen(
-                            current.input.expressions.references[payload]
+                            current.input.expressions.lhs[id]
                         )] = true
                 }
 

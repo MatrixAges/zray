@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import { Phase } from "./model"
@@ -12,7 +13,7 @@ export type Output = Result
 
 export default function (in: Input): Output {
     const expressions = in.context.program.body.expressions
-    const payload = integers.widen(expressions.payloads[in.frame.a])
+    const payload = in.frame.a
     const facts = in.state.refinement.facts.nonnull.length
     const captures = in.state.refinement.facts.capture_errors.length
     const depth = in.frame.b + 1
@@ -29,13 +30,19 @@ export default function (in: Input): Output {
     })
 
     if (expressions.kinds[in.frame.a] == ExpressionKind.Conditional) {
-        const condition = integers.widen(expressions.conditional_conditions[payload])
+        const condition = integers.widen(expressions.rhs[payload])
 
         const no_value = schedule({
             state: restored,
             frame: {
                 phase: Phase.Expression,
-                a: integers.widen(expressions.conditional_no[payload]),
+                a:
+                    integers.widen(
+                        expressions
+                            .extra[integers.widen(
+                                expressions.lhs[payload]
+                            ) + 1]
+                    ),
                 b: depth,
                 c: flags
             }
@@ -65,7 +72,12 @@ export default function (in: Input): Output {
             state: between,
             frame: {
                 phase: Phase.Expression,
-                a: integers.widen(expressions.conditional_yes[payload]),
+                a:
+                    integers.widen(
+                        expressions.extra[integers.widen(
+                            expressions.lhs[payload]
+                        )]
+                    ),
                 b: depth,
                 c: flags
             }
@@ -97,14 +109,25 @@ export default function (in: Input): Output {
         }
     }
 
-    const left = integers.widen(expressions.binary_left[payload])
-    const operator = expressions.binary_operators[payload]
+    const left =
+        integers.widen(
+            expressions.extra[integers.widen(
+                expressions.lhs[payload]
+            )]
+        )
+
+    const operator = decodeBinaryOperator(expressions.rhs[payload])
 
     const right_value = schedule({
         state: restored,
         frame: {
             phase: Phase.Expression,
-            a: integers.widen(expressions.binary_right[payload]),
+            a:
+                integers.widen(
+                    expressions.extra[integers.widen(
+                        expressions.lhs[payload]
+                    ) + 1]
+                ),
             b: depth,
             c: flags
         }

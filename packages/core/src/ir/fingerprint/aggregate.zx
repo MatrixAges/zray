@@ -3,7 +3,7 @@ import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import memory from "memory"
 
-import optionalWords from "./optional_words"
+import sentinelWords from "./sentinel_words"
 import words from "./words"
 
 import type { ExpressionRow as Input } from "./model"
@@ -12,92 +12,48 @@ export type Output = u8[]
 
 export default function (in: Input): Output {
     const { expressions, kind, payload } = in
+    const { extra } = expressions
+
+    const lhs = expressions.lhs[payload]
+    const rhs = expressions.rhs[payload]
+
+    const first = integers.widen(lhs)
+    const count = integers.widen(rhs)
 
     switch (kind) {
         case ExpressionKind.Task:
-            return bytes.join(
-                bytes.fromText(""),
-                [
-                    bytes.encodeU64Le(
-                        integers.widen(
-                            expressions.task_bodies[payload]
-                        )
-                    ),
-                    words(
-                        memory.borrowU32Range(
-                            expressions.task_captures,
-                            integers.widen(expressions.task_capture_first[payload]),
-                            integers.widen(
-                                expressions.task_capture_count[payload]
-                            )
-                        )
-                    )
-                ]
-            )
+            return bytes.join(bytes.fromText(""), [
+                bytes.encodeU64Le(integers.widen(extra[first])),
+                words(memory.borrowU32Range(extra, first + 1, count))
+            ])
         case ExpressionKind.Parallel:
-            const first = integers.widen(expressions.parallel_first[payload])
-            const count = integers.widen(expressions.parallel_count[payload])
-
-            return bytes.join(
-                bytes.fromText(""),
-                [
-                    words(
-                        memory.borrowU32Range(
-                            expressions.parallel_tasks,
-                            first,
-                            count
-                        )
-                    ),
-                    optionalWords({
-                        values: expressions.parallel_fields,
-                        first,
-                        count
-                    }),
-                    bytes.encodeU64Le(count)
-                ]
-            )
+            return bytes.join(bytes.fromText(""), [
+                words(memory.borrowU32Range(extra, first, count)),
+                sentinelWords({
+                    values: extra,
+                    first: first + count,
+                    count
+                }),
+                bytes.encodeU64Le(count)
+            ])
         case ExpressionKind.Object:
-            const first = integers.widen(expressions.object_first[payload])
-            const count = integers.widen(expressions.object_count[payload])
-
-            return bytes.join(
-                bytes.fromText(""),
-                [
-                    words(
-                        memory.borrowU32Range(
-                            expressions.object_field_indices,
-                            first,
-                            count
-                        )
-                    ),
-                    words(
-                        memory.borrowU32Range(
-                            expressions.object_field_values,
-                            first,
-                            count
-                        )
-                    ),
-                    bytes.encodeU64Le(count),
-                    words(
-                        memory.borrowU32Range(
-                            expressions.object_evaluation_values,
-                            integers.widen(
-                                expressions.object_evaluation_first[payload]
-                            ),
-                            integers.widen(
-                                expressions.object_evaluation_count[payload]
-                            )
-                        )
+            return bytes.join(bytes.fromText(""), [
+                words(memory.borrowU32Range(extra, first + 1, count)),
+                words(memory.borrowU32Range(
+                    extra,
+                    first + 1 + count,
+                    count
+                )),
+                bytes.encodeU64Le(count),
+                words(
+                    memory.borrowU32Range(
+                        extra,
+                        first + 1 + 2 * count,
+                        integers.widen(extra[first])
                     )
-                ]
-            )
-        default:
-            return words(
-                memory.borrowU32Range(
-                    expressions.sequence_items,
-                    integers.widen(expressions.sequence_first[payload]),
-                    integers.widen(expressions.sequence_count[payload])
                 )
-            )
+            ])
+        default:
+            return words(memory.borrowU32Range(extra, first, count))
     }
 }

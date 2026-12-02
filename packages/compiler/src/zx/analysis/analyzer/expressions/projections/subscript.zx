@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import project from "core/expression_table/append/projection"
 import append from "core/expression_table/append/subscript"
+import decodeU64 from "core/expression_table/decode/u64"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
@@ -52,12 +53,10 @@ export default function (in: Input): Output {
         }
 
         const index =
-            expressions
-            .integers[integers.widen(
-                expressions.payloads[integers.widen(
-                    in.index
-                )]
-            )]
+            decodeU64({
+                lo: expressions.lhs[integers.widen(in.index)],
+                hi: expressions.rhs[integers.widen(in.index)]
+            })
 
         if (index >= integers.widen(target.second)) {
             return {

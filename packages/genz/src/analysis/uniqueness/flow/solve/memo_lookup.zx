@@ -2,6 +2,7 @@ import bytes from "std:bytes"
 import crypto from "std:crypto"
 import integers from "std:integer"
 import { sha256_digest_width } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
 import memory from "memory"
 
 import touch from "../../memo/table/touch"
@@ -27,7 +28,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const calls = in.source.expressions.call_functions
+    const expressions = in.source.expressions
     const offset = integers.widen(in.index) * sha256_digest_width
 
     const parts: u8[][] = [
@@ -44,38 +45,42 @@ export default function (in: Input): Output {
         cursor: 0,
         parts
     }, {
-        while: state => state.cursor < calls.length,
+        while: state => state.cursor < expressions.kinds.length,
         next: state => {
-            const callee = integers.widen(calls[state.cursor])
-            const held = in.rows.held[callee]
-            const text = in.rows.text_held[callee]
+            if (expressions.kinds[state.cursor] == ExpressionKind.Call) {
+                const first = integers.widen(expressions.lhs[state.cursor])
+                const callee = integers.widen(expressions.extra[first])
+                const held = in.rows.held[callee]
+                const text = in.rows.text_held[callee]
 
-            const held_size = word({
-                value: integers.narrow(held.length),
-                little_endian: memo.little_endian
-            })
+                const held_size = word({
+                    value: integers.narrow(held.length),
+                    little_endian: memo.little_endian
+                })
 
-            const text_size = word({
-                value: integers.narrow(text.length),
-                little_endian: memo.little_endian
-            })
+                const text_size = word({
+                    value: integers.narrow(text.length),
+                    little_endian: memo.little_endian
+                })
 
-            state.parts = state.parts
-                .push(held_size)[0]
-                .push(flags(held))[0]
-                .push(
-                    text_size
-                )[0]
-                .push(
-                    flags(
-                        text
-                    )
-                )[0]
-                .push(
-                    flags(
-                        in.rows.written[callee]
-                    )
-                )[0]
+                state.parts = state.parts
+                    .push(held_size)[0]
+                    .push(flags(held))[0]
+                    .push(
+                        text_size
+                    )[0]
+                    .push(
+                        flags(
+                            text
+                        )
+                    )[0]
+                    .push(
+                        flags(
+                            in.rows.written[callee]
+                        )
+                    )[0]
+            }
+
             state.cursor += 1
         },
         return: state => state.parts

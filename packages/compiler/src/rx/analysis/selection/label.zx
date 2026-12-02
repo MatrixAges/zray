@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeU64 from "core/expression_table/decode/u64"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { Kind } from "./model"
@@ -37,33 +38,39 @@ export default function (in: Input): Output {
     }
 
     const row = integers.widen(root)
-    const payload = integers.widen(expressions.payloads[row])
+    const payload = row
 
     return match expressions.kinds[row] {
         ExpressionKind.Integer => {
             ...empty,
             kind: Kind.Integer,
-            number: expressions.integers[payload]
+            number: decodeU64({
+                lo: expressions.lhs[payload],
+                hi: expressions.rhs[payload]
+            })
         },
         ExpressionKind.NegativeInteger => {
             ...empty,
             kind: Kind.Negative,
-            number: expressions.negative_integers[payload]
+            number: decodeU64({
+                lo: expressions.lhs[payload],
+                hi: expressions.rhs[payload]
+            })
         },
         ExpressionKind.String => {
             ...empty,
             kind: Kind.String,
-            text: expressions.strings[payload]
+            text: expressions.strings[integers.widen(expressions.lhs[payload])]
         },
         ExpressionKind.Boolean => {
             ...empty,
             kind: Kind.Boolean,
-            number: expressions.booleans[payload] ? 1 : 0
+            number: (expressions.lhs[payload] == 1) ? 1 : 0
         },
         ExpressionKind.EnumValue => {
             ...empty,
             kind: Kind.Enumeration,
-            number: integers.widen(expressions.enumerations[payload])
+            number: integers.widen(expressions.lhs[payload])
         },
         _ => {
             ...empty,

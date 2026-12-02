@@ -1,9 +1,11 @@
 import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
 
+import type { Expressions } from "core/expression_table/model"
 import type { Graph } from "./model"
 
 export type Input = Graph & {
-    calls: u32[],
+    expressions: Expressions,
     caller: u32,
     fill: bool
 }
@@ -12,7 +14,7 @@ export type Output = Graph
 
 export default function (in: Input): Output {
     return loop({
-        index: in.calls.length,
+        index: in.expressions.kinds.length,
         first: in.first,
         items: in.items
     }, {
@@ -20,15 +22,19 @@ export default function (in: Input): Output {
         next: row => {
             row.index -= 1
 
-            const target = integers.widen(in.calls[row.index])
-            const end = row.first[target]
+            if (in.expressions.kinds[row.index] == ExpressionKind.Call) {
+                const first = integers.widen(in.expressions.lhs[row.index])
+                const target = integers.widen(in.expressions.extra[first])
+                const end = row.first[target]
 
-            if (in.fill) {
-                row.first[target] = end - 1
-                row.items[end - 1] = in.caller
-            } else {
-                row.first[target] = end + 1
+                if (in.fill) {
+                    row.first[target] = end - 1
+                    row.items[end - 1] = in.caller
+                } else {
+                    row.first[target] = end + 1
+                }
             }
+
         },
         return: row => ({
             first: row.first,

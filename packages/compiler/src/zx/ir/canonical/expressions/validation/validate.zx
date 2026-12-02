@@ -1,5 +1,3 @@
-import offsets from "./offsets"
-import payloads from "./payloads"
 import ranges from "./ranges"
 import widths from "./widths"
 
@@ -16,13 +14,15 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (!ranges(table) || !payloads(table)) {
-        return false
-    }
-
-    return offsets({
-        starts: table.span_start,
-        ends: table.span_end,
-        max_offset
+    return ranges(table) && loop({
+        row: 0,
+        valid: true
+    }, {
+        while: state => state.valid && state.row < table.spans.length,
+        next: state => {
+            state.valid = table.spans[state.row] <= max_offset
+            state.row += 1
+        },
+        return: state => state.valid
     })
 }

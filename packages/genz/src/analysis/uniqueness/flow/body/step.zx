@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeOptional from "core/expression_table/decode/optional"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import aggregate from "./aggregate"
@@ -14,7 +16,6 @@ export default function (in: Input): Output {
     const body = in.context.body
     const expressions = body.expressions
     const node = integers.widen(in.point.node)
-    const payload = integers.widen(expressions.payloads[node])
     const kind = expressions.kinds[node]
     const slot = in.point.slot
 
@@ -42,7 +43,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
-        const target = expressions.projection_targets[payload]
+        const target = expressions.lhs[node]
 
         return {
             ...in.state,
@@ -54,7 +55,7 @@ export default function (in: Input): Output {
                     slot: offset({
                         body,
                         node: target,
-                        index: expressions.projection_indices[payload]
+                        index: expressions.rhs[node]
                     }) + slot
                 }
             })
@@ -73,10 +74,10 @@ export default function (in: Input): Output {
 
     if (condition_2) {
         const target = match kind {
-            ExpressionKind.OptionalValue => expressions.optional_values[payload],
-            ExpressionKind.Some => expressions.some[payload],
-            ExpressionKind.Capture => expressions.captures[payload],
-            _ => expressions.scope_results[payload]
+            ExpressionKind.OptionalValue => expressions.lhs[node],
+            ExpressionKind.Some => expressions.lhs[node],
+            ExpressionKind.Capture => expressions.lhs[node],
+            _ => expressions.extra[integers.widen(expressions.lhs[node])]
         }
 
         return {
@@ -96,21 +97,25 @@ export default function (in: Input): Output {
         ExpressionKind.Conditional => true,
         ExpressionKind.Iteration => true,
         ExpressionKind.Binary =>
-            expressions.binary_operators[payload] == BinaryOperator.Coalesce,
+            decodeBinaryOperator(expressions.rhs[node]) == BinaryOperator.Coalesce,
         _ => false
     }
 
     if (paired) {
         const left = match kind {
-            ExpressionKind.Conditional => expressions.conditional_yes[payload],
-            ExpressionKind.Iteration => expressions.iteration_initials[payload],
-            _ => expressions.binary_left[payload]
+            ExpressionKind.Conditional =>
+                expressions.extra[integers.widen(expressions.lhs[node])],
+            ExpressionKind.Iteration =>
+                expressions.extra[integers.widen(expressions.lhs[node])],
+            _ => expressions.extra[integers.widen(expressions.lhs[node])]
         }
 
         const right = match kind {
-            ExpressionKind.Conditional => expressions.conditional_no[payload],
-            ExpressionKind.Iteration => expressions.iteration_bodies[payload],
-            _ => expressions.binary_right[payload]
+            ExpressionKind.Conditional =>
+                expressions.extra[integers.widen(expressions.lhs[node]) + 1],
+            ExpressionKind.Iteration =>
+                expressions.extra[integers.widen(expressions.lhs[node]) + 5],
+            _ => expressions.extra[integers.widen(expressions.lhs[node]) + 1]
         }
 
         const queue = push({
@@ -135,69 +140,27 @@ export default function (in: Input): Output {
         }
     }
 
-    if (kind == ExpressionKind.Match) {
-        const first = integers.widen(expressions.match_first[payload])
-        const count = integers.widen(expressions.match_count[payload])
+    if (kind == ExpressionKind.Match || kind == ExpressionKind.UnionMatch) {
+        const offset = integers.widen(expressions.lhs[node])
+        const count = integers.widen(expressions.rhs[node])
 
-        const queue_initial = {
-            queue: in.state.queue,
-            index: first
+        const first = match kind {
+            ExpressionKind.Match => offset + 2 + count,
+            _ => offset + 2 + 2 * count
         }
-
-        const queue_scope = {
-            body,
-            slot,
-            end: first + count
-        }
-
-        const queue = loop(queue_initial, {
-            while: state => state.index < queue_scope.end,
-            next: state => {
-                state.queue = push({
-                    queue: state.queue,
-                    first: queue_scope.body.prepared.first,
-                    point: {
-                        node: queue_scope.body.expressions.match_results[state.index],
-                        slot: queue_scope.slot
-                    }
-                })
-                state.index += 1
-            },
-            return: state => state.queue
-        })
-
-        return {
-            ...in.state,
-            queue: push({
-                queue,
-                first: body.prepared.first,
-                point: {
-                    node: expressions.match_fallbacks[payload],
-                    slot
-                }
-            })
-        }
-    }
-
-    if (kind == ExpressionKind.UnionMatch) {
-        const first = integers.widen(expressions.union_match_first[payload])
-        const count = integers.widen(expressions.union_match_count[payload])
 
         const queue = loop({
             queue: in.state.queue,
-            body,
-            slot,
-            index: first,
-            end: first + count
+            index: first
         }, {
-            while: state => state.index < state.end,
+            while: state => state.index < first + count,
             next: state => {
                 state.queue = push({
                     queue: state.queue,
-                    first: state.body.prepared.first,
+                    first: body.prepared.first,
                     point: {
-                        node: state.body.expressions.union_match_results[state.index],
-                        slot: state.slot
+                        node: expressions.extra[state.index],
+                        slot
                     }
                 })
                 state.index += 1
@@ -205,7 +168,10 @@ export default function (in: Input): Output {
             return: state => state.queue
         })
 
-        const fallback = expressions.union_match_fallbacks[payload]
+        const fallback: u32? = match kind {
+            ExpressionKind.Match => expressions.extra[offset + 1],
+            _ => decodeOptional(expressions.extra[offset + 1])
+        }
 
         if (fallback == null) {
             return {

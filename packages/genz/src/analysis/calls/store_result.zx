@@ -13,7 +13,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const { table, native_modules, payload } = in
 
-    const callee = integers.widen(table.call_functions[payload])
+    const callee = integers.widen(table.extra[integers.widen(table.lhs[payload])])
 
-    return table.call_store_count[payload] != 0 || native_modules[callee] != null
+    return table.rhs[payload] != 0 || native_modules[callee] != null
 }

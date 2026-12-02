@@ -1,3 +1,5 @@
+import decodeOptional from "core/expression_table/decode/optional"
+
 import candidate from "./candidate"
 import { Phase } from "./model"
 
@@ -18,7 +20,7 @@ export default function (in: Input): Output {
             current.position < source.symbols.length,
         next: current => {
             const position = current.position
-            const symbol = source.symbols[position]
+            const symbol = decodeOptional(source.symbols[position])
 
             if (symbol != null && candidate({
                 scan: {
@@ -29,7 +31,7 @@ export default function (in: Input): Output {
                 index: current.index,
                 symbol,
                 value: source.values[position],
-                borrow: source.borrows[position]
+                borrow: source.borrows[position] != 0
             })) {
                 current.symbol = symbol
                 current.value = source.values[position]

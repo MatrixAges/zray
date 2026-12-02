@@ -1,8 +1,5 @@
 import type { AstWriter } from "ast_rows"
-import type {
-    ExpressionKind,
-    UnaryOperator
-} from "core/expression_table/kinds"
+import type { ExpressionKind } from "core/expression_table/kinds"
 import type { StoreMode } from "core/function_table/complete"
 import type { Table } from "core/type_table/model"
 import type { Lowering, LoweringTermRequest } from "lowering_host"
@@ -20,41 +17,14 @@ export type StoreContext = {
 }
 
 export type ConditionalExpressions = {
-    payloads: u32[],
-    conditional_conditions: u32[],
-    conditional_yes: u32[],
-    conditional_no: u32[]
+    lhs: u32[],
+    rhs: u32[],
+    extra: u32[]
 }
 
-export type IterationExpressions = ReadExpressions & {
-    conditional_conditions: u32[],
-    conditional_yes: u32[],
-    conditional_no: u32[]
-}
+export type IterationExpressions = ReadExpressions
 
-export type Expressions = IterationExpressions & EndianExpressions & {
-    integers: u64[],
-    negative_integers: u64[],
-    floats: f64[],
-    booleans: bool[],
-    enumerations: u32[],
-    errors: u32[],
-    unary_operators: UnaryOperator[],
-    unary_operands: u32[],
-    captures: u32[],
-    sequence_first: u32[],
-    sequence_count: u32[],
-    sequence_items: u32[],
-    stores: u32[],
-    awaits: u32[],
-    cancellations: u32[],
-    update_targets: u32[],
-    update_indices: u32[],
-    update_values: u32[],
-    collection_targets: u32[],
-    collection_arguments: u32[],
-    collection_first: u32[]
-}
+export type Expressions = IterationExpressions & EndianExpressions
 
 export type BinaryExpressions = {
     kinds: ExpressionKind[],

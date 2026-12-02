@@ -15,18 +15,23 @@ export default function (in: Input): Output {
 
     const table = in.source.expressions
 
-    if (
-        table.call_functions.some(
-            callee => native_modules[integers.widen(callee)] != null
-        )
-    ) {
+    const native_call = table.kinds.some(
+        (kind, row) => {
+            const first = integers.widen(table.lhs[row])
+
+            return kind == ExpressionKind.Call &&
+                native_modules[integers.widen(table.extra[first])] != null
+        }
+    )
+
+    if (native_call) {
         return []
     }
 
     const references = table.kinds.map(
         (kind, row) => match kind {
             ExpressionKind.Reference =>
-                table.references[integers.widen(table.payloads[row])],
+                table.lhs[row],
             _ => max_u32
         }
     )[0]
@@ -42,7 +47,7 @@ export default function (in: Input): Output {
             const live = in.order.nodes.time[row] != max_u32
 
             if (kind == ExpressionKind.StoreGet && live) {
-                const slot = table.stores[integers.widen(table.payloads[row])]
+                const slot = table.lhs[row]
 
                 root.safe[row] = loop({
                     expression: integers.narrow(row),
@@ -67,9 +72,7 @@ export default function (in: Input): Output {
                                     state.safe = observer({
                                         source: in.source,
                                         payload:
-                                            integers.widen(
-                                                table.payloads[parent]
-                                            ),
+                                            parent,
                                         slot
                                     }) && !interference({
                                         plan: in,

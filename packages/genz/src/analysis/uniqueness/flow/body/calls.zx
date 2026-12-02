@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Input, Point } from "./model"
 
@@ -12,37 +13,41 @@ export default function (in: Input): Output {
         index: 0
     }, {
         while: state =>
-            state.index < in.body.expressions.call_functions.length,
+            state.index < in.body.expressions.kinds.length,
         next: state => {
             const expressions = in.body.expressions
-            const callee = expressions.call_functions[state.index]
+            if (expressions.kinds[state.index] == ExpressionKind.Call) {
+                const first = integers.widen(expressions.lhs[state.index])
+                const callee = expressions.extra[first]
 
-            const values = in.text_held[integers.widen(callee)]
+                const values = in.text_held[integers.widen(callee)]
 
-            const loop_initial = {
-                roots: state.roots,
-                slot: 0
+                const loop_initial = {
+                    roots: state.roots,
+                    slot: 0
+                }
+
+                const loop_scope = {
+                    values,
+                    argument: expressions.extra[first + 1]
+                }
+
+                state.roots = loop(loop_initial, {
+                    while: slot => slot.slot < loop_scope.values.length,
+                    next: slot => {
+                        if (loop_scope.values[slot.slot]) {
+                            slot.roots = slot.roots.push({
+                                node: loop_scope.argument,
+                                slot: integers.narrow(slot.slot)
+                            })[0]
+                        }
+
+                        slot.slot += 1
+                    },
+                    return: state => state.roots
+                })
             }
 
-            const loop_scope = {
-                values,
-                argument: expressions.call_arguments[state.index]
-            }
-
-            state.roots = loop(loop_initial, {
-                while: slot => slot.slot < loop_scope.values.length,
-                next: slot => {
-                    if (loop_scope.values[slot.slot]) {
-                        slot.roots = slot.roots.push({
-                            node: loop_scope.argument,
-                            slot: integers.narrow(slot.slot)
-                        })[0]
-                    }
-
-                    slot.slot += 1
-                },
-                return: state => state.roots
-            })
             state.index += 1
         },
         return: state => state.roots

@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import lacks from "../../level/lacks"
@@ -37,12 +38,19 @@ export default function (in: Input): Output {
 
             if (want.unique && source.time[node] != max_u32) {
                 const expressions = source.context.body.expressions
-                const payload = integers.widen(expressions.payloads[node])
                 const initial: u32? = match {
                     own_value => integers.narrow(node),
                     expressions.kinds[node] == ExpressionKind.Iteration =>
-                        expressions.iteration_initials[payload],
-                    _ => expressions.transform_initials[payload]
+                        expressions.extra[integers.widen(
+                            expressions.lhs[node]
+                        )],
+                    _ =>
+                        decodeOptional(
+                            expressions
+                                .extra[integers.widen(
+                                    expressions.lhs[node]
+                                ) + 3]
+                        )
                 }
 
                 if (initial != null) {

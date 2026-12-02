@@ -21,12 +21,19 @@ export default function (in: Input): Output {
         while: state => state.index < first + count,
         next: state => {
             const expression = integers.widen(control.parallel_values[state.index])
-            const call = integers.widen(expressions.payloads[expression])
-
             state.arguments =
-                state.arguments.push(expressions.call_arguments[call])[0]
+                state.arguments.push(
+                    expressions
+                        .extra[integers.widen(
+                            expressions.lhs[expression]
+                        ) + 1]
+                )[0]
             state.functions =
-                state.functions.push(expressions.call_functions[call])[0]
+                state.functions.push(
+                    expressions.extra[integers.widen(
+                        expressions.lhs[expression]
+                    )]
+                )[0]
             state.symbols =
                 state.symbols.push(control.parallel_symbols[state.index])[0]
             state.index += 1

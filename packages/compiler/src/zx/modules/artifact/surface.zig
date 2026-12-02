@@ -117,6 +117,7 @@ pub fn RetainedEntry(comptime Entry: type) type {
         current: Body,
         last: Body,
         candidate: Candidate,
+        calls: std.meta.Child(@FieldType(Candidate, "call_rows")),
         pub fn bind(self: *@This(), program: *const ir.Program, tail: *const ir.FunctionTable, prefix: usize, next: usize, mapping: @FieldType(Entry, "functions")) Entry {
             const count = tail.count();
 
@@ -124,7 +125,8 @@ pub fn RetainedEntry(comptime Entry: type) type {
                 const row = count - 1;
                 self.current = identity(Body, ir.FunctionView.borrow(program));
                 self.last = identity(Body, ir.FunctionView.at(tail, row));
-                self.candidate = .{ .source = &self.current, .last = &self.last, .calls = program.expressions.call_functions, .function = @intCast(prefix + row), .native = tail.native_modules[row] != null };
+                self.calls = zx.columns.view(@TypeOf(self.calls), program.expressions);
+                self.candidate = .{ .source = &self.current, .last = &self.last, .call_rows = &self.calls, .function = @intCast(prefix + row), .native = tail.native_modules[row] != null };
             }
 
             return .{ .candidate = if (count != 0) &self.candidate else null, .type_only = program.type_only, .next = next, .functions = mapping };

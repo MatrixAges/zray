@@ -21,7 +21,7 @@
             <Return
                 value={{
                     evaluate:
-                        $in.input.columns.match_fallbacks[$in.state.prepared.payload],
+                        $in.input.columns.extra[$in.state.prepared.extra_start + 1],
                     state: {
                         ...$in.state,
                         phase: Step.Phase.MatchFallback,
@@ -66,9 +66,8 @@
                         value={{
                             evaluate:
                                 $in.state.matching.columns
-                                .match_results[
-                                    $in.state.matching.row - 1
-                                ],
+                                .extra[$in.state.matching.row - 1 +
+                                    $in.state.matching.count],
                             state: {
                                 ...$in.state,
                                 phase: Step.Phase.MatchYes,

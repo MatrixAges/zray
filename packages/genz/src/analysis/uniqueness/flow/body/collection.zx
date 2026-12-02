@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import {
     CollectionKind,
     ExpressionKind,
@@ -17,13 +18,18 @@ export default function (in: Input): Output {
     const body = in.context.body
     const expressions = body.expressions
     const node = integers.widen(in.point.node)
-    const payload = integers.widen(expressions.payloads[node])
     const kind = expressions.kinds[node]
     const contents = in.context.contents
 
     if (kind == ExpressionKind.ListOperation) {
-        const operation = expressions.collection_kinds[payload]
-        const target = expressions.collection_targets[payload]
+        const operation =
+            decodeCollectionKind(
+                expressions.extra[integers.widen(
+                    expressions.lhs[node]
+                )]
+            )
+
+        const target = expressions.extra[integers.widen(expressions.lhs[node]) + 1]
 
         const aliased = operation != CollectionKind.Slice && in.point.slot ==
             (
@@ -55,8 +61,8 @@ export default function (in: Input): Output {
             }
         }
 
-        const first = integers.widen(expressions.collection_first[payload])
-        const count = integers.widen(expressions.collection_count[payload])
+        const first = integers.widen((expressions.lhs[node] + 2))
+        const count = integers.widen(expressions.rhs[node])
 
         const result_initial = {
             queue,
@@ -74,7 +80,7 @@ export default function (in: Input): Output {
             while: state => state.index < result_scope.first + result_scope.count,
             next: state => {
                 const node =
-                    result_scope.body.expressions.collection_arguments[state.index]
+                    result_scope.body.expressions.extra[state.index]
                 const used = match result_scope.operation {
                     CollectionKind.Push => true,
                     CollectionKind.Concat => nested({
@@ -114,7 +120,7 @@ export default function (in: Input): Output {
             queue: in.state.queue,
             first: body.prepared.first,
             point: {
-                node: expressions.update_targets[payload],
+                node: expressions.rhs[node],
                 slot: buffer_slot
             }
         })
@@ -125,7 +131,11 @@ export default function (in: Input): Output {
                 contents => whole({
                     queue,
                     first: body.prepared.first,
-                    node: expressions.update_values[payload]
+                    node:
+                        expressions
+                        .extra[integers.widen(
+                            expressions.lhs[node]
+                        ) + 1]
                 }),
                 _ => queue
             }
@@ -147,15 +157,15 @@ export default function (in: Input): Output {
                 queue: in.state.queue,
                 first: body.prepared.first,
                 point: {
-                    node: expressions.index_targets[payload],
+                    node: expressions.lhs[node],
                     slot: buffer_slot
                 }
             })
         }
     }
 
-    const first = integers.widen(expressions.sequence_first[payload])
-    const count = integers.widen(expressions.sequence_count[payload])
+    const first = integers.widen(expressions.lhs[node])
+    const count = integers.widen(expressions.rhs[node])
     const end = first + count
 
     return {
@@ -169,7 +179,7 @@ export default function (in: Input): Output {
                 state.queue = whole({
                     queue: state.queue,
                     first: body.prepared.first,
-                    node: body.expressions.sequence_items[state.index]
+                    node: body.expressions.extra[state.index]
                 })
                 state.index += 1
             },

@@ -18,22 +18,30 @@ export default function (in: Input): Output {
     const { source, payload, slot } = in
     const { expressions, functions, native_modules, types } = source
 
-    const callee = integers.widen(expressions.call_functions[payload])
+    const callee =
+        integers.widen(
+            expressions.extra[integers.widen(
+                expressions.lhs[payload]
+            )]
+        )
+
     const mode = functions.store_modes[callee]
 
     if (native_modules[callee] != null || mode != StoreMode.transaction) {
         return false
     }
 
-    if (!bounded(functions.expressions[callee]) || !storageFree([
+    const body = functions.expressions[callee]
+
+    if (!bounded(body.pick(["kinds"])) || !storageFree([
         types,
         functions.output_types[callee]
     ])) {
         return false
     }
 
-    const first = integers.widen(expressions.call_store_first[payload])
-    const end = first + integers.widen(expressions.call_store_count[payload])
+    const first = integers.widen((expressions.lhs[payload] + 2))
+    const end = first + integers.widen(expressions.rhs[payload])
 
     return loop({
         index: first,
@@ -41,7 +49,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < end && !state.same,
         next: state => {
-            state.same = expressions.call_stores[state.index] == slot
+            state.same = expressions.extra[state.index] == slot
             state.index += 1
         },
         return: state => state.same

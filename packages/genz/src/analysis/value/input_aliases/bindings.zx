@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Input, Bindings as Output } from "./model"
@@ -35,6 +36,7 @@ export default function (in: Input): Output {
         ]),
         index: 0,
         position: 0,
+        count: 0,
         end: 0
     }
 
@@ -45,7 +47,8 @@ export default function (in: Input): Output {
             state.index < readonly_expressions.kinds.length || state.position < state.end,
         next: state => {
             if (state.position < state.end) {
-                const symbol = readonly_expressions.scope_symbols[state.position]
+                const symbol =
+                    decodeOptional(readonly_expressions.extra[state.position])
 
                 if (symbol != null) {
                     const index = integers.widen(symbol)
@@ -55,7 +58,7 @@ export default function (in: Input): Output {
                     }
 
                     state.values[index] =
-                        readonly_expressions.scope_values[state.position]
+                        readonly_expressions.extra[state.position + state.count]
                 }
 
                 state.position += 1
@@ -63,13 +66,13 @@ export default function (in: Input): Output {
                 if (
                     readonly_expressions.kinds[state.index] == ExpressionKind.Scope
                 ) {
-                    const payload =
-                        integers.widen(readonly_expressions.payloads[state.index])
-
                     state.position =
-                        integers.widen(readonly_expressions.scope_first[payload])
-                    state.end = state.position +
-                        integers.widen(readonly_expressions.scope_count[payload])
+                        integers.widen((
+                            readonly_expressions.lhs[state.index] + 1
+                        ))
+                    state.count =
+                        integers.widen(readonly_expressions.rhs[state.index])
+                    state.end = state.position + state.count
                 }
 
                 state.index += 1

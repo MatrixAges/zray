@@ -46,9 +46,7 @@ export default function (in: Input): Output {
 
             if (frame.action == WorkAction.ConditionalCondition) {
                 const conditional =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
+                    frame.subject
                 const captured = save({
                     memory: current.memory,
                     stack: current.snapshots,
@@ -72,7 +70,9 @@ export default function (in: Input): Output {
                         subject:
                             integers.widen(
                                 current.program.expressions
-                                    .conditional_yes[conditional]
+                                    .extra[integers.widen(
+                                        current.program.expressions.lhs[conditional]
+                                    )]
                             ),
                         moving: frame.moving,
                         index: 0
@@ -80,9 +80,7 @@ export default function (in: Input): Output {
                 })
             } else if (frame.action == WorkAction.ConditionalYes) {
                 const conditional =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
+                    frame.subject
                 const captured = save({
                     memory: current.memory,
                     stack: current.snapshots,
@@ -115,7 +113,10 @@ export default function (in: Input): Output {
                         action: WorkAction.Value,
                         subject:
                             integers.widen(
-                                current.program.expressions.conditional_no[conditional]
+                                current.program.expressions
+                                    .extra[integers.widen(
+                                        current.program.expressions.lhs[conditional]
+                                    ) + 1]
                             ),
                         moving: frame.moving,
                         index: 0

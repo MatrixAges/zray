@@ -41,13 +41,11 @@ export default function (in: Input): Output {
                 state.walking = false
             } else {
                 const row = integers.widen(id)
-                const payload = integers.widen(in.payloads[row])
-
                 if (selected == Route.Field) {
-                    const target = in.projection_targets[payload]
+                    const target = in.lhs[row]
                     const type_id = in.types[integers.widen(target)]
                     const first = in.type_first[integers.widen(type_id)]
-                    const position = in.projection_indices[payload]
+                    const position = in.rhs[row]
                     const name = in
                         .field_names[
                             integers.widen(first) + integers.widen(position)
@@ -57,8 +55,8 @@ export default function (in: Input): Output {
                     state.id = target
                 } else {
                     state.boundaries = state.boundaries.push(state.fields.length)[0]
-                    state.keys = state.keys.push(in.index_values[payload])[0]
-                    state.id = in.index_targets[payload]
+                    state.keys = state.keys.push(in.rhs[row])[0]
+                    state.id = in.lhs[row]
 
                     const type_id = integers.widen(in.types[row])
 

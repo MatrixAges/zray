@@ -131,13 +131,14 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
     const restored_function = if (body.restored) |value| value.recursive else null;
     const Facts = std.meta.Child(@typeInfo(@FieldType(Input, "facts")).optional.child);
     const Options = std.meta.Child(@typeInfo(@FieldType(Input, "options")).optional.child);
+    const calls = zx.columns.view(std.meta.Child(@FieldType(Facts, "call_rows")), body.program.expressions);
 
     const facts: Facts = .{
         .type_only = body.program.type_only,
         .restored = body.restored != null,
         .restored_function = if (restored_function) |id| @backingInt(id) else null,
         .linked_count = project.functions.count(),
-        .calls = body.program.expressions.call_functions,
+        .call_rows = &calls,
     };
 
     const options: Options = .{

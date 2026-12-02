@@ -25,12 +25,12 @@ export default function (in: Input): Output {
                 const index = integers.widen(id)
                 const expressions = in.source.expressions
                 const kind = expressions.kinds[index]
-                const payload = integers.widen(expressions.payloads[index])
+                const payload = index
 
                 if (kind == ExpressionKind.Reference) {
                     state.last = record({
                         last: state.last,
-                        symbol: expressions.references[payload],
+                        symbol: expressions.lhs[index],
                         position: state.position
                     })
                 }

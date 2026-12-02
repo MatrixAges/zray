@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import encodeOptional from "../encode/optional"
 import { ExpressionKind } from "../kinds"
 import header from "./header"
 
@@ -18,33 +19,28 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const result = header({
-        table: in.table,
+    const symbols = in.symbols.map(symbol => encodeOptional(symbol))[0]
+    const one: u32 = 1
+    const borrows = in.borrows.map(borrow => borrow ? one : 0)[0]
+
+    const lhs = integers.narrow(in.table.extra.length)
+
+    const extra = in.table.extra
+        .push(in.result)[0]
+        .concat(symbols)[0]
+        .concat(in.values)[0]
+        .concat(
+            borrows
+        )[0]
+
+    return header({
+        table: {
+            ...in.table,
+            extra
+        },
         metadata: in.metadata,
         kind: ExpressionKind.Scope,
-        payload: integers.narrow(in.table.scope_results.length)
+        lhs,
+        rhs: integers.narrow(in.symbols.length)
     })
-
-    return {
-        table: {
-            ...result.table,
-            scope_results: result.table.scope_results.push(in.result)[0],
-            scope_first:
-                result.table.scope_first.push(
-                    integers.narrow(
-                        result.table.scope_symbols.length
-                    )
-                )[0],
-            scope_count:
-                result.table.scope_count.push(
-                    integers.narrow(
-                        in.symbols.length
-                    )
-                )[0],
-            scope_symbols: result.table.scope_symbols.concat(in.symbols)[0],
-            scope_values: result.table.scope_values.concat(in.values)[0],
-            scope_borrows: result.table.scope_borrows.concat(in.borrows)[0]
-        },
-        id: result.id
-    }
 }

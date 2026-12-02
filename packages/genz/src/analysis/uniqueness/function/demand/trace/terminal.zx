@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import {
     ExpressionKind,
     CollectionKind,
@@ -18,16 +20,21 @@ export default function (in: Input): Output {
     const working = in.working
     const expressions = working.context.body.expressions
     const node = integers.widen(request.node)
-    const payload = integers.widen(expressions.payloads[node])
     const kind = expressions.kinds[node]
 
     if (kind == ExpressionKind.ListOperation) {
-        const pop = expressions.collection_kinds[payload] == CollectionKind.Pop
+        const pop =
+            decodeCollectionKind(
+                expressions.extra[integers.widen(
+                    expressions.lhs[node]
+                )]
+            ) == CollectionKind.Pop
+
         const popped = request.slot == buffer_slot && pop
 
         const retained = popped || (request.slot == splice_retained_slot && prefix({
             expressions,
-            payload: expressions.payloads[node]
+            payload: integers.narrow(node)
         }))
 
         if (retained) {
@@ -35,7 +42,9 @@ export default function (in: Input): Output {
                 working,
                 request: {
                     ...request,
-                    node: expressions.collection_targets[payload],
+                    node:
+                        expressions
+                        .extra[integers.widen(expressions.lhs[node]) + 1],
                     slot: buffer_slot
                 }
             }
@@ -53,7 +62,11 @@ export default function (in: Input): Output {
     const carried = match kind {
         ExpressionKind.Iteration => true,
         ExpressionKind.Transform =>
-            expressions.transform_kinds[payload] == TransformKind.Reduce,
+            decodeTransformKind(
+                expressions.extra[integers.widen(
+                    expressions.lhs[node]
+                )]
+            ) == TransformKind.Reduce,
         _ => false
     }
 
@@ -79,7 +92,9 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Call) {
-        const function_index = expressions.call_functions[payload]
+        const function_index =
+            expressions.extra[integers.widen(expressions.lhs[node])]
+
         const callee = integers.widen(function_index)
         const exchange = in.source.exchange
 

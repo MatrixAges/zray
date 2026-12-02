@@ -13,21 +13,25 @@ import index from "core/expression_table/append/subscript"
 import task from "core/expression_table/append/task"
 import transform from "core/expression_table/append/transform"
 import unary from "core/expression_table/append/unary"
-import unionMatch from "core/expression_table/append/union_match"
 import unionValue from "core/expression_table/append/union_value"
 import update from "core/expression_table/append/update"
 import value from "core/expression_table/append/value"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind } from "core/expression_table/kinds"
+import { borrowU32Range } from "memory"
 
-import range from "../../ir/range"
 import copyBindings from "./copy/bindings"
 import copyLiteral from "./copy/literal"
 import matchPayload from "./copy/match"
 import objectPayload from "./copy/object"
+import copyUnionMatch from "./copy/union_match"
 import valuePayload from "./copy/value"
 import optionalRange from "./optional_range"
 import shiftedRange from "./shift_range"
-import split from "./split"
 
 import type { Result } from "core/expression_table/append/model"
 import type { Expressions } from "core/expression_table/model"
@@ -43,16 +47,14 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const source = in.source
-    const id = in.id
+    const { source, id, mapped, offset } = in
+
     const kind = source.kinds[id]
-    const payload = integers.widen(source.payloads[id])
-    const mapped = in.mapped
 
     const metadata = {
         type_id: source.types[id],
-        span_start: source.span_start[id],
-        span_end: source.span_end[id]
+        span_start: source.spans[id * 2],
+        span_end: source.spans[id * 2 + 1]
     }
 
     const base = {
@@ -60,49 +62,30 @@ export default function (in: Input): Output {
         metadata
     }
 
-    const offset = in.offset
-    const none: u32[] = []
+    const literal = copyLiteral({
+        ...base,
+        kind,
+        lo: source.lhs[id],
+        hi: source.rhs[id],
+        strings: source.strings
+    })
 
-    const literal = match kind {
-        ExpressionKind.Integer => true,
-        ExpressionKind.NegativeInteger => true,
-        ExpressionKind.Float => true,
-        ExpressionKind.String => true,
-        ExpressionKind.Boolean => true,
-        ExpressionKind.None => true,
-        ExpressionKind.Unit => true,
-        _ => false
-    }
-
-    if (literal) {
-        return copyLiteral({
-            ...base,
-            kind,
-            payload,
-            integers: source.integers,
-            negative_integers: source.negative_integers,
-            floats: source.floats,
-            strings: source.strings,
-            booleans: source.booleans
-        })
+    if (literal != null) {
+        return literal
     }
 
     const selected = valuePayload({
         kind,
-        payload,
+        operand: source.lhs[id],
         mapped,
-        offset,
-        enumerations: source.enumerations,
-        errors: source.errors,
-        references: source.references,
-        stores: source.stores
+        offset
     })
 
     if (selected.kind != null) {
         return value({
             ...base,
-            ...selected,
-            kind: selected.kind
+            kind: selected.kind,
+            value: selected.value
         })
     }
 
@@ -110,7 +93,7 @@ export default function (in: Input): Output {
         return projection({
             ...base,
             target: mapped[0],
-            index: source.projection_indices[payload],
+            index: source.rhs[id],
             tuple: kind == ExpressionKind.TupleField
         })
     }
@@ -135,7 +118,7 @@ export default function (in: Input): Output {
             ...base,
             source,
             kind,
-            payload,
+            payload: id,
             mapped,
             offset
         })
@@ -144,69 +127,32 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.UnionValue) {
         return unionValue({
             ...base,
-            variant: source.union_variants[payload],
-            payload: source.union_payloads[payload] == null ? null : mapped[0]
+            variant: source.lhs[id],
+            payload: decodeOptional(source.rhs[id]) == null ? null : mapped[0]
         })
     }
 
     if (kind == ExpressionKind.UnionMatch) {
-        const count = integers.widen(source.union_match_count[payload])
-        const fallback = source.union_match_fallbacks[payload]
-
-        const raw_symbols = optionalRange({
-            items: source.union_match_symbols,
-            first: integers.widen(source.union_match_first[payload]),
-            count
-        })
-
-        const empty_symbols: u32?[] = []
-
-        const symbols = loop({
-            raw: raw_symbols,
-            items: empty_symbols,
-            offset: integers.narrow(offset),
-            index: 0
-        }, {
-            while: item => item.index < item.raw.length,
-            next: item => {
-                const sym = item.raw[item.index]
-
-                item.items = item.items.push(
-                    sym == null ? null : sym + item.offset
-                )[0]
-                item.index += 1
-            },
-            return: state => state.items
-        })
-
-        return unionMatch({
+        return copyUnionMatch({
             ...base,
-            subject: mapped[0],
-            fallback: fallback == null ? null : mapped[1 + count],
-            variants: range({
-                items: source.union_match_variants,
-                first: integers.widen(source.union_match_first[payload]),
-                count,
-                prefix: none
-            }),
-            symbols,
-            results: range({
-                items: mapped,
-                first: 1,
-                count,
-                prefix: none
-            })
+            source,
+            id,
+            mapped,
+            offset
         })
     }
+
+    const first = integers.widen(source.lhs[id])
+    const count = integers.widen(source.rhs[id])
 
     return match kind {
         ExpressionKind.Task => task({
             ...base,
             body: mapped[0],
             captures: shiftedRange({
-                items: source.task_captures,
-                first: integers.widen(source.task_capture_first[payload]),
-                count: integers.widen(source.task_capture_count[payload]),
+                items: source.extra,
+                first: first + 1,
+                count,
                 offset
             })
         }),
@@ -214,9 +160,9 @@ export default function (in: Input): Output {
             ...base,
             tasks: mapped,
             fields: optionalRange({
-                items: source.parallel_fields,
-                first: integers.widen(source.parallel_first[payload]),
-                count: integers.widen(source.parallel_count[payload])
+                items: source.extra,
+                first: first + count,
+                count
             })
         }),
         ExpressionKind.Index => index({
@@ -226,23 +172,20 @@ export default function (in: Input): Output {
         }),
         ExpressionKind.ListOperation => collection({
             ...base,
-            kind: source.collection_kinds[payload],
+            kind: decodeCollectionKind(source.extra[first]),
             target: mapped[0],
-            arguments: split({
-                items: mapped,
-                from: 1
-            })
+            arguments: borrowU32Range(mapped, 1, count)
         }),
         ExpressionKind.Transform => transform({
             ...base,
-            kind: source.transform_kinds[payload],
+            kind: decodeTransformKind(source.extra[first]),
             target: mapped[0],
             body: mapped[1],
             initial: mapped.length > 2 ? mapped[2] : null,
             parameters: shiftedRange({
-                items: source.transform_parameters,
-                first: integers.widen(source.transform_first[payload]),
-                count: integers.widen(source.transform_count[payload]),
+                items: source.extra,
+                first: first + 4,
+                count,
                 offset
             })
         }),
@@ -254,23 +197,18 @@ export default function (in: Input): Output {
         }),
         ExpressionKind.Call => call({
             ...base,
-            function_id: source.call_functions[payload],
+            function_id: source.extra[first],
             argument: mapped[0],
-            stores: range({
-                items: source.call_stores,
-                first: integers.widen(source.call_store_first[payload]),
-                count: integers.widen(source.call_store_count[payload]),
-                prefix: none
-            })
+            stores: borrowU32Range(source.extra, first + 2, count)
         }),
         ExpressionKind.Unary => unary({
             ...base,
-            operator: source.unary_operators[payload],
+            operator: decodeUnaryOperator(source.rhs[id]),
             operand: mapped[0]
         }),
         ExpressionKind.Binary => binary({
             ...base,
-            operator: source.binary_operators[payload],
+            operator: decodeBinaryOperator(source.rhs[id]),
             left: mapped[0],
             right: mapped[1]
         }),
@@ -284,15 +222,15 @@ export default function (in: Input): Output {
             ...base,
             ...matchPayload({
                 mapped,
-                has_subject: source.match_subjects[payload] != null
+                has_subject: decodeOptional(source.extra[first]) != null
             })
         }),
         _ => object({
             ...base,
             ...objectPayload({
-                count: integers.widen(source.object_count[payload]),
-                indices: source.object_field_indices,
-                first: integers.widen(source.object_first[payload]),
+                count,
+                indices: source.extra,
+                first: first + 1,
                 mapped
             })
         })

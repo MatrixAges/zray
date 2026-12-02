@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind } from "core/expression_table/kinds"
 import row from "core/type_table/row"
 
@@ -45,14 +46,14 @@ export default function (in: Input): Output {
 
             if (frame.action == WorkAction.CollectionTarget) {
                 const collection =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
+                    frame.subject
                 const element_input = integers.widen(
                     current.program.expressions
                         .types[integers.widen(
                             current.program.expressions
-                                .collection_targets[collection]
+                                .extra[integers.widen(
+                                    current.program.expressions.lhs[collection]
+                                ) + 1]
                         )]
                 )
 
@@ -61,9 +62,19 @@ export default function (in: Input): Output {
                     id: integers.narrow(element_input)
                 }).first)
                 const shares =
-                    current.program.expressions.collection_kinds[collection] ==
+                    decodeCollectionKind(
+                        current.program.expressions
+                            .extra[integers.widen(
+                                current.program.expressions.lhs[collection]
+                            )]
+                    ) ==
                     CollectionKind.Pop ||
-                    current.program.expressions.collection_kinds[collection] ==
+                    decodeCollectionKind(
+                        current.program.expressions
+                            .extra[integers.widen(
+                                current.program.expressions.lhs[collection]
+                            )]
+                    ) ==
                     CollectionKind.Splice || current.references[element]
                 const borrowed = shares && (summary({
                     forest: current.memory.forest,
@@ -90,14 +101,12 @@ export default function (in: Input): Output {
                 })
             } else if (frame.action == WorkAction.CollectionArgument) {
                 const collection =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
+                    frame.subject
 
                 if (
                     frame.index <
                         integers.widen(
-                            current.program.expressions.collection_count[collection]
+                            current.program.expressions.rhs[collection]
                         )
                 ) {
                     current.work = push({
@@ -116,11 +125,9 @@ export default function (in: Input): Output {
                             subject:
                                 integers.widen(
                                     current.program.expressions
-                                        .collection_arguments[integers
-                                            .widen(
-                                                current.program.expressions
-                                                    .collection_first[collection]
-                                            ) + frame.index]
+                                        .extra[integers.widen(
+                                            current.program.expressions.lhs[collection]
+                                        ) + 2 + frame.index]
                                 ),
                             moving: false,
                             index: 0
@@ -143,7 +150,9 @@ export default function (in: Input): Output {
                             expression:
                                 integers.widen(
                                     current.program.expressions
-                                        .collection_targets[collection]
+                                        .extra[integers.widen(
+                                            current.program.expressions.lhs[collection]
+                                        ) + 1]
                                 ),
                             permanent: true
                         })
@@ -159,15 +168,15 @@ export default function (in: Input): Output {
                     }
                 }
             } else if (frame.action == WorkAction.CollectionResult) {
-                const element_input = integers.widen(
-                    current.program.expressions.payloads[frame.subject]
-                )
+                const element_input = frame.subject
 
                 const element_step = integers.widen(
                     current.program.expressions
                         .types[integers.widen(
                             current.program.expressions
-                                .collection_targets[element_input]
+                                .extra[integers.widen(
+                                    current.program.expressions.lhs[element_input]
+                                ) + 1]
                         )]
                 )
 

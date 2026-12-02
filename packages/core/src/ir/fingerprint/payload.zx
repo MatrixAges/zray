@@ -10,7 +10,9 @@ import type { ExpressionRow as Input } from "./model"
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    return match in.kind {
+    const { kind } = in
+
+    return match kind {
         ExpressionKind.Task => aggregate(in),
         ExpressionKind.Parallel => aggregate(in),
         ExpressionKind.List => aggregate(in),

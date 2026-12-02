@@ -459,7 +459,6 @@ pub const execution = [_]Entry{
     .{ .path = "rx/analysis/project/prepare/flow/run.rx", .name = "rx_prepare_flow", .owner = .rx_analysis },
     .{ .path = "rx/analysis/parallel_task/run.rx", .name = "rx_compile_parallel_task", .owner = .rx_analysis },
     .{ .path = "rx/analysis/program/statements/traversal/run.rx", .name = "rx_execute_statements", .owner = .rx_analysis },
-    .{ .path = "rx/analysis/program/linking/operands/column_index.zx", .name = "rx_operand_column_index", .owner = .rx_analysis },
     .{ .path = "rx/analysis/program/linking/run.rx", .name = "rx_inline_expression", .owner = .rx_analysis },
     .{ .path = "rx/analysis/program/store/bind.rx", .name = "rx_program_store_bind", .owner = .rx_analysis },
     .{ .path = "rx/analysis/store/initializer/run.rx", .name = "rx_compile_store_initializer", .owner = .rx_analysis },

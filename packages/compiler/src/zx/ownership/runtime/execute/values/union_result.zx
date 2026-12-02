@@ -1,0 +1,63 @@
+import integers from "std:integer"
+import row from "core/type_table/row"
+
+import { fact_copy } from "../../../facts/const"
+import product from "../../../facts/product"
+import { State } from "../../../places/model"
+
+import type { Frame } from "../../work/model"
+import type { Machine } from "../model"
+
+export type Input = [Machine, Frame]
+
+export type Output = Machine
+
+export default function (in: Input): Output {
+    const [current, frame] = in
+
+    const type_id = current.program.expressions.types[frame.subject]
+
+    const count = integers.widen(
+        row({
+            tables: current.program.types,
+            id: type_id
+        }).second
+    )
+
+    const empty: u64[] = []
+
+    const children = loop({
+        items: empty,
+        index: 0,
+        target: frame.index,
+        value: current.value,
+        count
+    }, {
+        while: item => item.index < item.count,
+        next: item => {
+            item.items = item.items.push(
+                item.index == item.target ? item.value : fact_copy
+            )[0]
+            item.index += 1
+        },
+        return: state => state.items
+    })
+
+    const built = product({
+        forest: current.memory.forest,
+        type_id,
+        shell: State.Copy,
+        children,
+        first: 0,
+        count
+    })
+
+    return {
+        ...current,
+        memory: {
+            ...current.memory,
+            forest: built.forest
+        },
+        value: built.fact
+    }
+}

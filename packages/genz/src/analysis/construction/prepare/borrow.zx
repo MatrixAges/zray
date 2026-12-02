@@ -32,33 +32,29 @@ export default function (in: Input): Output {
         return false
     }
 
-    if (
-        expressions.iteration_initials.length != 0 ||
-            expressions.transform_kinds.length != 0
-    ) {
+    const loops = expressions.kinds.some(
+        kind =>
+            kind == ExpressionKind.Iteration || kind == ExpressionKind.Transform
+    )
+
+    if (loops) {
         return false
     }
 
-    const projections = expressions.projection_targets
-    const args = expressions.call_arguments
-    const uses = projections.length + args.length
-
-    const linked = loop({
-        row: 0,
-        found: false
-    }, {
-        while: state => !state.found && state.row < uses,
-        next: state => {
-            const id = match {
-                state.row < projections.length => projections[state.row],
-                _ => args[state.row - projections.length]
+    const linked = expressions.kinds.some(
+        (kind, row) => {
+            const operand: u32? = match kind {
+                ExpressionKind.Field => expressions.lhs[row],
+                ExpressionKind.TupleField => expressions.lhs[row],
+                ExpressionKind.Call =>
+                    expressions.extra[integers.widen(expressions.lhs[row]) + 1],
+                _ => null
             }
 
-            state.found = expressions.types[integers.widen(id)] == type_id
-            state.row += 1
-        },
-        return: state => state.found
-    })
+            return operand != null &&
+                expressions.types[integers.widen(operand)] == type_id
+        }
+    )
 
     if (!linked) {
         return false

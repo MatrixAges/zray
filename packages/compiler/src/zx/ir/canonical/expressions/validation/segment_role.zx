@@ -1,0 +1,64 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+export enum Role {
+    Required,
+    Expression,
+    OptionalExpression,
+    Symbol,
+    OptionalSymbol,
+    Optional,
+    Flag,
+    Collection,
+    Transform,
+    Count
+}
+
+export type Input = {
+    kind: ExpressionKind,
+    count: u64,
+    index: u64
+}
+
+export type Output = Role
+
+export default function (in: Input): Output {
+    const { kind, index, count } = in
+
+    return match kind {
+        ExpressionKind.Task => index == 0 ? Role.Expression : Role.Symbol,
+        ExpressionKind.Parallel => index < count ? Role.Expression : Role.Optional,
+        ExpressionKind.ListOperation => index == 0 ? Role.Collection : Role.Expression,
+        ExpressionKind.Transform => match index {
+            0 => Role.Transform,
+            3 => Role.OptionalExpression,
+            _ => index < 3 ? Role.Expression : Role.Symbol
+        },
+        ExpressionKind.Scope => match {
+            index == 0 => Role.Expression,
+            index <= count => Role.OptionalSymbol,
+            index <= 2 * count => Role.Expression,
+            _ => Role.Flag
+        },
+        ExpressionKind.Iteration => match index {
+            1 => Role.Symbol,
+            2 => Role.Symbol,
+            3 => Role.OptionalSymbol,
+            _ => Role.Expression
+        },
+        ExpressionKind.Call => index == 1 ? Role.Expression : Role.Required,
+        ExpressionKind.Match => index == 0 ? Role.OptionalExpression : Role.Expression,
+        ExpressionKind.Object => match {
+            index == 0 => Role.Count,
+            index <= count => Role.Required,
+            _ => Role.Expression
+        },
+        ExpressionKind.UnionMatch => match {
+            index == 0 => Role.Expression,
+            index == 1 => Role.OptionalExpression,
+            index < 2 + count => Role.Required,
+            index < 2 + 2 * count => Role.OptionalSymbol,
+            _ => Role.Expression
+        },
+        _ => Role.Expression
+    }
+}

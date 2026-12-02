@@ -1,10 +1,12 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
+const ExpressionKind = std.meta.Elem(@FieldType(ir.ExpressionTable, "kinds"));
 const failure = @import("construction/publication.zig").failure;
 
 comptime {
     std.debug.assert(@typeInfo(ir.FunctionId).@"enum".tag_type == u32);
+    std.debug.assert(@sizeOf(ExpressionKind) == 1);
 }
 
 pub fn reachable(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error![]const bool {
@@ -31,9 +33,12 @@ pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, function
     const programs = zx.columns.view(std.meta.Child(@FieldType(Roots, "programs")), zx.memory.borrowReferenceRows(roots));
 
     const root_rows: Roots = .{ .programs = &programs, .layout = &.{
-        .calls = @offsetOf(ir.Program, "expressions") + @offsetOf(ir.ExpressionTable, "call_functions"),
+        .expressions = @offsetOf(ir.Program, "expressions"),
         .contracts = @offsetOf(ir.Program, "contracts") + @offsetOf(ir.ContractTable, "expressions"),
-        .contract_calls = @offsetOf(ir.ExpressionTable, "call_functions"),
+        .kinds = @offsetOf(ir.ExpressionTable, "kinds"),
+        .lhs = @offsetOf(ir.ExpressionTable, "lhs"),
+        .extra = @offsetOf(ir.ExpressionTable, "extra"),
+        .call_kind = @backingInt(ExpressionKind.Call),
         .expression_width = @sizeOf(ir.ExpressionTable),
         .pointer_width = @sizeOf(*const ir.ExpressionTable),
     } };

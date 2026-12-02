@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { type_id_f32, type_id_f64, type_id_u64 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import {
     ExpressionKind,
     BinaryOperator
@@ -28,12 +29,13 @@ export default function (in: Input): Output {
         return rejected
     }
 
-    const iteration = integers.widen(expressions.payloads[subject])
+    const iteration = subject
+    const iteration_first = integers.widen(expressions.lhs[subject])
     const output = expressions.types[integers.widen(consumer.result)]
     const output_position = integers.widen(output)
 
     if (
-        expressions.iteration_postconditions[iteration] ||
+        expressions.rhs[subject] != 0 ||
             kind(in.types.kinds[output_position]) != Kind.List
     ) {
         return rejected
@@ -62,32 +64,33 @@ export default function (in: Input): Output {
         symbol: consumer.symbol
     })
 
-    const condition_id = expressions.iteration_conditions[iteration]
-
-    const condition =
-        integers.widen(expressions.payloads[integers.widen(condition_id)])
+    const condition = integers.widen(expressions.extra[iteration_first + 4])
 
     if (result_index == null) {
         return rejected
     }
 
     if (
-        expressions.kinds[integers.widen(condition_id)] != ExpressionKind.Binary ||
-            expressions.binary_operators[condition] != BinaryOperator.Less
+        expressions.kinds[condition] != ExpressionKind.Binary ||
+            decodeBinaryOperator(expressions.rhs[condition]) != BinaryOperator.Less
     ) {
         return rejected
     }
 
-    const symbol = expressions.iteration_condition_parameters[iteration]
+    const symbol = expressions.extra[iteration_first + 1]
+    const comparison = integers.widen(expressions.lhs[condition])
 
     const index_index = field({
         expressions,
-        subject: expressions.binary_left[condition],
+        subject:
+            expressions
+            .extra[comparison],
         symbol
     })
 
-    const bound_id = expressions.binary_right[condition]
-    const bound = integers.widen(expressions.payloads[integers.widen(bound_id)])
+    const bound_id =
+        expressions
+        .extra[comparison + 1]
 
     if (
         index_index == null ||
@@ -98,7 +101,7 @@ export default function (in: Input): Output {
 
     const source_index = field({
         expressions,
-        subject: expressions.lengths[bound],
+        subject: expressions.lhs[integers.widen(bound_id)],
         symbol
     })
 
@@ -113,9 +116,8 @@ export default function (in: Input): Output {
         return rejected
     }
 
-    const initial = expressions.iteration_initials[iteration]
-    const body = expressions.iteration_bodies[iteration]
-    const body_payload = integers.widen(expressions.payloads[integers.widen(body)])
+    const initial = expressions.extra[iteration_first]
+    const body = expressions.extra[iteration_first + 5]
 
     if (
         expressions.kinds[integers.widen(initial)] != ExpressionKind.Object ||
@@ -124,16 +126,14 @@ export default function (in: Input): Output {
         return rejected
     }
 
-    const next = expressions.scope_results[body_payload]
-    const next_payload = integers.widen(expressions.payloads[integers.widen(next)])
-
-    const initial_payload =
-        integers.widen(expressions.payloads[integers.widen(initial)])
+    const body_row = integers.widen(body)
+    const next = expressions.extra[integers.widen(expressions.lhs[body_row])]
+    const bindings = integers.widen(expressions.rhs[body_row])
 
     if (
         expressions.kinds[integers.widen(next)] != ExpressionKind.Object ||
-            expressions.object_count[next_payload] !=
-            expressions.object_count[initial_payload]
+            expressions.rhs[integers.widen(next)] !=
+            expressions.rhs[integers.widen(initial)]
     ) {
         return rejected
     }
@@ -179,7 +179,6 @@ export default function (in: Input): Output {
 
     const index_type = integers.widen(expressions.types[integers.widen(start)])
     const empty_id = integers.widen(empty)
-    const empty_payload = integers.widen(expressions.payloads[empty_id])
 
     if (
         kind(in.types.kinds[index_type]) != Kind.Scalar ||
@@ -190,7 +189,7 @@ export default function (in: Input): Output {
 
     if (
         expressions.kinds[empty_id] != ExpressionKind.List ||
-            expressions.sequence_count[empty_payload] != 0
+            expressions.rhs[empty_id] != 0
     ) {
         return rejected
     }
@@ -214,8 +213,9 @@ export default function (in: Input): Output {
         callback: appended.callback,
         scalar,
         context: {
-            first: integers.widen(expressions.scope_first[body_payload]),
-            count: integers.widen(expressions.scope_count[body_payload]),
+            first: integers.widen(expressions.lhs[body_row]) + 1,
+            size: bindings,
+            count: bindings,
             element: null,
             iteration: {
                 symbol: parameter,

@@ -54,10 +54,9 @@ export default function (in: Input): Output {
 
                 current.indices[last] += 1
 
-                const payload = integers.widen(table.payloads[index])
                 const reference = table.kinds[index] == ExpressionKind.Reference
                 const symbol = match {
-                    reference => table.references[payload],
+                    reference => table.lhs[index],
                     _ => current.source.parameter
                 }
                 const not_parameter = symbol != current.source.parameter

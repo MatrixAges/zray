@@ -19,7 +19,11 @@ pub fn value(program: ir.Program) ir.Function {
 }
 
 pub fn calls(expressions: ir.ExpressionTable, id: ir.FunctionId) bool {
-    return std.mem.indexOfScalar(u32, expressions.call_functions, @backingInt(id)) != null;
+    for (expressions.kinds, expressions.lhs) |kind, first| {
+        if (kind == .Call and expressions.extra[first] == @backingInt(id)) return true;
+    }
+
+    return false;
 }
 
 pub fn ownTail(program: ir.Program, tail: ir.FunctionTable, first: usize) ?ir.FunctionId {

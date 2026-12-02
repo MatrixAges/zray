@@ -13,10 +13,10 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const payload = integers.widen(in.expressions.payloads[in.id])
+    const payload = in.id
 
     return {
-        target: integers.widen(in.expressions.projection_targets[payload]),
-        index: in.expressions.projection_indices[payload]
+        target: integers.widen(in.expressions.lhs[payload]),
+        index: in.expressions.rhs[payload]
     }
 }

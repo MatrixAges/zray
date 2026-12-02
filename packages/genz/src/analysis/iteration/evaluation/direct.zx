@@ -33,19 +33,23 @@ export default function (in: Input): Output {
         return direct
     }
 
-    const payload = integers.widen(expressions.payloads[row])
-
     if (category == ExpressionKind.Reference) {
         const local = member({
             index: source.symbols,
-            key: expressions.references[payload]
+            key: expressions.lhs[row]
         })
 
         return local == null ? Route.Inspect : Route.Reference
     }
 
     if (category == ExpressionKind.Call) {
-        const argument = integers.widen(expressions.call_arguments[payload])
+        const argument =
+            integers.widen(
+                expressions.extra[integers.widen(
+                    expressions.lhs[row]
+                ) + 1]
+            )
+
         const type_id = integers.widen(expressions.types[argument])
 
         const represented = query({

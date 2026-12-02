@@ -19,11 +19,11 @@ export default function (in: Input): Output {
 
     const row = integers.widen(source)
     const kind = context.expressions.kinds[row]
-    const operand = integers.widen(context.expressions.payloads[row])
+    const operand = row
 
     if (
         kind == ExpressionKind.Reference &&
-            context.expressions.references[operand] == 0
+            context.expressions.lhs[row] == 0
     ) {
         return null
     }

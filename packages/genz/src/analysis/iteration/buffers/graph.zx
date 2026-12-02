@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import child from "core/expression_table/child"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { Definition } from "./model"
@@ -39,11 +40,10 @@ export default function (in: Input): Output {
                 current.seen[id] = true
 
                 if (current.source.kinds[id] == ExpressionKind.Scope) {
-                    const payload = integers.widen(current.source.payloads[id])
                     const bindings = loop({
                         source: current.source,
-                        first: integers.widen(current.source.scope_first[payload]),
-                        count: integers.widen(current.source.scope_count[payload]),
+                        first: integers.widen((current.source.lhs[id] + 1)),
+                        count: integers.widen(current.source.rhs[id]),
                         index: 0,
                         kinds: current.kinds,
                         values: current.values
@@ -51,11 +51,11 @@ export default function (in: Input): Output {
                         while: entry => entry.index < entry.count,
                         next: entry => {
                             const slot = entry.first + entry.index
-                            const symbol = entry.source.scope_symbols[slot]
+                            const symbol = decodeOptional(entry.source.extra[slot])
 
                             if (symbol != null) {
                                 const index = integers.widen(symbol)
-                                const value = entry.source.scope_values[slot]
+                                const value = entry.source.extra[slot + entry.count]
                                 const previous = entry.kinds[index]
 
                                 entry.kinds[index] = match {

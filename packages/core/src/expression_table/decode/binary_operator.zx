@@ -1,0 +1,24 @@
+import { BinaryOperator } from "../kinds"
+
+export type Input = u32
+
+export type Output = BinaryOperator
+
+export default function (in: Input): Output {
+    return match in {
+        0 => BinaryOperator.Coalesce,
+        1 => BinaryOperator.Add,
+        2 => BinaryOperator.Subtract,
+        3 => BinaryOperator.Multiply,
+        4 => BinaryOperator.Divide,
+        5 => BinaryOperator.Remainder,
+        6 => BinaryOperator.Equal,
+        7 => BinaryOperator.NotEqual,
+        8 => BinaryOperator.Less,
+        9 => BinaryOperator.LessEqual,
+        10 => BinaryOperator.Greater,
+        11 => BinaryOperator.GreaterEqual,
+        12 => BinaryOperator.LogicalAnd,
+        _ => BinaryOperator.LogicalOr
+    }
+}

@@ -43,7 +43,7 @@ export default function (in: Input): Output {
     ]
 
     const bounded = calls.store_modes[index] == StoreMode.transaction &&
-        boundedStoreRead(calls.expressions[index])
+        boundedStoreRead(calls.expressions[index].pick(["kinds"]))
 
     const closed = bounded && !calls.native_modules.some(id => id != null)
 

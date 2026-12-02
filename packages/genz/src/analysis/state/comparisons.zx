@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { ExpressionKind, BinaryOperator } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -20,18 +21,21 @@ export default function (in: Input): Output {
             if (
                 current.expressions.kinds[current.index] == ExpressionKind.Binary
             ) {
-                const payload =
-                    integers.widen(
-                        current.expressions.payloads[current.index]
-                    )
-                const operator = current.expressions.binary_operators[payload]
+                const operator =
+                    decodeBinaryOperator(current.expressions.rhs[current.index])
                 const left =
                     integers.widen(
-                        current.expressions.binary_left[payload]
+                        current.expressions
+                            .extra[integers.widen(
+                                current.expressions.lhs[current.index]
+                            )]
                     )
                 const right =
                     integers.widen(
-                        current.expressions.binary_right[payload]
+                        current.expressions
+                            .extra[integers.widen(
+                                current.expressions.lhs[current.index]
+                            ) + 1]
                     )
 
                 const is_equal = operator == BinaryOperator.Equal

@@ -13,9 +13,8 @@ type FunctionTable = {
     symbols: Array<{ names: Array<string> }>
     expressions: Array<{
         kinds: Array<string>
-        payloads: Array<number>
-        references: Array<number>
-        integers: Array<number>
+        lhs: Array<number>
+        rhs: Array<number>
     }>
     contracts: Array<{ kinds: Array<string> }>
 }
@@ -49,20 +48,12 @@ export default function breakIdentity(encoded: Buffer): Buffer {
 
     const expressions = functions.expressions[function_index]
     assert.equal(expressions.kinds[result!], 'Reference')
-    const reference = expressions.payloads[result!]
-    assert.equal(functions.symbols[function_index].names[expressions.references[reference]], 'in')
-
-    expressions.references.splice(reference, 1)
-    const integer = expressions.kinds.slice(0, result!).filter(kind => kind === 'Integer').length
-    expressions.integers.splice(integer, 0, 0)
-
-    for (let index = result! + 1; index < expressions.kinds.length; index++) {
-        if (expressions.kinds[index] === 'Reference') expressions.payloads[index]--
-        if (expressions.kinds[index] === 'Integer') expressions.payloads[index]++
-    }
+    const reference = expressions.lhs[result!]
+    assert.equal(functions.symbols[function_index].names[reference], 'in')
 
     expressions.kinds[result!] = 'Integer'
-    expressions.payloads[result!] = integer
+    expressions.lhs[result!] = 0
+    expressions.rhs[result!] = 0
 
     const modified = JSON.stringify(payload)
     const digest = createHash('sha256').update(modified).digest('hex')

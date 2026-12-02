@@ -9,8 +9,7 @@
                 <Return
                     value={{
                         evaluate:
-                            $in.input.columns
-                            .conditional_yes[$in.state.prepared.payload],
+                            $in.input.columns.extra[$in.state.prepared.extra_start],
                         state: {
                             ...$in.state,
                             phase: Step.Phase.CondYes,
@@ -38,7 +37,7 @@
             <Return
                 value={{
                     evaluate:
-                        $in.input.columns.conditional_no[$in.state.prepared.payload],
+                        $in.input.columns.extra[$in.state.prepared.extra_start + 1],
                     state: {
                         ...$in.state,
                         phase: Step.Phase.CondNo,

@@ -9,9 +9,16 @@ export default function (in: Input): Output {
     const expressions = body.expressions
 
     const payload =
-        integers.widen(expressions.payloads[integers.widen(in.point.node)])
+        integers.widen(in.point.node)
 
-    const callee = expressions.call_functions[payload]
+    const callee =
+        expressions
+        .extra[integers.widen(
+            expressions.lhs[integers.widen(
+                in.point.node
+            )]
+        )]
+
     const self = callee == in.context.function_index
 
     if (!self && in.state.expanded[payload]) {
@@ -23,7 +30,15 @@ export default function (in: Input): Output {
     const own = in.context.tracking ? in.state.reached : in.context.own
 
     const values = self ? own : in.context.held[integers.widen(callee)]
-    const argument = expressions.call_arguments[payload]
+
+    const argument =
+        expressions
+        .extra[integers.widen(
+            expressions.lhs[integers.widen(
+                in.point.node
+            )]
+        ) + 1]
+
     const first = body.prepared.first
 
     return {

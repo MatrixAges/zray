@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeOptional from "core/expression_table/decode/optional"
 
 import { Action } from "./model"
 import push from "./push"
@@ -48,7 +49,7 @@ export default function (in: Input): Output {
     }
 
     if (in.action == Action.Conditional) {
-        const payload = integers.widen(table.payloads[index])
+        const payload = index
 
         const pending = push({
             stack: in.stack,
@@ -57,7 +58,7 @@ export default function (in: Input): Output {
                 first: in.index,
                 second: in.fork,
                 third: integers.narrow(1),
-                fourth: table.conditional_no[payload]
+                fourth: table.extra[integers.widen(table.lhs[index]) + 1]
             }
         })
 
@@ -68,16 +69,18 @@ export default function (in: Input): Output {
                 first: in.index,
                 second: in.fork,
                 third: integers.narrow(0),
-                fourth: table.conditional_yes[payload]
+                fourth: table.extra[integers.widen(table.lhs[index])]
             }
         })
     }
 
     if (in.action == Action.UnionMatch) {
-        const payload = integers.widen(table.payloads[index])
-        const first = integers.widen(table.union_match_first[payload])
-        const count = table.union_match_count[payload]
-        const fallback = table.union_match_fallbacks[payload]
+        const payload = index
+        const first = integers.widen((table.lhs[index] + 2))
+        const count = table.rhs[index]
+
+        const fallback =
+            decodeOptional(table.extra[integers.widen(table.lhs[index]) + 1])
 
         const base = match {
             fallback == null => in.stack,
@@ -113,7 +116,9 @@ export default function (in: Input): Output {
                         first: source.index,
                         second: source.fork,
                         third: integers.narrow(current.index),
-                        fourth: source.source.expressions.union_match_results[pos]
+                        fourth:
+                            source.source.expressions
+                            .extra[pos + 2 * integers.widen(count)]
                     }
                 })
             },
@@ -122,18 +127,17 @@ export default function (in: Input): Output {
     }
 
     const selection = in.action == Action.Switch
-    const payload = selection ? index : integers.widen(table.payloads[index])
 
     const first = integers.widen(
         match {
-            selection => control.selection_first[payload],
-            _ => table.match_first[payload]
+            selection => control.selection_first[index],
+            _ => (table.lhs[index] + 2)
         }
     )
 
     const count = match {
-        selection => control.selection_count[payload],
-        _ => table.match_count[payload]
+        selection => control.selection_count[index],
+        _ => table.rhs[index]
     }
 
     const stack = match {
@@ -145,7 +149,7 @@ export default function (in: Input): Output {
                 first: in.index,
                 second: in.fork,
                 third: count,
-                fourth: table.match_fallbacks[payload]
+                fourth: table.extra[integers.widen(table.lhs[index]) + 1]
             }
         })
     }
@@ -165,7 +169,8 @@ export default function (in: Input): Output {
             const position = current.first + current.index
             const child = match {
                 current.selection => source.source.control.case_bodies[position],
-                _ => source.source.expressions.match_results[position]
+                _ => source.source.expressions
+                    .extra[position + integers.widen(count)]
             }
 
             current.stack = push({

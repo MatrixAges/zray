@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeOptional from "core/expression_table/decode/optional"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import crosses from "../../order/crosses_concurrent"
@@ -21,15 +23,15 @@ export default function qualify(in: Input): Output {
     const body = in.body
     const expressions = body.expressions
     const node = integers.widen(in.node)
-    const payload = integers.widen(expressions.payloads[node])
     const kind = expressions.kinds[node]
+    const offset = integers.widen(expressions.lhs[node])
 
     if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
         const selected = projection({
             body,
             slot: in.slot,
-            target: expressions.projection_targets[payload],
-            index: expressions.projection_indices[payload]
+            target: expressions.lhs[node],
+            index: expressions.rhs[node]
         })
 
         return qualify({
@@ -40,7 +42,7 @@ export default function qualify(in: Input): Output {
     }
 
     if (kind == ExpressionKind.Reference) {
-        const symbol = expressions.references[payload]
+        const symbol = expressions.lhs[node]
         const index = integers.widen(symbol)
         const definition = body.facts.definitions.kind[index]
 
@@ -118,24 +120,53 @@ export default function qualify(in: Input): Output {
         })
     }
 
+    if (kind == ExpressionKind.Match || kind == ExpressionKind.UnionMatch) {
+        const count = integers.widen(expressions.rhs[node])
+        const union_match = kind == ExpressionKind.UnionMatch
+        const first = union_match ? offset + 2 + 2 * count : offset + 2 + count
+        const fallback = decodeOptional(expressions.extra[offset + 1])
+
+        if (fallback != null && !qualify({
+            ...in,
+            node: fallback
+        })) {
+            return false
+        }
+
+        return loop({
+            index: 0,
+            valid: true
+        }, {
+            while: state => state.valid && state.index < count,
+            next: state => {
+                state.valid = qualify({
+                    ...in,
+                    node: expressions.extra[first + state.index]
+                })
+                state.index += 1
+            },
+            return: state => state.valid
+        })
+    }
+
     switch (kind) {
         case ExpressionKind.Scope:
             return qualify({
                 ...in,
-                node: expressions.scope_results[payload]
+                node: expressions.extra[offset]
             })
         case ExpressionKind.OptionalValue:
             return qualify({
                 ...in,
-                node: expressions.optional_values[payload]
+                node: expressions.lhs[node]
             })
         case ExpressionKind.Some:
             return qualify({
                 ...in,
-                node: expressions.some[payload]
+                node: expressions.lhs[node]
             })
         case ExpressionKind.UnionValue:
-            const payload_expr = expressions.union_payloads[payload]
+            const payload_expr = decodeOptional(expressions.rhs[node])
 
             return payload_expr == null || qualify({
                 ...in,
@@ -144,80 +175,26 @@ export default function qualify(in: Input): Output {
         case ExpressionKind.Conditional:
             return qualify({
                 ...in,
-                node: expressions.conditional_yes[payload]
+                node: expressions.extra[offset]
             }) &&
                 qualify({
                     ...in,
-                    node: expressions.conditional_no[payload]
+                    node:
+                        expressions
+                        .extra[offset + 1]
                 })
-        case ExpressionKind.Match:
-            const first = integers.widen(expressions.match_first[payload])
-
-            const fallback = qualify({
-                ...in,
-                node: expressions.match_fallbacks[payload]
-            })
-
-            if (!fallback) {
-                return false
-            }
-
-            const count = integers.widen(expressions.match_count[payload])
-            const results = expressions.match_results
-
-            return loop({
-                index: 0,
-                valid: true
-            }, {
-                while: state => state.valid && state.index < count,
-                next: state => {
-                    state.valid = qualify({
-                        ...in,
-                        node: results[first + state.index]
-                    })
-                    state.index += 1
-                },
-                return: state => state.valid
-            })
-        case ExpressionKind.UnionMatch:
-            const union_first = integers.widen(expressions.union_match_first[payload])
-            const union_fallback = expressions.union_match_fallbacks[payload]
-
-            if (
-                union_fallback != null && !qualify({
-                    ...in,
-                    node: union_fallback
-                })
-            ) {
-                return false
-            }
-
-            const union_count = integers.widen(expressions.union_match_count[payload])
-            const union_results = expressions.union_match_results
-
-            return loop({
-                index: 0,
-                valid: true
-            }, {
-                while: state => state.valid && state.index < union_count,
-                next: state => {
-                    state.valid = qualify({
-                        ...in,
-                        node: union_results[union_first + state.index]
-                    })
-                    state.index += 1
-                },
-                return: state => state.valid
-            })
         case ExpressionKind.Binary:
-            return expressions.binary_operators[payload] == BinaryOperator.Coalesce &&
+            return decodeBinaryOperator(expressions.rhs[node]) ==
+                BinaryOperator.Coalesce &&
                 qualify({
                     ...in,
-                    node: expressions.binary_left[payload]
+                    node: expressions.extra[offset]
                 }) &&
                 qualify({
                     ...in,
-                    node: expressions.binary_right[payload]
+                    node:
+                        expressions
+                        .extra[offset + 1]
                 })
         case ExpressionKind.Capture:
             return false

@@ -1,0 +1,33 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+export type Input = {
+    kind: ExpressionKind,
+    count: u64,
+    evaluation: u64
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const { kind, count } = in
+
+    return match kind {
+        ExpressionKind.List => count,
+        ExpressionKind.Tuple => count,
+        ExpressionKind.Template => count,
+        ExpressionKind.Binary => 2,
+        ExpressionKind.Conditional => 2,
+        ExpressionKind.ListUpdate => 2,
+        ExpressionKind.Task => 1 + count,
+        ExpressionKind.Parallel => count * 2,
+        ExpressionKind.ListOperation => 2 + count,
+        ExpressionKind.Transform => 4 + count,
+        ExpressionKind.Scope => 1 + count * 3,
+        ExpressionKind.Iteration => 6,
+        ExpressionKind.Call => 2 + count,
+        ExpressionKind.Match => 2 + count * 2,
+        ExpressionKind.Object => 1 + count * 2 + in.evaluation,
+        ExpressionKind.UnionMatch => 2 + count * 3,
+        _ => null
+    }
+}

@@ -1,5 +1,7 @@
 import integers from "std:integer"
 
+import decodeCollectionKind from "../../expression_table/decode/collection_kind"
+import decodeTransformKind from "../../expression_table/decode/transform_kind"
 import {
     ExpressionKind,
     CollectionKind,
@@ -31,18 +33,12 @@ export type Output = string[]
 export default function (in: Input): Output {
     const expressions = in.expressions
     const kind = expressions.kinds[in.index]
-    const payload = expressions.payloads[in.index]
+    const first = integers.widen(expressions.lhs[in.index])
 
     if (kind == ExpressionKind.AwaitTask) {
         return taskErrors({
             tables: in.tables,
-            type_id:
-                expressions
-                .types[integers.widen(
-                    expressions.awaits[integers.widen(
-                        payload
-                    )]
-                )],
+            type_id: expressions.types[first],
             names: in.names
         })
     }
@@ -64,23 +60,8 @@ export default function (in: Input): Output {
         return loop({
             tables: in.tables,
             expressions,
-            index:
-                integers.widen(
-                    expressions.parallel_first[integers.widen(
-                        payload
-                    )]
-                ),
-            end:
-                integers.widen(
-                    expressions.parallel_first[integers.widen(
-                        payload
-                    )]
-                ) +
-                integers.widen(
-                    expressions.parallel_count[integers.widen(
-                        payload
-                    )]
-                ),
+            index: first,
+            end: first + integers.widen(expressions.rhs[in.index]),
             names: initial
         }, {
             while: current => current.index < current.end,
@@ -90,7 +71,7 @@ export default function (in: Input): Output {
                     type_id:
                         current.expressions
                         .types[integers.widen(
-                            current.expressions.parallel_tasks[current.index]
+                            current.expressions.extra[current.index]
                         )],
                     names: current.names
                 })
@@ -118,7 +99,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.ListOperation) {
-        const operation = expressions.collection_kinds[integers.widen(payload)]
+        const operation = decodeCollectionKind(expressions.extra[first])
 
         const allocated = add({
             names: in.names,
@@ -164,7 +145,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Transform) {
-        const operation = expressions.transform_kinds[integers.widen(payload)]
+        const operation = decodeTransformKind(expressions.extra[first])
 
         return match {
             operation == TransformKind.Map ||

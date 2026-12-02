@@ -20,16 +20,16 @@ export default function (in: Input): Output {
         return in.target == Kind.Optional && typed({
             expressions,
             index: context.index,
-            id: expressions.some[in.payload],
+            id: expressions.lhs[in.payload],
             type_id: table.first[integers.widen(in.type_id)]
         })
     }
 
     const child = match in.kind {
-        ExpressionKind.OptionalValue => expressions.optional_values[in.payload],
-        ExpressionKind.Length => expressions.lengths[in.payload],
-        ExpressionKind.Index => expressions.index_targets[in.payload],
-        _ => expressions.projection_targets[in.payload]
+        ExpressionKind.OptionalValue => expressions.lhs[in.payload],
+        ExpressionKind.Length => expressions.lhs[in.payload],
+        ExpressionKind.Index => expressions.lhs[in.payload],
+        _ => expressions.lhs[in.payload]
     }
 
     const child_index = integers.widen(child)
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
         return typed({
             expressions,
             index: context.index,
-            id: expressions.index_values[in.payload],
+            id: expressions.rhs[in.payload],
             type_id: 5
         }) &&
             (
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
             )
     }
 
-    const field = integers.widen(expressions.projection_indices[in.payload])
+    const field = integers.widen(expressions.rhs[in.payload])
     const first = integers.widen(table.first[child_type_index])
 
     if (field >= integers.widen(table.second[child_type_index])) {

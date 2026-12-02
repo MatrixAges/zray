@@ -27,7 +27,7 @@ export default function (in: Input): Output {
             while: state => state.index < expressions.kinds.length,
             next: state => {
                 const kind = expressions.kinds[state.index]
-                const payload = integers.widen(expressions.payloads[state.index])
+                const payload = state.index
 
                 const tail = match kind == ExpressionKind.Call {
                     true => call({

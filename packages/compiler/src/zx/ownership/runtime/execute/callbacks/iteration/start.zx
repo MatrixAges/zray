@@ -71,9 +71,7 @@ export default function (in: Input): Output {
                 })
             } else {
                 const iteration =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
+                    frame.subject
 
                 current.memory = restore({
                     types: current.program.types,
@@ -93,8 +91,7 @@ export default function (in: Input): Output {
                     expression: frame.subject,
                     index: frame.index,
                     condition:
-                        !current.program.expressions
-                        .iteration_postconditions[iteration],
+                        !(current.program.expressions.rhs[iteration] == 1),
                     value: current.loops.heads[frame.index]
                 })
 

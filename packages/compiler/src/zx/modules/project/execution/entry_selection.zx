@@ -31,7 +31,11 @@ export default function (in: Input): Output {
     const forward: u32? = match {
         native => row,
         _ => recursive({
-            calls: body.expressions.call_functions,
+            expressions: body.expressions.pick([
+                "kinds",
+                "lhs",
+                "extra"
+            ]),
             candidate: row
         })
     }

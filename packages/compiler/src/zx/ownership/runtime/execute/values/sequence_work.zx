@@ -19,8 +19,8 @@ export default function (in: Input): Output {
     const frame = in.frame
     const expressions = in.expressions
     const kind = expressions.kinds[frame.subject]
-    const payload = integers.widen(expressions.payloads[frame.subject])
-    const first = integers.widen(expressions.sequence_first[payload])
+    const payload = frame.subject
+    const first = integers.widen(expressions.lhs[payload])
 
     const work = push({
         work: in.work,
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
                 ExpressionKind.Template => WorkAction.Value,
                 _ => WorkAction.Aggregate
             },
-            subject: integers.widen(expressions.sequence_items[first + frame.index]),
+            subject: integers.widen(expressions.extra[first + frame.index]),
             moving: kind != ExpressionKind.Template && frame.moving,
             index: 0
         }

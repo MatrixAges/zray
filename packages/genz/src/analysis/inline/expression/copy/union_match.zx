@@ -1,0 +1,52 @@
+import integers from "std:integer"
+import append from "core/expression_table/append/union_match"
+import decodeOptional from "core/expression_table/decode/optional"
+import { borrowU32Range } from "memory"
+
+import type { Metadata, Result as Output } from "core/expression_table/append/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    table: Expressions,
+    metadata: Metadata,
+    source: Expressions,
+    id: u64,
+    mapped: u32[],
+    offset: u64
+}
+
+export default function (in: Input): Output {
+    const { table, metadata, source, id, mapped } = in
+
+    const first = integers.widen(source.lhs[id])
+    const count = integers.widen(source.rhs[id])
+    const fallback = decodeOptional(source.extra[first + 1])
+    const offset = integers.narrow(in.offset)
+    const symbols: u32?[] = []
+
+    const shifted = loop({
+        index: 0,
+        symbols
+    }, {
+        while: state => state.index < count,
+        next: state => {
+            const symbol =
+                decodeOptional(source.extra[first + 2 + count + state.index])
+
+            state.symbols =
+                state.symbols.push(symbol == null ? null : symbol + offset)[0]
+            state.index += 1
+        },
+        return: state => state.symbols
+    })
+
+    return append({
+        table,
+        metadata,
+        subject: mapped[0],
+        fallback: fallback == null ? null : mapped[1 + count],
+        variants: borrowU32Range(source.extra, first + 2, count),
+        symbols: shifted,
+        results: borrowU32Range(mapped, 1, count)
+    })
+}

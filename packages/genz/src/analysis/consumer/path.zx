@@ -22,20 +22,18 @@ export default function (in: Input): Output {
         while: current => !current.done,
         next: current => {
             const kind = current.table.kinds[current.id]
-            const payload = integers.widen(current.table.payloads[current.id])
-
             if (
                 kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
             ) {
                 current.id =
                     integers.widen(
-                        current.table.projection_targets[payload]
+                        current.table.lhs[current.id]
                     )
             } else {
                 current.valid =
                     kind == ExpressionKind.Reference &&
                     integers.widen(
-                        current.table.references[payload]
+                        current.table.lhs[current.id]
                     ) == current.symbol
                 current.done = true
             }

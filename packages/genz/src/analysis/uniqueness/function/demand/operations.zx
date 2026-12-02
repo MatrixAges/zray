@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { ExpressionKind, CollectionKind } from "core/expression_table/kinds"
 import memory from "memory"
 
@@ -24,11 +25,11 @@ export default function (in: Input): Output {
             const owner = readonly_source.operations[state.index]
 
             const node = integers.widen(owner)
-            const payload = integers.widen(expressions.payloads[node])
             const kind = expressions.kinds[node]
 
             if (kind == ExpressionKind.Call && exchange != null) {
-                const function_index = expressions.call_functions[payload]
+                const function_index =
+                    expressions.extra[integers.widen(expressions.lhs[node])]
                 const count = memory.readColumnIndex(
                     exchange.input_lengths,
                     integers.widen(function_index)
@@ -44,7 +45,11 @@ export default function (in: Input): Output {
                     inputs: exchange.inputs,
                     count,
                     function_index,
-                    argument: expressions.call_arguments[payload]
+                    argument:
+                        expressions
+                        .extra[integers.widen(
+                            expressions.lhs[node]
+                        ) + 1]
                 }
 
                 state.working = loop(loop_initial, {
@@ -82,7 +87,12 @@ export default function (in: Input): Output {
             } else {
                 const operation = match {
                     kind == ExpressionKind.ListOperation =>
-                        expressions.collection_kinds[payload],
+                        decodeCollectionKind(
+                            expressions
+                                .extra[integers.widen(
+                                    expressions.lhs[node]
+                                )]
+                        ),
                     _ => CollectionKind.Pop
                 }
                 const append = kind == ExpressionKind.ListOperation &&
@@ -108,8 +118,12 @@ export default function (in: Input): Output {
                 if (append || write) {
                     const target = match {
                         kind == ExpressionKind.ListUpdate =>
-                            expressions.update_targets[payload],
-                        _ => expressions.collection_targets[payload]
+                            expressions.rhs[node],
+                        _ =>
+                            expressions
+                            .extra[integers.widen(
+                                expressions.lhs[node]
+                            ) + 1]
                     }
 
                     state.working = trace({

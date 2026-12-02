@@ -88,15 +88,15 @@ export default function (in: Input): Output {
                             ExpressionKind.Object
                     ) {
                         const object =
-                            integers.widen(
-                                current.program.expressions.payloads[current.index]
-                            )
+                            current.index
 
                         current.cached_count =
                             current.cached_count.push(
                                 integers.widen(
                                     current.program.expressions
-                                        .object_evaluation_count[object]
+                                        .extra[integers.widen(
+                                            current.program.expressions.lhs[object]
+                                        )]
                                 )
                             )[0]
                         current.item = 0
@@ -108,14 +108,15 @@ export default function (in: Input): Output {
                 }
             } else {
                 const object =
-                    integers.widen(
-                        current.program.expressions.payloads[current.index]
-                    )
+                    current.index
 
                 if (
                     current.item ==
                         integers.widen(
-                            current.program.expressions.object_evaluation_count[object]
+                            current.program.expressions
+                                .extra[integers.widen(
+                                    current.program.expressions.lhs[object]
+                                )]
                         )
                 ) {
                     current.index += 1
@@ -124,10 +125,12 @@ export default function (in: Input): Output {
                     const expression =
                         integers.widen(
                             current.program.expressions
-                                .object_evaluation_values[integers
-                                    .widen(
-                                        current.program.expressions
-                                            .object_evaluation_first[object]
+                                .extra[integers.widen(
+                                    current.program.expressions.lhs[object]
+                                ) + 1 +
+                                    2 *
+                                    integers.widen(
+                                        current.program.expressions.rhs[object]
                                     ) + current.item]
                         )
                     const type_id = current.program.expressions.types[expression]

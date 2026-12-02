@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import {
@@ -50,8 +51,12 @@ export default function (in: Input): Output {
                 current.seen[id] = true
 
                 if (kind == ExpressionKind.Call) {
-                    const payload = integers.widen(table.payloads[id])
-                    const callee = integers.widen(table.call_functions[payload])
+                    const callee =
+                        integers.widen(
+                            table.extra[integers.widen(
+                                table.lhs[id]
+                            )]
+                        )
                     const callee_cost = in.costs[callee]
 
                     if (callee_cost != 0) {
@@ -69,12 +74,11 @@ export default function (in: Input): Output {
                 }
 
                 if (kind == ExpressionKind.Scope) {
-                    const payload = integers.widen(table.payloads[id])
-                    const first = integers.widen(table.scope_first[payload])
-                    const count = integers.widen(table.scope_count[payload])
+                    const first = integers.widen((table.lhs[id] + 1))
+                    const count = integers.widen(table.rhs[id])
 
                     if (count != 0) {
-                        const symbol = table.scope_symbols[first + count - 1]
+                        const symbol = decodeOptional(table.extra[first + count - 1])
 
                         if (symbol != null) {
                             current.marks = current.marks.concat(consume({
@@ -83,11 +87,13 @@ export default function (in: Input): Output {
                                 symbol: integers.widen(symbol),
                                 value:
                                     integers.widen(
-                                        table.scope_values[first + count - 1]
+                                        table.extra[first + count - 1 + count]
                                     ),
                                 result:
                                     integers.widen(
-                                        table.scope_results[payload]
+                                        table.extra[integers.widen(
+                                            table.lhs[id]
+                                        )]
                                     )
                             }))[0]
                         }
@@ -102,7 +108,9 @@ export default function (in: Input): Output {
                         while: bindings => bindings.position < end,
                         next: bindings => {
                             if (
-                                table.scope_symbols[bindings.position] ==
+                                decodeOptional(
+                                    table.extra[bindings.position]
+                                ) ==
                                     null
                             ) {
                                 bindings.marks =
@@ -111,9 +119,8 @@ export default function (in: Input): Output {
                                         table,
                                         id:
                                             integers.widen(
-                                                table
-                                                    .scope_values[bindings
-                                                        .position]
+                                                table.extra[bindings
+                                                    .position + count]
                                             )
                                     }))[0]
                             }
@@ -125,10 +132,9 @@ export default function (in: Input): Output {
                 }
 
                 if (kind == ExpressionKind.Iteration) {
-                    const payload = integers.widen(table.payloads[id])
-                    const initial = table.iteration_initials[payload]
-                    const body = table.iteration_bodies[payload]
-                    const cond = table.iteration_conditions[payload]
+                    const initial = table.extra[integers.widen(table.lhs[id])]
+                    const body = table.extra[integers.widen(table.lhs[id]) + 5]
+                    const cond = table.extra[integers.widen(table.lhs[id]) + 4]
                     const loop_targets = [
                         body,
                         cond
@@ -152,10 +158,13 @@ export default function (in: Input): Output {
                             if (
                                 scan.table.kinds[tid] == ExpressionKind.Call
                             ) {
-                                const tp =
-                                    integers.widen(scan.table.payloads[tid])
                                 const callee =
-                                    integers.widen(scan.table.call_functions[tp])
+                                    integers.widen(
+                                        scan.table
+                                            .extra[integers.widen(
+                                                scan.table.lhs[tid]
+                                            )]
+                                    )
                                 const cost = scan.costs[callee]
 
                                 if (cost != 0) {

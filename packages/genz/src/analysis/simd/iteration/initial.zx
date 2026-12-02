@@ -15,29 +15,29 @@ export default function (in: Input): Output {
 
     const expressions = in.expressions
 
-    const payload =
-        integers.widen(expressions.payloads[integers.widen(iteration.initial)])
-
-    const first = integers.widen(expressions.object_first[payload])
+    const row = integers.widen(iteration.initial)
+    const first = integers.widen(expressions.lhs[row]) + 1
+    const count = integers.widen(expressions.rhs[row])
 
     return loop({
         expressions,
         result_index: iteration.result_index,
         index: first,
-        end: first + integers.widen(expressions.object_count[payload]),
+        end: first + count,
         valid: true
     }, {
         while: current => current.valid && current.index < current.end,
         next: current => {
             if (
-                current.expressions.object_field_indices[current.index] !=
+                current.expressions.extra[current.index] !=
                     current.result_index
             ) {
                 current.valid = passive({
                     expressions: current.expressions,
-                    subject: current.expressions.object_field_values[current.index],
+                    subject: current.expressions.extra[current.index + count],
                     context: {
                         first: 0,
+                        size: 0,
                         count: 0,
                         element: null,
                         iteration: null

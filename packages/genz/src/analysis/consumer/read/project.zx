@@ -42,7 +42,7 @@ export default function (in: Input): Output {
             }
         }
 
-        const operand = table.index_targets[payload]
+        const operand = table.lhs[payload]
 
         return {
             target: readList([
@@ -50,12 +50,12 @@ export default function (in: Input): Output {
                 table.types[integers.widen(operand)],
                 value
             ]),
-            child: table.index_values[payload]
+            child: table.rhs[payload]
         }
     }
 
     if (kind == ExpressionKind.Length) {
-        const operand = table.lengths[payload]
+        const operand = table.lhs[payload]
 
         const items =
             readList([
@@ -75,13 +75,13 @@ export default function (in: Input): Output {
     }
 
     const tuple = kind == ExpressionKind.TupleField
-    const operand = table.projection_targets[payload]
+    const operand = table.lhs[payload]
     const type_id = table.types[integers.widen(operand)]
 
     const name = memberName({
         names: members.field_names,
         first: members.first[integers.widen(type_id)],
-        position: table.projection_indices[payload],
+        position: table.rhs[payload],
         tuple
     })
 

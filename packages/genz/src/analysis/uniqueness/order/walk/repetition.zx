@@ -1,5 +1,7 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { TransformKind } from "core/expression_table/kinds"
 
 import { Action, Definition, Role } from "../model"
@@ -62,14 +64,26 @@ export default function (in: Input): Output {
         }
     }
 
-    const payload = integers.widen(table.payloads[integers.widen(first)])
-
     if (event.action == Action.Iteration) {
         const condition =
-            integers.widen(table.iteration_condition_parameters[payload])
+            integers.widen(
+                table.extra[integers.widen(
+                    table.lhs[integers.widen(
+                        first
+                    )]
+                ) + 1]
+            )
 
-        const parameter = integers.widen(table.iteration_parameters[payload])
-        const post = table.iteration_postconditions[payload]
+        const parameter =
+            integers.widen(
+                table.extra[integers.widen(
+                    table.lhs[integers.widen(
+                        first
+                    )]
+                ) + 2]
+            )
+
+        const post = table.rhs[integers.widen(first)] != 0
 
         const tail = push({
             stack: pending,
@@ -77,8 +91,20 @@ export default function (in: Input): Output {
                 action: Action.Operand,
                 first,
                 second: match {
-                    post => table.iteration_conditions[payload],
-                    _ => table.iteration_bodies[payload]
+                    post =>
+                        table
+                        .extra[integers.widen(
+                            table.lhs[integers.widen(
+                                first
+                            )]
+                        ) + 4],
+                    _ =>
+                        table
+                        .extra[integers.widen(
+                            table.lhs[integers.widen(
+                                first
+                            )]
+                        ) + 5]
                 },
                 role: post ? Role.observe : Role.use
             }
@@ -105,8 +131,20 @@ export default function (in: Input): Output {
                     action: Action.Operand,
                     first,
                     second: match {
-                        post => table.iteration_bodies[payload],
-                        _ => table.iteration_conditions[payload]
+                        post =>
+                            table
+                            .extra[integers.widen(
+                                table.lhs[integers.widen(
+                                    first
+                                )]
+                            ) + 5],
+                        _ =>
+                            table
+                            .extra[integers.widen(
+                                table.lhs[integers.widen(
+                                    first
+                                )]
+                            ) + 4]
                     },
                     role: post ? Role.use : Role.observe
                 }
@@ -117,16 +155,35 @@ export default function (in: Input): Output {
         }
     }
 
-    const parameter_first = integers.widen(table.transform_first[payload])
-    const parameter_count = integers.widen(table.transform_count[payload])
+    const parameter_first = integers.widen((table.lhs[integers.widen(first)] + 4))
+    const parameter_count = integers.widen(table.rhs[integers.widen(first)])
 
     const context = match {
-        table.transform_kinds[payload] == TransformKind.Sort =>
-            table.transform_initials[payload],
+        decodeTransformKind(
+            table.extra[integers.widen(
+                table.lhs[integers.widen(
+                    first
+                )]
+            )]
+        ) == TransformKind.Sort =>
+            decodeOptional(
+                table.extra[integers.widen(
+                    table.lhs[integers.widen(
+                        first
+                    )]
+                ) + 3]
+            ),
         _ => null
     }
 
-    const reduce = table.transform_kinds[payload] == TransformKind.Reduce
+    const reduce =
+        decodeTransformKind(
+            table.extra[integers.widen(
+                table.lhs[integers.widen(
+                    first
+                )]
+            )]
+        ) == TransformKind.Reduce
 
     const definitions = loop({
         definitions: in.definitions,
@@ -136,7 +193,7 @@ export default function (in: Input): Output {
         next: state => {
             const position =
                 parameter_first + state.index
-            const target = integers.widen(table.transform_parameters[position])
+            const target = integers.widen(table.extra[position])
             const carried = reduce && state.index == 0
             const captured = context != null && state.index == 2
 
@@ -164,7 +221,13 @@ export default function (in: Input): Output {
             event: {
                 action: Action.Operand,
                 first,
-                second: table.transform_bodies[payload],
+                second:
+                    table
+                    .extra[integers.widen(
+                        table.lhs[integers.widen(
+                            first
+                        )]
+                    ) + 2],
                 role: Role.use
             }
         }),

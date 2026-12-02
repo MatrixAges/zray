@@ -18,11 +18,11 @@ export default function (in: Input): Output {
         while: current => current.expressions.kinds[current.index] ==
             ExpressionKind.Scope,
         next: current => {
-            const payload =
-                integers.widen(current.expressions.payloads[current.index])
-
             current.index = integers.widen(
-                current.expressions.scope_results[payload]
+                current.expressions
+                    .extra[integers.widen(
+                        current.expressions.lhs[current.index]
+                    )]
             )
         }
     })

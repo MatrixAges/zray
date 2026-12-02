@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import encodeOptional from "../encode/optional"
 import { ExpressionKind } from "../kinds"
 import header from "./header"
 
@@ -18,33 +19,26 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const result = header({
-        table: in.table,
+    const lhs = integers.narrow(in.table.extra.length)
+
+    const extra = in.table.extra
+        .push(encodeOptional(in.subject))[0]
+        .push(in.fallback)[0]
+        .concat(
+            in.conditions
+        )[0]
+        .concat(
+            in.results
+        )[0]
+
+    return header({
+        table: {
+            ...in.table,
+            extra
+        },
         metadata: in.metadata,
         kind: ExpressionKind.Match,
-        payload: integers.narrow(in.table.match_subjects.length)
+        lhs,
+        rhs: integers.narrow(in.conditions.length)
     })
-
-    return {
-        table: {
-            ...result.table,
-            match_subjects: result.table.match_subjects.push(in.subject)[0],
-            match_fallbacks: result.table.match_fallbacks.push(in.fallback)[0],
-            match_first:
-                result.table.match_first.push(
-                    integers.narrow(
-                        result.table.match_conditions.length
-                    )
-                )[0],
-            match_count:
-                result.table.match_count.push(
-                    integers.narrow(
-                        in.conditions.length
-                    )
-                )[0],
-            match_conditions: result.table.match_conditions.concat(in.conditions)[0],
-            match_results: result.table.match_results.concat(in.results)[0]
-        },
-        id: result.id
-    }
 }

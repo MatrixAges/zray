@@ -52,15 +52,16 @@ export default function (in: Input): Output {
                     current.valid = false
                 } else if (kind == ExpressionKind.Call) {
                     const payload =
-                        integers.widen(
-                            current.expressions.payloads[current.index]
-                        )
+                        current.index
                     const target =
                         integers.widen(
-                            current.expressions.call_functions[payload]
+                            current.expressions
+                                .extra[integers.widen(
+                                    current.expressions.lhs[payload]
+                                )]
                         )
 
-                    const no_stores = current.expressions.call_store_count[payload] == 0
+                    const no_stores = current.expressions.rhs[payload] == 0
                     const self_call = match {
                         !no_stores => false,
                         current.self_function == null => false,

@@ -12,7 +12,7 @@
             $in.plan,
             $ctx.body,
             $in.source.names.values.length,
-            $in.operands.data.kinds.length
+            $in.expressions.kinds.length
         ]}
     />
 
@@ -58,16 +58,14 @@
         <Call module="symbols/publish" />
 
         <Call
-            fn="drive_input"
+            fn="link_rows"
             in={[
                 $in,
                 $ctx.initial_result.initial
             ]}
         />
 
-        <Call module="drive" />
-
-        <If on={$ctx.initial_result.initial.first != null && $ctx.drive == null}>
+        <If on={$ctx.link_rows == null}>
             <Return
                 value={{
                     rejected: Admission.Output.InvalidModule
@@ -78,10 +76,9 @@
         <Call
             fn="linked_result"
             in={[
-                $in,
                 $ctx.initial_result.initial,
                 $ctx.publish,
-                $ctx.drive
+                $ctx.link_rows
             ]}
         />
 

@@ -29,21 +29,24 @@ export default function (in: Input): Output {
             } else {
                 const row = integers.widen(node)
                 const kind = in.values.kinds[row]
-                const payload = integers.widen(in.values.payloads[row])
-
                 if (kind == ExpressionKind.StoreGet) {
                     current.slots = selectSlot({
                         slots: current.slots,
-                        slot: in.values.stores[payload]
+                        slot: in.values.lhs[row]
                     })
                 } else if (kind == ExpressionKind.Call) {
-                    const callee = integers.widen(in.values.call_functions[payload])
+                    const callee =
+                        integers.widen(
+                            in.values.extra[integers.widen(
+                                in.values.lhs[row]
+                            )]
+                        )
 
                     if (in.function_modes[callee] == StoreMode.transaction) {
                         const first =
-                            integers.widen(in.values.call_store_first[payload])
+                            integers.widen((in.values.lhs[row] + 2))
                         const count =
-                            integers.widen(in.values.call_store_count[payload])
+                            integers.widen(in.values.rhs[row])
 
                         current.slots = loop({
                             slots: current.slots,
@@ -53,7 +56,7 @@ export default function (in: Input): Output {
                             next: selected => {
                                 selected.slots = selectSlot({
                                     slots: selected.slots,
-                                    slot: in.values.call_stores[first +
+                                    slot: in.values.extra[first +
                                         selected.index]
                                 })
 

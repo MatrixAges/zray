@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { scalar_bool } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -20,7 +21,7 @@ export type Output = {
 export default function (in: Input): Output {
     const [left_operand, right_operand, columns, types, payload] = in
 
-    const left_id = columns.binary_left[payload]
+    const left_id = columns.extra[integers.widen(columns.lhs[payload])]
     const type_row = integers.widen(columns.types[integers.widen(left_id)])
     const shape = kind(types.kinds[type_row])
     const scalar_tag = types.first[type_row]
@@ -42,7 +43,7 @@ export default function (in: Input): Output {
 
     return {
         operands: {
-            operator: columns.binary_operators[payload],
+            operator: decodeBinaryOperator(columns.rhs[payload]),
             width,
             signed,
             comparable,

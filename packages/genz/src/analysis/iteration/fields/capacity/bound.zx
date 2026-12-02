@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeU64 from "core/expression_table/decode/u64"
 import {
     BinaryOperator,
     ExpressionKind
@@ -32,19 +34,24 @@ export default function (in: Input): Output {
         return null
     }
 
-    const predicate = integers.widen(expressions.payloads[condition])
+    const predicate = condition
 
-    if (expressions.binary_operators[predicate] != BinaryOperator.Less) {
+    if (decodeBinaryOperator(expressions.rhs[condition]) != BinaryOperator.Less) {
         return null
     }
 
     const index = field({
         expressions,
-        value: expressions.binary_left[predicate],
+        value: expressions.extra[integers.widen(expressions.lhs[condition])],
         parameter: in.input.condition_parameter
     })
 
-    const length = integers.widen(expressions.binary_right[predicate])
+    const length =
+        integers.widen(
+            expressions.extra[integers.widen(
+                expressions.lhs[condition]
+            ) + 1]
+        )
 
     if (index == null || expressions.kinds[length] != ExpressionKind.Length) {
         return null
@@ -53,7 +60,7 @@ export default function (in: Input): Output {
     const source = field({
         expressions,
         value:
-            expressions.lengths[integers.widen(expressions.payloads[length])],
+            expressions.lhs[length],
         parameter: in.input.condition_parameter
     })
 
@@ -80,12 +87,14 @@ export default function (in: Input): Output {
     }
 
     if (
-        expressions
-            .integers[integers.widen(
-                expressions.payloads[integers.widen(
-                    start
-                )]
-            )] != 0
+        decodeU64({
+            lo: expressions.lhs[integers.widen(
+                start
+            )],
+            hi: expressions.rhs[integers.widen(
+                start
+            )]
+        }) != 0
     ) {
         return null
     }
@@ -108,10 +117,22 @@ export default function (in: Input): Output {
         return null
     }
 
-    const increment = integers.widen(expressions.payloads[integers.widen(next)])
-    const step = integers.widen(expressions.binary_right[increment])
+    const increment = integers.widen(next)
 
-    if (expressions.binary_operators[increment] != BinaryOperator.Add) {
+    const step =
+        integers.widen(
+            expressions
+                .extra[integers.widen(
+                    expressions.lhs[integers.widen(
+                        next
+                    )]
+                ) + 1]
+        )
+
+    if (
+        decodeBinaryOperator(expressions.rhs[integers.widen(next)]) !=
+            BinaryOperator.Add
+    ) {
         return null
     }
 
@@ -119,15 +140,22 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (expressions.integers[integers.widen(
-        expressions.payloads[step]
-    )] != 1) {
+    if (decodeU64({
+        lo: expressions.lhs[step],
+        hi: expressions.rhs[step]
+    }) != 1) {
         return null
     }
 
     if (field({
         expressions,
-        value: expressions.binary_left[increment],
+        value:
+            expressions
+            .extra[integers.widen(
+                expressions.lhs[integers.widen(
+                    next
+                )]
+            )],
         parameter: in.input.parameter
     }) != index) {
         return null

@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import {
     ExpressionKind,
     TransformKind
@@ -21,7 +23,7 @@ export default function (in: Input): Output {
             event: {
                 action: Action.Repeat,
                 first: in.id,
-                second: table.task_bodies[payload]
+                second: table.extra[integers.widen(table.lhs[payload])]
             }
         })
     }
@@ -50,7 +52,7 @@ export default function (in: Input): Output {
             event: {
                 action: Action.Operand,
                 first: in.id,
-                second: table.iteration_initials[payload],
+                second: table.extra[integers.widen(table.lhs[payload])],
                 role: Role.use
             }
         })
@@ -65,7 +67,8 @@ export default function (in: Input): Output {
             }
         })
 
-        const initial = table.transform_initials[payload]
+        const initial =
+            decodeOptional(table.extra[integers.widen(table.lhs[payload]) + 3])
 
         const prepared = match {
             initial == null => pending,
@@ -85,9 +88,13 @@ export default function (in: Input): Output {
             event: {
                 action: Action.Operand,
                 first: in.id,
-                second: table.transform_targets[payload],
+                second: table.extra[integers.widen(table.lhs[payload]) + 1],
                 role: match {
-                    table.transform_kinds[payload] == TransformKind.Sort => Role.use,
+                    decodeTransformKind(
+                        table.extra[integers.widen(
+                            table.lhs[payload]
+                        )]
+                    ) == TransformKind.Sort => Role.use,
                     _ => Role.observe
                 }
             }
@@ -108,7 +115,7 @@ export default function (in: Input): Output {
             event: {
                 action: Action.Operand,
                 first: in.id,
-                second: table.conditional_conditions[payload],
+                second: table.rhs[payload],
                 role: Role.observe
             }
         })
@@ -126,16 +133,17 @@ export default function (in: Input): Output {
         const conditions = sequence({
             stack: pending,
             parent: in.id,
-            values: table.match_conditions,
-            first: table.match_first[payload],
-            count: table.match_count[payload],
+            values: table.extra,
+            first: (table.lhs[payload] + 2),
+            count: table.rhs[payload],
             role: Role.observe,
             positions: false,
             indices: [],
             repeated: false
         })
 
-        const subject = table.match_subjects[payload]
+        const subject =
+            decodeOptional(table.extra[integers.widen(table.lhs[payload])])
 
         return match {
             subject == null => conditions,
@@ -165,7 +173,7 @@ export default function (in: Input): Output {
             event: {
                 action: Action.Operand,
                 first: in.id,
-                second: table.union_match_subjects[payload],
+                second: table.extra[integers.widen(table.lhs[payload])],
                 role: Role.observe
             }
         })

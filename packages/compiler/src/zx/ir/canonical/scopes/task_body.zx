@@ -14,13 +14,13 @@ export type Output = Result
 
 export default function (in: Input): Output {
     const expressions = in.context.program.body.expressions
-    const payload = integers.widen(expressions.payloads[in.frame.a])
-    const first = integers.widen(expressions.task_capture_first[payload])
-    const count = integers.widen(expressions.task_capture_count[payload])
+    const payload = in.frame.a
+    const first = integers.widen(expressions.lhs[payload]) + 1
+    const count = integers.widen(expressions.rhs[payload])
 
     const valid = capturesActive({
         active: in.state.activity.active,
-        symbols: expressions.task_captures,
+        symbols: expressions.extra,
         first,
         count
     })
@@ -57,9 +57,7 @@ export default function (in: Input): Output {
                 activity: current.activity,
                 symbol:
                     integers.widen(
-                        current.expressions
-                            .task_captures[current.first +
-                                current.index]
+                        current.expressions.extra[current.first + current.index]
                     ),
                 value: true
             })
@@ -77,7 +75,12 @@ export default function (in: Input): Output {
         state: captured,
         frame: {
             phase: Phase.Expression,
-            a: integers.widen(expressions.task_bodies[payload]),
+            a:
+                integers.widen(
+                    expressions.extra[integers.widen(
+                        expressions.lhs[payload]
+                    )]
+                ),
             b: in.frame.b + 1,
             c: in.frame.c == 1 || in.frame.c == 3 ? 3 : 2
         }

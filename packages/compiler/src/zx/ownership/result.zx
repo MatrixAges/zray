@@ -17,8 +17,7 @@ export type Input = {
     output: State,
     stores_owned: bool,
     count: u64,
-    start: u64[],
-    end: u64[]
+    spans: u64[]
 }
 
 export type Output = {
@@ -59,7 +58,7 @@ export default function (in: Input): Output {
             _ => contract_code
         },
         message,
-        start: consumed ? in.start[index] : 0,
-        end: consumed ? in.end[index] : 0
+        start: consumed ? in.spans[index * 2] : 0,
+        end: consumed ? in.spans[index * 2 + 1] : 0
     }
 }

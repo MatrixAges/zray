@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { ExpressionKind } from "../kinds"
 import header from "./header"
 import { ValueKind } from "./model"
@@ -30,105 +28,11 @@ export default function (in: Input): Output {
         _ => ExpressionKind.Length,
     }
 
-    const count = match in.kind {
-        ValueKind.Some => in.table.some.length,
-        ValueKind.Capture => in.table.captures.length,
-        ValueKind.AwaitTask => in.table.awaits.length,
-        ValueKind.CancelTask => in.table.cancellations.length,
-        ValueKind.OptionalValue => in.table.optional_values.length,
-        ValueKind.EnumValue => in.table.enumerations.length,
-        ValueKind.ErrorValue => in.table.errors.length,
-        ValueKind.Reference => in.table.references.length,
-        ValueKind.StoreGet => in.table.stores.length,
-        _ => in.table.lengths.length,
-    }
-
-    const result = header({
+    return header({
         table: in.table,
         metadata: in.metadata,
         kind,
-        payload: integers.narrow(count)
+        lhs: in.value,
+        rhs: 0
     })
-
-    return {
-        table: {
-            ...result.table,
-            some: match {
-                in.kind == ValueKind.Some => result.table.some.push(in.value)[0],
-                _ => result.table.some
-            },
-            captures:
-                match {
-                    in.kind ==
-                        ValueKind.Capture => result.table.captures.push(
-                            in.value
-                        )[0],
-                    _ => result.table.captures
-                },
-            awaits:
-                match {
-                    in.kind ==
-                        ValueKind.AwaitTask => result.table.awaits.push(
-                            in.value
-                        )[0],
-                    _ => result.table.awaits
-                },
-            cancellations:
-                match {
-                    in.kind ==
-                        ValueKind.CancelTask => result.table.cancellations.push(
-                            in.value
-                        )[0],
-                    _ => result.table.cancellations
-                },
-            optional_values:
-                match {
-                    in.kind ==
-                        ValueKind.OptionalValue => result.table.optional_values.push(
-                            in.value
-                        )[0],
-                    _ => result.table.optional_values
-                },
-            enumerations:
-                match {
-                    in.kind ==
-                        ValueKind.EnumValue => result.table.enumerations.push(
-                            in.value
-                        )[0],
-                    _ => result.table.enumerations
-                },
-            errors:
-                match {
-                    in.kind ==
-                        ValueKind.ErrorValue => result.table.errors.push(
-                            in.value
-                        )[0],
-                    _ => result.table.errors
-                },
-            references:
-                match {
-                    in.kind ==
-                        ValueKind.Reference => result.table.references.push(
-                            in.value
-                        )[0],
-                    _ => result.table.references
-                },
-            stores:
-                match {
-                    in.kind ==
-                        ValueKind.StoreGet => result.table.stores.push(
-                            in.value
-                        )[0],
-                    _ => result.table.stores
-                },
-            lengths:
-                match {
-                    in.kind == ValueKind.Length => result.table.lengths.push(
-                        in.value
-                    )[0],
-                    _ => result.table.lengths
-                }
-        },
-        id: result.id
-    }
 }

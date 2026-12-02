@@ -1,60 +1,46 @@
-import complete from "./payloads/complete"
-import step from "./payloads/step"
+import { none_id } from "core/expression_table/const"
+import { ExpressionKind } from "core/expression_table/kinds"
 
-import type { Expressions } from "core/expression_table/model"
-import type { State } from "./payloads/model"
-
-export type Input = Expressions
+export type Input = {
+    kind: ExpressionKind,
+    lhs: u32,
+    rhs: u32
+}
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const initial: State = {
-        table: in,
-        index: 0,
-        valid: true,
-        integers: 0,
-        negative_integers: 0,
-        floats: 0,
-        strings: 0,
-        booleans: 0,
-        some: 0,
-        captures: 0,
-        tasks: 0,
-        awaits: 0,
-        cancellations: 0,
-        parallels: 0,
-        optional_values: 0,
-        enumerations: 0,
-        errors: 0,
-        references: 0,
-        stores: 0,
-        projections: 0,
-        indices: 0,
-        lengths: 0,
-        sequences: 0,
-        collections: 0,
-        transforms: 0,
-        scopes: 0,
-        iterations: 0,
-        updates: 0,
-        calls: 0,
-        unary: 0,
-        binary: 0,
-        conditionals: 0,
-        matches: 0,
-        objects: 0,
-        union_values: 0,
-        union_matches: 0
+    const { kind, lhs, rhs } = in
+
+    return match kind {
+        ExpressionKind.None => lhs == 0 && rhs == 0,
+        ExpressionKind.Unit => lhs == 0 && rhs == 0,
+        ExpressionKind.Integer => true,
+        ExpressionKind.NegativeInteger => true,
+        ExpressionKind.Float => true,
+        ExpressionKind.Boolean => lhs <= 1 && rhs == 0,
+        ExpressionKind.String => rhs == 0,
+        ExpressionKind.Field => lhs != none_id && rhs != none_id,
+        ExpressionKind.TupleField => lhs != none_id && rhs != none_id,
+        ExpressionKind.Index => lhs != none_id && rhs != none_id,
+        ExpressionKind.Unary => lhs != none_id && rhs < 2,
+        ExpressionKind.Binary => rhs < 14,
+        ExpressionKind.Conditional => rhs != none_id,
+        ExpressionKind.ListUpdate => rhs != none_id,
+        ExpressionKind.Iteration => rhs <= 1,
+        ExpressionKind.UnionValue => lhs != none_id,
+        ExpressionKind.List => true,
+        ExpressionKind.Tuple => true,
+        ExpressionKind.Template => true,
+        ExpressionKind.Task => true,
+        ExpressionKind.Parallel => true,
+        ExpressionKind.ListOperation => true,
+        ExpressionKind.Transform => true,
+        ExpressionKind.Scope => true,
+        ExpressionKind.Call => true,
+        ExpressionKind.Match => true,
+        ExpressionKind.Object => true,
+        ExpressionKind.UnionMatch => true,
+        _ => lhs != none_id && rhs == 0
     }
-
-    const result = loop(initial, {
-        while: current => current.valid && current.index < current.table.kinds.length,
-        next: current => {
-            current = step(current)
-            current.index += 1
-        }
-    })
-
-    return complete(result)
 }

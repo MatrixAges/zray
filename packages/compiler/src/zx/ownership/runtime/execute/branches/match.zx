@@ -90,9 +90,7 @@ export default function (in: Input): Output {
                 })
             } else if (frame.action == WorkAction.MatchCondition) {
                 const selection =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
+                    frame.subject
 
                 const updated = update({
                     types: current.program.types,
@@ -122,11 +120,12 @@ export default function (in: Input): Output {
                         subject:
                             integers.widen(
                                 current.program.expressions
-                                    .match_results[integers
-                                        .widen(
-                                            current.program.expressions
-                                                .match_first[selection]
-                                        ) + frame.index]
+                                    .extra[integers.widen(
+                                        current.program.expressions.lhs[selection]
+                                    ) + 2 + frame.index +
+                                        integers.widen(
+                                            current.program.expressions.rhs[selection]
+                                        )]
                             ),
                         moving: frame.moving,
                         index: 0
@@ -180,13 +179,11 @@ export default function (in: Input): Output {
                 })
             } else if (frame.action == WorkAction.MatchFinish) {
                 const selection =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
+                    frame.subject
 
                 if (
                     integers.widen(
-                        current.program.expressions.match_count[selection]
+                        current.program.expressions.rhs[selection]
                     ) != 0
                 ) {
                     current.memory = apply({

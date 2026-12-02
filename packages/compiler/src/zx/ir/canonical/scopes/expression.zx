@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { max_nesting_depth } from "core/const"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import contains from "../refinement/facts/contains_value"
@@ -32,7 +33,7 @@ export default function (in: Input): Output {
     }
 
     const kind = expressions.kinds[frame.a]
-    const payload = integers.widen(expressions.payloads[frame.a])
+    const payload = frame.a
 
     if (kind == ExpressionKind.StoreGet) {
         return {
@@ -47,13 +48,13 @@ export default function (in: Input): Output {
             valid:
                 in.state.activity
                 .active[integers.widen(
-                    expressions.references[payload]
+                    expressions.lhs[payload]
                 )]
         }
     }
 
     if (kind == ExpressionKind.OptionalValue) {
-        const child = integers.widen(expressions.optional_values[payload])
+        const child = integers.widen(expressions.lhs[payload])
 
         if (!contains({
             facts: in.state.refinement.facts,
@@ -69,7 +70,7 @@ export default function (in: Input): Output {
         const checking_value = frame.c == 1 || frame.c == 3
 
         const condition_2 = match {
-            checking_value => expressions.call_store_count[payload] != 0,
+            checking_value => expressions.rhs[payload] != 0,
             _ => false
         }
 
@@ -86,7 +87,9 @@ export default function (in: Input): Output {
             in_task &&
                 !in.context.prepared
                 .concurrent[integers.widen(
-                    expressions.call_functions[payload]
+                    expressions.extra[integers.widen(
+                        expressions.lhs[payload]
+                    )]
                 )]
         ) {
             return {
@@ -109,7 +112,12 @@ export default function (in: Input): Output {
             state: condition,
             frame: {
                 phase: Phase.Expression,
-                a: integers.widen(expressions.iteration_initials[payload]),
+                a:
+                    integers.widen(
+                        expressions.extra[integers.widen(
+                            expressions.lhs[payload]
+                        )]
+                    ),
                 b: frame.b + 1,
                 c: frame.c
             }
@@ -130,7 +138,12 @@ export default function (in: Input): Output {
             }
         })
 
-        const initial = expressions.transform_initials[payload]
+        const initial =
+            decodeOptional(
+                expressions.extra[integers.widen(
+                    expressions.lhs[payload]
+                ) + 3]
+            )
 
         const initialized = match {
             initial == null => callback,
@@ -149,7 +162,13 @@ export default function (in: Input): Output {
             state: initialized,
             frame: {
                 phase: Phase.Expression,
-                a: integers.widen(expressions.transform_targets[payload]),
+                a:
+                    integers.widen(
+                        expressions
+                            .extra[integers.widen(
+                                expressions.lhs[payload]
+                            ) + 1]
+                    ),
                 b: frame.b + 1,
                 c: frame.c
             }
@@ -162,7 +181,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.UnionValue) {
-        const payload_expr = expressions.union_payloads[payload]
+        const payload_expr = decodeOptional(expressions.rhs[payload])
 
         if (payload_expr == null) {
             return {

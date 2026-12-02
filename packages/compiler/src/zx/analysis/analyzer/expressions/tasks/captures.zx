@@ -38,12 +38,9 @@ export default function (in: Input): Output {
         next: current => {
             const expressions = current.state.local.expressions
             const kind = expressions.kinds[current.index]
-            const payload = expressions.payloads[current.index]
 
             if (kind == ExpressionKind.Reference) {
-                const symbol = expressions.references[integers.widen(
-                    payload
-                )]
+                const symbol = expressions.lhs[current.index]
 
                 if (integers.widen(symbol) < current.symbols) {
                     const type_id =
@@ -106,9 +103,10 @@ export default function (in: Input): Output {
             } else if (kind == ExpressionKind.Call) {
                 const id =
                     integers.widen(
-                        expressions.call_functions[integers.widen(
-                            payload
-                        )]
+                        expressions
+                            .extra[integers.widen(
+                                expressions.lhs[current.index]
+                            )]
                     )
 
                 if (id >= current.concurrent.length || !current.concurrent[id]) {

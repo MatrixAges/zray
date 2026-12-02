@@ -22,11 +22,8 @@ export default function (in: Input): Output {
                 current.time[current.index] != max_u32 &&
                     current.expressions.kinds[current.index] == ExpressionKind.Reference
             ) {
-                const payload =
-                    integers.widen(current.expressions.payloads[current.index])
-
                 current.owners = current.owners.push(
-                    current.expressions.references[payload]
+                    current.expressions.lhs[current.index]
                 )[0]
                 current.items =
                     current.items.push(integers.narrow(current.index))[0]

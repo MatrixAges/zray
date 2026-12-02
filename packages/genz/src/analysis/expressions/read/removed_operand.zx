@@ -7,10 +7,9 @@ import type { ReadExpressions, SpliceSource } from "./model"
 export type Input = {
     expressions: ReadExpressions.Pick(
         "kinds",
-        "payloads",
-        "collection_kinds",
-        "projection_targets",
-        "projection_indices"
+        "lhs",
+        "extra",
+        "rhs"
     ),
     id: u32,
     splice: SpliceSource
@@ -21,21 +20,19 @@ export type Output = u32?
 export default function (in: Input): Output {
     const { id, expressions, splice } = in
 
-    const payload = integers.widen(expressions.payloads[integers.widen(id)])
-
-    if (expressions.projection_indices[payload] != 1) {
+    if (expressions.rhs[integers.widen(id)] != 1) {
         return null
     }
 
-    const operand = expressions.projection_targets[payload]
+    const operand = expressions.lhs[integers.widen(id)]
 
     const removed = readsRemoved({
         operand,
         splice,
         expressions: expressions.pick([
             "kinds",
-            "payloads",
-            "collection_kinds"
+            "lhs",
+            "extra"
         ])
     })
 

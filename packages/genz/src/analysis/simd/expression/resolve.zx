@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -23,17 +24,13 @@ export default function (in: Input): Output {
             current.expressions.kinds[integers.widen(current.subject)] ==
             ExpressionKind.Reference,
         next: current => {
-            const payload = integers.widen(
-                current.expressions.payloads[integers.widen(
-                    current.subject
-                )]
-            )
-
             const found = loop({
                 expressions: current.expressions,
                 first: current.first,
                 position: current.remaining,
-                symbol: current.expressions.references[payload],
+                symbol: current.expressions.lhs[integers.widen(
+                    current.subject
+                )],
                 subject: current.subject,
                 matched: false
             }, {
@@ -43,9 +40,12 @@ export default function (in: Input): Output {
                     const position = search.first + search.position
 
                     if (
-                        search.expressions.scope_symbols[position] == search.symbol
+                        decodeOptional(
+                            search.expressions.extra[position]
+                        ) == search.symbol
                     ) {
-                        search.subject = search.expressions.scope_values[position]
+                        search.subject =
+                            search.expressions.extra[position + in.context.size]
                         search.matched = true
                     }
                 }

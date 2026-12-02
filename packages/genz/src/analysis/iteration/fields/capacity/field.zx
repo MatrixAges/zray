@@ -18,18 +18,15 @@ export default function (in: Input): Output {
         return null
     }
 
-    const payload = integers.widen(in.expressions.payloads[value])
-    const target = integers.widen(in.expressions.projection_targets[payload])
+    const target = integers.widen(in.expressions.lhs[value])
 
     if (in.expressions.kinds[target] != ExpressionKind.Reference) {
         return null
     }
 
-    const reference = integers.widen(in.expressions.payloads[target])
-
     return match {
-        in.expressions.references[reference] == in.parameter =>
-            in.expressions.projection_indices[payload],
+        in.expressions.lhs[target] == in.parameter =>
+            in.expressions.rhs[value],
         _ => null
     }
 }

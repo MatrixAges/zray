@@ -1,16 +1,22 @@
+import callIds from "core/expression_table/calls"
+
+import type { Input as CallRows } from "core/expression_table/calls"
+
 export type Input = {
-    calls: u32[],
+    expressions: CallRows,
     candidate?: u32
 }
 
 export type Output = u32?
 
 export default function (in: Input): Output {
-    const { calls, candidate } = in
+    const { candidate } = in
 
     if (candidate == null) {
         return null
     }
+
+    const calls = callIds(in.expressions)
 
     return loop({
         row: 0,

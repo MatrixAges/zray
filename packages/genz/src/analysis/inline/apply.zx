@@ -1,3 +1,5 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
 import { inline_budget } from "../../const"
 import bodyControl from "./body/control"
 import bodyExpressions from "./body/expressions"
@@ -66,7 +68,7 @@ export default function (in: Input): Output {
             const stores = entry ? program.stores : program.functions.stores[index]
             const expressions = bodyExpressions(address)
             const eligible = stores.paths.length == 0 &&
-                expressions.call_functions.length != 0
+                expressions.kinds.some(kind => kind == ExpressionKind.Call)
 
             if (eligible) {
                 const selected = selection({

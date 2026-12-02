@@ -44,14 +44,12 @@ export default function (in: Input): Output {
             const node = source.tree.nodes[current.node]
             const kind = current.expressions.kinds[current.value]
             const payload =
-                integers.widen(
-                    current.expressions.payloads[current.value]
-                )
+                current.value
 
             if (kind == ExpressionKind.OptionalValue) {
                 current.value =
                     integers.widen(
-                        current.expressions.optional_values[payload]
+                        current.expressions.lhs[payload]
                     )
             } else if (kind == ExpressionKind.Reference) {
                 current.root = true
@@ -59,7 +57,7 @@ export default function (in: Input): Output {
             } else if (kind == ExpressionKind.Field && node.kind == ExprKind.Field) {
                 const target =
                     integers.widen(
-                        current.expressions.projection_targets[payload]
+                        current.expressions.lhs[payload]
                     )
                 const tables = current.tables
                 const type_row = row({
@@ -67,7 +65,7 @@ export default function (in: Input): Output {
                     id: current.expressions.types[target]
                 })
                 const table = type_row.delta ? tables.delta : tables.base
-                const index = current.expressions.projection_indices[payload]
+                const index = current.expressions.rhs[payload]
                 const name = readName({
                     source,
                     kind: NameKind.Expression,
@@ -133,7 +131,5 @@ export default function (in: Input): Output {
 
     return symbol != null &&
         symbol ==
-        expressions.references[integers.widen(
-            expressions.payloads[path.value]
-        )]
+        expressions.lhs[path.value]
 }

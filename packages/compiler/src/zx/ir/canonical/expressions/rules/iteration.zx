@@ -23,7 +23,7 @@ export default function (in: Input): Output {
         const valid_target = typed({
             expressions,
             index: context.index,
-            id: expressions.update_targets[in.payload],
+            id: expressions.rhs[in.payload],
             type_id: in.type_id
         })
 
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
         const valid_index = typed({
             expressions,
             index: context.index,
-            id: expressions.update_indices[in.payload],
+            id: expressions.extra[integers.widen(expressions.lhs[in.payload])],
             type_id: type_id_u64
         })
 
@@ -45,16 +45,23 @@ export default function (in: Input): Output {
         return typed({
             expressions,
             index: context.index,
-            id: expressions.update_values[in.payload],
+            id: expressions.extra[integers.widen(expressions.lhs[in.payload]) + 1],
             type_id: context.table.first[integers.widen(in.type_id)]
         })
     }
 
-    const parameter = integers.widen(expressions.iteration_parameters[in.payload])
+    const parameter =
+        integers.widen(
+            expressions.extra[integers.widen(
+                expressions.lhs[in.payload]
+            ) + 2]
+        )
 
     const condition_parameter =
         integers.widen(
-            expressions.iteration_condition_parameters[in.payload]
+            expressions.extra[integers.widen(
+                expressions.lhs[in.payload]
+            ) + 1]
         )
 
     const different_parameter = parameter != condition_parameter
@@ -69,7 +76,7 @@ export default function (in: Input): Output {
     const valid_initial = typed({
         expressions,
         index: context.index,
-        id: expressions.iteration_initials[in.payload],
+        id: expressions.extra[integers.widen(expressions.lhs[in.payload])],
         type_id: in.type_id
     })
 
@@ -80,7 +87,7 @@ export default function (in: Input): Output {
     const valid_body = typed({
         expressions,
         index: context.index,
-        id: expressions.iteration_bodies[in.payload],
+        id: expressions.extra[integers.widen(expressions.lhs[in.payload]) + 5],
         type_id: in.type_id
     })
 
@@ -91,7 +98,7 @@ export default function (in: Input): Output {
     const valid_condition = typed({
         expressions,
         index: context.index,
-        id: expressions.iteration_conditions[in.payload],
+        id: expressions.extra[integers.widen(expressions.lhs[in.payload]) + 4],
         type_id: type_id_bool
     })
 

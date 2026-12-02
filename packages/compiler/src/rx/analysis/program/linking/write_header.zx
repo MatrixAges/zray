@@ -10,7 +10,8 @@ export type Output = Row
 export default function (in: Input): Output {
     return {
         kind: ExpressionKind.Call,
-        payload: integers.narrow(in.payload),
+        lhs: integers.narrow(in.extra),
+        rhs: integers.narrow(in.store_count),
         type_id: in.type_id,
         start: in.start,
         end: in.end

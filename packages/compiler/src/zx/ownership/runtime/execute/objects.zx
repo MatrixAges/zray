@@ -42,14 +42,15 @@ export default function (in: Input): Output {
 
             if (frame.action == WorkAction.ObjectEvaluation) {
                 const object =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
+                    frame.subject
 
                 if (
                     frame.index <
                         integers.widen(
-                            current.program.expressions.object_evaluation_count[object]
+                            current.program.expressions
+                                .extra[integers.widen(
+                                    current.program.expressions.lhs[object]
+                                )]
                         )
                 ) {
                     current.work = push({
@@ -68,10 +69,13 @@ export default function (in: Input): Output {
                             subject:
                                 integers.widen(
                                     current.program.expressions
-                                        .object_evaluation_values[integers.widen(
-                                            current.program.expressions
-                                                .object_evaluation_first[object]
-                                        ) + frame.index]
+                                        .extra[integers.widen(
+                                            current.program.expressions.lhs[object]
+                                        ) + 1 +
+                                            2 *
+                                            integers.widen(
+                                                current.program.expressions.rhs[object]
+                                            ) + frame.index]
                                 ),
                             moving: frame.moving,
                             index: 0
@@ -90,9 +94,7 @@ export default function (in: Input): Output {
                 }
             } else if (frame.action == WorkAction.ObjectCached) {
                 const object =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
+                    frame.subject
                 const position =
                     current.layout.cached
                     .positions[current.layout.cached.first[frame
@@ -101,10 +103,12 @@ export default function (in: Input): Output {
                 const expression =
                     integers.widen(
                         current.program.expressions
-                            .object_evaluation_values[integers
-                                .widen(
-                                    current.program.expressions
-                                        .object_evaluation_first[object]
+                            .extra[integers.widen(
+                                current.program.expressions.lhs[object]
+                            ) + 1 +
+                                2 *
+                                integers.widen(
+                                    current.program.expressions.rhs[object]
                                 ) + frame.index]
                     )
 
@@ -135,14 +139,12 @@ export default function (in: Input): Output {
                 })
             } else if (frame.action == WorkAction.ObjectField) {
                 const object =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
+                    frame.subject
 
                 if (
                     frame.index <
                         integers.widen(
-                            current.program.expressions.object_count[object]
+                            current.program.expressions.rhs[object]
                         )
                 ) {
                     current.work = push({
@@ -161,11 +163,12 @@ export default function (in: Input): Output {
                             subject:
                                 integers.widen(
                                     current.program.expressions
-                                        .object_field_values[integers
-                                            .widen(
-                                                current.program.expressions
-                                                    .object_first[object]
-                                            ) + frame.index]
+                                        .extra[integers.widen(
+                                            current.program.expressions.lhs[object]
+                                        ) + 1 + frame.index +
+                                            integers.widen(
+                                                current.program.expressions.rhs[object]
+                                            )]
                                 ),
                             moving: frame.moving,
                             index: 0
@@ -173,16 +176,14 @@ export default function (in: Input): Output {
                     })
                 }
             } else if (frame.action == WorkAction.ObjectFieldResult) {
-                const field_input = integers.widen(
-                    current.program.expressions.payloads[frame.subject]
-                )
+                const field_input = frame.subject
 
                 const field =
                     integers.widen(
                         current.program.expressions
-                            .object_field_indices[integers.widen(
-                                current.program.expressions.object_first[field_input]
-                            ) + frame.index]
+                            .extra[integers.widen(
+                                current.program.expressions.lhs[field_input]
+                            ) + 1 + frame.index]
                     )
                 const first =
                     current.builders.first[current.builders.first.length - 1]

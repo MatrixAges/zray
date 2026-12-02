@@ -1,11 +1,9 @@
+import type { Expressions } from "core/expression_table/model"
 import type { Output as Admission } from "./admission"
 import type { Input as Control } from "./body"
 import type { Output as Headers } from "./headers"
-import type { Input as Literals } from "./literals/model"
 import type { Input as Plan } from "./model"
 import type { Scope } from "./model"
-import type { Column, Source as Operands } from "./operands/workflow"
-import type { Columns, LiteralBases } from "./payload/model"
 import type { Output as SymbolRows } from "./symbols/model"
 import type { Source as Symbols } from "./symbols/suffix"
 
@@ -14,13 +12,13 @@ export type Request = {
     control: Control,
     scope: Scope.Omit("names", "types"),
     source: Symbols,
-    operands: Operands.Omit("symbols", "mapping"),
-    literal_bases: LiteralBases
+    expressions: Expressions.Pick("kinds", "lhs", "rhs", "extra", "strings"),
+    base_extra: u64,
+    base_strings: u64
 }
 
 export type Initial = {
     returned: u32,
-    first?: u64,
     ranges: Headers,
     count: u64,
     rows: u32[],
@@ -28,8 +26,7 @@ export type Initial = {
 }
 
 export type Publication = {
-    symbols?: SymbolRows,
-    literals: Literals
+    symbols?: SymbolRows
 }
 
 export type Output = {
@@ -39,15 +36,4 @@ export type Output = {
     linked?: Linked
 }
 
-export type Linked = {
-    columns: Column[],
-    payloads: u32[]
-}
-
-export type Cursor = {
-    columns: Columns,
-    operands: Operands,
-    first?: u64,
-    destination: Linked,
-    valid: bool
-}
+export type Linked = Expressions.Pick("lhs", "rhs", "extra", "strings")

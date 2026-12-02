@@ -81,8 +81,6 @@ export default function (in: Input): Output {
                 } else {
                     const expr_kind = expressions.kinds[state.index]
                     const type_id = integers.widen(expressions.types[state.index])
-                    const payload = integers.widen(expressions.payloads[state.index])
-
                     if (
                         expr_kind == ExpressionKind.Object && !state.boxed[type_id]
                     ) {
@@ -95,7 +93,11 @@ export default function (in: Input): Output {
                     }
 
                     if (expr_kind == ExpressionKind.Scope) {
-                        const res = expressions.scope_results[payload]
+                        const res =
+                            expressions
+                            .extra[integers.widen(
+                                expressions.lhs[state.index]
+                            )]
 
                         state.roots = state.roots.push(
                             expressions.types[integers.widen(
@@ -118,7 +120,11 @@ export default function (in: Input): Output {
                         state.repeated = true
 
                         if (expr_kind == ExpressionKind.Iteration) {
-                            const init_id = expressions.iteration_initials[payload]
+                            const init_id =
+                                expressions
+                                .extra[integers.widen(
+                                    expressions.lhs[state.index]
+                                )]
 
                             state.roots = state.roots.push(
                                 expressions.types[integers.widen(

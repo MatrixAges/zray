@@ -8,7 +8,8 @@ export type Input = {
     table: Expressions,
     metadata: Metadata,
     kind: ExpressionKind,
-    payload: u32
+    lhs: u32,
+    rhs: u32
 }
 
 export type Output = Result
@@ -21,10 +22,13 @@ export default function (in: Input): Output {
             ...in.table,
             kinds: in.table.kinds.push(in.kind)[0],
             types: in.table.types.push(in.metadata.type_id)[0],
-            span_start: in.table.span_start.push(in.metadata.span_start)[0],
-            span_end: in.table.span_end.push(in.metadata.span_end)[0],
-            payloads: in.table.payloads.push(in.payload)[0]
+            lhs: in.table.lhs.push(in.lhs)[0],
+            rhs: in.table.rhs.push(in.rhs)[0],
+            spans:
+                in.table.spans.push(in.metadata.span_start)[0].push(
+                    in.metadata.span_end
+                )[0]
         },
-        id: id
+        id
     }
 }

@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 
 import binding from "../../../ast/context/binding"
 import expression from "../../../ast/context/expression_statement"
@@ -27,7 +28,9 @@ export default function (in: Input): Output {
         valid: raw.state.valid && result.valid
     }
 
-    const field = in.state.source.fields[in.state.source.field_first + in.index]
+    const field =
+        decodeOptional(in.state.source.fields[in.state.source.field_first + in.index])
+
     const fields = in.state.source.object_names
 
     if (field == null || fields == null) {

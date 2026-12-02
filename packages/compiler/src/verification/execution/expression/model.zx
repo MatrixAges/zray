@@ -17,46 +17,7 @@ export { ExpressionKind } from "core/expression_table/kinds"
 
 export type Types = Table.Pick("kinds", "first", "second")
 
-export type Columns = Expressions.Pick(
-    "kinds",
-    "payloads",
-    "types",
-    "span_start",
-    "span_end",
-    "integers",
-    "negative_integers",
-    "enumerations",
-    "booleans",
-    "references",
-    "projection_targets",
-    "projection_indices",
-    "unary_operators",
-    "unary_operands",
-    "binary_operators",
-    "binary_left",
-    "binary_right",
-    "conditional_conditions",
-    "conditional_yes",
-    "conditional_no",
-    "call_functions",
-    "call_arguments",
-    "match_first",
-    "match_count",
-    "match_subjects",
-    "match_fallbacks",
-    "match_conditions",
-    "match_results",
-    "sequence_first",
-    "sequence_count",
-    "sequence_items",
-    "object_first",
-    "object_count",
-    "object_evaluation_first",
-    "object_evaluation_count",
-    "object_evaluation_values",
-    "object_field_indices",
-    "object_field_values"
-)
+export type Columns = Expressions.Pick("kinds", "types", "lhs", "rhs", "extra", "spans")
 
 export type Input = {
     columns: Columns,
@@ -102,6 +63,7 @@ export type Select = {
 export type Prepared = {
     kind: ExpressionKind,
     literal: bool,
+    extra_start: u64,
     payload: u64,
     type_id: u32,
     first: u32,

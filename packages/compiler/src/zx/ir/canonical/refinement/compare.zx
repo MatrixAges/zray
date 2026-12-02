@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import add from "./facts/add_value"
@@ -18,14 +19,25 @@ export type Output = Facts
 
 export default function (in: Input): Output {
     const expressions = in.expressions
-    const operator = expressions.binary_operators[in.payload]
+    const operator = decodeBinaryOperator(expressions.rhs[in.payload])
 
     if (operator != BinaryOperator.Equal && operator != BinaryOperator.NotEqual) {
         return in.facts
     }
 
-    const left = integers.widen(expressions.binary_left[in.payload])
-    const right = integers.widen(expressions.binary_right[in.payload])
+    const left =
+        integers.widen(
+            expressions.extra[integers.widen(
+                expressions.lhs[in.payload]
+            )]
+        )
+
+    const right =
+        integers.widen(
+            expressions.extra[integers.widen(
+                expressions.lhs[in.payload]
+            ) + 1]
+        )
 
     const reference = match {
         expressions.kinds[right] == ExpressionKind.None => left,
@@ -51,10 +63,7 @@ export default function (in: Input): Output {
         expressions.kinds[reference] == ExpressionKind.Reference => resolveCapture({
             facts: in.facts,
             symbol:
-                expressions
-                .references[integers.widen(
-                    expressions.payloads[reference]
-                )]
+                expressions.lhs[reference]
         }),
         _ => in.facts
     }

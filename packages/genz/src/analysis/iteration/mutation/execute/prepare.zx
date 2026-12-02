@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 import columns from "memory/columns"
 
@@ -16,13 +17,12 @@ export default function (in: Input): Output {
     const { lower, writer, expressions, id } = source
 
     const row = integers.widen(id)
-    const payload = integers.widen(expressions.payloads[row])
     const kind = expressions.kinds[row]
     const updating = kind == ExpressionKind.ListUpdate
 
     const target_id = match {
-        updating => expressions.update_targets[payload],
-        _ => expressions.collection_targets[payload]
+        updating => expressions.rhs[row],
+        _ => expressions.extra[integers.widen(expressions.lhs[row]) + 1]
     }
 
     if (value == null) {
@@ -40,7 +40,12 @@ export default function (in: Input): Output {
     })
 
     if (!updating) {
-        const operation = expressions.collection_kinds[payload]
+        const operation =
+            decodeCollectionKind(
+                expressions.extra[integers.widen(
+                    expressions.lhs[row]
+                )]
+            )
 
         columns.requireColumnBounds(
             operation == CollectionKind.Push || operation == CollectionKind.Pop
@@ -49,17 +54,22 @@ export default function (in: Input): Output {
 
     const mode = match {
         updating => Mode.Update,
-        expressions.collection_kinds[payload] == CollectionKind.Push => Mode.Push,
+        decodeCollectionKind(
+            expressions.extra[integers.widen(
+                expressions.lhs[row]
+            )]
+        ) == CollectionKind.Push => Mode.Push,
         _ => Mode.Pop
     }
 
     if (cursor.target == null && mode != Mode.Pop) {
         const child = match mode {
-            Mode.Update => expressions.update_indices[payload],
-            _ => expressions
-                .collection_arguments[integers.widen(
-                    expressions.collection_first[payload]
-                )]
+            Mode.Update => expressions.extra[integers.widen(expressions.lhs[row])],
+            _ => expressions.extra[integers.widen(
+                (
+                    expressions.lhs[row] + 2
+                )
+            )]
         }
 
         return {
@@ -80,7 +90,7 @@ export default function (in: Input): Output {
                     ...cursor,
                     index: bound
                 },
-                child: expressions.update_values[payload]
+                child: expressions.extra[integers.widen(expressions.lhs[row]) + 1]
             }
         }
     }

@@ -60,20 +60,16 @@ export default function (in: Input): Output {
     const row = integers.widen(id)
     const kind = expressions.kinds[row]
     const type_id = integers.widen(expressions.types[row])
-    const payload = integers.widen(expressions.payloads[row])
 
     if (kind == ExpressionKind.Binary) {
         const folded = endianness({
             writer,
             expressions: expressions.pick([
                 "kinds",
-                "payloads",
                 "strings",
-                "binary_operators",
-                "binary_left",
-                "binary_right",
-                "call_functions",
-                "call_arguments"
+                "lhs",
+                "rhs",
+                "extra"
             ]),
             functions: in.functions,
             native_names: in.native_names,
@@ -89,8 +85,11 @@ export default function (in: Input): Output {
 
     const value_function = match kind {
         ExpressionKind.Call =>
-            in.value_functions[integers.widen(
-                expressions.call_functions[payload]
+            in
+            .value_functions[integers.widen(
+                expressions.extra[integers.widen(
+                    expressions.lhs[row]
+                )]
             )],
         _ => false
     }
@@ -139,8 +138,7 @@ export default function (in: Input): Output {
                 types: in.types,
                 expressions: expressions.pick([
                     "types",
-                    "payloads",
-                    "captures"
+                    "lhs"
                 ]),
                 by_value: true
             })
@@ -175,10 +173,9 @@ export default function (in: Input): Output {
                         frame,
                         writer,
                         expressions: expressions.pick([
-                            "payloads",
-                            "conditional_conditions",
-                            "conditional_yes",
-                            "conditional_no"
+                            "rhs",
+                            "lhs",
+                            "extra"
                         ]),
                         id
                     })

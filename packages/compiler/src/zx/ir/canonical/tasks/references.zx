@@ -29,18 +29,19 @@ export default function (in: Input): Output {
                 current.index += 1
             } else {
                 const payload =
-                    integers.widen(
-                        current.expressions.payloads[current.index]
-                    )
+                    current.index
                 const count =
                     integers.widen(
-                        current.expressions.task_capture_count[payload]
+                        current.expressions.rhs[payload]
                     )
 
                 if (current.capture == 0) {
                     const body =
                         integers.widen(
-                            current.expressions.task_bodies[payload]
+                            current.expressions
+                                .extra[integers.widen(
+                                    current.expressions.lhs[payload]
+                                )]
                         )
 
                     current.valid = !contains({
@@ -51,13 +52,13 @@ export default function (in: Input): Output {
                 }
 
                 if (current.capture < count) {
-                    const symbol_input = integers.widen(
-                        current.expressions.task_capture_first[payload]
-                    ) + current.capture
+                    const symbol_input =
+                        integers.widen(current.expressions.lhs[payload]) + 1 +
+                        current.capture
 
                     const symbol =
                         integers.widen(
-                            current.expressions.task_captures[symbol_input]
+                            current.expressions.extra[symbol_input]
                         )
 
                     current.valid = current.valid && !contains({

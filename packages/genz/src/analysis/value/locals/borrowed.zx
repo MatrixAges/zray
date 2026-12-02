@@ -30,10 +30,15 @@ export default function (in: Input): Output {
         }
 
         const target = source.expressions.kinds[position]
-        const payload = integers.widen(source.expressions.payloads[position])
 
         if (target == ExpressionKind.Call) {
-            const callee = integers.widen(source.expressions.call_functions[payload])
+            const callee =
+                integers.widen(
+                    source.expressions
+                        .extra[integers.widen(
+                            source.expressions.lhs[position]
+                        )]
+                )
 
             return {
                 ...owned,

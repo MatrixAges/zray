@@ -1,4 +1,7 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeOptional from "core/expression_table/decode/optional"
 import {
     ExpressionKind,
     BinaryOperator,
@@ -19,7 +22,6 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const kind = in.input.expressions.kinds[in.index]
-    const payload = integers.widen(in.input.expressions.payloads[in.index])
 
     if (kind == ExpressionKind.Transform || kind == ExpressionKind.Iteration) {
         return false
@@ -42,19 +44,32 @@ export default function (in: Input): Output {
             id:
                 in.input.expressions
                 .types[integers.widen(
-                    in.input.expressions.update_values[payload]
+                    in.input.expressions
+                        .extra[integers.widen(
+                            in.input.expressions.lhs[in.index]
+                        ) + 1]
                 )]
         })
     }
 
     if (kind == ExpressionKind.ListOperation) {
-        if (in.input.expressions.collection_kinds[payload] == CollectionKind.Slice) {
+        if (
+            decodeCollectionKind(
+                in.input.expressions
+                    .extra[integers.widen(
+                        in.input.expressions.lhs[in.index]
+                    )]
+            ) == CollectionKind.Slice
+        ) {
             return false
         }
 
         const type_id = in.input.expressions
             .types[integers.widen(
-                in.input.expressions.collection_targets[payload]
+                in.input.expressions
+                    .extra[integers.widen(
+                        in.input.expressions.lhs[in.index]
+                    ) + 1]
             )]
 
         return !represented({
@@ -64,7 +79,13 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Call) {
-        const callee = integers.widen(in.input.expressions.call_functions[payload])
+        const callee =
+            integers.widen(
+                in.input.expressions
+                    .extra[integers.widen(
+                        in.input.expressions.lhs[in.index]
+                    )]
+            )
 
         return !escape({
             types: in.input.types,
@@ -74,9 +95,23 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Binary) {
-        const operator = in.input.expressions.binary_operators[payload]
-        const left = integers.widen(in.input.expressions.binary_left[payload])
-        const right = integers.widen(in.input.expressions.binary_right[payload])
+        const operator = decodeBinaryOperator(in.input.expressions.rhs[in.index])
+
+        const left =
+            integers.widen(
+                in.input.expressions
+                    .extra[integers.widen(
+                        in.input.expressions.lhs[in.index]
+                    )]
+            )
+
+        const right =
+            integers.widen(
+                in.input.expressions
+                    .extra[integers.widen(
+                        in.input.expressions.lhs[in.index]
+                    ) + 1]
+            )
 
         if (operator == BinaryOperator.Coalesce) {
             return true
@@ -104,8 +139,18 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Match || kind == ExpressionKind.UnionMatch) {
         const subject = match kind {
-            ExpressionKind.Match => in.input.expressions.match_subjects[payload],
-            _ => in.input.expressions.union_match_subjects[payload]
+            ExpressionKind.Match =>
+                decodeOptional(
+                    in.input.expressions
+                        .extra[integers.widen(
+                            in.input.expressions.lhs[in.index]
+                        )]
+                ),
+            _ =>
+                in.input.expressions
+                .extra[integers.widen(
+                    in.input.expressions.lhs[in.index]
+                )]
         }
 
         return subject == null || !represented({

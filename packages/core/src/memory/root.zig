@@ -94,6 +94,10 @@ pub inline fn borrowStringRange(source: []const []const u8, first: u64, count: u
     return borrowRange([]const u8, source, first, count);
 }
 
+pub inline fn floatFromBits(bits: u64) f64 {
+    return @bitCast(bits);
+}
+
 inline fn borrowRange(comptime T: type, source: []const T, first: u64, count: u64) error{IndexOutOfBounds}![]const T {
     if (first > source.len or count > source.len - first) return error.IndexOutOfBounds;
 

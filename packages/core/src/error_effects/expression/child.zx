@@ -31,23 +31,16 @@ export default function (in: Input): Output {
         return child(in)
     }
 
-    const payload = integers.widen(in.table.payloads[in.id])
-    const evaluations = integers.widen(in.table.object_evaluation_count[payload])
+    const first = integers.widen(in.table.lhs[in.id])
+    const count = integers.widen(in.table.rhs[in.id])
+    const extra = in.table.extra
+    const evaluations = integers.widen(extra[first])
 
     if (in.index < evaluations) {
-        const first = integers.widen(in.table.object_evaluation_first[payload])
-
-        return in.table.object_evaluation_values[first + in.index]
+        return extra[first + 1 + 2 * count + in.index]
     }
 
     const index = in.index - evaluations
-    const count = integers.widen(in.table.object_count[payload])
 
-    if (index >= count) {
-        return null
-    }
-
-    const first = integers.widen(in.table.object_first[payload])
-
-    return in.table.object_field_values[first + index]
+    return index < count ? extra[first + 1 + count + index] : null
 }

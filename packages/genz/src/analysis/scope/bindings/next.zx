@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import before from "../../binding/before"
@@ -13,7 +14,7 @@ export default function (in: Input): Output {
     const [data, remaining] = in
 
     const position = remaining - 1
-    const symbol = data.symbols[position]
+    const symbol = decodeOptional(data.symbols[position])
     const value = data.values[position]
     const row = integers.widen(value)
     const kind = data.kinds[row]

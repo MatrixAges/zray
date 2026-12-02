@@ -14,22 +14,20 @@ export type Output = u32?
 export default function (in: Input): Output {
     const expressions = in.root.source.expressions
     const field = in.root.first + in.index
-    const value = integers.widen(expressions.object_field_values[field])
+    const value = integers.widen(expressions.extra[field + in.root.count])
 
     if (expressions.kinds[value] != ExpressionKind.Field) {
         return null
     }
 
-    const projection = integers.widen(expressions.payloads[value])
-
     if (
-        expressions.projection_indices[projection] !=
-            expressions.object_field_indices[field]
+        expressions.rhs[value] !=
+            expressions.extra[field]
     ) {
         return null
     }
 
-    const target_id = expressions.projection_targets[projection]
+    const target_id = expressions.lhs[value]
     const target = integers.widen(target_id)
 
     if (expressions.types[target] != in.root.type_id) {

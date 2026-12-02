@@ -6,10 +6,8 @@ import type { Input as Regular } from "./regular"
 import type { Receipt, Request as Work } from "./requests"
 
 export type Expressions = AllExpressions.Pick(
-    "payloads",
     "kinds",
-    "cancellations",
-    "awaits"
+    "lhs"
 )
 
 export type Input = Regular.Pick("frame", "writer", "id", "kind") & {
@@ -41,13 +39,9 @@ export default function (in: Input): Output {
     const { expressions } = in
 
     const row = integers.widen(in.id)
-    const payload = integers.widen(expressions.payloads[row])
     const cancelling = in.kind == ExpressionKind.CancelTask
 
-    const child = match in.kind {
-        ExpressionKind.CancelTask => expressions.cancellations[payload],
-        _ => expressions.awaits[payload]
-    }
+    const child = expressions.lhs[row]
 
     return {
         ...in.pick([

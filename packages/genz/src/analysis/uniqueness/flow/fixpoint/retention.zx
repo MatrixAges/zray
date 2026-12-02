@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
 
 import { queued, retained_queued, unlisted } from "./const"
 
@@ -21,19 +22,32 @@ export default function (in: Input): Output {
             const index = state.index
 
             if (state.queued[index] == queued) {
-                const calls = in.expressions[index].call_functions
-                const revisit = calls.some(
-                    callee => {
-                        const target = integers.widen(callee)
-                        const status = state.queued[target]
+                const expressions = in.expressions[index]
+                const statuses = state.queued
 
-                        return match status {
-                            unlisted => false,
-                            retained_queued => true,
-                            _ => target >= index
+                const revisit = loop({
+                    row: 0,
+                    found: false
+                }, {
+                    while: call => !call.found && call.row < expressions.kinds.length,
+                    next: call => {
+                        if (
+                            expressions.kinds[call.row] == ExpressionKind.Call
+                        ) {
+                            const first = integers.widen(expressions.lhs[call.row])
+                            const target = integers.widen(expressions.extra[first])
+
+                            call.found = match statuses[target] {
+                                unlisted => false,
+                                retained_queued => true,
+                                _ => target >= index
+                            }
                         }
-                    }
-                )
+
+                        call.row += 1
+                    },
+                    return: call => call.found
+                })
 
                 if (revisit) {
                     state.queued[index] = retained_queued

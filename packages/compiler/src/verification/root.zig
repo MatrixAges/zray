@@ -324,8 +324,8 @@ pub const ContractExecution = struct {
             .control = control,
             .contract_kinds = zx.columns.slice(@FieldType(Scope, "contract_kinds"), conditions.program.contracts.kinds),
             .layout = layout,
-            .expression_payloads = conditions.program.expressions.payloads,
-            .call_arguments = conditions.program.expressions.call_arguments,
+            .expression_lhs = conditions.program.expressions.lhs,
+            .expression_extra = conditions.program.expressions.extra,
             .file = conditions.program.file_name,
             .argument = argument,
         };
@@ -575,8 +575,8 @@ pub const Expression = struct {
         call_depth: usize = 0,
         pub fn evaluate(self: *Self, id: ir.ExprId) zx.Error!Evaluation {
             const table = &self.program.expressions;
-            const row = @backingInt(id);
-            const span: zx.Span = .{ .start = @intCast(table.span_start[row]), .end = @intCast(table.span_end[row]) };
+            const first = @as(usize, @backingInt(id)) * 2;
+            const span: zx.Span = .{ .start = @intCast(table.spans[first]), .end = @intCast(table.spans[first + 1]) };
 
             return execute(self, id, span);
         }

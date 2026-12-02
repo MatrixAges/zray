@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { borrowU32Range } from "memory"
 
 import contains from "./contains_retained"
 import publishes from "./publishes"
@@ -22,7 +24,9 @@ export default function localUses(in: Input): Output {
     const { expressions, functions, stores, target, types } = in
 
     if (
-        expressions.task_bodies.length != 0 || expressions.parallel_first.length != 0
+        expressions.kinds.some(
+            kind => kind == ExpressionKind.Task || kind == ExpressionKind.Parallel
+        )
     ) {
         return false
     }
@@ -51,19 +55,31 @@ export default function localUses(in: Input): Output {
         return: state => state.found
     })
 
-    const escapes = stored ||
-        publishes({
-            types,
-            expression_types: expressions.types,
-            operands: expressions.collection_arguments,
-            target
-        }) ||
-        publishes({
-            types,
-            expression_types: expressions.types,
-            operands: expressions.update_values,
-            target
-        })
+    const escapes = stored || expressions.kinds.some((kind, row) => {
+        const first = integers.widen(expressions.lhs[row])
+
+        return match kind {
+            ExpressionKind.ListOperation => publishes({
+                types,
+                expression_types: expressions.types,
+                operands: borrowU32Range(
+                    expressions.extra,
+                    first + 2,
+                    integers.widen(expressions.rhs[row])
+                ),
+                target
+            }),
+            ExpressionKind.ListUpdate => contains({
+                types,
+                parent:
+                    expressions.types[integers.widen(
+                        expressions.extra[first + 1]
+                    )],
+                root: target
+            }),
+            _ => false
+        }
+    })
 
     if (escapes) {
         return false
@@ -73,32 +89,37 @@ export default function localUses(in: Input): Output {
         row: 0,
         safe: true
     }, {
-        while: state => state.safe && state.row < expressions.call_functions.length,
+        while: state => state.safe && state.row < expressions.kinds.length,
         next: state => {
-            const argument = integers.widen(expressions.call_arguments[state.row])
+            if (expressions.kinds[state.row] == ExpressionKind.Call) {
+                const first = integers.widen(expressions.lhs[state.row])
+                const argument = integers.widen(expressions.extra[first + 1])
 
-            if (contains({
-                types,
-                parent: expressions.types[argument],
-                root: target
-            })) {
-                const callee = integers.widen(expressions.call_functions[state.row])
+                if (contains({
+                    types,
+                    parent: expressions.types[argument],
+                    root: target
+                })) {
+                    const callee = integers.widen(expressions.extra[first])
 
-                const foreign = callee >= in.function_limit ||
-                    functions.native_modules[callee] != null
+                    const foreign = callee >= in.function_limit ||
+                        functions.native_modules[callee] != null
 
-                if (foreign || functions.contracts[callee].kinds.length != 0) {
-                    state.safe = false
-                } else {
-                    state.safe = localUses({
-                        types,
-                        functions,
-                        target,
-                        expressions: functions.expressions[callee],
-                        stores: functions.stores[callee],
-                        output_type: functions.output_types[callee],
-                        function_limit: callee
-                    })
+                    if (
+                        foreign || functions.contracts[callee].kinds.length != 0
+                    ) {
+                        state.safe = false
+                    } else {
+                        state.safe = localUses({
+                            types,
+                            functions,
+                            target,
+                            expressions: functions.expressions[callee],
+                            stores: functions.stores[callee],
+                            output_type: functions.output_types[callee],
+                            function_limit: callee
+                        })
+                    }
                 }
             }
 

@@ -27,17 +27,14 @@ export default function (in: Input): Output {
 
     const expressions: ExpressionColumns = {
         kinds: [ExpressionKind.Reference],
-        payloads: [0],
         types: [in.input_type],
-        span_start: [span.start],
-        span_end: [span.end],
-        references: [0],
-        projection_targets: [],
-        projection_indices: [],
-        optional_values: [],
-        sequence_first: [],
-        sequence_count: [],
-        sequence_items: []
+        lhs: [0],
+        rhs: [0],
+        spans: [
+            span.start,
+            span.end
+        ],
+        extra: []
     }
 
     const control: ConstantColumns = {
@@ -67,15 +64,11 @@ export default function (in: Input): Output {
 
             state.expressions.kinds =
                 state.expressions.kinds.push(ExpressionKind.TupleField)[0]
-            state.expressions.payloads = state.expressions.payloads.push(payload)[0]
             state.expressions.types = state.expressions.types.push(type_id)[0]
-            state.expressions.span_start =
-                state.expressions.span_start.push(span.start)[0]
-            state.expressions.span_end = state.expressions.span_end.push(span.end)[0]
-            state.expressions.projection_targets =
-                state.expressions.projection_targets.push(0)[0]
-            state.expressions.projection_indices =
-                state.expressions.projection_indices.push(payload)[0]
+            state.expressions.lhs = state.expressions.lhs.push(0)[0]
+            state.expressions.rhs = state.expressions.rhs.push(payload)[0]
+            state.expressions.spans =
+                state.expressions.spans.push(span.start)[0].push(span.end)[0]
 
             state.control.statement_kinds =
                 state.control.statement_kinds.push(StatementKind.Constant)[0]

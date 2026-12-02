@@ -17,20 +17,20 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const result = header({
-        table: in.table,
+    const lhs = integers.narrow(in.table.extra.length)
+
+    const extra = in.table.extra
+        .push(in.index)[0]
+        .push(in.value)[0]
+
+    return header({
+        table: {
+            ...in.table,
+            extra
+        },
         metadata: in.metadata,
         kind: ExpressionKind.ListUpdate,
-        payload: integers.narrow(in.table.update_targets.length)
+        lhs,
+        rhs: in.target
     })
-
-    return {
-        table: {
-            ...result.table,
-            update_targets: result.table.update_targets.push(in.target)[0],
-            update_indices: result.table.update_indices.push(in.index)[0],
-            update_values: result.table.update_values.push(in.value)[0]
-        },
-        id: result.id
-    }
 }

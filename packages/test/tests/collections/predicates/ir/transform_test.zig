@@ -13,20 +13,18 @@ fn reject(mutation: Mutation) !void {
 
         try f.valid(value);
 
-        const bodies = try arena.allocator().dupe(u32, value.expressions.transform_bodies);
-        const initials = try arena.allocator().dupe(?u32, value.expressions.transform_initials);
-        const targets = try arena.allocator().dupe(u32, value.expressions.transform_targets);
+        const extra = try arena.allocator().dupe(u32, value.expressions.extra);
+        const row = std.mem.indexOfScalar(@TypeOf(value.expressions.kinds[0]), value.expressions.kinds, .Transform) orelse return error.MissingTransform;
+        const first = @as(usize, value.expressions.lhs[row]);
 
-        value.expressions.transform_bodies = bodies;
-        value.expressions.transform_initials = initials;
-        value.expressions.transform_targets = targets;
+        value.expressions.extra = extra;
 
         switch (mutation) {
-            .unexpected_initial => initials[0] = 2,
-            .missing_initial => initials[0] = null,
-            .wrong_body => bodies[0] = 0,
-            .wrong_target => targets[0] = 1,
-            .forward_body => bodies[0] = 3,
+            .unexpected_initial => extra[first + 3] = 2,
+            .missing_initial => extra[first + 3] = std.math.maxInt(u32),
+            .wrong_body => extra[first + 2] = 0,
+            .wrong_target => extra[first + 1] = 1,
+            .forward_body => extra[first + 2] = 3,
         }
 
         try f.invalid(value);

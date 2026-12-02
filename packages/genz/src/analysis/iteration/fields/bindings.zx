@@ -1,27 +1,45 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Input } from "./model"
 
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    return loop({
-        symbols: in.expressions.scope_symbols,
-        values: in.expressions.scope_values,
-        bindings: in.symbol_types.map(id => max_u32)[0],
-        index: 0
-    }, {
-        while: current => current.index < current.symbols.length,
-        next: current => {
-            const symbol = current.symbols[current.index]
+    const { expressions } = in
 
-            if (symbol != null) {
-                current.bindings[integers.widen(symbol)] = current
-                    .values[current.index]
+    return loop({
+        bindings: in.symbol_types.map(id => max_u32)[0],
+        row: 0
+    }, {
+        while: current => current.row < expressions.kinds.length,
+        next: current => {
+            if (expressions.kinds[current.row] == ExpressionKind.Scope) {
+                const first = integers.widen(expressions.lhs[current.row]) + 1
+                const count = integers.widen(expressions.rhs[current.row])
+
+                current.bindings = loop({
+                    bindings: current.bindings,
+                    index: first
+                }, {
+                    while: item => item.index < first + count,
+                    next: item => {
+                        const symbol = decodeOptional(expressions.extra[item.index])
+
+                        if (symbol != null) {
+                            item.bindings[integers.widen(symbol)] =
+                                expressions.extra[item.index + count]
+                        }
+
+                        item.index += 1
+                    },
+                    return: item => item.bindings
+                })
             }
 
-            current.index += 1
+            current.row += 1
         },
         return: state => state.bindings
     })

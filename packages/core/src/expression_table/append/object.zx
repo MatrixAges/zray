@@ -17,51 +17,28 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const result = header({
-        table: in.table,
+    const eval_count = integers.narrow(in.evaluation.length)
+
+    const lhs = integers.narrow(in.table.extra.length)
+
+    const extra = in.table.extra
+        .push(eval_count)[0]
+        .concat(in.indices)[0]
+        .concat(
+            in.values
+        )[0]
+        .concat(
+            in.evaluation
+        )[0]
+
+    return header({
+        table: {
+            ...in.table,
+            extra
+        },
         metadata: in.metadata,
         kind: ExpressionKind.Object,
-        payload: integers.narrow(in.table.object_first.length)
+        lhs,
+        rhs: integers.narrow(in.indices.length)
     })
-
-    return {
-        table: {
-            ...result.table,
-            object_first:
-                result.table.object_first.push(
-                    integers.narrow(
-                        result.table.object_field_indices.length
-                    )
-                )[0],
-            object_count:
-                result.table.object_count.push(
-                    integers.narrow(
-                        in.indices.length
-                    )
-                )[0],
-            object_field_indices:
-                result.table.object_field_indices.concat(
-                    in.indices
-                )[0],
-            object_field_values:
-                result.table.object_field_values.concat(in.values)[0],
-            object_evaluation_first:
-                result.table.object_evaluation_first.push(
-                    integers.narrow(
-                        result.table.object_evaluation_values.length
-                    )
-                )[0],
-            object_evaluation_count:
-                result.table.object_evaluation_count.push(
-                    integers.narrow(
-                        in.evaluation.length
-                    )
-                )[0],
-            object_evaluation_values:
-                result.table.object_evaluation_values.concat(
-                    in.evaluation
-                )[0]
-        },
-        id: result.id
-    }
 }

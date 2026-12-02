@@ -3,7 +3,9 @@
 
     <Args in={Reuse.Scan} out={Reuse.Scan} />
 
-    <If on={$in.source.symbols[$in.row] != null}>
+    <Call fn="model.decodeOptional" in={$in.source.symbols[$in.row]} />
+
+    <If on={$ctx.decodeOptional != null}>
         <Call
             module="../../object_update/match/candidate"
             in={{

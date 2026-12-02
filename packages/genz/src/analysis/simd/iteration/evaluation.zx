@@ -11,27 +11,44 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const expressions = in.expressions
-    const payload = integers.widen(expressions.payloads[integers.widen(in.subject)])
-    const count = integers.widen(expressions.object_evaluation_count[payload])
 
-    if (count != integers.widen(expressions.object_count[payload])) {
+    const count =
+        integers.widen(
+            expressions
+                .extra[integers.widen(
+                    expressions.lhs[integers.widen(
+                        in.subject
+                    )]
+                )]
+        )
+
+    if (count != integers.widen(expressions.rhs[integers.widen(in.subject)])) {
         return false
     }
 
     return loop({
         expressions,
-        first: integers.widen(expressions.object_evaluation_first[payload]),
-        field_first: integers.widen(expressions.object_first[payload]),
+        first:
+            integers.widen(
+                (
+                    expressions.lhs[integers.widen(
+                        in.subject
+                    )] + 1 + 2 * expressions.rhs[integers.widen(in.subject)]
+                )
+            ),
+        field_first:
+            integers.widen((
+                expressions.lhs[integers.widen(
+                    in.subject
+                )] + 1
+            )),
         count,
         index: 0,
         valid: true
     }, {
         while: current => current.valid && current.index < current.count,
         next: current => {
-            const evaluated = current.expressions
-                .object_evaluation_values[
-                    current.first + current.index
-                ]
+            const evaluated = current.expressions.extra[current.first + current.index]
 
             const prior = loop({
                 expressions: current.expressions,
@@ -43,10 +60,9 @@ export default function (in: Input): Output {
             }, {
                 while: items => !items.duplicate && items.index < items.end,
                 next: items => {
-                    items.duplicate = items.expressions
-                        .object_evaluation_values[
-                            items.first + items.index
-                        ] == items.evaluated
+                    items.duplicate =
+                        items.expressions.extra[items.first + items.index] ==
+                        items.evaluated
                     items.index += 1
                 }
             })
@@ -61,10 +77,9 @@ export default function (in: Input): Output {
             }, {
                 while: items => !items.matched && items.index < items.count,
                 next: items => {
-                    items.matched = items.expressions
-                        .object_field_values[
-                            items.first + items.index
-                        ] == items.evaluated
+                    items.matched =
+                        items.expressions
+                        .extra[items.first + items.index + items.count] == items.evaluated
                     items.index += 1
                 }
             })

@@ -12,7 +12,9 @@ export type Output = bool
 export default function (in: Input): Output {
     const context = in.context
     const expressions = context.expressions
-    const function_index = integers.widen(expressions.call_functions[in.payload])
+
+    const first = integers.widen(expressions.lhs[in.payload])
+    const function_index = integers.widen(expressions.extra[first])
 
     const not_length = function_index < context.functions.input_types.length
 
@@ -27,7 +29,7 @@ export default function (in: Input): Output {
     const argument_valid = typed({
         expressions,
         index: context.index,
-        id: expressions.call_arguments[in.payload],
+        id: expressions.extra[first + 1],
         type_id: context.functions.input_types[function_index]
     })
 
@@ -38,9 +40,9 @@ export default function (in: Input): Output {
     return call({
         available: context.stores,
         required: context.functions.stores[function_index],
-        slots: expressions.call_stores,
-        first: integers.widen(expressions.call_store_first[in.payload]),
-        count: integers.widen(expressions.call_store_count[in.payload]),
+        slots: expressions.extra,
+        first: first + 2,
+        count: integers.widen(expressions.rhs[in.payload]),
         orchestration: context.orchestration
     })
 }

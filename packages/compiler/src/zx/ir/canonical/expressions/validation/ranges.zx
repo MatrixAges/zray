@@ -1,4 +1,11 @@
-import segments from "../../control/segments"
+import integers from "std:integer"
+import { none_id } from "core/expression_table/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import validHeader from "./payloads"
+import segmentRole from "./segment_role"
+import { Role } from "./segment_role"
+import segmentWidth from "./segment_width"
 
 import type { Expressions } from "core/expression_table/model"
 
@@ -7,93 +14,83 @@ export type Input = Expressions
 export type Output = bool
 
 export default function (in: Input): Output {
-    if (!segments({
-        first: in.sequence_first,
-        count: in.sequence_count,
-        length: in.sequence_items.length
-    })) {
-        return false
-    }
+    const checked = loop({
+        row: 0,
+        extra_cursor: 0,
+        string_cursor: 0,
+        valid: true
+    }, {
+        while: state => state.valid && state.row < in.kinds.length,
+        next: state => {
+            const kind = in.kinds[state.row]
+            const lhs = in.lhs[state.row]
+            const rhs = in.rhs[state.row]
+            const first = integers.widen(lhs)
+            const count = integers.widen(rhs)
 
-    if (!segments({
-        first: in.task_capture_first,
-        count: in.task_capture_count,
-        length: in.task_captures.length
-    })) {
-        return false
-    }
+            state.valid = validHeader({
+                kind,
+                lhs,
+                rhs
+            })
 
-    if (!segments({
-        first: in.parallel_first,
-        count: in.parallel_count,
-        length: in.parallel_tasks.length
-    })) {
-        return false
-    }
+            if (kind == ExpressionKind.String) {
+                state.valid = state.valid && first == state.string_cursor
+                state.string_cursor += 1
+            }
 
-    if (!segments({
-        first: in.collection_first,
-        count: in.collection_count,
-        length: in.collection_arguments.length
-    })) {
-        return false
-    }
+            const evaluation = match {
+                kind != ExpressionKind.Object => 0,
+                first >= in.extra.length => 0,
+                _ => integers.widen(in.extra[first])
+            }
+            const width = segmentWidth({
+                kind,
+                count,
+                evaluation
+            })
 
-    if (!segments({
-        first: in.transform_first,
-        count: in.transform_count,
-        length: in.transform_parameters.length
-    })) {
-        return false
-    }
+            if (state.valid && width != null) {
+                const end = first + width
 
-    if (!segments({
-        first: in.scope_first,
-        count: in.scope_count,
-        length: in.scope_symbols.length
-    })) {
-        return false
-    }
+                if (first != state.extra_cursor || end > in.extra.length) {
+                    state.valid = false
+                } else {
+                    state.valid = loop({
+                        index: 0,
+                        valid: true
+                    }, {
+                        while: cell => cell.valid && cell.index < width,
+                        next: cell => {
+                            const value = in.extra[first + cell.index]
+                            const role = segmentRole({
+                                kind,
+                                count,
+                                index: cell.index
+                            })
 
-    if (!segments({
-        first: in.call_store_first,
-        count: in.call_store_count,
-        length: in.call_stores.length
-    })) {
-        return false
-    }
+                            cell.valid = match role {
+                                Role.Flag => value <= 1,
+                                Role.Collection => value < 7,
+                                Role.Transform => value < 6,
+                                Role.Optional => true,
+                                Role.OptionalExpression => true,
+                                Role.OptionalSymbol => true,
+                                _ => value != none_id
+                            }
+                            cell.index += 1
+                        },
+                        return: cell => cell.valid
+                    })
+                    state.extra_cursor = end
+                }
+            }
 
-    if (!segments({
-        first: in.match_first,
-        count: in.match_count,
-        length: in.match_conditions.length
-    })) {
-        return false
-    }
+            state.row += 1
+        }
+    })
 
-    if (!segments({
-        first: in.object_first,
-        count: in.object_count,
-        length: in.object_field_indices.length
-    })) {
-        return false
-    }
-
-    if (!segments({
-        first: in.object_evaluation_first,
-        count: in.object_evaluation_count,
-        length: in.object_evaluation_values.length
-    })) {
-        return false
-    }
-
-    if (!segments({
-        first: in.union_match_first,
-        count: in.union_match_count,
-        length: in.union_match_variants.length
-    })) {
-        return false
-    }
-
-    return true
+    return checked.valid &&
+        checked.extra_cursor == in.extra.length &&
+        checked.string_cursor == in.strings.length
 }

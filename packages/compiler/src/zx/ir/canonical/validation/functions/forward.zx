@@ -24,13 +24,14 @@ export default function (in: Input): Output {
                 current.expressions.kinds[current.index] == ExpressionKind.Call
             ) {
                 const payload =
-                    integers.widen(
-                        current.expressions.payloads[current.index]
-                    )
+                    current.index
 
                 current.valid =
                     integers.widen(
-                        current.expressions.call_functions[payload]
+                        current.expressions
+                            .extra[integers.widen(
+                                current.expressions.lhs[payload]
+                            )]
                     ) <= current.limit
             }
 

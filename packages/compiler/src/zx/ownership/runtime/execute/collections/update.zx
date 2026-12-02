@@ -12,7 +12,7 @@ export default function (in: Input): Output {
     const machine = in.machine
     const frame = in.frame
     const expressions = machine.program.expressions
-    const update = integers.widen(expressions.payloads[frame.subject])
+    const update = frame.subject
     const element_input = integers.widen(expressions.types[frame.subject])
 
     const element = integers.widen(row({
@@ -35,7 +35,7 @@ export default function (in: Input): Output {
             expressions,
             layout: machine.layout,
             memory: machine.memory,
-            expression: integers.widen(expressions.update_targets[update]),
+            expression: integers.widen(expressions.rhs[update]),
             permanent: true
         }),
         _ => machine.memory
@@ -48,7 +48,12 @@ export default function (in: Input): Output {
             expressions,
             layout: machine.layout,
             memory,
-            expression: integers.widen(expressions.update_values[update]),
+            expression:
+                integers.widen(
+                    expressions.extra[integers.widen(
+                        expressions.lhs[update]
+                    ) + 1]
+                ),
             permanent: true
         }),
         _ => memory

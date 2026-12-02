@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import calls from "core/expression_table/calls"
 
 import type { Imports as Input } from "./model"
 
@@ -17,9 +18,17 @@ export default function (in: Input): Output {
         while: state => state.table <= contracts.length + 1,
         next: state => {
             const ids = match {
-                state.table == 0 => expressions.call_functions,
+                state.table == 0 => calls(expressions.pick([
+                    "kinds",
+                    "lhs",
+                    "extra"
+                ])),
                 state.table <= contracts.length =>
-                    contracts[state.table - 1].call_functions,
+                    calls(contracts[state.table - 1].pick([
+                        "kinds",
+                        "lhs",
+                        "extra"
+                    ])),
                 _ => members
             }
 

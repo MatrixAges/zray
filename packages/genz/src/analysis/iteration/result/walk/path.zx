@@ -20,17 +20,15 @@ export default function (in: Input): Output {
         while: state => state.active,
         next: state => {
             const kind = in.table.kinds[state.id]
-            const payload = integers.widen(in.table.payloads[state.id])
-
             if (
                 kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
             ) {
                 state.steps =
-                    state.steps.push(in.table.projection_indices[payload])[0]
-                state.id = integers.widen(in.table.projection_targets[payload])
+                    state.steps.push(in.table.rhs[state.id])[0]
+                state.id = integers.widen(in.table.lhs[state.id])
             } else {
                 state.valid = kind == ExpressionKind.Reference &&
-                    integers.widen(in.table.references[payload]) == in.symbol
+                    integers.widen(in.table.lhs[state.id]) == in.symbol
                 state.active = false
             }
         },

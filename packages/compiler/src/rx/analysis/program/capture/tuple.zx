@@ -13,6 +13,7 @@ export default function (in: Input): Output {
     const { source_types, parameter_types, span } = in
 
     const count = source_types.length
+    const first = integers.narrow(in.prefix.extra.length)
 
     const columns = loop({
         position: 0,
@@ -26,26 +27,21 @@ export default function (in: Input): Output {
             const source = source_types[position]
             const target = parameter_types[position]
 
-            state.expressions.references =
-                state.expressions.references.push(symbol)[0]
             state.expressions = append({
                 columns: state.expressions,
                 kind: ExpressionKind.Reference,
-                payload: symbol,
+                lhs: symbol,
+                rhs: 0,
                 type_id: source,
                 span
             })
 
             if (source != target) {
-                const optional =
-                    integers.narrow(state.expressions.optional_values.length)
-
-                state.expressions.optional_values =
-                    state.expressions.optional_values.push(reference)[0]
                 state.expressions = append({
                     columns: state.expressions,
                     kind: ExpressionKind.OptionalValue,
-                    payload: optional,
+                    lhs: reference,
+                    rhs: 0,
                     type_id: target,
                     span
                 })
@@ -53,22 +49,19 @@ export default function (in: Input): Output {
 
             const item = integers.narrow(state.expressions.kinds.length - 1)
 
-            state.expressions.sequence_items =
-                state.expressions.sequence_items.push(item)[0]
+            state.expressions.extra =
+                state.expressions.extra.push(item)[0]
             state.position += 1
         },
         return: state => state.expressions
     })
 
-    return {
-        ...append({
-            columns,
-            kind: ExpressionKind.Tuple,
-            payload: 0,
-            type_id: in.result_type,
-            span
-        }),
-        sequence_first: [0],
-        sequence_count: [integers.narrow(count)]
-    }
+    return append({
+        columns,
+        kind: ExpressionKind.Tuple,
+        lhs: first,
+        rhs: integers.narrow(count),
+        type_id: in.result_type,
+        span
+    })
 }

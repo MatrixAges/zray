@@ -1,0 +1,19 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+export type Input = ExpressionKind[]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    return loop({
+        row: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.row < in.length,
+        next: state => {
+            state.found = in[state.row] == ExpressionKind.Task
+            state.row += 1
+        },
+        return: state => state.found
+    })
+}

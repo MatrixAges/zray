@@ -33,8 +33,8 @@ export default function (in: Input): Output {
 
     const symbol = integers.narrow(state.mappings.offsets[in.frame.a])
     const type_id = table.types[in.frame.id]
-    const span_start = table.span_start[in.frame.id]
-    const span_end = table.span_end[in.frame.id]
+    const span_start = table.spans[in.frame.id * 2]
+    const span_end = table.spans[in.frame.id * 2 + 1]
 
     const sroa = applySroa({
         state: popped,

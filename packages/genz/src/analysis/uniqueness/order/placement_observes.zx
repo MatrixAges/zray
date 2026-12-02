@@ -1,5 +1,7 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import {
     BinaryOperator,
     CollectionKind,
@@ -48,7 +50,6 @@ export default function (in: Input): Output {
 
     const table = source.expressions
     const row = integers.widen(parent)
-    const payload = integers.widen(table.payloads[row])
 
     const storage_free = storageFree([
         source.types,
@@ -58,7 +59,7 @@ export default function (in: Input): Output {
     return match table.kinds[row] {
         ExpressionKind.Length => Use.Read,
         ExpressionKind.Index => match {
-            table.index_targets[payload] != child => Use.Read,
+            table.lhs[row] != child => Use.Read,
             storage_free => Use.Read,
             _ => Use.Borrow
         },
@@ -66,14 +67,16 @@ export default function (in: Input): Output {
             !callEligible([
                 source.native_modules,
                 source.pure,
-                table.call_functions[payload]
+                table.extra[integers.widen(table.lhs[row])]
             ]) => Use.Escape,
             storage_free => Use.Read,
             _ => Use.Borrow
         },
         ExpressionKind.ListOperation => match {
-            table.collection_targets[payload] != child => Use.Escape,
-            table.collection_kinds[payload] == CollectionKind.Slice => Use.Borrow,
+            table.extra[integers.widen(table.lhs[row]) + 1] != child => Use.Escape,
+            decodeCollectionKind(table.extra[integers.widen(
+                table.lhs[row]
+            )]) == CollectionKind.Slice => Use.Borrow,
             _ => Use.Escape
         },
         ExpressionKind.Object => role == Role.member ? Use.Borrow : Use.Read,
@@ -89,7 +92,7 @@ export default function (in: Input): Output {
         ExpressionKind.Match => role == Role.flow ? Use.Borrow : Use.Read,
         ExpressionKind.UnionMatch => role == Role.flow ? Use.Borrow : Use.Read,
         ExpressionKind.Binary => match {
-            table.binary_operators[payload] == BinaryOperator.Coalesce => Use.Borrow,
+            decodeBinaryOperator(table.rhs[row]) == BinaryOperator.Coalesce => Use.Borrow,
             storage_free => Use.Read,
             _ => Use.Escape
         },

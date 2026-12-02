@@ -92,10 +92,7 @@ export default function (in: Input): Output {
                     )
                 const call =
                     integers.widen(
-                        current.program.expressions
-                            .payloads[integers.widen(
-                                current.program.control.parallel_values[invocation]
-                            )]
+                        current.program.control.parallel_values[invocation]
                     )
 
                 if (symbol != null) {
@@ -118,7 +115,10 @@ export default function (in: Input): Output {
                     memory: current.memory,
                     expression:
                         integers.widen(
-                            current.program.expressions.call_arguments[call]
+                            current.program.expressions
+                                .extra[integers.widen(
+                                    current.program.expressions.lhs[call]
+                                ) + 1]
                         ),
                     permanent: true
                 })
@@ -133,12 +133,13 @@ export default function (in: Input): Output {
                 })
             } else if (frame.action == WorkAction.CallResult) {
                 const call =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
+                    frame.subject
                 const function_index =
                     integers.widen(
-                        current.program.expressions.call_functions[call]
+                        current.program.expressions
+                            .extra[integers.widen(
+                                current.program.expressions.lhs[call]
+                            )]
                     )
                 const base = current.program.functions.base
                 const suffix = current.program.functions.suffix
@@ -177,7 +178,10 @@ export default function (in: Input): Output {
                         memory: current.memory,
                         expression:
                             integers.widen(
-                                current.program.expressions.call_arguments[call]
+                                current.program.expressions
+                                    .extra[integers.widen(
+                                        current.program.expressions.lhs[call]
+                                    ) + 1]
                             ),
                         permanent: true
                     })

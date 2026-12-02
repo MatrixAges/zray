@@ -17,14 +17,20 @@ export type Output = Work
 export default function (in: Input): Output {
     const frame = in.frame
     const expressions = in.expressions
-    const selection = integers.widen(expressions.payloads[frame.subject])
+    const selection = frame.subject
 
-    if (frame.index >= integers.widen(expressions.match_count[selection])) {
+    if (frame.index >= integers.widen(expressions.rhs[selection])) {
         return push({
             work: in.work,
             frame: {
                 action: WorkAction.Value,
-                subject: integers.widen(expressions.match_fallbacks[selection]),
+                subject:
+                    integers.widen(
+                        expressions
+                            .extra[integers.widen(
+                                expressions.lhs[selection]
+                            ) + 1]
+                    ),
                 moving: frame.moving,
                 index: 0
             }
@@ -45,11 +51,9 @@ export default function (in: Input): Output {
             action: WorkAction.Value,
             subject: integers.widen(
                 expressions
-                    .match_conditions[
-                        integers.widen(
-                            expressions.match_first[selection]
-                        ) + frame.index
-                    ]
+                    .extra[integers.widen(
+                        expressions.lhs[selection]
+                    ) + 2 + frame.index]
             ),
             moving: false,
             index: 0

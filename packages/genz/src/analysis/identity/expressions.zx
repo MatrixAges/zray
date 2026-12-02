@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { ExpressionKind, BinaryOperator } from "core/expression_table/kinds"
 
 import represented from "../types/layout_represented"
@@ -19,11 +20,9 @@ export default function (in: Input): Output {
     const columns = {
         kinds: in.expressions.kinds,
         types: in.expressions.types,
-        payloads: in.expressions.payloads,
-        call_functions: in.expressions.call_functions,
-        binary_operators: in.expressions.binary_operators,
-        binary_left: in.expressions.binary_left,
-        binary_right: in.expressions.binary_right,
+        lhs: in.expressions.lhs,
+        rhs: in.expressions.rhs,
+        extra: in.expressions.extra
     }
 
     return loop({
@@ -40,23 +39,19 @@ export default function (in: Input): Output {
             const kind = current.expressions.kinds[current.index]
 
             if (kind == ExpressionKind.Call) {
-                const target_input = integers.widen(
-                    current.expressions.payloads[current.index]
-                )
-
                 const target =
                     integers.widen(
-                        current.expressions.call_functions[target_input]
+                        current.expressions
+                            .extra[integers.widen(
+                                current.expressions.lhs[current.index]
+                            )]
                     )
 
                 current.valid = target == current.limit ||
                     (target < current.limit && current.allowed[target])
             } else if (kind == ExpressionKind.Binary) {
-                const payload =
-                    integers.widen(
-                        current.expressions.payloads[current.index]
-                    )
-                const operator = current.expressions.binary_operators[payload]
+                const operator =
+                    decodeBinaryOperator(current.expressions.rhs[current.index])
 
                 if (
                     operator == BinaryOperator.Equal ||
@@ -64,11 +59,17 @@ export default function (in: Input): Output {
                 ) {
                     const left =
                         integers.widen(
-                            current.expressions.binary_left[payload]
+                            current.expressions
+                                .extra[integers.widen(
+                                    current.expressions.lhs[current.index]
+                                )]
                         )
                     const right =
                         integers.widen(
-                            current.expressions.binary_right[payload]
+                            current.expressions
+                                .extra[integers.widen(
+                                    current.expressions.lhs[current.index]
+                                ) + 1]
                         )
 
                     if (

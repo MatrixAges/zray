@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import encodeOptional from "../encode/optional"
 import { ExpressionKind } from "../kinds"
 import header from "./header"
 
@@ -19,39 +20,31 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const result = header({
-        table: in.table,
+    const symbols = in.symbols.map(symbol => encodeOptional(symbol))[0]
+
+    const lhs = integers.narrow(in.table.extra.length)
+
+    const extra = in.table.extra
+        .push(in.subject)[0]
+        .push(encodeOptional(in.fallback))[0]
+        .concat(
+            in.variants
+        )[0]
+        .concat(
+            symbols
+        )[0]
+        .concat(
+            in.results
+        )[0]
+
+    return header({
+        table: {
+            ...in.table,
+            extra
+        },
         metadata: in.metadata,
         kind: ExpressionKind.UnionMatch,
-        payload: integers.narrow(in.table.union_match_subjects.length)
+        lhs,
+        rhs: integers.narrow(in.variants.length)
     })
-
-    return {
-        table: {
-            ...result.table,
-            union_match_subjects:
-                result.table.union_match_subjects.push(in.subject)[0],
-            union_match_fallbacks:
-                result.table.union_match_fallbacks.push(in.fallback)[0],
-            union_match_first:
-                result.table.union_match_first.push(
-                    integers.narrow(
-                        result.table.union_match_variants.length
-                    )
-                )[0],
-            union_match_count:
-                result.table.union_match_count.push(
-                    integers.narrow(
-                        in.variants.length
-                    )
-                )[0],
-            union_match_variants:
-                result.table.union_match_variants.concat(in.variants)[0],
-            union_match_symbols:
-                result.table.union_match_symbols.concat(in.symbols)[0],
-            union_match_results:
-                result.table.union_match_results.concat(in.results)[0]
-        },
-        id: result.id
-    }
 }

@@ -1,0 +1,151 @@
+import integers from "std:integer"
+import { none_id } from "core/expression_table/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import segmentRole from "../../../../zx/ir/canonical/expressions/validation/segment_role"
+import { Role } from "../../../../zx/ir/canonical/expressions/validation/segment_role"
+import segmentWidth from "../../../../zx/ir/canonical/expressions/validation/segment_width"
+import relocate from "./relocate_operand"
+
+import type { Symbols } from "./operands/symbol"
+import type { Initial, Linked, Request } from "./workflow"
+
+export type Input = [Request, Initial]
+
+export type Output = Linked?
+
+export default function (in: Input): Output {
+    const [source, initial] = in
+
+    const data = source.expressions
+    const rows = initial.rows
+
+    const symbols: Symbols = {
+        bindings: initial.bindings,
+        locals_base: source.scope.target_names.length,
+        count: source.source.names.values.length
+    }
+
+    const destination: Linked = {
+        lhs: [],
+        rhs: [],
+        extra: [],
+        strings: []
+    }
+
+    const result = loop({
+        row: 0,
+        valid: true,
+        destination
+    }, {
+        while: state => state.valid && state.row < rows.length,
+        next: state => {
+            const row = state.row
+            state.row += 1
+
+            if (rows[row] != none_id) {
+                const kind = data.kinds[row]
+                const first = integers.widen(data.lhs[row])
+                const count = integers.widen(data.rhs[row])
+                const evaluation = match kind {
+                    ExpressionKind.Object => integers.widen(data.extra[first]),
+                    _ => 0
+                }
+                const width = segmentWidth({
+                    kind,
+                    count,
+                    evaluation
+                })
+
+                const lhs: u32? = match {
+                    width != null => integers.narrow(
+                        source.base_extra + state.destination.extra.length
+                    ),
+                    kind == ExpressionKind.String => integers.narrow(
+                        source.base_strings + state.destination.strings.length
+                    ),
+                    _ => relocate({
+                        symbols,
+                        rows,
+                        row,
+                        role: match kind {
+                            ExpressionKind.Reference => Role.Symbol,
+                            ExpressionKind.Some => Role.Expression,
+                            ExpressionKind.Capture => Role.Expression,
+                            ExpressionKind.OptionalValue => Role.Expression,
+                            ExpressionKind.Length => Role.Expression,
+                            ExpressionKind.Field => Role.Expression,
+                            ExpressionKind.TupleField => Role.Expression,
+                            ExpressionKind.Index => Role.Expression,
+                            ExpressionKind.Unary => Role.Expression,
+                            _ => Role.Optional
+                        },
+                        value: data.lhs[row]
+                    })
+                }
+
+                const rhs = relocate({
+                    symbols,
+                    rows,
+                    row,
+                    role: match kind {
+                        ExpressionKind.Index => Role.Expression,
+                        ExpressionKind.Conditional => Role.Expression,
+                        ExpressionKind.ListUpdate => Role.Expression,
+                        ExpressionKind.UnionValue => Role.OptionalExpression,
+                        _ => Role.Optional
+                    },
+                    value: data.rhs[row]
+                })
+
+                if (lhs == null || rhs == null) {
+                    state.valid = false
+                } else {
+                    state.destination.lhs = state.destination.lhs.push(lhs)[0]
+                    state.destination.rhs = state.destination.rhs.push(rhs)[0]
+
+                    if (kind == ExpressionKind.String) {
+                        state.destination.strings =
+                            state.destination.strings.push(data.strings[first])[0]
+                    }
+
+                    if (width != null) {
+                        const segment = loop({
+                            extra: state.destination.extra,
+                            index: 0,
+                            valid: true
+                        }, {
+                            while: item => item.valid && item.index < width,
+                            next: item => {
+                                const value = relocate({
+                                    symbols,
+                                    rows,
+                                    row,
+                                    role: segmentRole({
+                                        kind,
+                                        count,
+                                        index: item.index
+                                    }),
+                                    value: data.extra[first + item.index]
+                                })
+
+                                if (value == null) {
+                                    item.valid = false
+                                } else {
+                                    item.extra = item.extra.push(value)[0]
+                                }
+
+                                item.index += 1
+                            }
+                        })
+
+                        state.valid = segment.valid
+                        state.destination.extra = segment.extra
+                    }
+                }
+            }
+        }
+    })
+
+    return result.valid ? result.destination : null
+}

@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import typed from "./typed"
@@ -15,8 +16,8 @@ export default function (in: Input): Output {
 
     const result = loop({
         context,
-        first: integers.widen(expressions.scope_first[in.payload]),
-        count: integers.widen(expressions.scope_count[in.payload]),
+        first: integers.widen(expressions.lhs[in.payload]) + 1,
+        count: integers.widen(expressions.rhs[in.payload]),
         index: 0,
         valid: true
     }, {
@@ -24,8 +25,8 @@ export default function (in: Input): Output {
         next: current => {
             const context = current.context
             const position = current.first + current.index
-            const value = context.expressions.scope_values[position]
-            const symbol = context.expressions.scope_symbols[position]
+            const value = context.expressions.extra[position + current.count]
+            const symbol = decodeOptional(context.expressions.extra[position])
 
             if (integers.widen(value) >= context.index) {
                 current.valid = false
@@ -57,7 +58,7 @@ export default function (in: Input): Output {
     return result.valid && typed({
         expressions,
         index: context.index,
-        id: expressions.scope_results[in.payload],
+        id: expressions.extra[integers.widen(expressions.lhs[in.payload])],
         type_id: in.type_id
     })
 }

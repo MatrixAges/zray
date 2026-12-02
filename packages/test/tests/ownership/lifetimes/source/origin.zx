@@ -28,15 +28,15 @@ export default function (in: Input): Output {
         next: state => {
             const index = integers.widen(state.value)
             const target = in.expressions.kinds[index]
-            const payload = integers.widen(in.expressions.payloads[index])
+            const payload = index
             const projected = target == ExpressionKind.Field ||
                 target == ExpressionKind.TupleField
 
             if (projected) {
-                state.value = in.expressions.projection_targets[payload]
+                state.value = in.expressions.lhs[payload]
             } else {
                 state.source = match target {
-                    ExpressionKind.Reference => in.expressions.references[payload],
+                    ExpressionKind.Reference => in.expressions.lhs[payload],
                     _ => null
                 }
                 state.done = true

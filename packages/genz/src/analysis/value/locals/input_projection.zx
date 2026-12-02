@@ -16,18 +16,17 @@ export default function (in: Input): Output {
         while: current => !current.complete,
         next: current => {
             const position = integers.widen(current.value)
-            const payload = integers.widen(in.expressions.payloads[position])
             const target = in.expressions.kinds[position]
             const projection = target == ExpressionKind.Field ||
                 target == ExpressionKind.TupleField
 
             if (projection) {
-                current.value = in.expressions.projection_targets[payload]
+                current.value = in.expressions.lhs[position]
             } else if (target == ExpressionKind.OptionalValue) {
-                current.value = in.expressions.optional_values[payload]
+                current.value = in.expressions.lhs[position]
             } else {
                 current.found = target == ExpressionKind.Reference &&
-                    in.expressions.references[payload] == input_symbol
+                    in.expressions.lhs[position] == input_symbol
                 current.complete = true
             }
         },

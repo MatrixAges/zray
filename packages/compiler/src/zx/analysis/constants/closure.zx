@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeOptional from "core/expression_table/decode/optional"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import {
@@ -50,9 +52,7 @@ export default function (in: Input): Output {
             if (index == current.root || current.required[index]) {
                 const kind = current.expressions.kinds[index]
                 const payload =
-                    integers.widen(
-                        current.expressions.payloads[index]
-                    )
+                    index
                 const atom =
                     (
                         match kind {
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
                     kind == ExpressionKind.Conditional || kind == ExpressionKind.Match
                 const coalesce =
                     kind == ExpressionKind.Binary &&
-                    current.expressions.binary_operators[payload] ==
+                    decodeBinaryOperator(current.expressions.rhs[payload]) ==
                     BinaryOperator.Coalesce
 
                 const condition = (
@@ -84,8 +84,8 @@ export default function (in: Input): Output {
                 if (condition) {
                     current.diagnostic = {
                         code: code_unsupported,
-                        start: current.expressions.span_start[index],
-                        end: current.expressions.span_end[index],
+                        start: current.expressions.spans[index * 2],
+                        end: current.expressions.spans[index * 2 + 1],
                         message: message_closed_scalar
                     }
                 }
@@ -93,38 +93,56 @@ export default function (in: Input): Output {
                 if (kind == ExpressionKind.Unary) {
                     current
                         .required[integers.widen(
-                            current.expressions.unary_operands[payload]
+                            current.expressions.lhs[payload]
                         )] = true
                 }
 
                 if (kind == ExpressionKind.Binary) {
                     current
                         .required[integers.widen(
-                            current.expressions.binary_left[payload]
+                            current.expressions
+                                .extra[integers.widen(
+                                    current.expressions.lhs[payload]
+                                )]
                         )] = true
                     current
                         .required[integers.widen(
-                            current.expressions.binary_right[payload]
+                            current.expressions
+                                .extra[integers.widen(
+                                    current.expressions.lhs[payload]
+                                ) + 1]
                         )] = true
                 }
 
                 if (kind == ExpressionKind.Conditional) {
                     current
                         .required[integers.widen(
-                            current.expressions.conditional_conditions[payload]
+                            current.expressions.rhs[payload]
                         )] = true
                     current
                         .required[integers.widen(
-                            current.expressions.conditional_yes[payload]
+                            current.expressions
+                                .extra[integers.widen(
+                                    current.expressions.lhs[payload]
+                                )]
                         )] = true
                     current
                         .required[integers.widen(
-                            current.expressions.conditional_no[payload]
+                            current.expressions
+                                .extra[integers.widen(
+                                    current.expressions.lhs[payload]
+                                ) + 1]
                         )] = true
                 }
 
                 if (kind == ExpressionKind.Match) {
-                    const subject = current.expressions.match_subjects[payload]
+                    const subject =
+                        decodeOptional(
+                            current.expressions
+                                .extra[integers.widen(
+                                    current.expressions.lhs[payload]
+                                )]
+                        )
 
                     if (subject != null) {
                         current.required[integers.widen(subject)] = true
@@ -132,32 +150,31 @@ export default function (in: Input): Output {
 
                     current
                         .required[integers.widen(
-                            current.expressions.match_fallbacks[payload]
+                            current.expressions
+                                .extra[integers.widen(
+                                    current.expressions.lhs[payload]
+                                ) + 1]
                         )] = true
+                    const expressions = current.expressions
+                    const first = integers.widen(expressions.lhs[payload]) + 2
+                    const count = integers.widen(expressions.rhs[payload])
                     const arms = loop({
                         required: current.required,
-                        conditions: current.expressions.match_conditions,
-                        results: current.expressions.match_results,
-                        index:
-                            integers.widen(
-                                current.expressions.match_first[payload]
-                            ),
-                        end:
-                            integers.widen(
-                                current.expressions.match_first[payload]
-                            ) +
-                            integers.widen(
-                                current.expressions.match_count[payload]
-                            )
+                        extra: expressions.extra,
+                        first,
+                        count,
+                        index: 0
                     }, {
-                        while: arm => arm.index < arm.end,
+                        while: arm => arm.index < arm.count,
                         next: arm => {
-                            arm.required[integers.widen(
-                                arm.conditions[arm.index]
-                            )] = true
-                            arm.required[integers.widen(
-                                arm.results[arm.index]
-                            )] = true
+                            arm
+                                .required[integers.widen(
+                                    arm.extra[arm.first + arm.index]
+                                )] = true
+                            arm
+                                .required[integers.widen(
+                                    arm.extra[arm.first + arm.count + arm.index]
+                                )] = true
                             arm.index += 1
                         }
                     })

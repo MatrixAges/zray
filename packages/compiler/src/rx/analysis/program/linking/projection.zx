@@ -32,20 +32,17 @@ export default function (in: Input): Output {
         return null
     }
 
-    const projection = integers.widen(in.expressions.payloads[value])
-    const index = integers.widen(in.expressions.projection_indices[projection])
+    const index = integers.widen(in.expressions.rhs[value])
 
     if (index != in.index) {
         return null
     }
 
-    const target = integers.widen(in.expressions.projection_targets[projection])
+    const target = integers.widen(in.expressions.lhs[value])
 
     if (in.expressions.kinds[target] != ExpressionKind.Reference) {
         return null
     }
 
-    const reference = integers.widen(in.expressions.payloads[target])
-
-    return in.expressions.references[reference] == 0 ? value : null
+    return in.expressions.lhs[target] == 0 ? value : null
 }

@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator, ExpressionKind } from "core/expression_table/kinds"
 
 import candidate from "./candidate"
@@ -19,25 +20,34 @@ export default function (in: Input): Output {
         return null
     }
 
-    const payload = integers.widen(expressions.payloads[row])
-
     if (!candidate({
-        operator: expressions.binary_operators[payload],
+        operator: decodeBinaryOperator(expressions.rhs[row]),
         kinds: expressions.kinds,
-        left: expressions.binary_left[payload],
-        right: expressions.binary_right[payload]
+        left: expressions.extra[integers.widen(expressions.lhs[row])],
+        right: expressions.extra[integers.widen(expressions.lhs[row]) + 1]
     })) {
         return null
     }
 
-    const left = integers.widen(expressions.binary_left[payload])
-    const right = integers.widen(expressions.binary_right[payload])
+    const left =
+        integers.widen(expressions.extra[integers.widen(
+            expressions.lhs[row]
+        )])
+
+    const right =
+        integers.widen(
+            expressions.extra[integers.widen(expressions.lhs[row]) + 1]
+        )
+
     const string_first = expressions.kinds[left] == ExpressionKind.String
     const literal = string_first ? left : right
     const call = string_first ? right : left
 
-    const invocation = integers.widen(expressions.payloads[call])
-    const callee = integers.widen(expressions.call_functions[invocation])
+    const callee =
+        integers.widen(expressions.extra[integers.widen(
+            expressions.lhs[call]
+        )])
+
     const module = functions.native_modules[callee]
 
     if (module == null) {
@@ -71,14 +81,19 @@ export default function (in: Input): Output {
         return null
     }
 
-    const argument = integers.widen(expressions.call_arguments[invocation])
+    const argument =
+        integers.widen(
+            expressions.extra[integers.widen(
+                expressions.lhs[call]
+            ) + 1]
+        )
 
     if (expressions.kinds[argument] != ExpressionKind.Unit) {
         return null
     }
 
     return {
-        literal: expressions.strings[integers.widen(expressions.payloads[literal])],
-        equal: expressions.binary_operators[payload] == BinaryOperator.Equal
+        literal: expressions.strings[integers.widen(expressions.lhs[literal])],
+        equal: decodeBinaryOperator(expressions.rhs[row]) == BinaryOperator.Equal
     }
 }

@@ -16,9 +16,8 @@ export default function (in: Input): Output {
     const id = integers.widen(source.id)
     const type_id = expressions.types[id]
     const index = integers.widen(type_id)
-    const payload = integers.widen(expressions.payloads[id])
-    const start = integers.widen(expressions.object_first[payload])
-    const count = integers.widen(expressions.object_count[payload])
+    const start = integers.widen((expressions.lhs[id] + 1))
+    const count = integers.widen(expressions.rhs[id])
 
     return {
         ...source,
@@ -27,8 +26,8 @@ export default function (in: Input): Output {
         state_active: context.state_active,
         selected: context.selected[index],
         unboxed: context.unboxed[index],
-        field_indices: borrowU32Range(expressions.object_field_indices, start, count),
-        fields: borrowU32Range(expressions.object_field_values, start, count),
+        field_indices: borrowU32Range(expressions.extra, start, count),
+        fields: borrowU32Range(expressions.extra, start + count, count),
         field_names: borrowStringRange(
             types.field_names,
             integers.widen(types.first[index]),

@@ -1,9 +1,12 @@
+import bytes from "std:bytes"
+
+import offsetOf from "../../syntax/attribute_position/offset"
 import relocateColumns from "./span_columns"
 
 import type { Columns } from "./span_columns"
 
 export type Output = {
-    expressions: Columns,
+    expressions: u64[],
     symbols: Columns
 }
 
@@ -20,11 +23,55 @@ export default function (in: Input): Output {
         "symbols"
     ])
 
+    const { raw, start, expression, expressions } = in
+
+    const decoded = bytes.fromText(in.decoded)
+    const spans: u64[] = []
+
+    const relocated = loop({
+        index: 0,
+        spans
+    }, {
+        while: state => state.index < expressions.length,
+        next: state => {
+            const first = expressions[state.index]
+            const last = expressions[state.index + 1]
+
+            const begin = offsetOf({
+                raw,
+                decoded,
+                offset: first,
+                expression,
+                start,
+                end_bias: false,
+                line: 0,
+                column: 0,
+                locate: false
+            }).offset ?? start
+
+            const end = match {
+                first == last => begin,
+                _ => offsetOf({
+                    raw,
+                    decoded,
+                    offset: last,
+                    expression,
+                    start,
+                    end_bias: true,
+                    line: 0,
+                    column: 0,
+                    locate: false
+                }).offset ?? start
+            }
+
+            state.spans = state.spans.push(begin)[0].push(end)[0]
+            state.index += 2
+        },
+        return: state => state.spans
+    })
+
     return {
-        expressions: relocateColumns({
-            ...source,
-            ...in.expressions
-        }),
+        expressions: relocated,
         symbols: relocateColumns({
             ...source,
             ...in.symbols

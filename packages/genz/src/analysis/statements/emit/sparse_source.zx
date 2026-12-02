@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
+import hasCallOrStore from "core/expression_table/has_call_or_store"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { StoreMode } from "core/function_table/complete"
 import { scalar_void } from "core/type_table/const"
@@ -57,7 +58,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (table.stores.length != 0 || table.call_functions.length != 0) {
+    if (hasCallOrStore(table.pick(["kinds"]))) {
         return null
     }
 

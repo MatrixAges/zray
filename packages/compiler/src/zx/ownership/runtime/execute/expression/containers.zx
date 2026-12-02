@@ -33,7 +33,9 @@ export default function (in: Input): Output {
                     subject:
                         integers.widen(
                             in.machine.program.expressions
-                                .collection_targets[in.payload]
+                                .extra[integers.widen(
+                                    in.machine.program.expressions.lhs[in.payload]
+                                ) + 1]
                         ),
                     moving: false,
                     index: 0
@@ -125,7 +127,10 @@ export default function (in: Input): Output {
                 action: WorkAction.Value,
                 subject:
                     integers.widen(
-                        in.machine.program.expressions.update_values[in.payload]
+                        in.machine.program.expressions
+                            .extra[integers.widen(
+                                in.machine.program.expressions.lhs[in.payload]
+                            ) + 1]
                     ),
                 moving: true,
                 index: 0
@@ -138,7 +143,10 @@ export default function (in: Input): Output {
                 action: WorkAction.Value,
                 subject:
                     integers.widen(
-                        in.machine.program.expressions.update_indices[in.payload]
+                        in.machine.program.expressions
+                            .extra[integers.widen(
+                                in.machine.program.expressions.lhs[in.payload]
+                            )]
                     ),
                 moving: false,
                 index: 0
@@ -153,8 +161,7 @@ export default function (in: Input): Output {
                     action: WorkAction.Value,
                     subject:
                         integers.widen(
-                            in.machine.program.expressions
-                                .update_targets[in.payload]
+                            in.machine.program.expressions.rhs[in.payload]
                         ),
                     moving: false,
                     index: 0

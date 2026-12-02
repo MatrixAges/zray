@@ -23,30 +23,19 @@ export default function (in: Input): Output {
         _ => ExpressionKind.Template,
     }
 
-    const result = header({
-        table: in.table,
-        metadata: in.metadata,
-        kind: kind,
-        payload: integers.narrow(in.table.sequence_first.length)
-    })
+    const lhs = integers.narrow(in.table.extra.length)
 
-    return {
+    const extra = in.table.extra
+        .concat(in.values)[0]
+
+    return header({
         table: {
-            ...result.table,
-            sequence_first:
-                result.table.sequence_first.push(
-                    integers.narrow(
-                        result.table.sequence_items.length
-                    )
-                )[0],
-            sequence_count:
-                result.table.sequence_count.push(
-                    integers.narrow(
-                        in.values.length
-                    )
-                )[0],
-            sequence_items: result.table.sequence_items.concat(in.values)[0]
+            ...in.table,
+            extra
         },
-        id: result.id
-    }
+        metadata: in.metadata,
+        kind,
+        lhs,
+        rhs: integers.narrow(in.values.length)
+    })
 }

@@ -37,9 +37,7 @@ export default function (in: Input): Output {
         return fail
     }
 
-    const arg_payload = integers.widen(exprs.payloads[in.argument])
-
-    if (exprs.object_evaluation_count[arg_payload] != 0) {
+    if (exprs.extra[integers.widen(exprs.lhs[in.argument])] != 0) {
         return fail
     }
 
@@ -56,15 +54,13 @@ export default function (in: Input): Output {
     const ret_ref = exprs.kinds[in.returned] == ExpressionKind.Reference
 
     if (in.returned >= in.start && ret_ref) {
-        const ret_payload = integers.widen(exprs.payloads[in.returned])
-
-        if (exprs.references[ret_payload] == in.symbol) {
+        if (exprs.lhs[in.returned] == in.symbol) {
             return fail
         }
     }
 
-    const arg_first = integers.widen(exprs.object_first[arg_payload])
-    const arg_count = integers.widen(exprs.object_count[arg_payload])
+    const arg_first = integers.widen((exprs.lhs[in.argument] + 1))
+    const arg_count = integers.widen(exprs.rhs[in.argument])
 
     const initial_used = loop({
         remaining: arg_count,
@@ -95,17 +91,15 @@ export default function (in: Input): Output {
         next: current => {
             const id = current.idx
             const kind = current.exprs.kinds[id]
-            const payload = integers.widen(current.exprs.payloads[id])
-
             if (kind == ExpressionKind.Task) {
                 const cap_first =
                     integers.widen(
-                        current.exprs.task_capture_first[payload]
+                        (current.exprs.lhs[id] + 1)
                     )
                 const cap_end =
                     cap_first +
                     integers.widen(
-                        current.exprs.task_capture_count[payload]
+                        current.exprs.rhs[id]
                     )
 
                 current.eligible = loop({
@@ -117,7 +111,7 @@ export default function (in: Input): Output {
                 }, {
                     while: cap => cap.ok && cap.pos < cap.end,
                     next: cap => {
-                        if (cap.exprs.task_captures[cap.pos] == cap.symbol) {
+                        if (cap.exprs.extra[cap.pos] == cap.symbol) {
                             cap.ok = false
                         }
                         cap.pos += 1
@@ -129,21 +123,18 @@ export default function (in: Input): Output {
             if (current.eligible && kind == ExpressionKind.Field) {
                 const target =
                     integers.widen(
-                        current.exprs.projection_targets[payload]
+                        current.exprs.lhs[id]
                     )
                 const target_ref =
                     target >= current.start &&
                     current.exprs.kinds[target] == ExpressionKind.Reference
                 const ref_match =
                     target_ref &&
-                    current.exprs
-                    .references[integers.widen(
-                        current.exprs.payloads[target]
-                    )] == current.symbol
+                    current.exprs.lhs[target] == current.symbol
 
                 if (ref_match) {
                     const field_index =
-                        current.exprs.projection_indices[payload]
+                        current.exprs.rhs[id]
 
                     const slot = loop({
                         exprs: current.exprs,
@@ -158,10 +149,7 @@ export default function (in: Input): Output {
                             search.pos < search.arg_count,
                         next: search => {
                             const idx =
-                                search.exprs
-                                .object_field_indices[
-                                    search.arg_first + search.pos
-                                ]
+                                search.exprs.extra[search.arg_first + search.pos]
 
                             if (idx == search.field_index) {
                                 search.found = search.pos
@@ -202,12 +190,10 @@ export default function (in: Input): Output {
 
                             if (ck == ExpressionKind.Reference) {
                                 const cp =
-                                    integers.widen(
-                                        scan.exprs.payloads[child]
-                                    )
+                                    child
 
                                 if (
-                                    scan.exprs.references[cp] == scan.symbol
+                                    scan.exprs.lhs[child] == scan.symbol
                                 ) {
                                     scan.ok = false
                                 }

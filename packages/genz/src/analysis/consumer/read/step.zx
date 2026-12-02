@@ -10,7 +10,7 @@ export default function (in: Input): Output {
 
     const index = in.index - 1
     const row = integers.widen(in.rows[index])
-    const payload = integers.widen(table.payloads[row])
+    const payload = row
     const representation = in.representations[index]
 
     const projected = project({
@@ -30,7 +30,7 @@ export default function (in: Input): Output {
 
     const list_type: u32? = match {
         representation == Representation.ReadElement =>
-            table.types[integers.widen(table.index_targets[payload])],
+            table.types[integers.widen(table.lhs[row])],
         _ => null
     }
 

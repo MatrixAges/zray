@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 
 import rewrite from "../../facts/rewrite"
 import { RewriteAction } from "../../facts/rewrite/model"
@@ -45,20 +46,17 @@ export default function (in: Input): Output {
 
             if (frame.action == WorkAction.ScopeBinding) {
                 const scope =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
+                    frame.subject
 
                 if (
                     frame.index <
                         integers.widen(
-                            current.program.expressions.scope_count[scope]
+                            current.program.expressions.rhs[scope]
                         )
                 ) {
                     const binding =
-                        integers.widen(
-                            current.program.expressions.scope_first[scope]
-                        ) + frame.index
+                        integers.widen(current.program.expressions.lhs[scope]) + 1 +
+                        frame.index
 
                     current.work = push({
                         work: current.work,
@@ -75,13 +73,28 @@ export default function (in: Input): Output {
                             action: WorkAction.Value,
                             subject:
                                 integers.widen(
-                                    current.program.expressions.scope_values[binding]
+                                    current.program.expressions
+                                        .extra[binding +
+                                            integers.widen(
+                                                current.program.expressions
+                                                    .rhs[frame.subject]
+                                            )]
                                 ),
                             moving:
                                 optionalId(
-                                    current.program.expressions.scope_symbols[binding]
+                                    decodeOptional(
+                                        current.program.expressions.extra[binding]
+                                    )
                                 ) != null &&
-                                !current.program.expressions.scope_borrows[binding],
+                                !(
+                                    current.program.expressions
+                                        .extra[binding +
+                                            2 *
+                                            integers.widen(
+                                                current.program.expressions
+                                                    .rhs[frame.subject]
+                                            )] == 1
+                                ),
                             index: 0
                         }
                     })
@@ -92,7 +105,10 @@ export default function (in: Input): Output {
                             action: WorkAction.Value,
                             subject:
                                 integers.widen(
-                                    current.program.expressions.scope_results[scope]
+                                    current.program.expressions
+                                        .extra[integers.widen(
+                                            current.program.expressions.lhs[scope]
+                                        )]
                                 ),
                             moving: frame.moving,
                             index: 0
@@ -101,20 +117,28 @@ export default function (in: Input): Output {
                 }
             } else if (frame.action == WorkAction.ScopeResult) {
                 const binding =
-                    integers.widen(
-                        current.program.expressions
-                            .scope_first[integers.widen(
-                                current.program.expressions.payloads[frame.subject]
-                            )]
-                    ) + frame.index
+                    integers.widen(current.program.expressions.lhs[frame.subject]) + 1 +
+                    frame.index
 
                 if (
-                    current.program.expressions.scope_borrows[binding] &&
+                    (
+                        current.program.expressions
+                            .extra[binding +
+                                2 *
+                                integers.widen(
+                                    current.program.expressions.rhs[frame.subject]
+                                )] == 1
+                    ) &&
                         current
                         .references[integers.widen(
                             current.program.expressions
                                 .types[integers.widen(
-                                    current.program.expressions.scope_values[binding]
+                                    current.program.expressions
+                                        .extra[binding +
+                                            integers.widen(
+                                                current.program.expressions
+                                                    .rhs[frame.subject]
+                                            )]
                                 )]
                         )]
                 ) {
@@ -126,7 +150,12 @@ export default function (in: Input): Output {
                         memory: current.memory,
                         expression:
                             integers.widen(
-                                current.program.expressions.scope_values[binding]
+                                current.program.expressions
+                                    .extra[binding +
+                                        integers.widen(
+                                            current.program.expressions
+                                                .rhs[frame.subject]
+                                        )]
                             ),
                         permanent: true
                     })
@@ -148,7 +177,9 @@ export default function (in: Input): Output {
 
                 const symbol =
                     optionalId(
-                        current.program.expressions.scope_symbols[binding]
+                        decodeOptional(
+                            current.program.expressions.extra[binding]
+                        )
                     )
 
                 if (symbol != null) {

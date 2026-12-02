@@ -21,13 +21,11 @@ export default function (in: Input): Output {
         return null
     }
 
-    const payload = integers.widen(table.payloads[value])
-
-    if (table.projection_indices[payload] != in.field) {
+    if (table.rhs[value] != in.field) {
         return null
     }
 
-    const object = table.projection_targets[payload]
+    const object = table.lhs[value]
 
     return table.types[integers.widen(object)] == in.object_type ? object : null
 }

@@ -22,14 +22,14 @@ export default function (in: Input): Output {
     const expr_idx = integers.widen(in.expr)
 
     if (in.table.kinds[expr_idx] == ExpressionKind.Object) {
-        const payload = integers.widen(in.table.payloads[expr_idx])
+        const payload = expr_idx
 
-        if (in.table.object_evaluation_count[payload] == 0) {
-            const first = integers.widen(in.table.object_first[payload])
-            const count = integers.widen(in.table.object_count[payload])
+        if (in.table.extra[integers.widen(in.table.lhs[payload])] == 0) {
+            const first = integers.widen(in.table.lhs[payload]) + 1
+            const count = integers.widen(in.table.rhs[payload])
 
             const found = loop({
-                indices: in.table.object_field_indices,
+                indices: in.table.extra,
                 first,
                 count,
                 target: in.index,
@@ -44,7 +44,7 @@ export default function (in: Input): Output {
             if (found.pos < count) {
                 return {
                     table: in.table,
-                    id: in.table.object_field_values[first + found.pos]
+                    id: in.table.extra[first + found.pos + count]
                 }
             }
         }

@@ -38,8 +38,7 @@ export default function (in: Input): Output {
     const selected = state.mappings.all[mapping] || state.selected[id]
 
     if (selected && table.kinds[id] == ExpressionKind.Call) {
-        const payload = integers.widen(table.payloads[id])
-        const callee = integers.widen(table.call_functions[payload])
+        const callee = integers.widen(table.extra[integers.widen(table.lhs[id])])
 
         if (state.plan[callee] != 0) {
             return {
@@ -55,7 +54,9 @@ export default function (in: Input): Output {
                         op: InlineOp.Map,
                         mapping,
                         id: integers.widen(
-                            table.call_arguments[payload]
+                            table.extra[integers.widen(
+                                table.lhs[id]
+                            ) + 1]
                         )
                     })
                 ])[0]

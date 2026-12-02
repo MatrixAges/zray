@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import decodeOptional from "./decode/optional"
 import { ExpressionKind } from "./kinds"
 
 import type { Expressions } from "./model"
@@ -13,198 +14,128 @@ export type Input = {
 export type Output = u32?
 
 export default function (in: Input): Output {
-    const kind = in.table.kinds[in.id]
-    const payload = integers.widen(in.table.payloads[in.id])
+    const { table, id, index } = in
 
-    const condition = (
-        match kind {
-            ExpressionKind.List => true,
-            ExpressionKind.Tuple => true,
-            ExpressionKind.Template => true,
-            _ => false
-        }
-    )
+    const kind = table.kinds[id]
+    const lhs = table.lhs[id]
+    const rhs = table.rhs[id]
+    const first = integers.widen(lhs)
+    const count = integers.widen(rhs)
+    const extra = table.extra
 
-    if (condition) {
-        return match {
-            in.index < integers.widen(in.table.sequence_count[payload]) => in.table
-                .sequence_items[integers.widen(
-                    in.table.sequence_first[payload]
-                ) + in.index],
+    const sequence = match kind {
+        ExpressionKind.List => true,
+        ExpressionKind.Tuple => true,
+        ExpressionKind.Template => true,
+        ExpressionKind.Parallel => true,
+        _ => false
+    }
+
+    if (sequence) {
+        return index < count ? extra[first + index] : null
+    }
+
+    if (kind == ExpressionKind.Conditional || kind == ExpressionKind.ListUpdate) {
+        return match index {
+            0 => rhs,
+            1 => extra[first],
+            2 => extra[first + 1],
             _ => null
         }
     }
 
-    if (kind == ExpressionKind.Parallel) {
-        return match {
-            in.index < integers.widen(in.table.parallel_count[payload]) => in.table
-                .parallel_tasks[integers.widen(
-                    in.table.parallel_first[payload]
-                ) + in.index],
-            _ => null
-        }
-    }
+    switch (kind) {
+        case ExpressionKind.ListOperation:
+            return index <= count ? extra[first + 1 + index] : null
+        case ExpressionKind.Transform:
+            return match index {
+                0 => extra[first + 1],
+                1 => extra[first + 2],
+                2 => decodeOptional(extra[first + 3]),
+                _ => null
+            }
+        case ExpressionKind.Scope:
+            if (index < count) {
+                return extra[first + 1 + count + index]
+            }
 
-    if (kind == ExpressionKind.ListOperation) {
-        if (in.index == 0) {
-            return in.table.collection_targets[payload]
-        }
+            return index == count ? extra[first] : null
+        case ExpressionKind.Object:
+            if (index < count) {
+                return extra[first + 1 + count + index]
+            }
 
-        return match {
-            in.index <= integers.widen(in.table.collection_count[payload]) => in.table
-                .collection_arguments[integers.widen(
-                    in.table.collection_first[payload]
-                ) +
-                    in.index - 1],
-            _ => null
-        }
-    }
+            const evaluation = index - count
+            const evaluations = integers.widen(extra[first])
 
-    if (kind == ExpressionKind.Transform) {
-        return match in.index {
-            0 => in.table.transform_targets[payload],
-            1 => in.table.transform_bodies[payload],
-            2 => in.table.transform_initials[payload],
-            _ => null
-        }
-    }
+            if (evaluation >= evaluations) {
+                return null
+            }
 
-    if (kind == ExpressionKind.Scope) {
-        const count = integers.widen(in.table.scope_count[payload])
+            return extra[first + 1 + 2 * count + evaluation]
+        case ExpressionKind.Match:
+            const subject = decodeOptional(extra[first])
 
-        if (in.index < count) {
-            return in.table
-                .scope_values[integers.widen(
-                    in.table.scope_first[payload]
-                ) + in.index]
-        }
+            if (subject != null && index == 0) {
+                return subject
+            }
 
-        return in.index == count ? in.table.scope_results[payload] : null
-    }
+            const child = index - (subject == null ? 0 : 1)
 
-    if (kind == ExpressionKind.Object) {
-        const fields = integers.widen(in.table.object_count[payload])
+            if (child < count * 2) {
+                const arm = first + 2 + child / 2
 
-        if (in.index < fields) {
-            return in.table
-                .object_field_values[integers.widen(
-                    in.table.object_first[payload]
-                ) +
-                    in.index]
-        }
+                return child % 2 == 0 ? extra[arm] : extra[arm + count]
+            }
 
-        const index = in.index - fields
+            return child == count * 2 ? extra[first + 1] : null
+        case ExpressionKind.UnionMatch:
+            if (index == 0) {
+                return extra[first]
+            }
 
-        return match {
-            index < integers.widen(in.table.object_evaluation_count[payload]) => in.table
-                .object_evaluation_values[
-                    integers.widen(
-                        in.table.object_evaluation_first[payload]
-                    ) + index
-                ],
-            _ => null
-        }
-    }
-
-    if (kind == ExpressionKind.Match) {
-        const subject = in.table.match_subjects[payload]
-
-        if (subject != null && in.index == 0) {
-            return subject
-        }
-
-        const index = in.index - (subject == null ? 0 : 1)
-        const count = integers.widen(in.table.match_count[payload])
-
-        if (index < count * 2) {
-            const arm = integers.widen(in.table.match_first[payload]) + index / 2
+            if (index <= count) {
+                return extra[first + 1 + 2 * count + index]
+            }
 
             return match {
-                index % 2 == 0 => in.table.match_conditions[arm],
-                _ => in.table.match_results[arm]
+                index == count + 1 => decodeOptional(extra[first + 1]),
+                _ => null
             }
-        }
+        case ExpressionKind.Index:
+            return match index {
+                0 => lhs,
+                1 => rhs,
+                _ => null
+            }
+        case ExpressionKind.Binary:
+            return index < 2 ? extra[first + index] : null
+        case ExpressionKind.Iteration:
+            return match index {
+                0 => extra[first],
+                1 => extra[first + 4],
+                2 => extra[first + 5],
+                _ => null
+            }
+        default:
+            if (index != 0) {
+                return null
+            }
 
-        return index == count * 2 ? in.table.match_fallbacks[payload] : null
-    }
-
-    if (kind == ExpressionKind.UnionMatch) {
-        if (in.index == 0) {
-            return in.table.union_match_subjects[payload]
-        }
-
-        const index = in.index - 1
-        const count = integers.widen(in.table.union_match_count[payload])
-
-        if (index < count) {
-            const arm = integers.widen(in.table.union_match_first[payload]) + index
-
-            return in.table.union_match_results[arm]
-        }
-
-        return index == count ? in.table.union_match_fallbacks[payload] : null
-    }
-
-    if (kind == ExpressionKind.Index) {
-        return match in.index {
-            0 => in.table.index_targets[payload],
-            1 => in.table.index_values[payload],
-            _ => null
-        }
-    }
-
-    if (kind == ExpressionKind.Binary) {
-        return match in.index {
-            0 => in.table.binary_left[payload],
-            1 => in.table.binary_right[payload],
-            _ => null
-        }
-    }
-
-    if (kind == ExpressionKind.Conditional) {
-        return match in.index {
-            0 => in.table.conditional_conditions[payload],
-            1 => in.table.conditional_yes[payload],
-            2 => in.table.conditional_no[payload],
-            _ => null
-        }
-    }
-
-    if (kind == ExpressionKind.Iteration) {
-        return match in.index {
-            0 => in.table.iteration_initials[payload],
-            1 => in.table.iteration_conditions[payload],
-            2 => in.table.iteration_bodies[payload],
-            _ => null
-        }
-    }
-
-    if (kind == ExpressionKind.ListUpdate) {
-        return match in.index {
-            0 => in.table.update_targets[payload],
-            1 => in.table.update_indices[payload],
-            2 => in.table.update_values[payload],
-            _ => null
-        }
-    }
-
-    if (in.index != 0) {
-        return null
-    }
-
-    return match kind {
-        ExpressionKind.Some => in.table.some[payload],
-        ExpressionKind.Capture => in.table.captures[payload],
-        ExpressionKind.Task => in.table.task_bodies[payload],
-        ExpressionKind.AwaitTask => in.table.awaits[payload],
-        ExpressionKind.CancelTask => in.table.cancellations[payload],
-        ExpressionKind.OptionalValue => in.table.optional_values[payload],
-        ExpressionKind.Length => in.table.lengths[payload],
-        ExpressionKind.Field => in.table.projection_targets[payload],
-        ExpressionKind.TupleField => in.table.projection_targets[payload],
-        ExpressionKind.Call => in.table.call_arguments[payload],
-        ExpressionKind.Unary => in.table.unary_operands[payload],
-        ExpressionKind.UnionValue => in.table.union_payloads[payload],
-        _ => null
+            return match kind {
+                ExpressionKind.Some => lhs,
+                ExpressionKind.Capture => lhs,
+                ExpressionKind.Task => extra[first],
+                ExpressionKind.AwaitTask => lhs,
+                ExpressionKind.CancelTask => lhs,
+                ExpressionKind.OptionalValue => lhs,
+                ExpressionKind.Length => lhs,
+                ExpressionKind.Field => lhs,
+                ExpressionKind.TupleField => lhs,
+                ExpressionKind.Call => extra[first + 1],
+                ExpressionKind.Unary => lhs,
+                ExpressionKind.UnionValue => decodeOptional(rhs),
+                _ => null
+            }
     }
 }

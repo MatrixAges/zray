@@ -29,10 +29,13 @@ export default function (in: Input): Output {
             if (current.role == Role.argument) {
                 const parent = integers.widen(site.parent)
 
-                const payload = integers.widen(source.expressions.payloads[parent])
-
                 const callee =
-                    integers.widen(source.expressions.call_functions[payload])
+                    integers.widen(
+                        source.expressions
+                            .extra[integers.widen(
+                                source.expressions.lhs[parent]
+                            )]
+                    )
 
                 const kind = source.effects.kind[callee]
                 const first = integers.widenSigned(site.lo) + site.delta

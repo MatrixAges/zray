@@ -1,4 +1,5 @@
 const ir = @import("../ir.zig");
+const model = @import("model.zig");
 const Original = @FieldType(ir.Expression, "value");
 
 pub const Expression = struct {
@@ -48,20 +49,20 @@ pub const Expression = struct {
 
 pub const ParallelBranches = struct {
     tasks: []const u32,
-    fields: []const ?u32,
+    fields: []const u32,
     len: usize,
     pub fn at(self: ParallelBranches, index: usize) ir.ParallelBranch {
-        return .{ .task = @fromBackingInt(self.tasks[index]), .field = self.fields[index] };
+        return .{ .task = @fromBackingInt(self.tasks[index]), .field = if (self.fields[index] == model.none_id) null else self.fields[index] };
     }
 };
 
 pub const Bindings = struct {
-    symbols: []const ?u32,
+    symbols: []const u32,
     values: []const u32,
-    borrows: []const bool,
+    borrows: []const u32,
     len: usize,
     pub fn at(self: Bindings, index: usize) ir.ScopeBinding {
-        return .{ .symbol = if (self.symbols[index]) |id| @fromBackingInt(id) else null, .value = @fromBackingInt(self.values[index]), .borrow = self.borrows[index] };
+        return .{ .symbol = optionalId(ir.SymbolId, self.symbols[index]), .value = @fromBackingInt(self.values[index]), .borrow = self.borrows[index] != 0 };
     }
 };
 
@@ -85,117 +86,163 @@ pub const ObjectFields = struct {
 
 pub const UnionMatchArms = struct {
     variants: []const u32,
-    symbols: []const ?u32,
+    symbols: []const u32,
     results: []const u32,
     len: usize,
     pub fn at(self: UnionMatchArms, index: usize) ir.UnionMatchArm {
         return .{
             .variant = self.variants[index],
-            .symbol = if (self.symbols[index]) |id| @fromBackingInt(id) else null,
+            .symbol = optionalId(ir.SymbolId, self.symbols[index]),
             .result = @fromBackingInt(self.results[index]),
         };
     }
 };
 
+fn optionalId(comptime Id: type, value: u32) ?Id {
+    return if (value == model.none_id) null else @as(Id, @fromBackingInt(value));
+}
+
 pub const Reader = struct {
-    const model = @import("model.zig");
+    pub fn expression(table: *const model.Table, index: usize) Expression {
+        const lhs = table.lhs[index];
+        const rhs = table.rhs[index];
+        const first: usize = lhs;
+        const count: usize = rhs;
+        const extra = table.extra;
 
-    pub fn expression(table: *const model.Table, index: usize) @import("row.zig").Expression {
-        const payload = table.payloads[index];
-
-        const value: @FieldType(@import("row.zig").Expression, "value") = switch (table.kinds[index]) {
+        const value: @FieldType(Expression, "value") = switch (table.kinds[index]) {
             .None => .none,
             .Unit => .unit,
-            .Integer => .{ .integer = table.integers[payload] },
-            .NegativeInteger => .{ .negative_integer = table.negative_integers[payload] },
-            .Float => .{ .float = table.floats[payload] },
-            .String => .{ .string = table.strings[payload] },
-            .Boolean => .{ .boolean = table.booleans[payload] },
-            .Some => .{ .some = @fromBackingInt(table.some[payload]) },
-            .Capture => .{ .capture = @fromBackingInt(table.captures[payload]) },
-            .AwaitTask => .{ .await_task = @fromBackingInt(table.awaits[payload]) },
-            .CancelTask => .{ .cancel_task = @fromBackingInt(table.cancellations[payload]) },
-            .OptionalValue => .{ .optional_value = @fromBackingInt(table.optional_values[payload]) },
-            .EnumValue => .{ .enum_value = table.enumerations[payload] },
-            .ErrorValue => .{ .error_value = table.errors[payload] },
-            .Reference => .{ .reference = @fromBackingInt(table.references[payload]) },
-            .StoreGet => .{ .store_get = table.stores[payload] },
-            .Length => .{ .length = @fromBackingInt(table.lengths[payload]) },
-            .List => .{ .list = ids(ir.ExprId, table.sequence_items, table.sequence_first[payload], table.sequence_count[payload]) },
-            .Tuple => .{ .tuple = ids(ir.ExprId, table.sequence_items, table.sequence_first[payload], table.sequence_count[payload]) },
-            .Template => .{ .template = ids(ir.ExprId, table.sequence_items, table.sequence_first[payload], table.sequence_count[payload]) },
-            .Field => .{ .field = .{ .target = @fromBackingInt(table.projection_targets[payload]), .index = table.projection_indices[payload] } },
-            .TupleField => .{ .tuple_field = .{ .target = @fromBackingInt(table.projection_targets[payload]), .index = table.projection_indices[payload] } },
-            .Index => .{ .index = .{ .target = @fromBackingInt(table.index_targets[payload]), .index = @fromBackingInt(table.index_values[payload]) } },
-            .Task => .{ .task = .{ .body = @fromBackingInt(table.task_bodies[payload]), .captures = ids(ir.SymbolId, table.task_captures, table.task_capture_first[payload], table.task_capture_count[payload]) } },
-            .Parallel => blk: {
-                const first = table.parallel_first[payload];
-                const count = table.parallel_count[payload];
-
-                break :blk .{ .parallel = .{ .tasks = table.parallel_tasks[first..][0..count], .fields = table.parallel_fields[first..][0..count], .len = count } };
-            },
-            .ListOperation => .{ .list_operation = .{ .kind = reverse(ir.ListOperation, table.collection_kinds[payload]), .target = @fromBackingInt(table.collection_targets[payload]), .arguments = ids(ir.ExprId, table.collection_arguments, table.collection_first[payload], table.collection_count[payload]) } },
-            .Transform => .{ .transform = .{ .kind = reverse(@FieldType(ir.Transform, "kind"), table.transform_kinds[payload]), .target = @fromBackingInt(table.transform_targets[payload]), .parameters = ids(ir.SymbolId, table.transform_parameters, table.transform_first[payload], table.transform_count[payload]), .body = @fromBackingInt(table.transform_bodies[payload]), .initial = if (table.transform_initials[payload]) |id| @fromBackingInt(id) else null } },
-            .Scope => blk: {
-                const first = table.scope_first[payload];
-                const count = table.scope_count[payload];
-                const bindings = @import("row.zig").Bindings{ .symbols = table.scope_symbols[first..][0..count], .values = table.scope_values[first..][0..count], .borrows = table.scope_borrows[first..][0..count], .len = count };
-
-                break :blk .{ .scope = .{ .bindings = bindings, .result = @fromBackingInt(table.scope_results[payload]) } };
-            },
-            .Iteration => .{ .iteration = .{ .environment_symbol = if (table.iteration_environment_symbols[payload]) |id| @fromBackingInt(id) else null, .initial = @fromBackingInt(table.iteration_initials[payload]), .condition_parameter = @fromBackingInt(table.iteration_condition_parameters[payload]), .parameter = @fromBackingInt(table.iteration_parameters[payload]), .condition = @fromBackingInt(table.iteration_conditions[payload]), .body = @fromBackingInt(table.iteration_bodies[payload]), .postcondition = table.iteration_postconditions[payload] } },
-            .ListUpdate => .{ .list_update = .{ .target = @fromBackingInt(table.update_targets[payload]), .index = @fromBackingInt(table.update_indices[payload]), .value = @fromBackingInt(table.update_values[payload]) } },
-            .Call => .{ .call = .{ .function = @fromBackingInt(table.call_functions[payload]), .argument = @fromBackingInt(table.call_arguments[payload]), .stores = table.call_stores[table.call_store_first[payload]..][0..table.call_store_count[payload]] } },
-            .Unary => .{ .unary = .{ .operator = reverse(@FieldType(@FieldType(@FieldType(ir.Expression, "value"), "unary"), "operator"), table.unary_operators[payload]), .operand = @fromBackingInt(table.unary_operands[payload]) } },
-            .Binary => .{ .binary = .{ .operator = reverse(ir.Operator, table.binary_operators[payload]), .left = @fromBackingInt(table.binary_left[payload]), .right = @fromBackingInt(table.binary_right[payload]) } },
-            .Conditional => .{ .conditional = .{ .condition = @fromBackingInt(table.conditional_conditions[payload]), .yes = @fromBackingInt(table.conditional_yes[payload]), .no = @fromBackingInt(table.conditional_no[payload]) } },
-            .Match => blk: {
-                const first = table.match_first[payload];
-                const count = table.match_count[payload];
-                const arms = @import("row.zig").MatchArms{ .conditions = table.match_conditions[first..][0..count], .results = table.match_results[first..][0..count], .len = count };
-
-                break :blk .{ .match_expr = .{ .subject = if (table.match_subjects[payload]) |id| @fromBackingInt(id) else null, .arms = arms, .fallback = @fromBackingInt(table.match_fallbacks[payload]) } };
-            },
-            .Object => blk: {
-                const first = table.object_first[payload];
-                const count = table.object_count[payload];
-                const fields = @import("row.zig").ObjectFields{ .indices = table.object_field_indices[first..][0..count], .values = table.object_field_values[first..][0..count], .len = count };
-
-                break :blk .{ .object = .{ .fields = fields, .evaluation = ids(ir.ExprId, table.object_evaluation_values, table.object_evaluation_first[payload], table.object_evaluation_count[payload]) } };
-            },
-            .UnionValue => .{ .union_value = .{
-                .variant = table.union_variants[payload],
-                .payload = if (table.union_payloads[payload]) |id| @fromBackingInt(id) else null,
+            .Integer => .{ .integer = word(lhs, rhs) },
+            .NegativeInteger => .{ .negative_integer = word(lhs, rhs) },
+            .Float => .{ .float = @bitCast(word(lhs, rhs)) },
+            .String => .{ .string = table.strings[lhs] },
+            .Boolean => .{ .boolean = lhs != 0 },
+            .Some => .{ .some = @fromBackingInt(lhs) },
+            .Capture => .{ .capture = @fromBackingInt(lhs) },
+            .AwaitTask => .{ .await_task = @fromBackingInt(lhs) },
+            .CancelTask => .{ .cancel_task = @fromBackingInt(lhs) },
+            .OptionalValue => .{ .optional_value = @fromBackingInt(lhs) },
+            .EnumValue => .{ .enum_value = lhs },
+            .ErrorValue => .{ .error_value = lhs },
+            .Reference => .{ .reference = @fromBackingInt(lhs) },
+            .StoreGet => .{ .store_get = lhs },
+            .Length => .{ .length = @fromBackingInt(lhs) },
+            .List => .{ .list = ids(ir.ExprId, extra[first..][0..count]) },
+            .Tuple => .{ .tuple = ids(ir.ExprId, extra[first..][0..count]) },
+            .Template => .{ .template = ids(ir.ExprId, extra[first..][0..count]) },
+            .Field => .{ .field = .{ .target = @fromBackingInt(lhs), .index = rhs } },
+            .TupleField => .{ .tuple_field = .{ .target = @fromBackingInt(lhs), .index = rhs } },
+            .Index => .{ .index = .{ .target = @fromBackingInt(lhs), .index = @fromBackingInt(rhs) } },
+            .Unary => .{ .unary = .{
+                .operator = reverse(@FieldType(@FieldType(Original, "unary"), "operator"), @as(model.UnaryOperator, @fromBackingInt(@intCast(rhs)))),
+                .operand = @fromBackingInt(lhs),
             } },
-            .UnionMatch => blk: {
-                const first = table.union_match_first[payload];
-                const count = table.union_match_count[payload];
-
-                const arms = @import("row.zig").UnionMatchArms{
-                    .variants = table.union_match_variants[first..][0..count],
-                    .symbols = table.union_match_symbols[first..][0..count],
-                    .results = table.union_match_results[first..][0..count],
+            .UnionValue => .{ .union_value = .{ .variant = lhs, .payload = optionalId(ir.ExprId, rhs) } },
+            .Binary => .{ .binary = .{
+                .operator = reverse(ir.Operator, @as(model.BinaryOperator, @fromBackingInt(@intCast(rhs)))),
+                .left = @fromBackingInt(extra[first]),
+                .right = @fromBackingInt(extra[first + 1]),
+            } },
+            .Conditional => .{ .conditional = .{
+                .condition = @fromBackingInt(rhs),
+                .yes = @fromBackingInt(extra[first]),
+                .no = @fromBackingInt(extra[first + 1]),
+            } },
+            .ListUpdate => .{ .list_update = .{
+                .target = @fromBackingInt(rhs),
+                .index = @fromBackingInt(extra[first]),
+                .value = @fromBackingInt(extra[first + 1]),
+            } },
+            .Task => .{ .task = .{
+                .body = @fromBackingInt(extra[first]),
+                .captures = ids(ir.SymbolId, extra[first + 1 ..][0..count]),
+            } },
+            .Parallel => .{ .parallel = .{
+                .tasks = extra[first..][0..count],
+                .fields = extra[first + count ..][0..count],
+                .len = count,
+            } },
+            .ListOperation => .{ .list_operation = .{
+                .kind = reverse(ir.ListOperation, @as(model.CollectionKind, @fromBackingInt(@intCast(extra[first])))),
+                .target = @fromBackingInt(extra[first + 1]),
+                .arguments = ids(ir.ExprId, extra[first + 2 ..][0..count]),
+            } },
+            .Transform => .{ .transform = .{
+                .kind = reverse(@FieldType(ir.Transform, "kind"), @as(model.TransformKind, @fromBackingInt(@intCast(extra[first])))),
+                .target = @fromBackingInt(extra[first + 1]),
+                .body = @fromBackingInt(extra[first + 2]),
+                .initial = optionalId(ir.ExprId, extra[first + 3]),
+                .parameters = ids(ir.SymbolId, extra[first + 4 ..][0..count]),
+            } },
+            .Scope => .{ .scope = .{
+                .result = @fromBackingInt(extra[first]),
+                .bindings = .{
+                    .symbols = extra[first + 1 ..][0..count],
+                    .values = extra[first + 1 + count ..][0..count],
+                    .borrows = extra[first + 1 + 2 * count ..][0..count],
                     .len = count,
-                };
-
-                break :blk .{ .union_match = .{
-                    .subject = @fromBackingInt(table.union_match_subjects[payload]),
-                    .arms = arms,
-                    .fallback = if (table.union_match_fallbacks[payload]) |id| @fromBackingInt(id) else null,
-                } };
-            },
+                },
+            } },
+            .Iteration => .{ .iteration = .{
+                .initial = @fromBackingInt(extra[first]),
+                .condition_parameter = @fromBackingInt(extra[first + 1]),
+                .parameter = @fromBackingInt(extra[first + 2]),
+                .environment_symbol = optionalId(ir.SymbolId, extra[first + 3]),
+                .condition = @fromBackingInt(extra[first + 4]),
+                .body = @fromBackingInt(extra[first + 5]),
+                .postcondition = rhs != 0,
+            } },
+            .Call => .{ .call = .{
+                .function = @fromBackingInt(extra[first]),
+                .argument = @fromBackingInt(extra[first + 1]),
+                .stores = extra[first + 2 ..][0..count],
+            } },
+            .Match => .{ .match_expr = .{
+                .subject = optionalId(ir.ExprId, extra[first]),
+                .fallback = @fromBackingInt(extra[first + 1]),
+                .arms = .{
+                    .conditions = extra[first + 2 ..][0..count],
+                    .results = extra[first + 2 + count ..][0..count],
+                    .len = count,
+                },
+            } },
+            .Object => .{ .object = .{
+                .fields = .{
+                    .indices = extra[first + 1 ..][0..count],
+                    .values = extra[first + 1 + count ..][0..count],
+                    .len = count,
+                },
+                .evaluation = ids(ir.ExprId, extra[first + 1 + 2 * count ..][0..extra[first]]),
+            } },
+            .UnionMatch => .{ .union_match = .{
+                .subject = @fromBackingInt(extra[first]),
+                .fallback = optionalId(ir.ExprId, extra[first + 1]),
+                .arms = .{
+                    .variants = extra[first + 2 ..][0..count],
+                    .symbols = extra[first + 2 + count ..][0..count],
+                    .results = extra[first + 2 + 2 * count ..][0..count],
+                    .len = count,
+                },
+            } },
         };
 
-        return .{ .type_id = @fromBackingInt(table.types[index]), .span = .{ .start = @intCast(table.span_start[index]), .end = @intCast(table.span_end[index]) }, .value = value };
+        const span = table.spans[index * 2 ..][0..2];
+
+        return .{ .type_id = @fromBackingInt(table.types[index]), .span = .{ .start = @intCast(span[0]), .end = @intCast(span[1]) }, .value = value };
     }
-    fn ids(comptime Id: type, values: []const u32, first: u32, count: u32) []const Id {
+    fn word(lo: u32, hi: u32) u64 {
+        return @as(u64, lo) | (@as(u64, hi) << 32);
+    }
+
+    fn ids(comptime Id: type, values: []const u32) []const Id {
         if (@typeInfo(Id).@"enum".tag_type != u32) @compileError("Incompatible ID representation");
 
-        return @ptrCast(values[first..][0..count]);
+        return @ptrCast(values);
     }
     fn reverse(comptime Target: type, value: anytype) Target {
         inline for (@typeInfo(Target).@"enum".field_names) |name| {
-            if (@import("model.zig").convertEnum(@TypeOf(value), @field(Target, name)) == value) return @field(Target, name);
+            if (model.convertEnum(@TypeOf(value), @field(Target, name)) == value) return @field(Target, name);
         }
 
         unreachable;

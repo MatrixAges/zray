@@ -21,22 +21,20 @@ export default function (in: Input): Output {
         next: state => {
             const table = in.expressions
             const kind = table.kinds[state.index]
-            const payload = integers.widen(table.payloads[state.index])
-
             if (
                 kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
             ) {
-                const target = integers.widen(table.projection_targets[payload])
+                const target = integers.widen(table.lhs[state.index])
 
                 state.aliases[state.index] = target < state.index &&
                     state.aliases[target]
             } else if (kind == ExpressionKind.OptionalValue) {
-                const child = integers.widen(table.optional_values[payload])
+                const child = integers.widen(table.lhs[state.index])
 
                 state.aliases[state.index] = child < state.index &&
                     state.aliases[child]
             } else if (kind == ExpressionKind.Reference) {
-                const symbol = integers.widen(table.references[payload])
+                const symbol = integers.widen(table.lhs[state.index])
                 const binding = in.bindings.values[symbol]
 
                 if (symbol == 0) {

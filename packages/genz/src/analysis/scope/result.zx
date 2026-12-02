@@ -1,7 +1,8 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 
 export type Input = {
-    symbols: u32?[],
+    symbols: u32[],
     values: u32[],
     types: u32[],
     result: u32
@@ -33,7 +34,7 @@ export default function (in: Input): Output {
     }
 
     const last = count - 1
-    const symbol = in.symbols[last]
+    const symbol = decodeOptional(in.symbols[last])
 
     const candidate: Candidate? = match {
         symbol != null => {

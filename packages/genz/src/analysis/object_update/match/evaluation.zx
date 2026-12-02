@@ -13,8 +13,21 @@ export default function (in: Input): Output {
     }
 
     const expressions = in.root.source.expressions
-    const first = integers.widen(expressions.object_evaluation_first[in.root.payload])
-    const count = integers.widen(expressions.object_evaluation_count[in.root.payload])
+
+    const first =
+        integers.widen(
+            (
+                expressions.lhs[in.root.payload] + 1 +
+                    2 * expressions.rhs[in.root.payload]
+            )
+        )
+
+    const count =
+        integers.widen(
+            expressions.extra[integers.widen(
+                expressions.lhs[in.root.payload]
+            )]
+        )
 
     return loop({
         index: first,
@@ -22,15 +35,13 @@ export default function (in: Input): Output {
     }, {
         while: state => state.valid && state.index < first + count,
         next: state => {
-            const id = expressions.object_evaluation_values[state.index]
+            const id = expressions.extra[state.index]
             const node = integers.widen(id)
 
             if (expressions.kinds[node] != ExpressionKind.Reference) {
                 state.valid = false
             } else {
-                const payload = integers.widen(expressions.payloads[node])
-
-                state.valid = expressions.references[payload] == in.previous && plain({
+                state.valid = expressions.lhs[node] == in.previous && plain({
                     flags: in.root.source.flags,
                     id
                 })

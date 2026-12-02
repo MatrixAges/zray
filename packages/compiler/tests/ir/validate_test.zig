@@ -25,15 +25,15 @@ test "ir: rejects a callback capture supplied by a foreign frontend" {
 
     try std.testing.expect(try frontend.validateIr(std.testing.allocator, program) == null);
 
-    const references = try std.testing.allocator.dupe(u32, program.expressions.references);
+    const references = try std.testing.allocator.dupe(u32, program.expressions.lhs);
 
     defer std.testing.allocator.free(references);
 
-    for (references) |*reference| {
-        if (reference.* == 2) reference.* = 1;
+    for (program.expressions.kinds, references) |kind, *reference| {
+        if (kind == .Reference and reference.* == 2) reference.* = 1;
     }
 
-    program.expressions.references = references;
+    program.expressions.lhs = references;
 
     try expectInvalid(program);
 }
@@ -55,13 +55,13 @@ test "ir: rejects forward edges and wrong versions" {
 
     program.version = zx.ir_version;
 
-    const left = try std.testing.allocator.dupe(u32, program.expressions.binary_left);
+    const extra = try std.testing.allocator.dupe(u32, program.expressions.extra);
 
-    defer std.testing.allocator.free(left);
+    defer std.testing.allocator.free(extra);
 
     const last = program.expressions.count() - 1;
-    left[program.expressions.payloads[last]] = @intCast(last);
-    program.expressions.binary_left = left;
+    extra[program.expressions.lhs[last]] = @intCast(last);
+    program.expressions.extra = extra;
 
     try expectInvalid(program);
 }
@@ -99,24 +99,26 @@ test "ir: accepts same-function recursion supplied by a foreign frontend" {
 
     defer std.testing.allocator.free(kinds);
 
-    const payloads = try std.testing.allocator.dupe(u32, expressions.payloads);
+    const rhs = try std.testing.allocator.dupe(u32, expressions.rhs);
 
-    defer std.testing.allocator.free(payloads);
+    defer std.testing.allocator.free(rhs);
 
-    try std.testing.expectEqual(@as(usize, 1), expressions.binary_left.len);
-    try std.testing.expectEqual(.Binary, kinds[kinds.len - 1]);
+    const extra = try std.testing.allocator.dupe(u32, expressions.extra);
 
-    kinds[kinds.len - 1] = .Call;
-    payloads[payloads.len - 1] = 0;
+    defer std.testing.allocator.free(extra);
+
+    const last = kinds.len - 1;
+
+    try std.testing.expectEqual(.Binary, kinds[last]);
+
+    const first = expressions.lhs[last];
+    kinds[last] = .Call;
+    rhs[last] = 0;
+    extra[first] = 0;
+    extra[first + 1] = 0;
     expressions.kinds = kinds;
-    expressions.payloads = payloads;
-    expressions.binary_operators = &.{};
-    expressions.binary_left = &.{};
-    expressions.binary_right = &.{};
-    expressions.call_functions = &.{0};
-    expressions.call_arguments = &.{0};
-    expressions.call_store_first = &.{0};
-    expressions.call_store_count = &.{0};
+    expressions.rhs = rhs;
+    expressions.extra = extra;
 
     const functions = [_]zx.ir.Function{.{ .file_name = "foreign.zx", .input_type = program.input_type, .output_type = program.output_type, .symbols = program.symbols, .expressions = expressions, .body = program.body }};
 

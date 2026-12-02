@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import encodeOptional from "../encode/optional"
 import { ExpressionKind } from "../kinds"
 import header from "./header"
 
@@ -16,31 +17,22 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const result = header({
-        table: in.table,
+    const fields = in.fields.map(field => encodeOptional(field))[0]
+
+    const lhs = integers.narrow(in.table.extra.length)
+
+    const extra = in.table.extra
+        .concat(in.tasks)[0]
+        .concat(fields)[0]
+
+    return header({
+        table: {
+            ...in.table,
+            extra
+        },
         metadata: in.metadata,
         kind: ExpressionKind.Parallel,
-        payload: integers.narrow(in.table.parallel_first.length)
+        lhs,
+        rhs: integers.narrow(in.tasks.length)
     })
-
-    return {
-        table: {
-            ...result.table,
-            parallel_first:
-                result.table.parallel_first.push(
-                    integers.narrow(
-                        result.table.parallel_tasks.length
-                    )
-                )[0],
-            parallel_count:
-                result.table.parallel_count.push(
-                    integers.narrow(
-                        in.tasks.length
-                    )
-                )[0],
-            parallel_tasks: result.table.parallel_tasks.concat(in.tasks)[0],
-            parallel_fields: result.table.parallel_fields.concat(in.fields)[0]
-        },
-        id: result.id
-    }
 }

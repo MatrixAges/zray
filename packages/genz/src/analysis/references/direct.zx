@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
 import memory from "memory"
 
 import type { Imports as Input } from "./model"
@@ -8,18 +9,11 @@ export type Output = string[]?
 export default function (in: Input): Output {
     const { expressions, members } = in
 
-    const calls = expressions.call_functions
-
-    if (calls.length + members.length > 1) {
+    if (members.length > 1) {
         return null
     }
 
-    const first: u32? = match {
-        calls.length == 1 => calls[0],
-        members.length == 1 => members[0],
-        _ => null
-    }
-
+    const first: u32? = members.length == 1 ? members[0] : null
     const contracts = in.contracts.expressions
 
     const result = loop({
@@ -27,15 +21,30 @@ export default function (in: Input): Output {
         id: first,
         multiple: false
     }, {
-        while: state => state.row < contracts.length && !state.multiple,
+        while: state => state.row <= contracts.length && !state.multiple,
         next: state => {
-            const ids = contracts[state.row].call_functions
+            const table = state.row == 0 ? expressions : contracts[state.row - 1]
 
-            if (ids.length != 0) {
-                state.multiple = ids.length > 1 || state.id != null
-                state.id = ids[0]
-            }
+            const selected = loop({
+                index: 0,
+                id: state.id,
+                multiple: false
+            }, {
+                while: item => item.index < table.kinds.length && !item.multiple,
+                next: item => {
+                    if (table.kinds[item.index] == ExpressionKind.Call) {
+                        const first = integers.widen(table.lhs[item.index])
 
+                        item.multiple = item.id != null
+                        item.id = table.extra[first]
+                    }
+
+                    item.index += 1
+                }
+            })
+
+            state.id = selected.id
+            state.multiple = selected.multiple
             state.row += 1
         }
     })

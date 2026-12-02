@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import field from "./field"
@@ -23,22 +24,16 @@ export default function (in: Input): Output {
 
     const first =
         integers.widen(
-            expressions
-                .object_first[integers.widen(
-                    expressions.payloads[integers.widen(
-                        body
-                    )]
-                )]
+            (expressions.lhs[integers.widen(
+                body
+            )] + 1)
         )
 
     const count =
         integers.widen(
-            expressions
-                .object_count[integers.widen(
-                    expressions.payloads[integers.widen(
-                        body
-                    )]
-                )]
+            expressions.rhs[integers.widen(
+                body
+            )]
         )
 
     const found: Capacity? = null
@@ -57,40 +52,42 @@ export default function (in: Input): Output {
         next: current => {
             const slot = current.first + current.position
             const value =
-                integers.widen(current.expressions.object_field_values[slot])
+                integers.widen(current.expressions.extra[slot + count])
 
             if (current.expressions.kinds[value] == ExpressionKind.TupleField) {
-                const projection =
-                    integers.widen(current.expressions.payloads[value])
-                const operation = current.expressions
-                    .projection_targets[projection]
+                const operation = current.expressions.lhs[value]
                 const operation_index = integers.widen(operation)
 
                 if (
-                    current.expressions.projection_indices[projection] == 0 &&
+                    current.expressions.rhs[value] == 0 &&
                         current.expressions.kinds[operation_index] ==
                         ExpressionKind.ListOperation
                 ) {
-                    const payload =
-                        integers.widen(
-                            current.expressions.payloads[operation_index]
-                        )
                     const target = field({
                         expressions: current.expressions,
-                        value: current.expressions.collection_targets[payload],
+                        value:
+                            current.expressions
+                            .extra[integers.widen(
+                                current.expressions.lhs[operation_index]
+                            ) + 1],
                         parameter: current.parameter
                     })
                     const initial = member({
                         expressions: current.expressions,
                         value: current.initial,
-                        field: current.expressions.object_field_indices[slot]
+                        field: current.expressions.extra[slot]
                     })
 
                     const expressions = current.expressions
-                    const same_field = target == expressions.object_field_indices[slot]
+                    const same_field = target == expressions.extra[slot]
                     const pushed = match {
                         same_field =>
-                            expressions.collection_kinds[payload] == CollectionKind.Push,
+                            decodeCollectionKind(
+                                expressions
+                                    .extra[integers.widen(
+                                        expressions.lhs[operation_index]
+                                    )]
+                            ) == CollectionKind.Push,
                         _ => false
                     }
 
@@ -100,11 +97,8 @@ export default function (in: Input): Output {
                         if (
                             expressions.kinds[initial_index] == ExpressionKind.List
                         ) {
-                            const initial_payload =
-                                integers.widen(expressions.payloads[initial_index])
-
                             if (
-                                expressions.sequence_count[initial_payload] == 0
+                                expressions.rhs[initial_index] == 0
                             ) {
                                 current.found = {
                                     operation,

@@ -1,12 +1,19 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 
 import type { Child, Input } from "./model"
 
 export type Output = Child
 
 export default function (in: Input): Output {
-    const payload = integers.widen(in.expressions.payloads[in.expression])
-    const subject = in.expressions.match_subjects[payload]
+    const payload = in.expression
+
+    const subject =
+        decodeOptional(
+            in.expressions.extra[integers.widen(
+                in.expressions.lhs[payload]
+            )]
+        )
 
     if (subject != null && in.index == 0) {
         return {
@@ -16,15 +23,15 @@ export default function (in: Input): Output {
     }
 
     const index = in.index - (subject == null ? 0 : 1)
-    const count = integers.widen(in.expressions.match_count[payload])
-    const first = integers.widen(in.expressions.match_first[payload])
+    const count = integers.widen(in.expressions.rhs[payload])
+    const first = integers.widen(in.expressions.lhs[payload]) + 2
 
     if (index < count * 2) {
         const position = first + index / 2
 
         const value = match {
-            index % 2 == 0 => in.expressions.match_conditions[position],
-            _ => in.expressions.match_results[position]
+            index % 2 == 0 => in.expressions.extra[position],
+            _ => in.expressions.extra[position + count]
         }
 
         return {
@@ -35,6 +42,12 @@ export default function (in: Input): Output {
 
     return {
         found: index == count * 2,
-        expression: integers.widen(in.expressions.match_fallbacks[payload])
+        expression:
+            integers.widen(
+                in.expressions
+                    .extra[integers.widen(
+                        in.expressions.lhs[payload]
+                    ) + 1]
+            )
     }
 }

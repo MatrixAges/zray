@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import all from "./all"
@@ -18,7 +19,8 @@ export type Output = bool
 export default function (in: Input): Output {
     const safe = in.safe
     const kind = in.table.kinds[in.index]
-    const payload = integers.widen(in.table.payloads[in.index])
+    const offset = integers.widen(in.table.lhs[in.index])
+    const payload = in.index
 
     const condition = (
         match kind {
@@ -32,38 +34,52 @@ export default function (in: Input): Output {
     if (condition) {
         return all({
             safe,
-            values: in.table.sequence_items,
-            first: integers.widen(in.table.sequence_first[payload]),
-            count: integers.widen(in.table.sequence_count[payload])
+            values: in.table.extra,
+            first: offset,
+            count: integers.widen(in.table.rhs[in.index])
         })
     }
 
     if (kind == ExpressionKind.ListOperation) {
-        return safe[integers.widen(in.table.collection_targets[payload])] && all({
+        return safe[integers.widen(
+            in.table.extra[offset + 1]
+        )] && all({
             safe,
-            values: in.table.collection_arguments,
-            first: integers.widen(in.table.collection_first[payload]),
-            count: integers.widen(in.table.collection_count[payload])
+            values: in.table.extra,
+            first: offset + 2,
+            count: integers.widen(in.table.rhs[in.index])
         })
     }
 
     if (kind == ExpressionKind.Call) {
-        const callee = integers.widen(in.table.call_functions[payload])
+        const callee =
+            integers.widen(in.table.extra[offset])
 
         return callee < in.allowed.length && in.allowed[callee] &&
-            safe[integers.widen(in.table.call_arguments[payload])]
+            safe[integers.widen(
+                in.table.extra[offset + 1]
+            )]
     }
 
     if (kind == ExpressionKind.Transform) {
-        const initial = in.table.transform_initials[payload]
+        const initial =
+            decodeOptional(
+                in.table.extra[offset + 3]
+            )
 
-        const target = integers.widen(in.table.transform_targets[payload])
+        const target =
+            integers.widen(
+                in.table.extra[offset + 1]
+            )
 
         if (!safe[target]) {
             return false
         }
 
-        const body = integers.widen(in.table.transform_bodies[payload])
+        const body =
+            integers.widen(
+                in.table.extra[offset + 2]
+            )
 
         if (!safe[body]) {
             return false
@@ -75,33 +91,52 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Scope) {
         return all({
             safe,
-            values: in.table.scope_values,
-            first: integers.widen(in.table.scope_first[payload]),
-            count: integers.widen(in.table.scope_count[payload])
-        }) && safe[integers.widen(in.table.scope_results[payload])]
+            values: in.table.extra,
+            first:
+                offset + 1 +
+                integers.widen(in.table.rhs[in.index]),
+            count: integers.widen(in.table.rhs[in.index])
+        }) &&
+            safe[integers.widen(
+                in.table.extra[offset]
+            )]
     }
 
     if (kind == ExpressionKind.Object) {
         return all({
             safe,
-            values: in.table.object_evaluation_values,
-            first: integers.widen(in.table.object_evaluation_first[payload]),
-            count: integers.widen(in.table.object_evaluation_count[payload])
+            values: in.table.extra,
+            first:
+                integers.widen(
+                    (
+                        in.table.lhs[in.index] + 1 + 2 * in.table.rhs[in.index]
+                    )
+                ),
+            count:
+                integers.widen(
+                    in.table.extra[offset]
+                )
         }) && all({
             safe,
-            values: in.table.object_field_values,
-            first: integers.widen(in.table.object_first[payload]),
-            count: integers.widen(in.table.object_count[payload])
+            values: in.table.extra,
+            first:
+                offset + 1 +
+                integers.widen(in.table.rhs[in.index]),
+            count: integers.widen(in.table.rhs[in.index])
         })
     }
 
     if (kind == ExpressionKind.UnionMatch) {
-        const fallback = in.table.union_match_fallbacks[payload]
-        const first = integers.widen(in.table.union_match_first[payload])
-        const count = integers.widen(in.table.union_match_count[payload])
+        const fallback =
+            decodeOptional(
+                in.table.extra[offset + 1]
+            )
+
+        const first = offset + 2
+        const count = integers.widen(in.table.rhs[in.index])
 
         const ok_subject = safe[integers.widen(
-            in.table.union_match_subjects[payload]
+            in.table.extra[offset]
         )]
 
         const ok_fallback = fallback == null || safe[integers.widen(fallback)]
@@ -117,7 +152,7 @@ export default function (in: Input): Output {
             next: row => {
                 row.valid = row
                     .safe[integers.widen(
-                        row.table.union_match_results[row.index]
+                        row.table.extra[row.index + 2 * count]
                     )]
                 row.index += 1
             },
@@ -126,7 +161,7 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.UnionValue) {
-        const value = in.table.union_payloads[payload]
+        const value = decodeOptional(in.table.rhs[in.index])
 
         return value == null || safe[integers.widen(value)]
     }
@@ -142,34 +177,52 @@ export default function (in: Input): Output {
         ExpressionKind.EnumValue => true,
         ExpressionKind.ErrorValue => true,
         ExpressionKind.Reference => true,
-        ExpressionKind.Some => safe[integers.widen(in.table.some[payload])],
+        ExpressionKind.Some => safe[offset],
         ExpressionKind.OptionalValue =>
-            safe[integers.widen(in.table.optional_values[payload])],
-        ExpressionKind.Length => safe[integers.widen(in.table.lengths[payload])],
+            safe[offset],
+        ExpressionKind.Length => safe[offset],
         ExpressionKind.Field =>
-            safe[integers.widen(in.table.projection_targets[payload])],
+            safe[offset],
         ExpressionKind.TupleField =>
-            safe[integers.widen(in.table.projection_targets[payload])],
+            safe[offset],
         ExpressionKind.Index =>
-            safe[integers.widen(in.table.index_targets[payload])] &&
-            safe[integers.widen(in.table.index_values[payload])],
+            safe[offset] &&
+            safe[integers.widen(in.table.rhs[in.index])],
         ExpressionKind.ListUpdate =>
-            safe[integers.widen(in.table.update_targets[payload])] &&
-            safe[integers.widen(in.table.update_indices[payload])] &&
-            safe[integers.widen(in.table.update_values[payload])],
+            safe[integers.widen(in.table.rhs[in.index])] &&
+            safe[integers.widen(
+                in.table.extra[offset]
+            )] &&
+            safe[integers.widen(
+                in.table.extra[offset + 1]
+            )],
         ExpressionKind.Unary =>
-            safe[integers.widen(in.table.unary_operands[payload])],
+            safe[offset],
         ExpressionKind.Binary =>
-            safe[integers.widen(in.table.binary_left[payload])] &&
-            safe[integers.widen(in.table.binary_right[payload])],
+            safe[integers.widen(
+                in.table.extra[offset]
+            )] &&
+            safe[integers.widen(
+                in.table.extra[offset + 1]
+            )],
         ExpressionKind.Conditional =>
-            safe[integers.widen(in.table.conditional_conditions[payload])] &&
-            safe[integers.widen(in.table.conditional_yes[payload])] &&
-            safe[integers.widen(in.table.conditional_no[payload])],
+            safe[integers.widen(in.table.rhs[in.index])] &&
+            safe[integers.widen(
+                in.table.extra[offset]
+            )] &&
+            safe[integers.widen(
+                in.table.extra[offset + 1]
+            )],
         ExpressionKind.Iteration =>
-            safe[integers.widen(in.table.iteration_initials[payload])] &&
-            safe[integers.widen(in.table.iteration_conditions[payload])] &&
-            safe[integers.widen(in.table.iteration_bodies[payload])],
+            safe[integers.widen(
+                in.table.extra[offset]
+            )] &&
+            safe[integers.widen(
+                in.table.extra[offset + 4]
+            )] &&
+            safe[integers.widen(
+                in.table.extra[offset + 5]
+            )],
         ExpressionKind.Match => selection({
             table: in.table,
             safe,

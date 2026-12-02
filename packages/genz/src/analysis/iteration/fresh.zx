@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -48,53 +49,75 @@ export default function (in: Input): Output {
         while: current => current.valid && current.pending.length != 0,
         next: current => {
             const id = integers.widen(current.pending[current.pending.length - 1])
-            const payload = integers.widen(current.table.payloads[id])
             const kind = current.table.kinds[id]
 
             current.pending = current.pending.pop()[0]
 
             if (kind == ExpressionKind.Scope) {
                 const table = current.table
-                const result = table.scope_results[payload]
+                const result = table.extra[integers.widen(table.lhs[id])]
                 const position = integers.widen(result)
-                const count = integers.widen(table.scope_count[payload])
-                const end = integers.widen(table.scope_first[payload]) + count
+                const count = integers.widen(table.rhs[id])
+                const end = integers.widen((table.lhs[id] + 1)) + count
 
                 const bound =
                     count != 0 && table.kinds[position] == ExpressionKind.Reference
-                const same = bound && table.scope_symbols[end - 1] ==
-                    table.references[integers.widen(table.payloads[position])]
-                const value = same ? table.scope_values[end - 1] : result
+                const same = bound && decodeOptional(table.extra[end - 1]) ==
+                    table.lhs[position]
+                const value = same ? table.extra[end - 1 + count] : result
 
                 current.pending = current.pending.push(value)[0]
             } else if (kind == ExpressionKind.Conditional) {
                 current.pending =
-                    current.pending.push(current.table.conditional_yes[payload])[0]
+                    current.pending.push(
+                        current.table.extra[integers.widen(
+                            current.table.lhs[id]
+                        )]
+                    )[0]
                 current.pending =
-                    current.pending.push(current.table.conditional_no[payload])[0]
+                    current.pending.push(
+                        current.table
+                            .extra[integers.widen(
+                                current.table.lhs[id]
+                            ) + 1]
+                    )[0]
             } else if (kind == ExpressionKind.Match) {
+                const count = integers.widen(current.table.rhs[id])
+                const first = integers.widen(current.table.lhs[id]) + 2 + count
+
                 current.pending = loop({
                     table: current.table,
                     pending:
                         current.pending.push(
-                            current.table.match_fallbacks[payload]
+                            current.table
+                                .extra[integers.widen(
+                                    current.table.lhs[id]
+                                ) + 1]
                         )[0],
-                    position: integers.widen(current.table.match_first[payload]),
-                    end: integers.widen(current.table.match_first[payload]) +
-                        integers.widen(current.table.match_count[payload])
+                    position: first,
+                    end: first + count
                 }, {
                     while: arms => arms.position < arms.end,
                     next: arms => {
                         arms.pending =
                             arms.pending.push(
-                                arms.table.match_results[arms.position]
+                                arms.table.extra[arms.position]
                             )[0]
                         arms.position += 1
                     },
                     return: state => state.pending
                 })
             } else if (kind == ExpressionKind.UnionMatch) {
-                const fallback = current.table.union_match_fallbacks[payload]
+                const count = integers.widen(current.table.rhs[id])
+                const first = integers.widen(current.table.lhs[id]) + 2 + 2 * count
+
+                const fallback =
+                    decodeOptional(
+                        current.table
+                            .extra[integers.widen(
+                                current.table.lhs[id]
+                            ) + 1]
+                    )
                 const base = match {
                     fallback == null => current.pending,
                     _ => current.pending.push(fallback)[0]
@@ -103,19 +126,13 @@ export default function (in: Input): Output {
                 current.pending = loop({
                     table: current.table,
                     pending: base,
-                    position:
-                        integers.widen(current.table.union_match_first[payload]),
-                    end: integers.widen(
-                        current.table.union_match_first[payload]
-                    ) +
-                        integers.widen(
-                            current.table.union_match_count[payload]
-                        )
+                    position: first,
+                    end: first + count
                 }, {
                     while: arms => arms.position < arms.end,
                     next: arms => {
                         arms.pending = arms.pending.push(
-                            arms.table.union_match_results[arms.position]
+                            arms.table.extra[arms.position]
                         )[0]
                         arms.position += 1
                     },

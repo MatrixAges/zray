@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import get from "core/integer/index/get"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -10,7 +11,7 @@ import type { Index } from "core/integer/index/model"
 import type { Layout } from "../../types/layout"
 
 export type Input = {
-    symbols: u32?[],
+    symbols: u32[],
     symbol_types: u32[],
     type_kinds: u8[],
     layouts: Layout[],
@@ -29,7 +30,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.position < in.symbols.length,
         next: state => {
-            const symbol = in.symbols[state.position]
+            const symbol = decodeOptional(in.symbols[state.position])
 
             if (symbol != null && get({
                 index: in.index,

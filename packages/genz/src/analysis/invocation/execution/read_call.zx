@@ -11,13 +11,24 @@ export type Input = {
 export default function (in: Input): Output {
     const { expressions } = in
 
-    const payload = integers.widen(expressions.payloads[integers.widen(in.id)])
-    const first = integers.widen(expressions.call_store_first[payload])
-    const count = integers.widen(expressions.call_store_count[payload])
+    const first = integers.widen((expressions.lhs[integers.widen(in.id)] + 2))
+    const count = integers.widen(expressions.rhs[integers.widen(in.id)])
 
     return {
-        function: expressions.call_functions[payload],
-        operand: expressions.call_arguments[payload],
-        mapping: borrowU32Range(expressions.call_stores, first, count)
+        function:
+            expressions
+            .extra[integers.widen(
+                expressions.lhs[integers.widen(
+                    in.id
+                )]
+            )],
+        operand:
+            expressions
+            .extra[integers.widen(
+                expressions.lhs[integers.widen(
+                    in.id
+                )]
+            ) + 1],
+        mapping: borrowU32Range(expressions.extra, first, count)
     }
 }

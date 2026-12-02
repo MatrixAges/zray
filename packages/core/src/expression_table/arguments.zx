@@ -6,16 +6,7 @@ import { ExpressionKind } from "./kinds"
 
 import type { Expressions } from "memory/columns"
 
-export type Columns = Expressions.Pick(
-    "kinds",
-    "types",
-    "payloads",
-    "call_functions",
-    "call_arguments",
-    "sequence_first",
-    "sequence_count",
-    "sequence_items"
-)
+export type Columns = Expressions.Pick("kinds", "types", "lhs", "rhs", "extra")
 
 export type Input = {
     expressions: Columns,
@@ -42,14 +33,14 @@ export default function (in: Input): Output {
     })
 
     const kind = expression.kind
-    const payload = integers.widen(expressions.payloads[index])
+    const first = integers.widen(expressions.lhs[index])
     const call = kind == ExpressionKind.Call
 
     const items = match kind {
         ExpressionKind.Tuple => borrowU32Range(
-            expressions.sequence_items,
-            integers.widen(expressions.sequence_first[payload]),
-            integers.widen(expressions.sequence_count[payload])
+            expressions.extra,
+            first,
+            integers.widen(expressions.rhs[index])
         ),
         _ => []
     }
@@ -57,8 +48,8 @@ export default function (in: Input): Output {
     return {
         kind,
         type_id: expression.type_id,
-        callee: call ? expressions.call_functions[payload] : null,
-        operand: call ? expressions.call_arguments[payload] : null,
+        callee: call ? expressions.extra[first] : null,
+        operand: call ? expressions.extra[first + 1] : null,
         items
     }
 }

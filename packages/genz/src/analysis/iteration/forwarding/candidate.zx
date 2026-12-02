@@ -17,7 +17,7 @@ export default function (in: Input): Output {
         while: state => state.valid &&
             table.kinds[integers.widen(state.id)] == ExpressionKind.Scope,
         next: state => {
-            const payload = integers.widen(table.payloads[integers.widen(state.id)])
+            const payload = integers.widen(state.id)
 
             const next = scope({
                 table,
@@ -43,8 +43,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const payload = integers.widen(table.payloads[index])
-    const callee = integers.widen(table.call_functions[payload])
+    const callee = integers.widen(table.extra[integers.widen(table.lhs[index])])
     const output = in.source.function_outputs[callee]
 
     if (
@@ -57,13 +56,12 @@ export default function (in: Input): Output {
         return null
     }
 
-    const argument = integers.widen(table.call_arguments[payload])
+    const argument =
+        integers.widen(table.extra[integers.widen(table.lhs[index]) + 1])
 
     if (table.kinds[argument] != ExpressionKind.Reference) {
         return null
     }
 
-    const reference = integers.widen(table.payloads[argument])
-
-    return table.references[reference] == in.parameter ? candidate : null
+    return table.lhs[argument] == in.parameter ? candidate : null
 }

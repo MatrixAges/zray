@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 
 import type { Expressions } from "core/expression_table/model"
 
@@ -29,33 +30,34 @@ export default function (in: Input): Output {
         }
     }
 
-    const payload = integers.widen(in.table.payloads[in.id])
+    const first = integers.widen(in.table.lhs[in.id]) + 1
+    const count = integers.widen(in.table.rhs[in.id])
 
     const result = loop({
         table: in.table,
         symbols,
         values,
         borrows,
-        position: integers.widen(in.table.scope_first[payload]),
-        end:
-            integers.widen(in.table.scope_first[payload]) +
-            integers.widen(
-                in.table.scope_count[payload]
-            )
+        position: first,
+        end: first + count
     }, {
         while: current => current.position < current.end,
         next: current => {
             current.symbols =
                 current.symbols.push(
-                    current.table.scope_symbols[current.position]
+                    decodeOptional(
+                        current.table.extra[current.position]
+                    )
                 )[0]
             current.values =
                 current.values.push(
-                    current.table.scope_values[current.position]
+                    current.table.extra[current.position + count]
                 )[0]
             current.borrows =
                 current.borrows.push(
-                    current.table.scope_borrows[current.position]
+                    (
+                        current.table.extra[current.position + 2 * count] != 0
+                    )
                 )[0]
             current.position += 1
         }

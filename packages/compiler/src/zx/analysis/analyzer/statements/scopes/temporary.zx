@@ -21,8 +21,8 @@ export type Output = Input & {
 export default function (in: Input): Output {
     const metadata = {
         type_id: in.local.expressions.types[integers.widen(in.value)],
-        span_start: in.local.expressions.span_start[integers.widen(in.value)],
-        span_end: in.local.expressions.span_end[integers.widen(in.value)]
+        span_start: in.local.expressions.spans[integers.widen(in.value) * 2],
+        span_end: in.local.expressions.spans[integers.widen(in.value) * 2 + 1]
     }
 
     const result = bind({

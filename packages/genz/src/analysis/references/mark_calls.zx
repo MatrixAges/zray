@@ -1,27 +1,62 @@
+import integers from "std:integer"
+import rowList from "core/column_view/row_list"
 import memory from "memory"
 
-import markIds from "./mark_ids"
-
-import type { State } from "./model"
+import type { RootLayout, State } from "./model"
 
 export type Input = State & {
     bytes: u8[],
-    offset: u64
+    offset: u64,
+    layout: RootLayout
 }
 
 export type Output = State
 
 export default function (in: Input): Output {
-    const ids = memory.readColumnU32List({
-        bytes: in.bytes,
+    const { bytes, offset, layout } = in
+
+    const kinds = rowList({
+        row: bytes,
+        offset: offset + layout.kinds,
+        width: 1
+    })
+
+    const lhs = memory.readColumnU32List({
+        bytes,
         count: 1,
-        offset: in.offset,
+        offset: offset + layout.lhs,
         stride: 0
     }, 0)
 
-    return markIds({
-        ids,
+    const extra = memory.readColumnU32List({
+        bytes,
+        count: 1,
+        offset: offset + layout.extra,
+        stride: 0
+    }, 0)
+
+    return loop({
+        row: 0,
         needed: in.needed,
         count: in.count
+    }, {
+        while: state => state.row < kinds.length,
+        next: state => {
+            if (kinds[state.row] == layout.call_kind) {
+                const first = integers.widen(lhs[state.row])
+                const id = integers.widen(extra[first])
+
+                if (!state.needed[id]) {
+                    state.needed[id] = true
+                    state.count += 1
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.pick([
+            "needed",
+            "count"
+        ])
     })
 }

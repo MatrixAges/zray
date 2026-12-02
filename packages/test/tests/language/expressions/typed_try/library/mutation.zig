@@ -24,9 +24,9 @@ pub fn apply(value: *f.compiler.library.Result, mode: Mode) !void {
 
 fn expressions(allocator: std.mem.Allocator, types: *ir.TypeTable, original: ir.ExpressionTable, mode: Mode, changed: *usize) !ir.ExpressionTable {
     var values = original;
-    const operators = try allocator.dupe(@typeInfo(@TypeOf(original.binary_operators)).pointer.child, original.binary_operators);
+    const operators = try allocator.dupe(u32, original.rhs);
 
-    values.binary_operators = operators;
+    values.rhs = operators;
 
     for (0..values.count()) |index| {
         const value = values.at(index);
@@ -34,7 +34,7 @@ fn expressions(allocator: std.mem.Allocator, types: *ir.TypeTable, original: ir.
         if (mode == .guard) {
             if (value.value != .binary or value.value.binary.operator != .equal) continue;
 
-            operators[values.payloads[index]] = .NotEqual;
+            operators[index] = 7; // NotEqual in the compact expression encoding.
             changed.* += 1;
         } else {
             if (value.value != .capture) continue;

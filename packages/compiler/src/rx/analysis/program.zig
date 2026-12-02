@@ -220,9 +220,9 @@ pub const Builder = struct {
         return id;
     }
     pub fn expressionSpan(self: *const Self, id: ir.ExprId) zx.Span {
-        const index = @backingInt(id);
+        const index = @as(usize, @backingInt(id)) * 2;
 
-        return .{ .start = @intCast(self.expressions.span_start.items[index]), .end = @intCast(self.expressions.span_end.items[index]) };
+        return .{ .start = @intCast(self.expressions.spans.items[index]), .end = @intCast(self.expressions.spans.items[index + 1]) };
     }
 
     pub fn expressionType(self: *const Self, id: ir.ExprId) ir.TypeId {
@@ -283,7 +283,7 @@ pub const StoreBindings = struct {
         _ = try bind(builder, scratch.allocator(), &.{ .slots = &slots, .getters = null }, target, null);
     }
 
-    fn bind(builder: *Builder, scratch: std.mem.Allocator, source: *const Source, target: []u32, getters: ?*const GetterInput) Builder.Error!?*const GetterOutput {
+    fn bind(builder: *Builder, scratch: std.mem.Allocator, source: *const Source, target: ?[]u32, getters: ?*const GetterInput) Builder.Error!?*const GetterOutput {
         const storage = &builder.stores;
         const existing = storage.paths.items.len;
         const registered = zx.columns.view(Slots, storage.view());
@@ -291,7 +291,7 @@ pub const StoreBindings = struct {
         const input: Input = .{
             .registered = &registered,
             .source = source,
-            .count = target.len,
+            .count = if (target) |slots| slots.len else source.getters.?.count,
             .getters = getters,
         };
 
@@ -319,7 +319,8 @@ pub const StoreBindings = struct {
 
         @memcpy(storage.readable.items, slots.readable);
         @memcpy(storage.writable.items, slots.writable);
-        @memcpy(target, result.mapping);
+
+        if (target) |destination| @memcpy(destination, result.mapping);
 
         return result.getters;
     }
@@ -332,10 +333,6 @@ pub const StoreBindings = struct {
         const symbols = &builder.symbols;
 
         if (count > std.math.maxInt(u32) - symbols.count()) return error.OutOfMemory;
-        try expressions.reserveColumns(builder.allocator, &.{"stores"}, count);
-
-        const slots = expressions.stores.unusedCapacitySlice()[0..count];
-
         try expressions.reserveHeaders(builder.allocator, count);
         try builder.bindings.ensureUnusedCapacity(builder.allocator, count);
 
@@ -348,7 +345,6 @@ pub const StoreBindings = struct {
 
         const input: GetterInput = .{
             .span = &.{ .start = span.start, .end = span.end },
-            .first_payload = @intCast(expressions.stores.items.len),
             .first_symbol = @intCast(symbols.count()),
             .first_expression = @intCast(expressions.count()),
             .first_constant = cursor.counts.constants,
@@ -359,7 +355,7 @@ pub const StoreBindings = struct {
         const columns = Columns.init(getters);
         const incoming: Getters = .{ .paths = @ptrCast(&paths), .names = @ptrCast(&columns.names), .types = @ptrCast(&columns.types), .count = columns.count };
         const empty = zx.columns.view(Slots, @as(ir.StoreTable, .{}));
-        const result = (try bind(builder, fallback.allocator(), &.{ .slots = &empty, .getters = &incoming }, slots, &input)).?;
+        const result = (try bind(builder, fallback.allocator(), &.{ .slots = &empty, .getters = &incoming }, null, &input)).?;
 
         try Linker.publishSymbols(builder, result.symbols);
 
@@ -368,8 +364,6 @@ pub const StoreBindings = struct {
 
             column.appendSliceAssumeCapacity(zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(result.expressions, name)));
         }
-
-        expressions.stores.items.len += count;
 
         const size: u32 = @intCast(count);
 
@@ -391,18 +385,11 @@ const Linker = struct {
         const target = builder.symbols.view();
         const table = &program.expressions;
         const storage = &builder.expressions;
-        const base = storage.count();
-        var operand_rows: operands.Frame = .{};
-
-        operand_rows.initialize(storage, table);
-
-        var bases: LiteralBases = undefined;
-
-        inline for (literal_names) |name| @field(bases, name) = @field(storage, name).items.len;
+        const expressions = zx.columns.view(std.meta.Child(@FieldType(Request, "expressions")), table.*);
 
         const input: Request = .{
             .plan = &.{
-                .base = base,
+                .base = storage.count(),
                 .function_count = program.functions.count(),
                 .store_count = program.stores.count(),
             },
@@ -418,8 +405,9 @@ const Linker = struct {
                 .span_end = program.symbols.span_end,
                 .copy_tag = @backingInt(ir.SymbolTable.Ownership.Copy),
             },
-            .operands = &operand_rows.input,
-            .literal_bases = &bases,
+            .expressions = &expressions,
+            .base_extra = storage.extra.items.len,
+            .base_strings = storage.strings.items.len,
         };
 
         const planned = entry.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
@@ -436,22 +424,39 @@ const Linker = struct {
         }
 
         const initial = planned.initial orelse return error.InvalidModule;
-        const count: usize = @intCast(initial.count);
+        const linked = planned.linked orelse return error.InvalidModule;
+        const extra = linked.extra;
+        const strings = linked.strings;
 
-        try storage.reserveHeaders(builder.allocator, count);
+        try storage.reserveHeaders(builder.allocator, @intCast(initial.count));
+        try storage.reserveColumns(builder.allocator, &.{"extra"}, extra.len);
+        try storage.reserveColumns(builder.allocator, &.{"strings"}, strings.len);
 
-        const publication = planned.publication.?;
+        const text = storage.strings.unusedCapacitySlice()[0..strings.len];
 
-        if (publication.symbols) |rows| try publishSymbols(builder, rows);
-        try publishLiterals(builder, publication.literals);
+        try writeText(builder.allocator, text, .{ .borrowed = borrow_text, .values = strings });
 
-        if (planned.linked) |linked| {
-            try operands.publish(storage, builder.allocator, linked.columns);
+        errdefer if (!borrow_text) {
+            for (text) |value| builder.allocator.free(value);
+        };
 
-            @memcpy(storage.payloads.unusedCapacitySlice()[0..count], linked.payloads);
+        if (planned.publication.?.symbols) |rows| try publishSymbols(builder, rows);
+
+        storage.extra.appendSliceAssumeCapacity(extra);
+
+        storage.strings.items.len += strings.len;
+
+        storage.lhs.appendSliceAssumeCapacity(linked.lhs);
+        storage.rhs.appendSliceAssumeCapacity(linked.rhs);
+
+        for (initial.ranges) |range| {
+            const start: usize = @intCast(range.start);
+            const end: usize = @intCast(range.end);
+
+            storage.kinds.appendSliceAssumeCapacity(table.kinds[start..end]);
+            storage.types.appendSliceAssumeCapacity(table.types[start..end]);
+            storage.spans.appendSliceAssumeCapacity(table.spans[start * 2 .. end * 2]);
         }
-
-        commitHeaders(storage, table, initial.ranges, count);
 
         return @fromBackingInt(initial.returned);
     }
@@ -461,18 +466,6 @@ const Linker = struct {
             error.IndexOutOfBounds, error.InvalidModule => error.InvalidModule,
             else => unreachable,
         };
-    }
-    fn commitHeaders(storage: *ir.ExpressionStorage, source: *const ir.ExpressionTable, ranges: anytype, count: usize) void {
-        for (ranges) |range| {
-            const start: usize = @intCast(range.start);
-            const end: usize = @intCast(range.end);
-
-            inline for (.{ "kinds", "types", "span_start", "span_end" }) |name| {
-                @field(storage, name).appendSliceAssumeCapacity(@field(source, name)[start..end]);
-            }
-        }
-
-        storage.payloads.items.len += count;
     }
 
     /// Borrowed symbol names and string literals must live as long as the destination program.
@@ -500,30 +493,6 @@ const Linker = struct {
         }
     }
 
-    const LiteralRows = std.meta.Child(@FieldType(Publication, "literals"));
-    const LiteralBases = std.meta.Child(@FieldType(Request, "literal_bases"));
-    const literal_names = @typeInfo(LiteralBases).@"struct".field_names;
-
-    fn publishLiterals(builder: *Builder, rows: *const LiteralRows) Builder.Error!void {
-        const storage = &builder.expressions;
-
-        inline for (literal_names) |name| {
-            const values = if (comptime std.mem.eql(u8, name, "strings")) rows.strings.values else @field(rows, name);
-
-            try storage.reserveColumns(builder.allocator, &.{name}, values.len);
-        }
-
-        const strings = rows.strings.values.len;
-
-        try writeText(builder.allocator, storage.strings.unusedCapacitySlice()[0..strings], rows.strings);
-
-        inline for (literal_names) |name| {
-            if (comptime !std.mem.eql(u8, name, "strings")) @field(storage, name).appendSliceAssumeCapacity(@field(rows, name));
-        }
-
-        storage.strings.items.len += strings;
-    }
-
     fn publishSymbols(builder: *Builder, rows: anytype) Builder.Error!void {
         const storage = &builder.symbols;
         const count = rows.names.values.len;
@@ -544,59 +513,4 @@ const Linker = struct {
 
         storage.names.items.len += count;
     }
-    const operands = struct {
-        const Source = std.meta.Child(@FieldType(Request, "operands"));
-        const Metadata = std.meta.Child(@FieldType(Source, "metadata"));
-        const Column = @import("generated_rx_operand_column_index").Input;
-        const column_names = @typeInfo(Column).@"enum".field_names;
-
-        fn columnIndex(comptime name: []const u8) usize {
-            const rule = @import("generated_rx_operand_column_index");
-            var scratch = std.heap.FixedBufferAllocator.init(&.{});
-
-            return @intCast(rule.executeValue(scratch.allocator(), @field(Column, name)) catch unreachable);
-        }
-        pub const Frame = struct {
-            input: Source = undefined,
-            metadata: Metadata = undefined,
-            lengths: [column_names.len]u64 = undefined,
-            pub fn initialize(self: *Frame, storage: *zx.ir.ExpressionStorage, source: *const zx.ir.ExpressionTable) void {
-                inline for (column_names) |name| self.lengths[comptime columnIndex(name)] = @field(storage, name).items.len;
-
-                self.metadata = .{
-                    .unary = std.mem.sliceAsBytes(source.unary_operators),
-                    .binary = std.mem.sliceAsBytes(source.binary_operators),
-                    .iteration = std.mem.sliceAsBytes(source.iteration_postconditions),
-                    .collection = std.mem.sliceAsBytes(source.collection_kinds),
-                    .transform = std.mem.sliceAsBytes(source.transform_kinds),
-                    .scope = std.mem.sliceAsBytes(source.scope_borrows),
-                };
-
-                self.input = .{
-                    .data = zx.columns.pointer(@FieldType(Source, "data"), source),
-                    .metadata = &self.metadata,
-                    .lengths = &self.lengths,
-                };
-            }
-        };
-        fn publish(storage: *ir.ExpressionStorage, allocator: std.mem.Allocator, columns: anytype) std.mem.Allocator.Error!void {
-            inline for (column_names) |name| {
-                const target = &@field(storage, name);
-                const Item = std.meta.Elem(@TypeOf(target.items));
-                const values = columns[comptime columnIndex(name)];
-
-                const items: []const Item = switch (Item) {
-                    u32 => values.words orelse &.{},
-                    ?u32 => values.symbols orelse &.{},
-                    else => @ptrCast(values.bytes orelse &.{}),
-                };
-
-                if (items.len != 0) {
-                    try storage.reserveColumns(allocator, &.{name}, items.len);
-
-                    target.appendSliceAssumeCapacity(items);
-                }
-            }
-        }
-    };
 };

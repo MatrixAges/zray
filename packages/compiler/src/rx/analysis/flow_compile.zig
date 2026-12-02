@@ -147,7 +147,7 @@ fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, att
     self.types = program.types;
 
     if (loop_state == null) {
-        if (self.captures) |captures| captures.observeMapped(program.expressions.references, scope.positions);
+        if (self.captures) |captures| captures.observeMapped(program.expressions, scope.positions);
     }
 
     return program;
@@ -323,8 +323,9 @@ pub const Call = struct {
 pub const Captures = struct {
     const CaptureState = @This();
     const mark = @import("generated_rx_task_capture_mark");
-    const Marked = @FieldType(@typeInfo(@TypeOf(mark.executeState)).@"fn".param_types[1].?, "marked");
-
+    const Parameter = @typeInfo(@TypeOf(mark.executeState)).@"fn".param_types[1].?;
+    const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
+    const Marked = @FieldType(Input, "marked");
     marked: Marked,
     remaining: usize,
     pub fn init(allocator: std.mem.Allocator, types: []const zx.ir.TypeId) std.mem.Allocator.Error!CaptureState {
@@ -337,18 +338,22 @@ pub const Captures = struct {
 
         return .{ .marked = marked, .remaining = types.len };
     }
-    pub fn observeMapped(self: *CaptureState, references: []const u32, mapping: ?[]const u32) void {
-        if (self.remaining == 0 or references.len == 0) return;
+    pub fn observeMapped(self: *CaptureState, expressions: ir.ExpressionTable, mapping: ?[]const u32) void {
+        if (self.remaining == 0 or expressions.count() == 0) return;
 
         var empty = std.heap.FixedBufferAllocator.init(&.{});
+        const Kinds = @FieldType(Input, "kinds");
 
-        const result = mark.executeState(empty.allocator(), .{
-            .references = .{ .items = references, .storage = .plain },
+        const input: Input = .{
+            .kinds = .{ .items = zx.columns.slice(@FieldType(Kinds, "items"), expressions.kinds), .storage = .plain },
+            .lhs = .{ .items = expressions.lhs, .storage = .plain },
             .positions = if (mapping) |items| .{ .items = items, .storage = .plain } else null,
             .marked = self.marked,
             .remaining = self.remaining,
             .cursor = 0,
-        }) catch unreachable;
+        };
+
+        const result = mark.executeState(empty.allocator(), if (@typeInfo(Parameter) == .pointer) &input else input) catch unreachable;
 
         std.debug.assert(result.marked.items.ptr == self.marked.items.ptr);
 
@@ -706,6 +711,6 @@ pub const ParallelTask = struct {
             .body = .{ .control = zx.columns.pointer(*const ir.ControlTable, result.control), .root = @fromBackingInt(result.root) },
         };
 
-        if (parent.captures) |outer| outer.observeMapped(work.argument.expressions.references, work.selected.positions);
+        if (parent.captures) |outer| outer.observeMapped(work.argument.expressions, work.selected.positions);
     }
 };

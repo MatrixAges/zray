@@ -2,14 +2,6 @@ import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
 
-export type ExpressionRow = {
-    kind: u8,
-    payload: u32,
-    type_id: u32,
-    start: u64,
-    end: u64
-}
-
 export type Span = {
     start: u64,
     end: u64
@@ -24,20 +16,7 @@ export type Prefix = {
 
 export type SymbolColumns = Symbols.Omit("names")
 
-export type ExpressionColumns = Expressions.Pick(
-    "kinds",
-    "types",
-    "span_start",
-    "span_end",
-    "payloads",
-    "references",
-    "projection_targets",
-    "projection_indices",
-    "optional_values",
-    "sequence_first",
-    "sequence_count",
-    "sequence_items"
-)
+export type ExpressionColumns = Expressions.Omit("strings")
 
 export type ConstantColumns = Control.Pick(
     "statement_kinds",

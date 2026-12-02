@@ -1,5 +1,7 @@
+import decodeOptional from "core/expression_table/decode/optional"
+
 export type Input = {
-    items: u32?[],
+    items: u32[],
     first: u64,
     count: u64
 }
@@ -15,7 +17,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.position < in.first + in.count,
         next: state => {
-            state.items = state.items.push(in.items[state.position])[0]
+            state.items =
+                state.items.push(decodeOptional(in.items[state.position]))[0]
             state.position += 1
         },
         return: state => state.items

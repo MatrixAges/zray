@@ -6,8 +6,7 @@ export default function (in: Input): Output {
     const { call_id, expressions } = in
 
     const row = integers.widen(call_id)
-    const payload = integers.widen(expressions.payloads[row])
-    const operand = expressions.call_arguments[payload]
+    const operand = expressions.extra[integers.widen(expressions.lhs[row]) + 1]
 
     return {
         ...in.omit(["expressions"]),

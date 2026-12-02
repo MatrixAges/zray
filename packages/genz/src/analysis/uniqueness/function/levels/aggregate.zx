@@ -18,12 +18,11 @@ export type Output = Request?
 export default function (in: Input): Output {
     const expressions = in.body.expressions
     const node = integers.widen(in.node)
-    const payload = integers.widen(expressions.payloads[node])
     const object = expressions.kinds[node] == ExpressionKind.Object
 
     const count = match {
-        object => expressions.object_count[payload],
-        _ => expressions.sequence_count[payload]
+        object => expressions.rhs[node],
+        _ => expressions.rhs[node]
     }
 
     if (count == 0) {
@@ -63,16 +62,14 @@ export default function (in: Input): Output {
     const target: u32? = match {
         object => objectMember({
             expressions,
-            first: expressions.object_first[payload],
+            first: (expressions.lhs[node] + 1),
             count,
             index
         }),
         index < count => expressions
-            .sequence_items[
-                integers.widen(
-                    expressions.sequence_first[payload]
-                ) + integers.widen(index)
-            ],
+            .extra[integers.widen(
+                expressions.lhs[node]
+            ) + integers.widen(index)],
         _ => null
     }
 

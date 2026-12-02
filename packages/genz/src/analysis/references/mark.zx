@@ -1,3 +1,5 @@
+import calls from "core/expression_table/calls"
+
 import markIds from "./mark_ids"
 
 import type { Body, State } from "./model"
@@ -12,7 +14,11 @@ export default function (in: Input): Output {
     const { body } = in
 
     const direct = markIds({
-        ids: body.expressions.call_functions,
+        ids: calls(body.expressions.pick([
+            "kinds",
+            "lhs",
+            "extra"
+        ])),
         needed: in.needed,
         count: in.count
     })
@@ -27,7 +33,11 @@ export default function (in: Input): Output {
             const contract = body.contracts.expressions[state.row]
 
             const next = markIds({
-                ids: contract.call_functions,
+                ids: calls(contract.pick([
+                    "kinds",
+                    "lhs",
+                    "extra"
+                ])),
                 needed: state.needed,
                 count: state.count
             })

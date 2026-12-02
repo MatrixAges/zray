@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeU64 from "core/expression_table/decode/u64"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -14,13 +16,22 @@ export default function (in: Input): Output {
     const payload = integers.widen(in.payload)
     const expressions = in.expressions
 
-    if (expressions.collection_kinds[payload] != CollectionKind.Splice) {
+    if (
+        decodeCollectionKind(
+            expressions.extra[integers.widen(
+                expressions.lhs[payload]
+            )]
+        ) != CollectionKind.Splice
+    ) {
         return false
     }
 
-    const first = integers.widen(expressions.collection_first[payload])
-    const start = integers.widen(expressions.collection_arguments[first])
+    const first = integers.widen((expressions.lhs[payload] + 2))
+    const start = integers.widen(expressions.extra[first])
 
     return expressions.kinds[start] == ExpressionKind.Integer &&
-        expressions.integers[integers.widen(expressions.payloads[start])] == 0
+        decodeU64({
+            lo: expressions.lhs[start],
+            hi: expressions.rhs[start]
+        }) == 0
 }

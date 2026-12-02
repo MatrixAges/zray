@@ -1,4 +1,11 @@
-import { CollectionKind, TransformKind } from "core/expression_table/kinds"
+import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import {
+    CollectionKind,
+    ExpressionKind,
+    TransformKind
+} from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
@@ -7,10 +14,18 @@ export type Input = Expressions
 export type Output = bool
 
 export default function (in: Input): Output {
-    const mutates = in.update_targets.length > 0 ||
-        in.collection_kinds.some(kind => kind != CollectionKind.Slice)
-
-    return in.call_functions.length > 0 ||
-        mutates ||
-        in.transform_kinds.some(kind => kind == TransformKind.Map)
+    return in.kinds.some(
+        (kind, row) => match kind {
+            ExpressionKind.Call => true,
+            ExpressionKind.ListUpdate => true,
+            ExpressionKind.ListOperation =>
+                decodeCollectionKind(in.extra[integers.widen(
+                    in.lhs[row]
+                )]) != CollectionKind.Slice,
+            ExpressionKind.Transform =>
+                decodeTransformKind(in.extra[integers.widen(in.lhs[row])]) ==
+                TransformKind.Map,
+            _ => false
+        }
+    )
 }

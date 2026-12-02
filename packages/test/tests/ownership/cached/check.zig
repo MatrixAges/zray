@@ -44,21 +44,21 @@ pub fn allocated(allocator: std.mem.Allocator, case: Case) !void {
     }
 
     var program = analyzed.value.ir;
-    const values = try allocator.dupe(u32, program.expressions.object_field_values);
+    const values = try allocator.dupe(u32, program.expressions.extra);
 
     defer allocator.free(values);
 
-    const targets = try allocator.dupe(u32, program.expressions.projection_targets);
+    const targets = try allocator.dupe(u32, program.expressions.lhs);
 
     defer allocator.free(targets);
 
-    const indices = try allocator.dupe(u32, program.expressions.projection_indices);
+    const indices = try allocator.dupe(u32, program.expressions.rhs);
 
     defer allocator.free(indices);
 
-    program.expressions.object_field_values = values;
-    program.expressions.projection_targets = targets;
-    program.expressions.projection_indices = indices;
+    program.expressions.extra = values;
+    program.expressions.lhs = targets;
+    program.expressions.rhs = indices;
 
     var selected: ?usize = null;
 
@@ -68,16 +68,17 @@ pub fn allocated(allocator: std.mem.Allocator, case: Case) !void {
         if (expression.value == .object and expression.value.object.evaluation.len == 1 and expression.value.object.fields.len == 2) selected = index;
     }
 
-    const payload = program.expressions.payloads[selected orelse return error.MissingSpread];
-    const first = program.expressions.object_first[payload];
-    const fields = values[first..][0..2];
+    const row = selected orelse return error.MissingSpread;
+    const count = program.expressions.rhs[row];
+    const first = @as(usize, program.expressions.lhs[row]) + 1 + count;
+    const fields = values[first..][0..count];
 
     switch (case.mutation) {
         .none => {},
         .duplicate_id => fields[1] = fields[0],
         .duplicate_path => {
             const projection = program.expression(@fromBackingInt(fields[0])).value.field;
-            const second = program.expressions.payloads[fields[1]];
+            const second = fields[1];
             targets[second] = @backingInt(projection.target);
             indices[second] = projection.index;
         },

@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind } from "core/expression_table/kinds"
 
 import { buffer_slot, splice_retained_slot } from "../../../flow/body/const"
@@ -11,13 +12,12 @@ export default function (in: Input): Output {
     const expressions = in.body.expressions
     const request = in.request
     const node = integers.widen(request.node)
-    const payload = integers.widen(expressions.payloads[node])
-    const target = expressions.collection_targets[payload]
+    const target = expressions.extra[integers.widen(expressions.lhs[node]) + 1]
 
     if (request.slot != buffer_slot) {
         const retained = request.slot == splice_retained_slot && prefix({
             expressions,
-            payload: expressions.payloads[node]
+            payload: integers.narrow(node)
         })
 
         return match {
@@ -30,7 +30,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const operation = expressions.collection_kinds[payload]
+    const operation =
+        decodeCollectionKind(
+            expressions.extra[integers.widen(
+                expressions.lhs[node]
+            )]
+        )
 
     if (operation == CollectionKind.Splice || operation == CollectionKind.Slice) {
         return {

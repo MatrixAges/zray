@@ -21,10 +21,10 @@ export default function (in: Input): Output {
     const { table, types } = in
 
     const row = integers.widen(in.candidate)
-    const object = integers.widen(table.payloads[row])
     const object_type = table.types[row]
-    const first = integers.widen(table.object_first[object])
-    const end = first + integers.widen(table.object_count[object])
+    const first = integers.widen((table.lhs[row] + 1))
+    const count = integers.widen(table.rhs[row])
+    const end = first + count
     const empty: Column[] = []
     const absent: u32[]? = null
 
@@ -36,8 +36,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.valid && state.row < end,
         next: state => {
-            const field = table.object_field_indices[state.row]
-            const value = table.object_field_values[state.row]
+            const field = table.extra[state.row]
+            const value = table.extra[state.row + count]
 
             const unchanged = projection({
                 table,
@@ -101,8 +101,10 @@ export default function (in: Input): Output {
         return null
     }
 
-    const evaluation = integers.widen(table.object_evaluation_first[object])
-    const limit = evaluation + integers.widen(table.object_evaluation_count[object])
+    const evaluation = integers.widen((table.lhs[row] + 1 + 2 * table.rhs[row]))
+
+    const limit =
+        evaluation + integers.widen(table.extra[integers.widen(table.lhs[row])])
 
     const ordered = loop({
         row: evaluation,
@@ -111,7 +113,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.valid && state.row < limit,
         next: state => {
-            const value = table.object_evaluation_values[state.row]
+            const value = table.extra[state.row]
             const changed = found.columns.filter(item => item.value == value)[0]
 
             if (changed.length == 1) {

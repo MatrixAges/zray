@@ -16,8 +16,7 @@ export type Output = Update
 
 export default function (in: Input): Output {
     const expressions = in.buffer.table
-    const payload = integers.widen(expressions.payloads[integers.widen(in.id)])
-    const target = expressions.update_targets[payload]
+    const target = expressions.rhs[integers.widen(in.id)]
     const source_type = expressions.types[integers.widen(target)]
     const source_index = integers.widen(source_type)
     const elements = in.ast.elements
@@ -39,8 +38,20 @@ export default function (in: Input): Output {
         shared: in.shared,
         source_type,
         target,
-        index: expressions.update_indices[payload],
-        value: expressions.update_values[payload],
+        index:
+            expressions
+            .extra[integers.widen(
+                expressions.lhs[integers.widen(
+                    in.id
+                )]
+            )],
+        value:
+            expressions
+            .extra[integers.widen(
+                expressions.lhs[integers.widen(
+                    in.id
+                )]
+            ) + 1],
         buffer: {
             ...in.buffer,
             types: elements.types,

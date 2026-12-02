@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeU64 from "core/expression_table/decode/u64"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -15,30 +16,57 @@ export default function (in: Input): Output {
     const expressions = in.expressions
     const left = expressions.kinds[in.left]
     const right = expressions.kinds[in.right]
-    const a = integers.widen(expressions.payloads[in.left])
-    const b = integers.widen(expressions.payloads[in.right])
+    const a = in.left
+    const b = in.right
 
     if (left != right) {
         return match {
             left == ExpressionKind.Integer =>
-                expressions.integers[a] == 0 && right == ExpressionKind.NegativeInteger &&
-                expressions.negative_integers[b] == 0,
+                decodeU64({
+                    lo: expressions.lhs[a],
+                    hi: expressions.rhs[a]
+                }) == 0 && right == ExpressionKind.NegativeInteger &&
+                decodeU64({
+                    lo: expressions.lhs[b],
+                    hi: expressions.rhs[b]
+                }) == 0,
             right == ExpressionKind.Integer =>
-                expressions.integers[b] == 0 && left == ExpressionKind.NegativeInteger &&
-                expressions.negative_integers[a] == 0,
+                decodeU64({
+                    lo: expressions.lhs[b],
+                    hi: expressions.rhs[b]
+                }) == 0 && left == ExpressionKind.NegativeInteger &&
+                decodeU64({
+                    lo: expressions.lhs[a],
+                    hi: expressions.rhs[a]
+                }) == 0,
             _ => false
         }
     }
 
     return match left {
-        ExpressionKind.Integer => expressions.integers[a] == expressions.integers[b],
+        ExpressionKind.Integer => decodeU64({
+            lo: expressions.lhs[a],
+            hi: expressions.rhs[a]
+        }) == decodeU64({
+            lo: expressions.lhs[b],
+            hi: expressions.rhs[b]
+        }),
         ExpressionKind.NegativeInteger =>
-            expressions.negative_integers[a] == expressions.negative_integers[b],
-        ExpressionKind.Boolean => expressions.booleans[a] == expressions.booleans[b],
-        ExpressionKind.String => expressions.strings[a] == expressions.strings[b],
+            decodeU64({
+                lo: expressions.lhs[a],
+                hi: expressions.rhs[a]
+            }) == decodeU64({
+                lo: expressions.lhs[b],
+                hi: expressions.rhs[b]
+            }),
+        ExpressionKind.Boolean =>
+            (expressions.lhs[a] == 1) == (expressions.lhs[b] == 1),
+        ExpressionKind.String =>
+            expressions.strings[integers.widen(expressions.lhs[a])] ==
+            expressions.strings[integers.widen(expressions.lhs[b])],
         ExpressionKind.EnumValue =>
-            expressions.enumerations[a] == expressions.enumerations[b],
-        ExpressionKind.ErrorValue => expressions.errors[a] == expressions.errors[b],
+            expressions.lhs[a] == expressions.lhs[b],
+        ExpressionKind.ErrorValue => expressions.lhs[a] == expressions.lhs[b],
         _ => false
     }
 }

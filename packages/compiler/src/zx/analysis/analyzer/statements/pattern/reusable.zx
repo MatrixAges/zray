@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         next: state => {
             const index = integers.widen(state.value)
             const kind = in.expressions.kinds[index]
-            const payload = integers.widen(in.expressions.payloads[index])
+            const payload = index
 
             if (kind == ExpressionKind.Reference) {
                 state.valid = true
@@ -28,9 +28,9 @@ export default function (in: Input): Output {
             } else if (
                 kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
             ) {
-                state.value = in.expressions.projection_targets[payload]
+                state.value = in.expressions.lhs[payload]
             } else if (kind == ExpressionKind.OptionalValue) {
-                state.value = in.expressions.optional_values[payload]
+                state.value = in.expressions.lhs[payload]
             } else {
                 state.done = true
             }

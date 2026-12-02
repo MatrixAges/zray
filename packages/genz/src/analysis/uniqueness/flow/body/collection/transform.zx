@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { TransformKind } from "core/expression_table/kinds"
 
 import { buffer_slot } from "../const"
@@ -12,11 +14,23 @@ export default function (in: Input): Output {
     const body = in.context.body
     const expressions = body.expressions
     const node = integers.widen(in.point.node)
-    const payload = integers.widen(expressions.payloads[node])
     const contents = in.context.contents
-    const operation = expressions.transform_kinds[payload]
-    const target = expressions.transform_targets[payload]
-    const initial = expressions.transform_initials[payload]
+
+    const operation =
+        decodeTransformKind(
+            expressions.extra[integers.widen(
+                expressions.lhs[node]
+            )]
+        )
+
+    const target = expressions.extra[integers.widen(expressions.lhs[node]) + 1]
+
+    const initial =
+        decodeOptional(
+            expressions.extra[integers.widen(
+                expressions.lhs[node]
+            ) + 3]
+        )
 
     if (operation == TransformKind.Reduce && initial != null) {
         const queue = push({
@@ -34,7 +48,11 @@ export default function (in: Input): Output {
                 queue: queue,
                 first: body.prepared.first,
                 point: {
-                    node: expressions.transform_bodies[payload],
+                    node:
+                        expressions
+                        .extra[integers.widen(
+                            expressions.lhs[node]
+                        ) + 2],
                     slot: in.point.slot
                 }
             })
@@ -47,7 +65,8 @@ export default function (in: Input): Output {
             queue: whole({
                 queue: in.state.queue,
                 first: body.prepared.first,
-                node: expressions.transform_bodies[payload]
+                node: expressions.extra[integers.widen(expressions.lhs[node]) +
+                    2]
             })
         }
     }

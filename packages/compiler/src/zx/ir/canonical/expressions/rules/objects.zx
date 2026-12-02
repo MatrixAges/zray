@@ -13,7 +13,7 @@ export type Output = bool
 export default function (in: Input): Output {
     const context = in.context
     const expressions = context.expressions
-    const count = integers.widen(expressions.object_count[in.payload])
+    const count = integers.widen(expressions.rhs[in.payload])
     const type_index = integers.widen(in.type_id)
 
     if (
@@ -27,8 +27,15 @@ export default function (in: Input): Output {
 
     const evaluation = loop({
         context,
-        first: integers.widen(expressions.object_evaluation_first[in.payload]),
-        count: integers.widen(expressions.object_evaluation_count[in.payload]),
+        first:
+            integers.widen(expressions.lhs[in.payload]) + 1 +
+            2 * integers.widen(expressions.rhs[in.payload]),
+        count:
+            integers.widen(
+                expressions.extra[integers.widen(
+                    expressions.lhs[in.payload]
+                )]
+            ),
         index: 0,
         valid: true
     }, {
@@ -37,9 +44,7 @@ export default function (in: Input): Output {
             const context = current.context
             const item =
                 integers.widen(
-                    context.expressions
-                        .object_evaluation_values[current.first +
-                            current.index]
+                    context.expressions.extra[current.first + current.index]
                 )
 
             current.valid =
@@ -60,7 +65,7 @@ export default function (in: Input): Output {
 
     return loop({
         context,
-        first: integers.widen(expressions.object_first[in.payload]),
+        first: integers.widen(expressions.lhs[in.payload]) + 1,
         type_first: integers.widen(context.table.first[type_index]),
         count,
         index: 0,
@@ -72,13 +77,13 @@ export default function (in: Input): Output {
             const position = current.first + current.index
             const field =
                 integers.widen(
-                    context.expressions.object_field_indices[position]
+                    context.expressions.extra[position]
                 )
 
             if (field >= current.count || !typed({
                 expressions: context.expressions,
                 index: context.index,
-                id: context.expressions.object_field_values[position],
+                id: context.expressions.extra[position + current.count],
                 type_id:
                     context.table.field_types[current.type_first +
                         field]
@@ -86,7 +91,7 @@ export default function (in: Input): Output {
                 current.valid = false
             } else {
                 const duplicate = loop({
-                    indices: context.expressions.object_field_indices,
+                    indices: context.expressions.extra,
                     first: current.first,
                     limit: current.index,
                     field,

@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
 
 import type { Closure as Input, Repetition } from "./closure_model"
@@ -17,30 +19,59 @@ export default function (in: Input): Output {
             const expressions = in.context.body.expressions
             const owner = in.repeated[state.index]
             const node = integers.widen(owner)
-            const payload = integers.widen(expressions.payloads[node])
-
             if (expressions.kinds[node] == ExpressionKind.Iteration) {
                 state.values = state.values.push({
                     owner,
-                    initial: expressions.iteration_initials[payload],
-                    body: expressions.iteration_bodies[payload],
-                    parameter: expressions.iteration_parameters[payload],
-                    condition: expressions.iteration_condition_parameters[payload]
+                    initial:
+                        expressions.extra[integers.widen(
+                            expressions.lhs[node]
+                        )],
+                    body:
+                        expressions
+                        .extra[integers.widen(
+                            expressions.lhs[node]
+                        ) + 5],
+                    parameter:
+                        expressions
+                        .extra[integers.widen(
+                            expressions.lhs[node]
+                        ) + 2],
+                    condition:
+                        expressions
+                        .extra[integers.widen(
+                            expressions.lhs[node]
+                        ) + 1]
                 })[0]
             } else if (
                 expressions.kinds[node] == ExpressionKind.Transform &&
-                    expressions.transform_kinds[payload] == TransformKind.Reduce
+                    decodeTransformKind(
+                        expressions.extra[integers.widen(
+                            expressions.lhs[node]
+                        )]
+                    ) == TransformKind.Reduce
             ) {
-                const initial = expressions.transform_initials[payload]
+                const initial =
+                    decodeOptional(
+                        expressions
+                            .extra[integers.widen(
+                                expressions.lhs[node]
+                            ) + 3]
+                    )
 
                 if (initial != null) {
                     state.values = state.values.push({
                         owner,
                         initial,
-                        body: expressions.transform_bodies[payload],
+                        body:
+                            expressions
+                            .extra[integers.widen(
+                                expressions.lhs[node]
+                            ) + 2],
                         parameter: expressions
-                            .transform_parameters[integers.widen(
-                                expressions.transform_first[payload]
+                            .extra[integers.widen(
+                                (
+                                    expressions.lhs[node] + 4
+                                )
                             )],
                         condition: null
                     })[0]

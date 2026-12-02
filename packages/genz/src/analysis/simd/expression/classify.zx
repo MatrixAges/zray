@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import {
     ExpressionKind,
     UnaryOperator,
@@ -35,7 +37,6 @@ export default function (in: Input): Output {
 
     const expressions = in.expressions
     const subject = integers.widen(source)
-    const payload = integers.widen(expressions.payloads[subject])
 
     const initial: Output = {
         operation: Operation.Invalid,
@@ -79,12 +80,12 @@ export default function (in: Input): Output {
 
     if (
         tag == ExpressionKind.Unary &&
-            expressions.unary_operators[payload] == UnaryOperator.Negate
+            decodeUnaryOperator(expressions.rhs[subject]) == UnaryOperator.Negate
     ) {
         return {
             ...initial,
             operation: Operation.Negate,
-            left: expressions.unary_operands[payload]
+            left: expressions.lhs[subject]
         }
     }
 
@@ -92,7 +93,7 @@ export default function (in: Input): Output {
         return initial
     }
 
-    const operation = match expressions.binary_operators[payload] {
+    const operation = match decodeBinaryOperator(expressions.rhs[subject]) {
         BinaryOperator.Add => Operation.Add,
         BinaryOperator.Subtract => Operation.Subtract,
         BinaryOperator.Multiply => Operation.Multiply,
@@ -103,7 +104,7 @@ export default function (in: Input): Output {
     return {
         ...initial,
         operation: operation,
-        left: expressions.binary_left[payload],
-        right: expressions.binary_right[payload]
+        left: expressions.extra[integers.widen(expressions.lhs[subject])],
+        right: expressions.extra[integers.widen(expressions.lhs[subject]) + 1]
     }
 }

@@ -21,11 +21,10 @@ export default function (in: Input): Output {
     const { expressions } = in
 
     const row = integers.widen(in.id)
-    const payload = integers.widen(expressions.payloads[row])
 
     return {
-        test: expressions.conditional_conditions[payload],
-        yes: expressions.conditional_yes[payload],
-        no: expressions.conditional_no[payload]
+        test: expressions.rhs[row],
+        yes: expressions.extra[integers.widen(expressions.lhs[row])],
+        no: expressions.extra[integers.widen(expressions.lhs[row]) + 1]
     }
 }

@@ -22,11 +22,12 @@ export default function (in: Input): Output {
         return empty
     }
 
-    const payload = integers.widen(in.table.payloads[in.id])
-
     const type_id =
-        in.table.types[integers.widen(
-            in.table.iteration_initials[payload]
+        in.table
+        .types[integers.widen(
+            in.table.extra[integers.widen(
+                in.table.lhs[in.id]
+            )]
         )]
 
     if (!supported({
@@ -40,7 +41,7 @@ export default function (in: Input): Output {
     }
 
     return [
-        in.table.iteration_conditions[payload],
-        in.table.iteration_bodies[payload]
+        in.table.extra[integers.widen(in.table.lhs[in.id]) + 4],
+        in.table.extra[integers.widen(in.table.lhs[in.id]) + 5]
     ]
 }

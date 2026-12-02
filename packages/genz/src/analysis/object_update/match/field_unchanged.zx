@@ -26,10 +26,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    const payload = integers.widen(expressions.payloads[node])
-
     if (
-        expressions.projection_indices[payload] !=
+        expressions.rhs[node] !=
             in.field_index
     ) {
         return false
@@ -42,7 +40,7 @@ export default function (in: Input): Output {
         return false
     }
 
-    const target_id = expressions.projection_targets[payload]
+    const target_id = expressions.lhs[node]
 
     return samePath({
         expressions,

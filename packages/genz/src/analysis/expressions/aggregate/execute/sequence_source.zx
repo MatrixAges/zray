@@ -26,12 +26,7 @@ export type Sequence = {
 }
 
 export type SequenceColumns = Expressions.Pick(
-    "payloads",
-    "types",
-    "kinds",
-    "sequence_first",
-    "sequence_count",
-    "sequence_items"
+    "types", "kinds", "lhs", "rhs", "extra"
 )
 
 export type Input =
@@ -48,9 +43,8 @@ export type Output = Sequence
 export default function (in: Input): Output {
     const { expressions } = in
 
-    const payload = integers.widen(expressions.payloads[integers.widen(in.id)])
-    const first = integers.widen(expressions.sequence_first[payload])
-    const count = integers.widen(expressions.sequence_count[payload])
+    const first = integers.widen(expressions.lhs[integers.widen(in.id)])
+    const count = integers.widen(expressions.rhs[integers.widen(in.id)])
 
     const selected = in.kind == ExpressionKind.Tuple &&
         in.active && in.selected[integers.widen(in.type_id)]
@@ -72,7 +66,7 @@ export default function (in: Input): Output {
         layout: false,
         selected,
         unboxed,
-        items: expressions.sequence_items,
+        items: expressions.extra,
         first_item: first,
         item_count: count
     }

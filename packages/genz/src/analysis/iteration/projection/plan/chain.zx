@@ -16,10 +16,8 @@ export default function (in: Input): Output {
         next: state => {
             const id = integers.widen(state.id)
             const kind = in.table.kinds[id]
-            const payload = integers.widen(in.table.payloads[id])
-
             if (kind == ExpressionKind.Reference) {
-                state.valid = in.table.references[payload] == in.symbol
+                state.valid = in.table.lhs[id] == in.symbol
                 state.active = false
             } else {
                 state.nodes = state.nodes.push(state.id)[0]
@@ -27,11 +25,11 @@ export default function (in: Input): Output {
                 if (
                     kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
                 ) {
-                    state.id = in.table.projection_targets[payload]
+                    state.id = in.table.lhs[id]
                 } else if (kind == ExpressionKind.Index) {
-                    state.id = in.table.index_targets[payload]
+                    state.id = in.table.lhs[id]
                 } else if (kind == ExpressionKind.Length) {
-                    state.id = in.table.lengths[payload]
+                    state.id = in.table.lhs[id]
                 } else {
                     state.active = false
                     state.valid = false

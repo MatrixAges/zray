@@ -20,7 +20,9 @@ export default function (in: Input): Output {
         if (in.target != Kind.Task || !typed({
             expressions,
             index: context.index,
-            id: expressions.task_bodies[in.payload],
+            id: expressions.extra[integers.widen(
+                expressions.lhs[in.payload]
+            )],
             type_id: table.first[integers.widen(in.type_id)]
         })) {
             return false
@@ -28,8 +30,8 @@ export default function (in: Input): Output {
 
         return loop({
             context,
-            first: integers.widen(expressions.task_capture_first[in.payload]),
-            count: integers.widen(expressions.task_capture_count[in.payload]),
+            first: integers.widen(expressions.lhs[in.payload]) + 1,
+            count: integers.widen(expressions.rhs[in.payload]),
             index: 0,
             valid: true
         }, {
@@ -37,7 +39,7 @@ export default function (in: Input): Output {
             next: current => {
                 const context = current.context
                 const symbol =
-                    context.expressions.task_captures[current.first + current.index]
+                    context.expressions.extra[current.first + current.index]
                 const symbol_index = integers.widen(symbol)
 
                 if (
@@ -52,7 +54,7 @@ export default function (in: Input): Output {
                     current.valid = false
                 } else {
                     const duplicate = loop({
-                        captures: context.expressions.task_captures,
+                        captures: context.expressions.extra,
                         first: current.first,
                         limit: current.index,
                         symbol,
@@ -80,9 +82,9 @@ export default function (in: Input): Output {
     }
 
     const child = match in.kind {
-        ExpressionKind.AwaitTask => expressions.awaits[in.payload],
-        ExpressionKind.CancelTask => expressions.cancellations[in.payload],
-        _ => expressions.captures[in.payload]
+        ExpressionKind.AwaitTask => expressions.lhs[in.payload],
+        ExpressionKind.CancelTask => expressions.lhs[in.payload],
+        _ => expressions.lhs[in.payload]
     }
 
     const child_index = integers.widen(child)

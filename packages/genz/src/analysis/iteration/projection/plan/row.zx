@@ -19,16 +19,15 @@ export default function (in: Input): Output {
     const source = in.source
     const id = integers.widen(in.id)
     const expression_kind = source.table.kinds[id]
-    const payload = integers.widen(source.table.payloads[id])
     const type_id = source.table.types[id]
 
     if (
         expression_kind == ExpressionKind.Field ||
             expression_kind == ExpressionKind.TupleField
     ) {
-        const parent = integers.widen(source.table.projection_targets[payload])
+        const parent = integers.widen(source.table.lhs[id])
         const parent_type = integers.widen(source.table.types[parent])
-        const member = integers.widen(source.table.projection_indices[payload])
+        const member = integers.widen(source.table.rhs[id])
 
         const name = match expression_kind {
             ExpressionKind.Field => bytes.fromText(
@@ -62,8 +61,8 @@ export default function (in: Input): Output {
     }
 
     const parent = match expression_kind {
-        ExpressionKind.Index => source.table.index_targets[payload],
-        _ => source.table.lengths[payload]
+        ExpressionKind.Index => source.table.lhs[id],
+        _ => source.table.lhs[id]
     }
 
     const parent_type = integers.widen(source.table.types[integers.widen(parent)])
@@ -75,7 +74,7 @@ export default function (in: Input): Output {
         return {
             operation: Operation.Index,
             requirement: Requirement.Expression,
-            value: source.table.index_values[payload],
+            value: source.table.rhs[id],
             name: [],
             buffered,
             fresh: fresh_name_count

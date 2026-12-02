@@ -29,7 +29,9 @@ export default function (in: Input): Output {
                     subject:
                         integers.widen(
                             in.machine.program.expressions
-                                .iteration_initials[in.payload]
+                                .extra[integers.widen(
+                                    in.machine.program.expressions.lhs[in.payload]
+                                )]
                         ),
                     moving: true,
                     index: 0
@@ -64,7 +66,9 @@ export default function (in: Input): Output {
                 subject:
                     integers.widen(
                         in.machine.program.expressions
-                            .transform_targets[in.payload]
+                            .extra[integers.widen(
+                                in.machine.program.expressions.lhs[in.payload]
+                            ) + 1]
                     ),
                 moving: false,
                 index: 0

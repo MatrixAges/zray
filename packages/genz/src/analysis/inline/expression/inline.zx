@@ -22,9 +22,7 @@ export default function (in: Input): Output {
 
     const callee =
         integers.widen(
-            table.call_functions[integers.widen(
-                table.payloads[id]
-            )]
+            table.extra[integers.widen(table.lhs[id])]
         )
 
     const functions = state.program.functions
@@ -72,8 +70,8 @@ export default function (in: Input): Output {
         id: root == null ? 0 : integers.widen(root) + 1,
         b: 0,
         c: integers.widen(functions.output_types[callee]),
-        d: table.span_start[id],
-        e: table.span_end[id]
+        d: table.spans[id * 2],
+        e: table.spans[id * 2 + 1]
     }
 
     return {

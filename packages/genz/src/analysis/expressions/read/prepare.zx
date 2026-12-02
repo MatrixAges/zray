@@ -14,25 +14,12 @@ export default function (in: Input): Output {
     const row = integers.widen(in.row)
     const type_id = expressions.types[row]
 
-    const payload = match action {
-        ReadAction.Empty => 0,
-        _ => integers.widen(expressions.payloads[row])
-    }
-
-    const operand = match action {
-        ReadAction.Wrap => expressions.some[payload],
-        ReadAction.Unwrap => expressions.optional_values[payload],
-        ReadAction.Field => expressions.projection_targets[payload],
-        ReadAction.TupleField => expressions.projection_targets[payload],
-        ReadAction.Index => expressions.index_targets[payload],
-        ReadAction.Length => expressions.lengths[payload],
-        _ => 0
-    }
+    const operand = action == ReadAction.Empty ? 0 : expressions.lhs[row]
 
     const detail: u32? = match action {
-        ReadAction.Field => expressions.projection_indices[payload],
-        ReadAction.TupleField => expressions.projection_indices[payload],
-        ReadAction.Index => expressions.index_values[payload],
+        ReadAction.Field => expressions.rhs[row],
+        ReadAction.TupleField => expressions.rhs[row],
+        ReadAction.Index => expressions.rhs[row],
         _ => null
     }
 

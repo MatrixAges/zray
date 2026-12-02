@@ -1,8 +1,10 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
 
 export type Input = {
-    references: u32[],
+    kinds: ExpressionKind[],
+    lhs: u32[],
     positions?: u32[],
     marked: bool[],
     remaining: u64,
@@ -17,11 +19,12 @@ export type Output = {
 export default function (in: Input): Output {
     return loop(in, {
         while: state => state.remaining != 0 &&
-            state.cursor < state.references.length,
+            state.cursor < state.kinds.length,
         next: state => {
-            const symbol = state.references[state.cursor]
+            const row = state.cursor
+            const symbol = state.lhs[row]
 
-            if (symbol != 0) {
+            if (state.kinds[row] == ExpressionKind.Reference && symbol != 0) {
                 const index = integers.widen(symbol - 1)
                 const positions = state.positions
                 const position = match {

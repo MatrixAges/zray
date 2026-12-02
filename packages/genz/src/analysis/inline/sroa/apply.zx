@@ -43,9 +43,8 @@ export default function (in: Input): Output {
     }
 
     const exprs = in.state.tables.expressions
-    const arg_payload = integers.widen(exprs.payloads[in.argument])
-    const arg_first = integers.widen(exprs.object_first[arg_payload])
-    const arg_count = integers.widen(exprs.object_count[arg_payload])
+    const arg_first = integers.widen((exprs.lhs[in.argument] + 1))
+    const arg_count = integers.widen(exprs.rhs[in.argument])
     const empty_symbols: u32?[] = []
 
     const created = loop({
@@ -64,9 +63,8 @@ export default function (in: Input): Output {
             if (state.used[state.pos]) {
                 const val =
                     integers.widen(
-                        state.exprs.object_field_values[
-                            state.arg_first + state.pos
-                        ]
+                        state.exprs
+                            .extra[state.arg_first + state.pos + state.arg_count]
                     )
 
                 const made = append({
@@ -102,20 +100,17 @@ export default function (in: Input): Output {
 
             if (sym != null) {
                 const id = state.matches[state.pos]
-                const ref_payload =
-                    integers.narrow(state.expressions.references.length)
-
                 state.expressions = {
                     ...state.expressions,
                     kinds: state.expressions.kinds.with(
                         id,
                         ExpressionKind.Reference
                     ),
-                    payloads: state.expressions.payloads.with(
+                    lhs: state.expressions.lhs.with(
                         id,
-                        ref_payload
+                        sym
                     ),
-                    references: state.expressions.references.push(sym)[0]
+                    rhs: state.expressions.rhs.with(id, 0)
                 }
                 state.costs = state.costs.with(id, 1)
             }
@@ -150,9 +145,7 @@ export default function (in: Input): Output {
             current.pos -= 1
 
             const val =
-                current.exprs.object_field_values[
-                    current.arg_first + current.pos
-                ]
+                current.exprs.extra[current.arg_first + current.pos + arg_count]
 
             const step = bind({
                 state: current.state,

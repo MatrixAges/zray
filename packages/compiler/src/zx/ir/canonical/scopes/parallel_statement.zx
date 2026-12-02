@@ -80,10 +80,9 @@ export default function (in: Input): Output {
             } else {
                 const function_index =
                     integers.widen(
-                        expressions
-                            .call_functions[integers.widen(
-                                expressions.payloads[id]
-                            )]
+                        expressions.extra[integers.widen(
+                            expressions.lhs[id]
+                        )]
                     )
 
                 if (!current.context.prepared.pure[function_index]) {

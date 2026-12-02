@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { Definition } from "../../order/model"
@@ -15,8 +16,7 @@ export default function (in: Input): Output {
 
     const node = integers.widen(in.point.node)
 
-    const computed_payload = integers.widen(expressions.payloads[node])
-    const symbol = integers.widen(expressions.references[computed_payload])
+    const symbol = integers.widen(expressions.lhs[node])
 
     const kind = body.definitions.kind[symbol]
     const state = in.state
@@ -64,14 +64,15 @@ export default function (in: Input): Output {
 
     if (kind == Definition.Carried || kind == Definition.Condition) {
         const owner = integers.widen(body.definitions.value[symbol])
-        const payload = integers.widen(expressions.payloads[owner])
 
         if (expressions.kinds[owner] == ExpressionKind.Iteration) {
             const initial = push({
                 queue: state.queue,
                 first: body.prepared.first,
                 point: {
-                    node: expressions.iteration_initials[payload],
+                    node: expressions.extra[integers.widen(
+                        expressions.lhs[owner]
+                    )],
                     slot
                 }
             })
@@ -82,7 +83,11 @@ export default function (in: Input): Output {
                     queue: initial,
                     first: body.prepared.first,
                     point: {
-                        node: expressions.iteration_bodies[payload],
+                        node:
+                            expressions
+                            .extra[integers.widen(
+                                expressions.lhs[owner]
+                            ) + 5],
                         slot
                     }
                 })
@@ -90,7 +95,12 @@ export default function (in: Input): Output {
         }
 
         if (expressions.kinds[owner] == ExpressionKind.Transform) {
-            const origin = expressions.transform_initials[payload]
+            const origin =
+                decodeOptional(
+                    expressions.extra[integers.widen(
+                        expressions.lhs[owner]
+                    ) + 3]
+                )
 
             if (origin != null) {
                 const initial = push({
@@ -108,7 +118,11 @@ export default function (in: Input): Output {
                         queue: initial,
                         first: body.prepared.first,
                         point: {
-                            node: expressions.transform_bodies[payload],
+                            node:
+                                expressions
+                                .extra[integers.widen(
+                                    expressions.lhs[owner]
+                                ) + 2],
                             slot
                         }
                     })

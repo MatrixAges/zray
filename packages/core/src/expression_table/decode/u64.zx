@@ -1,0 +1,17 @@
+import integers from "std:integer"
+
+import { u32_shift } from "../const"
+
+export type Input = {
+    lo: u32,
+    hi: u32
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return integers.orBits(
+        integers.widen(in.lo),
+        integers.widen(in.hi) * u32_shift
+    )
+}

@@ -9,6 +9,7 @@ export type Input = {
     type_id: u32,
     object: bool,
     first: u32,
+    count: u32,
     index: u64,
     slot: u32
 }
@@ -20,7 +21,7 @@ export default function (in: Input): Output {
     const offset = integers.widen(in.first) + in.index
 
     const index = match {
-        in.object => expressions.object_field_indices[offset],
+        in.object => expressions.extra[offset],
         _ => integers.narrow(in.index)
     }
 
@@ -43,8 +44,8 @@ export default function (in: Input): Output {
 
     return {
         node: match {
-            in.object => expressions.object_field_values[offset],
-            _ => expressions.sequence_items[offset]
+            in.object => expressions.extra[offset + integers.widen(in.count)],
+            _ => expressions.extra[offset]
         },
         slot: in.slot - selected.offset,
         raw: false

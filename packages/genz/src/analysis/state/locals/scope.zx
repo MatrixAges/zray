@@ -1,3 +1,5 @@
+import decodeOptional from "core/expression_table/decode/optional"
+
 import add from "./add"
 
 import type { Index as Output } from "core/integer/index/model"
@@ -17,7 +19,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.position < symbols.length,
         next: current => {
-            const symbol = symbols[current.position]
+            const symbol = decodeOptional(symbols[current.position])
 
             if (symbol != null) {
                 current.index = add({

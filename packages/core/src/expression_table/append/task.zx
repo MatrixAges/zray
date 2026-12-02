@@ -16,31 +16,20 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const result = header({
-        table: in.table,
+    const lhs = integers.narrow(in.table.extra.length)
+
+    const extra = in.table.extra
+        .push(in.body)[0]
+        .concat(in.captures)[0]
+
+    return header({
+        table: {
+            ...in.table,
+            extra
+        },
         metadata: in.metadata,
         kind: ExpressionKind.Task,
-        payload: integers.narrow(in.table.task_bodies.length)
+        lhs,
+        rhs: integers.narrow(in.captures.length)
     })
-
-    return {
-        table: {
-            ...result.table,
-            task_bodies: result.table.task_bodies.push(in.body)[0],
-            task_capture_first:
-                result.table.task_capture_first.push(
-                    integers.narrow(
-                        result.table.task_captures.length
-                    )
-                )[0],
-            task_capture_count:
-                result.table.task_capture_count.push(
-                    integers.narrow(
-                        in.captures.length
-                    )
-                )[0],
-            task_captures: result.table.task_captures.concat(in.captures)[0]
-        },
-        id: result.id
-    }
 }

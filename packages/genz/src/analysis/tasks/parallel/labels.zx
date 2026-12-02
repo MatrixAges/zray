@@ -1,3 +1,5 @@
+import { none_id } from "core/expression_table/const"
+
 import retainText from "../../../ast/rows/retain_text"
 import label from "../future/label"
 import { Kind } from "../future/label"
@@ -54,7 +56,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < count,
         next: current => {
-            if (fields[field_first + current.index] != null) {
+            if (fields[field_first + current.index] != none_id) {
                 const generated = label({
                     serial: current.serial,
                     kind: Kind.Value

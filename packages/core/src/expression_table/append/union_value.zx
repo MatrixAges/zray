@@ -1,5 +1,4 @@
-import integers from "std:integer"
-
+import encodeOptional from "../encode/optional"
 import { ExpressionKind } from "../kinds"
 import header from "./header"
 
@@ -16,19 +15,11 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const result = header({
+    return header({
         table: in.table,
         metadata: in.metadata,
         kind: ExpressionKind.UnionValue,
-        payload: integers.narrow(in.table.union_variants.length)
+        lhs: in.variant,
+        rhs: encodeOptional(in.payload)
     })
-
-    return {
-        table: {
-            ...result.table,
-            union_variants: result.table.union_variants.push(in.variant)[0],
-            union_payloads: result.table.union_payloads.push(in.payload)[0]
-        },
-        id: result.id
-    }
 }

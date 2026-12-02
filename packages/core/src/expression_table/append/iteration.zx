@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import encodeOptional from "../encode/optional"
 import { ExpressionKind } from "../kinds"
 import header from "./header"
 
@@ -21,37 +22,26 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const result = header({
-        table: in.table,
+    const lhs = integers.narrow(in.table.extra.length)
+
+    const extra = in.table.extra
+        .concat([
+            in.initial,
+            in.condition_parameter,
+            in.parameter,
+            encodeOptional(in.environment_symbol),
+            in.condition,
+            in.body
+        ])[0]
+
+    return header({
+        table: {
+            ...in.table,
+            extra
+        },
         metadata: in.metadata,
         kind: ExpressionKind.Iteration,
-        payload: integers.narrow(in.table.iteration_initials.length)
+        lhs,
+        rhs: in.postcondition ? 1 : 0
     })
-
-    return {
-        table: {
-            ...result.table,
-            iteration_initials: result.table.iteration_initials.push(in.initial)[0],
-            iteration_condition_parameters:
-                result.table.iteration_condition_parameters.push(
-                    in.condition_parameter
-                )[0],
-            iteration_parameters:
-                result.table.iteration_parameters.push(
-                    in.parameter
-                )[0],
-            iteration_environment_symbols:
-                result.table.iteration_environment_symbols.push(in.environment_symbol)[0],
-            iteration_conditions:
-                result.table.iteration_conditions.push(
-                    in.condition
-                )[0],
-            iteration_bodies: result.table.iteration_bodies.push(in.body)[0],
-            iteration_postconditions:
-                result.table.iteration_postconditions.push(
-                    in.postcondition
-                )[0]
-        },
-        id: result.id
-    }
 }

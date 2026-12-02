@@ -1,7 +1,14 @@
+import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+
 import type { Payload as Input } from "../model"
 
 export type Output = u32?
 
 export default function (in: Input): Output {
-    return in.columns.match_subjects[in.payload]
+    return decodeOptional(
+        in.columns.extra[integers.widen(
+            in.columns.lhs[in.payload]
+        )]
+    )
 }

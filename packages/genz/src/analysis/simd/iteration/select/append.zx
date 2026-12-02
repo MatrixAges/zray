@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { ExpressionKind, CollectionKind } from "core/expression_table/kinds"
 
 import field from "../../expression/field"
@@ -32,29 +33,33 @@ export default function (in: Input): Output {
     }
 
     const appended_id = integers.widen(appended)
-    const projection = integers.widen(expressions.payloads[appended_id])
 
     if (
         expressions.kinds[appended_id] != ExpressionKind.TupleField ||
-            expressions.projection_indices[projection] != 0
+            expressions.rhs[appended_id] != 0
     ) {
         return null
     }
 
-    const push_id = integers.widen(expressions.projection_targets[projection])
-    const push = integers.widen(expressions.payloads[push_id])
-    const parameter = expressions.iteration_parameters[in.iteration]
+    const push_id = integers.widen(expressions.lhs[appended_id])
+
+    const parameter =
+        expressions.extra[integers.widen(expressions.lhs[in.iteration]) + 2]
 
     if (
         expressions.kinds[push_id] != ExpressionKind.ListOperation ||
-            expressions.collection_kinds[push] != CollectionKind.Push
+            decodeCollectionKind(
+                expressions.extra[integers.widen(
+                    expressions.lhs[push_id]
+                )]
+            ) != CollectionKind.Push
     ) {
         return null
     }
 
-    if (expressions.collection_count[push] != 1 || field({
+    if (expressions.rhs[push_id] != 1 || field({
         expressions,
-        subject: expressions.collection_targets[push],
+        subject: expressions.extra[integers.widen(expressions.lhs[push_id]) + 1],
         symbol: parameter
     }) != in.result_index) {
         return null
@@ -62,9 +67,10 @@ export default function (in: Input): Output {
 
     return {
         callback:
-            expressions
-            .collection_arguments[integers.widen(
-                expressions.collection_first[push]
+            expressions.extra[integers.widen(
+                (
+                    expressions.lhs[push_id] + 2
+                )
             )],
         parameter
     }

@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import iteration from "core/expression_table/append/iteration"
 import scope from "core/expression_table/append/scope"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import shifted from "../shift_symbol"
@@ -36,32 +37,32 @@ export default function (in: Input): Output {
         return scope({
             ...base,
             ...scopePayload({
-                symbols: source.scope_symbols,
-                borrows: source.scope_borrows,
-                first: integers.widen(source.scope_first[payload]),
-                count: integers.widen(source.scope_count[payload]),
+                extra: source.extra,
+                first: integers.widen((source.lhs[payload] + 1)),
+                count: integers.widen(source.rhs[payload]),
                 mapped,
                 offset
             })
         })
     }
 
-    const environment = source.iteration_environment_symbols[payload]
+    const environment =
+        decodeOptional(source.extra[integers.widen(source.lhs[payload]) + 3])
 
     return iteration({
         ...base,
         initial: mapped[0],
         condition_parameter: shifted({
-            symbol: source.iteration_condition_parameters[payload],
+            symbol: source.extra[integers.widen(source.lhs[payload]) + 1],
             offset
         }),
         parameter: shifted({
-            symbol: source.iteration_parameters[payload],
+            symbol: source.extra[integers.widen(source.lhs[payload]) + 2],
             offset
         }),
         condition: mapped[1],
         body: mapped[2],
-        postcondition: source.iteration_postconditions[payload],
+        postcondition: source.rhs[payload] != 0,
         environment_symbol: match {
             environment == null => null,
             _ => shifted({

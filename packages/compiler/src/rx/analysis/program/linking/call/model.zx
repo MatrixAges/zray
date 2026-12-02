@@ -1,29 +1,27 @@
 import type { ExpressionKind } from "core/expression_table/kinds"
 import type { Span } from "../../capture/model"
-import type { Output as StoreRange } from "../operands/range"
 import type { Output as LoopRows } from "./loop_rows"
 
 export type Input = Span & {
     expression: u64,
-    payload: u64,
+    extra: u64,
     type_id: u32,
     function_id: u32,
     argument: u32,
-    store_first: u64,
     store_count: u64,
     looped: bool
 }
 
 export type Row = Span & {
     kind: ExpressionKind,
-    payload: u32,
+    lhs: u32,
+    rhs: u32,
     type_id: u32
 }
 
 export type OperandRow = {
     function_id: u32,
-    argument: u32,
-    stores: StoreRange
+    argument: u32
 }
 
 export type Output = {

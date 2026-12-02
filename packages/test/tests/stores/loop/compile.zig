@@ -98,8 +98,12 @@ fn checkLoop(program: ir.Program) !void {
 }
 
 fn checkPredicate(functions: ir.FunctionTable, step: ir.Function) !void {
-    for (step.expressions.call_functions) |id| {
-        const callee = functions.at(id);
+    const steps = step.expressions;
+
+    for (steps.kinds, steps.lhs) |kind, first| {
+        if (kind != .Call) continue;
+
+        const callee = functions.at(steps.extra[first]);
 
         if (callee.stores.count() == 0) continue;
 

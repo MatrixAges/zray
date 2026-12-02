@@ -70,8 +70,13 @@ export default function (in: Input): Output {
         return false
     }
 
-    const payload = integers.widen(source.expressions.payloads[position])
-    const callee = integers.widen(source.expressions.call_functions[payload])
+    const callee =
+        integers.widen(
+            source.expressions
+                .extra[integers.widen(
+                    source.expressions.lhs[position]
+                )]
+        )
 
     return source.value_functions[callee]
 }

@@ -57,8 +57,7 @@ pub fn facts(self: *const Lower, id: ir.FunctionId, selection: anytype, eligibil
 
     argument.* = .{
         .kinds = @import("../../node/view.zig").slice(@FieldType(@TypeOf(argument.*), "kinds"), table.kinds),
-        .payloads = table.payloads,
-        .references = table.references,
+        .lhs = table.lhs,
         .errors = knownErrors(self, id) orelse &.{},
     };
 

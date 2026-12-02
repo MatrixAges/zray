@@ -67,12 +67,13 @@ export default function (in: Input): Output {
 
             if (kind == ExpressionKind.Capture || kind == ExpressionKind.Task) {
                 const payload =
-                    integers.widen(
-                        expressions.payloads[current.index]
-                    )
+                    current.index
                 const value = match {
-                    kind == ExpressionKind.Task => expressions.task_bodies[payload],
-                    _ => expressions.captures[payload]
+                    kind == ExpressionKind.Task =>
+                        expressions.extra[integers.widen(
+                            expressions.lhs[payload]
+                        )],
+                    _ => expressions.lhs[payload]
                 }
 
                 const members =

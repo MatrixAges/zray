@@ -43,19 +43,19 @@ export default function (in: Input): Output {
             } else if (expressions.kinds[left] != expressions.kinds[right]) {
                 state.valid = false
             } else {
-                const a = integers.widen(expressions.payloads[left])
-                const b = integers.widen(expressions.payloads[right])
+                const a = left
+                const b = right
 
                 switch (expressions.kinds[left]) {
                     case ExpressionKind.Field:
-                        state.valid = expressions.projection_indices[a] ==
-                            expressions.projection_indices[b]
-                        state.left = expressions.projection_targets[a]
-                        state.right = expressions.projection_targets[b]
+                        state.valid = expressions.rhs[left] ==
+                            expressions.rhs[right]
+                        state.left = expressions.lhs[left]
+                        state.right = expressions.lhs[right]
 
                     case ExpressionKind.Reference:
-                        state.valid = expressions.references[a] ==
-                            expressions.references[b]
+                        state.valid = expressions.lhs[left] ==
+                            expressions.lhs[right]
                         state.done = true
 
                     default:

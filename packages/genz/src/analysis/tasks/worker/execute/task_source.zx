@@ -7,12 +7,7 @@ import type { Table } from "core/type_table/model"
 import type { Input as Worker } from "./model"
 
 export type TaskRows = Expressions.Pick(
-    "types",
-    "payloads",
-    "task_bodies",
-    "task_captures",
-    "task_capture_first",
-    "task_capture_count"
+    "types", "lhs", "extra", "rhs"
 )
 
 export type TypeRows = Table.Pick("first", "second", "names")
@@ -27,7 +22,6 @@ export type Output = Worker
 
 export default function (in: Input): Output {
     const id = integers.widen(in.task)
-    const payload = integers.widen(in.expressions.payloads[id])
     const task_type = integers.widen(in.expressions.types[id])
     const error_type = integers.widen(in.types.second[task_type])
 
@@ -44,11 +38,11 @@ export default function (in: Input): Output {
             "types"
         ]),
         captures: memory.borrowU32Range(
-            in.expressions.task_captures,
-            integers.widen(in.expressions.task_capture_first[payload]),
-            integers.widen(in.expressions.task_capture_count[payload])
+            in.expressions.extra,
+            integers.widen((in.expressions.lhs[id] + 1)),
+            integers.widen(in.expressions.rhs[id])
         ),
-        body_expr: in.expressions.task_bodies[payload],
+        body_expr: in.expressions.extra[integers.widen(in.expressions.lhs[id])],
         result_type: in.types.first[task_type],
         errors: errors.map(name => bytes.fromText(name))[0]
     }

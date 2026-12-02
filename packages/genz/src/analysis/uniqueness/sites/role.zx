@@ -22,8 +22,12 @@ export default function (in: Input): Output {
 
     const parent = integers.widen(sites.parent[in.site])
 
-    const payload = integers.widen(query.expressions.payloads[parent])
-    const callee = integers.widen(query.expressions.call_functions[payload])
+    const callee =
+        integers.widen(
+            query.expressions.extra[integers.widen(
+                query.expressions.lhs[parent]
+            )]
+        )
 
     const slot = integers.widen(
         integers.narrowSigned(

@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
@@ -29,12 +30,32 @@ export default function (in: Input): Output {
                 roots: current.roots,
                 index: 0
             }, {
-                while: tasks => tasks.index < tasks.table.task_captures.length,
+                while: tasks => tasks.index < tasks.table.kinds.length,
                 next: tasks => {
-                    const symbol =
-                        integers.widen(tasks.table.task_captures[tasks.index])
+                    if (
+                        tasks.table.kinds[tasks.index] == ExpressionKind.Task
+                    ) {
+                        const first = integers.widen(tasks.table.lhs[tasks.index]) + 1
+                        const end =
+                            first + integers.widen(tasks.table.rhs[tasks.index])
+                        const extra = tasks.table.extra
+                        const types = tasks.symbols.types
 
-                    tasks.roots = tasks.roots.push(tasks.symbols.types[symbol])[0]
+                        tasks.roots = loop({
+                            roots: tasks.roots,
+                            index: first
+                        }, {
+                            while: capture => capture.index < end,
+                            next: capture => {
+                                const symbol = integers.widen(extra[capture.index])
+
+                                capture.roots = capture.roots.push(types[symbol])[0]
+                                capture.index += 1
+                            },
+                            return: capture => capture.roots
+                        })
+                    }
+
                     tasks.index += 1
                 },
                 return: state => state.roots

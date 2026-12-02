@@ -18,9 +18,7 @@ export default function (in: Input): Output {
             const row = state.index
 
             if (in.kinds[row] == ExpressionKind.Reference) {
-                const payload = integers.widen(in.payloads[row])
-
-                if (in.references[payload] == input_symbol) {
+                if (in.lhs[row] == input_symbol) {
                     state.found = integers.narrow(row)
                 }
             }

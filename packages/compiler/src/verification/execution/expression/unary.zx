@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { UnaryOperator } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -33,7 +34,7 @@ export default function (in: Input): Output {
     }
 
     const evaluated = evaluateUnary({
-        invert: columns.unary_operators[payload] == UnaryOperator.Not,
+        invert: decodeUnaryOperator(columns.rhs[payload]) == UnaryOperator.Not,
         width,
         operand: {
             value: text,

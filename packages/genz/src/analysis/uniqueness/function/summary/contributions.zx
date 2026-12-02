@@ -37,8 +37,7 @@ export default function (in: Input): Output {
 
             const node = integers.widen(readonly_source.operations[state.index])
 
-            const payload = integers.widen(expressions.payloads[node])
-            const callee = expressions.call_functions[payload]
+            const callee = expressions.extra[integers.widen(expressions.lhs[node])]
             const count =
                 memory.readColumnIndex(
                     readonly_source.input_lengths,
@@ -58,7 +57,8 @@ export default function (in: Input): Output {
                 source: readonly_source,
                 callee,
                 count,
-                argument: expressions.call_arguments[payload]
+                argument:
+                    expressions.extra[integers.widen(expressions.lhs[node]) + 1]
             }
 
             const row = loop(row_initial, {

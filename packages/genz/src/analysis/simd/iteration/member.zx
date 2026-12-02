@@ -13,27 +13,28 @@ export type Output = u32?
 export default function (in: Input): Output {
     const expressions = in.expressions
 
-    const payload =
-        integers.widen(expressions.payloads[integers.widen(in.subject)])
+    const count = integers.widen(expressions.rhs[integers.widen(in.subject)])
 
-    const first = integers.widen(expressions.object_first[payload])
+    const first =
+        integers.widen((expressions.lhs[integers.widen(in.subject)] + 1))
+
     const absent: u32? = null
 
     return loop({
         expressions,
         field: in.field,
         index: first,
-        end: first + integers.widen(expressions.object_count[payload]),
+        end: first + count,
         value: absent
     }, {
         while: current => current.index < current.end && current.value == null,
         next: current => {
             if (
-                current.expressions.object_field_indices[current.index] ==
+                current.expressions.extra[current.index] ==
                     current.field
             ) {
                 current.value =
-                    current.expressions.object_field_values[current.index]
+                    current.expressions.extra[current.index + count]
             }
 
             current.index += 1

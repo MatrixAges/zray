@@ -15,8 +15,7 @@ export default function (in: Input): Output {
     const context = working.context
     const expressions = context.body.expressions
     const node = integers.widen(request.node)
-    const payload = integers.widen(expressions.payloads[node])
-    const symbol = integers.widen(expressions.references[payload])
+    const symbol = integers.widen(expressions.lhs[node])
     const definition = context.body.facts.definitions.kind[symbol]
     const target = context.body.facts.definitions.value[symbol]
 

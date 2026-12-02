@@ -28,11 +28,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const payload = integers.widen(in.expressions.payloads[row])
-
     return {
         ...in.environment,
-        id: in.expressions.call_functions[payload],
+        id: in.expressions.extra[integers.widen(in.expressions.lhs[row])],
         variant: Variant.Thread
     }
 }

@@ -1,0 +1,16 @@
+import { TransformKind } from "../kinds"
+
+export type Input = u32
+
+export type Output = TransformKind
+
+export default function (in: Input): Output {
+    return match in {
+        0 => TransformKind.Map,
+        1 => TransformKind.Filter,
+        2 => TransformKind.Reduce,
+        3 => TransformKind.Every,
+        4 => TransformKind.Some,
+        _ => TransformKind.Sort
+    }
+}

@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -12,14 +13,14 @@ export type Output = u32?
 
 export default function (in: Input): Output {
     const table = in.table
-    const result = table.scope_results[in.payload]
-    const count = table.scope_count[in.payload]
+    const result = table.extra[integers.widen(table.lhs[in.payload])]
+    const count = table.rhs[in.payload]
 
     if (count == 0) {
         return result
     }
 
-    const first = integers.widen(table.scope_first[in.payload])
+    const first = integers.widen((table.lhs[in.payload] + 1))
 
     const resolved = loop({
         value: result,
@@ -29,7 +30,7 @@ export default function (in: Input): Output {
         while: state => state.valid && state.index > 0,
         next: state => {
             const row = first + integers.widen(state.index - 1)
-            const symbol = table.scope_symbols[row]
+            const symbol = decodeOptional(table.extra[row])
             const expr = integers.widen(state.value)
 
             if (
@@ -37,10 +38,8 @@ export default function (in: Input): Output {
             ) {
                 state.valid = false
             } else {
-                const payload = integers.widen(table.payloads[expr])
-
-                if (table.references[payload] == symbol) {
-                    state.value = table.scope_values[row]
+                if (table.lhs[expr] == symbol) {
+                    state.value = table.extra[row + integers.widen(count)]
                     state.index -= 1
                 } else {
                     state.valid = false

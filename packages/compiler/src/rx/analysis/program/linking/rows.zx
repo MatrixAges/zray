@@ -47,12 +47,7 @@ export default function (in: Input): Output {
                     _ => true
                 }
                 const environment = match kind {
-                    ExpressionKind.Reference => state.expressions
-                        .references[
-                            integers.widen(
-                                state.expressions.payloads[index]
-                            )
-                        ] == 0,
+                    ExpressionKind.Reference => state.expressions.lhs[index] == 0,
                     _ => false
                 }
 

@@ -16,13 +16,15 @@
         />
     </Task>
 
+    <Call fn="has_task" in={$in.body.expressions.kinds} />
+
     <Task name="concurrent" out={$ctx.conditional}>
         <Call
             module="../functions/conditional"
             in={{
                 functions: $in.functions,
                 concurrent: true,
-                enabled: $in.body.expressions.task_bodies.length != 0
+                enabled: $ctx.has_task
             }}
         />
     </Task>

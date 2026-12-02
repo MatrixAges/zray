@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -20,14 +21,13 @@ export default function (in: Input): Output {
     const { table } = in
 
     const row = integers.widen(in.value)
-    const payload = integers.widen(table.payloads[row])
     const kind = table.kinds[row]
 
     if (kind == ExpressionKind.ListUpdate) {
         return {
-            target: table.update_targets[payload],
-            index: table.update_indices[payload],
-            value: table.update_values[payload]
+            target: table.rhs[row],
+            index: table.extra[integers.widen(table.lhs[row])],
+            value: table.extra[integers.widen(table.lhs[row]) + 1]
         }
     }
 
@@ -35,27 +35,31 @@ export default function (in: Input): Output {
         return null
     }
 
-    if (table.projection_indices[payload] != 0) {
+    if (table.rhs[row] != 0) {
         return null
     }
 
-    const append = integers.widen(table.projection_targets[payload])
-    const operation = integers.widen(table.payloads[append])
+    const append = integers.widen(table.lhs[row])
 
     if (table.kinds[append] != ExpressionKind.ListOperation) {
         return null
     }
 
-    if (table.collection_kinds[operation] != CollectionKind.Push) {
+    if (
+        decodeCollectionKind(
+            table.extra[integers.widen(
+                table.lhs[append]
+            )]
+        ) != CollectionKind.Push
+    ) {
         return null
     }
 
     return {
-        target: table.collection_targets[operation],
+        target: table.extra[integers.widen(table.lhs[append]) + 1],
         value:
-            table
-            .collection_arguments[integers.widen(
-                table.collection_first[operation]
+            table.extra[integers.widen(
+                (table.lhs[append] + 2)
             )]
     }
 }

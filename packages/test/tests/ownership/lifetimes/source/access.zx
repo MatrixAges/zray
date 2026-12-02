@@ -29,13 +29,13 @@ export default function (in: Input): Output {
 
             const index = integers.widen(id)
             const target = expressions.kinds[index]
-            const payload = integers.widen(expressions.payloads[index])
+            const payload = index
 
             if (target == ExpressionKind.Reference) {
                 if (!safe) {
                     state.retained = insert({
                         index: state.retained,
-                        key: expressions.references[payload]
+                        key: expressions.lhs[payload]
                     }).index
                 }
             } else {

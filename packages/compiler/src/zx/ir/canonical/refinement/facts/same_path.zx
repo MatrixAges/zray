@@ -49,24 +49,20 @@ export default function (in: Input): Output {
                 const left_kind = current.expressions.kinds[current.left]
                 const right_kind = current.expressions.kinds[current.right]
                 const left_payload =
-                    integers.widen(
-                        current.expressions.payloads[current.left]
-                    )
+                    current.left
                 const right_payload =
-                    integers.widen(
-                        current.expressions.payloads[current.right]
-                    )
+                    current.right
 
                 if (left_kind == ExpressionKind.OptionalValue) {
                     current.left =
                         integers.widen(
-                            current.expressions.optional_values[left_payload]
+                            current.expressions.lhs[left_payload]
                         )
                     current.left_remaining -= 1
                 } else if (right_kind == ExpressionKind.OptionalValue) {
                     current.right =
                         integers.widen(
-                            current.expressions.optional_values[right_payload]
+                            current.expressions.lhs[right_payload]
                         )
                     current.right_remaining -= 1
                 } else if (
@@ -74,8 +70,8 @@ export default function (in: Input): Output {
                         right_kind == ExpressionKind.Reference
                 ) {
                     current.equal =
-                        current.expressions.references[left_payload] ==
-                        current.expressions.references[right_payload]
+                        current.expressions.lhs[left_payload] ==
+                        current.expressions.lhs[right_payload]
                     current.active = false
                 } else {
                     const is_field = left_kind == ExpressionKind.Field
@@ -85,19 +81,19 @@ export default function (in: Input): Output {
                     const fields = is_field && is_field_2
                     const condition = match {
                         fields =>
-                            current.expressions.projection_indices[left_payload] ==
-                            current.expressions.projection_indices[right_payload],
+                            current.expressions.rhs[left_payload] ==
+                            current.expressions.rhs[right_payload],
                         _ => false
                     }
 
                     if (condition) {
                         current.left =
                             integers.widen(
-                                current.expressions.projection_targets[left_payload]
+                                current.expressions.lhs[left_payload]
                             )
                         current.right =
                             integers.widen(
-                                current.expressions.projection_targets[right_payload]
+                                current.expressions.lhs[right_payload]
                             )
                         current.left_remaining -= 1
                         current.right_remaining -= 1

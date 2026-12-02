@@ -17,8 +17,8 @@ export default function (in: Input): Output {
 
     const { table } = source
 
-    const target = table.projection_targets[payload]
-    const index = table.projection_indices[payload]
+    const target = table.lhs[payload]
+    const index = table.rhs[payload]
     const row = integers.widen(target)
 
     if (lookup({
@@ -29,20 +29,20 @@ export default function (in: Input): Output {
     }
 
     const target_kind = table.kinds[row]
-    const target_payload = integers.widen(table.payloads[row])
 
     if (kind == ExpressionKind.TupleField && target_kind == ExpressionKind.Tuple) {
-        const first = integers.widen(table.sequence_first[target_payload])
+        const first = integers.widen(table.lhs[row])
 
-        return table.sequence_items[first + integers.widen(index)]
+        return table.extra[first + integers.widen(index)]
     }
 
     if (kind != ExpressionKind.Field || target_kind != ExpressionKind.Object) {
         return null
     }
 
-    const first = integers.widen(table.object_first[target_payload])
-    const end = first + integers.widen(table.object_count[target_payload])
+    const first = integers.widen((table.lhs[row] + 1))
+    const count = integers.widen(table.rhs[row])
+    const end = first + count
     const result: u32? = null
 
     return loop({
@@ -51,8 +51,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.result == null && state.row < end,
         next: state => {
-            if (table.object_field_indices[state.row] == index) {
-                state.result = table.object_field_values[state.row]
+            if (table.extra[state.row] == index) {
+                state.result = table.extra[state.row + count]
             }
 
             state.row += 1

@@ -1,5 +1,4 @@
-import integers from "std:integer"
-
+import encodeU64 from "../encode/u64"
 import { ExpressionKind } from "../kinds"
 import header from "./header"
 
@@ -16,35 +15,13 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const count = match {
-        in.negative => in.table.negative_integers.length,
-        _ => in.table.integers.length
-    }
+    const { lo, hi } = encodeU64(in.value)
 
-    const result = header({
+    return header({
         table: in.table,
         metadata: in.metadata,
         kind: in.negative ? ExpressionKind.NegativeInteger : ExpressionKind.Integer,
-        payload: integers.narrow(count)
+        lhs: lo,
+        rhs: hi
     })
-
-    return {
-        table: {
-            ...result.table,
-            integers: match {
-                in.negative => result.table.integers,
-                _ => result.table.integers.push(
-                    in.value
-                )[0]
-            },
-            negative_integers:
-                match {
-                    in.negative => result.table.negative_integers.push(
-                        in.value
-                    )[0],
-                    _ => result.table.negative_integers
-                }
-        },
-        id: result.id
-    }
 }

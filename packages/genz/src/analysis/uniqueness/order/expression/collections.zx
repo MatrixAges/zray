@@ -1,8 +1,10 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import {
     ExpressionKind,
     CollectionKind,
 } from "core/expression_table/kinds"
+import { borrowU32Range } from "memory"
 
 import { Action, Role } from "../model"
 import push from "../push"
@@ -34,9 +36,9 @@ export default function (in: Input): Output {
         return sequence({
             stack: in.stack,
             parent: in.id,
-            values: table.sequence_items,
-            first: table.sequence_first[payload],
-            count: table.sequence_count[payload],
+            values: table.extra,
+            first: table.lhs[payload],
+            count: table.rhs[payload],
             role,
             positions: kind == ExpressionKind.Tuple,
             indices: [],
@@ -48,9 +50,9 @@ export default function (in: Input): Output {
         return sequence({
             stack: in.stack,
             parent: in.id,
-            values: table.parallel_tasks,
-            first: table.parallel_first[payload],
-            count: table.parallel_count[payload],
+            values: table.extra,
+            first: table.lhs[payload],
+            count: table.rhs[payload],
             role: Role.use,
             positions: false,
             indices: [],
@@ -59,24 +61,32 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Object) {
+        const first = table.lhs[payload] + 1
+        const count = table.rhs[payload]
+
         const fields = sequence({
             stack: in.stack,
             parent: in.id,
-            values: table.object_field_values,
-            first: table.object_first[payload],
-            count: table.object_count[payload],
+            values: table.extra,
+            first: first + count,
+            count,
             role: Role.member,
             positions: false,
-            indices: table.object_field_indices,
+            indices:
+                borrowU32Range(
+                    table.extra,
+                    integers.widen(first),
+                    integers.widen(count)
+                ),
             repeated: false
         })
 
         return sequence({
             stack: fields,
             parent: in.id,
-            values: table.object_evaluation_values,
-            first: table.object_evaluation_first[payload],
-            count: table.object_evaluation_count[payload],
+            values: table.extra,
+            first: (table.lhs[payload] + 1 + 2 * table.rhs[payload]),
+            count: table.extra[integers.widen(table.lhs[payload])],
             role: Role.evaluation,
             positions: false,
             indices: [],
@@ -88,11 +98,15 @@ export default function (in: Input): Output {
         const arguments = sequence({
             stack: in.stack,
             parent: in.id,
-            values: table.collection_arguments,
-            first: table.collection_first[payload],
-            count: table.collection_count[payload],
+            values: table.extra,
+            first: (table.lhs[payload] + 2),
+            count: table.rhs[payload],
             role: match {
-                table.collection_kinds[payload] == CollectionKind.Push => Role.use,
+                decodeCollectionKind(
+                    table.extra[integers.widen(
+                        table.lhs[payload]
+                    )]
+                ) == CollectionKind.Push => Role.use,
                 _ => Role.observe
             },
             positions: false,
@@ -105,7 +119,7 @@ export default function (in: Input): Output {
             event: {
                 action: Action.Operand,
                 first: in.id,
-                second: table.collection_targets[payload],
+                second: table.extra[integers.widen(table.lhs[payload]) + 1],
                 role: Role.use
             }
         })

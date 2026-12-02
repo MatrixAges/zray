@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 
 import bind from "./bind"
 import select from "./select"
@@ -9,7 +10,7 @@ export default function (in: Input): Output {
     return loop(in, {
         while: state => state.binding < in.source.symbols.length,
         next: state => {
-            const symbol = in.source.symbols[state.binding]
+            const symbol = decodeOptional(in.source.symbols[state.binding])
             const candidates = in.source.candidates
             const row = state.candidate
             const present = match {

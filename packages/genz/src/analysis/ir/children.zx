@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import range from "./range"
@@ -15,92 +16,78 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const table = in.table
     const kind = table.kinds[in.id]
-    const payload = integers.widen(table.payloads[in.id])
+    const offset = integers.widen(table.lhs[in.id])
+    const count = integers.widen(table.rhs[in.id])
     const empty: u32[] = []
 
-    if (kind == ExpressionKind.Some) {
-        return [table.some[payload]]
+    const direct = match kind {
+        ExpressionKind.Some => true,
+        ExpressionKind.Capture => true,
+        ExpressionKind.AwaitTask => true,
+        ExpressionKind.CancelTask => true,
+        ExpressionKind.OptionalValue => true,
+        ExpressionKind.Length => true,
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        ExpressionKind.Unary => true,
+        _ => false
     }
 
-    if (kind == ExpressionKind.Capture) {
-        return [table.captures[payload]]
-    }
-
-    if (kind == ExpressionKind.AwaitTask) {
-        return [table.awaits[payload]]
-    }
-
-    if (kind == ExpressionKind.CancelTask) {
-        return [table.cancellations[payload]]
-    }
-
-    if (kind == ExpressionKind.OptionalValue) {
-        return [table.optional_values[payload]]
-    }
-
-    if (kind == ExpressionKind.Length) {
-        return [table.lengths[payload]]
-    }
-
-    if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
-        return [table.projection_targets[payload]]
+    if (direct) {
+        return [table.lhs[in.id]]
     }
 
     if (kind == ExpressionKind.Task) {
-        return [table.task_bodies[payload]]
+        return [table.extra[offset]]
     }
 
     if (kind == ExpressionKind.Call) {
-        return [table.call_arguments[payload]]
-    }
-
-    if (kind == ExpressionKind.Unary) {
-        return [table.unary_operands[payload]]
+        return [table.extra[offset + 1]]
     }
 
     if (kind == ExpressionKind.Index) {
         return [
-            table.index_targets[payload],
-            table.index_values[payload]
+            table.lhs[in.id],
+            table.rhs[in.id]
         ]
     }
 
     if (kind == ExpressionKind.Binary) {
         return [
-            table.binary_left[payload],
-            table.binary_right[payload]
+            table.extra[offset],
+            table.extra[offset + 1]
         ]
     }
 
     if (kind == ExpressionKind.Iteration) {
         return [
-            table.iteration_initials[payload],
-            table.iteration_conditions[payload],
-            table.iteration_bodies[payload]
+            table.extra[offset],
+            table.extra[offset + 4],
+            table.extra[offset + 5]
         ]
     }
 
     if (kind == ExpressionKind.ListUpdate) {
         return [
-            table.update_targets[payload],
-            table.update_indices[payload],
-            table.update_values[payload]
+            table.rhs[in.id],
+            table.extra[offset],
+            table.extra[offset + 1]
         ]
     }
 
     if (kind == ExpressionKind.Conditional) {
         return [
-            table.conditional_conditions[payload],
-            table.conditional_yes[payload],
-            table.conditional_no[payload]
+            table.rhs[in.id],
+            table.extra[offset],
+            table.extra[offset + 1]
         ]
     }
 
     if (kind == ExpressionKind.Parallel) {
         return range({
-            items: table.parallel_tasks,
-            first: integers.widen(table.parallel_first[payload]),
-            count: integers.widen(table.parallel_count[payload]),
+            items: table.extra,
+            first: offset,
+            count: count,
             prefix: empty
         })
     }
@@ -116,29 +103,30 @@ export default function (in: Input): Output {
 
     if (condition) {
         return range({
-            items: table.sequence_items,
-            first: integers.widen(table.sequence_first[payload]),
-            count: integers.widen(table.sequence_count[payload]),
+            items: table.extra,
+            first: offset,
+            count: count,
             prefix: empty
         })
     }
 
     if (kind == ExpressionKind.ListOperation) {
         return range({
-            items: table.collection_arguments,
-            first: integers.widen(table.collection_first[payload]),
-            count: integers.widen(table.collection_count[payload]),
-            prefix: [table.collection_targets[payload]]
+            items: table.extra,
+            first: offset + 2,
+            count: count,
+            prefix: [table.extra[offset + 1]]
         })
     }
 
     if (kind == ExpressionKind.Transform) {
-        const initial = table.transform_initials[payload]
+        const initial =
+            decodeOptional(table.extra[offset + 3])
 
         const pair: u32[] =
             [
-                table.transform_targets[payload],
-                table.transform_bodies[payload]
+                table.extra[offset + 1],
+                table.extra[offset + 2]
             ]
 
         return initial == null ? pair : pair.push(initial)[0]
@@ -146,34 +134,34 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Scope) {
         return range({
-            items: table.scope_values,
-            first: integers.widen(table.scope_first[payload]),
-            count: integers.widen(table.scope_count[payload]),
+            items: table.extra,
+            first:
+                offset + 1 +
+                count,
+            count: count,
             prefix: empty
-        }).push(table.scope_results[payload])[0]
+        }).push(table.extra[offset])[0]
     }
 
     if (kind == ExpressionKind.Match) {
-        const subject = table.match_subjects[payload]
+        const subject =
+            decodeOptional(table.extra[offset])
+
         const prefix = subject == null ? empty : empty.push(subject)[0]
 
         const fields = loop({
             table,
             items: prefix,
-            position: integers.widen(table.match_first[payload]),
-            end:
-                integers.widen(table.match_first[payload]) +
-                integers.widen(
-                    table.match_count[payload]
-                )
+            position: offset + 2,
+            end: offset + 2 + count
         }, {
             while: current => current.position < current.end,
             next: current => {
                 current.items =
                     current.items.concat(
                         [
-                            current.table.match_conditions[current.position],
-                            current.table.match_results[current.position]
+                            current.table.extra[current.position],
+                            current.table.extra[current.position + count]
                         ]
                     )[0]
                 current.position += 1
@@ -181,27 +169,29 @@ export default function (in: Input): Output {
             return: state => state.items
         })
 
-        return fields.push(table.match_fallbacks[payload])[0]
+        return fields.push(table.extra[offset + 1])[0]
     }
 
     if (kind == ExpressionKind.Object) {
         const return_input = range({
-            items: table.object_field_values,
-            first: integers.widen(table.object_first[payload]),
-            count: integers.widen(table.object_count[payload]),
+            items: table.extra,
+            first:
+                offset + 1 +
+                count,
+            count: count,
             prefix: empty
         })
 
         return range({
-            items: table.object_evaluation_values,
-            first: integers.widen(table.object_evaluation_first[payload]),
-            count: integers.widen(table.object_evaluation_count[payload]),
+            items: table.extra,
+            first: offset + 1 + 2 * count,
+            count: integers.widen(table.extra[offset]),
             prefix: return_input
         })
     }
 
     if (kind == ExpressionKind.UnionValue) {
-        const value = table.union_payloads[payload]
+        const value = decodeOptional(table.rhs[in.id])
 
         if (value == null) {
             return empty
@@ -212,13 +202,16 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.UnionMatch) {
         const results = range({
-            items: table.union_match_results,
-            first: integers.widen(table.union_match_first[payload]),
-            count: integers.widen(table.union_match_count[payload]),
-            prefix: [table.union_match_subjects[payload]]
+            items: table.extra,
+            first:
+                offset + 2 +
+                2 * count,
+            count: count,
+            prefix: [table.extra[offset]]
         })
 
-        const fallback = table.union_match_fallbacks[payload]
+        const fallback =
+            decodeOptional(table.extra[offset + 1])
 
         if (fallback == null) {
             return results

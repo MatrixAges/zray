@@ -58,21 +58,13 @@ export default function (in: Input): Output {
 
             const frame = current.frames[current.index]
             const expressions = current.state.local.expressions
-            const kind = expressions.kinds[integers.widen(frame.expression)]
-            const payload = expressions.payloads[integers.widen(
-                frame.expression
-            )]
+            const row = integers.widen(frame.expression)
+            const kind = expressions.kinds[row]
             const metadata = {
-                type_id: expressions.types[integers.widen(
-                    frame.expression
-                )],
+                type_id: expressions.types[row],
                 span_start:
-                    expressions.span_start[integers.widen(
-                        frame.expression
-                    )],
-                span_end: expressions.span_end[integers.widen(
-                    frame.expression
-                )]
+                    expressions.spans[row * 2],
+                span_end: expressions.spans[row * 2 + 1]
             }
             const parent = match {
                 current.places.length == 0 => frame.expression,
@@ -92,9 +84,7 @@ export default function (in: Input): Output {
                 const saved = temporary({
                     scopes: current.scopes,
                     local: current.state.local,
-                    value: expressions.index_values[integers.widen(
-                        payload
-                    )]
+                    value: expressions.rhs[row]
                 })
 
                 current.scopes = saved.scopes
@@ -121,9 +111,7 @@ export default function (in: Input): Output {
                     kind == ExpressionKind.TupleField
             ) {
                 const index =
-                    expressions.projection_indices[integers.widen(
-                        payload
-                    )]
+                    expressions.rhs[row]
                 const value = project({
                     table: expressions,
                     metadata,

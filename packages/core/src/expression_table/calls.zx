@@ -1,0 +1,30 @@
+import integers from "std:integer"
+
+import { ExpressionKind } from "./kinds"
+
+import type { Expressions } from "./model"
+
+export type Input = Expressions.Pick("kinds", "lhs", "extra")
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const index: u64 = 0
+    const calls: u32[] = []
+
+    return loop({
+        index,
+        calls
+    }, {
+        while: state => state.index < in.kinds.length,
+        next: state => {
+            if (in.kinds[state.index] == ExpressionKind.Call) {
+                const first = integers.widen(in.lhs[state.index])
+                state.calls = state.calls.push(in.extra[first])[0]
+            }
+
+            state.index += 1
+        },
+        return: state => state.calls
+    })
+}

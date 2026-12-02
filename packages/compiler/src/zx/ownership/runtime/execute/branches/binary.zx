@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import { BinaryOperator } from "core/expression_table/kinds"
 
 import rewrite from "../../../facts/rewrite"
@@ -46,9 +47,7 @@ export default function (in: Input): Output {
 
             if (frame.action == WorkAction.BinaryLeft) {
                 const binary =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
+                    frame.subject
                 const captured = save({
                     memory: current.memory,
                     stack: current.snapshots,
@@ -72,7 +71,10 @@ export default function (in: Input): Output {
                         action: WorkAction.Value,
                         subject:
                             integers.widen(
-                                current.program.expressions.binary_right[binary]
+                                current.program.expressions
+                                    .extra[integers.widen(
+                                        current.program.expressions.lhs[binary]
+                                    ) + 1]
                             ),
                         moving: frame.moving,
                         index: 0
@@ -80,11 +82,10 @@ export default function (in: Input): Output {
                 })
             } else if (frame.action == WorkAction.BinaryRight) {
                 const binary =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
+                    frame.subject
 
-                const operator = current.program.expressions.binary_operators[binary]
+                const operator =
+                    decodeBinaryOperator(current.program.expressions.rhs[binary])
                 const short_circuit = match operator {
                     BinaryOperator.LogicalAnd => true,
                     BinaryOperator.LogicalOr => true,

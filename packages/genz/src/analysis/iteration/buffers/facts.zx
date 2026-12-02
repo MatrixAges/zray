@@ -24,7 +24,6 @@ export default function (in: Input): Output {
         next: current => {
             const index = integers.widen(current.order[current.index])
             const table = current.source.source.expressions
-            const payload = integers.widen(table.payloads[index])
             const allowed = supported({
                 types: current.source.source.types,
                 id: table.types[index]
@@ -34,7 +33,7 @@ export default function (in: Input): Output {
             })
             const reference = table.kinds[index] == ExpressionKind.Reference
             const symbol = match {
-                reference => table.references[payload],
+                reference => table.lhs[index],
                 _ => current.source.parameter
             }
             const is_parameter = symbol == current.source.parameter

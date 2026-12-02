@@ -13,16 +13,28 @@ pub fn library(allocator: std.mem.Allocator, mode: Mode) !compiler.library.Resul
     const definition = contract.store_definitions[0];
     const initial = compiler.library.Initializer{ .identity = identity, .schema_version = definition.version, .program = definition.objects[0].initial };
     var changed = initial;
-    const integers = try std.testing.allocator.dupe(u64, initial.program.expressions.integers);
+    const lhs = try std.testing.allocator.dupe(u32, initial.program.expressions.lhs);
 
-    defer std.testing.allocator.free(integers);
+    defer std.testing.allocator.free(lhs);
+
+    const rhs = try std.testing.allocator.dupe(u32, initial.program.expressions.rhs);
+
+    defer std.testing.allocator.free(rhs);
 
     if (mode == .version_conflict) changed.schema_version += 1;
 
     if (mode == .value_conflict) {
-        for (integers) |*integer| integer.* += 1;
+        for (initial.program.expressions.kinds, lhs, rhs) |kind, *lo, *hi| {
+            if (kind != .Integer) continue;
 
-        changed.program.expressions.integers = integers;
+            const next = @addWithOverflow(lo.*, 1);
+
+            lo.* = next[0];
+            hi.* += next[1];
+        }
+
+        changed.program.expressions.lhs = lhs;
+        changed.program.expressions.rhs = rhs;
     }
 
     var analyzed = compiler.AnalysisResult{ .arena = std.heap.ArenaAllocator.init(std.testing.allocator), .value = .{ .ir = contract.program }, .nominal_types = contract.nominal_types };

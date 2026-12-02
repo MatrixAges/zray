@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
+import { borrowU32Range } from "memory"
 
 import resolve from "./resolve"
 
@@ -27,24 +28,22 @@ export default function (in: Input): Output {
 
             const expressions = current.source.expressions
             const index = integers.widen(id)
-            const payload = integers.widen(expressions.payloads[index])
-
             const tag = expressions.kinds[index]
 
             if (tag == ExpressionKind.Field || tag == ExpressionKind.TupleField) {
                 current.roots = current.roots.push(
-                    expressions.projection_targets[payload]
+                    expressions.lhs[index]
                 )[0]
             } else if (tag == ExpressionKind.Tuple) {
-                const first = integers.widen(expressions.sequence_first[payload])
-                const count = integers.widen(expressions.sequence_count[payload])
+                const first = integers.widen(expressions.lhs[index])
+                const count = integers.widen(expressions.rhs[index])
 
                 current.roots = current.roots.concat(
-                    expressions.sequence_items.splice(
+                    borrowU32Range(
+                        expressions.extra,
                         first,
-                        count,
-                        []
-                    )[1]
+                        count
+                    )
                 )[0]
             } else {
                 current.valid = match tag {

@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import variadic from "./children/variadic"
@@ -9,21 +10,28 @@ export type Output = Child
 
 export default function (in: Input): Output {
     const kind = in.expressions.kinds[in.expression]
-    const payload = integers.widen(in.expressions.payloads[in.expression])
+
+    const { expressions, index } = in
+
+    const row = in.expression
+    const lhs = expressions.lhs[row]
+    const rhs = expressions.rhs[row]
+    const first = integers.widen(lhs)
+    const extra = expressions.extra
 
     const single: u32? = match kind {
-        ExpressionKind.Some => in.expressions.some[payload],
-        ExpressionKind.Capture => in.expressions.captures[payload],
-        ExpressionKind.Task => in.expressions.task_bodies[payload],
-        ExpressionKind.AwaitTask => in.expressions.awaits[payload],
-        ExpressionKind.CancelTask => in.expressions.cancellations[payload],
-        ExpressionKind.OptionalValue => in.expressions.optional_values[payload],
-        ExpressionKind.Field => in.expressions.projection_targets[payload],
-        ExpressionKind.TupleField => in.expressions.projection_targets[payload],
-        ExpressionKind.Length => in.expressions.lengths[payload],
-        ExpressionKind.Call => in.expressions.call_arguments[payload],
-        ExpressionKind.Unary => in.expressions.unary_operands[payload],
-        ExpressionKind.UnionValue => in.expressions.union_payloads[payload],
+        ExpressionKind.Some => lhs,
+        ExpressionKind.Capture => lhs,
+        ExpressionKind.Task => extra[first],
+        ExpressionKind.AwaitTask => lhs,
+        ExpressionKind.CancelTask => lhs,
+        ExpressionKind.OptionalValue => lhs,
+        ExpressionKind.Field => lhs,
+        ExpressionKind.TupleField => lhs,
+        ExpressionKind.Length => lhs,
+        ExpressionKind.Call => extra[first + 1],
+        ExpressionKind.Unary => lhs,
+        ExpressionKind.UnionValue => decodeOptional(rhs),
         _ => null
     }
 
@@ -35,80 +43,57 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Index || kind == ExpressionKind.Binary) {
-        const first =
-            match {
-                kind == ExpressionKind.Index => in.expressions.index_targets[payload],
-                _ => in.expressions.binary_left[payload]
-            }
-
-        const second = match {
-            kind == ExpressionKind.Index => in.expressions.index_values[payload],
-            _ => in.expressions.binary_right[payload]
+        const value = match {
+            kind == ExpressionKind.Binary => extra[first + index % 2],
+            index == 0 => lhs,
+            _ => rhs
         }
 
-        const value = in.index == 0 ? first : second
-
         return {
-            found: in.index < 2,
+            found: index < 2,
             expression: integers.widen(value)
         }
     }
 
-    const condition = (
-        match kind {
-            ExpressionKind.Iteration => true,
-            ExpressionKind.ListUpdate => true,
-            ExpressionKind.Conditional => true,
-            _ => false
-        }
-    )
+    const choice = match kind {
+        ExpressionKind.Iteration => true,
+        ExpressionKind.ListUpdate => true,
+        ExpressionKind.Conditional => true,
+        _ => false
+    }
 
-    if (condition) {
+    if (choice) {
         const value = match kind {
-            ExpressionKind.Iteration =>
-                match in.index {
-                    0 => in.expressions.iteration_initials[payload],
-                    1 => in.expressions.iteration_conditions[payload],
-                    _ => in.expressions.iteration_bodies[payload]
-                },
-            ExpressionKind.ListUpdate =>
-                match in.index {
-                    0 => in.expressions.update_targets[payload],
-                    1 => in.expressions.update_indices[payload],
-                    _ => in.expressions.update_values[payload]
-                },
-            _ =>
-                match in.index {
-                    0 => in.expressions.conditional_conditions[payload],
-                    1 => in.expressions.conditional_yes[payload],
-                    _ => in.expressions.conditional_no[payload]
-                }
+            ExpressionKind.Iteration => match index {
+                0 => extra[first],
+                1 => extra[first + 4],
+                _ => extra[first + 5]
+            },
+            _ => match index {
+                0 => rhs,
+                1 => extra[first],
+                _ => extra[first + 1]
+            }
         }
 
         return {
-            found: in.index < 3,
+            found: index < 3,
             expression: integers.widen(value)
         }
     }
 
     if (kind == ExpressionKind.Transform) {
-        if (in.index < 2) {
+        if (index < 2) {
             return {
                 found: true,
-                expression:
-                    integers.widen(
-                        match {
-                            in.index == 0 => in.expressions.transform_targets[payload],
-                            _ => in.expressions.transform_bodies[payload]
-                        }
-                    )
+                expression: integers.widen(extra[first + 1 + index])
             }
         }
 
-        const initial = in.expressions.transform_initials[payload]
+        const initial = decodeOptional(extra[first + 3])
 
         return {
-            found: in.index == 2 && initial != null,
+            found: index == 2 && initial != null,
             expression: initial == null ? 0 : integers.widen(initial)
         }
     }

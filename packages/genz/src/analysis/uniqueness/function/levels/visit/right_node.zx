@@ -12,10 +12,10 @@ export type Output = u32
 
 export default function (in: Input): Output {
     const node = integers.widen(in.node)
-    const payload = integers.widen(in.table.payloads[node])
 
     return match in.table.kinds[node] {
-        ExpressionKind.Conditional => in.table.conditional_no[payload],
-        _ => in.table.binary_right[payload]
+        ExpressionKind.Conditional =>
+            in.table.extra[integers.widen(in.table.lhs[node]) + 1],
+        _ => in.table.extra[integers.widen(in.table.lhs[node]) + 1]
     }
 }

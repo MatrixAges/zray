@@ -1,10 +1,11 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import memory from "memory"
 
 import optionalWord from "./optional_word"
-import optionalWords from "./optional_words"
+import sentinelWords from "./sentinel_words"
 import words from "./words"
 
 import type { ExpressionRow as Input } from "./model"
@@ -13,150 +14,98 @@ export type Output = u8[]
 
 export default function (in: Input): Output {
     const { expressions, kind, payload } = in
+    const { extra } = expressions
+
+    const lhs = expressions.lhs[payload]
+    const rhs = expressions.rhs[payload]
+
+    const first = integers.widen(lhs)
+    const count = integers.widen(rhs)
 
     switch (kind) {
         case ExpressionKind.Scope:
-            const first = integers.widen(expressions.scope_first[payload])
-            const count = integers.widen(expressions.scope_count[payload])
-            const end = first + count
+            const start = first + 1 + 2 * count
+            const end = start + count
             const borrows_init: u8[] = []
 
-            const { borrows } = loop(
-                {
-                    index: first,
-                    borrows: borrows_init
-                },
-                {
-                    while: state => state.index < end,
-                    next: state => {
-                        state.borrows = state.borrows.push(
-                            expressions.scope_borrows[state.index] ? 1 : 0
-                        )[0]
-                        state.index += 1
-                    }
+            const { borrows } = loop({
+                index: start,
+                borrows: borrows_init
+            }, {
+                while: state => state.index < end,
+                next: state => {
+                    state.borrows =
+                        state.borrows.push(extra[state.index] != 0 ? 1 : 0)[0]
+                    state.index += 1
                 }
-            )
+            })
 
-            return bytes.join(
-                bytes.fromText(""),
-                [
-                    optionalWords({
-                        values: expressions.scope_symbols,
-                        first,
-                        count
-                    }),
-                    words(
-                        memory.borrowU32Range(
-                            expressions.scope_values,
-                            first,
-                            count
-                        )
-                    ),
-                    bytes.encodeU64Le(count),
-                    borrows,
-                    bytes.encodeU64sLe([
-                        count,
-                        integers.widen(
-                            expressions.scope_results[payload]
-                        )
-                    ])
-                ]
-            )
+            return bytes.join(bytes.fromText(""), [
+                sentinelWords({
+                    values: extra,
+                    first: first + 1,
+                    count
+                }),
+                words(memory.borrowU32Range(
+                    extra,
+                    first + 1 + count,
+                    count
+                )),
+                bytes.encodeU64Le(count),
+                borrows,
+                bytes.encodeU64sLe([
+                    count,
+                    integers.widen(extra[first])
+                ])
+            ])
         case ExpressionKind.Iteration:
             const postcondition: u8[] = [
-                expressions.iteration_postconditions[payload] ? 1 : 0
+                rhs != 0 ? 1 : 0
             ]
 
-            return bytes.join(
-                bytes.fromText(""),
-                [
-                    optionalWord(
-                        expressions.iteration_environment_symbols[payload]
-                    ),
-                    bytes.encodeU64sLe([
-                        integers.widen(
-                            expressions.iteration_initials[payload]
-                        ),
-                        integers.widen(
-                            expressions.iteration_condition_parameters[payload]
-                        ),
-                        integers.widen(
-                            expressions.iteration_parameters[payload]
-                        ),
-                        integers.widen(
-                            expressions.iteration_conditions[payload]
-                        ),
-                        integers.widen(
-                            expressions.iteration_bodies[payload]
-                        )
-                    ]),
-                    postcondition
-                ]
-            )
+            return bytes.join(bytes.fromText(""), [
+                optionalWord(decodeOptional(extra[first + 3])),
+                bytes.encodeU64sLe([
+                    integers.widen(extra[first]),
+                    integers.widen(extra[first + 1]),
+                    integers.widen(extra[first + 2]),
+                    integers.widen(extra[first + 4]),
+                    integers.widen(extra[first + 5])
+                ]),
+                postcondition
+            ])
         case ExpressionKind.Match:
-            const first = integers.widen(expressions.match_first[payload])
-            const count = integers.widen(expressions.match_count[payload])
-
-            return bytes.join(
-                bytes.fromText(""),
-                [
-                    optionalWord(expressions.match_subjects[payload]),
-                    words(
-                        memory.borrowU32Range(
-                            expressions.match_conditions,
-                            first,
-                            count
-                        )
-                    ),
-                    words(
-                        memory.borrowU32Range(
-                            expressions.match_results,
-                            first,
-                            count
-                        )
-                    ),
-                    bytes.encodeU64sLe([
-                        count,
-                        integers.widen(
-                            expressions.match_fallbacks[payload]
-                        )
-                    ])
-                ]
-            )
+            return bytes.join(bytes.fromText(""), [
+                optionalWord(decodeOptional(extra[first])),
+                words(memory.borrowU32Range(extra, first + 2, count)),
+                words(memory.borrowU32Range(
+                    extra,
+                    first + 2 + count,
+                    count
+                )),
+                bytes.encodeU64sLe([
+                    count,
+                    integers.widen(extra[first + 1])
+                ])
+            ])
         default:
-            const first = integers.widen(expressions.union_match_first[payload])
-            const count = integers.widen(expressions.union_match_count[payload])
-
-            return bytes.join(
-                bytes.fromText(""),
-                [
-                    bytes.encodeU64Le(
-                        integers.widen(
-                            expressions.union_match_subjects[payload]
-                        )
-                    ),
-                    words(
-                        memory.borrowU32Range(
-                            expressions.union_match_variants,
-                            first,
-                            count
-                        )
-                    ),
-                    optionalWords({
-                        values: expressions.union_match_symbols,
-                        first,
+            return bytes.join(bytes.fromText(""), [
+                bytes.encodeU64Le(integers.widen(extra[first])),
+                words(memory.borrowU32Range(extra, first + 2, count)),
+                sentinelWords({
+                    values: extra,
+                    first: first + 2 + count,
+                    count
+                }),
+                words(
+                    memory.borrowU32Range(
+                        extra,
+                        first + 2 + 2 * count,
                         count
-                    }),
-                    words(
-                        memory.borrowU32Range(
-                            expressions.union_match_results,
-                            first,
-                            count
-                        )
-                    ),
-                    bytes.encodeU64Le(count),
-                    optionalWord(expressions.union_match_fallbacks[payload])
-                ]
-            )
+                    )
+                ),
+                bytes.encodeU64Le(count),
+                optionalWord(decodeOptional(extra[first + 1]))
+            ])
     }
 }

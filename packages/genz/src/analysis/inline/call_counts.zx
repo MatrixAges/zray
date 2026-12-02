@@ -29,10 +29,9 @@ export default function (in: Input): Output {
                 if (table.kinds[state.position] == ExpressionKind.Call) {
                     const callee =
                         integers.widen(
-                            table
-                                .call_functions[integers.widen(
-                                    table.payloads[state.position]
-                                )]
+                            table.extra[integers.widen(
+                                table.lhs[state.position]
+                            )]
                         )
 
                     state.counts[callee] = state.counts[callee] + 1

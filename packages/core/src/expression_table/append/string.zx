@@ -15,18 +15,16 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const result = header({
-        table: in.table,
+    const lhs = integers.narrow(in.table.strings.length)
+
+    return header({
+        table: {
+            ...in.table,
+            strings: in.table.strings.push(in.value)[0]
+        },
         metadata: in.metadata,
         kind: ExpressionKind.String,
-        payload: integers.narrow(in.table.strings.length)
+        lhs,
+        rhs: 0
     })
-
-    return {
-        table: {
-            ...result.table,
-            strings: result.table.strings.push(in.value)[0]
-        },
-        id: result.id
-    }
 }

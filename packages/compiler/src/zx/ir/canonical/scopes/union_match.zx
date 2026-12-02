@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 
 import { Phase } from "./model"
 import schedule from "./schedule"
@@ -12,11 +13,18 @@ export type Output = Result
 export default function (in: Input): Output {
     const program = in.context.program
     const expressions = program.body.expressions
-    const payload = integers.widen(expressions.payloads[in.frame.a])
-    const subject = expressions.union_match_subjects[payload]
+    const payload = in.frame.a
+    const subject = expressions.extra[integers.widen(expressions.lhs[payload])]
     const subject_type = integers.widen(expressions.types[integers.widen(subject)])
     const variant_first = integers.widen(program.table.first[subject_type])
-    const fallback = expressions.union_match_fallbacks[payload]
+
+    const fallback =
+        decodeOptional(
+            expressions.extra[integers.widen(
+                expressions.lhs[payload]
+            ) + 1]
+        )
+
     const depth = in.frame.b + 1
 
     const mark = {
@@ -46,8 +54,8 @@ export default function (in: Input): Output {
         })
     }
 
-    const first = integers.widen(expressions.union_match_first[payload])
-    const count = integers.widen(expressions.union_match_count[payload])
+    const first = integers.widen(expressions.lhs[payload]) + 2
+    const count = integers.widen(expressions.rhs[payload])
 
     const with_arms = loop({
         state: with_fallback,
@@ -67,10 +75,11 @@ export default function (in: Input): Output {
 
             const pos = current.first + current.index
             const variant =
-                integers.widen(current.expressions.union_match_variants[pos])
+                integers.widen(current.expressions.extra[pos])
             const payload_type =
                 current.table.field_types[current.variant_first + variant]
-            const arm_symbol = current.expressions.union_match_symbols[pos]
+            const arm_symbol =
+                decodeOptional(current.expressions.extra[pos + count])
 
             current.state = schedule({
                 state: current.state,
@@ -86,7 +95,7 @@ export default function (in: Input): Output {
                 frame: {
                     phase: Phase.Expression,
                     a: integers.widen(
-                        current.expressions.union_match_results[pos]
+                        current.expressions.extra[pos + 2 * count]
                     ),
                     b: current.depth,
                     c: current.flags

@@ -7,8 +7,10 @@ import {
     call_limit_message
 } from "./const"
 
+import type { Input as CallRows } from "core/expression_table/calls"
+
 export type Input = {
-    calls: u32[],
+    expressions: CallRows,
     target: u32,
     stores: u64,
     external: bool,
@@ -27,7 +29,7 @@ export default function (in: Input): Output {
     }
 
     const candidate = recursive({
-        calls: in.calls,
+        expressions: in.expressions,
         candidate: in.target
     })
 

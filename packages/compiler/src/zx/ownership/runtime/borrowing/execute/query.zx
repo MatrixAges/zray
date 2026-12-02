@@ -54,10 +54,7 @@ export default function (in: Input): Output {
                 } else if (kind == ExpressionKind.Reference) {
                     current.position =
                         integers.widen(
-                            current.expressions
-                                .references[integers.widen(
-                                    current.expressions.payloads[current.query]
-                                )]
+                            current.expressions.lhs[current.query]
                         )
                     current.phase = Phase.Descend
                 } else if (

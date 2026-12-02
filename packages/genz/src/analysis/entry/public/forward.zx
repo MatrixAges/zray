@@ -87,9 +87,8 @@ export default function (in: Input): Output {
         return null
     }
 
-    const payload = integers.widen(expressions.payloads[row])
-    const argument = expressions.call_arguments[payload]
-    const function_id = expressions.call_functions[payload]
+    const argument = expressions.extra[integers.widen(expressions.lhs[row]) + 1]
+    const function_id = expressions.extra[integers.widen(expressions.lhs[row])]
 
     const safety = {
         flags: in.flags,
@@ -126,10 +125,9 @@ export default function (in: Input): Output {
     }
 
     const arg = integers.widen(argument)
-    const arg_payload = integers.widen(expressions.payloads[arg])
 
     if (expressions.kinds[arg] == ExpressionKind.Reference) {
-        if (expressions.references[arg_payload] == 0) {
+        if (expressions.lhs[arg] == 0) {
             return function_id
         }
     }

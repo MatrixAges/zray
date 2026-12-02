@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import observe from "./observe"
@@ -29,11 +30,9 @@ export default function (in: Input): Output {
             current.state.pending = current.state.pending.pop()[0]
 
             const kind = readonly_expressions.kinds[id]
-            const payload = integers.widen(readonly_expressions.payloads[id])
-
             if (kind == ExpressionKind.Reference) {
                 const symbol =
-                    integers.widen(readonly_expressions.references[payload])
+                    integers.widen(readonly_expressions.lhs[id])
                 const value = current.state.bindings[symbol]
 
                 current.state.projected[symbol] = false
@@ -48,39 +47,56 @@ export default function (in: Input): Output {
                 current.state = observe({
                     state: observe({
                         state: current.state,
-                        id: readonly_expressions.conditional_yes[payload]
+                        id:
+                            readonly_expressions
+                            .extra[integers.widen(
+                                readonly_expressions.lhs[id]
+                            )]
                     }),
-                    id: readonly_expressions.conditional_no[payload]
+                    id:
+                        readonly_expressions
+                        .extra[integers.widen(
+                            readonly_expressions.lhs[id]
+                        ) + 1]
                 })
             } else if (kind == ExpressionKind.Match) {
+                const count = integers.widen(readonly_expressions.rhs[id])
+                const first = integers.widen(readonly_expressions.lhs[id]) + 2 + count
+
                 current.state = loop({
                     state: observe({
                         state: current.state,
-                        id: readonly_expressions.match_fallbacks[payload]
+                        id:
+                            readonly_expressions
+                            .extra[integers.widen(
+                                readonly_expressions.lhs[id]
+                            ) + 1]
                     }),
-                    position:
-                        integers.widen(
-                            readonly_expressions.match_first[payload]
-                        ),
-                    end: integers.widen(
-                        readonly_expressions.match_first[payload]
-                    ) +
-                        integers.widen(
-                            readonly_expressions.match_count[payload]
-                        )
+                    position: first,
+                    end: first + count
                 }, {
                     while: row => row.position < row.end,
                     next: row => {
                         row.state = observe({
                             state: row.state,
-                            id: readonly_expressions.match_results[row.position]
+                            id: readonly_expressions.extra[row.position]
                         })
                         row.position += 1
                     },
                     return: state => state.state
                 })
             } else if (kind == ExpressionKind.UnionMatch) {
-                const fallback = readonly_expressions.union_match_fallbacks[payload]
+                const count = integers.widen(readonly_expressions.rhs[id])
+                const first =
+                    integers.widen(readonly_expressions.lhs[id]) + 2 + 2 * count
+
+                const fallback =
+                    decodeOptional(
+                        readonly_expressions
+                            .extra[integers.widen(
+                                readonly_expressions.lhs[id]
+                            ) + 1]
+                    )
                 const base = match {
                     fallback == null => current.state,
                     _ => observe({
@@ -91,22 +107,14 @@ export default function (in: Input): Output {
 
                 current.state = loop({
                     state: base,
-                    position:
-                        integers.widen(
-                            readonly_expressions.union_match_first[payload]
-                        ),
-                    end: integers.widen(
-                        readonly_expressions.union_match_first[payload]
-                    ) +
-                        integers.widen(
-                            readonly_expressions.union_match_count[payload]
-                        )
+                    position: first,
+                    end: first + count
                 }, {
                     while: row => row.position < row.end,
                     next: row => {
                         row.state = observe({
                             state: row.state,
-                            id: readonly_expressions.union_match_results[row.position]
+                            id: readonly_expressions.extra[row.position]
                         })
                         row.position += 1
                     },
@@ -115,7 +123,11 @@ export default function (in: Input): Output {
             } else if (kind == ExpressionKind.Scope) {
                 current.state = observe({
                     state: current.state,
-                    id: readonly_expressions.scope_results[payload]
+                    id:
+                        readonly_expressions
+                        .extra[integers.widen(
+                            readonly_expressions.lhs[id]
+                        )]
                 })
             }
         },

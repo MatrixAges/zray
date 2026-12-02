@@ -10,9 +10,9 @@ export default function (in: Input): Output {
     const machine = in.machine
     const frame = in.frame
     const expressions = machine.program.expressions
-    const payload = integers.widen(expressions.payloads[frame.subject])
-    const first = integers.widen(expressions.collection_first[payload])
-    const count = integers.widen(expressions.collection_count[payload])
+    const payload = frame.subject
+    const first = integers.widen(expressions.lhs[payload]) + 2
+    const count = integers.widen(expressions.rhs[payload])
 
     if (frame.index >= count) {
         return machine
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
         layout: machine.layout,
         memory: machine.memory,
         expression:
-            integers.widen(expressions.collection_arguments[first + frame.index]),
+            integers.widen(expressions.extra[first + frame.index]),
         permanent: true
     })
 

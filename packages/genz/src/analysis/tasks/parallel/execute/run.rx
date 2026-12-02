@@ -182,8 +182,7 @@
                 ]),
                 expressions: $in.expressions.pick([
                     "types",
-                    "payloads",
-                    "captures"
+                    "lhs"
                 ]),
                 by_value: false
             }}
@@ -234,10 +233,8 @@
                     "id"
                 ]),
                 expressions: $in.expressions.pick([
-                    "payloads",
                     "kinds",
-                    "cancellations",
-                    "awaits"
+                    "lhs"
                 ]),
                 kind: $ctx.header.kind
             }}
@@ -284,12 +281,11 @@
                 ]),
                 ...$ctx.header,
                 expressions: $in.expressions.pick([
-                    "payloads",
                     "types",
                     "kinds",
-                    "sequence_first",
-                    "sequence_count",
-                    "sequence_items"
+                    "lhs",
+                    "rhs",
+                    "extra"
                 ]),
                 id: $in.id,
                 active: $in.store.active,
@@ -322,18 +318,10 @@
                 ]),
                 expressions: $in.expressions.pick([
                     "kinds",
-                    "payloads",
                     "types",
-                    "call_functions",
-                    "projection_targets",
-                    "projection_indices",
-                    "index_targets",
-                    "index_values",
-                    "collection_kinds",
-                    "some",
-                    "optional_values",
-                    "references",
-                    "lengths"
+                    "lhs",
+                    "extra",
+                    "rhs"
                 ]),
                 result_type: $ctx.type_expression
             }}
@@ -361,14 +349,9 @@
                 expressions: $in.expressions.pick([
                     "kinds",
                     "types",
-                    "payloads",
-                    "integers",
-                    "negative_integers",
-                    "floats",
-                    "strings",
-                    "booleans",
-                    "enumerations",
-                    "errors"
+                    "lhs",
+                    "rhs",
+                    "strings"
                 ]),
                 types: $in.types,
                 id: $in.id,
@@ -416,8 +399,7 @@
                 ]),
                 type_id: $ctx.header.type_id,
                 expressions: $in.expressions.pick([
-                    "payloads",
-                    "stores"
+                    "lhs"
                 ])
             }}
         />
@@ -443,13 +425,10 @@
                 ]),
                 expressions: $in.expressions.pick([
                     "kinds",
-                    "payloads",
                     "strings",
-                    "binary_operators",
-                    "binary_left",
-                    "binary_right",
-                    "call_functions",
-                    "call_arguments"
+                    "lhs",
+                    "rhs",
+                    "extra"
                 ])
             }}
         />
@@ -475,10 +454,9 @@
                     "id"
                 ]),
                 expressions: $in.expressions.pick([
-                    "payloads",
-                    "conditional_conditions",
-                    "conditional_yes",
-                    "conditional_no"
+                    "rhs",
+                    "lhs",
+                    "extra"
                 ])
             }}
         />
@@ -510,16 +488,7 @@
                     "types",
                     "id"
                 ]),
-                expressions: $in.expressions.omit([
-                    "parallel_first",
-                    "parallel_count",
-                    "parallel_tasks",
-                    "parallel_fields",
-                    "object_first",
-                    "object_count",
-                    "object_field_indices",
-                    "object_field_values"
-                ]),
+                expressions: $in.expressions,
                 binary: $ctx.header.kind == Parallel.ExpressionKind.Binary
             }}
         />
@@ -582,23 +551,9 @@
                     table: $in.expressions.pick([
                         "kinds",
                         "types",
-                        "payloads",
-                        "sequence_first",
-                        "sequence_count",
-                        "sequence_items",
-                        "projection_targets",
-                        "projection_indices",
-                        "object_first",
-                        "object_count",
-                        "object_field_indices",
-                        "object_field_values",
-                        "update_targets",
-                        "update_indices",
-                        "update_values",
-                        "collection_kinds",
-                        "collection_targets",
-                        "collection_arguments",
-                        "collection_first"
+                        "lhs",
+                        "rhs",
+                        "extra"
                     ])
                 },
                 flags: $in.projection.flags,
@@ -620,16 +575,7 @@
                 "update",
                 "resume"
             ]),
-            expressions: $in.expressions.omit([
-                "parallel_first",
-                "parallel_count",
-                "parallel_tasks",
-                "parallel_fields",
-                "object_first",
-                "object_count",
-                "object_field_indices",
-                "object_field_values"
-            ]),
+            expressions: $in.expressions,
             ...$ctx.header,
             result_type: $ctx.type_expression
         }}

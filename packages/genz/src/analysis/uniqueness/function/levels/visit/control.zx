@@ -1,4 +1,7 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import {
     BinaryOperator,
     ExpressionKind,
@@ -13,16 +16,17 @@ export default function (in: Input): Output {
     const expressions = in.body.expressions
     const node = integers.widen(in.request.node)
     const kind = expressions.kinds[node]
-    const payload = integers.widen(expressions.payloads[node])
 
     if (kind == ExpressionKind.Binary) {
-        if (expressions.binary_operators[payload] != BinaryOperator.Coalesce) {
+        if (
+            decodeBinaryOperator(expressions.rhs[node]) != BinaryOperator.Coalesce
+        ) {
             return in.base
         }
 
         return {
             ...in.base,
-            child_node: expressions.binary_left[payload],
+            child_node: expressions.extra[integers.widen(expressions.lhs[node])],
             paired: true
         }
     }
@@ -30,34 +34,40 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Conditional) {
         return {
             ...in.base,
-            child_node: expressions.conditional_yes[payload],
+            child_node: expressions.extra[integers.widen(expressions.lhs[node])],
             paired: true
         }
     }
 
     if (kind == ExpressionKind.Match) {
-        const first = integers.widen(expressions.match_first[payload])
-        const count = integers.widen(expressions.match_count[payload])
+        const first = integers.widen((expressions.lhs[node] + 2))
+        const count = integers.widen(expressions.rhs[node])
 
         return {
             ...in.base,
-            child_node: expressions.match_fallbacks[payload],
-            arms_first: first,
+            child_node:
+                expressions.extra[integers.widen(expressions.lhs[node]) + 1],
+            arms_first: first + count,
             arms_count: count
         }
     }
 
     if (kind == ExpressionKind.UnionMatch) {
-        const first = integers.widen(expressions.union_match_first[payload])
-        const count = integers.widen(expressions.union_match_count[payload])
-        const fallback = expressions.union_match_fallbacks[payload]
+        const first = integers.widen((expressions.lhs[node] + 2))
+        const count = integers.widen(expressions.rhs[node])
+
+        const fallback =
+            decodeOptional(
+                expressions.extra[integers.widen(
+                    expressions.lhs[node]
+                ) + 1]
+            )
 
         return {
             ...in.base,
-            child_node: fallback ?? expressions.union_match_results[first],
-            arms_first: fallback == null ? first + 1 : first,
-            arms_count: fallback == null ? count - 1 : count,
-            union_arms: true
+            child_node: fallback ?? expressions.extra[first + 2 * count],
+            arms_first: fallback == null ? first + 2 * count + 1 : first + 2 * count,
+            arms_count: fallback == null ? count - 1 : count
         }
     }
 
@@ -65,11 +75,16 @@ export default function (in: Input): Output {
         return {
             ...in.base,
             carried_node: in.request.node,
-            iteration_owner: expressions.payloads[node]
+            iteration_owner: integers.narrow(node)
         }
     }
 
-    const operation = expressions.transform_kinds[payload]
+    const operation =
+        decodeTransformKind(
+            expressions.extra[integers.widen(
+                expressions.lhs[node]
+            )]
+        )
 
     if (operation != TransformKind.Reduce) {
         return {
@@ -83,7 +98,12 @@ export default function (in: Input): Output {
         }
     }
 
-    const initial = expressions.transform_initials[payload]
+    const initial =
+        decodeOptional(
+            expressions.extra[integers.widen(
+                expressions.lhs[node]
+            ) + 3]
+        )
 
     return match {
         initial == null => in.base,

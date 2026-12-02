@@ -24,10 +24,7 @@ export default function (in: Input): Output {
 
     const reference = expressions.kinds.map(
         (kind, row) => match kind {
-            ExpressionKind.Reference => expressions
-                .references[integers.widen(
-                    expressions.payloads[row]
-                )],
+            ExpressionKind.Reference => expressions.lhs[row],
             _ => max_u32
         }
     )[0]
@@ -39,7 +36,7 @@ export default function (in: Input): Output {
             ExpressionKind.Call => mayReadStore({
                 table: expressions,
                 native_modules,
-                payload: integers.widen(expressions.payloads[row])
+                payload: row
             }),
             ExpressionKind.Reference => match definitions
                 .kind[

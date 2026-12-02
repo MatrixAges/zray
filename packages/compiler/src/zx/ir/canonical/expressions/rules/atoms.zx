@@ -1,6 +1,8 @@
 import floats from "std:float"
 import integers from "std:integer"
 import { type_id_void, type_id_bool, type_id_f32, type_id_string } from "core/const"
+import decodeFloat from "core/expression_table/decode/float"
+import decodeU64 from "core/expression_table/decode/u64"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 
@@ -40,16 +42,19 @@ export default function (in: Input): Output {
             negative
         })
 
-        const magnitude = match {
-            negative => expressions.negative_integers[in.payload],
-            _ => expressions.integers[in.payload]
-        }
+        const magnitude = decodeU64({
+            lo: expressions.lhs[in.payload],
+            hi: expressions.rhs[in.payload]
+        })
 
         return magnitude <= maximum
     }
 
     if (in.kind == ExpressionKind.Float) {
-        const value = expressions.floats[in.payload]
+        const value = decodeFloat({
+            lo: expressions.lhs[in.payload],
+            hi: expressions.rhs[in.payload]
+        })
 
         if (numeric(in.type_id) != Numeric.Float) {
             return false
@@ -67,7 +72,7 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == ExpressionKind.StoreGet) {
-        const slot = integers.widen(expressions.stores[in.payload])
+        const slot = integers.widen(expressions.lhs[in.payload])
 
         return slot < in.context.stores.paths.length &&
             in.context.stores.readable[slot] &&
@@ -75,7 +80,7 @@ export default function (in: Input): Output {
     }
 
     if (in.kind == ExpressionKind.Reference) {
-        const symbol = integers.widen(expressions.references[in.payload])
+        const symbol = integers.widen(expressions.lhs[in.payload])
 
         return symbol < in.context.symbols.names.length &&
             in.context.symbols.types[symbol] == in.type_id
@@ -88,13 +93,13 @@ export default function (in: Input): Output {
         ExpressionKind.None => in.target == Kind.Optional,
         ExpressionKind.EnumValue =>
             in.target == Kind.Enumeration &&
-            expressions.enumerations[in.payload] <
+            expressions.lhs[in.payload] <
             in.context.table.second[integers.widen(
                 in.type_id
             )],
         ExpressionKind.ErrorValue =>
             in.target == Kind.ErrorSet &&
-            expressions.errors[in.payload] <
+            expressions.lhs[in.payload] <
             in.context.table.second[integers.widen(
                 in.type_id
             )],

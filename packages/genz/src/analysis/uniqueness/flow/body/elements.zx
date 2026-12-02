@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
-import { TransformKind } from "core/expression_table/kinds"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
 
 import type { Preparation as Input } from "./model"
 
@@ -9,7 +10,12 @@ export type Output = u32[]
 export default function (in: Input): Output {
     const empty: u32[] = []
 
-    if (in.expressions.transform_parameters.length == 0) {
+    if (
+        !in.expressions.kinds.some(
+            (kind, row) =>
+                kind == ExpressionKind.Transform && in.expressions.rhs[row] != 0
+        )
+    ) {
         return empty
     }
 
@@ -32,45 +38,51 @@ export default function (in: Input): Output {
     const readonly_expressions = in.expressions
 
     return loop(readonly_loop_initial, {
-        while: state => state.index < readonly_expressions.transform_kinds.length,
+        while: state => state.index < readonly_expressions.kinds.length,
         next: state => {
             const index = state.index
-            const first = integers.widen(readonly_expressions.transform_first[index])
-            const begin =
-                match {
-                    readonly_expressions.transform_kinds[index] == TransformKind.Reduce =>
-                        first + 1,
-                    _ => first
+            if (readonly_expressions.kinds[index] == ExpressionKind.Transform) {
+                const start = integers.widen(readonly_expressions.lhs[index])
+                const operation =
+                    decodeTransformKind(readonly_expressions.extra[start])
+                const first = start + 4
+                const begin =
+                    match {
+                        operation == TransformKind.Reduce =>
+                            first + 1,
+                        _ => first
+                    }
+
+                const loop_initial = {
+                    values: state.values,
+                    position: begin
                 }
 
-            const loop_initial = {
-                values: state.values,
-                position: begin
+                const loop_scope = {
+                    parameters: readonly_expressions.extra,
+                    target: readonly_expressions.extra[start + 1],
+                    end: first + (
+                        match {
+                            operation ==
+                                TransformKind.Sort => 2,
+                            _ => integers.widen(
+                                readonly_expressions.rhs[index]
+                            )
+                        }
+                    )
+                }
+
+                state.values = loop(loop_initial, {
+                    while: parameter => parameter.position < loop_scope.end,
+                    next: parameter => {
+                        const symbol = loop_scope.parameters[parameter.position]
+                        parameter.values[integers.widen(symbol)] = loop_scope.target
+                        parameter.position += 1
+                    },
+                    return: state => state.values
+                })
             }
 
-            const loop_scope = {
-                parameters: readonly_expressions.transform_parameters,
-                target: readonly_expressions.transform_targets[index],
-                end: first + (
-                    match {
-                        readonly_expressions.transform_kinds[index] ==
-                            TransformKind.Sort => 2,
-                        _ => integers.widen(
-                            readonly_expressions.transform_count[index]
-                        )
-                    }
-                )
-            }
-
-            state.values = loop(loop_initial, {
-                while: parameter => parameter.position < loop_scope.end,
-                next: parameter => {
-                    const symbol = loop_scope.parameters[parameter.position]
-                    parameter.values[integers.widen(symbol)] = loop_scope.target
-                    parameter.position += 1
-                },
-                return: state => state.values
-            })
             state.index += 1
         },
         return: state => state.values

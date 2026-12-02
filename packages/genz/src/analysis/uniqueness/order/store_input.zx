@@ -23,16 +23,14 @@ export default function (in: Input): Output {
     }, {
         while: state => state.running,
         next: state => {
-            const payload = integers.widen(table.payloads[state.row])
-
             switch (table.kinds[state.row]) {
                 case ExpressionKind.Field:
                     state.path =
-                        state.path.push(table.projection_indices[payload])[0]
-                    state.row = integers.widen(table.projection_targets[payload])
+                        state.path.push(table.rhs[state.row])[0]
+                    state.row = integers.widen(table.lhs[state.row])
 
                 case ExpressionKind.Reference:
-                    state.valid = table.references[payload] == 0
+                    state.valid = table.lhs[state.row] == 0
                     state.running = false
 
                 default:

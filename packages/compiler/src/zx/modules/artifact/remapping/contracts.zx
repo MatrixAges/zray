@@ -2,6 +2,7 @@ import ownExpressions from "core/ir/copy/expressions"
 import ownSymbols from "core/ir/copy/symbols"
 
 import copyNames from "../../copy_names"
+import remapExtra from "./extra"
 import ids from "./ids"
 
 import type { Contracts } from "core/contract_table/model"
@@ -50,12 +51,16 @@ export default function (in: Input): Output {
                 _ => expression.types.slice()
             }
 
-            const call_functions = match {
-                functions != null => ids({
-                    values: expression.call_functions,
+            const extra: u32[]? = match {
+                functions != null => remapExtra({
+                    expressions: expression.pick([
+                        "kinds",
+                        "lhs",
+                        "extra"
+                    ]),
                     mapping: functions
                 }),
-                _ => expression.call_functions.slice()
+                _ => null
             }
 
             current.symbols = current.symbols.push(ownSymbols({
@@ -67,7 +72,7 @@ export default function (in: Input): Output {
             current.expressions = current.expressions.push(ownExpressions({
                 source: expression,
                 types: expression_types,
-                call_functions,
+                extra,
                 strings: copyNames(expression.strings)
             }))[0]
 

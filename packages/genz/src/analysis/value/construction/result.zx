@@ -23,9 +23,13 @@ export default function (in: Input): Output {
         while: current =>
             in.expressions.kinds[current.index] == ExpressionKind.Scope,
         next: current => {
-            const payload = integers.widen(in.expressions.payloads[current.index])
-
-            current.index = integers.widen(in.expressions.scope_results[payload])
+            current.index =
+                integers.widen(
+                    in.expressions
+                        .extra[integers.widen(
+                            in.expressions.lhs[current.index]
+                        )]
+                )
         },
         return: current => in.expressions.kinds[current.index]
     })

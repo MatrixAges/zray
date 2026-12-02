@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { ExpressionKind, CollectionKind } from "core/expression_table/kinds"
 
 import query from "../levels/query"
@@ -44,13 +45,16 @@ export default function (in: Input): Output {
             const expressions = in.context.body.expressions
             const node = integers.widen(in.stage.source.operations[state.index])
             const kind = expressions.kinds[node]
-            const payload = integers.widen(expressions.payloads[node])
             const collection = kind == ExpressionKind.ListOperation
 
             const writable = match kind {
                 ExpressionKind.ListUpdate => true,
                 ExpressionKind.ListOperation =>
-                    match expressions.collection_kinds[payload] {
+                    match decodeCollectionKind(
+                        expressions.extra[integers.widen(
+                            expressions.lhs[node]
+                        )]
+                    ) {
                         CollectionKind.Push => true,
                         CollectionKind.Pop => true,
                         _ => false
@@ -61,8 +65,12 @@ export default function (in: Input): Output {
             if (writable) {
 
                 const target = match {
-                    collection => expressions.collection_targets[payload],
-                    _ => expressions.update_targets[payload]
+                    collection =>
+                        expressions
+                        .extra[integers.widen(
+                            expressions.lhs[node]
+                        ) + 1],
+                    _ => expressions.rhs[node]
                 }
 
                 const result = query({

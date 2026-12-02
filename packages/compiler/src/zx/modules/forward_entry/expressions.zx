@@ -1,5 +1,4 @@
 import integers from "std:integer"
-import empty from "core/expression_table/empty"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { parameter_id, payload_index, reference_id } from "./const"
@@ -18,8 +17,12 @@ export default function (in: Input): Output {
     const stores =
         in.store_types.map((type_id, index) => integers.narrow(index))[0]
 
+    const call: u32[] = [
+        in.function_id,
+        reference_id
+    ]
+
     return {
-        ...empty(),
         kinds: [
             argument,
             ExpressionKind.Call
@@ -28,26 +31,21 @@ export default function (in: Input): Output {
             in.input_type,
             in.output_type
         ],
-        span_start: [
+        spans: [
             parameter.span_start,
-            parameter.span_start
-        ],
-        span_end: [
             parameter.span_end,
+            parameter.span_start,
             parameter.span_end
         ],
-        payloads: [
-            payload_index,
+        lhs: [
+            in.unit ? 0 : parameter_id,
             payload_index
         ],
-        references: match {
-            in.unit => [],
-            _ => [parameter_id]
-        },
-        call_functions: [in.function_id],
-        call_arguments: [reference_id],
-        call_store_first: [payload_index],
-        call_store_count: [integers.narrow(stores.length)],
-        call_stores: stores
+        rhs: [
+            0,
+            integers.narrow(stores.length)
+        ],
+        extra: call.concat(stores)[0],
+        strings: []
     }
 }

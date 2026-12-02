@@ -23,25 +23,23 @@ export default function (in: Input): Output {
         next: current => {
             const table = current.table
             const kind = table.kinds[current.id]
-            const payload = integers.widen(table.payloads[current.id])
-
             if (kind == ExpressionKind.Reference) {
                 current.valid =
-                    integers.widen(table.references[payload]) == current.symbol
+                    integers.widen(table.lhs[current.id]) == current.symbol
                 current.done = true
             } else if (
                 kind == ExpressionKind.Field ||
                     kind == ExpressionKind.TupleField
             ) {
-                current.id = integers.widen(table.projection_targets[payload])
+                current.id = integers.widen(table.lhs[current.id])
             } else if (kind == ExpressionKind.Length) {
-                current.id = integers.widen(table.lengths[payload])
+                current.id = integers.widen(table.lhs[current.id])
             } else if (kind == ExpressionKind.Index && independent({
                 table,
-                id: integers.widen(table.index_values[payload]),
+                id: integers.widen(table.rhs[current.id]),
                 symbol: current.symbol
             })) {
-                current.id = integers.widen(table.index_targets[payload])
+                current.id = integers.widen(table.lhs[current.id])
             } else {
                 current.done = true
             }

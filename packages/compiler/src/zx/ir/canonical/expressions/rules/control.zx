@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -26,24 +27,31 @@ export default function (in: Input): Output {
         return typed({
             expressions,
             index: context.index,
-            id: expressions.conditional_conditions[in.payload],
+            id: expressions.rhs[in.payload],
             type_id: 1
         }) &&
             typed({
                 expressions,
                 index: context.index,
-                id: expressions.conditional_yes[in.payload],
+                id: expressions.extra[integers.widen(expressions.lhs[in.payload])],
                 type_id: in.type_id
             }) &&
             typed({
                 expressions,
                 index: context.index,
-                id: expressions.conditional_no[in.payload],
+                id:
+                    expressions
+                    .extra[integers.widen(expressions.lhs[in.payload]) + 1],
                 type_id: in.type_id
             })
     }
 
-    const subject = expressions.match_subjects[in.payload]
+    const subject =
+        decodeOptional(
+            expressions.extra[integers.widen(
+                expressions.lhs[in.payload]
+            )]
+        )
 
     if (subject != null && integers.widen(subject) >= context.index) {
         return false
@@ -78,8 +86,8 @@ export default function (in: Input): Output {
         context,
         condition_type,
         result_type: in.type_id,
-        first: integers.widen(expressions.match_first[in.payload]),
-        count: integers.widen(expressions.match_count[in.payload]),
+        first: integers.widen(expressions.lhs[in.payload]) + 2,
+        count: integers.widen(expressions.rhs[in.payload]),
         index: 0,
         valid: true
     }, {
@@ -91,13 +99,13 @@ export default function (in: Input): Output {
             current.valid = typed({
                 expressions: context.expressions,
                 index: context.index,
-                id: context.expressions.match_conditions[position],
+                id: context.expressions.extra[position],
                 type_id: current.condition_type
             }) &&
                 typed({
                     expressions: context.expressions,
                     index: context.index,
-                    id: context.expressions.match_results[position],
+                    id: context.expressions.extra[position + current.count],
                     type_id: current.result_type
                 })
             current.index += 1
@@ -107,7 +115,7 @@ export default function (in: Input): Output {
     return result.valid && typed({
         expressions,
         index: context.index,
-        id: expressions.match_fallbacks[in.payload],
+        id: expressions.extra[integers.widen(expressions.lhs[in.payload]) + 1],
         type_id: in.type_id
     })
 }

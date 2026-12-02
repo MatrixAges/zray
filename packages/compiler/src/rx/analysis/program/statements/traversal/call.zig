@@ -28,7 +28,8 @@ pub fn linkCall(state: *State, link: anytype) Error!void {
 
         state.call.argument = @fromBackingInt(storage.appendHeader(
             @fromBackingInt(@backingInt(unit.kind)),
-            unit.payload,
+            0,
+            0,
             @fromBackingInt(unit.type_id),
             .{ .start = @intCast(unit.start), .end = @intCast(unit.end) },
         ));
@@ -219,10 +220,9 @@ pub const Invocation = struct {
         const count = slots.count();
 
         try storage.reserveHeaders(builder.allocator, 1);
-        try storage.reserveColumns(builder.allocator, &.{ "call_functions", "call_arguments", "call_store_first", "call_store_count" }, 1);
-        try storage.reserveColumns(builder.allocator, &.{"call_stores"}, count);
+        try storage.reserveColumns(builder.allocator, &.{"extra"}, count + 2);
 
-        self.stores = storage.call_stores.unusedCapacitySlice()[0..count];
+        self.stores = storage.extra.unusedCapacitySlice()[2..][0..count];
 
         try @import("../../../program.zig").StoreBindings.write(builder, slots, self.stores);
     }
@@ -251,11 +251,10 @@ pub const Link = struct {
             .start = span.start,
             .end = span.end,
             .expression = storage.count(),
-            .payload = storage.call_functions.items.len,
+            .extra = storage.extra.items.len,
             .type_id = @backingInt(if (looped) state.loop.state_type else state.call.call.callee.output_type),
             .function_id = @backingInt(state.call.function.id),
             .argument = @backingInt(argument),
-            .store_first = storage.call_stores.items.len,
             .store_count = state.call.stores.len,
             .looped = looped,
         };
@@ -264,16 +263,14 @@ pub const Link = struct {
     fn publish(state: *State, output: anytype) Builder.Error!ir.ExprId {
         const builder = state.statements.builder;
         const storage = &builder.expressions;
-
-        storage.call_functions.appendAssumeCapacity(output.operands.function_id);
-        storage.call_arguments.appendAssumeCapacity(output.operands.argument);
-        storage.call_store_first.appendAssumeCapacity(output.operands.stores.first);
-        storage.call_store_count.appendAssumeCapacity(output.operands.stores.count);
-        storage.call_stores.items.len += output.operands.stores.count;
-
         const row = output.row;
 
-        const id: ir.ExprId = @fromBackingInt(storage.appendHeader(@fromBackingInt(@backingInt(row.kind)), row.payload, @fromBackingInt(row.type_id), .{
+        storage.extra.appendAssumeCapacity(output.operands.function_id);
+        storage.extra.appendAssumeCapacity(output.operands.argument);
+
+        storage.extra.items.len += row.rhs;
+
+        const id: ir.ExprId = @fromBackingInt(storage.appendHeader(@fromBackingInt(@backingInt(row.kind)), row.lhs, row.rhs, @fromBackingInt(row.type_id), .{
             .start = @intCast(row.start),
             .end = @intCast(row.end),
         }));

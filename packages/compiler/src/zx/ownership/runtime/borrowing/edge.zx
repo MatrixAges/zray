@@ -1,7 +1,7 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
-
-import projection from "../../layout/projection"
 
 import type { Expressions } from "core/expression_table/model"
 
@@ -18,89 +18,58 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const kind = in.expressions.kinds[in.expression]
-    const payload = integers.widen(in.expressions.payloads[in.expression])
+    const { expressions, index, permanent } = in
+
+    const row = in.expression
+    const kind = expressions.kinds[row]
+    const lhs = expressions.lhs[row]
+    const rhs = expressions.rhs[row]
+    const extra = expressions.extra
+    const first = integers.widen(lhs)
+    const count = integers.widen(rhs)
 
     if (kind == ExpressionKind.UnionMatch) {
-        const first = integers.widen(in.expressions.union_match_first[payload])
-        const count = integers.widen(in.expressions.union_match_count[payload])
-
-        if (in.index < count) {
+        if (index < count) {
             return {
                 found: true,
-                expression: integers.widen(
-                    in.expressions.union_match_results[first + in.index]
-                )
+                expression: integers.widen(extra[first + 2 + 2 * count + index])
             }
         }
 
-        const fallback = in.expressions.union_match_fallbacks[payload]
+        const fallback = decodeOptional(extra[first + 1])
 
         return {
-            found: in.index == count && fallback != null,
+            found: index == count && fallback != null,
             expression: fallback != null ? integers.widen(fallback) : 0
         }
     }
 
     if (kind == ExpressionKind.Match) {
-        const first = integers.widen(in.expressions.match_first[payload])
-        const count = integers.widen(in.expressions.match_count[payload])
-
-        if (in.index < count) {
-            return {
-                found: true,
-                expression:
-                    integers.widen(
-                        in.expressions.match_results[first + in.index]
-                    )
-            }
-        }
-
         return {
-            found: in.index == count,
-            expression: integers.widen(in.expressions.match_fallbacks[payload])
+            found: index <= count,
+            expression: match {
+                index < count => integers.widen(extra[first + 2 + count + index]),
+                _ => integers.widen(extra[first + 1])
+            }
         }
     }
 
-    const condition = (
-        match kind {
-            ExpressionKind.List => true,
-            ExpressionKind.Tuple => true,
-            ExpressionKind.Object => true,
-            _ => false
-        }
-    )
+    const aggregate = match kind {
+        ExpressionKind.List => true,
+        ExpressionKind.Tuple => true,
+        ExpressionKind.Object => true,
+        _ => false
+    }
 
-    if (condition) {
+    if (aggregate) {
         const object = kind == ExpressionKind.Object
-
-        const first =
-            integers.widen(
-                match {
-                    object => in.expressions.object_evaluation_first[payload],
-                    _ => in.expressions.sequence_first[payload]
-                }
-            )
-
-        const count =
-            integers.widen(
-                match {
-                    object => in.expressions.object_evaluation_count[payload],
-                    _ => in.expressions.sequence_count[payload]
-                }
-            )
-
-        const values = match {
-            object => in.expressions.object_evaluation_values,
-            _ => in.expressions.sequence_items
-        }
+        const length = object ? integers.widen(extra[first]) : count
+        const start = object ? first + 1 + 2 * count : first
 
         return {
-            found: in.index < count,
+            found: index < length,
             expression: match {
-                in.index < count => integers.widen(
-                    values[first + in.index]
-                ),
+                index < length => integers.widen(extra[start + index]),
                 _ => 0
             }
         }
@@ -108,153 +77,73 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.ListUpdate) {
         return {
-            found: in.index < 2,
-            expression:
-                integers.widen(
-                    match {
-                        in.index == 0 => in.expressions.update_targets[payload],
-                        _ => in.expressions.update_values[payload]
-                    }
-                )
+            found: index < 2,
+            expression: match index {
+                0 => integers.widen(rhs),
+                _ => integers.widen(extra[first + 1])
+            }
         }
     }
 
-    if (kind == ExpressionKind.Conditional) {
+    if (kind == ExpressionKind.Conditional || kind == ExpressionKind.Binary) {
         return {
-            found: in.index < 2,
-            expression:
-                integers.widen(
-                    match {
-                        in.index == 0 => in.expressions.conditional_yes[payload],
-                        _ => in.expressions.conditional_no[payload]
-                    }
-                )
+            found: index < 2,
+            expression: integers.widen(extra[first + index % 2])
         }
     }
 
-    if (kind == ExpressionKind.Binary) {
-        return {
-            found: in.index < 2,
-            expression:
-                integers.widen(
-                    match {
-                        in.index == 0 => in.expressions.binary_left[payload],
-                        _ => in.expressions.binary_right[payload]
-                    }
-                )
-        }
-    }
-
-    if (in.permanent && kind == ExpressionKind.Transform) {
-        if (in.index == 0) {
+    if (permanent && kind == ExpressionKind.Transform) {
+        if (index == 0) {
             return {
                 found: true,
-                expression: integers.widen(
-                    in.expressions.transform_targets[payload]
-                )
+                expression: integers.widen(extra[first + 1])
             }
         }
 
-        const operation = in.expressions.transform_kinds[payload]
-        const initial = in.expressions.transform_initials[payload]
+        const operation = decodeTransformKind(extra[first])
+        const initial = decodeOptional(extra[first + 3])
 
         const valid_operation = operation == TransformKind.Map ||
             operation == TransformKind.Reduce
 
         const found = (
-            - in.index == 1
+            - index == 1
             - and initial != null
-            - and (
-                valid_operation
-            )
+            - and (valid_operation)
         )
 
         return {
-            found: found,
+            found,
             expression: initial != null ? integers.widen(initial) : 0
         }
     }
 
-    if (in.index != 0) {
+    if (index != 0) {
         return {
             found: false,
             expression: 0
         }
     }
 
-    if (kind == ExpressionKind.Scope) {
-        return {
-            found: true,
-            expression: integers.widen(in.expressions.scope_results[payload])
-        }
-    }
-
-    if (kind == ExpressionKind.Iteration) {
-        return {
-            found: true,
-            expression: integers.widen(
-                in.expressions.iteration_initials[payload]
-            )
-        }
-    }
-
-    if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
-        return {
-            found: true,
-            expression: projection({
-                expressions: in.expressions,
-                id: in.expression
-            }).target
-        }
-    }
-
-    if (kind == ExpressionKind.Index) {
-        return {
-            found: true,
-            expression: integers.widen(in.expressions.index_targets[payload])
-        }
-    }
-
-    const condition_2 = (
-        match kind {
-            ExpressionKind.Some => true,
-            ExpressionKind.Capture => true,
-            ExpressionKind.OptionalValue => true,
-            _ => false
-        }
-    )
-
-    if (condition_2) {
-        const expression = match kind {
-            ExpressionKind.Some => in.expressions.some[payload],
-            ExpressionKind.Capture => in.expressions.captures[payload],
-            _ => in.expressions.optional_values[payload]
-        }
-
-        return {
-            found: true,
-            expression: integers.widen(expression)
-        }
-    }
-
-    if (kind == ExpressionKind.UnionValue) {
-        const value = in.expressions.union_payloads[payload]
-
-        return {
-            found: value != null,
-            expression: value != null ? integers.widen(value) : 0
-        }
-    }
-
-    if (in.permanent && kind == ExpressionKind.Call) {
-        return {
-            found: true,
-            expression: integers.widen(in.expressions.call_arguments[payload])
-        }
+    const operand: u32? = match kind {
+        ExpressionKind.Scope => extra[first],
+        ExpressionKind.Iteration => extra[first],
+        ExpressionKind.Field => lhs,
+        ExpressionKind.TupleField => lhs,
+        ExpressionKind.Index => lhs,
+        ExpressionKind.Some => lhs,
+        ExpressionKind.Capture => lhs,
+        ExpressionKind.OptionalValue => lhs,
+        ExpressionKind.UnionValue => decodeOptional(rhs),
+        ExpressionKind.Call => match {
+            permanent => extra[first + 1],
+            _ => null
+        },
+        _ => null
     }
 
     return {
-        found: false,
-        expression: 0
+        found: operand != null,
+        expression: operand != null ? integers.widen(operand) : 0
     }
 }

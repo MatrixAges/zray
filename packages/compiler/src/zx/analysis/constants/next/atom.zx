@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeFloat from "core/expression_table/decode/float"
+import decodeU64 from "core/expression_table/decode/u64"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Request } from "../model"
@@ -15,14 +17,17 @@ export default function (in: Input): Output {
     const expressions = in.input.expressions
     const index = integers.widen(in.id)
     const kind = expressions.kinds[index]
-    const payload = integers.widen(expressions.payloads[index])
 
     const integer =
         kind == ExpressionKind.Integer || kind == ExpressionKind.NegativeInteger
 
-    const magnitude = match kind {
-        ExpressionKind.Integer => expressions.integers[payload],
-        ExpressionKind.NegativeInteger => expressions.negative_integers[payload],
+    const words = {
+        lo: expressions.lhs[index],
+        hi: expressions.rhs[index]
+    }
+
+    const magnitude = match {
+        integer => decodeU64(words),
         _ => 0
     }
 
@@ -31,10 +36,15 @@ export default function (in: Input): Output {
         kind: integer ? ExpressionKind.Integer : kind,
         integer: magnitude,
         negative: magnitude != 0 && kind == ExpressionKind.NegativeInteger,
-        floating: kind == ExpressionKind.Float ? expressions.floats[payload] : 0,
-        text: kind == ExpressionKind.String ? expressions.strings[payload] : "",
-        boolean: kind == ExpressionKind.Boolean && expressions.booleans[payload],
-        enumeration:
-            kind == ExpressionKind.EnumValue ? expressions.enumerations[payload] : 0
+        floating: match kind {
+            ExpressionKind.Float => decodeFloat(words),
+            _ => 0
+        },
+        text: match kind {
+            ExpressionKind.String => expressions.strings[integers.widen(words.lo)],
+            _ => ""
+        },
+        boolean: kind == ExpressionKind.Boolean && words.lo == 1,
+        enumeration: kind == ExpressionKind.EnumValue ? words.lo : 0
     }
 }

@@ -38,8 +38,7 @@ export default function (in: Input): Output {
                 expressions.kinds[row] == ExpressionKind.Reference &&
                     time[row] != max_u32
             ) {
-                const payload = integers.widen(expressions.payloads[row])
-                const binding = integers.widen(expressions.references[payload])
+                const binding = integers.widen(expressions.lhs[row])
 
                 state.aliases[row] = match definitions.kind[binding] {
                     Definition.Value => definitions.value[binding],

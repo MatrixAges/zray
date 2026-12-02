@@ -53,14 +53,13 @@ export default function visit(in: Input): Output {
 
     const child = match {
         dependency.iteration_owner == null => dependency.child_node,
-        expressions
-            .iteration_postconditions[integers.widen(
-                dependency.iteration_owner
-            )] => null,
+        expressions.rhs[integers.widen(dependency.iteration_owner)] != 0 => null,
         _ =>
             expressions
-            .iteration_initials[integers.widen(
-                dependency.iteration_owner
+            .extra[integers.widen(
+                expressions.lhs[integers.widen(
+                    dependency.iteration_owner
+                )]
             )]
     }
 
@@ -176,12 +175,7 @@ export default function visit(in: Input): Output {
     }
 
     const environment = in.environment
-
-    const results = match dependency.union_arms {
-        true => expressions.union_match_results,
-        _ => expressions.match_results
-    }
-
+    const results = expressions.extra
     const first_arm = dependency.arms_first
     const arm_count = dependency.arms_count
     const slot = request.slot

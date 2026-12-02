@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import bind from "./bind"
@@ -27,8 +28,8 @@ export default function (in: Input): Output {
         next: current => {
             const expressions = current.expressions
             const position = current.first + current.index
-            const symbol = expressions.scope_symbols[position]
-            const value = integers.widen(expressions.scope_values[position])
+            const symbol = decodeOptional(expressions.extra[position])
+            const value = integers.widen(expressions.extra[position + current.count])
 
             if (
                 symbol != null && expressions.kinds[value] == ExpressionKind.Capture
@@ -49,39 +50,38 @@ export default function (in: Input): Output {
                         const position = projection.first + projection.index
                         const value =
                             integers.widen(
-                                expressions.scope_values[position]
+                                expressions.extra[position + projection.count]
                             )
                         const payload =
-                            integers.widen(
-                                expressions.payloads[value]
-                            )
+                            value
 
                         if (
                             expressions.kinds[value] ==
                                 ExpressionKind.TupleField &&
-                                expressions.projection_indices[payload] < 2
+                                expressions.rhs[payload] < 2
                         ) {
                             const target =
                                 integers.widen(
-                                    expressions.projection_targets[payload]
+                                    expressions.lhs[payload]
                                 )
 
                             if (
                                 expressions.kinds[target] ==
                                     ExpressionKind.Reference &&
-                                    expressions
-                                    .references[integers.widen(
-                                        expressions.payloads[target]
-                                    )] == projection.symbol
+                                    expressions.lhs[target] == projection.symbol
                             ) {
                                 if (
-                                    expressions.projection_indices[payload] == 0
+                                    expressions.rhs[payload] == 0
                                 ) {
                                     projection.err =
-                                        expressions.scope_symbols[position]
+                                        decodeOptional(
+                                            expressions.extra[position]
+                                        )
                                 } else {
                                     projection.result =
-                                        expressions.scope_symbols[position]
+                                        decodeOptional(
+                                            expressions.extra[position]
+                                        )
                                 }
                             }
                         }

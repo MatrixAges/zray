@@ -8,10 +8,10 @@ import type { Candidate as Input } from "./model"
 export type Output = u32?
 
 export default function (in: Input): Output {
-    const { source, last, calls, function: id, native } = in
+    const { source, last, call_rows, function: id, native } = in
 
     if (native || recursive({
-        calls,
+        expressions: call_rows,
         candidate: id
     }) == null) {
         return null

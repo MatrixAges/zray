@@ -33,7 +33,7 @@ export default function (in: Input): Output {
 
     const root = match {
         kind == ExpressionKind.Reference =>
-            expressions.references[integers.widen(expressions.payloads[node])],
+            expressions.lhs[node],
         _ => integers.narrow(in.context.body.symbols + node)
     }
 

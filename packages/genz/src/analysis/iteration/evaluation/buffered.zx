@@ -25,13 +25,12 @@ export default function (in: Input): Output {
         return kind(source.type_kinds[type_id]) == Kind.List ? Route.List : Route.Inspect
     }
 
-    const payload = integers.widen(expressions.payloads[row])
-
     const target: u32? = match category {
-        ExpressionKind.Index => expressions.index_targets[payload],
-        ExpressionKind.Length => expressions.lengths[payload],
-        ExpressionKind.ListUpdate => expressions.update_targets[payload],
-        ExpressionKind.ListOperation => expressions.collection_targets[payload],
+        ExpressionKind.Index => expressions.lhs[row],
+        ExpressionKind.Length => expressions.lhs[row],
+        ExpressionKind.ListUpdate => expressions.rhs[row],
+        ExpressionKind.ListOperation =>
+            expressions.extra[integers.widen(expressions.lhs[row]) + 1],
         _ => null
     }
 

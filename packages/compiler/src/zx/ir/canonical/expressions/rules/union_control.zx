@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { type_id_void } from "core/const"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -23,7 +24,7 @@ export default function (in: Input): Output {
         }
 
         const type_index = integers.widen(in.type_id)
-        const variant = integers.widen(expressions.union_variants[in.payload])
+        const variant = integers.widen(expressions.lhs[in.payload])
 
         if (variant >= integers.widen(table.second[type_index])) {
             return false
@@ -31,7 +32,7 @@ export default function (in: Input): Output {
 
         const slot = integers.widen(table.first[type_index]) + variant
         const payload_type = table.field_types[slot]
-        const payload_expr = expressions.union_payloads[in.payload]
+        const payload_expr = decodeOptional(expressions.rhs[in.payload])
 
         if (payload_type == type_id_void) {
             return payload_expr == null
@@ -49,7 +50,7 @@ export default function (in: Input): Output {
         })
     }
 
-    const subject = expressions.union_match_subjects[in.payload]
+    const subject = expressions.extra[integers.widen(expressions.lhs[in.payload])]
 
     if (integers.widen(subject) >= context.index) {
         return false
@@ -68,7 +69,12 @@ export default function (in: Input): Output {
         return false
     }
 
-    const fallback = expressions.union_match_fallbacks[in.payload]
+    const fallback =
+        decodeOptional(
+            expressions.extra[integers.widen(
+                expressions.lhs[in.payload]
+            ) + 1]
+        )
 
     if (
         fallback != null &&
@@ -82,8 +88,8 @@ export default function (in: Input): Output {
         return false
     }
 
-    const first = integers.widen(expressions.union_match_first[in.payload])
-    const count = integers.widen(expressions.union_match_count[in.payload])
+    const first = integers.widen(expressions.lhs[in.payload]) + 2
+    const count = integers.widen(expressions.rhs[in.payload])
 
     if (count == 0 && fallback == null) {
         return false
@@ -119,7 +125,7 @@ export default function (in: Input): Output {
             const ctx = current.context
             const exps = ctx.expressions
             const pos = current.first + current.index
-            const variant = integers.widen(exps.union_match_variants[pos])
+            const variant = integers.widen(exps.extra[pos])
 
             if (variant >= current.variant_count || current.seen[variant]) {
                 current.valid = false
@@ -128,7 +134,7 @@ export default function (in: Input): Output {
 
                 const payload_type =
                     ctx.table.field_types[current.variant_first + variant]
-                const sym = exps.union_match_symbols[pos]
+                const sym = decodeOptional(exps.extra[pos + current.count])
 
                 const valid_symbol = match {
                     sym == null => true,
@@ -140,7 +146,7 @@ export default function (in: Input): Output {
                     typed({
                         expressions: exps,
                         index: ctx.index,
-                        id: exps.union_match_results[pos],
+                        id: exps.extra[pos + 2 * current.count],
                         type_id: current.result_type
                     })
                 current.index += 1

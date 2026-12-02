@@ -1,4 +1,7 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind, BinaryOperator } from "core/expression_table/kinds"
 import { CollectionKind } from "core/expression_table/kinds"
 import kindOf from "core/type_table/kind"
@@ -20,7 +23,6 @@ export type Output = bool
 export default function (in: Input): Output {
     const table = in.source.source.expressions
     const kind = table.kinds[in.index]
-    const payload = integers.widen(table.payloads[in.index])
     const flags: u8 = in.index < in.source.flags.length ? in.source.flags[in.index] : 0
 
     if (kind == ExpressionKind.List) {
@@ -32,7 +34,10 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.ListOperation) {
-        const operation = table.collection_kinds[payload]
+        const operation =
+            decodeCollectionKind(table.extra[integers.widen(
+                table.lhs[in.index]
+            )])
 
         return match operation {
             CollectionKind.Push => (flags / buffered_flag) % flag_radix != 0,
@@ -42,9 +47,13 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Binary) {
-        const left = integers.widen(table.binary_left[payload])
-        const right = integers.widen(table.binary_right[payload])
-        const operator = table.binary_operators[payload]
+        const left =
+            integers.widen(table.extra[integers.widen(table.lhs[in.index])])
+
+        const right =
+            integers.widen(table.extra[integers.widen(table.lhs[in.index]) + 1])
+
+        const operator = decodeBinaryOperator(table.rhs[in.index])
 
         const is_equal = operator == BinaryOperator.Equal
         const is_not_equal = operator == BinaryOperator.NotEqual
@@ -71,8 +80,11 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Match || kind == ExpressionKind.UnionMatch) {
         const subject = match kind {
-            ExpressionKind.Match => table.match_subjects[payload],
-            _ => table.union_match_subjects[payload]
+            ExpressionKind.Match =>
+                decodeOptional(table.extra[integers.widen(
+                    table.lhs[in.index]
+                )]),
+            _ => table.extra[integers.widen(table.lhs[in.index])]
         }
 
         if (
@@ -91,7 +103,8 @@ export default function (in: Input): Output {
     }
 
     if (kind == ExpressionKind.Call) {
-        const callee = integers.widen(table.call_functions[payload])
+        const callee =
+            integers.widen(table.extra[integers.widen(table.lhs[in.index])])
 
         if (contains({
             types: in.source.source.types,

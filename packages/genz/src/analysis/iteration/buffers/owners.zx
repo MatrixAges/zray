@@ -33,15 +33,18 @@ export default function (in: Input): Output {
                     types: current.source.types,
                     id: current.source.expressions.types[index]
                 })) {
-                    const payload =
-                        integers.widen(current.source.expressions.payloads[index])
-
                     if (mutates({
                         types: current.source.types,
                         expressions: current.source.expressions,
                         roots: [
-                            current.source.expressions.iteration_conditions[payload],
-                            current.source.expressions.iteration_bodies[payload]
+                            current.source.expressions
+                                .extra[integers.widen(
+                                    current.source.expressions.lhs[index]
+                                ) + 4],
+                            current.source.expressions
+                                .extra[integers.widen(
+                                    current.source.expressions.lhs[index]
+                                ) + 5]
                         ]
                     })) {
                         current.owners = current.owners.push(id)[0]

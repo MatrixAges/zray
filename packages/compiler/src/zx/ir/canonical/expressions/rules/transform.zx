@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { TransformKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -16,8 +18,15 @@ export default function (in: Input): Output {
     const context = in.context
     const expressions = context.expressions
     const table = context.table
-    const source_index = integers.widen(expressions.transform_targets[in.payload])
-    const body = expressions.transform_bodies[in.payload]
+
+    const source_index =
+        integers.widen(
+            expressions.extra[integers.widen(
+                expressions.lhs[in.payload]
+            ) + 1]
+        )
+
+    const body = expressions.extra[integers.widen(expressions.lhs[in.payload]) + 2]
 
     if (source_index >= context.index || integers.widen(body) >= context.index) {
         return false
@@ -25,10 +34,22 @@ export default function (in: Input): Output {
 
     const source_id = expressions.types[source_index]
     const source_type = integers.widen(source_id)
-    const operation = expressions.transform_kinds[in.payload]
-    const count = integers.widen(expressions.transform_count[in.payload])
 
-    const initial = expressions.transform_initials[in.payload]
+    const operation =
+        decodeTransformKind(
+            expressions.extra[integers.widen(
+                expressions.lhs[in.payload]
+            )]
+        )
+
+    const count = integers.widen(expressions.rhs[in.payload])
+
+    const initial =
+        decodeOptional(
+            expressions.extra[integers.widen(
+                expressions.lhs[in.payload]
+            ) + 3]
+        )
 
     if (initial != null && integers.widen(initial) >= context.index) {
         return false
@@ -72,7 +93,7 @@ export default function (in: Input): Output {
 
     const parameters = loop({
         context,
-        first: integers.widen(expressions.transform_first[in.payload]),
+        first: integers.widen(expressions.lhs[in.payload]) + 4,
         count,
         operation,
         context_type:
@@ -90,9 +111,7 @@ export default function (in: Input): Output {
         next: current => {
             const symbol =
                 integers.widen(
-                    current.context.expressions
-                        .transform_parameters[current.first +
-                            current.index]
+                    current.context.expressions.extra[current.first + current.index]
                 )
             const context_index = current.operation == TransformKind.Reduce ? 0 : 1
 

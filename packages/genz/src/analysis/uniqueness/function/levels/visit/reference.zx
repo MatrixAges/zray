@@ -18,8 +18,7 @@ export default function (in: Input): Output {
     const request = in.request
     const expressions = body.expressions
     const node = integers.widen(request.node)
-    const payload = integers.widen(expressions.payloads[node])
-    const symbol = expressions.references[payload]
+    const symbol = expressions.lhs[node]
     const symbol_index = integers.widen(symbol)
 
     if (crosses({
@@ -40,10 +39,7 @@ export default function (in: Input): Output {
         linear_root: symbol,
         empty: definition == Definition.Value &&
             expressions.kinds[target_index] == ExpressionKind.List &&
-            expressions
-            .sequence_count[integers.widen(
-                expressions.payloads[target_index]
-            )] == 0
+            expressions.rhs[target_index] == 0
     }
 
     if (definition == Definition.Value || definition == Definition.Part) {
@@ -96,7 +92,7 @@ export default function (in: Input): Output {
             return {
                 ...reference,
                 carried_node: target,
-                iteration_owner: expressions.payloads[target_index]
+                iteration_owner: integers.narrow(target_index)
             }
 
         default:

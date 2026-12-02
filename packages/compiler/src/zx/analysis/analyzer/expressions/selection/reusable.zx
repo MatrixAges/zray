@@ -21,7 +21,7 @@ export default function (in: Input): Output {
         next: current => {
             const index = integers.widen(current.value)
             const kind = current.expressions.kinds[index]
-            const payload = integers.widen(current.expressions.payloads[index])
+            const payload = index
 
             if (kind == ExpressionKind.Reference) {
                 current.reusable = true
@@ -29,9 +29,9 @@ export default function (in: Input): Output {
             } else if (
                 kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
             ) {
-                current.value = current.expressions.projection_targets[payload]
+                current.value = current.expressions.lhs[payload]
             } else if (kind == ExpressionKind.OptionalValue) {
-                current.value = current.expressions.optional_values[payload]
+                current.value = current.expressions.lhs[payload]
             } else {
                 current.done = true
             }

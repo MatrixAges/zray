@@ -50,7 +50,8 @@
                 <Return
                     value={{
                         evaluate:
-                            $in.input.columns.binary_right[$in.state.prepared.payload],
+                            $in.input.columns
+                            .extra[$in.state.prepared.extra_start + 1],
                         state: {
                             ...$in.state,
                             phase: Step.Phase.BinaryRight,
@@ -366,7 +367,7 @@
         <Case value={Expression.ExpressionKind.Unary}>
             <Return
                 value={{
-                    evaluate: $in.input.columns.unary_operands[$ctx.prepare.payload],
+                    evaluate: $in.input.columns.lhs[$ctx.prepare.payload],
                     state: {
                         phase: Step.Phase.Unary,
                         definition: $in.definition,
@@ -392,7 +393,7 @@
         <Case value={Expression.ExpressionKind.Binary}>
             <Return
                 value={{
-                    evaluate: $in.input.columns.binary_left[$ctx.prepare.payload],
+                    evaluate: $in.input.columns.extra[$ctx.prepare.extra_start],
                     state: {
                         phase: Step.Phase.BinaryLeft,
                         definition: $in.definition,
@@ -477,7 +478,7 @@
             <Return
                 value={{
                     evaluate:
-                        $in.input.columns.conditional_conditions[$ctx.prepare.payload],
+                        $in.input.columns.rhs[$ctx.prepare.payload],
                     state: {
                         phase: Step.Phase.CondTest,
                         definition: $in.definition,
@@ -544,7 +545,7 @@
 
             <Return
                 value={{
-                    evaluate: $in.input.columns.match_fallbacks[$ctx.prepare.payload],
+                    evaluate: $in.input.columns.extra[$ctx.prepare.extra_start + 1],
                     state: {
                         phase: Step.Phase.MatchFallback,
                         definition: $in.definition,

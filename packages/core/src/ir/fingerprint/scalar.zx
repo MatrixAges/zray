@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
-import floats from "std:float"
 import integers from "std:integer"
+import decodeU64 from "core/expression_table/decode/u64"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import text from "./text"
@@ -12,41 +12,30 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const { expressions, kind, payload } = in
 
-    if (kind == ExpressionKind.None || kind == ExpressionKind.Unit) {
-        return []
+    const lhs = expressions.lhs[payload]
+    const rhs = expressions.rhs[payload]
+
+    const wide = match kind {
+        ExpressionKind.Integer => true,
+        ExpressionKind.NegativeInteger => true,
+        ExpressionKind.Float => true,
+        _ => false
+    }
+
+    if (wide) {
+        return bytes.encodeU64Le(decodeU64({
+            lo: lhs,
+            hi: rhs
+        }))
     }
 
     return match kind {
-        ExpressionKind.Integer =>
-            bytes.encodeU64Le(expressions.integers[payload]),
-        ExpressionKind.NegativeInteger =>
-            bytes.encodeU64Le(expressions.negative_integers[payload]),
-        ExpressionKind.Float =>
-            bytes.encodeU64Le(floats.bits(expressions.floats[payload])),
-        ExpressionKind.String => text(expressions.strings[payload]),
+        ExpressionKind.None => [],
+        ExpressionKind.Unit => [],
+        ExpressionKind.String => text(expressions.strings[integers.widen(lhs)]),
         ExpressionKind.Boolean => [
-            expressions.booleans[payload] ? 1 : 0
+            lhs != 0 ? 1 : 0
         ],
-        ExpressionKind.Some =>
-            bytes.encodeU64Le(integers.widen(expressions.some[payload])),
-        ExpressionKind.Capture =>
-            bytes.encodeU64Le(integers.widen(expressions.captures[payload])),
-        ExpressionKind.AwaitTask =>
-            bytes.encodeU64Le(integers.widen(expressions.awaits[payload])),
-        ExpressionKind.CancelTask =>
-            bytes.encodeU64Le(integers.widen(expressions.cancellations[payload])),
-        ExpressionKind.OptionalValue =>
-            bytes.encodeU64Le(integers.widen(
-                expressions.optional_values[payload]
-            )),
-        ExpressionKind.EnumValue =>
-            bytes.encodeU64Le(integers.widen(expressions.enumerations[payload])),
-        ExpressionKind.ErrorValue =>
-            bytes.encodeU64Le(integers.widen(expressions.errors[payload])),
-        ExpressionKind.Reference =>
-            bytes.encodeU64Le(integers.widen(expressions.references[payload])),
-        ExpressionKind.StoreGet =>
-            bytes.encodeU64Le(integers.widen(expressions.stores[payload])),
-        _ => bytes.encodeU64Le(integers.widen(expressions.lengths[payload]))
+        _ => bytes.encodeU64Le(integers.widen(lhs))
     }
 }

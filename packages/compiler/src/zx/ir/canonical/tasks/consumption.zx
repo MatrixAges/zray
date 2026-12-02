@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -43,23 +44,13 @@ export default function (in: Input): Output {
             } else {
                 const expression_kind = current.expressions.kinds[current.index]
                 const payload =
-                    integers.widen(
-                        current.expressions.payloads[current.index]
-                    )
+                    current.index
 
                 if (
                     expression_kind == ExpressionKind.AwaitTask ||
                         expression_kind == ExpressionKind.CancelTask
                 ) {
-                    const child =
-                        integers.widen(
-                            match {
-                                expression_kind ==
-                                    ExpressionKind.AwaitTask =>
-                                    current.expressions.awaits[payload],
-                                _ => current.expressions.cancellations[payload]
-                            }
-                        )
+                    const child = integers.widen(current.expressions.lhs[payload])
                     const child_kind = current.expressions.kinds[child]
 
                     current.valid =
@@ -72,20 +63,9 @@ export default function (in: Input): Output {
                         expression_kind == ExpressionKind.Scope
                 ) {
                     const parallel = expression_kind == ExpressionKind.Parallel
-                    const count =
-                        integers.widen(
-                            match {
-                                parallel => current.expressions.parallel_count[payload],
-                                _ => current.expressions.scope_count[payload]
-                            }
-                        )
-                    const first =
-                        integers.widen(
-                            match {
-                                parallel => current.expressions.parallel_first[payload],
-                                _ => current.expressions.scope_first[payload]
-                            }
-                        )
+                    const count = integers.widen(current.expressions.rhs[payload])
+                    const start = integers.widen(current.expressions.lhs[payload])
+                    const first = parallel ? start : start + 1
 
                     if (current.edge == count) {
                         current.index += 1
@@ -96,8 +76,8 @@ export default function (in: Input): Output {
                             integers.widen(
                                 match {
                                     parallel =>
-                                        current.expressions.parallel_tasks[offset],
-                                    _ => current.expressions.scope_values[offset]
+                                        current.expressions.extra[offset],
+                                    _ => current.expressions.extra[offset + count]
                                 }
                             )
                         const type_id =
@@ -111,7 +91,8 @@ export default function (in: Input): Output {
                             kind(current.table.kinds[type_id]) == Kind.Task
                         ) {
                             current.valid =
-                                current.expressions.scope_symbols[offset] != null &&
+                                decodeOptional(current.expressions.extra[offset]) !=
+                                null &&
                                 current.expressions.kinds[child] ==
                                 ExpressionKind.Task
                             current.uses[child] += 1

@@ -6,10 +6,12 @@ export default function (in: Input): Output {
     const { columns, payload, field, watch_end } = in
 
     if (field < watch_end) {
-        const first = integers.widen(columns.object_evaluation_first[payload])
+        const first =
+            integers.widen(columns.lhs[payload]) + 1 +
+            2 * integers.widen(columns.rhs[payload])
 
         return {
-            expression: columns.object_evaluation_values[first + field]
+            expression: columns.extra[first + field]
         }
     }
 
@@ -18,13 +20,13 @@ export default function (in: Input): Output {
 
     if (in.object) {
         return {
-            index: columns.object_field_indices[row],
-            expression: columns.object_field_values[row]
+            index: columns.extra[row],
+            expression: columns.extra[row + integers.widen(columns.rhs[payload])]
         }
     }
 
     return {
         index: integers.narrow(index),
-        expression: columns.sequence_items[row]
+        expression: columns.extra[row]
     }
 }

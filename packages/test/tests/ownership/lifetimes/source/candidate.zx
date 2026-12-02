@@ -20,15 +20,15 @@ export default function (in: Input): Output {
         return null
     }
 
-    const payload = integers.widen(expressions.payloads[index])
-    const function_id = expressions.call_functions[payload]
+    const payload = index
+    const function_id = expressions.extra[integers.widen(expressions.lhs[payload])]
     const selected = integers.widen(function_id)
 
     if (in.source.functions.ownership[selected] != Ownership.Borrowed) {
         return null
     }
 
-    const value = expressions.call_arguments[payload]
+    const value = expressions.extra[integers.widen(expressions.lhs[payload]) + 1]
 
     const base: Loan = {
         alias: in.symbol,

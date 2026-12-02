@@ -40,6 +40,7 @@ pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Resu
         const Original = std.meta.Child(@FieldType(Publication, "original"));
         const functions = zx.columns.view(std.meta.Child(@FieldType(Publication, "functions")), &program.functions);
         const symbols = zx.columns.pointer(@FieldType(Original, "symbols"), @as(*const zx.ir.SymbolTable, &program.symbols));
+        const calls = zx.columns.view(std.meta.Child(@FieldType(Original, "call_rows")), program.expressions);
 
         const input: Input = .{
             .publication = &.{
@@ -52,7 +53,7 @@ pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Resu
                     .input_type = @backingInt(program.input_type),
                     .output_type = @backingInt(program.output_type),
                     .symbols = symbols,
-                    .calls = program.expressions.call_functions,
+                    .call_rows = &calls,
                 },
             },
             .verified = project.verified.functions,

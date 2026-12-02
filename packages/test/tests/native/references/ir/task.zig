@@ -52,18 +52,19 @@ pub fn apply(allocator: std.mem.Allocator, original: ir.Program, mode: Mode) !ir
             try std.testing.expectEqual(@as(usize, 0), value.captures.len);
             try std.testing.expect(body.value == .integer);
             try std.testing.expect(@backingInt(reference) < @backingInt(expression.type_id));
-            try std.testing.expectEqual(@as(usize, 1), original.expressions.integers.len);
 
             const kinds = try allocator.dupe(@typeInfo(@TypeOf(original.expressions.kinds)).pointer.child, original.expressions.kinds);
-            const payloads = try allocator.dupe(u32, original.expressions.payloads);
+            const lhs = try allocator.dupe(u32, original.expressions.lhs);
+            const rhs = try allocator.dupe(u32, original.expressions.rhs);
 
             expression_types[@backingInt(value.body)] = @backingInt(reference);
             kinds[@backingInt(value.body)] = .None;
-            payloads[@backingInt(value.body)] = 0;
+            lhs[@backingInt(value.body)] = 0;
+            rhs[@backingInt(value.body)] = 0;
 
             program.expressions.kinds = kinds;
-            program.expressions.payloads = payloads;
-            program.expressions.integers = &.{};
+            program.expressions.lhs = lhs;
+            program.expressions.rhs = rhs;
 
             first[@backingInt(expression.type_id)] = @backingInt(reference);
 

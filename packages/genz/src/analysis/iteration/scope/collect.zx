@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 
 import { StatementsKind } from "../../../printer/model/statements"
 
@@ -33,7 +34,8 @@ export default function (in: Input): Output {
                 const type_expr = bindings.types[index]
                 const tag = match {
                     type_expr != null => StatementsKind.Constant,
-                    bindings.symbols[index] != null => StatementsKind.Discard,
+                    decodeOptional(bindings.symbols[index]) != null =>
+                        StatementsKind.Discard,
                     _ => StatementsKind.Expression
                 }
                 const count = match tag {

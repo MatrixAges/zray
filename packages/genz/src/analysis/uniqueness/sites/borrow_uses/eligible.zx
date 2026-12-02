@@ -24,8 +24,11 @@ export default function (in: Input): Output {
         return false
     }
 
-    const payload = integers.widen(expressions.payloads[parent])
-    const callee = integers.widen(expressions.call_functions[payload])
+    const callee =
+        integers.widen(expressions.extra[integers.widen(
+            expressions.lhs[parent]
+        )])
+
     const effects = input.source.effects
 
     if (!effects.return_only[callee]) {

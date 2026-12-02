@@ -23,15 +23,13 @@ export default function (in: Input): Output {
                     const kind =
                         current.program.expressions.kinds[current.expression]
                     const payload =
-                        integers.widen(
-                            current.program.expressions.payloads[current.expression]
-                        )
+                        current.expression
 
                     if (kind == ExpressionKind.Reference) {
                         current.bindings =
                             current.bindings.push(
                                 integers.widen(
-                                    current.program.expressions.references[payload]
+                                    current.program.expressions.lhs[payload]
                                 ) + 1
                             )[0]
                         current.expression += 1

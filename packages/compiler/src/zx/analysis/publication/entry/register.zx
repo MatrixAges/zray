@@ -7,13 +7,15 @@ import type { Input } from "./model"
 export type Output = u32?
 
 export default function (in: Input): Output {
-    const { calls } = in
-
-    const eligible = in.declared && !in.type_only && calls.length != 0
+    const eligible = in.declared && !in.type_only
 
     return match eligible {
         true => recursive({
-            calls,
+            expressions: in.source.body.expressions.pick([
+                "kinds",
+                "lhs",
+                "extra"
+            ]),
             candidate: integers.narrow(in.base_count)
         }),
         _ => null

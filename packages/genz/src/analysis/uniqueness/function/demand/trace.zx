@@ -1,4 +1,6 @@
 import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind, BinaryOperator } from "core/expression_table/kinds"
 import typeKind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -24,16 +26,15 @@ export default function trace(in: Input): Output {
     const context = working.context
     const expressions = context.body.expressions
     const node = integers.widen(request.node)
-    const payload = integers.widen(expressions.payloads[node])
     const kind = expressions.kinds[node]
+    const lhs = expressions.lhs[node]
+    const rhs = expressions.rhs[node]
+    const type_id = expressions.types[node]
 
-    const leaf: u32? = match {
-        request.slot == 0 &&
-            typeKind(in.source.kinds[integers.widen(
-                expressions.types[node]
-            )]) == Kind.List => request.node,
-        _ => request.outer
-    }
+    const type_kind = typeKind(in.source.kinds[integers.widen(type_id)])
+
+    const list_root = request.slot == 0 && type_kind == Kind.List
+    const leaf: u32? = list_root ? request.node : request.outer
 
     const nested = {
         ...active,
@@ -44,8 +45,8 @@ export default function trace(in: Input): Output {
         const selected = projection({
             body: context.body,
             slot: request.slot,
-            target: expressions.projection_targets[payload],
-            index: expressions.projection_indices[payload]
+            target: lhs,
+            index: rhs
         })
 
         return trace({
@@ -68,8 +69,11 @@ export default function trace(in: Input): Output {
             request: {
                 ...nested,
                 node: match kind {
-                    ExpressionKind.Scope => expressions.scope_results[payload],
-                    _ => expressions.optional_values[payload]
+                    ExpressionKind.Scope =>
+                        expressions.extra[integers.widen(
+                            lhs
+                        )],
+                    _ => lhs
                 }
             }
         })
@@ -97,17 +101,9 @@ export default function trace(in: Input): Output {
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
         const object = kind == ExpressionKind.Object
 
-        const first = match {
-            object => expressions.object_first[payload],
-            _ => expressions.sequence_first[payload]
-        }
+        const first = object ? lhs + 1 : lhs
 
-        const count = match {
-            object => expressions.object_count[payload],
-            _ => expressions.sequence_count[payload]
-        }
-
-        const type_id = expressions.types[node]
+        const count = rhs
 
         return loop({
             working,
@@ -120,6 +116,7 @@ export default function trace(in: Input): Output {
                     type_id,
                     object,
                     first,
+                    count,
                     index: state.index,
                     slot: active.slot
                 })
@@ -143,20 +140,11 @@ export default function trace(in: Input): Output {
         })
     }
 
-    if (kind == ExpressionKind.Some) {
-        return trace({
-            source: in.source,
-            working,
-            request: {
-                ...active,
-                node: expressions.some[payload],
-                outer: null
-            }
-        })
-    }
-
-    if (kind == ExpressionKind.UnionValue) {
-        const value = expressions.union_payloads[payload]
+    if (kind == ExpressionKind.Some || kind == ExpressionKind.UnionValue) {
+        const value: u32? = match kind {
+            ExpressionKind.Some => lhs,
+            _ => decodeOptional(rhs)
+        }
 
         if (value == null) {
             return working
@@ -173,9 +161,24 @@ export default function trace(in: Input): Output {
         })
     }
 
-    if (kind == ExpressionKind.UnionMatch) {
-        const first = integers.widen(expressions.union_match_first[payload])
-        const count = integers.widen(expressions.union_match_count[payload])
+    const paired = match kind {
+        ExpressionKind.Conditional => true,
+        ExpressionKind.Binary =>
+            decodeBinaryOperator(rhs) == BinaryOperator.Coalesce,
+        _ => false
+    }
+
+    const selection = kind == ExpressionKind.Match || kind == ExpressionKind.UnionMatch
+
+    if (paired || selection) {
+        const first = integers.widen(lhs)
+        const count = paired ? 2 : integers.widen(rhs)
+
+        const results = match kind {
+            ExpressionKind.Match => first + 2 + count,
+            ExpressionKind.UnionMatch => first + 2 + 2 * count,
+            _ => first
+        }
 
         const arms = loop({
             working,
@@ -183,15 +186,12 @@ export default function trace(in: Input): Output {
         }, {
             while: state => state.index < count,
             next: state => {
-                const child = state.working.context.body.expressions
-                    .union_match_results[first + state.index]
-
                 state.working = trace({
                     source: in.source,
                     working: state.working,
                     request: {
                         ...active,
-                        node: child,
+                        node: expressions.extra[results + state.index],
                         outer: null
                     }
                 })
@@ -200,7 +200,11 @@ export default function trace(in: Input): Output {
             return: state => state.working
         })
 
-        const fallback = expressions.union_match_fallbacks[payload]
+        const fallback: u32? = match kind {
+            ExpressionKind.Match => expressions.extra[first + 1],
+            ExpressionKind.UnionMatch => decodeOptional(expressions.extra[first + 1]),
+            _ => null
+        }
 
         if (fallback == null) {
             return arms
@@ -212,70 +216,6 @@ export default function trace(in: Input): Output {
             request: {
                 ...active,
                 node: fallback,
-                outer: null
-            }
-        })
-    }
-
-    const paired = match kind {
-        ExpressionKind.Conditional => true,
-        ExpressionKind.Binary =>
-            expressions.binary_operators[payload] == BinaryOperator.Coalesce,
-        _ => false
-    }
-
-    if (paired || kind == ExpressionKind.Match) {
-        const conditional = kind == ExpressionKind.Conditional
-        const first = paired ? 0 : expressions.match_first[payload]
-        const count = paired ? 2 : integers.widen(expressions.match_count[payload])
-
-        const arms = loop({
-            working,
-            index: 0
-        }, {
-            while: state => state.index < count,
-            next: state => {
-                const child = match {
-                    paired && state.index == 0 => match {
-                        conditional => expressions.conditional_yes[payload],
-                        _ => expressions.binary_left[payload]
-                    },
-                    paired => match {
-                        conditional => expressions.conditional_no[payload],
-                        _ => expressions.binary_right[payload]
-                    },
-                    _ => state.working.context.body.expressions
-                        .match_results[
-                            integers.widen(
-                                first
-                            ) + state.index
-                        ]
-                }
-
-                state.working = trace({
-                    source: in.source,
-                    working: state.working,
-                    request: {
-                        ...active,
-                        node: child,
-                        outer: null
-                    }
-                })
-                state.index += 1
-            },
-            return: state => state.working
-        })
-
-        if (paired) {
-            return arms
-        }
-
-        return trace({
-            source: in.source,
-            working: arms,
-            request: {
-                ...active,
-                node: expressions.match_fallbacks[payload],
                 outer: null
             }
         })

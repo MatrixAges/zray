@@ -30,10 +30,7 @@ export default function (in: Input): Output {
         match {
             in.operator == BinaryOperator.Coalesce &&
                 expressions.kinds[index] ==
-                ExpressionKind.OptionalValue => expressions
-                .optional_values[integers.widen(
-                    expressions.payloads[index]
-                )],
+                ExpressionKind.OptionalValue => expressions.lhs[index],
             _ => in.left
         }
 

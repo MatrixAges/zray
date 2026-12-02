@@ -9,7 +9,6 @@ export default function (in: Input): Output {
     const body = in.context.body
     const expressions = body.expressions
     const node = integers.widen(in.point.node)
-    const payload = integers.widen(expressions.payloads[node])
 
     const owner = integers.widen(
         body.layout.unwrapped[integers.widen(
@@ -75,8 +74,8 @@ export default function (in: Input): Output {
     const object = expressions.kinds[node] == ExpressionKind.Object
 
     const first = match object {
-        true => body.prepared.object_first[payload],
-        _ => integers.widen(expressions.sequence_first[payload])
+        true => body.prepared.object_first[node],
+        _ => integers.widen(expressions.lhs[node])
     }
 
     return {
@@ -87,7 +86,7 @@ export default function (in: Input): Output {
             point: {
                 node: match object {
                     true => body.prepared.objects[first + member],
-                    _ => expressions.sequence_items[first + member]
+                    _ => expressions.extra[first + member]
                 },
                 slot: in.point.slot - offset
             }

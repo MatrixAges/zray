@@ -16,8 +16,8 @@ export type Output = Last
 
 export default function (in: Input): Output {
     const expressions = in.expressions
-    const first = integers.widen(expressions.task_capture_first[in.payload])
-    const count = integers.widen(expressions.task_capture_count[in.payload])
+    const first = integers.widen((expressions.lhs[in.payload] + 1))
+    const count = integers.widen(expressions.rhs[in.payload])
 
     return loop({
         last: in.last,
@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         next: state => {
             state.last = record({
                 last: state.last,
-                symbol: expressions.task_captures[state.index],
+                symbol: expressions.extra[state.index],
                 position: in.position
             })
             state.index += 1

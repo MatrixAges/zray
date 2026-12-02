@@ -20,7 +20,7 @@ export default function (in: Input): Output {
     )[0]
 
     const expressions = in.source.source.expressions
-    const ends = expressions.call_functions.map(fn_id => max_u32)[0]
+    const ends = expressions.kinds.map(kind => max_u32)[0]
     const marks: Mark[] = []
 
     // A forwarded result must already have a proof in reverse evaluation order.
@@ -36,9 +36,7 @@ export default function (in: Input): Output {
         next: state => {
             const candidate = candidates[state.index]
             const payload = integers.widen(
-                expressions.payloads[integers.widen(
-                    candidate.node
-                )]
+                candidate.node
             )
 
             if (state.previous != candidate.node) {

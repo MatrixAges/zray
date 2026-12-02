@@ -14,14 +14,24 @@ export type Output = bool[]
 
 export default function (in: Input): Output {
     const empty: bool[] = []
-    const payload = integers.widen(in.program.expressions.payloads[in.expression])
+    const payload = in.expression
 
     const condition =
         integers.widen(
-            in.program.expressions.iteration_conditions[payload]
+            in.program.expressions
+                .extra[integers.widen(
+                    in.program.expressions.lhs[payload]
+                ) + 4]
         )
 
-    const body = integers.widen(in.program.expressions.iteration_bodies[payload])
+    const body =
+        integers.widen(
+            in.program.expressions
+                .extra[integers.widen(
+                    in.program.expressions.lhs[payload]
+                ) + 5]
+        )
+
     const count = (condition > body ? condition : body) + 1
 
     const initialized = loop({

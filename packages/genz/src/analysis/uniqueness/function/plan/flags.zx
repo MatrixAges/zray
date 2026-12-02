@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import prefix from "../levels/prefix"
@@ -19,8 +20,6 @@ export default function (in: Input): Output {
             const expressions = source.context.body.expressions
             const node = integers.widen(source.operations[state.index])
             const kind = expressions.kinds[node]
-            const payload = integers.widen(expressions.payloads[node])
-
             const writable = (
                 match kind {
                     ExpressionKind.ListOperation => true,
@@ -34,10 +33,17 @@ export default function (in: Input): Output {
 
                 const target = match kind {
                     ExpressionKind.ListUpdate =>
-                        expressions.update_targets[payload],
+                        expressions.rhs[node],
                     ExpressionKind.Transform =>
-                        expressions.transform_targets[payload],
-                    _ => expressions.collection_targets[payload]
+                        expressions
+                        .extra[integers.widen(
+                            expressions.lhs[node]
+                        ) + 1],
+                    _ =>
+                        expressions
+                        .extra[integers.widen(
+                            expressions.lhs[node]
+                        ) + 1]
                 }
 
                 const result = query({
@@ -59,12 +65,18 @@ export default function (in: Input): Output {
                     operation: match kind {
                         ExpressionKind.ListUpdate => CollectionKind.Push,
                         ExpressionKind.Transform => CollectionKind.Sort,
-                        _ => expressions.collection_kinds[payload]
+                        _ =>
+                            decodeCollectionKind(
+                                expressions
+                                    .extra[integers.widen(
+                                        expressions.lhs[node]
+                                    )]
+                            )
                     },
                     target: value(result.value),
                     prefix: kind == ExpressionKind.ListOperation && prefix({
                         expressions,
-                        payload: expressions.payloads[node]
+                        payload: integers.narrow(node)
                     })
                 })
 

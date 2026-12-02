@@ -41,10 +41,8 @@ export type Output = RegularOutput
 export default function (in: Input): Output {
     const { frame, writer, expressions, types, id, kind, type_id } = in
 
-    const payload = integers.widen(expressions.payloads[integers.widen(id)])
-
     if (kind == ExpressionKind.Reference) {
-        const symbol = expressions.references[payload]
+        const symbol = expressions.lhs[integers.widen(id)]
 
         return {
             used_symbol: symbol,
@@ -67,10 +65,9 @@ export default function (in: Input): Output {
             splice: in.splice,
             expressions: expressions.pick([
                 "kinds",
-                "payloads",
-                "collection_kinds",
-                "projection_targets",
-                "projection_indices"
+                "lhs",
+                "extra",
+                "rhs"
             ])
         })
 
@@ -123,18 +120,10 @@ export default function (in: Input): Output {
         ]),
         expressions: expressions.pick([
             "kinds",
-            "payloads",
             "types",
-            "call_functions",
-            "projection_targets",
-            "projection_indices",
-            "index_targets",
-            "index_values",
-            "collection_kinds",
-            "some",
-            "optional_values",
-            "references",
-            "lengths"
+            "lhs",
+            "extra",
+            "rhs"
         ])
     })
 

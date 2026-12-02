@@ -16,19 +16,7 @@ export type Selection = {
 }
 
 export type ReadColumns = Expressions.Pick(
-    "kinds",
-    "payloads",
-    "types",
-    "call_functions",
-    "projection_targets",
-    "projection_indices",
-    "index_targets",
-    "index_values",
-    "collection_kinds",
-    "some",
-    "optional_values",
-    "references",
-    "lengths"
+    "kinds", "types", "lhs", "extra", "rhs"
 )
 
 export type Input = {
@@ -58,8 +46,8 @@ export default function (in: Input): Output {
         anchors: {
             ...expressions.pick([
                 "kinds",
-                "payloads",
-                "call_functions"
+                "lhs",
+                "extra"
             ]),
             value_functions: selection.value_functions
         },
@@ -67,11 +55,8 @@ export default function (in: Input): Output {
             ...expressions.pick([
                 "kinds",
                 "types",
-                "payloads",
-                "projection_targets",
-                "projection_indices",
-                "index_targets",
-                "index_values"
+                "lhs",
+                "rhs"
             ]),
             type_kinds: types.kinds,
             type_first: types.first,
@@ -104,17 +89,10 @@ export default function (in: Input): Output {
         },
         expressions: expressions.pick([
             "kinds",
-            "collection_kinds",
+            "lhs",
+            "extra",
             "types",
-            "payloads",
-            "some",
-            "optional_values",
-            "references",
-            "projection_targets",
-            "projection_indices",
-            "index_targets",
-            "index_values",
-            "lengths"
+            "rhs"
         ]),
         row: in.id,
         iteration: false,

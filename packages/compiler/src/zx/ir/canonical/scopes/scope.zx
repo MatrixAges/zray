@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 
 import refine from "../refinement/scope"
 import { Phase } from "./model"
@@ -12,9 +13,9 @@ export type Output = Result
 
 export default function (in: Input): Output {
     const expressions = in.context.program.body.expressions
-    const payload = integers.widen(expressions.payloads[in.frame.a])
-    const first = integers.widen(expressions.scope_first[payload])
-    const count = integers.widen(expressions.scope_count[payload])
+    const payload = in.frame.a
+    const first = integers.widen(expressions.lhs[payload]) + 1
+    const count = integers.widen(expressions.rhs[payload])
 
     const restoration = schedule({
         state: in.state,
@@ -45,7 +46,12 @@ export default function (in: Input): Output {
         state: refined,
         frame: {
             phase: Phase.Expression,
-            a: integers.widen(expressions.scope_results[payload]),
+            a:
+                integers.widen(
+                    expressions.extra[integers.widen(
+                        expressions.lhs[payload]
+                    )]
+                ),
             b: in.frame.b + 1,
             c: in.frame.c
         }
@@ -66,7 +72,8 @@ export default function (in: Input): Output {
 
             const position = current.first + current.index
             const expressions = current.expressions
-            const symbol = expressions.scope_symbols[position]
+            const symbol = decodeOptional(expressions.extra[position])
+            const value = integers.widen(expressions.extra[position + count])
 
             if (symbol != null) {
                 current.state = schedule({
@@ -75,9 +82,7 @@ export default function (in: Input): Output {
                         phase: Phase.ScopeDeclare,
                         a: integers.widen(symbol),
                         b: current.owner,
-                        c: integers.widen(
-                            expressions.scope_values[position]
-                        )
+                        c: value
                     }
                 })
             }
@@ -86,7 +91,7 @@ export default function (in: Input): Output {
                 state: current.state,
                 frame: {
                     phase: Phase.Expression,
-                    a: integers.widen(expressions.scope_values[position]),
+                    a: value,
                     b: current.depth,
                     c: current.flags
                 }

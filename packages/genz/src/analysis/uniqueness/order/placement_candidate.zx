@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
 import { scalar_void } from "core/type_table/const"
 
@@ -37,16 +38,18 @@ export default function (in: Input): Output {
         return false
     }
 
-    const payload = integers.widen(expressions.payloads[row])
-
     const possible = match kind {
         ExpressionKind.Call => type_id != scalar_void && callEligible([
             native_modules,
             pure,
-            expressions.call_functions[payload]
+            expressions.extra[integers.widen(expressions.lhs[row])]
         ]),
         ExpressionKind.Transform =>
-            expressions.transform_kinds[payload] == TransformKind.Map,
+            decodeTransformKind(
+                expressions.extra[integers.widen(
+                    expressions.lhs[row]
+                )]
+            ) == TransformKind.Map,
         _ => false
     }
 

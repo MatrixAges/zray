@@ -1,9 +1,7 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
-import row from "core/type_table/row"
 
 import finish from "../../facts/builders/finish"
-import { fact_copy } from "../../facts/const"
 import product from "../../facts/product"
 import project from "../../facts/project"
 import summary from "../../facts/summary"
@@ -17,6 +15,7 @@ import top from "../work/top"
 import family from "./family"
 import { Family } from "./model"
 import sequenceWork from "./values/sequence_work"
+import unionResult from "./values/union_result"
 
 import type { Machine } from "./model"
 
@@ -126,22 +125,11 @@ export default function (in: Input): Output {
                 })
             } else if (frame.action == WorkAction.Sequence) {
                 const kind = current.program.expressions.kinds[frame.subject]
-                const payload =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
-                const items = {
-                    first:
-                        integers.widen(
-                            current.program.expressions.sequence_first[payload]
-                        ),
-                    count:
-                        integers.widen(
-                            current.program.expressions.sequence_count[payload]
-                        )
-                }
+                const count = integers.widen(
+                    current.program.expressions.rhs[frame.subject]
+                )
 
-                if (frame.index < items.count) {
+                if (frame.index < count) {
                     current.work = sequenceWork({
                         work: current.work,
                         expressions: current.program.expressions,
@@ -201,11 +189,6 @@ export default function (in: Input): Output {
                     }
                 })
             } else if (frame.action == WorkAction.IndexTarget) {
-                const item =
-                    integers.widen(
-                        current.program.expressions.payloads[frame.subject]
-                    )
-
                 current.values = current.values.push(current.value)[0]
                 current.work = push({
                     work: current.work,
@@ -222,7 +205,7 @@ export default function (in: Input): Output {
                         action: WorkAction.Value,
                         subject:
                             integers.widen(
-                                current.program.expressions.index_values[item]
+                                current.program.expressions.rhs[frame.subject]
                             ),
                         moving: false,
                         index: 0
@@ -232,48 +215,10 @@ export default function (in: Input): Output {
                 current.value = current.values[current.values.length - 1]
                 current.values = current.values.pop()[0]
             } else if (frame.action == WorkAction.UnionResult) {
-                const type_id = current.program.expressions.types[frame.subject]
-
-                const count = integers.widen(
-                    row({
-                        tables: current.program.types,
-                        id: type_id
-                    }).second
-                )
-
-                const empty: u64[] = []
-
-                const children = loop({
-                    items: empty,
-                    index: 0,
-                    target: frame.index,
-                    value: current.value,
-                    count
-                }, {
-                    while: item => item.index < item.count,
-                    next: item => {
-                        item.items = item.items.push(
-                            item.index == item.target ? item.value : fact_copy
-                        )[0]
-                        item.index += 1
-                    },
-                    return: state => state.items
-                })
-
-                const built = product({
-                    forest: current.memory.forest,
-                    type_id,
-                    shell: State.Copy,
-                    children,
-                    first: 0,
-                    count
-                })
-
-                current.memory = {
-                    ...current.memory,
-                    forest: built.forest
-                }
-                current.value = built.fact
+                current = unionResult([
+                    current,
+                    frame
+                ])
             }
         }
     })

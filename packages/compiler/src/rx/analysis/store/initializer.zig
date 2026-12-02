@@ -106,9 +106,7 @@ fn finishRun(state: *State, allocator: std.mem.Allocator, evaluation: []const u3
 
     const target: ObjectTarget = .{
         .expression = storage.count(),
-        .object = storage.object_first.items.len,
-        .fields = storage.object_field_indices.items.len,
-        .evaluation = storage.object_evaluation_values.items.len,
+        .extra = storage.extra.items.len,
         .type_id = @backingInt(state.output),
     };
 
@@ -308,17 +306,14 @@ pub const State = struct {
     fn finishObject(self: *Self, rows: anytype) std.mem.Allocator.Error!void {
         const storage = &self.builder.expressions;
 
-        try storage.reserveObject(self.builder.allocator, rows.object_count, rows.object_evaluation_count);
+        try storage.reserveObject(self.builder.allocator, rows.indices.len, rows.values.len);
 
-        inline for (.{ "object_first", "object_count", "object_evaluation_first", "object_evaluation_count" }) |name| {
-            @field(storage, name).appendAssumeCapacity(@field(rows, name));
-        }
+        storage.extra.appendAssumeCapacity(rows.evaluation_count);
+        storage.extra.appendSliceAssumeCapacity(rows.indices);
+        storage.extra.appendSliceAssumeCapacity(rows.values);
+        storage.extra.appendSliceAssumeCapacity(rows.values);
 
-        storage.object_field_indices.appendSliceAssumeCapacity(rows.indices);
-        storage.object_field_values.appendSliceAssumeCapacity(rows.values);
-        storage.object_evaluation_values.appendSliceAssumeCapacity(rows.values);
-
-        _ = storage.appendHeader(@fromBackingInt(@backingInt(rows.kind)), rows.payload, @fromBackingInt(rows.type_id), span);
+        _ = storage.appendHeader(@fromBackingInt(@backingInt(rows.kind)), rows.lhs, rows.rhs, @fromBackingInt(rows.type_id), span);
 
         try self.finishProgram(@fromBackingInt(rows.root));
     }

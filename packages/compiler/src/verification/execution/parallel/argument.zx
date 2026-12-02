@@ -8,7 +8,7 @@ export default function (in: Input): Output {
     const { scope, row } = in
 
     const call = integers.widen(scope.control.parallel_values[row])
-    const payload = integers.widen(scope.expression_payloads[call])
+    const payload = integers.widen(scope.expression_lhs[call])
 
-    return scope.call_arguments[payload]
+    return scope.expression_extra[payload + 1]
 }

@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
 import child from "core/expression_table/child"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import bind from "./bind"
@@ -27,16 +28,19 @@ export default function (in: Input): Output {
         while: current => current.index < readonly_expressions.kinds.length,
         next: current => {
             const kind = readonly_expressions.kinds[current.index]
-            const payload =
-                integers.widen(readonly_expressions.payloads[current.index])
-
             if (kind == ExpressionKind.Conditional) {
                 current.state = observe({
                     state: current.state,
-                    id: readonly_expressions.conditional_conditions[payload]
+                    id: readonly_expressions.rhs[current.index]
                 })
             } else if (kind == ExpressionKind.Match) {
-                const subject = readonly_expressions.match_subjects[payload]
+                const subject =
+                    decodeOptional(
+                        readonly_expressions
+                            .extra[integers.widen(
+                                readonly_expressions.lhs[current.index]
+                            )]
+                    )
 
                 if (subject != null) {
                     current.state = observe({
@@ -49,20 +53,24 @@ export default function (in: Input): Output {
                     state: current.state,
                     position:
                         integers.widen(
-                            readonly_expressions.match_first[payload]
+                            (
+                                readonly_expressions.lhs[current.index] + 2
+                            )
                         ),
                     end: integers.widen(
-                        readonly_expressions.match_first[payload]
+                        (
+                            readonly_expressions.lhs[current.index] + 2
+                        )
                     ) +
                         integers.widen(
-                            readonly_expressions.match_count[payload]
+                            readonly_expressions.rhs[current.index]
                         )
                 }, {
                     while: row => row.position < row.end,
                     next: row => {
                         row.state = observe({
                             state: row.state,
-                            id: readonly_expressions.match_conditions[row.position]
+                            id: readonly_expressions.extra[row.position]
                         })
                         row.position += 1
                     },
@@ -71,29 +79,46 @@ export default function (in: Input): Output {
             } else if (kind == ExpressionKind.UnionMatch) {
                 current.state = observe({
                     state: current.state,
-                    id: readonly_expressions.union_match_subjects[payload]
+                    id:
+                        readonly_expressions
+                        .extra[integers.widen(
+                            readonly_expressions.lhs[current.index]
+                        )]
                 })
             } else if (kind == ExpressionKind.Scope) {
+                const count = integers.widen(readonly_expressions.rhs[current.index])
+
                 current.state = loop({
                     state: observe({
                         state: current.state,
-                        id: readonly_expressions.scope_results[payload]
+                        id:
+                            readonly_expressions
+                            .extra[integers.widen(
+                                readonly_expressions.lhs[current.index]
+                            )]
                     }),
                     position:
                         integers.widen(
-                            readonly_expressions.scope_first[payload]
+                            (
+                                readonly_expressions.lhs[current.index] + 1
+                            )
                         ),
                     end: integers.widen(
-                        readonly_expressions.scope_first[payload]
+                        (
+                            readonly_expressions.lhs[current.index] + 1
+                        )
                     ) +
                         integers.widen(
-                            readonly_expressions.scope_count[payload]
+                            readonly_expressions.rhs[current.index]
                         )
                 }, {
                     while: row => row.position < row.end,
                     next: row => {
-                        const symbol = readonly_expressions.scope_symbols[row.position]
-                        const value = readonly_expressions.scope_values[row.position]
+                        const symbol =
+                            decodeOptional(
+                                readonly_expressions.extra[row.position]
+                            )
+                        const value = readonly_expressions.extra[row.position + count]
 
                         row.state = match {
                             symbol == null => observe({
@@ -153,21 +178,24 @@ export default function (in: Input): Output {
                             values: current.state.projected,
                             position:
                                 integers.widen(
-                                    readonly_expressions.task_capture_first[payload]
+                                    (
+                                        readonly_expressions.lhs[current.index] + 1
+                                    )
                                 ),
                             end: integers.widen(
-                                readonly_expressions.task_capture_first[payload]
+                                (
+                                    readonly_expressions.lhs[current.index] + 1
+                                )
                             ) +
                                 integers.widen(
-                                    readonly_expressions.task_capture_count[payload]
+                                    readonly_expressions.rhs[current.index]
                                 )
                         }, {
                             while: row => row.position < row.end,
                             next: row => {
                                 row
                                     .values[integers.widen(
-                                        readonly_expressions
-                                            .task_captures[row.position]
+                                        readonly_expressions.extra[row.position]
                                     )] = false
                                 row.position += 1
                             },

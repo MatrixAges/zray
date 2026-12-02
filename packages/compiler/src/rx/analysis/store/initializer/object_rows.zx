@@ -3,9 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 export type Target = {
     expression: u64,
-    object: u64,
-    fields: u64,
-    evaluation: u64,
+    extra: u64,
     type_id: u32
 }
 
@@ -14,12 +12,10 @@ export type Input = [Target, u32[], u32[]]
 export type Output = {
     root: u32,
     kind: ExpressionKind,
-    payload: u32,
+    lhs: u32,
+    rhs: u32,
     type_id: u32,
-    object_first: u32,
-    object_count: u32,
-    object_evaluation_first: u32,
-    object_evaluation_count: u32,
+    evaluation_count: u32,
     indices: u32[],
     values: u32[]
 }
@@ -30,12 +26,10 @@ export default function (in: Input): Output {
     return {
         root: integers.narrow(target.expression),
         kind: ExpressionKind.Object,
-        payload: integers.narrow(target.object),
+        lhs: integers.narrow(target.extra),
+        rhs: integers.narrow(indices.length),
         type_id: target.type_id,
-        object_first: integers.narrow(target.fields),
-        object_count: integers.narrow(indices.length),
-        object_evaluation_first: integers.narrow(target.evaluation),
-        object_evaluation_count: integers.narrow(values.length),
+        evaluation_count: integers.narrow(values.length),
         indices,
         values
     }

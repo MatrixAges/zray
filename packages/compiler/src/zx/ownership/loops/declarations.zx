@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -13,20 +14,20 @@ export type Output = bool[]
 
 export default function (in: Input): Output {
     const kind = in.expressions.kinds[in.expression]
-    const payload = integers.widen(in.expressions.payloads[in.expression])
+    const payload = in.expression
 
     const count =
         match kind {
             ExpressionKind.Iteration => 2,
             ExpressionKind.Scope =>
-                integers.widen(in.expressions.scope_count[payload]),
+                integers.widen(in.expressions.rhs[payload]),
             ExpressionKind.Transform =>
                 integers.widen(
-                    in.expressions.transform_count[payload]
+                    in.expressions.rhs[payload]
                 ),
             ExpressionKind.UnionMatch =>
                 integers.widen(
-                    in.expressions.union_match_count[payload]
+                    in.expressions.rhs[payload]
                 ),
             _ => 0
         }
@@ -47,24 +48,37 @@ export default function (in: Input): Output {
                         current.index ==
                             0 =>
                             current.expressions
-                            .iteration_condition_parameters[current.payload],
-                        _ => current.expressions.iteration_parameters[current.payload]
+                            .extra[integers.widen(
+                                current.expressions.lhs[current.payload]
+                            ) + 1],
+                        _ =>
+                            current.expressions
+                            .extra[integers.widen(
+                                current.expressions.lhs[current.payload]
+                            ) + 2]
                     },
                 ExpressionKind.Scope =>
-                    current.expressions
-                    .scope_symbols[integers.widen(
-                        current.expressions.scope_first[current.payload]
-                    ) + current.index],
+                    decodeOptional(
+                        current.expressions
+                            .extra[integers.widen(
+                                current.expressions.lhs[current.payload]
+                            ) + 1 + current.index]
+                    ),
                 ExpressionKind.UnionMatch =>
-                    current.expressions
-                    .union_match_symbols[integers.widen(
-                        current.expressions.union_match_first[current.payload]
-                    ) + current.index],
+                    decodeOptional(
+                        current.expressions
+                            .extra[integers.widen(
+                                current.expressions.lhs[current.payload]
+                            ) + 2 + current.index +
+                                integers.widen(
+                                    current.expressions.rhs[current.payload]
+                                )]
+                    ),
                 _ =>
                     current.expressions
-                    .transform_parameters[integers.widen(
-                        current.expressions.transform_first[current.payload]
-                    ) + current.index]
+                    .extra[integers.widen(
+                        current.expressions.lhs[current.payload]
+                    ) + 4 + current.index]
             }
 
             if (symbol != null) {

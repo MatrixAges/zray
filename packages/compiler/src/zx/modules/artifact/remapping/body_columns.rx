@@ -22,13 +22,25 @@
         />
     </Task>
 
+    <Task name="types" out={$ctx.ids}>
+        <Call
+            fn="ids"
+            in={{
+                values: $in.expressions.types,
+                mapping: $in.types
+            }}
+        />
+    </Task>
+
     <Call
-        module="columns"
+        fn="extra"
         in={{
-            types: $in.expressions.types,
-            type_mapping: $in.types,
-            functions: $in.expressions.call_functions,
-            function_mapping: $in.functions
+            expressions: $in.expressions.pick([
+                "kinds",
+                "lhs",
+                "extra"
+            ]),
+            mapping: $in.functions
         }}
     />
 
@@ -54,7 +66,11 @@
     <Call
         fn="../../forward_entry/recursive"
         in={{
-            calls: $ctx.columns.functions,
+            expressions: {
+                kinds: $in.expressions.kinds,
+                lhs: $in.expressions.lhs,
+                extra: $ctx.extra
+            },
             candidate: $in.candidate
         }}
     />
@@ -80,8 +96,8 @@
         fn="../materializing/columns.expressions"
         in={{
             source: $in.expressions,
-            types: $ctx.columns.types,
-            call_functions: $ctx.columns.functions,
+            types: $ctx.task.types,
+            extra: $ctx.extra,
             strings: $ctx.task.strings
         }}
     />

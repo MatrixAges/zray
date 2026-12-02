@@ -22,7 +22,7 @@ export type Input = {
     types: Table,
     id: u32,
     type_id: u32,
-    expressions: Expressions.Pick("payloads", "stores")
+    expressions: Expressions.Pick("lhs")
 }
 
 export type Output = {
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
     const { expressions, types, store: context } = in
 
     const row = integers.widen(in.id)
-    const slot = expressions.stores[integers.widen(expressions.payloads[row])]
+    const slot = expressions.lhs[row]
     const type_index = integers.widen(in.type_id)
     const getters = context.ephemeral_getters
 

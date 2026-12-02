@@ -35,12 +35,10 @@ export default function (in: Input): Output {
 
             if (current.input.graph.seen[index]) {
                 const kind = current.input.input.expressions.kinds[index]
-                const payload =
-                    integers.widen(current.input.input.expressions.payloads[index])
                 const bound = match {
                     kind == ExpressionKind.Reference => current.input
                         .bindings[integers.widen(
-                            current.input.input.expressions.references[payload]
+                            current.input.input.expressions.lhs[index]
                         )],
                     _ => max_u32
                 }
@@ -58,12 +56,12 @@ export default function (in: Input): Output {
                 } else if (
                     kind == ExpressionKind.Field &&
                         integers.widen(
-                            current.input.input.expressions.projection_indices[payload]
+                            current.input.input.expressions.rhs[index]
                         ) ==
                         current.input.field
                 ) {
                     const target = integers.widen(
-                        current.input.input.expressions.projection_targets[payload]
+                        current.input.input.expressions.lhs[index]
                     )
 
                     current.values[index] =

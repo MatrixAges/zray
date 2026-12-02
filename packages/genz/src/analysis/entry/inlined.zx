@@ -99,8 +99,7 @@ export default function (in: Input): Output {
             )
 
             if (expression == ExpressionKind.Object) {
-                const payload = integers.widen(in.expressions.payloads[state.index])
-                const fields = integers.widen(in.expressions.object_count[payload])
+                const fields = integers.widen(in.expressions.rhs[state.index])
 
                 if (fields > maximum_body_expressions - state.cost) {
                     state.bounded = false

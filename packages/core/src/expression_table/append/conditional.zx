@@ -17,23 +17,20 @@ export type Input = {
 export type Output = Result
 
 export default function (in: Input): Output {
-    const result = header({
-        table: in.table,
+    const lhs = integers.narrow(in.table.extra.length)
+
+    const extra = in.table.extra
+        .push(in.yes)[0]
+        .push(in.no)[0]
+
+    return header({
+        table: {
+            ...in.table,
+            extra
+        },
         metadata: in.metadata,
         kind: ExpressionKind.Conditional,
-        payload: integers.narrow(in.table.conditional_conditions.length)
+        lhs,
+        rhs: in.condition
     })
-
-    return {
-        table: {
-            ...result.table,
-            conditional_conditions:
-                result.table.conditional_conditions.push(
-                    in.condition
-                )[0],
-            conditional_yes: result.table.conditional_yes.push(in.yes)[0],
-            conditional_no: result.table.conditional_no.push(in.no)[0]
-        },
-        id: result.id
-    }
 }

@@ -173,12 +173,10 @@ export default function (in: Input): Output {
                         const payload = match {
                             parent == max_u32 => 0,
                             _ =>
-                                integers.widen(
-                                    source.expressions.payloads[parent_index]
-                                )
+                                parent_index
                         }
                         const projection_target = match {
-                            projected => source.expressions.projection_targets[payload],
+                            projected => source.expressions.lhs[payload],
                             _ => max_u32
                         }
 

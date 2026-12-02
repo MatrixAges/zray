@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
 import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
@@ -27,12 +28,13 @@ export default function (in: Input): Output {
                     ExpressionKind.Call => true,
                     ExpressionKind.ListOperation => true,
                     ExpressionKind.ListUpdate => true,
-                    ExpressionKind.Transform => in.expressions
-                        .transform_kinds[
-                            integers.widen(
-                                in.expressions.payloads[state.index]
-                            )
-                        ] == TransformKind.Sort,
+                    ExpressionKind.Transform =>
+                        decodeTransformKind(
+                            in.expressions
+                                .extra[integers.widen(
+                                    in.expressions.lhs[state.index]
+                                )]
+                        ) == TransformKind.Sort,
                     _ => false
                 }
 

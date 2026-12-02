@@ -22,7 +22,7 @@ export default function (in: Input): Output {
         integers.widen(source.expressions.types[integers.widen(frame.node)])
 
     const owner = integers.widen(source.layout.unwrapped[type_id])
-    const member = integers.widen(source.expressions.projection_indices[in.payload])
+    const member = integers.widen(source.expressions.rhs[in.payload])
     const offset = source.layout.offsets[owner][member]
     const member_type = source.layout.members[owner][member]
     const start = integers.widenSigned(offset) - frame.delta

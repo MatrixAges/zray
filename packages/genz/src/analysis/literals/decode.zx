@@ -1,6 +1,6 @@
 import bytes from "std:bytes"
-import floats from "std:float"
 import integers from "std:integer"
+import decodeU64 from "core/expression_table/decode/u64"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import { ExpressionsKind } from "../../printer/model/expressions"
@@ -11,7 +11,6 @@ export default function (in: Input): Output {
     const index = integers.widen(in.id)
     const source = in.expressions
     const kind = source.kinds[index]
-    const payload = integers.widen(source.payloads[index])
 
     const target = match kind {
         ExpressionKind.Integer => ExpressionsKind.Integer,
@@ -27,27 +26,39 @@ export default function (in: Input): Output {
     }
 
     const integer = match kind {
-        ExpressionKind.Integer => source.integers[payload],
-        ExpressionKind.NegativeInteger => source.negative_integers[payload],
+        ExpressionKind.Integer => decodeU64({
+            lo: source.lhs[index],
+            hi: source.rhs[index]
+        }),
+        ExpressionKind.NegativeInteger => decodeU64({
+            lo: source.lhs[index],
+            hi: source.rhs[index]
+        }),
         _ => 0
     }
 
     const float = match kind {
-        ExpressionKind.Float => floats.bits(source.floats[payload]),
+        ExpressionKind.Float => decodeU64({
+            lo: source.lhs[index],
+            hi: source.rhs[index]
+        }),
         _ => 0
     }
 
     const type_id = integers.widen(source.types[index])
 
     const text = match kind {
-        ExpressionKind.String => bytes.fromText(source.strings[payload]),
+        ExpressionKind.String =>
+            bytes.fromText(source.strings[integers.widen(
+                source.lhs[index]
+            )]),
         ExpressionKind.EnumValue => bytes.fromText(
             in.types
                 .names[
                     integers.widen(
                         in.types.first[type_id]
                     ) +
-                        integers.widen(source.enumerations[payload])
+                        integers.widen(source.lhs[index])
                 ]
         ),
         ExpressionKind.ErrorValue => bytes.fromText(
@@ -56,14 +67,14 @@ export default function (in: Input): Output {
                     integers.widen(
                         in.types.first[type_id]
                     ) +
-                        integers.widen(source.errors[payload])
+                        integers.widen(source.lhs[index])
                 ]
         ),
         _ => []
     }
 
     const boolean = match kind {
-        ExpressionKind.Boolean => source.booleans[payload],
+        ExpressionKind.Boolean => (source.lhs[index] != 0),
         _ => false
     }
 
