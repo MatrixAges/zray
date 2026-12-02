@@ -20,10 +20,8 @@ const StoreHost = struct {
             if (@field(pending, name)) |row| {
                 if (comptime function_rows.pendingType(@TypeOf(row))) {
                     try function_rows.commit(self.storage, self.installation.owner, row);
-                } else if (comptime @hasField(std.meta.Child(@TypeOf(row)), "preparing")) {
-                    self.store_0.* = row;
                 } else {
-                    try native.publish(self.installation.native_allocator, self.installation.natives, row);
+                    self.store_0.* = row;
                 }
             }
         }
@@ -152,6 +150,8 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
     var types = try installation.types.stage(result.publication.?);
 
     errdefer types.release();
+
+    if (result.native_rows) |rows| try native.publishRows(installation.native_allocator, installation.natives, rows);
 
     const publication: std.meta.Child(generated_publish.Input) = .{
         .installation = &installation.input,

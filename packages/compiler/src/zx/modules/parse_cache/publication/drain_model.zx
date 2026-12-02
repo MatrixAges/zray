@@ -5,25 +5,34 @@ export type Input = {
     worker_failed: bool
 }
 
-export type Cursor = {
-    entries: Staged,
-    first: u64,
-    count: u64
-}
-
-export type Output = Cursor
-
 export type Batch = {
     first: u64,
     selected: u64
 }
 
+export type Cursor = {
+    entries: Staged,
+    first: u64,
+    count: u64,
+    batches: Batch[]
+}
+
+export type Output = Cursor
+
+export type Result = {
+    complete: bool,
+    batches: Batch[]
+}
+
 export default function (in: Input): Output {
     const { entries } = in
+
+    const batches: Batch[] = []
 
     return {
         entries,
         first: 0,
-        count: entries.items.length / entries.stride
+        count: entries.items.length / entries.stride,
+        batches
     }
 }

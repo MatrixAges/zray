@@ -3,42 +3,29 @@
 
     <Args in={Linked.Input} out={Linked.Status} />
 
-    <Store from="progress" as="progress" />
+    <If on={$in.stage == Linked.Stage.Ir}>
+        <Call
+            fn="../stores"
+            in={{
+                tables: $in.graph.program.context.functions.stores
+            }}
+        />
 
-    <Call
-        fn="../stores"
-        in={{
-            tables: $in.graph.program.context.functions.stores
-        }}
-    />
+        <If on={!$ctx.stores}>
+            <Return value={Linked.Status.ConflictingStore} />
+        </If>
 
-    <If on={!$ctx.stores}>
-        <Return value={Linked.Status.ConflictingStore} />
+        <Call
+            module="../../../../ir/canonical/validation/validate"
+            in={$in.graph.program}
+        />
+
+        <If on={$ctx.validate == null}>
+            <Return value={Linked.Status.InvalidIr} />
+        </If>
+
+        <Return value={Linked.Status.Valid} />
     </If>
-
-    <Call
-        fn="set_progress"
-        in={{
-            ir_started: true,
-            surface_started: false
-        }}
-        setter={[$store.progress.state]}
-    />
-
-    <Call module="../../../../ir/canonical/validation/validate" in={$in.graph.program} />
-
-    <If on={$ctx.validate == null}>
-        <Return value={Linked.Status.InvalidIr} />
-    </If>
-
-    <Call
-        fn="set_progress"
-        in={{
-            ir_started: true,
-            surface_started: true
-        }}
-        setter={[$store.progress.state]}
-    />
 
     <Call fn="../header" in={$in.graph} />
 

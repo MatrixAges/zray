@@ -1,8 +1,7 @@
 <Module>
     <Type from="model" as="Install" />
-    <Type from="../../../../analysis/semantic/merging/publication/model" as="Types" />
 
-    <Args in={Install.Publication} out={Types.Plan} />
+    <Args in={Install.Publication} out={Install.Prepared} />
 
     <Store from="progress" as="progress" />
 
@@ -21,17 +20,6 @@
         }}
     />
 
-    <If on={$in.plan.natives.specifiers.length != 0}>
-        <Call
-            module="../../../link/native/publication/publish"
-            in={{
-                source: $in.plan.natives,
-                mapping: $in.plan.functions.types,
-                rows: null
-            }}
-        />
-    </If>
-
     <If on={$in.installation.functions.source.files.length != 0}>
         <Call
             module="../../../artifact/materializing/publication/reserve_columns"
@@ -48,5 +36,27 @@
         setter={[$store.progress.state]}
     />
 
-    <Return value={$ctx.write} />
+    <If on={$in.plan.natives.specifiers.length != 0}>
+        <Call
+            module="../../../link/native/publication/publish"
+            in={{
+                source: $in.plan.natives,
+                mapping: $in.plan.functions.types,
+                rows: null
+            }}
+        />
+
+        <Return
+            value={{
+                types: $ctx.write,
+                native_rows: $ctx.publish
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            types: $ctx.write
+        }}
+    />
 </Module>

@@ -3,8 +3,6 @@
 
     <Args in={Discovery.Cursor} out={Discovery.Cursor} />
 
-    <Store from="prefetch" as="prefetch" />
-
     <Call fn="window" in={$in} />
 
     <Call fn="eligible" />
@@ -28,19 +26,20 @@
         }}
     />
 
-    <If on={$ctx.scan.length != 0}>
-        <Call
-            fn="stage"
-            in={$ctx.scan}
-            setter={[$store.prefetch.next]}
-        />
-    </If>
+    <Call
+        fn="append_keys"
+        in={{
+            keys: $in.keys,
+            added: $ctx.scan
+        }}
+    />
 
     <Return
         value={{
             source: $in.source,
             first: $in.first + $ctx.window.count,
-            selection: $ctx.scope
+            selection: $ctx.scope,
+            keys: $ctx.append_keys
         }}
     />
 </Module>

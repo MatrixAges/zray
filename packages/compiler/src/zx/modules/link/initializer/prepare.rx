@@ -4,101 +4,103 @@
 
     <Args in={Initializer.Input} out={Initializer.Plan} />
 
-    <Store from="progress" as="progress" />
-
-    <Call
-        fn="../../../../backends/zig/store_initializers/validation/eligible"
-        in={$in.eligibility}
-    />
-
-    <If on={$ctx.eligible}>
+    <If on={$in.validate_only}>
         <Call
-            module="../../../../backends/zig/store_initializers/validation/validate"
-            in={$in.program}
+            fn="../../../../backends/zig/store_initializers/validation/eligible"
+            in={$in.eligibility}
         />
 
-        <If on={$ctx.validate}>
+        <If on={$ctx.eligible}>
             <Call
-                fn="stage"
-                in={true}
-                setter={[$store.progress.state]}
+                module="../../../../backends/zig/store_initializers/validation/validate"
+                in={$in.program}
             />
 
-            <Call module="../../../analysis/semantic/merging/register" in={$in.types} />
+            <If on={$ctx.validate}>
+                <Return
+                    value={{
+                        status: Initializer.Status.Validated,
+                        function: 0,
+                        slot: 0
+                    }}
+                />
+            </If>
+        </If>
 
-            <Switch on={$ctx.register.status}>
-                <Case value={Types.Status.Ready}>
-                    <Call fn="select" in={$in.registry} />
+        <Return
+            value={{
+                status: Initializer.Status.InvalidInitializer,
+                function: 0,
+                slot: 0
+            }}
+        />
+    </If>
 
-                    <If on={$ctx.select.status == Initializer.Status.Compare}>
-                        <Call
-                            fn="compare_request"
-                            in={[
-                                $in.comparison,
-                                $ctx.select.function,
-                                $ctx.register.mapping
-                            ]}
-                        />
+    <Call module="../../../analysis/semantic/merging/register" in={$in.types} />
 
-                        <Call module="../../../ir/compare/initializer/source" />
+    <Switch on={$ctx.register.status}>
+        <Case value={Types.Status.Ready}>
+            <Call fn="select" in={$in.registry} />
 
-                        <If on={!$ctx.source}>
-                            <Return
-                                value={{
-                                    ...$ctx.select,
-                                    status: Initializer.Status.Conflict
-                                }}
-                            />
-                        </If>
-                    </If>
+            <If on={$ctx.select.status == Initializer.Status.Compare}>
+                <Call
+                    fn="compare_request"
+                    in={[
+                        $in.comparison,
+                        $ctx.select.function,
+                        $ctx.register.mapping
+                    ]}
+                />
 
+                <Call module="../../../ir/compare/initializer/source" />
+
+                <If on={!$ctx.source}>
                     <Return
                         value={{
                             ...$ctx.select,
-                            mapping: $ctx.register.mapping,
-                            publication: $ctx.register.publication
+                            status: Initializer.Status.Conflict
                         }}
                     />
-                </Case>
+                </If>
+            </If>
 
-                <Case value={Types.Status.MissingOrigin}>
-                    <Return
-                        value={{
-                            status: Initializer.Status.MissingOrigin,
-                            function: 0,
-                            slot: 0
-                        }}
-                    />
-                </Case>
+            <Return
+                value={{
+                    ...$ctx.select,
+                    mapping: $ctx.register.mapping,
+                    publication: $ctx.register.publication
+                }}
+            />
+        </Case>
 
-                <Case value={Types.Status.Conflict}>
-                    <Return
-                        value={{
-                            status: Initializer.Status.ConflictingType,
-                            function: 0,
-                            slot: 0
-                        }}
-                    />
-                </Case>
+        <Case value={Types.Status.MissingOrigin}>
+            <Return
+                value={{
+                    status: Initializer.Status.MissingOrigin,
+                    function: 0,
+                    slot: 0
+                }}
+            />
+        </Case>
 
-                <Default>
-                    <Return
-                        value={{
-                            status: Initializer.Status.Invalid,
-                            function: 0,
-                            slot: 0
-                        }}
-                    />
-                </Default>
-            </Switch>
-        </If>
-    </If>
+        <Case value={Types.Status.Conflict}>
+            <Return
+                value={{
+                    status: Initializer.Status.ConflictingType,
+                    function: 0,
+                    slot: 0
+                }}
+            />
+        </Case>
 
-    <Return
-        value={{
-            status: Initializer.Status.InvalidInitializer,
-            function: 0,
-            slot: 0
-        }}
-    />
+        <Default>
+            <Return
+                value={{
+                    status: Initializer.Status.Invalid,
+                    function: 0,
+                    slot: 0
+                }}
+            />
+        </Default>
+    </Switch>
 </Module>

@@ -165,22 +165,24 @@ pub const Validation = struct {
 
         graph.init(&library);
 
-        var progress: rule.State = .{ .arena = &scratch };
-
-        progress.initialize() catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => unreachable,
+        const ir_status = rule.executeIn(temporary, &.{ .graph = &graph.input, .stage = .Ir }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => return error.InvalidIr,
         };
 
-        const input: ValidationInput = .{ .graph = &graph.input };
+        switch (ir_status) {
+            .Valid => {},
+            .ConflictingStore => return error.ConflictingStore,
+            .InvalidIr => return error.InvalidIr,
+            .InvalidLibrary => return error.InvalidLibrary,
+        }
 
-        const status = rule.executeIn(temporary, &input, &progress) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.IntegerOverflow, error.Overflow => return if (progress.value_0.ir_started) error.OutOfMemory else error.InvalidIr,
-            else => return if (progress.value_0.surface_started) error.InvalidLibrary else error.InvalidIr,
+        const surface_status = rule.executeIn(temporary, &.{ .graph = &graph.input, .stage = .Surface }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => return error.InvalidLibrary,
         };
 
-        return switch (status) {
+        return switch (surface_status) {
             .Valid => {},
             .ConflictingStore => error.ConflictingStore,
             .InvalidIr => error.InvalidIr,

@@ -1,0 +1,42 @@
+import binding from "core/native_module_table/binding"
+
+import remap from "./ids"
+
+import type { Binding } from "core/native_module_table/model"
+import type { Input as Request } from "./model"
+
+export type Input = Request
+
+export type Output = Binding[]
+
+export default function (in: Input): Output {
+    const { source, mapping, rows } = in
+
+    const count = rows == null ? source.specifiers.length : rows.length
+    const empty: Binding[] = []
+
+    return loop({
+        index: 0,
+        published: empty
+    }, {
+        while: current => current.index < count,
+        next: current => {
+            const row = rows == null ? current.index : rows[current.index]
+
+            const selected = binding({
+                source,
+                row
+            })
+
+            current.published = current.published.push({
+                ...selected,
+                ids: remap({
+                    values: selected.ids,
+                    mapping
+                })
+            })[0]
+            current.index += 1
+        },
+        return: state => state.published
+    })
+}

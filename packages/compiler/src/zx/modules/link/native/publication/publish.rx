@@ -1,20 +1,10 @@
 <Module>
+    <Type from="core/native_module_table/model" as="Native" />
     <Type from="model" as="Publication" />
 
-    <Args in={Publication.Input} out={void} />
+    <Args in={Publication.Input} out={Native.Binding[]} />
 
-    <Store from="rows" as="rows" />
+    <Call fn="build" in={$in} />
 
-    <Call fn="reserve" in={$in} setter={[$store.rows.pending]} />
-
-    <Loop on={$in.index < $in.count}>
-        <Call
-            module="next"
-            in={{
-                ...$in,
-                index: 0,
-                count: $ctx.reserve
-            }}
-        />
-    </Loop>
+    <Return value={$ctx.build} />
 </Module>

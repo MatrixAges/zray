@@ -407,18 +407,18 @@ const PrefetchPublisher = struct {
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-        const complete = rule.executeIn(scratch.allocator(), &input, self) catch |err| switch (@as(anyerror, err)) {
+        const plan = rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
 
-        if (!complete) return error.OutOfMemory;
-    }
-    pub fn commit(self: *PrefetchPublisher, pending: anytype) std.mem.Allocator.Error!void {
-        const batch = pending.store_0 orelse return;
-        var selected = batch.selected;
+        for (plan.batches) |batch| {
+            var selected = batch.selected;
 
-        while (selected != 0) : (selected &= selected - 1) try self.adopt(@intCast(batch.first + @ctz(selected)));
+            while (selected != 0) : (selected &= selected - 1) try self.adopt(@intCast(batch.first + @ctz(selected)));
+        }
+
+        if (!plan.complete) return error.OutOfMemory;
     }
     fn adopt(self: *PrefetchPublisher, row: usize) std.mem.Allocator.Error!void {
         const path = self.work.requests.paths[row];

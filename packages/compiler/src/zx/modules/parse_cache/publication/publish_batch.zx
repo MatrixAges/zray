@@ -1,11 +1,16 @@
-import type { Batch as Input } from "./drain_model"
+import type { Batch } from "./drain_model"
 
-export type { Batch as Input } from "./drain_model"
+export type Input = {
+    batches: Batch[],
+    first: u64,
+    selected: u64
+}
 
-export type Output = void
+export type Output = Batch[]
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.staged.batch = in
+export default function (in: Input): Output {
+    return in.batches.push({
+        first: in.first,
+        selected: in.selected
+    })[0]
 }

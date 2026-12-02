@@ -51,6 +51,12 @@ pub const Window = struct {
             .Full => return error.OutOfMemory,
         }
 
+        if (bound.native_rows) |rows| {
+            try native.publishRows(self.owned.allocator(), &self.native_modules, rows);
+
+            self.view.native_base = zx.columns.columns(NativeBase, self.native_modules.view());
+        }
+
         if (bound.entry) |retained| self.entry = retained;
 
         if (!self.view.input.entry) {
@@ -175,16 +181,10 @@ const Host = struct {
             if (@field(pending, name)) |publication| {
                 if (comptime function_rows.pendingType(@TypeOf(publication))) {
                     try function_rows.commit(&self.window.functions, self.window.owned.allocator(), publication);
-                } else if (comptime @hasField(std.meta.Child(@TypeOf(publication)), "function_row")) {
-                    self.window.functions.publishColumns(publication.function_row.?, null);
-
-                    self.view.linked = zx.columns.view(Linked, self.window.functions.view());
-
-                    self.view.dependency_view.refreshLinked(&self.window.functions);
                 } else {
-                    try native.publish(self.window.owned.allocator(), &self.window.native_modules, publication);
-
-                    self.view.native_base = zx.columns.columns(NativeBase, self.window.native_modules.view());
+                    self.window.functions.publishColumns(publication.function_row.?, null);
+                    self.view.linked = zx.columns.view(Linked, self.window.functions.view());
+                    self.view.dependency_view.refreshLinked(&self.window.functions);
                 }
             }
         }

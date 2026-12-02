@@ -11,17 +11,6 @@ const native_publication = @import("../../../native.zig").Publication;
 const validation = @import("../../../../ir/validate.zig");
 const generated = @import("generated_source_link_publication");
 const preparation = @import("generated_source_link_preparation");
-const StoreState = std.meta.Child(@FieldType(preparation.zx_pending, "store_0"));
-
-const StoreHost = struct {
-    store_0: *StoreState,
-    natives: *ir.NativeModuleStorage,
-    allocator: std.mem.Allocator,
-    pub fn commit(self: *StoreHost, pending: anytype) std.mem.Allocator.Error!void {
-        if (pending.store_0) |next| self.store_0.* = next;
-        if (pending.store_1) |row| try native_publication.publish(self.allocator, self.natives, row);
-    }
-};
 
 const PublicationStoreHost = struct {
     visible: ?u64 = null,
@@ -126,25 +115,44 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
     const native_source: NativeSource = if (has_natives) zx.columns.columns(NativeSource, program.native_modules) else undefined;
     const native_base: NativeBase = if (has_natives) zx.columns.columns(NativeBase, destination.native_modules.view()) else undefined;
     const bindings: Native = .{ .source = &native_source, .base = &native_base };
-    var state_value: std.meta.Child(StoreState) = .{ .started = false };
-    var state_ptr: StoreState = &state_value;
-    var host: StoreHost = .{ .store_0 = &state_ptr, .natives = destination.native_modules, .allocator = destination.allocator };
     const registration_view = view.bind(Types);
     const range: std.meta.Child(@FieldType(Check, "range")) = .{ .first = first, .count = count, .prefix = base, .types = source_first + source_types.count(), .native_modules = native_count };
 
+    if (complete) {
+        const validation_check: Check = .{
+            .validate_only = true,
+            .validation = &checked.input,
+            .types = &registration_view,
+            .range = &range,
+            .natives = null,
+        };
+
+        const validated = preparation.executeIn(temporary, &validation_check) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => return error.InvalidIr,
+        };
+
+        try requireReady(validated.status);
+    }
+
     const check: Check = .{
-        .validation = if (complete) &checked.input else null,
+        .validate_only = false,
+        .validation = null,
         .types = &registration_view,
         .range = &range,
         .natives = if (has_natives) &bindings else null,
     };
 
-    const prepared = preparation.executeIn(temporary, &check, &host) catch |err| switch (@as(anyerror, err)) {
+    const prepared = preparation.executeIn(temporary, &check) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-        else => return if (complete and !state_ptr.started) error.InvalidIr else error.InvalidModule,
+        else => return error.InvalidModule,
     };
 
     try requireReady(prepared.status);
+
+    if (prepared.native_rows) |native_rows| {
+        try native_publication.publishRows(destination.allocator, destination.native_modules, native_rows);
+    }
 
     const registered = prepared.registration.?;
 

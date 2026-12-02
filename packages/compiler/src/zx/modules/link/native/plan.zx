@@ -6,7 +6,7 @@ import lookup from "./lookup"
 import { Status } from "./model"
 import pending from "./pending"
 
-import type { Modules } from "core/native_module_table/model"
+import type { Binding, Modules } from "core/native_module_table/model"
 
 export type Input = {
     source: Modules,
@@ -23,7 +23,8 @@ export type Output = {
 export type Selection = {
     rows?: u64[],
     ids: u32?[],
-    failure?: Status
+    failure?: Status,
+    published?: Binding[]
 }
 
 export default function (in: Input): Output {

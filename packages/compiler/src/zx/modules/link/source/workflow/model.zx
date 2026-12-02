@@ -1,4 +1,4 @@
-import type { Modules } from "core/native_module_table/model"
+import type { Binding, Modules } from "core/native_module_table/model"
 import type {
     Append as TypeRegistration,
     Registration
@@ -31,6 +31,7 @@ export type Native = {
 }
 
 export type Check = {
+    validate_only: bool,
     validation?: Program,
     types: TypeRegistration,
     range: RangeRequest,
@@ -51,6 +52,7 @@ export type Input = {
 export type Output = {
     status: Status,
     native_ids: u32?[],
+    native_rows?: Binding[],
     registration?: Registration
 }
 

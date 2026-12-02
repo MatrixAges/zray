@@ -1,3 +1,4 @@
+import type { Binding } from "core/native_module_table/model"
 import type {
     Plan,
     Target as TypeTarget
@@ -17,9 +18,15 @@ export type Request = {
     installation: Installation
 }
 
+export type Prepared = {
+    types: Plan,
+    native_rows?: Binding[]
+}
+
 export type Execution = {
     plan: Result,
-    publication?: Plan
+    publication?: Plan,
+    native_rows?: Binding[]
 }
 
 export type Publication = {

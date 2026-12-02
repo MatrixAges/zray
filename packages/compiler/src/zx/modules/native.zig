@@ -38,42 +38,43 @@ pub const Publication = struct {
 
         return result;
     }
-    pub fn publish(allocator: std.mem.Allocator, modules: *ir.NativeModuleStorage, row: anytype) std.mem.Allocator.Error!void {
-        if (row.reserve_modules) |count| {
-            return modules.reserve(allocator, @intCast(count));
+    pub fn publishRows(allocator: std.mem.Allocator, modules: *ir.NativeModuleStorage, rows: anytype) std.mem.Allocator.Error!void {
+        if (rows.len == 0) return;
+        try modules.reserve(allocator, rows.len);
+
+        for (rows) |row| {
+            const specifier = try allocator.dupe(u8, row.specifier);
+
+            errdefer allocator.free(specifier);
+
+            const identity = if (row.identity) |text| try allocator.dupe(u8, text) else null;
+
+            errdefer if (identity) |text| allocator.free(text);
+
+            const import_name = try allocator.dupe(u8, row.import_name);
+
+            errdefer allocator.free(import_name);
+
+            const namespace = try copyStrings(allocator, row.namespace);
+
+            errdefer releaseStrings(allocator, namespace);
+
+            const names = try copyStrings(allocator, row.names);
+
+            errdefer releaseStrings(allocator, names);
+
+            const ids = try allocator.dupe(u32, row.ids);
+
+            errdefer allocator.free(ids);
+
+            try modules.append(allocator, .{
+                .specifier = specifier,
+                .identity = identity,
+                .import_name = import_name,
+                .type_namespace = namespace,
+                .types = .{ .names = names, .type_ids = ids },
+            });
         }
-
-        const specifier = try allocator.dupe(u8, row.specifier);
-
-        errdefer allocator.free(specifier);
-
-        const identity = if (row.identity) |text| try allocator.dupe(u8, text) else null;
-
-        errdefer if (identity) |text| allocator.free(text);
-
-        const import_name = try allocator.dupe(u8, row.import_name);
-
-        errdefer allocator.free(import_name);
-
-        const namespace = try copyStrings(allocator, row.namespace);
-
-        errdefer releaseStrings(allocator, namespace);
-
-        const names = try copyStrings(allocator, row.names);
-
-        errdefer releaseStrings(allocator, names);
-
-        const ids = try allocator.dupe(u32, row.ids);
-
-        errdefer allocator.free(ids);
-
-        try modules.append(allocator, .{
-            .specifier = specifier,
-            .identity = identity,
-            .import_name = import_name,
-            .type_namespace = namespace,
-            .types = .{ .names = names, .type_ids = ids },
-        });
     }
     fn releaseStrings(allocator: std.mem.Allocator, values: []const []const u8) void {
         for (values) |text| allocator.free(text);

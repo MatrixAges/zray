@@ -3,18 +3,30 @@
 
     <Args in={Drain.Cursor} out={Drain.Cursor} />
 
-    <Store from="staged" as="staged" />
-
-    <Call fn="select" in={$in.omit(["count"])} />
+    <Call
+        fn="select"
+        in={$in.pick([
+            "entries",
+            "first"
+        ])}
+    />
 
     <If on={$ctx.select.selected != 0}>
         <Call
             fn="publish_batch"
             in={{
+                batches: $in.batches,
                 first: $in.first,
                 selected: $ctx.select.selected
             }}
-            setter={[$store.staged.batch]}
+        />
+
+        <Return
+            value={{
+                ...$in,
+                first: $ctx.select.end,
+                batches: $ctx.publish_batch
+            }}
         />
     </If>
 

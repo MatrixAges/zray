@@ -290,12 +290,6 @@ pub const Initializers = struct {
     const Lookup = std.meta.Child(@FieldType(Request, "registry"));
     const Error = Types.Error || @import("../artifact.zig").Error || error{ InvalidInitializer, ConflictingInitializer };
 
-    const Progress = struct {
-        validated: bool = false,
-        pub fn commit(self: *Progress, pending: plan.zx_pending) error{}!void {
-            if (pending.store_0) |state| self.validated = state.validated;
-        }
-    };
     pub fn publish(types: *Types, scratch: std.mem.Allocator, functions: *ir.FunctionStorage, registry: *Registry, initial: SourceInitializer.Borrowed, origins: Origins.Table) Error!void {
         var arena = std.heap.ArenaAllocator.init(scratch);
 
@@ -329,9 +323,9 @@ pub const Initializers = struct {
         const headers = zx.columns.borrow(std.meta.Child(@FieldType(Comparison, "headers")), &linked);
         const fields = std.meta.Child(@FieldType(Comparison, "body"));
         const empty_control: ir.ControlTable = .{};
-        var progress: Progress = .{};
 
-        const input: Request = .{
+        var input: Request = .{
+            .validate_only = true,
             .eligibility = &.{
                 .type_only = program.type_only,
                 .function_count = program.functions.count(),
@@ -367,16 +361,24 @@ pub const Initializers = struct {
             },
         };
 
-        const result = plan.executeIn(temporary, &input, &progress) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.Overflow, error.IntegerOverflow => return if (!progress.validated) error.OutOfMemory else error.InvalidModule,
-            else => return if (!progress.validated) error.InvalidInitializer else error.InvalidModule,
+        const validated = plan.executeIn(temporary, &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => return error.InvalidInitializer,
+        };
+
+        if (validated.status != .Validated) return error.InvalidInitializer;
+
+        input.validate_only = false;
+
+        const result = plan.executeIn(temporary, &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => return error.InvalidModule,
         };
 
         switch (result.status) {
             .Append, .Compare => {},
             .Conflict => return error.ConflictingInitializer,
-            .InvalidInitializer => return error.InvalidInitializer,
+            .Validated, .InvalidInitializer => return error.InvalidInitializer,
             .MissingOrigin => return error.MissingNominalOrigin,
             .ConflictingType => return error.ConflictingNominalType,
             .Exhausted => return error.OutOfMemory,

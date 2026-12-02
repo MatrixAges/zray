@@ -1,7 +1,7 @@
 <Module>
     <Type from="drain_model" as="Drain" />
 
-    <Args in={Drain.Input} out={bool} />
+    <Args in={Drain.Input} out={Drain.Result} />
 
     <Call fn="drain_model" in={$in} />
 
@@ -9,5 +9,10 @@
         <Call module="drain_batch" />
     </Loop>
 
-    <Return value={!$in.worker_failed} />
+    <Return
+        value={{
+            complete: !$in.worker_failed,
+            batches: $ctx.drain_batch.batches
+        }}
+    />
 </Module>

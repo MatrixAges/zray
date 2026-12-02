@@ -162,18 +162,9 @@ pub fn prefetch(header: anytype, path: []const u8, project: *const Options, call
         .internal = &discoveryRegistry(Registry, &internal),
     };
 
-    const Host = struct {
-        loader: @TypeOf(callback),
-        pub fn commit(self: *@This(), pending: anytype) !void {
-            const next = pending.store_0 orelse return;
+    const keys = try rule.executeIn(scratch.allocator(), &request);
 
-            for (next.keys) |key| try self.loader.loadNative(key);
-        }
-    };
-
-    var effects: Host = .{ .loader = callback };
-
-    try rule.executeIn(scratch.allocator(), &request, &effects);
+    for (keys) |key| try callback.loadNative(key);
 }
 
 const DiscoveryFields = struct {
