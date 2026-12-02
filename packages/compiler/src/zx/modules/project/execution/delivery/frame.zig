@@ -9,11 +9,8 @@ const binding = @import("frame.zig").Delivery;
 const entry = @import("generated_project_import_delivery");
 const DeliveryInput = std.meta.Child(entry.Input);
 const RouteView = Loading.RouteView(std.meta.Child(std.meta.Child(@FieldType(DeliveryInput, "route"))));
-const EffectSlot = if (@hasField(std.meta.Child(std.meta.Child(@FieldType(entry.zx_pending, "store_0"))), "step")) "store_0" else "store_1";
-const PublicationSlot = if (std.mem.eql(u8, EffectSlot, "store_0")) "store_1" else "store_0";
-const State = std.meta.Child(@FieldType(entry.zx_pending, EffectSlot));
-const Effect = std.meta.Child(State);
-const PackageLibrary = std.meta.Child(std.meta.Child(@FieldType(Effect, "compiled")));
+const SelectedPackage = std.meta.Child(@typeInfo(@FieldType(DeliveryInput, "selected_package")).optional.child);
+const PackageLibrary = std.meta.Child(@typeInfo(@FieldType(SelectedPackage, "compiled")).optional.child);
 const Self = @This();
 
 const Item = union(enum) {
@@ -33,48 +30,6 @@ externals: []const External = &.{},
 packages: []const owner.Package = &.{},
 package_library: PackageLibrary = undefined,
 legacy_namespace: ?[]const u8 = null,
-store_0: @FieldType(entry.State, "store_0"),
-store_1: @FieldType(entry.State, "store_1"),
-snapshot: *Effect,
-pub fn commit(frame: *Self, pending: anytype) zx.Error!void {
-    if (@field(pending, PublicationSlot)) |result| {
-        if (result.route) |route| frame.publishRoute(route);
-        if (result.binding) |request| try binding.bind(frame, request.target, request.signature, request.exported);
-        if (result.native) |native| try binding.rememberNative(frame, native.row, native.verified);
-        if (result.record) |target| try binding.record(frame, target);
-    }
-
-    const effect = @field(pending, EffectSlot) orelse return;
-
-    switch (effect.step) {
-        .Reject => return frame.reject(effect.diagnostic.?),
-        .ReuseNative => {
-            frame.snapshot.* = effect.*;
-            frame.snapshot.flag = binding.reuseNative(frame);
-        },
-        .RegisterNative => {
-            frame.snapshot.* = effect.*;
-            frame.snapshot.native_row = try binding.registerNative(frame);
-        },
-        .LoadNative => return binding.loadNative(frame, effect.native_row.?),
-        .RestoreNative => return binding.restoreNative(frame, effect.native_row.?),
-        .BindLegacy => return binding.bindLegacy(frame, effect.row.?, effect.name.?, effect.namespace),
-        .ReadPackage => {
-            const package = &frame.packages[@intCast(effect.row.?)];
-
-            frame.snapshot.* = effect.*;
-            frame.snapshot.entry = package.entry;
-
-            if (package.compiled) |library| {
-                frame.package_library = zx.columns.view(PackageLibrary, library);
-                frame.snapshot.compiled = &frame.package_library;
-            }
-        },
-        .LoadLibrary => return binding.loadLibrary(frame, zx.columns.view(owner.compiled.Target, effect.compiled.?.*)),
-    }
-
-    @field(frame, EffectSlot).* = frame.snapshot;
-}
 
 fn itemSpan(self: *const Self) zx.Span {
     return switch (self.item) {
@@ -128,18 +83,10 @@ pub fn sourceUnit(self: *const Self, row: u64) *const owner.Unit {
 
 pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
     const Legacy = std.meta.Child(@typeInfo(@FieldType(DeliveryInput, "legacy")).optional.child);
-    var state: entry.State = .{ .arena = &walk.paths };
-
-    state.initialize() catch |err| return owner.executionError(err);
-
-    var snapshot: Effect = undefined;
     var route: RouteView = undefined;
 
     var frame: Self = .{
-        .store_0 = state.store_0,
-        .store_1 = state.store_1,
         .route = &route,
-        .snapshot = &snapshot,
         .walk = walk,
         .active = walk.active(),
         .item = switch (walk.header) {
@@ -210,7 +157,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
     const package_names = zx.memory.borrowTextColumn("specifier", frame.packages);
     const PackageRows = std.meta.Child(@FieldType(DeliveryInput, "packages"));
 
-    const request: DeliveryInput = .{
+    var request: DeliveryInput = .{
         .signature = walk.phase == .signature,
         .exported = switch (frame.item) {
             inline else => |item| item.exported,
@@ -222,6 +169,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         .file = if (completed == null) &file.input else null,
         .packages = &.{ .items = zx.columns.pointer(@FieldType(PackageRows, "items"), &package_names), .length = package_names.count },
         .package_root = project.options.root_dir,
+        .selected_package = null,
         .depth = walk.cursor.depth,
         .function_import = switch (frame.item) {
             inline else => |item| item.kind == .function,
@@ -235,8 +183,64 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
 
     var buffer: [768]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, walk.paths.allocator());
+    var outcome = entry.executeIn(scratch.allocator(), &request) catch |err| return deliveryError(err);
 
-    return entry.executeIn(scratch.allocator(), &request, &frame) catch |err| switch (@as(anyerror, err)) {
+    if (outcome.route) |published| frame.publishRoute(published);
+
+    if (outcome.read_package) |pkg_row| {
+        const package = &frame.packages[@intCast(pkg_row)];
+
+        if (package.compiled) |library| frame.package_library = zx.columns.view(PackageLibrary, library);
+
+        const selected: SelectedPackage = .{
+            .entry = package.entry,
+            .compiled = if (package.compiled != null) &frame.package_library else null,
+        };
+
+        request.route = null;
+        request.selected_package = &selected;
+        outcome = entry.executeIn(scratch.allocator(), &request) catch |err| return deliveryError(err);
+    }
+
+    if (outcome.reject) |issue| {
+        try frame.reject(issue);
+
+        unreachable;
+    }
+
+    if (outcome.legacy) |selected| {
+        for (selected.bindings) |item| try binding.bindLegacy(&frame, item.row, item.name, item.namespace);
+
+        if (selected.issue) |issue| {
+            try frame.reject(issue);
+
+            unreachable;
+        }
+    }
+
+    if (outcome.native) {
+        if (!binding.reuseNative(&frame)) {
+            const native_row = try binding.registerNative(&frame);
+
+            if (project.semantic_cache != null) {
+                try binding.restoreNative(&frame, native_row);
+            } else {
+                try binding.loadNative(&frame, native_row);
+            }
+
+            try binding.rememberNative(&frame, native_row, .{ .functions = 0, .native = false });
+        }
+    }
+
+    if (outcome.load_library) |library| try binding.loadLibrary(&frame, zx.columns.view(owner.compiled.Target, library.*));
+    if (outcome.binding) |target| try binding.bind(&frame, target.target, target.signature, target.exported);
+    if (outcome.record) |target| try binding.record(&frame, target);
+
+    return outcome.descend;
+}
+
+fn deliveryError(err: anyerror) zx.Error {
+    return switch (@as(anyerror, err)) {
         error.IntegerOverflow, error.Overflow => error.OutOfMemory,
         else => @import("../../../project.zig").executionError(err),
     };

@@ -1,16 +1,17 @@
-import type { Output as Fields } from "../layout/model"
-import type { Objects as Output, Table } from "./model"
+import type { ObjectPlan, Objects as Output, Table } from "./model"
 
-export type Input = [Table, Fields, string]
+export type Input = [Table, string]
 
 export default function (in: Input): Output {
-    const [table, fields, owner] = in
+    const [table, owner] = in
+
+    const objects: ObjectPlan[] = []
 
     return {
         table,
-        fields,
         owner,
         count: table.starts.length,
-        row: 0
+        row: 0,
+        objects
     }
 }

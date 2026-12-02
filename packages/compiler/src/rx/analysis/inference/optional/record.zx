@@ -1,3 +1,4 @@
+import type { State as Table } from "core/integer/map/model"
 import type { Result as Registration } from "../known/workflow"
 import type { Published, Types } from "./model"
 import type { Failure } from "./request"
@@ -8,7 +9,8 @@ export type Request = {
     types: Types,
     root: u32,
     type_id: u32,
-    remaining: u64
+    remaining: u64,
+    table: Table
 }
 
 export type Result = Registration.Omit("created", "failure") & {

@@ -72,14 +72,7 @@ pub fn mutableFields(self: *const Self, column: []const u32) Fields {
 
 pub const add = Nodes.append;
 const known_rule = @import("generated_rx_register_known_types");
-const KnownTable = std.meta.Child(@FieldType(known_rule.zx_pending, "store_0"));
-
-const KnownHost = struct {
-    store_0: *KnownTable,
-    pub fn commit(host: *KnownHost, pending: anytype) error{}!void {
-        if (pending.store_0) |table| host.store_0.* = table;
-    }
-};
+const KnownTable = @FieldType(std.meta.Child(known_rule.Output), "table");
 
 pub fn knownView(self: *const Self, comptime Table: type) Table {
     return zx.columns.view(Table, self.pending.known_types.*);
@@ -119,19 +112,17 @@ pub fn known(self: *Self, type_id: zx.ir.TypeId, span: zx.Span) zx.Error!Id {
 const Registration = std.meta.Child(known_rule.Output);
 
 pub fn registerKnown(self: *Self, members: []const u32, remaining: ?u64, span: zx.Span) zx.Error!Registration {
-    var table = self.pending.known_types;
-    var host: KnownHost = .{ .store_0 = &table };
-
     const result = known_rule.executeIn(self.pending.allocator, &.{
         .types = &.{ .kinds = self.types.items.kinds.items, .children = self.types.items.first.items },
         .members = members,
         .remaining = remaining,
         .end = self.nodes.len,
-    }, &host) catch |err| return registrationError(err);
+        .table = self.pending.known_types,
+    }) catch |err| return registrationError(err);
 
     try self.publishKnown(result.created, span);
 
-    self.pending.known_types = table;
+    self.pending.known_types = result.table;
 
     if (result.failure) |failure| return if (failure == .Invalid) self.invalidType(span) else error.OutOfMemory;
 
@@ -238,6 +229,7 @@ pub fn expectMany(self: *Self, values: []const Id, spans: []const zx.Span, targe
         .repeated = if (targets == .repeated) @backingInt(targets.repeated) else null,
         .types = &.{ .kinds = self.types.items.kinds.items, .children = self.types.items.first.items },
         .declared = targets == .declared,
+        .table = zx.columns.pointer(@FieldType(std.meta.Child(rule.Input), "table"), self.pending.known_types),
     };
 
     var arena = std.heap.ArenaAllocator.init(self.scratch);
@@ -246,16 +238,13 @@ pub fn expectMany(self: *Self, values: []const Id, spans: []const zx.Span, targe
 
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-    var table = self.pending.known_types;
-    var host: KnownHost = .{ .store_0 = &table };
     const allocator = if (targets == .declared) self.pending.allocator else scratch.allocator();
-    const result = rule.executeIn(allocator, &input, &host) catch |err| return registrationError(err);
+    const result = rule.executeIn(allocator, &input) catch |err| return registrationError(err);
 
     try self.nodes.ensureUnusedCapacity(self.allocator, result.declared.len);
+
     for (result.declared) |row| _ = try self.add(.{ .known = @fromBackingInt(row.type_id) }, spans[@intCast(row.span_index)]);
-
-    self.pending.known_types = table;
-
+    if (targets == .declared) self.pending.known_types = zx.columns.pointer(KnownTable, result.table);
     if (result.failure) |failure| return if (failure.action == .Invalid) self.invalidType(spans[@intCast(failure.span_index)]) else error.OutOfMemory;
     if (result.overflow) return error.OutOfMemory;
 
@@ -1043,14 +1032,17 @@ fn queryOptional(graph: *Self, source: Id, mode: @FieldType(QueryInput, "mode"),
     topology.bind(graph);
 
     const input: QueryInput = .{
-        .view = &.{ .graph = &topology.graph, .known = &topology.known, .parents = graph.parents(), .allowed = graph.nodes.items(.allowed) },
+        .view = &.{
+            .graph = &topology.graph,
+            .known = zx.columns.pointer(@FieldType(QueryView, "known"), graph.pending.known_types),
+            .parents = graph.parents(),
+            .allowed = graph.nodes.items(.allowed),
+        },
         .mode = mode,
         .value = @backingInt(source),
     };
 
-    var table = graph.pending.known_types;
-    var host: KnownHost = .{ .store_0 = &table };
-    const result = query_rule.executeIn(graph.pending.allocator, &input, &host) catch |err| return registrationError(err);
+    const result = query_rule.executeIn(graph.pending.allocator, &input) catch |err| return registrationError(err);
 
     for (result.published) |batch| {
         const origin = span orelse graph.nodes.items(.span)[batch.root];
@@ -1058,7 +1050,7 @@ fn queryOptional(graph: *Self, source: Id, mode: @FieldType(QueryInput, "mode"),
         try graph.publishKnown(batch.types, origin);
     }
 
-    graph.pending.known_types = table;
+    graph.pending.known_types = zx.columns.pointer(KnownTable, result.table);
 
     if (result.failure) |failure| return if (failure.action == .Invalid)
         graph.invalidType(span orelse graph.nodes.items(.span)[failure.root])

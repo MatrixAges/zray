@@ -4,13 +4,11 @@
 
     <Args in={Optional.Cursor} out={Optional.Cursor} />
 
-    <Store from="../known/publication" as="known" />
-
     <Call
         fn="lookup"
         in={{
             ...$in.request.view.omit(["known"]),
-            known: $store.known.table,
+            known: $in.table,
             published: $in.published,
             mode: $in.request.mode,
             value: $in.value,

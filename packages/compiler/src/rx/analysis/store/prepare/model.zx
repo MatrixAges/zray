@@ -20,14 +20,23 @@ export type Request = Input & {
     owner: string
 }
 
-export type Context = Input & {
-    fields: Fields
+export type ObjectPlan = {
+    row: u64,
+    first: u32,
+    name: string,
+    identity: string
+}
+
+export type Plan = {
+    layout: Fields,
+    issue?: string,
+    objects: ObjectPlan[]
 }
 
 export type Objects = {
     table: Table,
-    fields: Fields,
     owner: string,
     count: u64,
-    row: u64
+    row: u64,
+    objects: ObjectPlan[]
 }

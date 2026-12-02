@@ -1,13 +1,18 @@
+import type { State as Table } from "core/integer/map/model"
 import type { Action, Input, Output } from "./model"
 
-export type Request = Input.Pick("members", "types", "remaining", "end")
+export type Request = Input.Pick("members", "types", "remaining", "end") & {
+    table: Table
+}
 
 export type Result = Output.Pick("value", "remaining") & {
+    table: Table,
     created: u32[],
     failure?: Action
 }
 
-export type Cursor = Result & Input.Pick("next", "type_id", "end") & {
-    request: Request,
-    running: bool
-}
+export type Cursor = Result &
+    Input.Pick("next", "type_id", "end") & {
+        request: Request.Omit("table"),
+        running: bool
+    }

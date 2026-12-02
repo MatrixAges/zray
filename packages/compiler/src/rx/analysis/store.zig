@@ -198,37 +198,9 @@ const Preparation = struct {
             const table = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Shared, "table")), options.types);
             const origins = @TypeOf(options.nominal_types).borrow(std.meta.Child(@FieldType(Shared, "origins")), options.nominal_types);
             const aliases = zx.memory.borrowNamedRows("type_id", options.aliases);
-            const State = std.meta.Child(@FieldType(definition_rule.zx_pending, "store_0"));
             var arena = std.heap.ArenaAllocator.init(frame.backing);
 
             defer arena.deinit();
-
-            const execution = @import("project.zig").execution;
-            const snapshot = execution.snapshot(std.meta.Child(State), .{ .step = .ResolveTypes });
-            var store: State = &snapshot;
-
-            const Host = struct {
-                frame: *Preparation,
-                store_0: *State,
-                grouped: Layout.Grouped,
-                pub fn commit(self: *@This(), pending: anytype) Error!void {
-                    const effect = pending.store_0 orelse return;
-                    const work = self.frame;
-
-                    switch (effect.step) {
-                        .RejectContext => return rejectContext(work, self.layout(effect.layout.?), effect.message.?),
-                        .ResolveTypes => try resolveTypes(work, self.layout(effect.layout.?)),
-                        .ReserveObjects => try reserveObjects(work, @intCast(effect.count.?)),
-                        .CompileObject => try compileObject(work, self.layout(effect.layout.?), effect.row.?, effect.first.?, effect.name.?, effect.identity.?),
-                        .FreezeTypes => work.complete = work.types.view(),
-                        .FreezeObject => work.objects[@intCast(effect.row.?)].initial.types = work.complete,
-                        .Publish => try publish(work),
-                    }
-                }
-                fn layout(self: *@This(), columns: anytype) Layout {
-                    return Layout.fromColumns(self.grouped, zx.columns.view(Layout.Columns, columns));
-                }
-            };
 
             const object_table: Table = .{
                 .fragments = std.mem.sliceAsBytes(grouped.fragments),
@@ -237,9 +209,7 @@ const Preparation = struct {
                 .layout = &comptime rx.astLayout(NodeLayout),
             };
 
-            var host: Host = .{ .frame = frame, .store_0 = &store, .grouped = grouped };
-
-            definition_rule.executeIn(arena.allocator(), &.{
+            const plan = definition_rule.executeIn(arena.allocator(), &.{
                 .shared = &.{
                     .table = &table,
                     .modules = zx.columns.pointer(@FieldType(Shared, "modules"), &options.native_modules),
@@ -251,10 +221,16 @@ const Preparation = struct {
                 .aliases = &.{ .aliases = @ptrCast(&aliases), .length = aliases.count, .type_count = options.types.count() },
                 .table = &object_table,
                 .owner = frame.path,
-            }, &host) catch |err| switch (@as(anyerror, err)) {
+            }) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-                error.InvalidSource => return frame.result,
                 else => unreachable,
+            };
+
+            const layout = Layout.fromColumns(grouped, zx.columns.view(Layout.Columns, plan.layout));
+
+            applyPlan(frame, layout, plan) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.InvalidSource => return frame.result,
             };
         } else seed(frame, grouped) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
@@ -262,6 +238,20 @@ const Preparation = struct {
         };
 
         return frame.result;
+    }
+    fn applyPlan(frame: *Preparation, layout: Layout, plan: anytype) Error!void {
+        if (plan.issue) |message| return rejectContext(frame, layout, message);
+        try resolveTypes(frame, layout);
+        try reserveObjects(frame, plan.objects.len);
+
+        for (plan.objects) |object| {
+            try compileObject(frame, layout, object.row, object.first, object.name, object.identity);
+        }
+
+        frame.complete = frame.types.view();
+
+        for (frame.objects) |*object| object.initial.types = frame.complete;
+        try publish(frame);
     }
     fn rejectContext(frame: *Preparation, layout: Layout, message: []const u8) Error!void {
         return frame.diagnostic(try InitializerModule.FieldTypes.contextDiagnostic(frame.temporary, layout, message));

@@ -8,8 +8,6 @@ const Graph = @import("../project/source_graph/model.zig");
 const Signatures = @import("../project/signatures.zig").SignatureIndex;
 const Contract = @import("../module.zig").Contract;
 const Imports = @import("../project/prepare.zig").TypeImports;
-const execution = @import("../project.zig").execution;
-const generated = @import("rx_options").generated_graph;
 const Error = std.mem.Allocator.Error || error{InvalidSource};
 pub const Data = struct { definitions: []Store.Definition, context: frontend.Context };
 pub const Value = union(enum) { data: Data, diagnostic: target.Diagnostic };
@@ -46,17 +44,7 @@ pub fn publish(allocator: std.mem.Allocator, definitions: []Store.Definition, co
 
     var publication: Publication = .{ .allocator = allocator, .definitions = definitions, .contract = contract };
 
-    if (comptime generated) {
-        const rule = @import("generated_rx_publish_store_registry");
-
-        execution.run(rule, allocator, &.{
-            .retained = retained,
-            .count = definitions.len,
-            .row = 0,
-        }, &publication, frontend.project.executionError) catch |err| return @errorCast(err);
-    } else {
-        for (0..definitions.len) |row| try publication.apply(row, retained and row == 0, retained);
-    }
+    for (0..definitions.len) |row| try publication.apply(row, retained and row == 0, retained);
 
     return publication.definitions;
 }
@@ -72,29 +60,11 @@ const Load = struct {
     aliases: Imports.Imports = .{},
     issue: ?target.Diagnostic = null,
     fn run(work: *Load) Error!void {
-        if (comptime generated) {
-            const rule = @import("generated_rx_load_store_registry");
-
-            execution.run(rule, work.backing, &.{
-                .count = work.sources.len,
-                .row = 0,
-            }, work, frontend.project.executionError) catch |err| return @errorCast(err);
-
-            return;
-        }
-
         for (0..work.sources.len) |row| {
             try work.bindAliases(row);
             try work.compileEntry(row);
         }
     }
-    pub fn commit(work: *Load, pending: anytype) Error!void {
-        if (pending.store_0) |effect| switch (effect.step) {
-            .BindAliases => try work.bindAliases(@intCast(effect.row)),
-            .Compile => try work.compileEntry(@intCast(effect.row)),
-        };
-    }
-
     fn bindAliases(work: *Load, index: usize) Error!void {
         work.aliases = Imports.collect(work.allocator, work.values.allocator(), work.sources[index], work.edges[index], work.signatures, work.data.context.types.kinds, &work.issue) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
@@ -130,10 +100,6 @@ const Publication = struct {
     allocator: std.mem.Allocator,
     definitions: []Store.Definition,
     contract: *const Contract,
-    pub fn commit(self: *Publication, pending: anytype) std.mem.Allocator.Error!void {
-        if (pending.store_0) |definition| try self.apply(@intCast(definition.row), definition.copy_definitions, definition.copy_objects);
-    }
-
     fn apply(self: *Publication, row: usize, copy_definitions: bool, copy_objects: bool) std.mem.Allocator.Error!void {
         if (copy_definitions) self.definitions = try self.allocator.dupe(Store.Definition, self.definitions);
 

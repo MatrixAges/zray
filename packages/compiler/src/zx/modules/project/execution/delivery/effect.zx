@@ -31,17 +31,6 @@ export type ProjectImportTarget = {
     compiled?: Library
 }
 
-export enum Step {
-    Reject,
-    ReuseNative,
-    RegisterNative,
-    LoadNative,
-    BindLegacy,
-    ReadPackage,
-    LoadLibrary,
-    RestoreNative
-}
-
 export enum Location {
     Import,
     Duplicate,
@@ -52,16 +41,4 @@ export type Diagnostic = {
     code: string,
     message: string,
     location: Location
-}
-
-export type Effect = {
-    step: Step,
-    diagnostic?: Diagnostic,
-    row?: u64,
-    native_row?: u32,
-    flag?: bool,
-    name?: string,
-    namespace?: string,
-    entry?: string,
-    compiled?: CompiledPackage
 }

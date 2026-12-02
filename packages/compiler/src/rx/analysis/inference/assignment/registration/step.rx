@@ -3,13 +3,11 @@
 
     <Args in={Registration.Cursor} out={Registration.Cursor} />
 
-    <Store from="../../known/publication" as="known" />
-
     <Call
         fn="right"
         in={[
             $in,
-            $store.known.table
+            $in.table
         ]}
     />
 
@@ -31,7 +29,8 @@
             $in.request.types,
             $in.request.targets[$in.next],
             $in.request.storage.parents.length + $in.declared.length,
-            null
+            null,
+            $in.table
         ]}
     />
 

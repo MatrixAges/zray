@@ -1,45 +1,33 @@
 <Module>
     <Type from="model" as="Definition" />
-    <Type from="effect" as="Effect" />
 
-    <Args in={Definition.Request} out={void} />
-
-    <Store from="definition" as="definition" />
+    <Args in={Definition.Request} out={Definition.Plan} />
 
     <Call module="../layout/plan" in={$in.table.omit(["starts"])} />
+    <Call module="../../../../zx/modules/project/state/check" in={$in.shared} />
 
     <Call
-        module="check"
+        fn="context_issue"
         in={{
-            shared: $in.shared,
-            aliases: $in.aliases,
-            fields: $ctx.plan
+            shared: $ctx.check,
+            aliases: $in.aliases
         }}
     />
 
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.ResolveTypes,
-            layout: $ctx.plan
-        }}
-        setter={[$store.definition.effect]}
-    />
-
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.ReserveObjects,
-            count: $in.table.starts.length
-        }}
-        setter={[$store.definition.effect]}
-    />
+    <If on={$ctx.context_issue != null}>
+        <Return
+            value={{
+                layout: $ctx.plan,
+                issue: $ctx.context_issue,
+                objects: []
+            }}
+        />
+    </If>
 
     <Call
         fn="open_objects"
         in={[
             $in.table,
-            $ctx.plan,
             $in.owner
         ]}
     />
@@ -48,23 +36,10 @@
         <Call module="compile" />
     </Loop>
 
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.FreezeTypes
+    <Return
+        value={{
+            layout: $ctx.plan,
+            objects: $ctx.compile.objects
         }}
-        setter={[$store.definition.effect]}
-    />
-
-    <Loop on={$in.row < $in.count}>
-        <Call module="freeze" in={$ctx.open_objects} />
-    </Loop>
-
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.Publish
-        }}
-        setter={[$store.definition.effect]}
     />
 </Module>

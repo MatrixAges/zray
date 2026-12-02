@@ -1,16 +1,12 @@
 <Module>
     <Type from="model" as="Delivery" />
-    <Type from="effect" as="Effect" />
     <Type from="../../target/model" as="Target" />
 
-    <Args in={Delivery.Input} out={u64?} />
-
-    <Store from="delivery" as="delivery" />
-    <Store from="publication" as="publication" />
+    <Args in={Delivery.Input} out={Delivery.Outcome} />
 
     <If on={$in.completed != null}>
         <Call
-            module="bind"
+            fn="binding_publication"
             in={{
                 ...$in.pick([
                     "signature",
@@ -23,19 +19,37 @@
             }}
         />
 
-        <Return value={null} />
+        <Return
+            value={{
+                ...$ctx.binding_publication,
+                native: false
+            }}
+        />
+    </If>
+
+    <If on={$in.selected_package != null && $in.file != null}>
+        <Call
+            module="package"
+            in={{
+                ...$in.pick([
+                    "signature",
+                    "exported",
+                    "function_import",
+                    "depth",
+                    "sources",
+                    "package_root",
+                    "packages"
+                ]),
+                file: $in.file,
+                selected_package: $in.selected_package
+            }}
+        />
+
+        <Return value={$ctx.package} />
     </If>
 
     <If on={$in.route != null}>
         <Call module="../../load/route" in={$in.route} />
-
-        <Call
-            fn="publish"
-            in={{
-                route: $ctx.route
-            }}
-            setter={[$store.publication.pending]}
-        />
 
         <Switch on={$ctx.route.delivery}>
             <Case value={Delivery.ProjectImportRoute.Resolve}>
@@ -47,17 +61,34 @@
                     }}
                 />
 
-                <Return value={$ctx.target} />
+                <Return
+                    value={{
+                        ...$ctx.target,
+                        route: $ctx.route
+                    }}
+                />
             </Case>
 
             <Case value={Delivery.ProjectImportRoute.Native}>
                 <Call
-                    module="native"
-                    in={$in.pick([
-                        "signature",
-                        "exported",
-                        "cached"
-                    ])}
+                    fn="binding_publication"
+                    in={{
+                        ...$in.pick([
+                            "signature",
+                            "exported"
+                        ]),
+                        target: {
+                            kind: Delivery.ProjectImportKind.Native
+                        }
+                    }}
+                />
+
+                <Return
+                    value={{
+                        ...$ctx.binding_publication,
+                        route: $ctx.route,
+                        native: true
+                    }}
                 />
             </Case>
 
@@ -74,25 +105,53 @@
                         ]}
                     />
 
-                    <Call module="../legacy/bind" />
-                </If>
+                    <Call fn="../legacy/publish" />
 
-                <If on={!$in.signature}>
-                    <Call
-                        fn="publish"
-                        in={{
+                    <If on={$in.signature}>
+                        <Return
+                            value={{
+                                route: $ctx.route,
+                                legacy: $ctx.publish,
+                                native: false
+                            }}
+                        />
+                    </If>
+
+                    <Return
+                        value={{
+                            route: $ctx.route,
+                            legacy: $ctx.publish,
                             record: {
                                 kind: Delivery.ProjectImportKind.External
-                            }
+                            },
+                            native: false
                         }}
-                        setter={[$store.publication.pending]}
                     />
                 </If>
+
+                <If on={$in.signature}>
+                    <Return
+                        value={{
+                            route: $ctx.route,
+                            native: false
+                        }}
+                    />
+                </If>
+
+                <Return
+                    value={{
+                        route: $ctx.route,
+                        record: {
+                            kind: Delivery.ProjectImportKind.External
+                        },
+                        native: false
+                    }}
+                />
             </Case>
 
             <Case value={Delivery.ProjectImportRoute.Intrinsic}>
                 <Call
-                    module="bind"
+                    fn="binding_publication"
                     in={{
                         ...$in.pick([
                             "signature",
@@ -103,37 +162,36 @@
                         }
                     }}
                 />
+
+                <Return
+                    value={{
+                        ...$ctx.binding_publication,
+                        route: $ctx.route,
+                        native: false
+                    }}
+                />
             </Case>
 
             <Default>
                 <Call fn="diagnostic" in={$ctx.route.delivery} />
 
-                <Call
-                    fn="stage"
-                    in={{
-                        step: Effect.Step.Reject,
-                        diagnostic: $ctx.diagnostic
+                <Return
+                    value={{
+                        route: $ctx.route,
+                        reject: $ctx.diagnostic,
+                        native: false
                     }}
-                    setter={[$store.delivery.effect]}
                 />
-
-                <Return value={null} />
             </Default>
         </Switch>
-
-        <Else>
-            <Call fn="diagnostic" in={Delivery.ProjectImportRoute.DuplicateBinding} />
-
-            <Call
-                fn="stage"
-                in={{
-                    step: Effect.Step.Reject,
-                    diagnostic: $ctx.diagnostic
-                }}
-                setter={[$store.delivery.effect]}
-            />
-        </Else>
     </If>
 
-    <Return value={null} />
+    <Call fn="diagnostic" in={Delivery.ProjectImportRoute.DuplicateBinding} />
+
+    <Return
+        value={{
+            reject: $ctx.diagnostic,
+            native: false
+        }}
+    />
 </Module>

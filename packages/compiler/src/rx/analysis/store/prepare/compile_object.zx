@@ -1,27 +1,20 @@
-import { Step } from "./effect"
-
 import type { Objects } from "./model"
 
 export type Input = [Objects, string, string]
 
 export type Output = Objects
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
     const [cursor, name, identity] = in
-
-    $store.definition.effect = {
-        step: Step.CompileObject,
-        row: cursor.row,
-        first: cursor.table.starts[cursor.row],
-        name,
-        identity,
-        layout: cursor.fields
-    }
 
     return {
         ...cursor,
-        row: cursor.row + 1
+        row: cursor.row + 1,
+        objects: cursor.objects.push({
+            row: cursor.row,
+            first: cursor.table.starts[cursor.row],
+            name,
+            identity
+        })[0]
     }
 }

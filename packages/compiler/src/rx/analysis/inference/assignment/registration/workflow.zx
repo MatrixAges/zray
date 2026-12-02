@@ -1,3 +1,4 @@
+import type { State as Table } from "core/integer/map/model"
 import type { Index } from "core/integer/wide_index/model"
 import type { Action } from "../../known/model"
 import type { Types } from "../../optional/model"
@@ -15,7 +16,8 @@ export type Request = {
     targets: u32[],
     repeated?: u32,
     types: Types,
-    declared: bool
+    declared: bool,
+    table: Table
 }
 
 export type Declared = {
@@ -33,7 +35,8 @@ export type Publication = {
     buckets?: u32[],
     overflow: bool,
     declared: Declared[],
-    failure?: Failure
+    failure?: Failure,
+    table: Table
 }
 
 export type Cursor = Publication & {

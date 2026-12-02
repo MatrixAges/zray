@@ -3,52 +3,60 @@ import encoding from "std:encoding"
 import { Role } from "../../../schema/attribute/model"
 import classify from "../../../schema/attribute/role"
 
-import type { Item, Scan as Input, Step as Output } from "./model"
+import type { Cursor, Input, Item } from "./model"
+
+export type Output = Item[]
 
 export default function (in: Input): Output {
-    const { input, cursor } = in
+    const empty_pending: u64[] = []
+    const empty_items: Item[] = []
 
-    const missing: Item? = null
+    const initial: Cursor = {
+        node: in.root,
+        attribute: 0,
+        pending: empty_pending,
+        finished: false
+    }
 
     return loop({
-        cursor,
-        item: missing
+        cursor: initial,
+        items: empty_items
     }, {
-        while: state => !state.cursor.finished && state.item == null,
+        while: state => !state.cursor.finished,
         next: state => {
             const row = state.cursor.node
-            const node = input.nodes[row]
+            const node = in.nodes[row]
             const local = state.cursor.attribute
 
             if (local < node.attribute_count) {
-                const attribute = input.attributes[node.attribute_start + local]
+                const attribute = in.attributes[node.attribute_start + local]
 
                 state.cursor.attribute += 1
 
                 if (attribute.expression) {
                     const role = classify({
                         element: encoding.sliceBytes(
-                            input.source,
+                            in.source,
                             node.name.start,
                             node.name.end
                         ),
                         attribute: encoding.sliceBytes(
-                            input.source,
+                            in.source,
                             attribute.name.start,
                             attribute.name.end
                         )
                     })
 
                     if (role != Role.Type) {
-                        state.item = {
+                        state.items = state.items.push({
                             node: row,
                             attribute: local
-                        }
+                        })[0]
                     }
                 }
             } else {
-                const sibling = row == input.root ? 0 : input.next[row]
-                const child = input.first[row]
+                const sibling = row == in.root ? 0 : in.next[row]
+                const child = in.first[row]
 
                 state.cursor.attribute = 0
 
@@ -69,6 +77,7 @@ export default function (in: Input): Output {
                     state.cursor.finished = true
                 }
             }
-        }
+        },
+        return: state => state.items
     })
 }

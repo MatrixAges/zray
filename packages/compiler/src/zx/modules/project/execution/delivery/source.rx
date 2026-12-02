@@ -1,23 +1,25 @@
 <Module>
     <Type from="model" as="Delivery" />
-    <Type from="effect" as="Effect" />
     <Type from="../../load/model" as="Load" />
     <Type from="../../load/source_model" as="Sources" />
 
-    <Args in={Sources.Source} out={u64?} />
-
-    <Store from="delivery" as="delivery" />
+    <Args in={Sources.Source} out={Delivery.Outcome} />
 
     <Call module="../../load/source" in={$in} />
 
     <Switch on={$ctx.source.action}>
         <Case value={Load.SourceAction.Descend}>
-            <Return value={$ctx.source.index} />
+            <Return
+                value={{
+                    descend: $ctx.source.index,
+                    native: false
+                }}
+            />
         </Case>
 
         <Case value={Load.SourceAction.Bind}>
             <Call
-                module="bind"
+                fn="binding_publication"
                 in={{
                     ...$in.pick([
                         "signature",
@@ -29,11 +31,18 @@
                     }
                 }}
             />
+
+            <Return
+                value={{
+                    ...$ctx.binding_publication,
+                    native: false
+                }}
+            />
         </Case>
 
         <Case value={Load.SourceAction.DeferSignature}>
             <Call
-                module="bind"
+                fn="binding_publication"
                 in={{
                     ...$in.pick([
                         "signature",
@@ -45,25 +54,32 @@
                     }
                 }}
             />
+
+            <Return
+                value={{
+                    ...$ctx.binding_publication,
+                    native: false
+                }}
+            />
         </Case>
 
         <Case value={Load.SourceAction.SkipSignature}>
-            <Return value={null} />
+            <Return
+                value={{
+                    native: false
+                }}
+            />
         </Case>
 
         <Default>
             <Call fn="source_diagnostic" in={$ctx.source.action} />
 
-            <Call
-                fn="stage"
-                in={{
-                    step: Effect.Step.Reject,
-                    diagnostic: $ctx.source_diagnostic
+            <Return
+                value={{
+                    reject: $ctx.source_diagnostic,
+                    native: false
                 }}
-                setter={[$store.delivery.effect]}
             />
         </Default>
     </Switch>
-
-    <Return value={null} />
 </Module>

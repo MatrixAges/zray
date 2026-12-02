@@ -4,43 +4,13 @@
 
     <Args in={Registration.Cursor} out={Registration.Cursor} />
 
-    <Store from="publication" as="publication" />
-
     <Call
         fn="register"
         in={[
             $in,
-            $store.publication.table
+            $in.table
         ]}
     />
-
-    <Switch on={$ctx.register.action}>
-        <Case value={Registry.Action.Commit}>
-            <Call
-                fn="insert"
-                in={[
-                    $store.publication.table,
-                    $ctx.register
-                ]}
-                setter={[$store.publication.table]}
-            />
-        </Case>
-
-        <Case value={Registry.Action.Reserve}>
-            <Call
-                fn="rehash"
-                in={[
-                    $store.publication.table,
-                    $ctx.register.capacity
-                ]}
-            />
-
-            <Call
-                fn="replace"
-                setter={[$store.publication.table]}
-            />
-        </Case>
-    </Switch>
 
     <Call
         fn="resume"
@@ -49,6 +19,42 @@
             $ctx.register
         ]}
     />
+
+    <Switch on={$ctx.register.action}>
+        <Case value={Registry.Action.Commit}>
+            <Call
+                fn="insert"
+                in={[
+                    $in.table,
+                    $ctx.register
+                ]}
+            />
+
+            <Return
+                value={{
+                    ...$ctx.resume,
+                    table: $ctx.insert
+                }}
+            />
+        </Case>
+
+        <Case value={Registry.Action.Reserve}>
+            <Call
+                fn="rehash"
+                in={[
+                    $in.table,
+                    $ctx.register.capacity
+                ]}
+            />
+
+            <Return
+                value={{
+                    ...$ctx.resume,
+                    table: $ctx.rehash
+                }}
+            />
+        </Case>
+    </Switch>
 
     <Return value={$ctx.resume} />
 </Module>
