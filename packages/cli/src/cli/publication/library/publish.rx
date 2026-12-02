@@ -4,96 +4,24 @@
 
     <Args in={Library.Input} out={Library.Output} />
 
-    <If on={$in.staged != null}>
-        <Call
-            module="preflight"
-            in={{
-                directory: $in.staged.directory,
-                destination: $in.destination,
-                inputs: $in.inputs
-            }}
-        />
+    <Call
+        module="preflight"
+        in={{
+            directory: $in.directory,
+            destination: $in.destination,
+            inputs: $in.inputs
+        }}
+    />
 
-        <If on={$ctx.preflight.status == Target.Status.MissingParent}>
-            <Return
-                value={{
-                    status: Library.StatusCode.MissingParent
-                }}
-            />
-        </If>
-
-        <If on={$ctx.preflight.status == Target.Status.Overlap}>
-            <Return
-                value={{
-                    status: Library.StatusCode.Overlap
-                }}
-            />
-        </If>
-
-        <If on={$ctx.preflight.manifest.length == 0}>
-            <Return
-                value={{
-                    status: Library.StatusCode.MissingInventory
-                }}
-            />
-        </If>
-
-        <Loop on={$in.index < $in.paths.length}>
-            <Call
-                module="copy_content"
-                in={{
-                    directory: $in.staged.directory,
-                    paths: $ctx.preflight.targets,
-                    prefix: $ctx.preflight.prefix,
-                    index: 0
-                }}
-            />
-        </Loop>
-
-        <Loop on={$in.index < $in.paths.length}>
-            <Call
-                module="retire"
-                in={{
-                    paths: $in.staged.retired,
-                    index: 0
-                }}
-            />
-        </Loop>
-
-        <Call
-            fn="relative_source"
-            in={{
-                target: $ctx.preflight.manifest,
-                prefix: $ctx.preflight.prefix
-            }}
-        />
-
-        <Call
-            fn="../index.copyPublishedFile"
-            in={[
-                $ctx.relative_source,
-                $ctx.preflight.manifest,
-                $in.staged.directory
-            ]}
-        />
-
+    <If on={$ctx.preflight.status == Target.Status.MissingParent}>
         <Return
             value={{
-                status: Library.StatusCode.Published
+                status: Library.StatusCode.MissingParent
             }}
         />
     </If>
 
-    <Call
-        fn="disjoint"
-        in={{
-            destination: $in.destination,
-            observed: $in.inputs.logical_inputs,
-            separator: $in.separator
-        }}
-    />
-
-    <If on={!$ctx.disjoint}>
+    <If on={$ctx.preflight.status == Target.Status.Overlap}>
         <Return
             value={{
                 status: Library.StatusCode.Overlap
@@ -101,27 +29,56 @@
         />
     </If>
 
-    <Call
-        module="../../observation/verify"
-        in={{
-            ...$in.snapshot,
-            versioned: $in.versioned
-        }}
-    />
-
-    <If on={!$ctx.verify.same}>
+    <If on={$ctx.preflight.manifest.length == 0}>
         <Return
             value={{
-                status: Library.StatusCode.Changed,
-                scan: $ctx.verify
+                status: Library.StatusCode.MissingInventory
             }}
         />
     </If>
 
+    <Loop on={$in.index < $in.paths.length}>
+        <Call
+            module="copy_content"
+            in={{
+                directory: $in.directory,
+                paths: $ctx.preflight.targets,
+                prefix: $ctx.preflight.prefix,
+                index: 0
+            }}
+        />
+    </Loop>
+
+    <Loop on={$in.index < $in.paths.length}>
+        <Call
+            module="retire"
+            in={{
+                paths: $in.retired,
+                index: 0
+            }}
+        />
+    </Loop>
+
+    <Call
+        fn="relative_source"
+        in={{
+            target: $ctx.preflight.manifest,
+            prefix: $ctx.preflight.prefix
+        }}
+    />
+
+    <Call
+        fn="../index.copyPublishedFile"
+        in={[
+            $ctx.relative_source,
+            $ctx.preflight.manifest,
+            $in.directory
+        ]}
+    />
+
     <Return
         value={{
-            status: Library.StatusCode.Retirement,
-            scan: $ctx.verify
+            status: Library.StatusCode.Published
         }}
     />
 </Module>

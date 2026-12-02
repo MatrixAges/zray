@@ -13,6 +13,7 @@ const Input = if (generated) std.meta.Child(entry.Input) else void;
 const RenewalSource = if (generated) std.meta.Child(std.meta.Child(@FieldType(Input, "renewal_source"))) else void;
 const Representation = if (generated) std.meta.Child(Store("store_0")) else void;
 pub const Initial = if (generated) std.meta.Child(std.meta.Child(@FieldType(Representation, "initial_plan"))) else void;
+pub const Projection = if (generated) std.meta.Child(@typeInfo(@FieldType(std.meta.Child(Store("store_2")), "fields")).optional.child) else Frame.SeedProjection;
 
 fn Store(comptime field: []const u8) type {
     return std.meta.Child(@FieldType(entry.zx_pending, field));
@@ -90,15 +91,7 @@ const StoreHost = if (generated) struct {
 
                 self.store_2.* = &self.span_state;
             } else {
-                if (next.fields) |fields| frame.fields = .{
-                    .states = fields.states,
-                    .symbols = fields.symbols,
-                    .borrowed = fields.borrowed,
-                    .type_id = @fromBackingInt(fields.type_id),
-                    .layout = @fromBackingInt(fields.layout),
-                    .seed = @fromBackingInt(fields.seed),
-                    .capacity = if (fields.capacity) |capacity| .{ .operation = @fromBackingInt(capacity.operation), .source = capacity.source } else null,
-                };
+                if (next.fields) |fields| frame.fields = fields;
 
                 self.store_2.* = next;
             }

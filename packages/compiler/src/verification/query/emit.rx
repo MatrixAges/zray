@@ -1,0 +1,21 @@
+<Module>
+    <Type from="../execution/program/model" as="Program" />
+    <Type from="model" as="Query" />
+
+    <Args in={Query.Publication} out={Program.Query} />
+
+    <Call
+        module="build"
+        in={{
+            ...$in.proof,
+            declarations: $in.declarations
+        }}
+    />
+
+    <Return
+        value={{
+            ...$ctx.build,
+            inputs: $in.inputs
+        }}
+    />
+</Module>

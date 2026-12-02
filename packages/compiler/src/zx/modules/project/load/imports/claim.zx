@@ -1,21 +1,14 @@
 import bytes from "std:bytes"
-import encoding from "std:encoding"
 import integers from "std:integer"
 import empty from "core/integer/wide_index/empty"
 import get from "core/integer/wide_index/get"
 import insert from "core/integer/wide_index/insert"
 
-import type { U64View } from "memory"
-import type { Span } from "../../../../frontend/lexer/token_model"
+import readName from "./read_name"
 
-export type Request = {
-    source: string,
-    names: Span[],
-    first: u64,
-    count: u64,
-    buckets: U64View,
-    capacity: u64
-}
+import type { Request } from "./model"
+
+export type { Request } from "./model"
 
 export type Input = Request?
 
@@ -31,7 +24,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const { source, names, first, count, buckets, capacity } = in
+    const { first, count, buckets, capacity } = in
 
     const mask = capacity - 1
 
@@ -45,8 +38,10 @@ export default function (in: Input): Output {
         while: state => state.offset < count && state.duplicate == null,
         next: state => {
             const index = first + state.offset
-            const span = names[index]
-            const key = encoding.sliceBytes(source, span.start, span.end)
+            const key = readName({
+                request: in,
+                index
+            })
             const hash = bytes.hash(bytes.fromText(key))
             const pending = state.pending
 
@@ -69,14 +64,12 @@ export default function (in: Input): Output {
                     if (row == 0) {
                         probe.vacant = true
                     } else {
-                        const previous = names[row - 1]
-                        const text = encoding.sliceBytes(
-                            source,
-                            previous.start,
-                            previous.end
-                        )
+                        const previous = readName({
+                            request: in,
+                            index: row - 1
+                        })
 
-                        if (text == key) {
+                        if (previous == key) {
                             probe.equal = true
                         } else {
                             probe.slot = integers.andBits(

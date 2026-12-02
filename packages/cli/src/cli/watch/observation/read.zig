@@ -11,30 +11,24 @@ fn classify(allocator: std.mem.Allocator, io: std.Io, path: []const u8, started:
     const info = try newObservation(allocator);
 
     const stat = std.Io.Dir.cwd().statFile(io, path, .{ .follow_symlinks = follow_symlinks }) catch |err| {
-        if (err == error.FileNotFound or (follow_symlinks and err == error.NotDir)) return info;
-
         info.failure = @intFromError(err);
+        info.missing_target = err == error.FileNotFound;
+        info.missing_parent = err == error.NotDir;
 
         return info;
     };
 
-    switch (stat.kind) {
-        .file => {
-            info.kind = .File;
+    info.native_kind = @tagName(stat.kind);
+    info.tag = @backingInt(stat.kind);
 
-            if (started) |time| {
-                const sample = try allocator.create(VersionFields);
+    if (stat.kind == .file) {
+        if (started) |time| {
+            const sample = try allocator.create(VersionFields);
 
-                sample.init(stat, time);
+            sample.init(stat, time);
 
-                info.after = &sample.view;
-            }
-        },
-        .directory => info.kind = .Directory,
-        else => |kind| {
-            info.kind = if (!follow_symlinks and kind == .sym_link) .Symlink else .Other;
-            info.tag = @backingInt(kind);
-        },
+            info.after = &sample.view;
+        }
     }
 
     return info;
@@ -47,6 +41,7 @@ const ReadResult = struct {
 
 const empty_result: layouts.ObservationResult = .{
     .kind = .Missing,
+    .native_kind = null,
     .tag = 0,
     .failure = null,
     .before = null,

@@ -1,11 +1,14 @@
 <Module>
     <Type from="index" as="IO" />
     <Type from="turn" as="Backend" />
+    <Type from="../../../options" as="CLI" />
     <Type from="../../../abi/plan/model" as="ABI" />
 
     <Args in={Backend.Invocation} out={Backend.Step} />
 
-    <If on={$in.native_ports}>
+    <Call fn="native_ports" in={$in.signature} />
+
+    <If on={$ctx.native_ports}>
         <Return
             value={{
                 phase: Backend.Phase.Done,
@@ -26,7 +29,8 @@
     <If on={$in.node && $in.node_sources == null}>
         <Return
             value={{
-                phase: Backend.Phase.RenderResources
+                phase: Backend.Phase.RenderResources,
+                stateful: $in.command.state != null
             }}
         />
     </If>
@@ -82,6 +86,8 @@
             value={{
                 phase: Backend.Phase.RenderWorkspace,
                 runner: $ctx.runner_plan.kind,
+                stateful: $in.command.state != null,
+                result_json: $in.cli_options.result == CLI.ResultMode.json,
                 abi: $ctx.run,
                 cache_options: $ctx.options,
                 resources: $ctx.node_resources

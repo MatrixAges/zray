@@ -1,29 +1,30 @@
-import { Request } from "./operation"
-
-import type { State as Input, Wrapper } from "./operation"
+import type { Selection as Adapter } from "../../../functions/adapter/model"
+import type { Body, Request, State as Input, View } from "./operation"
 
 export type Output = {
-    request: Request,
-    request_id?: u32,
+    queued_ids: u32[],
+    queued_forms: Request[],
     uses_parallel: bool,
     comparisons: u32[],
     scalars: u32[],
     named: bool,
-    running: bool,
-    wrapper?: Wrapper,
-    references?: u64[]
+    body?: Body,
+    view?: View,
+    references?: u64[],
+    adapter?: Adapter
 }
 
 export default function (in: Input): Output {
     return {
-        request: in.request,
-        request_id: in.request_id,
+        queued_ids: in.queued_ids,
+        queued_forms: in.queued_forms,
         uses_parallel: in.uses_parallel,
         comparisons: in.comparisons,
         scalars: in.scalars,
         named: in.named,
-        running: in.request != Request.Done,
-        wrapper: in.wrapper,
-        references: in.references
+        body: in.body,
+        view: in.view,
+        references: in.references,
+        adapter: in.adapter
     }
 }

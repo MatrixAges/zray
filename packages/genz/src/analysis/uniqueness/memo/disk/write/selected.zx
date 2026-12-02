@@ -1,26 +1,44 @@
+import readBool from "core/column_view/bool"
 import { sha256_digest_width } from "core/const"
+import memory from "memory"
 
-import readBool from "../../../../../../core/column_view/bool"
+import type { Record, Rows as Input } from "./model"
 
-import type { Selection as Input } from "./model"
-
-export type Output = u64
+export type Output = Record[]
 
 export default function (in: Input): Output {
-    const { keys, used } = in.rows
+    const { keys, used } = in
+
+    const count = keys.length / sha256_digest_width
+
+    const records: Record[] = []
 
     return loop({
-        index: in.first,
-        found: false
+        index: 0,
+        records
     }, {
-        while: state => !state.found && state.index < keys.length / sha256_digest_width,
+        while: state => state.index < count,
         next: state => {
-            state.found = readBool({
+            const index = state.index
+
+            if (readBool({
                 column: used,
-                row: state.index
-            })
+                row: index
+            })) {
+                const digest = memory.borrowU8Range(
+                    keys,
+                    index * sha256_digest_width,
+                    sha256_digest_width
+                )
+
+                state.records = state.records.push({
+                    digest,
+                    index
+                })[0]
+            }
+
             state.index += 1
         },
-        return: state => state.found ? state.index - 1 : state.index
+        return: state => state.records
     })
 }

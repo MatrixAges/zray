@@ -1,0 +1,24 @@
+<Module>
+    <Type from="model" as="Observation" />
+
+    <Args in={Observation.ClassifyInput} out={Observation.ProbeResult} />
+
+    <Call
+        fn="index.observe"
+        in={{
+            operation: Observation.Operation.Classify,
+            path: $in.path,
+            started: $in.started
+        }}
+    />
+
+    <Call
+        fn="classification"
+        in={{
+            observed: $ctx.observe,
+            follow_symlinks: true
+        }}
+    />
+
+    <Return value={$ctx.classification} />
+</Module>

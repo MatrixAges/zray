@@ -16,6 +16,7 @@ fn initial(comptime name: []const u8) Store(name) {
 
     return &.{
         .command = null,
+        .value_scope = null,
         .errors = null,
         .span = 0,
         .references = &.{},
@@ -39,6 +40,7 @@ const Host = struct {
     parent: *Lower,
     predicate: *Lower,
     arena: std.mem.Allocator,
+    value_scope: Value.Scope = .{},
     store_0: *Store("store_0"),
     store_1: *Store("store_1"),
     pub fn commit(self: *@This(), pending: anytype) Error!void {
@@ -59,6 +61,12 @@ const Host = struct {
                             body.placement = .{ .scratch_sites = next.scratch_sites, .scratch_loops = next.scratch_loops, .store_backed = next.store_backed, .ephemeral_getters = next.ephemeral_getters };
 
                             try @import("context.zig").prepare(body, next.errors);
+                        },
+                        .OpenValue => {
+                            const value = next.value_scope.?;
+
+                            try self.value_scope.open(body, value.mode);
+                            if (value.reset) @import("context.zig").reset(body, .Body);
                         },
                         .Statements => receipt.span = publication.packSpan(try body.statements(body.program.body.block())),
                         .Prelude => {
@@ -104,15 +112,31 @@ const Host = struct {
     }
 };
 
-pub fn lower(self: *Lower, name: []const u8, exported: bool) Error!node.Declaration {
-    return build(self, name, exported, false, null, null);
-}
+pub const Request = struct {
+    name: []const u8,
+    exported: bool = false,
+    prototype_only: bool = false,
+    aggregate: bool = false,
+    errors: ?[]const []const u8 = null,
+    adapter: ?node.ExpressionId = null,
+};
 
-pub fn lowerAdapter(self: *Lower, result: node.ExpressionId, errors: ?[]const []const u8) Error!node.Declaration {
-    return build(self, "call", false, true, errors, @backingInt(result));
-}
+pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!entry.Output {
+    const program = &self.program;
+    const queries = self.state_plan.queries;
 
-fn build(self: *Lower, name: []const u8, exported: bool, prototype_only: bool, errors: ?[]const []const u8, adapter: ?u32) Error!node.Declaration {
+    const value_mode: @FieldType(BodyInput, "value_mode") = if (request.aggregate) &.{
+        .input = @fromBackingInt(@backingInt(queries[@backingInt(program.input_type)])),
+        .output = @fromBackingInt(@backingInt(queries[@backingInt(program.output_type)])),
+        .kinds = program.types.kinds,
+        .first = program.types.first,
+        .output_type = @backingInt(program.output_type),
+        .state_active = self.state_active,
+        .public_value = self.public_value_output,
+    } else null;
+
+    if (!request.aggregate and !request.prototype_only) @import("context.zig").reset(self, .Body);
+
     const Input = BodyInput;
     const Contracts = std.meta.Child(@FieldType(Input, "contracts"));
     const Transaction = std.meta.Child(@FieldType(Input, "transaction"));
@@ -143,15 +167,16 @@ fn build(self: *Lower, name: []const u8, exported: bool, prototype_only: bool, e
     const input: Input = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(&writer),
-        .name = name,
+        .name = request.name,
         .input_id = @backingInt(self.program.input_type),
         .output_id = @backingInt(self.program.output_type),
         .store_count = self.program.stores.count(),
-        .exported = exported,
+        .exported = request.exported,
         .inlined = self.entry_flags.inlined,
         .io = self.entry_flags.io,
         .process = self.entry_flags.process,
         .value = self.value_output,
+        .value_mode = value_mode,
         .public_value = self.public_value_output,
         .placement = &.{
             .expressions = zx.columns.pointer(@FieldType(Placement, "expressions"), @as(*const zx.ir.ExpressionTable, &self.program.expressions)),
@@ -170,45 +195,28 @@ fn build(self: *Lower, name: []const u8, exported: bool, prototype_only: bool, e
             .known = self.function_errors,
         },
         .selected_function = if (self.self_function) |id| @backingInt(id) else null,
-        .prototype_only = prototype_only,
-        .prototype_errors = errors,
-        .adapter = adapter,
+        .prototype_only = request.prototype_only,
+        .prototype_errors = request.errors,
+        .adapter = if (request.adapter) |adapter| @backingInt(adapter) else null,
     };
 
-    var scratch = std.heap.ArenaAllocator.init(self.workspace);
-    var buffer: [512]u8 = undefined;
-    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-    defer scratch.deinit();
-
-    defer if (!prototype_only) {
+    defer if (!request.prototype_only) {
         self.placement = .{};
     };
 
-    const temporary = memory.allocator();
     var first = initial("store_0");
     var second = initial("store_1");
     var host: Host = .{ .parent = self, .predicate = &predicate, .arena = temporary, .store_0 = &first, .store_1 = &second };
-    const output = entry.executeIn(temporary, &input, &host) catch |err| return publication.failure(err);
 
-    return .{ .function = .{
-        .name = output.name,
-        .parameters = @import("../../node/storage.zig").materializeFields(self.allocator, output.parameters) catch |err| return publication.failure(err),
-        .return_type = @fromBackingInt(output.return_type),
-        .body = .{ .start = output.start, .len = output.count },
-        .exported = output.exported,
-        .inlined = output.inlined,
-    } };
+    defer host.value_scope.close(self);
+
+    return entry.executeIn(temporary, &input, &host) catch |err| return publication.failure(err);
 }
 
-pub fn prototype(self: *Lower, name: []const u8, exported: bool) Lower.Error!node.Function {
-    if (!@import("genz_options").generated_analysis) {
-        const errors = try zx.error_effects.programWith(self.allocator, self.program, self.function_errors);
+pub fn prototype(self: *Lower, name: []const u8, exported: bool) Error!node.Function {
+    const errors = try zx.error_effects.programWith(self.allocator, self.program, self.function_errors);
 
-        return @import("../signature/seed.zig").build(self, name, exported, errors);
-    }
-
-    return (try build(self, name, exported, true, null, null)).function;
+    return @import("../signature/seed.zig").build(self, name, exported, errors);
 }
 
 pub const Prelude = struct {
@@ -225,100 +233,34 @@ pub const Prelude = struct {
 
 pub const Value = struct {
     const state = @import("../state_value/root.zig");
-    const Scope = state.Scope;
-    const Representation = @typeInfo(@typeInfo(@TypeOf(state.enter)).@"fn".return_type.?).error_union.payload;
-    const execute = @import("generated_lower_value_function");
     const argument: zx.ir.SymbolId = @fromBackingInt(0);
 
-    const Frame = struct {
-        lowering: *Lower,
-        name: []const u8,
-        representation: Representation = null,
-        argument_scope: bool = false,
-        output: ?Scope.Frame(.Value) = null,
-        result: node.Declaration = undefined,
-        fn close(self: *Frame) void {
-            if (self.output) |saved| saved.restore();
-            if (self.argument_scope) _ = self.lowering.state_symbols.remove(argument);
-            if (self.representation) |saved| saved.restore();
+    const Scope = struct {
+        representation: @typeInfo(@typeInfo(@TypeOf(state.enter)).@"fn".return_type.?).error_union.payload = null,
+        output: ?state.Scope.Frame(.Value) = null,
+        fn open(self: *Scope, lowering: *Lower, mode: anytype) Error!void {
+            if (mode.enter) self.representation = try state.enter(lowering);
+            if (mode.bind_input) try lowering.state_symbols.put(lowering.allocator, argument, {});
+
+            self.output = state.Scope.activate(lowering, .Value, .{ .value_output = mode.value_output });
         }
-        fn bind(self: *Frame, bind_argument: bool) Error!void {
-            if (bind_argument) try self.lowering.state_symbols.put(self.lowering.allocator, argument, {});
+        fn close(self: *const Scope, lowering: *Lower) void {
+            if (self.output) |saved| {
+                saved.restore();
 
-            self.argument_scope = true;
-        }
-
-        fn configureOutput(self: *Frame, value: bool) void {
-            self.output = Scope.activate(self.lowering, .Value, .{ .value_output = value });
-        }
-
-        fn emit(self: *Frame, signature: bool) Error!void {
-            self.result = if (signature)
-                .{ .function = try self.lowering.prototype(self.name, false) }
-
-            else
-                try self.lowering.function(self.name, false);
-        }
-    };
-    const ValueHost = struct {
-        frame: *Frame,
-        pub fn commit(self: ValueHost, pending: anytype) Error!void {
-            const phase = pending.store_0 orelse return;
-            const frame = self.frame;
-
-            switch (phase.step.?) {
-                .Enter => frame.representation = try state.enter(frame.lowering),
-                .Bind => try frame.bind(true),
-                .Open => try frame.bind(false),
-                .Value => frame.configureOutput(true),
-                .Abi => frame.configureOutput(false),
-                .Prototype => try frame.emit(true),
-                .Body => try frame.emit(false),
+                _ = lowering.state_symbols.remove(argument);
             }
+
+            if (self.representation) |saved| saved.restore();
         }
     };
     pub fn lower(self: *Lower, name: []const u8, signature: bool) Error!node.Declaration {
-        var frame: Frame = .{ .lowering = self, .name = name };
+        var scope: Scope = .{};
 
-        defer frame.close();
+        defer scope.close(self);
 
-        if (!@import("genz_options").generated_analysis) {
-            const mode = @import("../value_call/seed.zig").functionMode(self);
+        try scope.open(self, @import("../value_call/seed.zig").functionMode(self));
 
-            if (mode.enter) frame.representation = try state.enter(self);
-            try frame.bind(mode.bind_input);
-
-            frame.configureOutput(mode.value_output);
-
-            try frame.emit(signature);
-
-            return frame.result;
-        }
-
-        const Input = std.meta.Child(execute.Input);
-        const Mode = std.meta.Child(@FieldType(Input, "mode"));
-        const program = &self.program;
-        const queries = self.state_plan.queries;
-
-        const request: Mode = .{
-            .input = @fromBackingInt(@backingInt(queries[@backingInt(program.input_type)])),
-            .output = @fromBackingInt(@backingInt(queries[@backingInt(program.output_type)])),
-            .kinds = program.types.kinds,
-            .first = program.types.first,
-            .output_type = @backingInt(program.output_type),
-            .state_active = self.state_active,
-            .public_value = self.public_value_output,
-        };
-
-        const input: Input = .{ .signature = signature, .mode = &request };
-        const host: ValueHost = .{ .frame = &frame };
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
-        var buffer: [256]u8 = undefined;
-        var allocator = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-        defer scratch.deinit();
-        execute.executeIn(allocator.allocator(), &input, host) catch |err| return publication.failure(err);
-
-        return frame.result;
+        return if (signature) .{ .function = try self.prototype(name, false) } else self.function(name, false);
     }
 };

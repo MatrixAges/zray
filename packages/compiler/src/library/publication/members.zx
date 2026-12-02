@@ -1,0 +1,36 @@
+import mapping from "../../zx/modules/artifact/remapping/mapping"
+import { Anonymous } from "../../zx/modules/link/source/members/model"
+
+import type { Input as Output } from "../members/model"
+import type { Input as Publication } from "./model"
+
+export type Input = Publication.Pick(
+    "direct",
+    "functions",
+    "mapping",
+    "module_count",
+    "module_paths",
+    "reexports",
+    "row"
+)
+
+export default function (in: Input): Output {
+    return {
+        public_members: {
+            source: in.direct,
+            type_ids: in.mapping,
+            functions: mapping({
+                ...in.functions,
+                dense: null,
+                sparse: null
+            }),
+            anonymous: Anonymous.Keep
+        },
+        records: {
+            paths: in.module_paths,
+            count: in.module_count,
+            entry_path: in.row.path
+        },
+        members: in.reexports
+    }
+}

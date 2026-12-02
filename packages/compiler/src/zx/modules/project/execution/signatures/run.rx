@@ -1,21 +1,20 @@
 <Module>
     <Type from="model" as="Signatures" />
 
-    <Args in={Signatures.Batch} out={bool} />
+    <Args in={Signatures.Batch} out={Signatures.Rows} />
 
     <Call fn="modules" in={$in} />
 
-    <Call
-        fn="position"
-        in={[
-            $ctx.modules.items,
-            0
-        ]}
-    />
-
     <Loop on={$in.index < $in.rows.length}>
-        <Call module="load_item" />
+        <Call
+            module="load_item"
+            in={{
+                rows: $ctx.modules.items,
+                states: $in.states,
+                index: 0
+            }}
+        />
     </Loop>
 
-    <Return value={$ctx.modules.complete} />
+    <Return value={$ctx.modules} />
 </Module>

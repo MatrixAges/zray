@@ -1,0 +1,54 @@
+import strings from "std:string"
+
+import type { Entry } from "../../project/declarations/workflow"
+
+export type Input = Entry[]
+
+export type Output = {
+    names: string[],
+    paths: string[],
+    types: u32[]
+}
+
+export default function (in: Input): Output {
+    const empty: Output = {
+        names: [],
+        paths: [],
+        types: []
+    }
+
+    return loop({
+        row: 0,
+        output: empty
+    }, {
+        while: state => state.row < in.length,
+        next: state => {
+            const rows = in[state.row].bindings ?? []
+            const previous = state.output
+
+            state.output = loop({
+                row: 0,
+                ...previous
+            }, {
+                while: group => group.row < rows.length,
+                next: group => {
+                    const binding = rows[group.row]
+                    const name = strings.copy(binding.name)
+
+                    group.names = group.names.push(name)[0]
+                    group.paths = group.paths.push(binding.path)[0]
+                    group.types = group.types.push(binding.type_id)[0]
+                    group.row += 1
+                },
+                return: group => group.pick([
+                    "names",
+                    "paths",
+                    "types"
+                ])
+            })
+
+            state.row += 1
+        },
+        return: state => state.output
+    })
+}

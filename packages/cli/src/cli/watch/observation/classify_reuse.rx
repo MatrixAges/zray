@@ -4,9 +4,8 @@
     <Args in={Snapshot.Reuse} out={Snapshot.Classification} />
 
     <Call
-        fn="index.observe"
+        module="classify"
         in={{
-            operation: Snapshot.Operation.Classify,
             path: $in.path,
             started: $in.previous.previous.read_at
         }}
@@ -16,16 +15,16 @@
         fn="verified_version"
         in={[
             $in.previous.previous,
-            $ctx.observe.after
+            $ctx.classify.after
         ]}
     />
 
     <If on={$ctx.verified_version == null}>
         <Return
             value={{
-                kind: $ctx.observe.kind,
-                tag: $ctx.observe.tag,
-                failure: $ctx.observe.failure,
+                kind: $ctx.classify.kind,
+                tag: $ctx.classify.tag,
+                failure: $ctx.classify.failure,
                 unchanged: false
             }}
         />
@@ -42,9 +41,9 @@
     <If on={$ctx.resolve.missing_target || $ctx.resolve.missing_parent}>
         <Return
             value={{
-                kind: $ctx.observe.kind,
-                tag: $ctx.observe.tag,
-                failure: $ctx.observe.failure,
+                kind: $ctx.classify.kind,
+                tag: $ctx.classify.tag,
+                failure: $ctx.classify.failure,
                 unchanged: false
             }}
         />
@@ -52,8 +51,8 @@
 
     <Return
         value={{
-            kind: $ctx.observe.kind,
-            tag: $ctx.observe.tag,
+            kind: $ctx.classify.kind,
+            tag: $ctx.classify.tag,
             failure: $ctx.resolve.failure,
             unchanged: $ctx.resolve.physical_path == $in.previous.physical_path
         }}

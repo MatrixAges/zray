@@ -1,11 +1,20 @@
-import type { Operation as Input, Progress as Output } from "./model"
+import type { Table } from "../../graph/workflow/model"
+import type { Path } from "../block/effect/model"
+import type { Proof as Output } from "./model"
+
+export type Input = {
+    flow: Path,
+    table: Table,
+    prior?: Output
+}
 
 export default function (in: Input): Output {
-    const { flow, definitions } = in
+    const { flow, table, prior } = in
 
     return {
-        ...flow,
-        definitions,
-        definition_count: definitions == null ? 0 : definitions.count
+        precondition: prior == null ? flow.path : prior.precondition,
+        precondition_count: prior == null ? table.count : prior.precondition_count,
+        table,
+        violations: flow.violations
     }
 }

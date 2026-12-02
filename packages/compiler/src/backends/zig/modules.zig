@@ -320,7 +320,11 @@ pub const Batch = struct {
     pub fn identify(self: *const Batch, scratch: std.mem.Allocator, unit: generating.Unit) generating.Error!Lookup {
         const identity = try fingerprint.identify(scratch, self.program, self.names, unit, self.analysis.value, self.public_members);
 
-        const name = identity.name orelse switch (unit) {
+        if (comptime @import("parser_options").generated_parser) {
+            return .{ .name = identity.name.?, .key = identity.digest, .source = null };
+        }
+
+        const name = switch (unit) {
             .function => |id| self.names.functions[@backingInt(id)],
             // Kept beside the value-only file, so a run that needs both finds each one cached.
             .regular => |id| try std.fmt.allocPrint(scratch, "{s}:call", .{self.names.functions[@backingInt(id)]}),
@@ -329,7 +333,7 @@ pub const Batch = struct {
 
         var key = identity.digest;
 
-        if (!@import("parser_options").generated_parser and unit == .entry and self.public_members.len != 0) {
+        if (unit == .entry and self.public_members.len != 0) {
             const Hash = @import("zx").Sha256;
             var hash = Hash.init(.{});
 
@@ -552,7 +556,7 @@ pub const Sources = struct {
                 .step = .Fetch,
                 .record = null,
                 .lookup = null,
-                .plan = null,
+                .generation = null,
                 .publication = null,
                 .packing = null,
             };
@@ -628,7 +632,7 @@ pub const Sources = struct {
                 for (cached.fetched) |fetched| cached.cache.releaseFetched(fetched);
 
                 for (self.results) |result| {
-                    if (result.source) |source| std.heap.smp_allocator.free(source);
+                    if (result.owned) |source| std.heap.smp_allocator.free(source);
                 }
             }
         }
@@ -650,10 +654,9 @@ pub const Sources = struct {
         }
         fn record(self: *const Frame, plan: anytype) std.mem.Allocator.Error!void {
             const cached = &self.cached.?;
-
-            if (plan.order == .All) return cached.record(0, self.sources.len);
-
-            var reverse = std.mem.reverseIterator(plan.stored);
+            const end: usize = @intCast(plan.end);
+            const stored = plan.stored orelse return cached.record(0, end);
+            var reverse = std.mem.reverseIterator(stored[0..end]);
 
             while (reverse.next()) |row| {
                 const index: usize = @intCast(row);
@@ -664,19 +667,15 @@ pub const Sources = struct {
                     return err;
                 };
             }
-        }
-        fn account(self: *const Frame, plan: Workflow.Plan) void {
-            const cached = &self.cached.?;
-            const cache = cached.cache;
-            cache.reused += @intCast(plan.held);
-            cache.discarded += @intCast(plan.discarded);
-            cache.io_errors += @intCast(plan.failures);
 
-            if (plan.last_failure) |index| cache.last_io_error = cached.fetched[@intCast(index)].failure.?;
+            const totals = plan.accounting.?;
+            cached.cache.reused += @intCast(totals.held);
+            cached.cache.discarded += @intCast(totals.discarded);
+            cached.cache.io_errors += @intCast(totals.failures);
+
+            if (totals.last_failure) |index| cached.cache.last_io_error = cached.fetched[@intCast(index)].failure.?;
         }
-        fn generate(self: *Frame, plan: ?Workflow.Plan) generating.Error!void {
-            const pending = if (plan) |value| value.pending else null;
-            const count = if (pending) |positions| positions.len else self.sources.len;
+        fn generate(self: *Frame, count: usize, pending: ?[]const u64) generating.Error!void {
             const results = try self.temporary.alloc(Publication.Result, count);
 
             if (pending != null) @memset(results, .{ .source = null });
@@ -692,10 +691,10 @@ pub const Sources = struct {
 
             for (packed_result.sources) |source| self.sources[@intCast(source.position)] = data[@intCast(source.start)..@intCast(source.end)];
         }
-        fn commit(self: *const Frame, plan: Workflow.Plan) std.mem.Allocator.Error!void {
+        fn commit(self: *const Frame, positions: []const u64) std.mem.Allocator.Error!void {
             const cached = &self.cached.?;
 
-            for (plan.pending, self.results) |row, *result| {
+            for (positions, self.results) |row, *result| {
                 const found = cached.lookups[@intCast(row)];
 
                 cached.cache.generated += 1;
@@ -711,7 +710,6 @@ pub const Sources = struct {
         const entry = @import("generated_run_function_sources");
         const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
         const Operation = std.meta.Child(Store);
-        const Plan = @typeInfo(@FieldType(Operation, "plan")).optional.child;
         const Packed = @typeInfo(@FieldType(Operation, "packing")).optional.child;
         const Published = std.meta.Child(@typeInfo(@FieldType(Operation, "publication")).optional.child);
         const Lookup = std.meta.Child(@typeInfo(@FieldType(Operation, "lookup")).optional.child);
@@ -742,9 +740,10 @@ pub const Sources = struct {
                 },
                 .Copy => try frame.copy(operation.packing.?),
                 .Record => try frame.record(operation.record.?),
-                .Account => frame.account(operation.plan.?),
                 .Generate => {
-                    try frame.generate(operation.plan);
+                    const generation = operation.generation.?;
+
+                    try frame.generate(@intCast(generation.count), generation.positions);
 
                     self.sources = zx.memory.borrowReadColumn(?[]const u8, "source", frame.results);
 
@@ -752,7 +751,7 @@ pub const Sources = struct {
                         .items = zx.columns.pointer(@FieldType(Published, "items"), @as(*const zx.memory.ReadColumn, &self.sources)),
                         .count = frame.results.len,
                         .limit = std.math.maxInt(usize),
-                        .positions = if (operation.plan) |plan| plan.pending else null,
+                        .positions = generation.positions,
                         .reused = null,
                     };
 
@@ -760,7 +759,7 @@ pub const Sources = struct {
                     self.reply.publication = &self.publication;
                     self.store_0.* = &self.reply;
                 },
-                .Commit => try frame.commit(operation.plan.?),
+                .Commit => try frame.commit(operation.generation.?.positions.?),
             }
         }
         fn bindLookup(self: *Workflow) void {
@@ -781,7 +780,6 @@ pub const Sources = struct {
                 .count = cached.fetched.len,
                 .limit = std.math.maxInt(usize),
                 .sources = zx.columns.pointer(@FieldType(Lookup, "sources"), @as(*const @TypeOf(self.sources), &self.sources)),
-                .collect_lookup = true,
                 .disk = if (cached.cache.storage != null) &self.disk else null,
             };
         }
@@ -966,24 +964,10 @@ pub const state = struct {
         const file = plan.file.?;
         const allocator = bindings.allocator;
 
-        const source = switch (file.action) {
-            .Reuse => try allocator.dupe(u8, file.source.?),
-            .Render => rendered: {
-                const render_names = file.render_imports.?;
-
-                if (comptime state_codegen.generated) {
-                    var columns = state_codegen.ObjectColumns.fromBindings(render_names, program.stores.writable, independent);
-
-                    columns.application = file.imports[0];
-
-                    break :rendered try state_codegen.renderColumns(allocator, columns, capabilities, true);
-                }
-
-                const objects = try createObjects(bindings.temporary, render_names, program.stores.writable, independent);
-
-                break :rendered try state_codegen.renderWithCapabilities(allocator, objects, capabilities);
-            },
-        };
+        const source = if (file.render) |render|
+            try renderState(allocator, bindings.temporary, render)
+        else
+            try allocator.dupe(u8, file.source.?);
 
         if (file.cache_key) |key| {
             const cache = bindings.cache.?;
@@ -993,6 +977,21 @@ pub const state = struct {
         }
 
         return .{ .name = file.name, .source = source, .imports = file.imports };
+    }
+    fn renderState(allocator: std.mem.Allocator, temporary: std.mem.Allocator, render: anytype) std.mem.Allocator.Error![]const u8 {
+        const capabilities: state_codegen.Requirements = .{ .io = render.io, .process = render.process };
+
+        if (comptime state_codegen.generated) {
+            var columns = state_codegen.ObjectColumns.fromBindings(render.imports, render.writable, render.independent);
+
+            columns.application = render.application;
+
+            return state_codegen.renderColumns(allocator, columns, capabilities, true);
+        }
+
+        const objects = try createObjects(temporary, render.imports, render.writable, render.independent);
+
+        return state_codegen.renderWithCapabilities(allocator, objects, capabilities);
     }
     fn available(allocator: std.mem.Allocator, bundle: *const Modules.Bundle, analysis: *const frontend.AnalysisResult) state.Error!bool {
         const entry = @import("generated_state_available");

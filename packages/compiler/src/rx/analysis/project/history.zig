@@ -34,22 +34,48 @@ pub const Frame = struct {
 
 /// The shared tables' extent at one point of an analysis.
 pub const Checkpoint = extern struct {
-    types: [@typeInfo(ir.TypeStorage).@"struct".field_names.len]usize,
-    origins: [@typeInfo(OriginStorage).@"struct".field_names.len]usize,
-    functions: usize,
-    native_modules: usize,
-    initializers: usize,
-    libraries: usize,
-    pub const function_slot = @typeInfo(@FieldType(Checkpoint, "types")).array.len + @typeInfo(@FieldType(Checkpoint, "origins")).array.len;
+    pub const type_count = @typeInfo(ir.TypeStorage).@"struct".field_names.len;
+    pub const origin_count = @typeInfo(OriginStorage).@"struct".field_names.len;
+    pub const function_slot = type_count + origin_count;
+    pub const stride = function_slot + 4;
+    words: [stride]usize,
+    pub fn Tables(comptime ABI: type) type {
+        return struct {
+            const TypeColumns = std.meta.Child(@FieldType(ABI, "types"));
+            const OriginColumns = std.meta.Child(@FieldType(ABI, "origins"));
+            types: TypeColumns,
+            origins: OriginColumns,
+            pub fn init(types: ir.TypeTable, origins: OriginTable) @This() {
+                return .{
+                    .types = borrowColumns(TypeColumns, types),
+                    .origins = borrowColumns(OriginColumns, origins),
+                };
+            }
+            pub fn view(self: *const @This()) ABI {
+                return .{ .types = &self.types, .origins = &self.origins };
+            }
+        };
+    }
+    fn borrowColumns(comptime ABI: type, table: anytype) ABI {
+        var result: ABI = undefined;
 
+        inline for (@typeInfo(ABI).@"struct".field_names) |name| {
+            const column = @field(table, name);
+
+            @field(result, name) = if (comptime std.meta.Elem(@TypeOf(column)) == u32) std.mem.sliceAsBytes(column) else column;
+        }
+
+        return result;
+    }
     pub fn start(target: *Checkpoint, state: *const @import("mixed/state.zig"), previous: ?*const Retained, shape: *const [32]u8) std.mem.Allocator.Error!bool {
         const rule = @import("generated_rx_mixed_history_start");
-        const views = @import("mixed/history/checkpoints.zig");
         const Input = std.meta.Child(rule.Input);
         const Capture = std.meta.Child(@FieldType(Input, "capture"));
         const Earlier = std.meta.Child(std.meta.Child(@FieldType(Input, "earlier")));
-        var live: views.Live(Capture) = .{ .types = state.types.items.view(), .origins = state.types.origins.items.view() };
-        const capture = live.view(state);
+        const Columns = Tables(std.meta.Child(@FieldType(Capture, "tables")));
+        const live = Columns.init(state.types.items.view(), state.types.origins.items.view());
+        const retained = if (previous) |saved| Columns.init(saved.types, saved.origins) else undefined;
+        const capture: Capture = .{ .tables = &live.view(), .extent = &extent(std.meta.Child(@FieldType(Capture, "extent")), state) };
         const graph = &state.graph;
         const earlier = if (previous) |saved| &saved.derived.dependencies else null;
         const words = if (previous) |saved| zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(Word, std.mem.sliceAsBytes(saved.boundaries))) else undefined;
@@ -66,11 +92,11 @@ pub const Checkpoint = extern struct {
             .capture = &capture,
             .earlier = if (previous) |saved| &Earlier{
                 .inputs = &.{ .earlier = &saved.shape, .current = shape, .earlier_count = before.len, .current_count = after.len },
-                .checkpoints = &.{ .tables = &.{ .types = std.mem.asBytes(&saved.types), .origins = std.mem.asBytes(&saved.origins) }, .words = @ptrCast(&words), .stride = @sizeOf(Checkpoint) / @sizeOf(usize) },
+                .checkpoints = &.{ .tables = &retained.view(), .words = @ptrCast(&words), .stride = stride },
                 .graph = &.{ .earlier_order = std.mem.sliceAsBytes(earlier.?.order), .current_order = std.mem.sliceAsBytes(graph.order), .earlier_paths = before, .current_paths = after, .shared_paths = before.ptr == after.ptr },
                 .functions = &frontend.compare_ir.range(std.meta.Child(@FieldType(Earlier, "functions")), &saved.functions, &state.functions, 0, 0),
             } else null,
-        }) catch |err| switch (err) {
+        }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };
@@ -79,27 +105,26 @@ pub const Checkpoint = extern struct {
 
         return result.aligned;
     }
-    pub fn publish(target: *Checkpoint, words: []const u64) void {
-        const bytes = std.mem.asBytes(target);
 
-        if (comptime @sizeOf(usize) == @sizeOf(u64)) {
-            @memcpy(bytes, std.mem.sliceAsBytes(words));
-        } else {
-            for (std.mem.bytesAsSlice(usize, bytes), words) |*slot, value| slot.* = @intCast(value);
+    pub fn extent(comptime ABI: type, state: *const @import("mixed/state.zig")) ABI {
+        return .{ .functions = state.functions.count(), .native_modules = state.native_modules.count(), .initializers = state.initializers.items.len, .libraries = state.libraries.count() };
+    }
+    pub fn publish(target: *Checkpoint, words: []const u64) void {
+        for (&target.words, words) |*slot, value| slot.* = @intCast(value);
+    }
+
+    fn checkColumnOrder(comptime Storage: type, comptime expected: []const []const u8) void {
+        const names = @typeInfo(Storage).@"struct".field_names;
+
+        for (names, expected) |name, column| {
+            if (!std.mem.eql(u8, name, column)) @compileError("mixed history columns must follow the checkpoint word order");
         }
     }
 
     comptime {
-        const word = @sizeOf(usize);
-        const offset = function_slot * word;
-
-        if (@offsetOf(Checkpoint, "types") != 0 or
-            @offsetOf(Checkpoint, "origins") != @sizeOf(@FieldType(Checkpoint, "types")) or
-            @offsetOf(Checkpoint, "functions") != offset or
-            @offsetOf(Checkpoint, "native_modules") != offset + word or
-            @offsetOf(Checkpoint, "initializers") != offset + 2 * word or
-            @offsetOf(Checkpoint, "libraries") != offset + 3 * word or
-            @sizeOf(Checkpoint) != offset + 4 * word) @compileError("mixed history checkpoints must contain adjacent native words");
+        // Checkpoint words and replay transfers use the order declared in snapshot.zx.
+        checkColumnOrder(ir.TypeStorage, &.{ "kinds", "first", "second", "labels", "children", "field_types", "field_names", "names" });
+        checkColumnOrder(OriginStorage, &.{ "ids", "kinds", "owners", "members", "names" });
     }
 };
 

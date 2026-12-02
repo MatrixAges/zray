@@ -318,10 +318,8 @@ const TraversalRuntime = struct {
     const Snapshot = std.meta.Child(Store);
     const LoopPredicate = std.meta.Child(std.meta.Child(@FieldType(Snapshot, "loop_predicate")));
     const LoopTypes = std.meta.Child(@FieldType(LoopPredicate, "types"));
-    const SelectionInput = std.meta.Child(std.meta.Child(@FieldType(Snapshot, "selection")));
-    const Subject = std.meta.Child(@FieldType(SelectionInput, "subject"));
-    const CaseLabel = std.meta.Elem(@FieldType(SelectionInput, "labels"));
-    const CaseView = std.meta.Child(std.meta.Child(CaseLabel));
+    const Subject = std.meta.Child(std.meta.Child(@FieldType(Snapshot, "selection")));
+    const CaseView = std.meta.Child(std.meta.Child(@FieldType(Snapshot, "label")));
     const memory = zx.memory;
     const Error = error{ OutOfMemory, InvalidSource, InvalidFlow };
     pub const View = std.meta.Child(@FieldType(Input, "cursor"));
@@ -343,40 +341,9 @@ const TraversalRuntime = struct {
         lengths: Lengths = undefined,
         results: ?ResultRows,
         labels: memory.ReadColumn = undefined,
-        selection_memory: std.heap.ArenaAllocator,
-        selection: SelectionInput = undefined,
         subject: Subject = undefined,
-        fn bindSelection(self: *State) std.mem.Allocator.Error!*const SelectionInput {
-            _ = self.selection_memory.reset(.retain_capacity);
-            const allocator = self.selection_memory.allocator();
-            const source = self.target.lowering.selectionData();
-            const labels = try allocator.alloc(CaseLabel, source.labels.len);
-            const views = try allocator.alloc(CaseView, source.labels.len);
-
-            for (source.labels, labels, views) |program, *label, *view| {
-                if (program) |value| {
-                    view.* = .{
-                        .control = zx.columns.pointer(@FieldType(CaseView, "control"), value.body.control),
-                        .expressions = zx.columns.pointer(@FieldType(CaseView, "expressions"), &value.expressions),
-                        .root = if (value.body.root) |root| @backingInt(root) else null,
-                    };
-
-                    label.* = view;
-                } else {
-                    label.* = null;
-                }
-            }
-
-            self.subject = .{
-                .type_id = @backingInt(source.type_id),
-                .enum_members = source.enum_members,
-                .case_count = source.labels.len,
-            };
-
-            self.selection = .{ .subject = &self.subject, .labels = labels };
-
-            return &self.selection;
-        }
+        selection_labels: []const ?*const zx.ir.Program = &.{},
+        label_view: CaseView = undefined,
         fn refreshLengths(self: *State) void {
             self.lengths = .{ .bindings = self.slots[0].*, .facts = self.slots[1].* };
 
@@ -401,10 +368,7 @@ const TraversalRuntime = struct {
             else
                 .{ &target.compiler.bindings.len, &target.compiler.nonnull.items.len },
             .results = if (inference) null else .{ .row = undefined, .types = @ptrCast(target.compiler.results.types) },
-            .selection_memory = .init(target.memory),
         };
-
-        defer state.selection_memory.deinit();
 
         const input: Input = .{
             .cursor = &state.cursor,
@@ -457,7 +421,24 @@ const TraversalRuntime = struct {
                         host.reply.result_id = work.task.body;
                     },
                     .MergeBindings => try mergeFlowParallelBindings(work),
-                    .CheckSelection => host.reply.selection = try work.bindSelection(),
+                    .CheckSelection => {
+                        const source = work.target.lowering.selectionData();
+
+                        work.selection_labels = source.labels;
+                        work.subject = .{ .type_id = @backingInt(source.type_id), .enum_members = source.enum_members, .case_count = source.labels.len };
+                        host.reply.selection = &work.subject;
+                    },
+                    .ReadSelectionLabel => {
+                        host.reply.label = if (work.selection_labels[@intCast(effect.row.?)]) |label| label: {
+                            work.label_view = .{
+                                .control = zx.columns.pointer(@FieldType(CaseView, "control"), label.body.control),
+                                .expressions = zx.columns.pointer(@FieldType(CaseView, "expressions"), &label.expressions),
+                                .root = if (label.body.root) |root| @backingInt(root) else null,
+                            };
+
+                            break :label &work.label_view;
+                        } else null;
+                    },
                     .RejectSelection => return work.target.lowering.rejectSelection(effect.row, effect.name_error orelse false, effect.message.?),
                     .FinishCase => try finishFlowCase(work, effect.row, effect.facts.?, effect.bindings.?),
                     .Pop => switch (work.target) { inline else => |flow_target| flow_target.pop() },

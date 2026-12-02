@@ -14,9 +14,7 @@
         }}
     />
 
-    <Call
-        module="open_function"
-    />
+    <Call module="open_function" />
 
     <Call module="standard" in={$in.writer} />
 
@@ -76,19 +74,46 @@
         />
 
         <Else>
-            <If on={$ctx.select != Workflow.FunctionForm.Value}>
+            <If on={$ctx.open_function != null}>
                 <Call
-                    fn="submit"
-                    in={Workflow.Step.RegularBody}
-                    setter={[$store.emission.operation]}
+                    module="../../../functions/adapter/argument"
+                    in={$ctx.open_function}
+                />
+
+                <Call
+                    fn="local_body"
+                    in={[
+                        false,
+                        $ctx.argument
+                    ]}
+                />
+
+                <Call
+                    module="publish_body"
+                    in={{
+                        writer: $in.writer,
+                        request: $ctx.local_body,
+                        publish_exported: true
+                    }}
                 />
             </If>
 
             <If on={$ctx.select != Workflow.FunctionForm.Regular}>
                 <Call
-                    fn="submit"
-                    in={Workflow.Step.ValueBody}
-                    setter={[$store.emission.operation]}
+                    fn="local_body"
+                    in={[
+                        true,
+                        null
+                    ]}
+                />
+
+                <Call
+                    module="publish_body"
+                    in={{
+                        writer: $in.writer,
+                        request: $ctx.local_body,
+                        publish_exported: true
+                    }}
                 />
             </If>
         </Else>

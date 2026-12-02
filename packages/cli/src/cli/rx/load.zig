@@ -8,14 +8,13 @@ const project_sources = @import("../sources.zig");
 const named = @import("rx_analysis").call.named;
 const Libraries = @import("../library/inputs.zig");
 const collection = @import("collection.zig");
-const checking_abi = @import("cli_abi").layouts.@"zig:rx_checking_host";
 const checking_native = @import("cli_abi").native.@"zig:rx_checking_host";
-const CheckRows = checking_abi.CheckRows;
 const SelectedCall = checking_native.SelectedCall;
 const rule = @import("cli_source").check_rx_project;
 const Input = std.meta.Child(rule.Input);
 const SignatureCheck = std.meta.Child(std.meta.Child(@FieldType(Input, "signatures")));
 const ModuleCalls = std.meta.Child(std.meta.Child(@FieldType(Input, "calls")));
+const DocumentRows = std.meta.Child(std.meta.Child(@FieldType(Input, "documents")));
 const call_edge_fields = .{ .kinds = "reference", .named = "named" };
 
 pub const State = struct {
@@ -31,7 +30,8 @@ pub const State = struct {
     root: []const u8 = undefined,
     owner: []const u8 = undefined,
     loaded: ?collection.Result = null,
-    sources: []compiler.project.Source = &.{},
+    module_paths: zx.memory.TextColumn = undefined,
+    documents: DocumentRows = undefined,
     graph_result: ?graph.Result = null,
     call_edges: zx.memory.ReadFields(call_edge_fields) = undefined,
     call_sources: []u64 = &.{},
@@ -45,10 +45,8 @@ pub const State = struct {
         self.graph_result = null;
 
         self.allocator.free(self.call_sources);
-        self.allocator.free(self.sources);
 
         self.call_sources = &.{};
-        self.sources = &.{};
     }
     fn closeFunctions(self: *State) void {
         if (self.function) |*function| function.deinit();
@@ -91,17 +89,33 @@ fn execute(state: *State) !bool {
         input = step.next.*;
 
         switch (step.phase) {
-            .Load => input.load_issue = try loadCheckProject(state),
-            .Documents => input.valid = try collectCheckDocuments(state),
-            .Types => input.check = try collectCheckTypes(state),
+            .Load => {
+                const loaded = try project.load(state.io, state.allocator, state.entry, state.config_path);
+
+                input.load_issue = loaded.diagnostic;
+
+                if (loaded.diagnostic == null) {
+                    state.project = loaded.project;
+                    input.root = loaded.project.root_dir;
+                    input.path = state.entry;
+                    input.cwd = try std.Io.Dir.cwd().realPathFileAlloc(state.io, ".", state.allocator);
+                }
+            },
+            .Documents => {
+                const paths = step.project_paths.?;
+                state.root = paths.root;
+                state.owner = paths.owner;
+                input.documents = try collectCheckDocuments(state);
+            },
             .Graph => input.valid = try buildCheckGraph(state, step.entry.?, input.check.?.roots),
             .CallRow => input.calls = try readCheckCallModule(state, input.index),
             .Store => input.valid = try checkStoreTypes(state),
             .FunctionProject => {
                 input.path = try prepareCheckFunction(state, input.index, step.selected.?);
-                input.root = try loadFunctionProject(state);
+
+                try loadFunctionProject(state, &input);
             },
-            .FunctionSources => input.has_rx = try loadFunctionSources(state),
+            .FunctionSources => try loadFunctionSources(state, &input),
             .FunctionSignatures => input.signatures = try analyzeFunctionSignatures(state),
             .FunctionAnalyze => input.valid = try analyzeCheckedFunction(state),
             .Paths => input.valid = try checkModulePaths(state),
@@ -117,23 +131,7 @@ fn execute(state: *State) !bool {
     }
 }
 
-fn loadCheckProject(self: *State) !?[]const u8 {
-    const allocator = self.allocator;
-    const loaded = try project.load(self.io, allocator, self.entry, self.config_path);
-
-    if (loaded.diagnostic) |message| return message;
-
-    self.project = loaded.project;
-    self.root = try std.fs.path.resolve(allocator, &.{loaded.project.root_dir});
-    const cwd = try std.Io.Dir.cwd().realPathFileAlloc(self.io, ".", allocator);
-    const absolute = try std.fs.path.resolve(allocator, &.{ cwd, self.entry });
-
-    self.owner = try std.fs.path.relative(allocator, self.root, null, self.root, absolute);
-
-    return null;
-}
-
-fn collectCheckDocuments(self: *State) !bool {
+fn collectCheckDocuments(self: *State) !?*const DocumentRows {
     var libraries: Libraries = .{ .allocator = self.allocator };
 
     defer libraries.deinit();
@@ -147,28 +145,21 @@ fn collectCheckDocuments(self: *State) !bool {
         .libraries = &libraries,
     });
 
-    return self.loaded != null;
-}
+    const loaded = if (self.loaded) |*result| &result.data else return null;
 
-fn collectCheckTypes(self: *State) !?*const CheckRows {
-    const loaded = &self.loaded.?.data;
+    self.module_paths = zx.memory.borrowTextColumn("path", loaded.modules);
+    self.documents = .{ .source_count = loaded.functions.len, .gateway = loaded.gateway != null, .owner = self.owner, .paths = @ptrCast(&self.module_paths) };
 
-    return try @import("cli_source").rx_check_rows.executeIn(self.allocator, &.{ .source_count = loaded.functions.len, .gateway = loaded.gateway != null, .owner = self.owner, .paths = @ptrCast(&zx.memory.borrowTextColumn("path", loaded.modules)) });
+    return &self.documents;
 }
 
 fn buildCheckGraph(self: *State, entry_path: []const u8, roots: []const []const u8) !bool {
     const loaded = &self.loaded.?.data;
 
-    self.sources = try self.allocator.alloc(compiler.project.Source, loaded.functions.len);
-
-    for (loaded.functions, self.sources) |function, *source| {
-        source.* = .{ .path = function.path, .source = function.source };
-    }
-
     self.graph_result = try graph.build(self.allocator, .{
         .entry = entry_path,
         .additional_roots = roots,
-        .sources = self.sources,
+        .sources = loaded.functions,
         .modules = loaded.modules,
         .stores = loaded.stores,
         .project = self.project,
@@ -280,7 +271,7 @@ fn checkModulePaths(self: *State) !bool {
 
     const diagnostic = result.value.diagnostic;
 
-    return reportRx(self.writer, modules[diagnostic.source_index].path, diagnostic.issue);
+    return reportRx(self.allocator, self.writer, modules[diagnostic.source_index].path, diagnostic.issue);
 }
 
 const Function = struct {
@@ -292,18 +283,7 @@ const Function = struct {
     cache: compiler.project.ParseCache,
     libraries: Libraries,
     detected: project_sources.Detected = undefined,
-    signed: ?compiler.project.signature_project.Result = null,
-    deferred_flags: zx.memory.ReadColumn = undefined,
-    deferred_paths: zx.memory.TextColumn = undefined,
-    deferred_view: std.meta.Child(std.meta.Child(@FieldType(SignatureCheck, "deferred"))) = undefined,
-    signature_check: SignatureCheck = undefined,
-    fn closeSignatures(self: *Function) void {
-        if (self.signed) |*result| result.deinit();
-
-        self.signed = null;
-    }
     fn deinit(self: *Function) void {
-        self.closeSignatures();
         self.libraries.deinit();
         self.cache.deinit();
     }
@@ -319,47 +299,45 @@ const Function = struct {
     }
 };
 
-fn loadFunctionProject(state: *State) !?[]const u8 {
+fn loadFunctionProject(state: *State, input: *Input) !void {
     const self = &state.function.?;
 
     self.loaded = project.load(state.io, self.allocator, self.path, state.config_path) catch |err| {
         if (err == error.OutOfMemory) return err;
 
-        try state.writer.print("{s}: {s}\n", .{ state.config_path orelse "pkg.yaml", @errorName(err) });
+        input.config_path = state.config_path;
+        input.function_error = @errorName(err);
 
-        return null;
+        return;
     };
 
-    if (self.loaded.diagnostic) |message| {
-        try state.writer.print("{s}\n", .{message});
-
-        return null;
-    }
-
-    return self.loaded.project.root_dir;
+    input.load_issue = self.loaded.diagnostic;
+    input.root = if (input.load_issue == null) self.loaded.project.root_dir else null;
 }
 
-fn loadFunctionSources(state: *State) !?bool {
+fn loadFunctionSources(state: *State, input: *Input) !void {
     const self = &state.function.?;
 
     self.detected = project_sources.readDetectingRx(state.io, self.allocator, self.source, self.loaded.project, &self.cache, null, &self.libraries) catch |err| {
         if (err == error.OutOfMemory) return err;
-        try state.writer.print("{s}: source loading: {s}\n", .{ self.path, @errorName(err) });
 
-        return null;
+        input.function_error = @errorName(err);
+
+        return;
     };
 
     self.loaded.project.compiled_libraries = self.libraries.libraries.items;
-
-    return self.detected.has_rx;
+    input.has_rx = self.detected.has_rx;
 }
 
 fn analyzeFunctionSignatures(state: *State) !?*const SignatureCheck {
     const self = &state.function.?;
     const inputs = self.detected.sources;
-    self.signed = try compiler.project.analyzeSignaturesWithCache(self.allocator, inputs, &.{self.path}, self.loaded.project, &self.cache);
+    var signed = try compiler.project.analyzeSignaturesWithCache(self.allocator, inputs, &.{self.path}, self.loaded.project, &self.cache);
 
-    const result = &self.signed.?.value;
+    defer signed.deinit();
+
+    const result = &signed.value;
 
     if (result.* == .diagnostic) {
         _ = try report(self.allocator, state.writer, inputs, result.diagnostic);
@@ -369,29 +347,23 @@ fn analyzeFunctionSignatures(state: *State) !?*const SignatureCheck {
 
     const checked = named.inspect(self.calls, result.data.modules, self.path);
     const modules = result.data.modules;
+    const flags = zx.memory.borrowNestedColumn(bool, &.{ "signature", "has_deferred_source" }, modules);
+    const paths = zx.memory.borrowNestedColumn([]const u8, &.{ "signature", "deferred_source" }, modules);
+    const delegate = @import("cli_source").rx_signature_delegate;
+    const View = std.meta.Child(@FieldType(std.meta.Child(delegate.Input), "deferred"));
 
-    self.deferred_flags = zx.memory.borrowNestedColumn(bool, &.{ "signature", "has_deferred_source" }, modules);
-    self.deferred_paths = zx.memory.borrowNestedColumn([]const u8, &.{ "signature", "deferred_source" }, modules);
-
-    self.deferred_view = .{
-        .flags = zx.columns.pointer(@FieldType(@TypeOf(self.deferred_view), "flags"), @as(*const zx.memory.ReadColumn, &self.deferred_flags)),
-        .paths = zx.columns.pointer(@FieldType(@TypeOf(self.deferred_view), "paths"), @as(*const zx.memory.TextColumn, &self.deferred_paths)),
-    };
-
-    self.signature_check = .{
+    return delegate.executeIn(self.allocator, &.{
         .default_call = checked.default_call,
         .rejected = checked.rejected,
-        .deferred = if (checked.default_call) &self.deferred_view else null,
-    };
-
-    return &self.signature_check;
+        .deferred = &.{
+            .flags = zx.columns.pointer(@FieldType(View, "flags"), &flags),
+            .paths = zx.columns.pointer(@FieldType(View, "paths"), &paths),
+        },
+    });
 }
 
 fn analyzeCheckedFunction(state: *State) !bool {
     const self = &state.function.?;
-
-    self.closeSignatures();
-
     const inputs = self.detected.sources;
     var analyzed = try compiler.analyzeProjectWithCache(self.allocator, inputs, self.loaded.project, &self.cache);
 
@@ -461,14 +433,21 @@ fn validate(allocator: std.mem.Allocator, documents: []const rx.TextSource, writ
     if (result.value == .diagnostic) {
         const diagnostic = result.value.diagnostic;
 
-        return reportRx(writer, documents[diagnostic.source_index].path, diagnostic.issue);
+        return reportRx(allocator, writer, documents[diagnostic.source_index].path, diagnostic.issue);
     }
 
     return true;
 }
 
-fn reportRx(writer: *std.Io.Writer, path: []const u8, issue: rx.Diagnostic) !bool {
-    try writer.print("{s}:{d}:{d}: {t}: {s}\n", .{ path, issue.location.line, issue.location.column, issue.code, issue.message });
+fn reportRx(allocator: std.mem.Allocator, writer: *std.Io.Writer, path: []const u8, issue: rx.Diagnostic) !bool {
+    const message = try @import("cli_source").cli_diagnostic.executeIn(allocator, &.{
+        .path = path, .code = @tagName(issue.code), .message = issue.message,
+        .source = null, .position = &.{ .line = issue.location.line, .column = issue.location.column },
+    });
+
+    defer allocator.free(message);
+
+    try writer.writeAll(message);
 
     return false;
 }

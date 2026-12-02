@@ -2,11 +2,11 @@ import integers from "std:integer"
 import {
     AstPayloadOwnership
 } from "ast_rows"
-import { publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
+import publishAstRows from "../../../ast/rows/publish"
 import retainText from "../../../ast/rows/retain_text"
 import unpackSpan from "../../tasks/worker/execute/reference"
 import blockRows from "../binding/block_rows"
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
         guard
     })
 
-    const published_break_statements = publishAstRows(
+    const published_break_statements = publishAstRows([
         writer,
         {
             statement: {
@@ -73,9 +73,9 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
-    const published_block = publishAstRows(
+    const published_block = publishAstRows([
         writer,
         {
             effects: effects([
@@ -88,7 +88,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
     return planned.root
 }

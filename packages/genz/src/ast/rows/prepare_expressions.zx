@@ -1,0 +1,87 @@
+import emptyExtensions from "../expressions/empty_extensions"
+import emptyForms from "../expressions/forms/empty"
+
+import type { ExpressionPublication as Output } from "ast_rows"
+import type { ExpressionPublication as Input } from "./publish_model"
+
+export default function (in: Input): Output {
+    const { source, ownership, details, forms } = in
+
+    if (details == null) {
+        return {
+            source,
+            ownership,
+            forms
+        }
+    }
+
+    const { selection, layouts, extensions } = details
+
+    const empty = emptyExtensions({})
+
+    if (selection != null) {
+        return {
+            source,
+            ownership,
+            forms,
+            arms: selection.arms,
+            details: {
+                ...empty,
+                ...selection.columns,
+                const_pointer: [],
+                tuple_type: [],
+                many_pointer: []
+            }
+        }
+    }
+
+    if (layouts != null) {
+        const errors = extensions ?? empty
+
+        return {
+            source,
+            ownership,
+            forms: {
+                ...emptyForms({}),
+                ...layouts.pick([
+                    "primitive",
+                    "pointer",
+                    "const_slice"
+                ])
+            },
+            details: {
+                ...empty,
+                ...layouts.omit([
+                    "primitive",
+                    "pointer",
+                    "const_slice"
+                ]),
+                ...errors.pick([
+                    "error_set",
+                    "error_union_payload",
+                    "error_union_errors",
+                    "error_union_inferred"
+                ]),
+                many_pointer: [],
+                selection_subject: [],
+                selection_arms_start: [],
+                selection_arms_len: []
+            }
+        }
+    }
+
+    return {
+        source,
+        ownership,
+        forms,
+        details: {
+            ...(extensions ?? empty),
+            const_pointer: [],
+            tuple_type: [],
+            many_pointer: details.many_pointer ?? [],
+            selection_subject: [],
+            selection_arms_start: [],
+            selection_arms_len: []
+        }
+    }
+}

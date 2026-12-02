@@ -98,7 +98,10 @@ flowchart TD
 | [Wave 138](waves/wave-138.md)（`65456624c` · Tier 1 · 已验收）     |                2 |        1 |                60 |           0 |      129（101） |                    0 |                  157（156 / 1） |
 | [Wave 139](waves/wave-139.md)（`74052ddc3` · Tier 1 · 已验收）     |                2 |        1 |                61 |           0 |      131（102） |                    0 |                  163（162 / 1） |
 | [Wave 140](waves/wave-140.md)（`a0d044e4d` · Tier 1 · 已验收）     |                2 |        1 |                55 |           0 |       129（99） |                    0 |                  162（161 / 1） |
-| [Wave 141](waves/wave-141.md)（Tier 1 · 已验收）                   |                2 |        1 |                54 |           0 |      131（102） |                    0 |                  166（165 / 1） |
+| [Wave 141](waves/wave-141.md)（`ae3d1008d` · Tier 1 · 已验收）     |                2 |        1 |                54 |           0 |      131（102） |                    0 |                  166（165 / 1） |
+| [Wave 142](waves/wave-142.md)（Tier 2 · 已验收）                   |                2 |        1 |                53 |           0 |       127（98） |                    0 |                  166（165 / 1） |
+
+固定引导器已刷新为 Wave 142 Stage 2（SHA-256 `0478373f250a87c66e0f1518f05059c932dd99e49e500cf89d87fdda31b4ddef`）。Wave 142 完成 `Stage 2 == Stage 3` 自编译不动点、8 清单三阶段字节对照（`PARITY_EXACT`）、冷 `main` 中位提速（`4.69s` 墙钟 / `16.59s` CPU / `1.52 GB` RSS）以及 11 项回归与 `test-library-publish` 验收，并在不破坏唯一性的前提下将生成标识符与模块文件名哈希从 64 hex 缩短至 16 hex。
 
 ### 历史 5 波归档（Waves 1–100）
 
@@ -154,4 +157,5 @@ flowchart TD
 - [Wave 138](waves/wave-138.md)（`65456624c` · Tier 1 · 已验收 · `PROD_ZIG -2,932` / `EFF_RX_ZX +2,189` · 两阶段冒烟通过）
 - [Wave 139](waves/wave-139.md)（`74052ddc3` · Tier 1 · 已验收 · `PROD_ZIG -2,067` / `DEL_FILES 16` / `EFF_RX_ZX +2,717` · 增量 Stage 1 与四包回归通过）
 - [Wave 140](waves/wave-140.md)（`a0d044e4d` · Tier 1 · 已验收 · `PROD_ZIG -1,804` / `DEL_FILES 15` / `EFF_RX_ZX +2,551` · `AUDIT=PASS POW=PASS`）
-- [Wave 141](waves/wave-141.md)（Tier 1 · 已验收 · `PROD_ZIG -1,527` / `DEL_FILES 4` / `EFF_RX_ZX +1,846` · `AUDIT=PASS POW=PASS`）
+- [Wave 141](waves/wave-141.md)（`ae3d1008d` · Tier 1 · 已验收 · `PROD_ZIG -1,527` / `DEL_FILES 4` / `EFF_RX_ZX +1,846` · `AUDIT=PASS POW=PASS`）
+- [Wave 142](waves/wave-142.md)（Tier 2 · 已验收 · `PROD_ZIG -1,205` / `DEL_FILES 9` / `EFF_RX_ZX +2,217` · `AUDIT=PASS POW=PASS` · `4.69s / 16.59s / 1.52 GB`）

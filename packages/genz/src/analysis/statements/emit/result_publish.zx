@@ -1,10 +1,10 @@
 import { AstPayloadOwnership } from "ast_rows"
-import { publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import collectAstSpans from "../../../ast/rows/collect_spans"
 import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
+import publishAstRows from "../../../ast/rows/publish"
 import publishSpan from "../../../ast/statements/publish_span"
 import commit from "../result/commit"
 import finish from "../result/finish"
@@ -53,7 +53,7 @@ export default function (in: Input): Output {
     const expressions = built.expressions
 
     if (expressions != null) {
-        const published = publishAstRows(
+        const published = publishAstRows([
             writer,
             {
                 expression: {
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
                     ownership: AstPayloadOwnership.BorrowingText
                 }
             }
-        )
+        ])
     }
 
     const span = publishSpan({
@@ -71,7 +71,7 @@ export default function (in: Input): Output {
         ownership: AstPayloadOwnership.BorrowingText
     })
 
-    const published_effects = publishAstRows(
+    const published_effects = publishAstRows([
         writer,
         {
             effects: effects([
@@ -79,7 +79,7 @@ export default function (in: Input): Output {
                 false
             ])
         }
-    )
+    ])
 
     return collectAstSpans([
         writer,

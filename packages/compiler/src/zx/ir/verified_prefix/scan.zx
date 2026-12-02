@@ -4,7 +4,7 @@ import sharedColumns from "./shared_columns"
 import windowEnd from "./window"
 
 import type { Complete } from "core/function_table/complete"
-import type { Columns, Pair } from "./model"
+import type { Column } from "./model"
 
 export type Tables = {
     current: Complete,
@@ -12,8 +12,8 @@ export type Tables = {
     maximum_count: u64
 }
 
-export type Input = Pair & {
-    columns: Columns,
+export type Input = {
+    columns: Column[],
     limit: u64,
     strict: bool,
     tables?: Tables
@@ -23,8 +23,6 @@ export type Output = u64
 
 export default function (in: Input): Output {
     const { columns, strict, tables } = in
-
-    const count = columns.offsets.length
 
     const limit = match {
         tables == null => in.limit,
@@ -55,11 +53,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const shared = sharedColumns(in.pick([
-        "columns",
-        "left",
-        "right"
-    ]))
+    const shared = sharedColumns({
+        columns,
+        limit
+    })
 
     if (shared) {
         return limit
@@ -84,7 +81,7 @@ export default function (in: Input): Output {
                 column: 0
             }, {
                 while: current => {
-                    const has_columns = current.column < count
+                    const has_columns = current.column < columns.length
                     const has_rows = current.end > first
                     const continue_scan = !strict || current.end == end
 
@@ -92,14 +89,7 @@ export default function (in: Input): Output {
                 },
                 next: current => {
                     current.end = compare({
-                        column: {
-                            offset: columns.offsets[current.column],
-                            kind: columns.kinds[current.column],
-                            width: columns.widths[current.column],
-                            mask: columns.masks[current.column]
-                        },
-                        left: in.left,
-                        right: in.right,
+                        column: columns[current.column],
                         window: {
                             first,
                             end: current.end

@@ -93,14 +93,37 @@ pub const Traversal = struct {
 
         var load: Discovery = .{ .traversal = traversal, .project = project };
 
-        if (traversal.seen_arena == null) traversal.seen_arena = std.heap.ArenaAllocator.init(traversal.allocator);
+        if (traversal.seen_arena == null) traversal.seen_arena = .init(traversal.allocator);
 
         const arena = &traversal.seen_arena.?;
+        const admission = rules.admit_discovery_root;
+        const execution = Inputs.executionAllocator(traversal.inputs, arena.allocator());
+        const roots = zx.memory.borrowTextColumn("root", project.package_scopes);
+        const registration = if (traversal.inputs) |inputs| inputs.context() else undefined;
+        const windows = @import("builtin").os.tag == .windows;
+        var observed = try Inputs.StoreHost(admission, null).init(execution, traversal.inputs);
+
+        switch (try admission.executeIn(execution, &.{
+            .path = path, .source = source, .recorded = recorded, .scope_roots = @ptrCast(&roots), .windows = windows,
+            .registration = if (traversal.inputs != null) &registration else null,
+        }, &observed, traversal.io)) {
+            .Valid => {},
+            .Missing => unreachable,
+            inline else => |reason| return @field(anyerror, @tagName(reason)),
+        }
+
+        const row = traversal.sources.items.len;
+
+        try traversal.sources.append(traversal.allocator, .{ .path = path, .source = source });
+
         var host = try Inputs.StoreHost(rule, emptyDiscovery).init(arena.allocator(), null);
 
-        var exchange = (try @import("cli_source").initial_source_discovery.executeIn(arena.allocator(), &.{
+        var exchange = (try rules.initial_source_discovery.executeIn(arena.allocator(), &.{
             .root = project.root_dir,
             .root_path = path,
+            .scope_roots = @ptrCast(&roots),
+            .windows = windows,
+            .row = row,
             .known = known,
             .prior_paths = traversal.seen_paths,
         })).*;
@@ -112,12 +135,11 @@ pub const Traversal = struct {
             exchange.waiting = false;
 
             switch (exchange.phase) {
-                .RegisterRoot => exchange.row = try registerRoot(&load, exchange.root_path, source, recorded),
                 .PrepareSource => exchange.owner = try prepareSource(&load, exchange.row),
                 .OpenHeader => exchange.import_count = try openHeader(&load, exchange.row, exchange.owner),
                 .ResolveImport => exchange.resolved = try resolveImport(&load, exchange.index, exchange.owner),
                 .AdmitCompiled => try admitCompiledImport(&load, exchange.resolved.?.compiled.?),
-                .SelectFile => exchange.path = try selectImportFile(&load, exchange.owner, exchange.path.?),
+                .SelectFile => exchange.path = try modulePath(traversal.io, traversal.allocator, exchange.path.?, false, null, traversal.inputs),
                 .ReadText => exchange.valid = try loadImportText(&load, exchange.path.?, exchange.bytes),
                 .Done => {
                     const result = exchange.result.?;
@@ -154,24 +176,9 @@ const Discovery = struct {
     traversal: *Traversal,
     project: compiler.project.Options,
     header: *const compiler.project.ParseCache.ModuleResult = undefined,
-    import_span: zx.Span = undefined,
     resolved_view: ResolvedImport = undefined,
     compiled_view: CompiledImport = undefined,
 };
-
-fn registerRoot(self: *Discovery, path: []const u8, source: []const u8, recorded: bool) !u64 {
-    const traversal = self.traversal;
-
-    if (traversal.inputs) |inputs| try inputs.add(traversal.io, path);
-    try @import("../package/project.zig").validateWithInputs(traversal.io, traversal.allocator, path, self.project.package_scopes, traversal.inputs);
-    if (!recorded) if (traversal.inputs) |inputs| try inputs.record(traversal.io, path, source);
-
-    const first = traversal.sources.items.len;
-
-    try traversal.sources.append(traversal.allocator, .{ .path = path, .source = source });
-
-    return first;
-}
 
 fn prepareSource(self: *Discovery, row: u64) ![]const u8 {
     const traversal = self.traversal;
@@ -205,8 +212,6 @@ fn resolveImport(self: *Discovery, row: u64, owner: []const u8) !*const Resolved
         .indexed => |*result| if (compiler.project.ParseCache.indexed_enabled) result.header().importAt(index) else unreachable,
     };
 
-    self.import_span = imported.span;
-
     var reporter: zx.Reporter = .{};
 
     const reference = compiler.project.resolveModuleReference(self.traversal.allocator, owner, imported.path, self.project, &reporter, imported.span) catch |err| {
@@ -234,20 +239,6 @@ fn admitCompiledImport(self: *Discovery, target: *const CompiledImport) !void {
     const libraries = traversal.libraries orelse return error.CompiledLibraryLoaderRequired;
 
     _ = try libraries.add(traversal.io, .{ .name = target.name, .instance = target.instance, .artifact = target.artifact }, self.project, traversal.inputs);
-}
-
-fn selectImportFile(self: *Discovery, owner: []const u8, source: []const u8) !?[]const u8 {
-    const traversal = self.traversal;
-    const path = try modulePath(traversal.io, traversal.allocator, source, false, null, traversal.inputs);
-    var reporter: zx.Reporter = .{};
-
-    compiler.project.checkFileTarget(owner, path, self.project, &reporter, self.import_span) catch |err| {
-        if (err == error.OutOfMemory) return err;
-
-        return null;
-    };
-
-    return path;
 }
 
 fn loadImportText(self: *Discovery, path: []const u8, known: ?[]const u8) !bool {

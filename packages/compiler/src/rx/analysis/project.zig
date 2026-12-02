@@ -100,7 +100,8 @@ pub const execution = struct {
 
         return object;
     }
-    pub fn run(comptime entry: type, backing: std.mem.Allocator, input: entry.Input, host: anytype) zx.Error!void {
+
+    pub fn run(comptime entry: type, backing: std.mem.Allocator, input: entry.Input, host: anytype, comptime classify: anytype) @TypeOf(classify(undefined))!@typeInfo(@TypeOf(entry.executeIn(backing, input, host))).error_union.payload {
         var arena = std.heap.ArenaAllocator.init(backing);
 
         defer arena.deinit();
@@ -109,8 +110,8 @@ pub const execution = struct {
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
         return entry.executeIn(scratch.allocator(), input, host) catch |err| switch (@as(anyerror, err)) {
-            error.Overflow, error.IntegerOverflow => error.OutOfMemory,
-            else => @import("frontend").project.executionError(err),
+            error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => return classify(err),
         };
     }
 };

@@ -1,5 +1,10 @@
+import type { FieldRows } from "ast_rows"
 import type { Columns } from "../../../../ast/declarations/model"
-import type { Input as FieldRows } from "../../../entry/public/field_columns"
+import type { Selection as Adapter } from "../../../functions/adapter/model"
+import type {
+    Output as FunctionBody
+} from "../../../functions/body/execute/result_model"
+import type { Form } from "../../../functions/requests/model"
 import type { Output as DeclarationSpan } from "../../../tasks/worker/execute/reference"
 import type { Delivery } from "./signature/model"
 
@@ -10,32 +15,22 @@ export type Span = DeclarationSpan
 export enum Step {
     Types,
     Declarations,
-    Entry,
+    Body,
+    OpenView,
     ViewReferences,
     OutputSpan,
     Suffix,
     Auxiliary,
     OpenFunction,
     OpenNative,
-    RegularBody,
-    ValueBody,
     RequestedOpen,
-    RequestedRegular,
-    RequestedValue,
     RequestedPublish,
-    TakeRequest,
+    ReadRequests,
     SignaturePrototype,
     OpenValue
 }
 
-export enum Request {
-    Done,
-    Native,
-    FirstRegular,
-    Regular,
-    FirstValue,
-    Value
-}
+export { Form as Request } from "../../../functions/requests/model"
 
 export type DeclarationBatch = {
     rows: Columns,
@@ -51,29 +46,37 @@ export type Wrapper = {
     inferred: bool
 }
 
-export type PublicBody = {
+export type BodyRequest = {
     name: u8[],
     aggregate: bool,
     exported: bool,
     public_value_output: bool,
-    wrapper: bool,
-    state: bool
+    requested: bool,
+    adapter_id?: u32
 }
+
+export type Body = FunctionBody
+
+export type View = Wrapper.Pick("errors", "inferred")
 
 export type State = {
     step?: Step,
-    request: Request,
-    request_id?: u32,
+    queued_ids: u32[],
+    queued_forms: Form[],
+    requested_id?: u32,
     function_name?: u8[],
     uses_parallel: bool,
     comparisons: u32[],
     scalars: u32[],
     named: bool,
     declarations?: DeclarationBatch,
-    public_body?: PublicBody,
-    wrapper?: Wrapper,
+    body_request?: BodyRequest,
+    body?: Body,
+    view_return_type?: u32,
+    view?: View,
     references?: u64[],
     span?: Span,
     uses_allocator?: bool,
-    signature?: Signature
+    signature?: Signature,
+    adapter?: Adapter
 }

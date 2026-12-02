@@ -10,6 +10,14 @@
 
     <If on={!$ctx.attempt}>
         <Call
+            module="open"
+            in={$in.pick([
+                "graph",
+                "dispatch"
+            ])}
+        />
+
+        <Call
             fn="driver/submit"
             in={{
                 step: Effect.Step.OpenRounds
@@ -20,7 +28,8 @@
         <Call
             module="driver/convergence"
             in={{
-                running: true
+                running: true,
+                source: $ctx.open
             }}
         />
 
@@ -28,7 +37,8 @@
             module="driver/round"
             in={{
                 kind: Effect.Kind.Plan,
-                exhausted: false
+                exhausted: false,
+                source: $ctx.open
             }}
         />
     </If>

@@ -1,0 +1,36 @@
+<Module>
+    <Type from="effect" as="Effect" />
+
+    <Args in={void} out={void} />
+
+    <Store from="compilation" as="task" />
+
+    <Call fn="read_purity" in={$store.task.effect} />
+
+    <If on={$ctx.read_purity != null}>
+        <Call
+            module="../../../zx/ir/canonical/program_pure_check"
+            in={$ctx.read_purity}
+        />
+
+        <If on={!$ctx.program_pure_check}>
+            <Call
+                fn="stage"
+                in={{
+                    step: Effect.Step.RejectEffects
+                }}
+                setter={[$store.task.effect]}
+            />
+        </If>
+
+        <Else>
+            <Call
+                fn="stage"
+                in={{
+                    step: Effect.Step.RejectEffects
+                }}
+                setter={[$store.task.effect]}
+            />
+        </Else>
+    </If>
+</Module>

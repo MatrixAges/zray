@@ -11,6 +11,18 @@
         ])}
     />
 
+    <If on={$ctx.cache.trace_row != null || $ctx.cache.memo_row != null}>
+        <Call
+            fn="complete"
+            in={{
+                ...$ctx.cache,
+                ahead: false
+            }}
+        />
+
+        <Return value={$ctx.complete} />
+    </If>
+
     <If on={$in.ahead_ready && $in.ahead_reads != null}>
         <Call fn="unchanged" in={$in.ahead_reads} />
 

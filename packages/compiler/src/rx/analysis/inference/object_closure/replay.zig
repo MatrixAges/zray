@@ -108,7 +108,7 @@ pub fn commit(self: *Self, effect: anytype, reply: anytype) zx.Error!void {
 fn openSelection(frame: *Self, row: u64, root: u32) void {
     const graph = frame.graph;
     const selection = graph.pending.selections.get(@intCast(row));
-    const source = Fields.View.read(graph, @fromBackingInt(root));
+    const source = Fields.View.describe(graph, @fromBackingInt(root), null);
 
     _ = frame.memory.open(frame.scope, graph.scratch);
     frame.fields = .{ .graph = graph, .result = selection.result, .span = selection.span };
@@ -146,7 +146,7 @@ pub const Construction = struct {
     pub fn openRow(replay: *Replay, row: u64, root: u32, final: bool) void {
         const graph = replay.graph;
         const object = graph.pending.constructions.get(@intCast(row));
-        const result = FieldView.read(graph, @fromBackingInt(root));
+        const result = FieldView.describe(graph, @fromBackingInt(root), null);
         const first: usize = @intCast(object.first);
         const count: usize = @intCast(object.count);
         const parts = graph.pending.construction_parts.slice();
@@ -200,7 +200,7 @@ pub const Construction = struct {
     }
 
     fn bindObjectSpreadFields(frame: *Frame, root: u32) void {
-        const source = FieldView.inferred(frame.graph, @fromBackingInt(root));
+        const source = FieldView.describe(frame.graph, @fromBackingInt(root), null);
 
         frame.members = .{ .names = source.names, .values = source.values };
     }

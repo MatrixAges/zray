@@ -79,15 +79,12 @@ fn lowerBody(builder: *Builder, contract: Options) Builder.Error!ir.ControlBody 
 
     errdefer writer.columns.deinit(builder.allocator);
 
-    const captures = if (comptime @import("rx_options").generated_graph) contract.captures else null;
-    const capture_count = if (captures) |input| input.types.len else 0;
-
     const blocks = Plan.Blocks{
         .firsts = writer.columns.block_first.items,
         .counts = writer.columns.block_count.items,
     };
 
-    const plan = try Plan.make(temporary, contract.flow, blocks, capture_count, @backingInt(contract.output_type) == @backingInt(ir.Scalar.void));
+    const plan = try Plan.make(temporary, contract, blocks);
     const unit = plan.root();
     const row = plan.rows[unit];
     var cursor = Writer.Cursor.init(row.first);
@@ -96,8 +93,8 @@ fn lowerBody(builder: *Builder, contract: Options) Builder.Error!ir.ControlBody 
 
     const start = zx.Span{ .start = 0, .end = 0 };
 
-    if (captures) |input| {
-        try bindCapture(builder, &writer, &cursor, temporary, contract.input_type, input);
+    if (@import("rx_options").generated_graph and plan.capture != null) {
+        try publishCapture(builder, &writer, &cursor, plan.capture.?);
     } else {
         const input = try builder.symbol("$in", contract.input_type, start);
 
@@ -110,20 +107,7 @@ fn lowerBody(builder: *Builder, contract: Options) Builder.Error!ir.ControlBody 
     return writer.columns.finish(builder.allocator, root);
 }
 
-fn bindCapture(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, temporary: std.mem.Allocator, input_type: ir.TypeId, captures: CaptureParameters) Builder.Error!void {
-    const rule = @import("generated_rx_capture_bind");
-
-    const plan = rule.executeValue(temporary, &.{
-        .prefix = &.{
-            .types = zx.columns.storage.view([]const u32, captures.types),
-            .span = &.{ .start = 0, .end = 0 },
-            .input_type = @backingInt(input_type),
-            .constant = cursor.counts.constants,
-        },
-        .names = &.{ .source = captures.names, .positions = captures.positions },
-        .statement = cursor.statement,
-    }) catch |err| return Linker.executionError(err);
-
+fn publishCapture(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, plan: anytype) Builder.Error!void {
     const allocator = builder.allocator;
 
     errdefer {
@@ -137,10 +121,10 @@ fn bindCapture(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, tempo
     try builder.symbols.appendFresh(allocator, zx.columns.view(ir.SymbolTable, plan.symbols), 0, false);
 
     inline for (@typeInfo(ir.ExpressionStorage).@"struct".field_names) |name| {
-        if (comptime @hasField(@TypeOf(plan.expressions), name)) {
+        if (comptime @hasField(@TypeOf(plan.expressions.*), name)) {
             const column = &@field(builder.expressions, name);
 
-            try column.appendSlice(allocator, zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(plan.expressions, name)));
+            try column.appendSlice(allocator, zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(plan.expressions.*, name)));
         }
     }
 

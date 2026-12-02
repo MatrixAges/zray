@@ -6,7 +6,7 @@
     <Call
         fn="layout"
         in={{
-            size: $in.size,
+            size: $in.source.length,
             reading: false
         }}
     />
@@ -44,7 +44,10 @@
     <Return
         value={{
             path: $ctx.path.path,
-            header: $ctx.assemble
+            chunks: [
+                $ctx.assemble,
+                $in.source
+            ]
         }}
     />
 </Module>

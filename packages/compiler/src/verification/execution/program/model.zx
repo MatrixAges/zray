@@ -1,20 +1,14 @@
 import type { Table as Types } from "core/type_table/model"
 import type { Table } from "../../graph/workflow/model"
-import type { Text } from "../../query/model"
+import type { Definitions, Text } from "../../query/model"
 import type { Layout } from "../../terms/layout"
 import type { Path } from "../block/effect/model"
+import type { Input as Block } from "../block/model"
+import type { Value } from "../expression/effect/model"
 import type { Output as Merge } from "../merge/model"
 import type { Binding, Plan as Parameters, Ports } from "../parameter/model"
 
 export type { Ports } from "../parameter/model"
-
-export enum Step {
-    PublishParameter,
-    EntryPreconditions,
-    CallPreconditions,
-    RunBody,
-    CheckUnit
-}
 
 export type ResultType = {
     kinds: u8[],
@@ -27,10 +21,9 @@ export type Entry = {
     merge_types: Types,
     layout: Layout,
     file: string,
-    input: u32,
-    type_only: bool,
-    stores: u64,
-    output: u32
+    output: u32,
+    body: Block,
+    argument: Value
 }
 
 export type Diagnostic = {
@@ -51,28 +44,22 @@ export type Query = Text & {
     inputs: Binding[]
 }
 
+export type Proof = Definitions
+
 export type Verification = Outcome & {
-    query?: Query
+    proof?: Proof
 }
 
-export type Hardware = Called & {
-    inputs: Binding[]
+export type Preparation = {
+    types: Ports,
+    input: u32,
+    type_only: bool,
+    stores: u64,
+    proof: bool
 }
 
-export type Operation = {
-    step: Step,
-    parameters?: Parameters,
-    flow: Path,
-    definitions?: Table
-}
-
-export type Progress =
-    Path & Operation.Pick("definitions") & {
-        definition_count: u64
-    }
-
-export type Request = Operation.Pick("step", "parameters") & {
-    flow?: Path
+export type Prepared = Outcome & {
+    parameters?: Parameters
 }
 
 export type Body = {

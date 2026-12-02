@@ -1,0 +1,74 @@
+import encoding from "std:encoding"
+
+import { Role } from "../../../schema/attribute/model"
+import classify from "../../../schema/attribute/role"
+
+import type { Item, Scan as Input, Step as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { input, cursor } = in
+
+    const missing: Item? = null
+
+    return loop({
+        cursor,
+        item: missing
+    }, {
+        while: state => !state.cursor.finished && state.item == null,
+        next: state => {
+            const row = state.cursor.node
+            const node = input.nodes[row]
+            const local = state.cursor.attribute
+
+            if (local < node.attribute_count) {
+                const attribute = input.attributes[node.attribute_start + local]
+
+                state.cursor.attribute += 1
+
+                if (attribute.expression) {
+                    const role = classify({
+                        element: encoding.sliceBytes(
+                            input.source,
+                            node.name.start,
+                            node.name.end
+                        ),
+                        attribute: encoding.sliceBytes(
+                            input.source,
+                            attribute.name.start,
+                            attribute.name.end
+                        )
+                    })
+
+                    if (role != Role.Type) {
+                        state.item = {
+                            node: row,
+                            attribute: local
+                        }
+                    }
+                }
+            } else {
+                const sibling = row == input.root ? 0 : input.next[row]
+                const child = input.first[row]
+
+                state.cursor.attribute = 0
+
+                if (child != 0) {
+                    if (sibling != 0) {
+                        state.cursor.pending = state.cursor.pending.push(sibling)[0]
+                    }
+
+                    state.cursor.node = child - 1
+                } else if (sibling != 0) {
+                    state.cursor.node = sibling - 1
+                } else if (state.cursor.pending.length != 0) {
+                    const popped = state.cursor.pending.pop()
+
+                    state.cursor.node = (popped[1] ?? 0) - 1
+                    state.cursor.pending = popped[0]
+                } else {
+                    state.cursor.finished = true
+                }
+            }
+        }
+    })
+}

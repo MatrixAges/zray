@@ -13,16 +13,6 @@
                 setter={[$store.seen.state]}
             />
 
-            <Return
-                value={{
-                    ...$in,
-                    phase: Discovery.Phase.RegisterRoot,
-                    waiting: true
-                }}
-            />
-        </Case>
-
-        <Case value={Discovery.Phase.RegisterRoot}>
             <Call
                 fn="record_seen"
                 in={{
@@ -91,9 +81,11 @@
         </Case>
 
         <Case value={Discovery.Phase.SelectFile}>
-            <Call module="register_text" in={$in} />
+            <If on={$in.path != null}>
+                <Call module="accept_file" in={$in} />
 
-            <Return value={$ctx.register_text} />
+                <Return value={$ctx.accept_file} />
+            </If>
         </Case>
 
         <Case value={Discovery.Phase.ReadText}>

@@ -1,3 +1,5 @@
+import strings from "std:string"
+
 import digest from "../../../artifact_codec/digest"
 import { cache_extension, native_directory } from "./const"
 
@@ -7,10 +9,10 @@ export type Input = {
     key: string
 }
 
-export type Output = string[]
+export type Output = string
 
 export default function (in: Input): Output {
-    return [
+    return strings.join("", [
         in.directory,
         "/",
         in.native ? native_directory : "",
@@ -19,5 +21,5 @@ export default function (in: Input): Output {
             start: 0
         }),
         cache_extension
-    ]
+    ])
 }

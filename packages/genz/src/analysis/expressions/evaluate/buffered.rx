@@ -5,6 +5,8 @@
 
     <Args in={Buffered.Input} out={Iteration.Output} />
 
+    <Store from="unpack_declarations" as="unpack" />
+
     <Call
         module="../../iteration/evaluation/plan"
         in={{
@@ -83,6 +85,45 @@
         <Return
             value={{
                 expression: $ctx.unpack_run,
+                reused: false
+            }}
+        />
+    </If>
+
+    <If on={$ctx.plan.route == Evaluation.Route.Call}>
+        <Call
+            module="../../invocation/execution/iteration"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer"
+                ]),
+                call_id: $in.id,
+                value_call: $ctx.plan.value_call,
+                inline_lists: $in.buffered.inline_lists,
+                expressions: $in.expressions.pick([
+                    "payloads",
+                    "types",
+                    "call_arguments"
+                ]),
+                borrow: {
+                    types: $in.types,
+                    layouts: $in.buffered.layouts
+                }
+            }}
+        />
+
+        <If on={$ctx.iteration.conversion_span != null}>
+            <Call
+                fn="append_unpack_declarations"
+                in={$ctx.iteration.conversion_span}
+                setter={[$store.unpack.declarations]}
+            />
+        </If>
+
+        <Return
+            value={{
+                expression: $ctx.iteration.root,
                 reused: false
             }}
         />

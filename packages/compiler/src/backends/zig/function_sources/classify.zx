@@ -2,24 +2,27 @@ import readByte from "core/column_view/byte"
 import memory from "memory"
 
 import type { Input, Output } from "./model"
+import type { Source } from "./publication/model"
 
 export default function (in: Input): Output {
-    const { disk, collect_lookup } = in
+    const { disk } = in
 
-    const first_failure: u64? = null
-    const empty: u64[] = []
+    const last_failure: u64? = null
+    const pending: u64[] = []
+    const stored: u64[] = []
+    const sources: Source[] = []
+    const chunks: string[] = []
 
     const result = loop({
         index: 0,
-        reused: empty,
-        pending: empty,
-        pending_count: 0,
-        offsets: empty,
-        stored: empty,
+        sources,
+        chunks,
+        pending,
+        stored,
         size: 0,
         discarded: 0,
         failures: 0,
-        last_failure: first_failure
+        last_failure
     }, {
         while: state => state.index < in.count,
         next: state => {
@@ -27,18 +30,19 @@ export default function (in: Input): Output {
             const source = memory.readTextColumn(in.sources, index, true)
 
             if (source == null) {
-                if (collect_lookup) {
-                    state.pending = state.pending.push(index)[0]
-                }
-
-                state.pending_count += 1
+                state.pending = state.pending.push(index)[0]
             } else {
-                if (collect_lookup) {
-                    state.reused = state.reused.push(index)[0]
-                }
+                memory.requireAllocation(source.length <= in.limit - state.size)
 
-                state.offsets = state.offsets.push(state.size)[0]
-                state.size += source.length
+                const end = state.size + source.length
+
+                state.sources = state.sources.push({
+                    position: index,
+                    start: state.size,
+                    end
+                })[0]
+                state.chunks = state.chunks.push(source)[0]
+                state.size = end
             }
 
             if (disk != null) {
@@ -47,7 +51,7 @@ export default function (in: Input): Output {
                     row: index
                 })
 
-                if (kind == disk.stored && collect_lookup) {
+                if (kind == disk.stored) {
                     state.stored = state.stored.push(index)[0]
                 } else if (kind == disk.invalid) {
                     state.discarded += 1
@@ -61,8 +65,6 @@ export default function (in: Input): Output {
         }
     })
 
-    memory.requireAllocation(result.size <= in.limit)
-
     const has_ordered_error = (
         - result.stored.length != 0
         - and result.last_failure != null
@@ -71,16 +73,19 @@ export default function (in: Input): Output {
     const ordered = disk != null && disk.writer_active && has_ordered_error
 
     return {
-        reused: result.reused,
+        count: in.count,
+        reused: {
+            chunks: result.chunks,
+            sources: result.sources
+        },
         pending: result.pending,
-        pending_count: result.pending_count,
-        offsets: result.offsets,
         stored: result.stored,
-        size: result.size,
-        held: result.reused.length - result.stored.length,
-        discarded: result.discarded,
-        failures: result.failures,
-        last_failure: result.last_failure,
+        accounting: {
+            held: result.sources.length - result.stored.length,
+            discarded: result.discarded,
+            failures: result.failures,
+            last_failure: result.last_failure
+        },
         ordered
     }
 }

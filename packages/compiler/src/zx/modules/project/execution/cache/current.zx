@@ -1,0 +1,57 @@
+import bytes from "std:bytes"
+import find from "core/bytes/index/slot"
+import readDigest from "core/column_view/referenced_bytes"
+
+import version from "../../../semantic_cache/state/version"
+
+import type { Request } from "./model"
+
+export type Input = {
+    request: Request,
+    context: u8[]
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const { request, context } = in
+    const { entries, path, source } = request
+
+    if (entries.capacity == 0) {
+        return null
+    }
+
+    const located = find({
+        ...entries.pick([
+            "keys",
+            "buckets",
+            "capacity"
+        ]),
+        key: bytes.fromText(path)
+    })
+
+    if (located.entry == 0) {
+        return null
+    }
+
+    const row = located.entry - 1
+
+    const cached_source = readDigest({
+        column: entries.sources,
+        index: row
+    })
+
+    const cached_context = readDigest({
+        column: entries.contexts,
+        index: row
+    })
+
+    const matches = version({
+        cached_source,
+        source,
+        cached_context,
+        context
+    })
+
+    return matches ? row : null
+}

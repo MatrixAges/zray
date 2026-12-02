@@ -28,7 +28,7 @@
             <If on={$in.stores != null && $in.stores > 0}>
                 <Return
                     value={{
-                        phase: Execution.Phase.CollectInitializers
+                        phase: Execution.Phase.StoreModules
                     }}
                 />
             </If>
@@ -40,23 +40,7 @@
             />
         </Case>
 
-        <Case value={Execution.Phase.CollectInitializers}>
-            <Return
-                value={{
-                    phase: Execution.Phase.EmitInitializers
-                }}
-            />
-        </Case>
-
-        <Case value={Execution.Phase.EmitInitializers}>
-            <Return
-                value={{
-                    phase: Execution.Phase.EmitState
-                }}
-            />
-        </Case>
-
-        <Case value={Execution.Phase.EmitState}>
+        <Case value={Execution.Phase.StoreModules}>
             <Return
                 value={{
                     phase: Execution.Phase.ReportCache

@@ -25,10 +25,10 @@ const ModuleColumns = struct {
     names: memory.TextColumn,
     basenames: memory.TextColumn,
     dependencies: memory.ReadColumn,
-    fn init(comptime name: []const []const u8, comptime dependencies: []const []const u8, rows: anytype) ModuleColumns {
+    fn init(comptime name: []const []const u8, comptime basename: []const []const u8, comptime dependencies: []const []const u8, rows: anytype) ModuleColumns {
         return .{
             .names = memory.borrowNestedColumn([]const u8, name, rows),
-            .basenames = memory.borrowNestedColumn([]const u8, name, rows),
+            .basenames = memory.borrowNestedColumn([]const u8, basename, rows),
             .dependencies = memory.borrowNestedColumn([]const []const u8, dependencies, rows),
         };
     }
@@ -57,8 +57,8 @@ pub fn write(request: Request) ![]const []const u8 {
 
     const bundle = request.bundle;
     const exported = memory.borrowTextColumn("name", request.library.exports);
-    const generated = ModuleColumns.init(&.{"name"}, &.{"imports"}, bundle.modules);
-    const public = ModuleColumns.init(&.{ "file", "name" }, &.{ "file", "imports" }, bundle.public_modules);
+    const generated = ModuleColumns.init(&.{"name"}, &.{"name"}, &.{"imports"}, bundle.modules);
+    const public = ModuleColumns.init(&.{"name"}, &.{ "file", "name" }, &.{ "file", "imports" }, bundle.public_modules);
     const generated_sources = memory.borrowTextColumn("source", bundle.modules);
     const public_sources = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, bundle.public_modules);
 

@@ -25,12 +25,7 @@ export default function (in: Input): Output {
     if (library != null) {
         const id = library.function_id
 
-        const permitted = admit({
-            executable: id != null,
-            setter: library.setter,
-            has_stores: library.has_stores,
-            orchestration: library.orchestration
-        })
+        const permitted = admit(library.omit(["function_id"]))
 
         return match permitted.status {
             CompiledCallStatus.Ready => {

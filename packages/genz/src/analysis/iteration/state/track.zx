@@ -1,9 +1,9 @@
 import integers from "std:integer"
-import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
 
 import emptyExpressions from "../../../ast/expressions/empty"
 import emptyForms from "../../../ast/expressions/forms/empty"
+import publishAstRows from "../../../ast/rows/publish"
 import publishBinding from "../../../ast/statements/publish_binding"
 import { ExpressionsKind } from "../../../printer/model/expressions"
 import { StatementsKind } from "../../../printer/model/statements"
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
         rows: declaration
     })
 
-    const published = ast.publishAstRows(
+    const published = publishAstRows([
         in.writer,
         {
             expression: {
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
     return {
         mark: {

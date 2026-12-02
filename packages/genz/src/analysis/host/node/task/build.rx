@@ -1,7 +1,7 @@
 <Module>
-    <Type from="../../tree/ast" as="Task" />
+    <Type from="../../tree/model" as="Task" />
 
-    <Args in={Task.Input} out={u8[][]?} />
+    <Args in={Task.Input} out={Task.Output} />
 
     <Call fn="../../tree/initialize" in={$in} />
 
@@ -19,9 +19,5 @@
 
     <Call fn="publish" />
 
-    <Call
-        module="../../../../printer/render_checked"
-    />
-
-    <Return value={$ctx.render_checked} />
+    <Return value={$ctx.publish} />
 </Module>

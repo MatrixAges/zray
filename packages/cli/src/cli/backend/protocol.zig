@@ -57,23 +57,11 @@ comptime {
     }
 }
 
-pub fn checkStatus(status: anytype) !void {
-    switch (status) {
-        .InvalidBackendProtocol => return error.InvalidBackendProtocol,
-        .BackendDiagnosticsTooComplex => return error.BackendDiagnosticsTooComplex,
-        .BackendVersionMismatch => return error.BackendVersionMismatch,
-        .IncompleteBackendResponse => return error.IncompleteBackendResponse,
-        .Success, .SuccessWithInputs, .BackendFailed => {},
-    }
-}
-
-pub fn report(response: anytype, writer: *std.Io.Writer) !void {
-    try writer.writeAll(response.stderr);
-
-    if (response.response.diagnostics) |diagnostic| {
-        const bundle: std.zig.ErrorBundle = .{ .extra = diagnostic.words, .string_bytes = diagnostic.strings };
-
-        try bundle.renderToWriter(.{}, writer);
+pub fn report(parts: anytype, writer: *std.Io.Writer) !void {
+    for (parts) |part| {
+        if (part.spaces) |spaces| try writer.splatByteAll(' ', @intCast(spaces));
+        if (part.tildes) |tildes| try writer.splatByteAll('~', @intCast(tildes));
+        if (part.text) |part_text| try writer.writeAll(part_text);
     }
 }
 

@@ -1,9 +1,9 @@
 import { AstPayloadOwnership } from "ast_rows"
-import { publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import collectAstSpans from "../../../ast/rows/collect_spans"
 import readAstOrigin from "../../../ast/rows/origin"
+import publishAstRows from "../../../ast/rows/publish"
 import publishBasic from "../../../ast/statements/publish_basic"
 import finishStored from "../../aggregate/execute/finish_stored"
 import emptyStatements from "../../statements/basic/empty"
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
 
     requireAllocation(built.valid)
 
-    const published = publishAstRows(
+    const published = publishAstRows([
         writer,
         {
             expression: {
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    )
+    ])
 
     if (!built.wrap) {
         return built.root

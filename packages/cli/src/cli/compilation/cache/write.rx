@@ -33,10 +33,18 @@
     >
         <Call fn="counter_view" in={$store.effects.counts} />
 
+        <Call
+            fn="disk_statistics"
+            in={{
+                analysis: $in.analysis,
+                disk: $ctx.counter_view
+            }}
+        />
+
         <Return
             value={{
                 ...$ctx.plan,
-                counts: $ctx.counter_view,
+                stats: $ctx.disk_statistics,
                 error_name: $in.response != null ? $in.response.error_name : null,
                 next: $in
             }}

@@ -1,8 +1,9 @@
-import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import empty from "../../../../ast/expressions/empty"
 import effects from "../../../../ast/rows/effects"
+import publishAstRows from "../../../../ast/rows/publish"
 import publishBinding from "../../../../ast/statements/publish_binding"
 
 import type { Built, Output, Request } from "./model"
@@ -15,7 +16,7 @@ export default function (in: Input): Output {
 
     requireAllocation(built.valid)
 
-    const published = publishAstRows(
+    const published = publishAstRows([
         writer,
         {
             field: {
@@ -23,7 +24,7 @@ export default function (in: Input): Output {
                 borrow_text: true
             }
         }
-    )
+    ])
 
     const span = publishBinding({
         writer,
@@ -41,7 +42,7 @@ export default function (in: Input): Output {
 
     const expressions = built.expressions
 
-    const published_expressions = publishAstRows(
+    const published_expressions = publishAstRows([
         writer,
         {
             expression: {
@@ -74,7 +75,7 @@ export default function (in: Input): Output {
                 false
             ])
         }
-    )
+    ])
 
     return {
         root: built.root,

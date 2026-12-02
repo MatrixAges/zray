@@ -1,59 +1,33 @@
-import bytes from "std:bytes"
+import relocateColumns from "./span_columns"
 
-import offsetOf from "../../syntax/attribute_position/offset"
+import type { Columns } from "./span_columns"
 
-export type Columns = {
-    starts: u64[],
-    ends: u64[]
+export type Output = {
+    expressions: Columns,
+    symbols: Columns
 }
 
-export type Input = Columns & {
+export type Input = Output & {
     raw: u8[],
     decoded: string,
     expression: bool,
     start: u64
 }
 
-export type Output = Columns
-
 export default function (in: Input): Output {
-    const { raw, start, expression } = in
-
-    const decoded = bytes.fromText(in.decoded)
-
-    const starts = in.starts.map(offset => {
-        const position = offsetOf({
-            raw,
-            decoded,
-            offset,
-            expression,
-            start,
-            end_bias: false,
-            line: 0,
-            column: 0,
-            locate: false
-        })
-
-        return position.offset ?? start
-    })[0]
-
-    const ends = in.ends.map((offset, row) => match {
-        in.starts[row] == offset => starts[row],
-        _ => offsetOf({
-            raw,
-            decoded,
-            offset,
-            expression,
-            start,
-            end_bias: true,
-            line: 0,
-            column: 0,
-            locate: false
-        }).offset ?? start
-    })[0]
+    const source = in.omit([
+        "expressions",
+        "symbols"
+    ])
 
     return {
-        starts,
-        ends
+        expressions: relocateColumns({
+            ...source,
+            ...in.expressions
+        }),
+        symbols: relocateColumns({
+            ...source,
+            ...in.symbols
+        })
     }
 }

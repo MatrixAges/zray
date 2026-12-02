@@ -17,7 +17,8 @@ export enum Format {
 export type Target = {
     format: Format,
     executable_suffix: string,
-    library_prefix: string
+    abi: string,
+    os: string
 }
 
 export type Input = {
@@ -35,7 +36,16 @@ export default function (in: Input): Output {
         return observed
     }
 
-    const { executable_suffix, library_prefix } = target
+    const { abi, os, executable_suffix } = target
+
+    const prefixed = (
+        - abi != "msvc"
+        - and abi != "itanium"
+        - and os != "windows"
+        - and os != "uefi"
+    )
+
+    const library_prefix = prefixed ? "lib" : ""
 
     const suffix = match target.format {
         Format.coff => dynamic ? ".dll" : executable_suffix,

@@ -4,30 +4,39 @@
 
     <Args in={Restore.Input} out={Restore.Output?} />
 
+    <Call fn="../../../../core/type_table/empty" in={{}} />
+
     <Call
-        module="preflight/admit"
+        fn="planning"
         in={{
-            ...$in.planning,
-            body: $in.publication.body
+            ...$in.pick([
+                "cached",
+                "destination",
+                "target"
+            ]),
+            body: $in.publication.body,
+            empty: $ctx.empty
         }}
     />
+
+    <Call module="preflight/admit" />
 
     <If on={!$ctx.admit}>
         <Return value={null} />
     </If>
 
-    <Call module="types/plan" in={$in.planning.types} />
+    <Call module="types/plan" in={$ctx.planning.types} />
 
     <If on={$ctx.plan != null}>
         <Call
             fn="rebind/reserve"
-            in={$in.planning.rebind.signatures.previous.files.length}
+            in={$in.cached.module.signatures.files.length}
         />
 
         <Call
             fn="rebind/input"
             in={{
-                source: $in.planning.rebind,
+                source: $ctx.planning.rebind,
                 types: $ctx.plan.mapping,
                 functions: $ctx.reserve
             }}
@@ -44,7 +53,7 @@
             <Return value={null} />
         </If>
 
-        <If on={!$in.planning.types.decoded && $in.publication.body != null}>
+        <If on={!$in.cached.decoded && $in.publication.body != null}>
             <Call
                 module="../../../ir/canonical/validation/function_columns"
                 in={{
@@ -54,7 +63,7 @@
                         "expressions",
                         "contracts"
                     ]),
-                    max_offset: $in.max_offset
+                    max_offset: $in.target.max_offset
                 }}
             />
 

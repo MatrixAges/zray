@@ -1,6 +1,7 @@
-import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 
 import effects from "../../../../ast/rows/effects"
+import publishAstRows from "../../../../ast/rows/publish"
 
 import type { AstWriter } from "ast_rows"
 import type { Output as Rows } from "../../../operators/model"
@@ -12,7 +13,7 @@ export type Output = u32
 export default function (in: Input): Output {
     const [writer, output] = in
 
-    const published = publishAstRows(
+    const published = publishAstRows([
         writer,
         {
             expression: {
@@ -30,7 +31,7 @@ export default function (in: Input): Output {
                 false
             ])
         }
-    )
+    ])
 
     return output.root
 }

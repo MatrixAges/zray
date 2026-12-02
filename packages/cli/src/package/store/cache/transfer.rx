@@ -26,11 +26,25 @@
         <Return value={$ctx.stage} />
     </If>
 
-    <Call fn="../download/body" in={$ctx.fetchArchive.head} />
+    <If on={$ctx.fetchArchive.unsupported_encoding}>
+        <Return
+            value={{
+                status: Cache.Status.UnsupportedPackageContentEncoding
+            }}
+        />
+    </If>
+
+    <If on={$ctx.fetchArchive.archive_too_large}>
+        <Return
+            value={{
+                status: Cache.Status.PackageArchiveTooLarge
+            }}
+        />
+    </If>
 
     <Return
         value={{
-            status: $ctx.body.status
+            status: Cache.Status.PackageDownloadFailed
         }}
     />
 </Module>

@@ -1,6 +1,7 @@
 import memory from "memory"
 
 import { Assessment } from "./model"
+import { extent_slots } from "./table_layout"
 
 import type { AssessmentInput } from "./model"
 
@@ -9,7 +10,7 @@ export type Input = AssessmentInput
 export type Output = Assessment
 
 export default function (in: Input): Output {
-    const [current, analysis, , position, first] = in
+    const [, analysis, checkpoint, position, first] = in
 
     if (analysis.store) {
         return Assessment.Unchanged
@@ -21,7 +22,7 @@ export default function (in: Input): Output {
 
     const { earlier } = analysis
 
-    const function_slot = current.layout.types.length + current.layout.origins.length
+    const function_slot = checkpoint.length - extent_slots
 
     const previous = memory.readColumnIndex(
         earlier.words,

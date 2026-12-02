@@ -1,4 +1,5 @@
 import type { ReadColumn } from "memory"
+import type { Output as Packing } from "./publication/model"
 
 export type Disk = {
     kinds: ReadColumn,
@@ -12,20 +13,21 @@ export type Input = {
     count: u64,
     sources: ReadColumn,
     limit: u64,
-    collect_lookup: bool,
     disk?: Disk
 }
 
-export type Output = {
-    reused: u64[],
-    pending: u64[],
-    pending_count: u64,
-    offsets: u64[],
-    stored: u64[],
-    size: u64,
+export type Accounting = {
     held: u64,
     discarded: u64,
     failures: u64,
-    last_failure?: u64,
+    last_failure?: u64
+}
+
+export type Output = {
+    count: u64,
+    reused: Packing,
+    pending: u64[],
+    stored: u64[],
+    accounting: Accounting,
     ordered: bool
 }

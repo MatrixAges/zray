@@ -2,10 +2,12 @@ import { CallRoute } from "../../../call/admission_model"
 import signature from "../../references/call_signature"
 
 import type { Publication } from "../../../call/admission_model"
+import type { Member } from "../../../call/compiled_admission"
 import type { Input as Selection } from "../../references/call_signature"
 
 export type Input = Selection & {
-    edge?: u64
+    edge?: u64,
+    compiled?: Member
 }
 
 export type Output = Publication
@@ -20,6 +22,14 @@ export default function (in: Input): Output {
     return {
         ...target,
         edge: in.edge,
+        ports: match {
+            in.route == CallRoute.Compiled && in.compiled != null =>
+                in.compiled.pick([
+                    "input_type",
+                    "output_type"
+                ]),
+            _ => null
+        },
         route: in.route,
         local: in.route == CallRoute.Source || in.route == CallRoute.NamedSource
     }

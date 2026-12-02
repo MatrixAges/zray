@@ -1,44 +1,25 @@
 <Module>
     <Type from="document_model" as="Document" />
+    <Type from="../../../parser/syntax/model" as="Syntax" />
 
-    <Args in={Document.Parse} out={Document.Syntax} />
-
-    <If on={$in.native != null}>
-        <Call fn="native_lexical" in={$in.native} />
-
-        <Return
-            value={{
-                program: {
-                    ...$in.program.omit(["comments"]),
-                    comments: $ctx.native_lexical.comments
-                },
-                raw_tokens: $ctx.native_lexical.raw_tokens
-            }}
-        />
-    </If>
+    <Args in={Document.Check} out={Syntax.Program} />
 
     <If on={$in.program.tokens.length != 0}>
-        <Return
-            value={{
-                program: $in.program
-            }}
-        />
+        <Return value={$in.program} />
     </If>
 
     <Call
-        fn="../../../parser/source_request"
-        in={[
-            $in.source,
-            false,
-            false
-        ]}
+        module="../../../parser/templates/boundary/scan"
+        in={{
+            source: $in.source
+        }}
     />
-
-    <Call module="../../../parser/program" />
 
     <Return
         value={{
-            program: $ctx.program
+            ...$in.program,
+            tokens: $ctx.scan.lexed.tokens,
+            comments: $ctx.scan.lexed.comments
         }}
     />
 </Module>

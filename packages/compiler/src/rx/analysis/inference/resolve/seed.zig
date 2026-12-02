@@ -23,9 +23,9 @@ pub fn resolve(self: *Graph, value: Graph.Id, depth: usize) zx.Error!zx.ir.TypeI
 
             defer self.scratch.free(output);
 
-            for (fields.values(), output) |field, *type_id| type_id.* = @backingInt(try resolve(self, field, depth + 1));
+            for (fields.values, output) |field, *type_id| type_id.* = @backingInt(try resolve(self, field, depth + 1));
 
-            break :block try self.types.objectWithNames(fields.names(), output);
+            break :block try self.types.objectWithNames(fields.names, output);
         },
         .list => |child| try self.types.wrap(.list, try resolve(self, child, depth + 1)),
         .optional => |child| try self.types.wrap(.optional, try resolve(self, child, depth + 1)),

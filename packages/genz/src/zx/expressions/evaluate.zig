@@ -28,8 +28,31 @@ const CachePublisher = struct {
 
 const BufferedHost = struct {
     context: *Iteration,
-    pub fn commit(self: BufferedHost, pending: buffered_entry.zx_pending) Lower.Error!void {
-        if (pending.store_0) |entry| try self.context.declarations.append(publication.unpackSpan(entry.span));
+    previous: @FieldType(Iteration, "argument") = null,
+    binding: @FieldType(Iteration, "argument_binding") = null,
+    pub fn commit(self: *BufferedHost, pending: buffered_entry.zx_pending) Lower.Error!void {
+        inline for (@typeInfo(buffered_entry.zx_pending).@"struct".field_names) |slot| {
+            if (@field(pending, slot)) |change| {
+                if (comptime @hasField(std.meta.Child(@TypeOf(change)), "operand")) {
+                    const context = self.context;
+                    const operand: ir.ExprId = @fromBackingInt(change.operand);
+                    const argument_value: node.ExpressionId = @fromBackingInt(change.value);
+                    self.binding = try context.lowering.cache.bind(context.lowering.allocator, operand, argument_value);
+                    self.previous = context.argument;
+                    context.argument = .{ .id = operand, .value = argument_value };
+                } else {
+                    try self.context.declarations.append(publication.unpackSpan(change.span));
+                }
+            }
+        }
+    }
+
+    fn restore(self: *const BufferedHost) void {
+        if (self.binding) |binding| {
+            binding.restore();
+
+            self.context.argument = self.previous;
+        }
     }
 };
 
@@ -95,8 +118,12 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
 
         input.cache = splice.iteration.?;
         input.value_functions = self.value_functions;
-        const host: BufferedHost = .{ .context = context };
-        const output = entry.executeIn(allocator, &input, host) catch |err| return publication.failure(err);
+
+        var host: BufferedHost = .{ .context = context };
+
+        defer host.restore();
+
+        const output = entry.executeIn(allocator, &input, &host) catch |err| return publication.failure(err);
 
         if (output.reused) try context.reads.increment(self.allocator, id);
         if (output.used_symbol) |symbol| self.used[symbol] = true;
@@ -278,7 +305,6 @@ pub const Native = struct {
             .ValueIteration => try @import("../iteration.zig").lowerValue(self, expression, row.value.iteration),
             .DiscardIteration => try @import("../iteration.zig").discard(self, expression),
             .Call, .ValueCall => try invocation.value(self, expression, if (operation == .ValueCall) false else null),
-            .BufferedCall, .BufferedValueCall => try @import("../iteration_value/invocation.zig").lower(self.iteration_value.?, expression, row, operation == .BufferedValueCall),
         });
     }
 };

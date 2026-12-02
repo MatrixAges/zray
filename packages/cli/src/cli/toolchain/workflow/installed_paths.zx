@@ -9,7 +9,7 @@ import {
 } from "../const"
 import { Status } from "./model"
 
-import type { Output } from "./model"
+import type { Installed as Output } from "./model"
 
 export type Input = {
     root: string,
@@ -40,9 +40,11 @@ export default function (in: Input): Output {
 
     return {
         status: Status.Ready,
-        root: in.root,
-        executable,
-        library,
-        standard
+        paths: {
+            root: in.root,
+            executable,
+            library,
+            standard
+        }
     }
 }

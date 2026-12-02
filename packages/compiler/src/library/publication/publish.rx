@@ -4,7 +4,18 @@
 
     <Args in={Publication.Input} out={Publication.Output} />
 
-    <Call module="../interface/complete" in={$in.types} />
+    <Call
+        module="../interface/complete"
+        in={{
+            ...$in.pick([
+                "rows",
+                "mapping",
+                "input_type",
+                "output_type"
+            ]),
+            executable: !$in.type_only
+        }}
+    />
 
     <If on={$ctx.complete.status != Interface.Status.Valid}>
         <Return
@@ -19,10 +30,41 @@
         />
     </If>
 
-    <Call module="../members/build" in={$in.members} />
+    <Call
+        fn="members"
+        in={$in.pick([
+            "direct",
+            "functions",
+            "mapping",
+            "module_count",
+            "module_paths",
+            "reexports",
+            "row"
+        ])}
+    />
+
+    <Call module="../members/build" />
 
     <If on={$ctx.build != null}>
-        <Call fn="../../zx/modules/artifact/surface/constants" in={$in.constants} />
+        <Call
+            fn="../../zx/modules/artifact/remapping/mapping"
+            in={{
+                dense: $in.mapping,
+                first: 0,
+                prefix: 0,
+                count: 0
+            }}
+        />
+
+        <Call
+            fn="../../zx/modules/artifact/surface/constants"
+            in={{
+                source: $in.constants,
+                types: $ctx.mapping,
+                own_text: true
+            }}
+        />
+
         <Call fn="row" in={$in.row} />
 
         <Return

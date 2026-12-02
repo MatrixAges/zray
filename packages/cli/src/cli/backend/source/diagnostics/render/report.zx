@@ -1,0 +1,123 @@
+import integers from "std:integer"
+
+import {
+    message_notes,
+    message_source,
+    message_words,
+    root_compile_log,
+    root_length,
+    root_start
+} from "../const"
+import renderMessage from "./message"
+import bundleText from "./text"
+import renderTrace from "./trace"
+
+import type { ReceivedResponse } from "native_build_host"
+import type { Part } from "./model"
+
+export type Input = ReceivedResponse
+
+export type Output = Part[]
+
+export type Frame = {
+    index: u64,
+    end: u64,
+    indent: u64,
+    trace_indent: u64,
+    trace_source?: u64,
+    root: bool
+}
+
+export default function (in: Input): Output {
+    const { response, stderr } = in
+
+    const bundle = response.diagnostics
+
+    const initial: Part[] = [{
+        text: stderr
+    }]
+
+    if (bundle == null || bundle.words.length == 0) {
+        return initial
+    }
+
+    const { words, strings } = bundle
+
+    const start = integers.widen(words[root_start])
+
+    const frames: Frame[] = [{
+        index: start,
+        end: start + integers.widen(words[root_length]),
+        indent: 0,
+        trace_indent: 0,
+        root: true
+    }]
+
+    const rendered = loop({
+        frames,
+        parts: initial
+    }, {
+        while: state => state.frames.length != 0,
+        next: state => {
+            const frame = state.frames[state.frames.length - 1]
+
+            state.frames = state.frames.pop()[0]
+
+            if (frame.index < frame.end) {
+                const index = integers.widen(words[frame.index])
+                const location = integers.widen(words[index + message_source])
+                const source: u64? = location == 0 ? null : location
+
+                state.parts = renderMessage({
+                    bundle,
+                    index,
+                    source,
+                    root: frame.root,
+                    indent: frame.indent,
+                    parts: state.parts
+                })
+
+                const first = index + message_words
+
+                state.frames = state.frames.push({
+                    ...frame,
+                    index: frame.index + 1
+                })[0].push({
+                    index: first,
+                    end: first + integers.widen(words[index + message_notes]),
+                    indent: source == null ? frame.indent + 4 : frame.indent,
+                    trace_indent: frame.indent,
+                    trace_source: source,
+                    root: false
+                })[0]
+            } else {
+                const source = frame.trace_source
+
+                if (source != null) {
+                    state.parts = renderTrace({
+                        bundle,
+                        source,
+                        indent: frame.trace_indent,
+                        parts: state.parts
+                    })
+                }
+            }
+        },
+        return: state => state.parts
+    })
+
+    const log = bundleText({
+        table: strings,
+        start: integers.widen(words[root_compile_log])
+    })
+
+    if (log.length == 0) {
+        return rendered
+    }
+
+    return rendered.push({
+        text: "\nCompile Log Output:\n"
+    })[0].push({
+        text: log
+    })[0]
+}

@@ -102,21 +102,15 @@ pub fn Result(comptime kind: Kind) type {
 }
 
 pub fn getSettled(self: *Self, summaries: *const Summaries, state: State) std.mem.Allocator.Error!?Settled {
-    return self.lookup(.settled, summaries, &state);
+    return self.lookup(.settled, summaries, state);
 }
 
-fn lookup(self: *Self, comptime kind: Kind, summaries: *const Summaries, state: *const State) std.mem.Allocator.Error!?Result(kind) {
-    const table = &@field(self, @tagName(kind));
-
-    try self.keyedSeed(kind, summaries, state.*);
-
-    return use(Result(kind), table, self.key);
-}
-
-fn keyedSeed(self: *Self, comptime kind: Kind, summaries: *const Summaries, state: State) std.mem.Allocator.Error!void {
+fn lookup(self: *Self, comptime kind: Kind, summaries: *const Summaries, state: State) std.mem.Allocator.Error!?Result(kind) {
     try self.encodeSeed(kind, summaries, state);
 
     Hash.hash(self.encoded.items, &self.key, .{});
+
+    return use(Result(kind), &@field(self, @tagName(kind)), self.key);
 }
 
 pub fn putOwnedSettled(self: *Self, key: Digest, passed: []const Function.Contribution, output: []const Level) std.mem.Allocator.Error!Settled {
@@ -128,7 +122,7 @@ pub fn putOwnedSettled(self: *Self, key: Digest, passed: []const Function.Contri
 }
 
 pub fn getDemanded(self: *Self, summaries: *const Summaries, state: State) std.mem.Allocator.Error!?Demanded {
-    return self.lookup(.demanded, summaries, &state);
+    return self.lookup(.demanded, summaries, state);
 }
 
 pub fn putOwnedDemanded(self: *Self, key: Digest, marks: []const Function.Mark, records: *const Growth.Store, grew: bool) std.mem.Allocator.Error!Demanded {
@@ -148,7 +142,7 @@ pub fn putOwnedDemanded(self: *Self, key: Digest, marks: []const Function.Mark, 
 }
 
 pub fn getPlanned(self: *Self, summaries: *const Summaries, state: State) std.mem.Allocator.Error!?Planned {
-    return self.lookup(.planned, summaries, &state);
+    return self.lookup(.planned, summaries, state);
 }
 
 /// Records a plan whose slices already belong to this memo's arena.
@@ -289,7 +283,31 @@ pub fn stale(self: *const Self) bool {
 
 /// The records this run used or added, for `load` in a later run.
 pub fn save(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
-    if (generated_encoding) return @import("memo/disk.zig").save(self, allocator);
+    if (generated_encoding) {
+        const Writer = Trace.OrderedRows.Writer;
+        var settled: Writer("settled", Disk.Write) = undefined;
+        var demanded: Writer("demanded", Disk.Write) = undefined;
+        var planned: Writer("planned", Disk.Write) = undefined;
+        var flowed: Writer("flowed", Disk.Write) = undefined;
+
+        const request: Disk.Write = .{
+            .settled = &settled.bind(&self.settled),
+            .demanded = &demanded.bind(&self.demanded),
+            .planned = &planned.bind(&self.planned),
+            .flowed = &flowed.bind(&self.flowed),
+        };
+
+        var scratch = std.heap.ArenaAllocator.init(allocator);
+
+        defer scratch.deinit();
+
+        const encoded = Disk.write.executeIn(scratch.allocator(), &request) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => std.debug.panic("memo disk write failed: {s}", .{@errorName(err)}),
+        };
+
+        return allocator.dupe(u8, encoded);
+    }
 
     var out: std.Io.Writer.Allocating = .init(allocator);
 
@@ -309,7 +327,28 @@ pub fn save(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.E
 
 /// Takes the records of an earlier `save`; malformed data leaves the memo as it was.
 pub fn load(self: *Self, bytes: []const u8) std.mem.Allocator.Error!void {
-    if (generated_encoding) return @import("memo/disk.zig").load(self, bytes);
+    if (generated_encoding) {
+        const loaded = (Disk.read.executeIn(self.arena.allocator(), &.{
+            .source = bytes,
+            .settled = &self.settled.probe(Disk.Index),
+            .demanded = &self.demanded.probe(Disk.Index),
+            .planned = &self.planned.probe(Disk.Index),
+            .flowed = &self.flowed.probe(Disk.Index),
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.IndexOutOfBounds, error.IntegerOverflow, error.Overflow => return,
+            else => std.debug.panic("memo disk read failed: {s}", .{@errorName(err)}),
+        }) orelse return;
+
+        inline for (Disk.tables) |name| {
+            if (@field(loaded, name ++ "_reserve")) |reserve|
+                try @field(self, name).installCapacity(self.arena.child_allocator, reserve.limit, reserve.buckets);
+        }
+
+        inline for (Disk.tables) |name| @field(self, name).restore(@field(loaded, name));
+
+        return;
+    }
 
     var reader: std.Io.Reader = .fixed(bytes);
 
@@ -323,6 +362,14 @@ pub fn load(self: *Self, bytes: []const u8) std.mem.Allocator.Error!void {
         },
     };
 }
+
+const Disk = struct {
+    const read = @import("generated_uniqueness_memo_disk_inspect");
+    const write = @import("generated_uniqueness_memo_write");
+    const Write = std.meta.Child(write.Input);
+    const Index = std.meta.Child(@FieldType(std.meta.Child(read.Input), "settled"));
+    const tables = .{ "settled", "demanded", "planned", "flowed" };
+};
 
 fn loadSeed(self: *Self, reader: *std.Io.Reader) !void {
     const header = try reader.take(magic.len);

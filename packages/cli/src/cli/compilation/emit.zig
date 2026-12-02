@@ -169,7 +169,8 @@ pub fn runFpga(context: Compilation.Context, program: *const compiler.ir.Program
     const allocator = arena.allocator();
 
     var input = (try rules.initial_fpga.executeIn(allocator, &.{
-        .proof_required = compiler.verification.hasContracts(program) or context.options.solver != null,
+        .has_contracts = compiler.verification.hasContracts(program),
+        .solver = context.options.solver,
         .output = context.options.output.?,
         .clocked = context.options.clocked,
         .ir_version = program.version,
@@ -191,21 +192,20 @@ pub fn runFpga(context: Compilation.Context, program: *const compiler.ir.Program
             }, context.stderr),
             .Lower => {
                 circuit = try compiler.hardware.generateCircuit(context.allocator, program.*);
-                const result = &circuit.?.value;
+                const result = circuit.?.value;
 
-                input.accepted = result.* != .diagnostic;
-
-                if (result.* == .diagnostic) try context.stderr.print("fpga: {s}\n", .{result.diagnostic.message});
+                input.lowering_issue = if (result == .diagnostic) result.diagnostic.message else null;
             },
-            .Render => input.verilog = try compiler.verilog.emitCircuit(allocator, circuit.?.value.module, input.clocked),
-            .Encode => input.evidence_json = try std.json.Stringify.valueAlloc(allocator, .{
-                .sources = sources,
-                .hardware = circuit.?.value.module,
-            }, .{ .whitespace = .indent_2 }),
-            .Done => {
-                try context.stderr.writeAll(step.notice orelse return false);
+            .Artifacts => {
+                const hardware = circuit.?.value.module;
 
-                return true;
+                input.verilog = try compiler.verilog.emitCircuit(allocator, hardware, input.clocked);
+                input.evidence_json = try std.json.Stringify.valueAlloc(allocator, .{ .sources = sources, .hardware = hardware }, .{ .whitespace = .indent_2 });
+            },
+            .Done => {
+                if (step.notice) |notice| try context.stderr.writeAll(notice);
+
+                return step.published orelse false;
             },
         }
     }
@@ -236,24 +236,20 @@ pub fn publishLibrary(self: *State, destination: []const u8, staging: []const u8
     var kept: PublicationStore = &.{ .paths = &.{} };
     var effects: PublicationHost = undefined;
     effects.store_0 = &kept;
+
     const paths = try @import("watch_inputs").Inputs.collectPaths(allocator, inputs);
 
-    var request: std.meta.Child(@FieldType(Request, "publication")) = .{
+    const request: std.meta.Child(@FieldType(Request, "publication")) = .{
         .destination = destination,
-        .staged = null,
         .snapshot = &.{ .rows = snapshot.entries, .consistent = snapshot.consistent },
         .inputs = &.{ .cwd = inputs.cwd, .logical_inputs = paths.logical, .physical_inputs = paths.physical },
         .versioned = inputs.retain_versions,
         .separator = std.fs.path.sep,
     };
 
-    var result = try publication.executeIn(allocator, &.{ .publication = &request, .managed = managed_paths, .input_path = context.options.input }, &effects, io);
+    const result = try publication.executeIn(allocator, &.{ .publication = &request, .managed = managed_paths, .input_path = context.options.input }, &effects, io);
 
-    if (result.scan) |scan| {
-        if (scan.failure) |err| return observation.read.failure(err);
-
-        snapshot.applyUpdates(scan.updates);
-    }
+    if (result.observation_error) |err| return observation.read.failure(err);
 
     if (result.diagnostic) |message| {
         try context.stderr.writeAll(message);
@@ -262,31 +258,33 @@ pub fn publishLibrary(self: *State, destination: []const u8, staging: []const u8
         return null;
     }
 
-    if (result.retirement) |retirement| {
-        if (retirement.failure) |failure| switch (failure) {
-            inline else => |reason| return @field(anyerror, @tagName(reason)),
-        };
+    if (result.failure) |failure| return switch (failure) {
+        inline else => |reason| @field(anyerror, @tagName(reason)),
+    };
 
-        const staged = try std.Io.Dir.cwd().openDir(io, staging, .{ .iterate = true });
+    const prepared = result.prepared orelse return false;
+    const staged = try std.Io.Dir.cwd().openDir(io, staging, .{ .iterate = true });
 
-        defer staged.close(io);
+    defer staged.close(io);
 
-        request.staged = &.{ .directory = host.handleValue(staged), .retired = retirement.paths };
-        result = try publication.executeIn(allocator, &.{ .publication = &request, .managed = managed_paths, .input_path = context.options.input }, &effects, io);
-    }
+    const completed = try rules.publish_library.executeIn(allocator, &.{
+        .destination = destination,
+        .inputs = request.inputs,
+        .directory = host.handleValue(staged),
+        .retired = prepared.retired,
+    }, io);
 
-    if (result.retain) {
-        std.debug.assert(inputs.published == null);
+    if (completed.failure) |failure| return switch (failure) {
+        inline else => |reason| @field(anyerror, @tagName(reason)),
+    };
 
-        inputs.published = snapshot;
+    if (completed.published and inputs.retain_versions) {
+        inputs.retainPublished(&snapshot, prepared.updates);
+
         retained = true;
     }
 
-    if (result.failure) |failure| switch (failure) {
-        inline else => |reason| return @field(anyerror, @tagName(reason)),
-    };
-
-    return result.published;
+    return completed.published;
 }
 
 pub fn generateLibraryBundle(self: *State, build: *Compilation.LibraryResources) !bool {

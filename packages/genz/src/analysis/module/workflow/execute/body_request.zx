@@ -1,0 +1,20 @@
+import { Step } from "./operation"
+
+import type { BodyRequest as Input } from "./operation"
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.emission.operation = {
+        step: Step.Body,
+        queued_ids: [],
+        queued_forms: [],
+        uses_parallel: false,
+        comparisons: [],
+        scalars: [],
+        named: false,
+        body_request: in
+    }
+}

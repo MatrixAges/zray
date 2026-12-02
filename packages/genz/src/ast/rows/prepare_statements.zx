@@ -1,0 +1,37 @@
+import emptyVariables from "../statements/empty_variables"
+
+import type { StatementPublication as Output } from "ast_rows"
+import type { StatementPublication as Input } from "./publish_model"
+
+export default function (in: Input): Output {
+    const { scopes, ownership } = in
+
+    if (in.variables == null && scopes == null) {
+        return {
+            basic: in.source,
+            ownership
+        }
+    }
+
+    const variables = in.variables ?? emptyVariables({})
+
+    const starts: u32[] = match {
+        scopes != null => scopes.starts,
+        _ => []
+    }
+
+    const counts: u32[] = match {
+        scopes != null => scopes.counts,
+        _ => []
+    }
+
+    return {
+        ownership,
+        extended: {
+            ...in.source,
+            ...variables,
+            scope_start: starts,
+            scope_len: counts
+        }
+    }
+}

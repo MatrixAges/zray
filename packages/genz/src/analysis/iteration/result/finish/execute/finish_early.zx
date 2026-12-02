@@ -1,0 +1,43 @@
+import integers from "std:integer"
+
+import effects from "../../../../../ast/rows/effects"
+import readAstOrigin from "../../../../../ast/rows/origin"
+import publishAstRows from "../../../../../ast/rows/publish"
+import withoutStatements from "../../../../../ast/statements/without_statements"
+import finishStored from "../../../../aggregate/execute/finish_stored"
+import { word_radix } from "../../../../node_headers/block/const"
+import { Preparation } from "../model"
+
+import type { StateConversion as Output } from "ast_rows"
+import type { Input as Request } from "./model"
+
+export type Input = [Request.Pick("frame", "writer", "state"), Preparation]
+
+export default function (in: Input): Output {
+    const [request, preparation] = in
+    const { frame, writer, state } = request
+
+    const current = readAstOrigin(writer)
+
+    if (preparation == Preparation.Block) {
+        return withoutStatements(finishStored([
+            frame,
+            writer,
+            integers.widen(current.statement_base) * word_radix,
+            state,
+            null
+        ]))
+    }
+
+    const published_effects = publishAstRows([
+        writer,
+        {
+            effects: effects([
+                current.serial + 1,
+                false
+            ])
+        }
+    ])
+
+    return withoutStatements(state)
+}

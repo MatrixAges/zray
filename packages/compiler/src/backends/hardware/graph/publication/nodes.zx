@@ -1,0 +1,44 @@
+import strings from "std:string"
+
+import type { Row as InputRow } from "../../terms/parse/model"
+import type { Row } from "./model"
+
+export type Input = InputRow[]
+
+export type Output = Row[]
+
+export default function (in: Input): Output {
+    const rows: Row[] = []
+
+    return loop({
+        row: 0,
+        file: "",
+        owned: "",
+        rows
+    }, {
+        while: state => state.row < in.length,
+        next: state => {
+            const { node, origin } = in[state.row]
+
+            if (
+                origin != null && !strings.sameStorage(state.file, origin.file)
+            ) {
+                state.file = origin.file
+                state.owned = strings.copy(origin.file)
+            }
+
+            state.rows = state.rows.push({
+                node,
+                origin: match {
+                    origin != null => {
+                        file_name: state.owned,
+                        span: origin.span
+                    },
+                    _ => null
+                }
+            })[0]
+            state.row += 1
+        },
+        return: state => state.rows
+    })
+}

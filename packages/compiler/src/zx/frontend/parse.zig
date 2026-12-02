@@ -30,29 +30,15 @@ pub const ModuleResult = @import("module_result.zig").Result;
 const Mode = enum { native, analysis, format };
 
 pub fn parse(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!Result {
-    var scratch = zx.Arena.init(Retention.scratch_backing);
-
-    defer scratch.deinit();
-
-    const result = try parseWithMode(.native, allocator, &scratch, source, file_name);
-
-    return result.native;
+    return (try parseWithMode(.native, allocator, null, source, file_name)).native;
 }
 
 pub fn parseModule(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
-    var scratch = zx.Arena.init(Retention.scratch_backing);
-
-    defer scratch.deinit();
-
-    return parseWithMode(.format, allocator, &scratch, source, file_name);
+    return parseWithMode(.format, allocator, null, source, file_name);
 }
 
 pub fn parseAnalysisModule(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
-    var scratch = zx.Arena.init(Retention.scratch_backing);
-
-    defer scratch.deinit();
-
-    return parseAnalysisModuleIn(allocator, &scratch, source, file_name);
+    return parseWithMode(.analysis, allocator, null, source, file_name);
 }
 
 /// Parses with the generated parser's working memory in `scratch`, which is reset afterwards but keeps its pages, so a
@@ -63,7 +49,7 @@ pub fn parseAnalysisModuleIn(allocator: std.mem.Allocator, scratch: *zx.Arena, s
 
 const scratch_limit = 16 << 20;
 
-fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, scratch: *zx.Arena, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
+fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, reused: ?*zx.Arena, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -74,8 +60,10 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, scratch: *zx
 
     if (indexed_enabled) {
         const generated = @import("generated_parser");
+        var temporary = zx.Arena.init(Retention.scratch_backing);
+        const scratch = reused orelse &temporary;
 
-        defer scratch.reset(scratch_limit);
+        defer if (reused != null) scratch.reset(scratch_limit) else temporary.deinit();
 
         const output = generated.executeIn(scratch.allocator(), &.{
             .source = owned_source,
@@ -175,19 +163,13 @@ pub const Diagnostics = struct {
 
 pub const NativeTree = struct {
     pub fn convert(allocator: std.mem.Allocator, scratch: std.mem.Allocator, source: []const u8, output: anytype) !zx.ast.Program {
-        const program = output;
-        const context = try convertTables(allocator, scratch, source, program);
+        const context = try convertTables(allocator, scratch, source, output);
         const entry = @import("generated_native_program_header");
         const Input = std.meta.Child(entry.Input);
 
         const header = entry.executeIn(scratch, &.{
             .source = source,
-            .imports = zx.columns.slice(@FieldType(Input, "imports"), program.imports),
-            .import_names = zx.columns.slice(@FieldType(Input, "import_names"), program.import_names),
-            .import_sources = zx.columns.slice(@FieldType(Input, "import_sources"), program.import_sources),
-            .declarations = zx.columns.slice(@FieldType(Input, "declarations"), program.declarations),
-            .members = zx.columns.slice(@FieldType(Input, "members"), program.members),
-            .function_name = if (program.function_name) |name| zx.columns.pointer(@typeInfo(@FieldType(Input, "function_name")).optional.child, name) else null,
+            .program = zx.columns.pointer(@FieldType(Input, "program"), output),
         }) catch |err| return Retention.retentionError(err);
 
         const declarations = try allocator.alloc(zx.ast.Declaration, header.declarations.len);
@@ -204,35 +186,24 @@ pub const NativeTree = struct {
             value.* = .{ .name = try materialize(context, zx.ast.Name, row.name), .span = Context.span(row.span), .value = declared_type };
         }
 
-        const contracts = try allocator.alloc(zx.ast.Contract, program.contracts.len);
-        const constants = try allocator.alloc(zx.ast.Constant, program.constants.len);
+        const contracts = try materialize(context, []const zx.ast.Contract, header.contracts);
+        const constants = try allocator.alloc(zx.ast.Constant, header.constants.len);
 
-        for (program.constants, constants) |item, *value| {
-            const constant = try convertTables(allocator, scratch, source, item);
+        for (header.constants, output.constants, constants) |row, tables, *value| {
+            const constant = try convertTables(allocator, scratch, source, tables);
 
-            value.* = .{
-                .name = constant.name(item.name),
-                .annotation = constant.typeValue(item.annotation),
-                .value = constant.expression(item.value),
-                .span = Context.span(item.span),
-            };
+            value.* = try materialize(constant, zx.ast.Constant, row);
         }
-
-        for (program.contracts, contracts) |item, *value| value.* = .{
-            .kind = if (item.ensures) .ensures else .requires,
-            .predicate = context.expression(item.predicate),
-            .span = Context.span(item.span),
-        };
 
         return .{
             .imports = try materialize(context, []const zx.ast.Import, header.imports),
             .declarations = declarations,
             .constants = constants,
             .contracts = contracts,
-            .has_store = program.has_store,
+            .has_store = header.has_store,
             .function_name = try materialize(context, ?zx.ast.Name, header.function_name),
-            .function_start = @intCast(program.function_start),
-            .body = if (program.body) |index| context.block(index) else null,
+            .function_start = @intCast(header.function_start),
+            .body = if (header.body) |index| context.block(index) else null,
         };
     }
     pub fn expression(allocator: std.mem.Allocator, scratch: std.mem.Allocator, source: []const u8, output: anytype) !*const zx.ast.Expression {
@@ -240,18 +211,13 @@ pub const NativeTree = struct {
 
         return context.expression(output.result);
     }
+
     const Context = struct {
         allocator: std.mem.Allocator,
-        source: []const u8,
         types: []zx.ast.Type,
         expressions: []zx.ast.Expression,
         blocks: []zx.ast.Block,
         patterns: []zx.ast.BindingPattern,
-        fn name(self: Context, value: anytype) zx.ast.Name {
-            const position = span(value);
-
-            return .{ .text = self.source[position.start..position.end], .span = position };
-        }
         fn expression(self: Context, index: u64) *const zx.ast.Expression {
             return &self.expressions[@intCast(index)];
         }
@@ -282,36 +248,14 @@ pub const NativeTree = struct {
 
         const context: Context = .{
             .allocator = allocator,
-            .source = source,
             .types = try allocator.alloc(zx.ast.Type, publication.types.len),
             .expressions = try allocator.alloc(zx.ast.Expression, tables.expressions.nodes.len),
             .blocks = try allocator.alloc(zx.ast.Block, tables.blocks.blocks.len),
             .patterns = try allocator.alloc(zx.ast.BindingPattern, publication.patterns.len),
         };
 
-        for (context.types, publication.types) |*target, row| {
-            target.* = switch (row.kind) {
-                .Named => .{ .named = try materialize(context, zx.ast.Name, row.name) },
-                .Optional => .{ .optional = context.typeValue(row.child) },
-                .List => .{ .list = context.typeValue(row.child) },
-                .Application => .{ .application = .{ .name = try materialize(context, zx.ast.Name, row.name), .argument = context.typeValue(row.child) } },
-                .Intersection => .{ .intersection = .{ .left = context.typeValue(row.child), .right = context.typeValue(row.right), .span = Context.span(row.name.span) } },
-                .Selection => .{ .selection = .{ .name = try materialize(context, zx.ast.Name, row.name), .base = context.typeValue(row.child), .keys = try materialize(context, []const zx.ast.Name, row.keys) } },
-                .Object => .{ .object = try materialize(context, []const zx.ast.TypeField, row.fields) },
-                .Tuple => .{ .tuple = try materialize(context, []const *const zx.ast.Type, row.items) },
-                .Group => unreachable,
-            };
-        }
-
-        for (context.patterns, publication.patterns) |*target, row| {
-            const span = Context.span(row.span);
-
-            target.* = .{ .span = span, .value = switch (row.kind) {
-                .Name, .Hole => .{ .name = .{ .text = row.name, .span = span } },
-                .Object => .{ .object = try materialize(context, []const zx.ast.BindingField, row.fields) },
-                .Sequence => .{ .sequence = try materialize(context, []const ?*const zx.ast.BindingPattern, row.items) },
-            } };
-        }
+        for (context.types, publication.types) |*target, row| target.* = try materialize(context, zx.ast.Type, row);
+        for (context.patterns, publication.patterns) |*target, row| target.* = try materialize(context, zx.ast.BindingPattern, row);
 
         for (context.blocks, 0..) |*target, index| {
             const block = view.block(index);
@@ -356,7 +300,8 @@ pub const NativeTree = struct {
             .TypeOnly => .type_only,
         };
 
-        if (Target == *const zx.ast.Expression) return &context.expressions[input.index];
+        if (Target == zx.syntax.ContractKind) return @fromBackingInt(@backingInt(input));
+        if (Target == *const zx.ast.Expression) return context.expression(if (@TypeOf(input) == u64) input else input.index);
 
         if (Target == *const zx.ast.Type) {
             const index: u64 = if (@TypeOf(input) == u64) input else input.ref.node;
@@ -375,7 +320,17 @@ pub const NativeTree = struct {
         return switch (@typeInfo(Target)) {
             .optional => |info| if (input) |value| try materialize(context, info.child, value) else null,
             .@"enum" => switch (input) { inline else => |value| @field(Target, @tagName(value)) },
-            .@"union" => switch (input) { inline else => |value, tag| @unionInit(Target, @tagName(tag), try materialize(context, @FieldType(Target, @tagName(tag)), value)) },
+            .@"union" => if (@typeInfo(@TypeOf(input)) == .@"union") switch (input) {
+                inline else => |value, tag| @unionInit(Target, @tagName(tag), try materialize(context, @FieldType(Target, @tagName(tag)), value)),
+            } else switch (input.kind) {
+                inline else => |tag| value: {
+                    const name = @tagName(tag);
+
+                    if (comptime !@hasField(Target, name)) unreachable;
+
+                    break :value @unionInit(Target, name, try materialize(context, @FieldType(Target, name), @field(input, name).?));
+                },
+            },
             .@"struct" => value: {
                 const values = if (@typeInfo(@TypeOf(input)) == .pointer) input.* else input;
                 var result: Target = undefined;

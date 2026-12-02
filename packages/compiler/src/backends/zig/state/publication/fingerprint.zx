@@ -18,14 +18,18 @@ import {
 } from "./const"
 import jsonParts from "./json_parts"
 
-import type { Key as Input } from "./model"
+import type { Input } from "./model"
 
-export type Output = u8[]
+export type Output = u8[]?
 
 export default function (in: Input): Output {
-    const { imports, writable } = in
+    if (!in.cached) {
+        return null
+    }
 
-    const object = in.independent ? independent_object : shared_object
+    const { imports, writable } = in.key
+
+    const object = in.key.independent ? independent_object : shared_object
 
     const initial = jsonParts({
         text: imports[0],
@@ -62,8 +66,8 @@ export default function (in: Input): Output {
         return: state => state.parts
     })
 
-    const io_value = in.io ? true_value : false_value
-    const process_value = in.process ? true_value : false_value
+    const io_value = in.key.io ? true_value : false_value
+    const process_value = in.key.process ? true_value : false_value
 
     const parts = body
         .push(bytes.fromText(requirements_open))[0]

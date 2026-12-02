@@ -1,41 +1,30 @@
-import rowList from "core/column_view/row_list"
 import { borrowU8Range } from "memory"
 import { sameBorrowedBytes } from "memory/columns"
 
-import type { Columns, Pair } from "./model"
+import type { Column } from "./model"
 
-export type Input = Pair & {
-    columns: Columns
+export type Input = {
+    columns: Column[],
+    limit: u64
 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { columns, left, right } = in
-
     return loop({
         index: 0,
         same: true
     }, {
-        while: state => state.same && state.index < columns.offsets.length,
+        while: state => state.same && state.index < in.columns.length,
         next: state => {
-            const offset = columns.offsets[state.index]
-            const width = columns.widths[state.index]
-            const a = rowList({
-                row: left,
-                offset,
-                width
-            })
-            const b = rowList({
-                row: right,
-                offset,
-                width
-            })
+            const { left, right, width } = in.columns[state.index]
+            const length = in.limit * width
 
             state.same = sameBorrowedBytes(
-                borrowU8Range(a, 0, width),
-                borrowU8Range(b, 0, width)
+                borrowU8Range(left, 0, length),
+                borrowU8Range(right, 0, length)
             )
+
             state.index += 1
         },
         return: state => state.same

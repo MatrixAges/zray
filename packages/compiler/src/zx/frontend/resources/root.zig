@@ -2,6 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const project = @import("../../modules/project.zig");
 const literal = @import("../parser.zig").StringLiteral;
+const materialize = @import("../parse.zig").NativeTree.materialize;
 const indexed = @import("parser_options").generated_parser;
 pub const Reference = struct { span: zx.Span, path: []const u8 };
 pub const Origin = struct { expanded: zx.Span, reference: zx.Span, path: []const u8, source: []const u8 };
@@ -23,18 +24,7 @@ pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *z
             return reporter.fail(issue.code, issue.span, issue.message);
         }
 
-        if (output.references.len == 0) return &.{};
-
-        const result = try allocator.alloc(Reference, output.references.len);
-
-        for (output.references, result) |reference, *item| {
-            item.* = .{
-                .span = .{ .start = @intCast(reference.start), .end = @intCast(reference.end) },
-                .path = reference.path,
-            };
-        }
-
-        return result;
+        return materialize(.{ .allocator = allocator }, []const Reference, output.references);
     }
 
     if (std.mem.indexOf(u8, source, "templateFile") == null) return &.{};
@@ -101,16 +91,12 @@ const Indexed = struct {
         return if (output.editions.len == 0) source else publish(allocator, source, output.editions[0]);
     }
     fn publish(allocator: std.mem.Allocator, source: project.Source, expanded: anytype) std.mem.Allocator.Error!project.Source {
-        const origins = try allocator.alloc(Origin, expanded.origins.len);
-
-        for (origins, expanded.origins) |*origin, row| origin.* = .{
-            .expanded = zx.syntax.header.span(row.expanded),
-            .reference = zx.syntax.header.span(row.reference),
-            .path = row.path,
-            .source = row.content,
+        return .{
+            .path = source.path,
+            .source = expanded.source,
+            .original = source.source,
+            .template_origins = try materialize(.{ .allocator = allocator }, []const Origin, expanded.origins),
         };
-
-        return .{ .path = source.path, .source = expanded.source, .original = source.source, .template_origins = origins };
     }
 
     const preparation = @import("generated_resource_prepare");

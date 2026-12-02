@@ -2,7 +2,7 @@ import bytes from "std:bytes"
 import crypto from "std:crypto"
 import encoding from "std:encoding"
 
-import { library_native_prefix } from "../const"
+import { digest_hex_length, library_native_prefix } from "../const"
 import scope from "./scope"
 
 export type Input = {
@@ -13,8 +13,8 @@ export type Input = {
 export type Output = string
 
 export default function (in: Input): Output {
-    return bytes.fromText(scope(in))
-        -> crypto.sha256(_)
-        -> encoding.encodeHex(_)
-        -> `${library_native_prefix}${_}`
+    const digest = crypto.sha256(bytes.fromText(scope(in)))
+    const hex = encoding.sliceBytes(encoding.encodeHex(digest), 0, digest_hex_length)
+
+    return `${library_native_prefix}${hex}`
 }

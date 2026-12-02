@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const model = @import("root.zig");
-const Slots = @import("slots.zig");
 pub const Options = struct { services: []const model.Service, service_modules: []const []const u8, routes: []const model.Route, listen: []const u8, max_header_bytes: u32, max_body_bytes: u32 };
 
 pub const ServiceColumns = struct {
@@ -33,19 +32,14 @@ fn renderGenerated(allocator: std.mem.Allocator, options: Options, bound: ?Servi
     const Input = std.meta.Child(entry.Input);
     const Bound = std.meta.Child(@typeInfo(@FieldType(Input, "bound")).optional.child);
     const Types = std.meta.Child(@FieldType(Bound, "types"));
-    const Range = std.meta.Child(@FieldType(Bound, "slots"));
-    var columns: Slots = undefined;
-    var slots: Range = undefined;
     var table: Types = undefined;
     var source: Bound = undefined;
 
     if (bound) |value| {
         table = zx.ir.TypeTable.borrow(Types, value.types);
-        columns = Slots.columns(value.indices, value.writable);
-        slots = columns.bind(Range);
 
         source = .{
-            .slots = &slots,
+            .slots = &.{ .indices = value.indices, .writable = value.writable },
             .ends = value.ends,
             .requires_io = value.requires_io,
             .requires_process = value.requires_process,
@@ -79,14 +73,18 @@ fn services(comptime Target: type, allocator: std.mem.Allocator, values: []const
     const Row = std.meta.Child(Pointer);
     const Types = std.meta.Child(@FieldType(Row, "types"));
     const Range = std.meta.Child(@FieldType(Row, "slots"));
-    const Storage = struct { types: Types, columns: Slots, slots: Range, row: Row };
+    const Read = zx.memory.ReadColumn;
+    const Rows = std.meta.Child(@typeInfo(@FieldType(Range, "rows")).optional.child);
+    const Storage = struct { types: Types, indices: Read, writable: Read, rows: Rows, slots: Range, row: Row };
     const entries = try allocator.alloc(Storage, values.len);
     const pointers = try allocator.alloc(Pointer, values.len);
 
     for (values, entries, pointers) |value, *entry, *pointer| {
         entry.types = zx.ir.TypeTable.borrow(Types, value.output.types);
-        entry.columns = Slots.rows(value.slots);
-        entry.slots = entry.columns.bind(Range);
+        entry.indices = zx.memory.borrowReadColumn(u64, "index", value.slots);
+        entry.writable = zx.memory.borrowReadColumn(bool, "writable", value.slots);
+        entry.rows = .{ .indices = @ptrCast(&entry.indices), .writable = @ptrCast(&entry.writable) };
+        entry.slots = .{ .columns = null, .rows = &entry.rows, .first = 0, .count = value.slots.len };
 
         entry.row = .{
             .slots = &entry.slots,

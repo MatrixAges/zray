@@ -76,9 +76,7 @@ pub fn report(allocator: std.mem.Allocator, counts: Counts, durations: Durations
         .durations = &zx.columns.view(std.meta.Child(@FieldType(Input, "durations")), &durations),
     };
 
-    const summary = try rule.executeIn(arena.allocator(), &input);
-
-    return allocator.dupe(u8, summary);
+    return std.mem.concat(allocator, u8, try rule.executeIn(arena.allocator(), &input));
 }
 
 pub const Fingerprint = struct {
@@ -198,13 +196,12 @@ pub const FileVersions = struct {
         const rule = @import("generated_input_file_update");
         const Input = std.meta.Child(rule.Input);
         const Previous = std.meta.Child(@typeInfo(@FieldType(Input, "previous")).optional.child);
-        const previous: Previous = if (read.previous) |version| .{ .text = version.text, .mark = version.mark } else undefined;
 
         const input: Input = .{
-            .previous = if (read.previous != null) &previous else null,
+            .previous = if (read.previous) |version| &zx.columns.view(Previous, version) else null,
             .text = read.text,
             .borrowable = read.borrowable,
-            .clock = &.{ .current = read.clock.current, .published = read.clock.published },
+            .clock = &zx.columns.view(std.meta.Child(@FieldType(Input, "clock")), read.clock),
             .counters = &.{ .active = read.counters.active, .publishable = read.counters.publishable, .abortable = read.counters.abortable },
         };
 
@@ -215,7 +212,7 @@ pub const FileVersions = struct {
         return .{
             .reuse = result.reuse,
             .mark = result.mark,
-            .previous = if (result.previous) |version| .{ .keep_on_publish = version.keep_on_publish, .keep_on_abort = version.keep_on_abort } else null,
+            .previous = zx.columns.view(?retention.Retention, result.previous),
             .counters = .{
                 .active = @intCast(result.counters.active),
                 .publishable = @intCast(result.counters.publishable),
@@ -392,15 +389,14 @@ pub const Snapshot = struct {
         };
     }
     pub fn timestamp(value: i96) Time {
-        const bits: u96 = @bitCast(value);
-        const high: u32 = @truncate(bits >> 64);
+        const parts = timeParts(value);
 
-        if (comptime !source) return .{ .high = high ^ (1 << 31), .low = @truncate(bits) };
+        if (comptime !source) return .{ .high = parts.high ^ (1 << 31), .low = parts.low };
 
         const rule = @import("generated_input_timestamp_order");
         var scratch = std.heap.FixedBufferAllocator.init(&.{});
 
-        return .{ .high = rule.executeValue(scratch.allocator(), high) catch unreachable, .low = @truncate(bits) };
+        return .{ .high = rule.executeValue(scratch.allocator(), parts.high) catch unreachable, .low = parts.low };
     }
 
     pub const Borrow = struct { previous: u64 = 0, current: u64 = 0, borrowable: bool = false };
@@ -411,18 +407,23 @@ pub const Snapshot = struct {
             const Fields = std.meta.Child(rule.Input);
             const File = std.meta.Child(@FieldType(Fields, "stored"));
             const Span = std.meta.Child(@FieldType(File, "modified"));
-            const stored_mtime = timeFields(Span, stored.mtime);
-            const stored_ctime = timeFields(Span, stored.ctime);
-            const found_mtime = timeFields(Span, observed.mtime);
-            const found_ctime = timeFields(Span, observed.ctime);
-            const last_read = timeFields(Span, read);
             var empty = std.heap.FixedBufferAllocator.init(&.{});
 
             return rule.executeValue(empty.allocator(), &.{
-                .stored = &.{ .inode = stored.inode, .size = stored.size, .modified = &stored_mtime, .changed = &stored_ctime },
-                .observed = &.{ .inode = observed.inode, .size = observed.size, .modified = &found_mtime, .changed = &found_ctime },
-                .read = &last_read,
-                .borrow = &.{ .previous = borrow.previous, .current = borrow.current, .borrowable = borrow.borrowable },
+                .stored = &.{
+                    .inode = stored.inode,
+                    .size = stored.size,
+                    .modified = &zx.columns.view(Span, timeParts(stored.mtime)),
+                    .changed = &zx.columns.view(Span, timeParts(stored.ctime)),
+                },
+                .observed = &.{
+                    .inode = observed.inode,
+                    .size = observed.size,
+                    .modified = &zx.columns.view(Span, timeParts(observed.mtime)),
+                    .changed = &zx.columns.view(Span, timeParts(observed.ctime)),
+                },
+                .read = &zx.columns.view(Span, timeParts(read)),
+                .borrow = &zx.columns.view(std.meta.Child(@FieldType(Fields, "borrow")), borrow),
             }) catch unreachable;
         }
 
@@ -430,8 +431,10 @@ pub const Snapshot = struct {
 
         return if (borrow.previous == 0 and borrow.borrowable) borrow.current else borrow.previous;
     }
-    fn timeFields(comptime Fields: type, value: i96) Fields {
-        return zx.columns.view(Fields, timestamp(value));
+    fn timeParts(value: i96) Time {
+        const bits: u96 = @bitCast(value);
+
+        return .{ .high = @truncate(bits >> 64), .low = @truncate(bits) };
     }
     pub fn reuse(allocator: std.mem.Allocator, input: Input) std.mem.Allocator.Error!bool {
         return zx.columns.invoke(reuse_rule.executeValue, allocator, &input) catch |err| switch (err) {

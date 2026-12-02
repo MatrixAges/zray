@@ -1,0 +1,27 @@
+import { Mode } from "../../../../state/conversion/model"
+import { Preparation } from "../model"
+
+import type { Execute as Output } from "../../../../state/conversion/emit/execute_model"
+import type { Input as PreparationRequest } from "./prepare_model"
+
+export type Input = [PreparationRequest, u32?]
+
+export default function (in: Input): Output {
+    const [preparation, bound] = in
+    const [request, plan] = preparation
+
+    const consumer = request.consumer
+
+    const type_id = match {
+        bound != null && consumer != null => consumer.result_type,
+        _ => request.type_id
+    }
+
+    return {
+        source: request.conversion.state,
+        type_id,
+        value: bound ?? request.state,
+        mode: plan.preparation == Preparation.Layout ? Mode.Layout : Mode.Pointer,
+        bind: false
+    }
+}

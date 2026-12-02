@@ -2,7 +2,7 @@ import integers from "std:integer"
 import { max_u32 } from "core/const"
 import memory from "memory"
 
-import type { Body } from "../levels/model"
+import type { Body, GrowthRows } from "../levels/model"
 import type { View as Output } from "./model"
 
 export type Input = {
@@ -12,7 +12,36 @@ export type Input = {
 export default function (in: Input): Output {
     const body = in.body
 
-    const { index, output_lengths } = body
+    const { growth, index, output_lengths } = body
+
+    const normalized_count = growth.normalized.wants.length
+    const renewed_count = growth.renewed.wants.length
+
+    const normalized: GrowthRows = {
+        count: normalized_count,
+        stored: match {
+            normalized_count == 0 => null,
+            _ => {
+                keys32: growth.normalized.keys,
+                keys64: [],
+                wants: growth.normalized.wants
+            }
+        },
+        items: []
+    }
+
+    const renewed: GrowthRows = {
+        count: renewed_count,
+        stored: match {
+            renewed_count == 0 => null,
+            _ => {
+                keys32: [],
+                keys64: growth.renewed.keys,
+                wants: growth.renewed.wants
+            }
+        },
+        items: []
+    }
 
     const function_index = index ?? max_u32
     const row = integers.widen(function_index)
@@ -27,8 +56,8 @@ export default function (in: Input): Output {
             body,
             function_index,
             pending_input: [],
-            normalized: body.normalized,
-            renewed: body.renewed
+            normalized,
+            renewed
         },
         count
     }

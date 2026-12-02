@@ -65,7 +65,7 @@ input_aliases: ?[]const bool = null,
 loop: ?*@import("iteration/execution/frame.zig") = null,
 iteration_resources: ?*const @import("iteration_value/root.zig").Resources = null,
 iteration_value: ?*@import("iteration_value/root.zig") = null,
-loop_fields: ?*const @import("iteration/fields/root.zig") = null,
+loop_fields: ?*const @import("iteration.zig").Projection = null,
 layout_types: []const @import("function_analysis.zig").LayoutType = &.{},
 slot_counts: []const u32 = &.{},
 growth_functions: []const bool = &.{},
@@ -115,8 +115,6 @@ pub fn valuePrototype(self: *Self, name: []const u8) Error!node.Function {
 
 pub fn function(self: *Self, name: []const u8, exported: bool) Error!node.Declaration {
     @import("functions/context.zig").reset(self, .Body);
-
-    if (generated) return @import("functions/body.zig").lower(self, name, exported);
 
     const errors = try zx.error_effects.programWith(self.allocator, self.program, self.function_errors);
     const needs_io = self.entry_flags.io;

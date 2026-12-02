@@ -1,0 +1,37 @@
+import integers from "std:integer"
+
+import declaration from "../../../../ast/declarations/function"
+
+import type { AstWriter } from "ast_rows"
+import type { Output } from "../../../../ast/declarations/function"
+import type { Body, BodyRequest } from "./operation"
+
+export { requireAllocation } from "memory"
+
+export type Publish = {
+    writer: AstWriter,
+    request: BodyRequest,
+    publish_exported: bool
+}
+
+export type Published = Body?
+
+export type Input = [Body, u32, u32, bool]
+
+export default function (in: Input): Output {
+    const [body, base, parameters_start, exported] = in
+
+    return declaration({
+        base,
+        name: body.name,
+        parameters_start,
+        parameters_count: integers.narrow(body.parameters.name.length),
+        return_type: body.return_type,
+        body_start: body.start,
+        body_count: body.count,
+        exported,
+        abi_export: false,
+        inlined: body.inlined,
+        calling_convention: null
+    })
+}

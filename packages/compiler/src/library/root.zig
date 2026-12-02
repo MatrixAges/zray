@@ -263,7 +263,6 @@ const Link = struct {
     const Operation = std.meta.Child(Store);
     const Entry = std.meta.Child(@FieldType(Operation, "entry"));
     const memory = zx.memory;
-    const Nodes = frontend.ArtifactNodes;
     const Member = frontend.project.FunctionImport;
 
     inputs: []const Input,
@@ -349,56 +348,26 @@ const Link = struct {
         const program_ir = &source.analysis.value.ir;
         const renderer = @import("generated_library_source_exports");
         const Request = std.meta.Child(renderer.Input);
-        const TypeRows = std.meta.Child(@FieldType(Request, "types"));
-        const Constants = std.meta.Child(@FieldType(Request, "constants"));
-        const Mapping = std.meta.Child(@FieldType(Constants, "types"));
-        const MemberInput = std.meta.Child(@FieldType(Request, "members"));
-        const PublicMembers = std.meta.Child(@FieldType(MemberInput, "public_members"));
         const type_rows = ir.Export.borrowNames(program_ir.exports);
-
-        const types: TypeRows = .{
-            .rows = zx.columns.pointer(@FieldType(TypeRows, "rows"), &type_rows),
-            .mapping = @ptrCast(nodes.types.mapped),
-            .input_type = @backingInt(program_ir.input_type),
-            .output_type = @backingInt(program_ir.output_type),
-            .executable = !program_ir.type_only,
-        };
-
         const values = frontend.ConstantRows.borrow(program_ir.constant_exports);
-        const constant_source = values.view(std.meta.Child(@FieldType(Constants, "source")));
-        const mapping = Nodes.typeMapping(Mapping, nodes.types);
-
-        const constants: Constants = .{
-            .source = &constant_source,
-            .types = &mapping,
-            .own_text = true,
-        };
-
         const direct = memory.borrowReadFields(member_fields, source.analysis.public_functions);
         const reexports = memory.borrowListFields(&.{ "reexports", "functions" }, member_fields, source.analysis.modules);
         const paths = memory.borrowTextColumn("path", source.analysis.modules);
         const range = nodes.functions.range;
 
-        const public_members: PublicMembers = .{
-            .source = &direct.bind(std.meta.Child(@FieldType(PublicMembers, "source"))),
-            .selection = null,
-            .type_ids = @ptrCast(nodes.types.mapped),
-            .functions = &.{ .kind = .Range, .dense = &.{}, .sparse = &.{}, .planned = &.{}, .first = range.first, .prefix = range.prefix, .count = range.count },
-            .anonymous = .Keep,
-        };
-
         const input: Request = .{
-            .types = &types,
-            .constants = &constants,
-            .members = &.{
-                .public_members = &public_members,
-                .records = &.{ .paths = @ptrCast(&paths), .count = source.analysis.modules.len, .entry_path = program_ir.file_name },
-                .members = &reexports.bind(std.meta.Child(@FieldType(MemberInput, "members"))),
-            },
-            .row = &.{
-                .name = source.name,
-                .path = program_ir.file_name,
-            },
+            .rows = zx.columns.pointer(@FieldType(Request, "rows"), &type_rows),
+            .mapping = @ptrCast(nodes.types.mapped),
+            .input_type = @backingInt(program_ir.input_type),
+            .output_type = @backingInt(program_ir.output_type),
+            .type_only = program_ir.type_only,
+            .constants = &values.view(std.meta.Child(@FieldType(Request, "constants"))),
+            .direct = &direct.bind(std.meta.Child(@FieldType(Request, "direct"))),
+            .reexports = &reexports.bind(std.meta.Child(@FieldType(Request, "reexports"))),
+            .module_paths = zx.columns.pointer(@FieldType(Request, "module_paths"), &paths),
+            .module_count = source.analysis.modules.len,
+            .functions = &.{ .first = range.first, .prefix = range.prefix, .count = range.count },
+            .row = &.{ .name = source.name, .path = program_ir.file_name },
         };
 
         const result = renderer.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {

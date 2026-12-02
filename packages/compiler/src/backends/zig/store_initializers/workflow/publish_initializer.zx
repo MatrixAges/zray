@@ -1,9 +1,15 @@
-import type { Output as Input } from "./prepare_library"
+import type { Initializer, Input as Cursor } from "./prepare_library"
 
-export type Output = void
+export type Input = [Cursor, Initializer]
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.library.initializer = in
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const [cursor, initializer] = in
+
+    return {
+        ...cursor,
+        row: cursor.row + 1,
+        initializers: cursor.initializers.push(initializer)[0]
+    }
 }

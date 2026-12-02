@@ -1,11 +1,13 @@
 <Module>
     <Type from="prepare_library" as="Initializers" />
 
-    <Args in={Initializers.Table} out={void} />
+    <Args in={Initializers.Table} out={Initializers.Initializer[]} />
 
     <Call fn="open_library" in={$in} />
 
     <Loop on={$in.row < $in.count}>
         <Call module="library_next" />
     </Loop>
+
+    <Return value={$ctx.library_next.initializers} />
 </Module>

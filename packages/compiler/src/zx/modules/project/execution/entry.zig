@@ -118,7 +118,6 @@ const Host = struct {
                 pending.commit(effect.replacement);
             },
             .Uncacheable => cache.uncacheable += 1,
-            .Reject => rejectArtifact(state),
         }
     }
 };
@@ -151,10 +150,12 @@ fn publishCache(state: *Entry) std.mem.Allocator.Error!void {
 
     defer arena.deinit();
 
-    CacheRule.executeIn(temporary.allocator(), &request, &host) catch |err| return switch (@as(anyerror, err)) {
+    const valid = CacheRule.executeIn(temporary.allocator(), &request, &host) catch |err| return switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
         else => unreachable,
     };
+
+    if (!valid) state.result = .{ .arena = project.arena.*, .value = .{ .diagnostic = cache_publication.invalid } };
 }
 
 fn seed(state: *Entry) std.mem.Allocator.Error!void {
@@ -216,8 +217,4 @@ fn extract(entry: *Entry, index: usize) std.mem.Allocator.Error!CacheStatus {
     };
 
     return .Ready;
-}
-
-fn rejectArtifact(entry: *Entry) void {
-    entry.result = .{ .arena = entry.project.arena.*, .value = .{ .diagnostic = cache_publication.invalid } };
 }

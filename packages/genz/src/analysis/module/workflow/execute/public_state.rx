@@ -39,21 +39,37 @@
 
         <Else>
             <Call
-                fn="publish_public_body"
+                module="publish_body"
                 in={{
-                    name: $in.route.state_name,
-                    aggregate: true,
-                    exported: false,
-                    public_value_output: false,
-                    wrapper: true,
-                    state: true
+                    writer: $in.writer,
+                    request: {
+                        name: $in.route.state_name,
+                        aggregate: true,
+                        exported: false,
+                        public_value_output: false,
+                        requested: false
+                    },
+                    publish_exported: true
                 }}
-                setter={[$store.emission.operation]}
             />
 
-            <Call fn="public_model.wrapperReceipt" in={$store.emission.operation} />
+            <If on={$ctx.publish_body != null}>
+                <Call
+                    fn="view_request"
+                    in={$ctx.publish_body.return_type}
+                    setter={[$store.emission.operation]}
+                />
 
-            <If on={$ctx.wrapperReceipt.wrapper != null}>
+                <Call fn="receipt" in={$store.emission.operation} />
+
+                <Call
+                    fn="view_wrapper"
+                    in={[
+                        $ctx.publish_body,
+                        $ctx.receipt.view
+                    ]}
+                />
+
                 <Call
                     module="../../../entry/public/state/view"
                     in={{
@@ -63,7 +79,7 @@
                             "input_type",
                             "output_type"
                         ]),
-                        inner: $ctx.wrapperReceipt.wrapper
+                        inner: $ctx.view_wrapper
                     }}
                 />
 

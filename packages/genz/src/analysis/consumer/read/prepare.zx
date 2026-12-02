@@ -2,7 +2,7 @@ import columns from "memory/columns"
 
 import lowerType from "../../types/type_expression"
 
-import type { Prepare as Input, Runnable as Output } from "./model"
+import type { Prepare as Input, Cursor as Output } from "./model"
 
 export default function (in: Input): Output {
     const { frame, writer, table, plan, state } = in
@@ -23,11 +23,13 @@ export default function (in: Input): Output {
     return {
         frame,
         writer,
+        conversion: in.conversion,
         table,
         members: in.members,
         state,
         rows: plan.rows,
         representations: plan.representations,
-        length_type
+        length_type,
+        index: plan.rows.length
     }
 }

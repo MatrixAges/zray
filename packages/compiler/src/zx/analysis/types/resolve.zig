@@ -6,6 +6,7 @@ const seed = @import("resolve_seed.zig");
 const generated = @import("generated_type_resolution");
 const Origins = @import("../../modules/nominal_origins.zig");
 const TypeTail = @import("../semantic/merging/publication/view.zig");
+const Diagnostics = @import("../../frontend/parse.zig").Diagnostics;
 
 pub fn initialize(self: *Types, view: anytype) zx.Error!void {
     if (!@import("parser_options").generated_parser) return seed.initialize(self, view);
@@ -84,18 +85,14 @@ fn execute(types: *Types, view: anytype, request: ResolveRequest(@TypeOf(view)))
     };
 
     if (result.publication) |plan| {
-        const target = if (types.shared != null and plan.origins.ids.len != 0) &types.shared.?.origins.items else null;
+        var transaction: TypeTail = undefined;
 
-        const options: TypeTail.Options = .{
+        transaction.init(.{
             .allocator = types.allocator,
             .payload = types.allocator,
             .types = &types.items,
-            .origins = target,
-        };
-
-        var transaction: TypeTail = undefined;
-
-        transaction.init(options);
+            .origins = if (result.publish_origins == true) &types.shared.?.origins.items else null,
+        });
 
         var pending = try transaction.stage(plan);
 
@@ -106,7 +103,7 @@ fn execute(types: *Types, view: anytype, request: ResolveRequest(@TypeOf(view)))
         pending.publish();
     }
 
-    if (result.diagnostic.message.len != 0) return @import("../../frontend/parse.zig").Diagnostics.report(types.allocator, types.reporter, result.diagnostic);
+    if (result.diagnostic) |issue| return Diagnostics.report(types.allocator, types.reporter, issue);
 
     return @fromBackingInt(result.id);
 }
@@ -341,11 +338,7 @@ pub const Batch = struct {
             else => unreachable,
         };
 
-        if (result.diagnostic) |issue| return .{
-            .code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse unreachable,
-            .span = .{ .start = @intCast(issue.start), .end = @intCast(issue.end) },
-            .message = issue.message,
-        };
+        if (result.diagnostic) |issue| return Diagnostics.borrow(issue);
 
         if (result.publication) |plan| {
             try @import("../semantic/merging/commit.zig").commitPlan(request.allocator, request.target, null, plan);

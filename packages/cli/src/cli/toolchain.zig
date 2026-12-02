@@ -34,29 +34,26 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
         .zig_archive_path = archive.path,
     };
 
-    var outcome = try Entry.executeIn(scratch.allocator(), &request, io);
+    const temporary = scratch.allocator();
+    const pending = try Entry.executeIn(temporary, &request, io);
+    const cache = pending.cache orelse return statusError(pending.status);
 
-    if (outcome.cache) |cache| {
-        const completed = try withLockedCache(scratch.allocator(), io, cache);
+    const installed = try source.installed_toolchain.executeIn(temporary, &.{
+        .status = try withLockedCache(temporary, io, cache),
+        .root = cache.paths.root,
+        .executable = pending.executable,
+    }, io);
 
-        outcome = try source.installed_toolchain.executeIn(scratch.allocator(), &.{
-            .status = completed, .root = cache.paths.root, .executable = outcome.executable,
-        }, io);
-    }
-
-    switch (outcome.status) {
-        .Ready => {},
-        inline else => |failure| return @field(anyerror, @tagName(failure)),
-    }
+    const paths = installed.paths orelse return statusError(installed.status);
 
     return .{
-        .root = try allocator.dupe(u8, outcome.root.?),
-        .executable = if (zig != null)
-            try allocator.dupeSentinel(u8, outcome.executable.?, 0)
+        .root = try allocator.dupe(u8, paths.root),
+        .executable = if (zig == null)
+            try allocator.dupe(u8, paths.executable)
         else
-            try allocator.dupe(u8, outcome.executable.?),
-        .library = try allocator.dupe(u8, outcome.library.?),
-        .standard = try allocator.dupe(u8, outcome.standard.?),
+            try allocator.dupeSentinel(u8, paths.executable, 0),
+        .library = try allocator.dupe(u8, paths.library),
+        .standard = try allocator.dupe(u8, paths.standard),
     };
 }
 
@@ -113,11 +110,13 @@ pub fn root(allocator: std.mem.Allocator, environment: *const std.process.Enviro
     const input = cacheInput(std.meta.Child(rule.Input), environment);
     const outcome = try rule.executeIn(allocator, &input);
 
-    return switch (outcome.status) {
-        .Ready => outcome.path.?,
-        .InvalidZxcCacheDirectory => error.InvalidZxcCacheDirectory,
-        .MissingUserCacheDirectory => error.MissingUserCacheDirectory,
-        .InvalidUserCacheDirectory => error.InvalidUserCacheDirectory,
+    return outcome.path orelse return statusError(outcome.status);
+}
+
+fn statusError(status: abi.Status) anyerror {
+    return switch (status) {
+        .Ready => unreachable,
+        inline else => |failure| @field(anyerror, @tagName(failure)),
     };
 }
 
@@ -136,17 +135,11 @@ pub fn extractArchive(allocator: std.mem.Allocator, io: std.Io, request: ?*const
 
 fn zip(io: std.Io, directory: std.Io.Dir, bytes: []const u8) !void {
     {
-        const file = try directory.createFile(io, "zig.zip", .{});
+        const file = try directory.createFile(io, "zig.zip", .{ .read = true });
 
         defer file.close(io);
 
         try file.writeStreamingAll(io, bytes);
-    }
-
-    {
-        const file = try directory.openFile(io, "zig.zip", .{});
-
-        defer file.close(io);
 
         var buffer: [65536]u8 = undefined;
         var reader = file.reader(io, &buffer);

@@ -1,10 +1,10 @@
 import integers from "std:integer"
-import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import emptyExpressions from "../../../ast/expressions/empty"
 import effects from "../../../ast/rows/effects"
+import publishAstRows from "../../../ast/rows/publish"
 import retainText from "../../../ast/rows/retain_text"
 import emptyStatements from "../../../ast/statements/empty"
 import { StatementsKind } from "../../../printer/model/statements"
@@ -86,7 +86,7 @@ export default function (in: Input): Output {
         return: current => current.items
     })
 
-    const published_expression = ast.publishAstRows(
+    const published_expression = publishAstRows([
         writer,
         {
             expression: {
@@ -99,9 +99,9 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
-    const published_statement = ast.publishAstRows(
+    const published_statement = publishAstRows([
         writer,
         {
             effects: effects([
@@ -123,7 +123,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
     return integers.narrow(tags.length)
 }

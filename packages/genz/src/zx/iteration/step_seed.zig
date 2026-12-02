@@ -1,7 +1,7 @@
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const Fields = @import("fields/root.zig");
+const Fields = @import("execution/frame.zig").SeedProjection;
 
 pub const Input = struct {
     condition: u32,
@@ -37,7 +37,7 @@ pub const Write = struct {
 pub fn store(self: *Lower, body: *@import("../iteration_value/root.zig").Statements, schedule: Plan, write: Write, tracker: ?[]const u8) Lower.Error!node.Block {
     const value = switch (schedule.assignment) {
         .Direct => write.value,
-        .Projected => try write.fields.?.qualify(self, body, write.origin, write.value),
+        .Projected => try @import("fields/projection_seed.zig").qualify(write.fields.?, self, body, write.origin, write.value),
         .State => try @import("../state_value/ownership.zig").clip(self, body, write.origin, write.value),
     };
 

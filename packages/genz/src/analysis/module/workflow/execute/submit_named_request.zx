@@ -1,18 +1,20 @@
-import { Request, Step } from "./operation"
+import { Step } from "./operation"
 
-export type Input = [Step, u8[]]
+export type Input = [u32, u8[]]
 
 export type Output = void
 
 export default function (in: Input, {
     $store
 }): Output {
-    const [step, function_name] = in
+    const [requested_id, function_name] = in
 
     $store.emission.operation = {
-        step,
+        step: Step.RequestedOpen,
+        requested_id,
         function_name,
-        request: Request.Done,
+        queued_ids: [],
+        queued_forms: [],
         uses_parallel: false,
         comparisons: [],
         scalars: [],

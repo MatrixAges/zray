@@ -1,17 +1,51 @@
-import type { SettlementRecord as Input } from "./model"
+import type { MarkColumns, ReadColumns } from "./columns"
+import type { SettlementRecord } from "./model"
+
+export type Input = {
+    settlement?: SettlementRecord,
+    marks?: MarkColumns,
+    reads?: ReadColumns
+}
 
 export type Output = Input
 
 export default function (in: Input): Output {
     const bytes: u8[] = []
     const words: u32[] = []
+    const flags: bool[] = []
+
+    const { settlement, marks, reads } = in
 
     return {
-        passed: {
-            callees: words.concat(in.passed.callees)[0],
-            guarantees:
-                in.passed.guarantees.map(levels => bytes.concat(levels)[0])[0]
+        settlement: match {
+            settlement == null => null,
+            _ => {
+                passed: {
+                    callees: words.concat(settlement.passed.callees)[0],
+                    guarantees: settlement.passed.guarantees.map(
+                        levels => bytes.concat(levels)[0]
+                    )[0]
+                },
+                levels: bytes.concat(settlement.levels)[0]
+            }
         },
-        levels: bytes.concat(in.levels)[0]
+        marks: match {
+            marks == null => null,
+            _ => {
+                output: flags.concat(marks.output)[0],
+                functions: words.concat(marks.functions)[0],
+                slots: words.concat(marks.slots)[0],
+                wants: bytes.concat(marks.wants)[0]
+            }
+        },
+        reads: match {
+            reads == null => null,
+            _ => {
+                kinds: bytes.concat(reads.kinds)[0],
+                functions: words.concat(reads.functions)[0],
+                slots: words.concat(reads.slots)[0],
+                values: bytes.concat(reads.values)[0]
+            }
+        }
     }
 }

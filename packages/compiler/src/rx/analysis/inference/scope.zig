@@ -42,10 +42,19 @@ pub fn read(graph: *Graph, rows: Storage.Slice, facts: []const []const u8, name:
     return readGenerated(graph, rows, facts, name, identifier, span);
 }
 
-pub fn check(graph: *Graph, rows: Storage.Slice, end: usize, binding: Binding, message: []const u8) zx.Error!void {
-    if (end == 0) return;
-    if (comptime generated) return checkGenerated(graph, rows, end, binding, message);
+pub fn publishResult(graph: *Graph, active: Storage.Slice, output: *Storage, allocator: std.mem.Allocator, binding: Binding) zx.Error!void {
+    const message = "flow result paths must not overlap; each visible Call target name must be unique";
 
+    if (comptime generated) {
+        return register(graph, columns(active), .{ .names = &.{binding.name}, .values = &.{@backingInt(binding.value)} }, &.{binding.span}, message, output, allocator, false);
+    }
+
+    if (bindings.isVoidSeed(graph, binding.value)) return;
+    try checkSeed(graph, active, active.len, binding, message);
+    try output.append(allocator, binding);
+}
+
+fn checkSeed(graph: *Graph, rows: Storage.Slice, end: usize, binding: Binding, message: []const u8) zx.Error!void {
     const names = rows.items(.name)[0..end];
     const values = rows.items(.value)[0..end];
 
@@ -62,14 +71,18 @@ pub fn publishParallel(graph: *Graph, active_scope: *Storage, allocator: std.mem
         for (0..saved.len) |index| {
             const binding = saved.get(index);
 
-            try check(graph, saved, index, binding, message);
+            try checkSeed(graph, saved, index, binding, message);
             try active_scope.append(allocator, binding);
         }
 
         return;
     }
 
-    try publishGenerated(graph, active_scope, allocator, saved, message);
+    if (saved.len == 0) return;
+
+    const incoming = columns(saved);
+
+    try register(graph, incoming, incoming, saved.items(.span), message, active_scope, allocator, true);
 }
 
 fn lookupSeed(graph: *Graph, rows: Storage.Slice, name: []const u8, span: zx.Span) zx.Error!?Graph.Id {
@@ -80,7 +93,7 @@ fn lookupSeed(graph: *Graph, rows: Storage.Slice, name: []const u8, span: zx.Spa
     errdefer candidates.deinit(allocator);
 
     for (rows.items(.name), rows.items(.value)) |path, value| {
-        if (!std.mem.eql(u8, path, name) or bindings.isVoid(graph, value)) continue;
+        if (!std.mem.eql(u8, path, name) or bindings.isVoidSeed(graph, value)) continue;
 
         if (selected) |previous| {
             if (candidates.items.len == 0) {
@@ -112,34 +125,18 @@ const Input = std.meta.Child(registration.Input);
 const Topology = std.meta.Child(@FieldType(Input, "topology"));
 const Active = std.meta.Child(@FieldType(Input, "active"));
 
-const Parallel = struct {
-    scope: *Storage,
-    allocator: std.mem.Allocator,
-};
-
-fn checkGenerated(graph: *Graph, rows: Storage.Slice, end: usize, binding: Binding, message: []const u8) zx.Error!void {
-    const active: Active = .{ .names = rows.items(.name)[0..end], .values = @ptrCast(rows.items(.value)[0..end]) };
-    const incoming: Active = .{ .names = &.{binding.name}, .values = &.{@backingInt(binding.value)} };
-
-    try register(graph, active, incoming, &.{binding.span}, message, null);
+fn columns(rows: Storage.Slice) Active {
+    return .{ .names = rows.items(.name), .values = @ptrCast(rows.items(.value)) };
 }
 
-fn publishGenerated(graph: *Graph, scope: *Storage, allocator: std.mem.Allocator, saved: Storage.Slice, message: []const u8) zx.Error!void {
-    if (saved.len == 0) return;
-
-    const active: Active = .{ .names = saved.items(.name), .values = @ptrCast(saved.items(.value)) };
-
-    try register(graph, active, active, saved.items(.span), message, .{ .scope = scope, .allocator = allocator });
-}
-
-fn register(graph: *Graph, active: Active, incoming: Active, spans: []const zx.Span, message: []const u8, batch: ?Parallel) zx.Error!void {
+fn register(graph: *Graph, active: Active, incoming: Active, spans: []const zx.Span, message: []const u8, output: *Storage, allocator: std.mem.Allocator, parallel: bool) zx.Error!void {
     const topology: Topology = .{ .graph = &binding_host.view(Topology, graph), .parents = graph.parents() };
 
     const input: Input = .{
         .topology = &topology,
         .active = &active,
         .incoming = &incoming,
-        .parallel = batch != null,
+        .parallel = parallel,
     };
 
     var buf: [2048]u8 = undefined;
@@ -159,18 +156,16 @@ fn register(graph: *Graph, active: Active, incoming: Active, spans: []const zx.S
         });
     }
 
-    if (batch) |out| {
-        const count: usize = @intCast(result.accepted);
+    const count: usize = @intCast(result.accepted);
 
-        try out.scope.ensureUnusedCapacity(out.allocator, count);
+    if (count != 0) {
+        const first = output.len;
 
-        for (0..count) |index| {
-            out.scope.appendAssumeCapacity(.{
-                .name = incoming.names[index],
-                .value = @fromBackingInt(incoming.values[index]),
-                .span = spans[index],
-            });
-        }
+        try output.resize(allocator, first + count);
+
+        @memcpy(output.items(.name)[first..], incoming.names[0..count]);
+        @memcpy(output.items(.value)[first..], @as([]const Graph.Id, @ptrCast(incoming.values[0..count])));
+        @memcpy(output.items(.span)[first..], spans[0..count]);
     }
 
     if (result.conflict_row) |row| {

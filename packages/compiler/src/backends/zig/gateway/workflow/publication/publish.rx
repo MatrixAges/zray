@@ -1,0 +1,23 @@
+<Module>
+    <Type from="model" as="Publication" />
+
+    <Args in={Publication.Input} out={Publication.Output} />
+
+    <Call fn="pack" in={$in.rendered} />
+
+    <Call
+        fn="modules"
+        in={{
+            existing: $in.existing,
+            facades: $in.facades,
+            generated: $ctx.pack
+        }}
+    />
+
+    <Return
+        value={{
+            entry: $ctx.pack.application,
+            modules: $ctx.modules
+        }}
+    />
+</Module>

@@ -7,13 +7,24 @@
         <If on={$in.cached}>
             <Call module="cached" />
 
-            <If on={$ctx.cached != null && $ctx.cached.pending_count != 0}>
-                <Call module="publish" in={$ctx.cached} />
+            <If on={$ctx.cached.length != 0}>
+                <Call
+                    module="publish"
+                    in={{
+                        count: $ctx.cached.length,
+                        positions: $ctx.cached
+                    }}
+                />
             </If>
         </If>
 
         <If on={!$in.cached}>
-            <Call module="publish" in={null} />
+            <Call
+                module="publish"
+                in={{
+                    count: $in.count
+                }}
+            />
         </If>
     </If>
 </Module>

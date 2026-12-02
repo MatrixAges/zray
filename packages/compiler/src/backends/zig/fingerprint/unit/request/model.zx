@@ -12,7 +12,6 @@ import type { NamedRows } from "memory"
 import type { MemberRows, Plan, TypePrefix, Unit } from "../../model"
 
 export type Entry = {
-    file: string,
     input_type: u32,
     output_type: u32,
     symbols: Symbols,
@@ -25,8 +24,8 @@ export type Entry = {
     stores: Stores,
     mode: StoreMode,
     type_only: bool,
-    entry_flags: u8[],
-    members: MemberRows
+    entry_flags: bool[],
+    members: MemberRows.Omit("names")
 }
 
 export type Value = {

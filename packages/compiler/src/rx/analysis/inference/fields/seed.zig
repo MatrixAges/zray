@@ -42,7 +42,7 @@ pub fn at(graph: *Graph, target: Graph.Id, root: Graph.Id, name: []const u8, spa
     const type_id = rows.items(.argument)[index];
     const type_kind = if (known) types.kinds.items[type_id] else 0;
     const type_argument = if (known) types.first.items[type_id] else 0;
-    const inferred = if (kind == .Object) Graph.Fields.viewFromValues(@ptrCast(rows.items(.members)[index])) else Graph.Fields.View{};
+    const inferred = if (kind == .Object) graph.mutableFields(rows.items(.members)[index]).view() else Graph.Fields.View{};
 
     const members: Members = if (known and type_kind == @backingInt(TypeKind.object)) object: {
         const length = types.second.items[type_id];
@@ -51,7 +51,7 @@ pub fn at(graph: *Graph, target: Graph.Id, root: Graph.Id, name: []const u8, spa
             .names = types.field_names.items[type_argument..][0..length],
             .values = types.field_types.items[type_argument..][0..length],
         };
-    } else .{ .names = inferred.names(), .values = @ptrCast(inferred.values()) };
+    } else .{ .names = inferred.names, .values = @ptrCast(inferred.values) };
 
     const receiver: Receiver = .{
         .kind = kind,

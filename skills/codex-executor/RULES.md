@@ -6,12 +6,12 @@ Shared operational, architecture, governance, verification, and response rules f
 
 ## 1. Execution Mode & Anti-Hang Safety Redlines
 
-- **Full-Delegation Mode**: You are authorized and expected to execute tasks end-to-end autonomously — code edits, debugging/reproducers, `zig build`, `bootstrap-stage`, single/full package tests (`zig build test`, `test-verification`), 3-stage self-compilation, cold benchmarks, governance audits, artifact cleanup, and wave documentation updates.
+- **Coding & Targeted Rework Scope**: You are authorized to execute assigned code migrations, refactors, and targeted debugging/builds inside your `--owns` scope, plus pre-exit static checks (`zig ast-check`, `zxc fmt --write`, `zxc lint`, `git diff --check`). **Wave closeout (manifest integration closeout, 3-stage self-compilation, cold benchmarks, artifact cleanup, and wave documentation) is owned directly by the Orchestrator (main session) and is NEVER delegated to Codex workers.**
 - **Bold End-to-End Subsystem Batching (No Merging, No Early Stop)**: Migrate ALL unblocked logic/state/orchestration in your enumerated subsystem targets **end-to-end into RX/ZX/`<Store>`** to achieve **genuine net Zig line reduction** BEFORE running narrow checks once at the end — NEVER chase "deleted `.zig` file count" by merging Zig into Zig, NEVER stop after shallow stubs, and NEVER re-run narrow generation after every 1–2 edits. Leave genuine cross-owner blockers untouched and report exact progress.
-- **Multi-Pass Parallel Accumulation Gate**: Do not run solo closeout after partial parallel passes; the Orchestrator resumes unfinished `-t <topic>` parallel slots across 2–3 passes until mega-batch volume lands before solo serial integration/verification.
-- **Parallel vs. Solo Heavy-Build Gate**:
-    - **During parallel waves (2–6 concurrent slots, per `CODEX_CONCURRENT` in `AGENTS.md`)**: ONLY edit code inside your `--owns` scope and BEFORE exiting run `zig ast-check` (on modified/new `.zig` files), per-file `zxc fmt --write "$f"` & `zxc lint "$f"` (on every modified/new `.rx`/`.zx` file outside `docs/`), and `git diff --check` so zero formatting or syntax lint issues leak into closeout. **NEVER** run full `zig build`, `bootstrap-stage`, `zig build test`, `test-verification`, 3-stage bootstraps, or benchmarks concurrently while other workers are active.
-    - **Solo (single active slot, after all parallel workers finish)**: Full builds, full test suites, bootstraps, cold benchmarks, and full-wave closeouts are allowed ONLY when running solo in an uncontended slot.
+- **Multi-Pass Parallel Accumulation Gate**: Do not attempt wave closeout inside a coding slot; the Orchestrator resumes/rotates `-t <topic>` parallel slots across passes until mega-batch volume lands, and then executes closeout directly in the main session.
+- **Parallel vs. Orchestrator Closeout Gate**:
+    - **During parallel coding waves (2–6 concurrent slots, per `CODEX_CONCURRENT` in `AGENTS.md`)**: ONLY edit code inside your `--owns` scope and BEFORE exiting run `zig ast-check` (on modified/new `.zig` files), per-file `zxc fmt --write "$f"` & `zxc lint "$f"` (on every modified/new `.rx`/`.zx` file outside `docs/`), and `git diff --check` so zero formatting or syntax lint issues leak into closeout. **NEVER** run full `zig build`, `bootstrap-stage`, `zig build test`, `test-verification`, 3-stage bootstraps, or benchmarks concurrently while other workers are active.
+    - **Closeout (main session, after all parallel workers finish)**: Full closeout builds, regression suites, 3-stage bootstraps, cold benchmarks, cleanup, and wave docs are executed directly by the Orchestrator in the main session with zero active Codex slots.
 - **Always Non-Resident (`ZXC_RESIDENT_GENERATOR=0`)**:
     - Set `export ZXC_RESIDENT_GENERATOR=0` before running any `zig`, `zxc`, or `zxc-bootstrap` command so no `--serve` daemon leaks.
 - **Process & Workspace Hygiene**:
@@ -48,11 +48,11 @@ Shared operational, architecture, governance, verification, and response rules f
 
 ---
 
-## 3. Tiered Solo Wave Closeout Checklists (Fast Iteration)
+## 3. Tiered Main-Agent Wave Closeout Checklists (Executed Directly by Orchestrator, Never Delegated)
 
-Unless the task brief explicitly requests Tier 2 Milestone Closeout (every 5th wave, e.g. Wave 137 -> 142 -> 147, or changes touching allocators/perf/`<Store>` runtime/ABI), default to **Section 3.1 (Tier 1 Fast-Track)** (`ZXC_RESIDENT_GENERATOR=0` always set).
+Every wave closeout is executed **directly by the Orchestrator (main session)**—never delegated to a Codex closeout worker. Unless milestone Tier 2 closeout applies (every 5th wave, e.g. Wave 137 -> 142 -> 147, or changes touching allocators/perf/`<Store>` runtime/ABI), default to **Section 3.1 (Tier 1 Fast-Track)** (`ZXC_RESIDENT_GENERATOR=0` always set).
 
-### 3.1 Tier 1 Fast-Track Solo Closeout (Default Normal Waves, ~3–5 min)
+### 3.1 Tier 1 Fast-Track Closeout (Default Normal Waves, ~3–5 min)
 
 1. **Static & Hygiene Checks**: `git diff --check`, `zig ast-check` on changed/new `.zig`, per-file `zxc fmt "$f" --check` & `zxc lint "$f"` (or `zxc fmt --write` if needed) outside `docs/`.
 2. **Governance & PoW Gate**: Run `python3 skills/codex-executor/scripts/audit_wave.py --base <BASE_SHA> --wave-gate --check-serve` and require `AUDIT=PASS POW=PASS`. Record exact `audit_wave.py` stats for `wave-NNN.md`.
@@ -66,7 +66,7 @@ Unless the task brief explicitly requests Tier 2 Milestone Closeout (every 5th w
 
 ### 3.2 Tier 2 Full Milestone Closeout (Every 5 Waves or Runtime/Perf Changes, 7 Steps)
 
-When assigned a Milestone closeout verification task (running solo, with baseline commit `<BASE_SHA>` and wave number `NNN`), execute all 7 steps sequentially with `export ZXC_RESIDENT_GENERATOR=0`:
+Executed directly by the Orchestrator (main session) with baseline commit `<BASE_SHA>` and wave number `NNN`, running all 7 steps sequentially with `export ZXC_RESIDENT_GENERATOR=0`:
 
 1. **Static & Lint Checks**:
     - `git diff --check`

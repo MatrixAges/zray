@@ -1,44 +1,22 @@
 <Module>
     <Type from="model" as="Walk" />
-    <Type from="../unification/model" as="Admission" />
-    <Type from="../unification/application/model" as="Application" />
+    <Type from="effect" as="Unification" />
 
-    <Args in={Walk.MergeInput} out={Walk.Diagnostic?} />
+    <Args in={Walk.MergeInput} out={void} />
 
-    <Call fn="merge_request" in={$in} />
+    <Store from="unification" as="unification" />
 
-    <Call module="prepare" in={$ctx.merge_request.prepare} />
+    <Call module="dispatch" in={$in} />
 
-    <Call fn="diagnose" in={$ctx.prepare.route} />
-
-    <If on={$ctx.diagnose != null}>
-        <Return value={$ctx.diagnose} />
+    <If on={$ctx.dispatch != null}>
+        <Call
+            fn="stage"
+            in={{
+                step: Unification.Step.Reject,
+                depth: $ctx.dispatch.depth,
+                message: $ctx.dispatch.message
+            }}
+            setter={[$store.unification.effect]}
+        />
     </If>
-
-    <If on={$ctx.prepare.route != Admission.Route.Same}>
-        <If on={$ctx.prepare.action == Application.Action.Adopt}>
-            <Call
-                module="commit"
-                in={{
-                    frame: $ctx.prepare,
-                    view: $in.view,
-                    members: $ctx.prepare.members
-                }}
-            />
-        </If>
-
-        <If on={$ctx.prepare.action != Application.Action.Adopt}>
-            <Call
-                module="run"
-                in={[
-                    $ctx.merge_request.walk,
-                    $ctx.prepare
-                ]}
-            />
-
-            <Return value={$ctx.run} />
-        </If>
-    </If>
-
-    <Return value={null} />
 </Module>

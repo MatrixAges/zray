@@ -126,9 +126,7 @@ pub const Walker = struct {
         const binding: Scope.Binding = .{ .name = name, .value = output, .span = span };
 
         try self.requests.bindings.append(graph.types.allocator, .{ .name = name, .value = output });
-        if (@import("../inference/bindings.zig").isVoid(graph, output)) return;
-        try Scope.check(graph, expression.bindings.slice(), expression.bindings.len, binding, "flow result paths must not overlap; each visible Call target name must be unique");
-        try outputs.append(expression.scope, binding);
+        try Scope.publishResult(graph, expression.bindings.slice(), outputs, expression.scope, binding);
     }
 };
 
@@ -624,7 +622,7 @@ pub const Solver = struct {
 
             self.view = .{
                 .graph = &self.topology.graph,
-                .parents = self.topology.parents,
+                .parents = graph.parents(),
                 .known = &self.topology.known,
                 .sources = @ptrCast(projections.items(.source)),
                 .values = @ptrCast(projections.items(.value)),
@@ -1121,7 +1119,7 @@ pub const Solver = struct {
                     .graph = &self.topology.graph,
                     .left = @ptrCast(edges.items(.value)),
                     .right = @ptrCast(edges.items(.expected)),
-                    .parents = self.topology.parents,
+                    .parents = graph.parents(),
                 };
 
                 self.validation = .{
@@ -1140,7 +1138,7 @@ pub const Solver = struct {
 
                 self.merge_view = .{
                     .graph = &self.topology.graph,
-                    .parents = self.topology.parents,
+                    .parents = self.graph.parents(),
                     .known = &self.topology.known,
                     .allowed = self.nodes.allowed,
                 };

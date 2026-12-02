@@ -6,16 +6,16 @@
     <If on={$in.ordered}>
         <Return
             value={{
-                order: Sources.Order.All,
-                stored: []
+                end: $in.count
             }}
         />
     </If>
 
     <Return
         value={{
-            order: Sources.Order.StoredDescending,
-            stored: $in.stored
+            end: $in.stored.length,
+            stored: $in.stored,
+            accounting: $in.accounting
         }}
     />
 </Module>

@@ -1,14 +1,17 @@
-import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import { astExpressionCount } from "../../../ast/rows/counts"
+import publishAstRows from "../../../ast/rows/publish"
 import recognize from "./endianness/recognize"
 import rows from "./endianness/rows"
 
 import type { Input } from "./endianness/model"
 
-export { AstPayloadOwnership, publishAstRows } from "ast_rows"
+export { AstPayloadOwnership } from "ast_rows"
 export { requireAllocation } from "memory"
+
+export { default as publishAstRows } from "../../../ast/rows/publish"
 
 export type Output = u32?
 
@@ -26,7 +29,7 @@ export default function (in: Input): Output {
 
     requireAllocation(folded.valid)
 
-    const published = publishAstRows(
+    const published = publishAstRows([
         in.writer,
         {
             expression: {
@@ -35,7 +38,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    )
+    ])
 
     return folded.root
 }

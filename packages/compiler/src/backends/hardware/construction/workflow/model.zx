@@ -1,7 +1,7 @@
 import type { Binding } from "../../../../verification/execution/parameter/model"
 import type {
+    Called,
     Diagnostic,
-    Entry as SymbolicProgram,
     Ports
 } from "../../../../verification/execution/program/model"
 import type { Node as ValueNode } from "../../../../verification/graph/selection/model"
@@ -121,7 +121,13 @@ export type Output = {
     outputs: Port[]
 }
 
-export type Program = SymbolicProgram
+export type Program = {
+    types: Ports,
+    inputs: Binding[],
+    output: u32,
+    layout: Layout,
+    model: Called
+}
 
 export type Result = {
     graph?: Output,

@@ -1,0 +1,19 @@
+import vectors from "./flow_vectors"
+
+import type { Flow, Flows as Input } from "./model"
+
+export type Output = Flow[]
+
+export default function (in: Input): Output {
+    const { source, digests, placements } = in
+
+    return in.flowed.map((shape, row) => ({
+        ...vectors({
+            source,
+            shape
+        }),
+        digest: digests[row],
+        slot: placements[row],
+        used: false
+    }))[0]
+}

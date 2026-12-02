@@ -22,7 +22,7 @@ pub const Options = struct {
 };
 
 pub const GatewaySource = struct { path: []const u8, node: rx.ast.Node };
-pub const Data = struct { gateway: ?GatewaySource = null, modules: []const rx.ModuleSource, stores: []const rx.ModuleSource, sources: []const rx.TextSource, functions: []const rx.TextSource };
+pub const Data = struct { gateway: ?GatewaySource = null, modules: []const rx.ModuleSource, stores: []const rx.ModuleSource, sources: []const rx.TextSource, functions: []const compiler.project.Source };
 
 pub const Result = struct {
     arena: std.heap.ArenaAllocator,
@@ -114,7 +114,7 @@ pub const State = struct {
 
     pub const Document = union(enum) {
         pending,
-        zx: rx.TextSource,
+        zx: compiler.project.Source,
         xml: struct { module: rx.ModuleSource, bytes: []const u8 },
     };
     fn collect(result: *Result, backing: std.mem.Allocator, options: *const Options) !?Data {
@@ -190,7 +190,7 @@ pub const State = struct {
                     input.reference_target = &target;
                 },
                 .Done => {
-                    if (input.issue) |issue| try options.writer.print("{s}: {s}\n", .{ issue.path, issue.message });
+                    if (input.diagnostic) |message| try options.writer.writeAll(message);
                     if (input.reference_failed) return error.InvalidSourceGraph;
 
                     return try state.finish(input.records orelse return null);
@@ -206,7 +206,7 @@ pub const State = struct {
         const modules = try allocator.alloc(rx.ModuleSource, selected.modules.len);
         const sources = try allocator.alloc(rx.TextSource, selected.modules.len);
         const stores = try allocator.alloc(rx.ModuleSource, selected.stores.len);
-        const functions = try allocator.alloc(rx.TextSource, selected.functions.len);
+        const functions = try allocator.alloc(compiler.project.Source, selected.functions.len);
 
         const parsed_gateway: ?GatewaySource = if (selected.gateway) |row| gateway: {
             const document = documents[@intCast(row)].xml.module;

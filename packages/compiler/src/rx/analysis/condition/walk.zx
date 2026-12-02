@@ -3,11 +3,11 @@ import { ExprKind } from "../../../zx/frontend/parser/expressions/state/model"
 import admit from "./admit"
 import { Action } from "./model"
 
-import type { Input, Output, Render } from "./model"
+import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
     const empty_borrowed: u8[][] = []
-    const empty_rendered: Render[] = []
+    const empty_rendered: u8[][] = []
     const empty_pending: u64[] = []
 
     const first = in.nodes[in.condition]
@@ -88,10 +88,7 @@ export default function (in: Input): Output {
                         if (fact.action == Action.Borrow) {
                             state.borrowed = state.borrowed.push(fact.view)[0]
                         } else if (fact.action == Action.Render) {
-                            state.rendered = state.rendered.push({
-                                node: fact.node,
-                                length: fact.length
-                            })[0]
+                            state.rendered = state.rendered.push(fact.view)[0]
                         }
                     }
                 }

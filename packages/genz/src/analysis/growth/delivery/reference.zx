@@ -1,7 +1,8 @@
-import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 
 import fresh from "../../../ast/fresh"
 import origin from "../../../ast/rows/origin"
+import publishAstRows from "../../../ast/rows/publish"
 import identifierRows from "../../aggregate/binding/identifier_rows"
 import { renewed_prefix } from "../const"
 
@@ -20,7 +21,7 @@ export default function (in: Input): Output {
         prefix: renewed_prefix
     })
 
-    const name = publishAstRows(
+    const name = publishAstRows([
         in,
         {
             fresh_name: {
@@ -28,9 +29,9 @@ export default function (in: Input): Output {
                 serial: next.serial
             }
         }
-    )
+    ])
 
-    const published = publishAstRows(
+    const published = publishAstRows([
         in,
         {
             expression: {
@@ -38,7 +39,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
     return {
         root: current.expression_base,

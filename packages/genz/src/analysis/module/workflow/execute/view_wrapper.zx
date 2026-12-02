@@ -1,0 +1,18 @@
+import type { Body, View, Wrapper as Output } from "./operation"
+
+export type Input = [Body, View?]
+
+export default function (in: Input): Output {
+    const [body, view] = in
+
+    return {
+        ...body.pick([
+            "name",
+            "parameters",
+            "return_type",
+            "inlined"
+        ]),
+        errors: view == null ? null : view.errors,
+        inferred: view == null ? false : view.inferred
+    }
+}

@@ -22,20 +22,10 @@ pub const State = struct {
     text: ?[]u8 = null,
     text_view: Text = undefined,
     bundle: ?compiler.zig.ModuleBundle = null,
-    store_memory: ?std.heap.ArenaAllocator = null,
-    initializers: []const compiler.zig.store_initializers.Initializer.Borrowed = &.{},
     paths: toolchain.Paths = undefined,
     native_project: project.Loaded = undefined,
     gateway: ?GatewayBuild = null,
-    fn closeStore(self: *State) void {
-        if (self.store_memory) |*scratch| scratch.deinit();
-
-        self.store_memory = null;
-        self.initializers = &.{};
-    }
     fn deinit(self: *State) void {
-        self.closeStore();
-
         if (self.bundle) |*bundle| {
             if (self.gateway != null) {
                 if (bundle.runner) |runner| self.context.allocator.free(runner);
@@ -44,7 +34,7 @@ pub const State = struct {
             bundle.deinit();
         }
 
-        if (self.gateway) |*build| build.deinit(self.context.allocator);
+        if (self.gateway) |*build| build.deinit();
         if (self.text) |text| self.context.allocator.free(text);
 
         self.type_output.deinit();
@@ -60,8 +50,7 @@ pub const State = struct {
     }
     fn reportFailure(self: *State, err: anyerror) !bool {
         if (err == error.OutOfMemory or err == error.Canceled) return err;
-
-        try self.writeDiagnostic(null, @errorName(err));
+        try self.context.writeOperationFailure(self.context.options.input, null, err);
 
         return false;
     }
@@ -151,11 +140,10 @@ fn execute(self: *State, allocator: std.mem.Allocator) !Outcome {
             .Text => input.text = try emitRxApplicationText(self),
             .Cache, .GatewayCache => self.cache = try compiler.zig.GenerationCache.initPersistent(context.allocator, context.io, step.generation_path.?, cache_digest),
             .Modules => input.valid = try emitRxApplicationModules(self),
-            .CollectInitializers => try collectRxInitializers(self),
-            .EmitInitializers => try emitRxInitializers(self),
-            .EmitState => try emitRxState(self),
+            .StoreModules => try emitStoreModules(self),
             .GatewayLoad => {
                 self.gateway = .{};
+
                 const analysis = step.gateway_analysis.?;
 
                 if (analysis.failure) |failure| return switch (failure) {
@@ -177,14 +165,18 @@ fn execute(self: *State, allocator: std.mem.Allocator) !Outcome {
                 input.valid = self.gateway.?.analyzed != null;
             },
             .GatewayLink => input.linked = try linkGatewayBuild(self),
-            .GatewayBind => try bindGatewayBuildRoutes(self),
-            .GatewaySources => try collectGatewayBuildSources(self),
             .GatewayServices => input.valid = try emitGatewayBuildServices(self),
-            .GatewayAssemble => try assembleGatewayBuild(self),
-            .GatewayEmpty => try assembleEmptyGatewayBuild(self),
-            .GatewayRunner => try attachGatewayRunner(self),
-            .ReportCache => try reportRxApplicationCache(self),
-            .Toolchain => input.valid = try resolveRxToolchain(self),
+            .GatewayAssemble => try assembleGatewayBuild(self, step.empty_gateway orelse false),
+            .ReportCache => try generation.reportGeneration(&self.cache.?, context),
+            .Toolchain => {
+                self.paths = toolchain.resolve(context.io, context.allocator, context.environment) catch |err| {
+                    if (err == error.OutOfMemory or err == error.Canceled) return err;
+
+                    input.toolchain_failure = @errorName(err);
+
+                    continue;
+                };
+            },
             .ResolveNative => try resolveRxNativeProject(self),
             .Backend => input.backend_status = try native.run(context, &self.bundle.?, &self.native_project, self.paths),
             .Done => return step.outcome.?,
@@ -270,39 +262,18 @@ fn emitRxApplicationModules(self: *State) !bool {
     return true;
 }
 
-fn collectRxInitializers(self: *State) !void {
+fn emitStoreModules(self: *State) !void {
     const prepared = &self.prepared.?;
+    const bundle = &self.bundle.?;
+    const cache = self.generationCache();
+    var scratch = std.heap.ArenaAllocator.init(bundle.arena.child_allocator);
 
-    self.store_memory = .init(self.bundle.?.arena.child_allocator);
-    self.initializers = try @import("rx_analysis").store.collectInitializers(self.store_memory.?.allocator(), prepared.store_definitions, &prepared.analysis.value.ir, &.{});
-}
+    defer scratch.deinit();
 
-fn emitRxInitializers(self: *State) !void {
-    try compiler.zig.store_initializers.append(&self.bundle.?, .{
-        .analysis = &self.prepared.?.analysis,
-        .borrowed_initializers = self.initializers,
-        .cache = self.generationCache(),
-    });
-}
+    const initializers = try @import("rx_analysis").store.collectInitializers(scratch.allocator(), prepared.store_definitions, &prepared.analysis.value.ir, &.{});
 
-fn emitRxState(self: *State) !void {
-    try compiler.zig.state.append(&self.bundle.?, .{
-        .analysis = &self.prepared.?.analysis,
-        .cache = self.generationCache(),
-    });
-
-    self.closeStore();
-}
-
-fn reportRxApplicationCache(self: *State) !void {
-    try generation.reportGeneration(&self.cache.?, self.context);
-}
-
-fn resolveRxToolchain(self: *State) !bool {
-    const context = self.context;
-    self.paths = toolchain.resolve(context.io, context.allocator, context.environment) catch |err| return self.reportFailure(err);
-
-    return true;
+    try compiler.zig.store_initializers.append(bundle, .{ .analysis = &prepared.analysis, .borrowed_initializers = initializers, .cache = cache });
+    try compiler.zig.state.append(bundle, .{ .analysis = &prepared.analysis, .cache = cache });
 }
 
 fn resolveRxNativeProject(self: *State) !void {
@@ -316,13 +287,9 @@ const GatewayBuild = struct {
     analyzed: ?library.Result = null,
     linked: ?compiler.library.Result = null,
     configuration: compiler.zig.gateway.Options = undefined,
-    sources: std.ArrayList(compiler.project.Source) = .empty,
     services: ?compiler.zig.LibraryBundle = null,
-    fn deinit(self: *GatewayBuild, allocator: std.mem.Allocator) void {
+    fn deinit(self: *GatewayBuild) void {
         if (self.services) |*services| services.deinit();
-
-        self.sources.deinit(allocator);
-
         if (self.linked) |*linked| linked.deinit();
         if (self.analyzed) |*analyzed| analyzed.deinit();
         if (self.documents) |*documents| documents.deinit();
@@ -347,11 +314,6 @@ fn linkGatewayBuild(self: *State) !bool {
 
     if (build.analyzed) |*analyzed| build.linked = try analyzed.link(self.context.allocator);
 
-    return build.linked != null;
-}
-
-fn bindGatewayBuildRoutes(self: *State) !void {
-    const build = &self.gateway.?;
     const definition = &build.documents.?.gateway_analysis.?.value.definition;
     const routes = try compiler.zig.gateway.bindRoutes(self.context.allocator, definition, if (build.linked) |*linked| linked.exports else &.{});
 
@@ -361,22 +323,21 @@ fn bindGatewayBuildRoutes(self: *State) !void {
         .max_header_bytes = definition.max_header_bytes,
         .max_body_bytes = definition.max_body_bytes,
     };
-}
 
-fn collectGatewayBuildSources(self: *State) !void {
-    const build = &self.gateway.?;
-
-    build.sources = try build.analyzed.?.collectSources(self.context.allocator);
+    return build.linked != null;
 }
 
 fn emitGatewayBuildServices(self: *State) !bool {
     const context = self.context;
     const options = &context.options;
     const build = &self.gateway.?;
+    var sources = try build.analyzed.?.collectSources(context.allocator);
+
+    defer sources.deinit(context.allocator);
 
     const emitted = try compiler.emitLibraryVerified(context.allocator, .{
         .io = context.io,
-        .sources = build.sources.items,
+        .sources = sources.items,
         .project = self.loaded.project,
         .generation_cache = if (options.cache) &self.cache.? else null,
         .solver = options.solver,
@@ -397,21 +358,15 @@ fn emitGatewayBuildServices(self: *State) !bool {
     return true;
 }
 
-fn assembleGatewayBuild(self: *State) !void {
+fn assembleGatewayBuild(self: *State, empty: bool) !void {
     const build = &self.gateway.?;
 
-    self.bundle = try compiler.zig.gateway.create(&build.linked.?, &build.services.?, build.configuration);
+    self.bundle = if (empty)
+        try compiler.zig.gateway.empty(self.context.allocator, build.configuration)
+
+    else
+        try compiler.zig.gateway.create(&build.linked.?, &build.services.?, build.configuration);
+
     build.services = null;
-
-    build.sources.deinit(self.context.allocator);
-
-    build.sources = .empty;
-}
-
-fn assembleEmptyGatewayBuild(self: *State) !void {
-    self.bundle = try compiler.zig.gateway.empty(self.context.allocator, self.gateway.?.configuration);
-}
-
-fn attachGatewayRunner(self: *State) !void {
     self.bundle.?.runner = try compiler.zig.host.gateway(self.context.allocator);
 }

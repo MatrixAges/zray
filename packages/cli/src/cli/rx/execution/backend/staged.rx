@@ -76,10 +76,35 @@
 
     <Call fn="pending_translation" in={$store.translation.history} />
 
+    <If on={$ctx.pending_translation != null}>
+        <Call fn="response_status" in={$ctx.pending_translation} />
+
+        <If on={$ctx.response_status != IO.Status.Success}>
+            <Return
+                value={{
+                    phase: Backend.Phase.Done,
+                    status: $ctx.response_status
+                }}
+            />
+        </If>
+
+        <Call
+            fn="../../../backend/diagnostics/render/report"
+            in={$ctx.pending_translation}
+        />
+
+        <Return
+            value={{
+                phase: Backend.Phase.ReportTranslation,
+                diagnostic: $ctx.report
+            }}
+        />
+    </If>
+
     <Return
         value={{
-            phase: Backend.Phase.ReportTranslation,
-            response: $ctx.pending_translation
+            phase: Backend.Phase.Done,
+            status: IO.Status.Failed
         }}
     />
 </Module>

@@ -246,37 +246,45 @@ const Generated = struct {
         } };
 
         const rule = @import("generated_analysis_publish_body");
-        const PublishInput = @typeInfo(@TypeOf(rule.executeValue)).@"fn".param_types[1].?;
+        const PublishInput = std.meta.Child(rule.Input);
         const native_modules = borrow.columns(std.meta.Child(@FieldType(PublishInput, "native_modules")), options.native_modules);
 
-        const published = rule.executeValue(arena.allocator(), .{
-            .body = borrow.borrow(@FieldType(PublishInput, "body"), output.body),
+        const input: PublishInput = .{
+            .analysis = borrow.pointer(@FieldType(PublishInput, "analysis"), output),
             .mode = @fromBackingInt(@backingInt(mode)),
             .file_name = parsed.file_name,
             .native_modules = &native_modules,
             .borrow_native_modules = options.borrow_native_modules,
-        }) catch |err| switch (@as(anyerror, err)) {
+        };
+
+        const published = borrow.invoke(rule.executeValue, arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
 
-        const body = body_publication.bodyView(published.body);
         const types = try extended(arena.allocator(), output, options);
 
-        if (mode == .Expression) return .{ .arena = arena, .value = .{ .expression = .{
-            .types = types,
-            .symbols = body.symbols,
-            .expressions = body.expressions,
-            .value = @fromBackingInt(output.value),
-        } } };
+        if (mode == .Expression) {
+            const value = published.expression.?;
+
+            return .{ .arena = arena, .value = .{ .expression = .{
+                .types = types,
+                .symbols = borrow.columns(ir.SymbolTable, value.symbols.*),
+                .expressions = borrow.columns(ir.ExpressionTable, value.expressions.*),
+                .value = @fromBackingInt(value.value),
+            } } };
+        }
+
+        const program = published.program.?;
+        const body = body_publication.bodyView(program.body);
 
         return .{ .arena = arena, .value = .{ .ir = .{
-            .file_name = published.file_name,
+            .file_name = program.file_name,
             .types = types,
-            .native_modules = borrow.view(ir.NativeModuleTable, published.native_modules),
-            .input_type = @fromBackingInt(output.input_type),
-            .output_type = @fromBackingInt(output.output_type),
-            .output_ownership = @fromBackingInt(@backingInt(output.output_ownership)),
+            .native_modules = borrow.view(ir.NativeModuleTable, program.native_modules),
+            .input_type = @fromBackingInt(program.input_type),
+            .output_type = @fromBackingInt(program.output_type),
+            .output_ownership = @fromBackingInt(@backingInt(program.output_ownership)),
             .symbols = body.symbols,
             .expressions = body.expressions,
             .body = body.control,

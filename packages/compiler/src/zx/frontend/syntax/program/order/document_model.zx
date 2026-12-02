@@ -1,5 +1,4 @@
 import type { Diagnostic } from "../../../lexer/model"
-import type { Span } from "../../../lexer/token_model"
 import type { Program } from "../../../parser/syntax/model"
 
 export type Source = {
@@ -7,39 +6,21 @@ export type Source = {
     source_text: string
 }
 
-export type SyntaxInput = {
+export type Input = {
     program: Program,
-    native?: NativeLexical
-}
-
-export type Input = SyntaxInput & {
     source: string,
     check?: bool
 }
 
-export type Parse = Source.Pick("source") & SyntaxInput
-
-export type Check = Parse.Pick("source", "program")
+export type Check = Source.Pick("source") & Input.Pick("program")
 
 export type Result = {
     formatted?: u8[],
     finding?: Diagnostic
 }
 
-export type NativeToken = {
-    span: Span
-}
-
-export type NativeLexical = {
-    tokens: NativeToken[],
-    comments: Span[]
-}
-
 export type Spacing = [u8[], Program]
 
-export type Syntax = {
+export type Parsed = Source & {
     program: Program,
-    raw_tokens?: Span[]
 }
-
-export type Parsed = Source & Syntax

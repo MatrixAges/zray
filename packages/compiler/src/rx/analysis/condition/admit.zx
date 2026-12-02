@@ -1,10 +1,13 @@
+import bytes from "std:bytes"
 import memory from "memory"
 
 import layout from "../../../zx/analysis/binding_path/layout"
+import write from "../../../zx/analysis/binding_path/write"
 import { ExprKind } from "../../../zx/frontend/parser/expressions/state/model"
 import rooted from "../inference/scope/rooted"
 import { Action } from "./model"
 
+import type { Path } from "../../../zx/analysis/binding_path/write"
 import type { Fact as Output, Scope } from "./model"
 
 export type Input = Scope & {
@@ -16,8 +19,6 @@ export default function (in: Input): Output {
 
     const skip: Output = {
         action: Action.Scan,
-        node,
-        length: 0,
         view: []
     }
 
@@ -36,16 +37,22 @@ export default function (in: Input): Output {
         return skip
     }
 
-    if (!path.contiguous) {
-        return {
-            action: Action.Render,
+    const rendered: Path? = match {
+        path.contiguous => null,
+        _ => write({
+            source: in.source,
+            nodes: in.nodes,
             node,
-            length: path.length,
-            view: []
-        }
+            force_render: true
+        })
     }
 
-    const view = memory.borrowU8Range(in.source, path.start, path.length)
+    const view = match {
+        path.contiguous =>
+            memory.borrowU8Range(bytes.fromText(in.source), path.start, path.length),
+        rendered != null => bytes.fromText(rendered.text),
+        _ => []
+    }
 
     if (!rooted({
         names: in.names,
@@ -56,9 +63,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        action: Action.Borrow,
-        node,
-        length: path.length,
+        action: path.contiguous ? Action.Borrow : Action.Render,
         view
     }
 }

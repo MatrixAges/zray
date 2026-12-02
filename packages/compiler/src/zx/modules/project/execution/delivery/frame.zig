@@ -13,6 +13,7 @@ const EffectSlot = if (@hasField(std.meta.Child(std.meta.Child(@FieldType(entry.
 const PublicationSlot = if (std.mem.eql(u8, EffectSlot, "store_0")) "store_1" else "store_0";
 const State = std.meta.Child(@FieldType(entry.zx_pending, EffectSlot));
 const Effect = std.meta.Child(State);
+const PackageLibrary = std.meta.Child(std.meta.Child(@FieldType(Effect, "compiled")));
 const Self = @This();
 
 const Item = union(enum) {
@@ -27,11 +28,11 @@ scope: Target.Scope = undefined,
 route: *RouteView,
 native: ?*const owner.NativeInterface = null,
 duplicate: ?zx.ast.Name = null,
-resolved: Target.Resolved = undefined,
 imported: owner.Imported = undefined,
 externals: []const External = &.{},
+packages: []const owner.Package = &.{},
+package_library: PackageLibrary = undefined,
 legacy_namespace: ?[]const u8 = null,
-allocator: std.mem.Allocator = undefined,
 store_0: @FieldType(entry.State, "store_0"),
 store_1: @FieldType(entry.State, "store_1"),
 snapshot: *Effect,
@@ -58,12 +59,18 @@ pub fn commit(frame: *Self, pending: anytype) zx.Error!void {
         .LoadNative => return binding.loadNative(frame, effect.native_row.?),
         .RestoreNative => return binding.restoreNative(frame, effect.native_row.?),
         .BindLegacy => return binding.bindLegacy(frame, effect.row.?, effect.name.?, effect.namespace),
-        .Resolve => {
-            frame.snapshot.* = effect.*;
+        .ReadPackage => {
+            const package = &frame.packages[@intCast(effect.row.?)];
 
-            try frame.resolvePackage();
+            frame.snapshot.* = effect.*;
+            frame.snapshot.entry = package.entry;
+
+            if (package.compiled) |library| {
+                frame.package_library = zx.columns.view(PackageLibrary, library);
+                frame.snapshot.compiled = &frame.package_library;
+            }
         },
-        .LoadLibrary => return binding.loadLibrary(frame),
+        .LoadLibrary => return binding.loadLibrary(frame, zx.columns.view(owner.compiled.Target, effect.compiled.?.*)),
     }
 
     @field(frame, EffectSlot).* = frame.snapshot;
@@ -96,19 +103,6 @@ fn publishRoute(self: *Self, result: anytype) void {
             };
         }
     }
-}
-
-fn resolvePackage(self: *Self) zx.Error!void {
-    const project = self.walk.project;
-    const path = project.units[self.active.index].path;
-    const memory: Target.Memory = .{ .source = self.allocator, .compiled = self.allocator };
-
-    self.resolved = switch (self.item) {
-        inline else => |item| try Target.resolveIndexed(memory, path, item.path, .Package, project.options, self.scope, null, project.reporter, item.span),
-    };
-
-    self.snapshot.path = if (self.resolved.target == .source) self.resolved.target.source else null;
-    self.snapshot.row = self.resolved.source_row;
 }
 
 fn reject(self: *Self, issue: anytype) error{InvalidSource}!void {
@@ -165,14 +159,15 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
 
         frame.scope = frame.active.packageScope(options.package_scopes, path);
         frame.externals = frame.scope.externals(options.externals);
+        frame.packages = frame.scope.dependencies(options.packages);
         const scoped = frame.scope.nativeInterfaces(options.native_interfaces);
 
-        frame.duplicate = switch (frame.item) {
+        switch (frame.item) {
             inline else => |item| try route.bind(project.arena.child_allocator, &frame.active.imported_names, options.internal_modules, scoped, frame.externals, item),
-        };
+        }
     }
 
-    const has_legacy = frame.duplicate == null and frame.externals.len != 0 and switch (frame.item) {
+    const has_legacy = frame.externals.len != 0 and switch (frame.item) {
         inline else => |item| item.kind == .function and item.nameCount() == 1,
     };
 
@@ -212,16 +207,21 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         });
     }
 
+    const package_names = zx.memory.borrowTextColumn("specifier", frame.packages);
+    const PackageRows = std.meta.Child(@FieldType(DeliveryInput, "packages"));
+
     const request: DeliveryInput = .{
         .signature = walk.phase == .signature,
         .exported = switch (frame.item) {
             inline else => |item| item.exported,
         },
         .completed = completed,
-        .route = if (completed == null and frame.duplicate == null) &route.input else null,
+        .route = if (completed == null) &route.input else null,
         .cached = project.semantic_cache != null,
         .legacy = if (has_legacy) &legacy else null,
         .file = if (completed == null) &file.input else null,
+        .packages = &.{ .items = zx.columns.pointer(@FieldType(PackageRows, "items"), &package_names), .length = package_names.count },
+        .package_root = project.options.root_dir,
         .depth = walk.cursor.depth,
         .function_import = switch (frame.item) {
             inline else => |item| item.kind == .function,
@@ -236,9 +236,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
     var buffer: [768]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, walk.paths.allocator());
 
-    frame.allocator = scratch.allocator();
-
-    return entry.executeIn(frame.allocator, &request, &frame) catch |err| switch (@as(anyerror, err)) {
+    return entry.executeIn(scratch.allocator(), &request, &frame) catch |err| switch (@as(anyerror, err)) {
         error.IntegerOverflow, error.Overflow => error.OutOfMemory,
         else => @import("../../../project.zig").executionError(err),
     };
@@ -383,8 +381,7 @@ pub const Delivery = struct {
             .output_type = @fromBackingInt(published.output_type),
         });
     }
-    pub fn loadLibrary(frame: *Frame) zx.Error!void {
-        const target = frame.resolved.target.compiled;
+    fn loadLibrary(frame: *Frame, target: owner.compiled.Target) zx.Error!void {
         const project = frame.walk.project;
 
         frame.imported = try project.loadCompiled(project.units[frame.active.index].path, target, frame.itemSpan());
@@ -456,7 +453,7 @@ pub const Delivery = struct {
     pub fn record(frame: *Frame, target: anytype) error{OutOfMemory}!void {
         const dependency: ModuleRecord.Target.Wire = switch (target.kind) {
             .Source => .{ .source = frame.sourceUnit(target.row.?).path },
-            .Compiled => .{ .compiled = frame.resolved.target.compiled },
+            .Compiled => .{ .compiled = zx.columns.view(owner.compiled.Target, target.compiled.?.*) },
             .Native => .native,
             .External => .external,
             .Intrinsic => .intrinsic,

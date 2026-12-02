@@ -1,4 +1,8 @@
-import type { Feedback } from "../../work/round/model"
+import type { Layout } from "../../summaries/model"
+import type { Input as CallGraph } from "../../topology/model"
+import type { Cursor as WorkCursor } from "../../work/model"
+import type { Buffers, Feedback, Source } from "../../work/round/model"
+import type { Phase } from "../model"
 import type { Kind } from "./effect"
 
 export enum Outcome {
@@ -9,21 +13,40 @@ export enum Outcome {
 
 export type Input = {
     following: bool,
-    recording: bool
+    recording: bool,
+    graph: CallGraph,
+    dispatch: Source.Omit("callers", "facts") & {
+        layout: Layout
+    }
 }
+
+export type Opening = Input.Pick("graph", "dispatch")
 
 export type Round = {
     kind: Kind,
-    exhausted: bool
+    exhausted: bool,
+    source: Source
 }
 
 export type Cursor = {
     kind: Kind,
+    phase: Phase,
+    source: Source,
+    workers: u64,
+    queue: Buffers,
+    cursor: WorkCursor,
+    following: bool,
     outcome: Outcome,
     feedback?: Feedback,
     running: bool
 }
 
+export type Step = {
+    cursor: Cursor,
+    callers: u64[]
+}
+
 export type Convergence = {
-    running: bool
+    running: bool,
+    source: Source
 }

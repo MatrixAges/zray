@@ -1,6 +1,5 @@
 const std = @import("std");
 const zx = @import("zx");
-pub const node = @import("node/root.zig");
 const Printing = @import("../render.zig");
 
 pub const Output = struct { types: zx.ir.TypeTable, id: zx.ir.TypeId };
@@ -9,7 +8,7 @@ pub fn gateway(allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
     const entry = @import("generated_gateway_host");
     const input: std.meta.Child(entry.Input) = .{};
 
-    return Printing.generatedChunks(allocator, entry, &input);
+    return Printing.generatedChunks(allocator, allocator, entry, &input, null);
 }
 
 pub fn cli(allocator: std.mem.Allocator, stateful: bool, output: Output) std.mem.Allocator.Error![]u8 {
@@ -30,7 +29,7 @@ fn renderProgram(allocator: std.mem.Allocator, comptime entry: type, stateful: b
         .output_type = @backingInt(output.id),
     };
 
-    return Printing.generatedChunks(allocator, entry, &input);
+    return Printing.generatedChunks(allocator, allocator, entry, &input, null);
 }
 
 pub const BootstrapEntries = struct {
@@ -43,45 +42,35 @@ pub const BootstrapEntries = struct {
 };
 
 pub fn reexports(allocator: std.mem.Allocator, module: []const u8, member: []const u8, names: []const []const u8) std.mem.Allocator.Error![]u8 {
-    return bindingSource(allocator, allocator, .{ .reexports = &.{ .module = module, .member = member, .names = names }, .bootstrap = null, .emit = null });
+    const input: Binding = .{ .reexports = &.{ .module = module, .member = member, .names = names }, .bootstrap = null, .emit = null };
+
+    return Printing.generatedChunks(allocator, allocator, bindings, &input, null);
 }
 
 pub fn bootstrapReexports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, entries: BootstrapEntries) std.mem.Allocator.Error![]u8 {
     if (comptime !@import("genz_options").generated_analysis) return @import("bindings_seed.zig").bootstrapReexports(allocator, workspace, entries);
 
     const Bootstrap = std.meta.Child(@typeInfo(@FieldType(Binding, "bootstrap")).optional.child);
-    const input = zx.columns.view(Bootstrap, entries);
+    const bootstrap = zx.columns.view(Bootstrap, entries);
+    const input: Binding = .{ .reexports = null, .bootstrap = &bootstrap, .emit = null };
 
-    return bindingSource(allocator, workspace, .{ .reexports = null, .bootstrap = &input, .emit = null });
+    return Printing.generatedChunks(allocator, workspace, bindings, &input, null);
 }
 
 pub fn result(allocator: std.mem.Allocator, emit: bool) std.mem.Allocator.Error![]u8 {
-    return bindingSource(allocator, allocator, .{ .reexports = null, .bootstrap = null, .emit = emit });
+    const input: Binding = .{ .reexports = null, .bootstrap = null, .emit = emit };
+
+    return Printing.generatedChunks(allocator, allocator, bindings, &input, null);
 }
 
 pub fn cAdapter(allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
-    return bindingSource(allocator, allocator, .{ .reexports = null, .bootstrap = null, .emit = null });
+    const input: Binding = .{ .reexports = null, .bootstrap = null, .emit = null };
+
+    return Printing.generatedChunks(allocator, allocator, bindings, &input, null);
 }
 
 const bindings = @import("generated_host_binding_source");
 const Binding = std.meta.Child(bindings.Input);
-
-fn bindingSource(allocator: std.mem.Allocator, workspace: std.mem.Allocator, input: Binding) std.mem.Allocator.Error![]u8 {
-    var arena = std.heap.ArenaAllocator.init(workspace);
-
-    defer arena.deinit();
-
-    const output = zx.columns.invoke(bindings.executeValue, arena.allocator(), &input) catch |err| return failure(err);
-
-    return Printing.chunkBytes(allocator, output orelse return error.OutOfMemory);
-}
-
-fn failure(err: anyerror) std.mem.Allocator.Error {
-    return switch (err) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-        else => @panic("invalid host binding AST"),
-    };
-}
 
 pub const library = struct {
     const entry = @import("generated_library_build");
@@ -113,17 +102,7 @@ pub const library = struct {
             .library_paths = options.library_paths,
         };
 
-        const output = zx.columns.invoke(entry.executeValue, workspace, &input) catch |err| return renderFailure(err);
-
-        if (output.status != .Ready) return error.UnknownModuleDependency;
-
-        return Printing.chunkBytes(allocator, output.chunks orelse return error.OutOfMemory);
-    }
-    fn renderFailure(err: anyerror) std.mem.Allocator.Error {
-        return switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-            else => @panic("invalid library build AST"),
-        };
+        return Printing.copyGeneratedChunks(allocator, workspace, entry, &input, error.UnknownModuleDependency);
     }
 };
 
@@ -147,12 +126,7 @@ pub const catalog = struct {
         const entry = @import("generated_host_catalog");
         const input = try zx.columns.pointers(entry.Input, arena.allocator(), modules);
 
-        const output = entry.executeValue(arena.allocator(), input) catch |err| return switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-            else => @panic("invalid host metadata AST"),
-        };
-
-        return Printing.chunkBytes(allocator, output orelse return error.OutOfMemory);
+        return Printing.copyGeneratedChunks(allocator, arena.allocator(), entry, input, null);
     }
 };
 
@@ -170,6 +144,37 @@ pub const resources = struct {
         const entry = @import("generated_host_resources");
         const input = zx.columns.view(std.meta.Child(entry.Input), options);
 
-        return Printing.generatedChunks(allocator, entry, &input);
+        return Printing.generatedChunks(allocator, allocator, entry, &input, null);
     }
+};
+
+pub const node = struct {
+    const scripts = @import("generated_node_host");
+    const Script = std.meta.Child(scripts.Input);
+    pub const context = source(.Context);
+    pub const runner = source(.Runner);
+    pub const enqueue = source(.Enqueue);
+    pub const task = source(.Task);
+
+    fn source(comptime part: @FieldType(Script, "part")) fn (std.mem.Allocator, bool) std.mem.Allocator.Error![]u8 {
+        return struct {
+            fn render(allocator: std.mem.Allocator, stateful: bool) std.mem.Allocator.Error![]u8 {
+                const input: Script = .{ .part = part, .stateful = stateful };
+
+                return Printing.generatedChunks(allocator, allocator, scripts, &input, null);
+            }
+        }.render;
+    }
+    pub const napi = struct {
+        pub const Error = std.mem.Allocator.Error || error{UnsupportedNodeType};
+
+        pub fn render(allocator: std.mem.Allocator, types: zx.ir.TypeTable, input_id: zx.ir.TypeId, output_id: zx.ir.TypeId) Error![]u8 {
+            const entry = @import("generated_node_napi");
+            const Input = std.meta.Child(entry.Input);
+            const table = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), types);
+            const input: Input = .{ .types = &table, .input = @backingInt(input_id), .output = @backingInt(output_id) };
+
+            return Printing.generatedChunks(allocator, allocator, entry, &input, error.UnsupportedNodeType);
+        }
+    };
 };

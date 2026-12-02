@@ -636,49 +636,38 @@ fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source
 
     project.options.source_index = registered orelse &project.unit_indices;
 
-    if (comptime generated_parser) {
-        const value = try signature_project.runGenerated(&project, entries, registered != null);
-
-        return .{ .arena = arena, .value = value };
-    }
-
     const count = switch (entries) {
         inline else => |items| items.len,
     };
 
     const modules = try owned.alloc(signature_project.Module, count);
 
-    for (modules, 0..) |*module, position| {
-        const selected: ?usize = switch (entries) {
-            .rows => |rows| if (rows[position] < units.len) @intCast(rows[position]) else null,
-            .paths => |names| lookup: {
-                const entry = names[position];
-                const path = if (registered != null) entry else try std.fs.path.resolve(owned, &.{ options.root_dir, entry });
-
-                break :lookup project.find(path);
-            },
-        };
-
-        const index = selected orelse return .{ .arena = arena, .value = .{ .diagnostic = signature_project.missing_entry } };
-
-        project.loadFrames(index, .signature) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
-
-            var issue = reporter.diagnostic.?;
-            issue.source_index = project.current_source;
-
+    if (comptime generated_parser) {
+        if (try signature_project.runGenerated(&project, entries, registered != null, modules)) |issue| {
             return .{ .arena = arena, .value = .{ .diagnostic = issue } };
-        };
+        }
+    } else {
+        for (modules, 0..) |*module, position| {
+            const selected: ?usize = switch (entries) {
+                .rows => |rows| if (rows[position] < units.len) @intCast(rows[position]) else null,
+                .paths => |names| lookup: {
+                    const entry = names[position];
+                    const path = if (registered != null) entry else try std.fs.path.resolve(owned, &.{ options.root_dir, entry });
 
-        module.* = .{
-            .path = units[index].path,
-            .source_row = index,
-            .signature = units[index].signature.?,
-            .type_imports = units[index].signature_aliases,
-            .function_imports = units[index].signature_imports,
-            .reexport_functions = units[index].signature_reexports,
-            .constant_imports = units[index].signature_constant_imports,
-        };
+                    break :lookup project.find(path);
+                },
+            };
+
+            const index = selected orelse return .{ .arena = arena, .value = .{ .diagnostic = signature_project.missing_entry } };
+
+            project.loadFrames(index, .signature) catch |err| {
+                if (err == error.OutOfMemory) return error.OutOfMemory;
+
+                return .{ .arena = arena, .value = .{ .diagnostic = signature_project.diagnostic(&project) } };
+            };
+
+            module.* = signature_project.Module.fromUnit(&units[index], index);
+        }
     }
 
     return .{ .arena = arena, .value = .{ .data = .{

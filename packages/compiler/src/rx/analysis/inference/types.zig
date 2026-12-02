@@ -64,7 +64,10 @@ pub fn init(memory: Memory, reporter: *zx.Reporter, existing: zx.ir.TypeTable) z
 }
 
 pub fn mutableFields(self: *const Self, column: []const u32) Fields {
-    return Fields.fromValues(&self.field_buffers, @ptrCast(column));
+    return if (column.len == 0) .{} else .{
+        .buffer = self.field_buffers.getPtr(@ptrCast(column.ptr)).?,
+        .len = column.len,
+    };
 }
 
 pub const add = Nodes.append;
@@ -182,11 +185,11 @@ pub fn shape(self: *const Self, id: Id) Shape {
 }
 
 pub fn shapeAt(self: *const Self, index: usize) Shape {
-    return Nodes.shape(self.nodes.slice(), index);
+    return Nodes.shape(self, self.nodes.slice(), index);
 }
 
 pub fn nodeAt(self: *const Self, index: usize) Node {
-    return Nodes.get(self.nodes.slice(), index);
+    return Nodes.get(self, self.nodes.slice(), index);
 }
 
 pub fn setShape(self: *Self, index: usize, value: Shape) void {
@@ -322,21 +325,18 @@ pub fn OptionalTopology(comptime Request: type) type {
         graph: View,
         types: OptionalTypes,
         known: std.meta.Child(@FieldType(Request, "known")),
-        parents: []u32,
-        pub fn bind(self: *@This(), graph: *const Self) void {
-            const rows = graph.nodes.slice();
-            const kinds: []const Nodes.Kind = rows.items(.kind);
+        pub fn bind(self: *@This(), source: *const Self) void {
+            const rows = source.nodes.slice();
 
-            self.bindTypes(graph);
+            self.bindTypes(source);
+
+            self.known = source.knownView(@TypeOf(self.known));
 
             self.graph = .{
-                .kinds = zx.columns.slice(@FieldType(View, "kinds"), kinds),
+                .kinds = zx.columns.slice(@FieldType(View, "kinds"), @as([]const Nodes.Kind, rows.items(.kind))),
                 .arguments = rows.items(.argument),
                 .types = &self.types,
             };
-
-            self.known = graph.knownView(@TypeOf(self.known));
-            self.parents = graph.parents();
         }
 
         pub fn bindTypes(self: *@This(), graph: *const Self) void {
@@ -349,152 +349,74 @@ pub const Fields = struct {
     const Graph = Self;
     const Storage = @This();
     pub const Member = struct { name: []const u8, value: Graph.Id };
-    pub const Buffers = std.AutoHashMapUnmanaged([*]const Graph.Id, [*]u8);
-    const Name = []const u8;
-    const Header = extern struct { capacity: u32, published: u32 };
-    const row_bytes = @sizeOf(Name) + @sizeOf(Graph.Id);
+    const Table = std.MultiArrayList(Member);
+    const Buffer = struct { rows: Table.Slice, published: usize };
+    pub const Buffers = std.AutoHashMapUnmanaged([*]const Graph.Id, Buffer);
 
-    pub const Layout = struct {
-        prefix: u64,
-        capacity: u64,
-        published: u64,
-    };
     pub const View = struct {
-        bytes: [*]const u8 = undefined,
+        names: []const []const u8 = &.{},
+        values: []const Graph.Id = &.{},
         len: usize = 0,
-        pub fn names(self: View) []const []const u8 {
-            if (self.len == 0) return &.{};
-
-            const start = self.bytes - @as(usize, self.header().capacity) * @sizeOf(Name);
-
-            return @as([*]const Name, @ptrCast(@alignCast(start)))[0..self.len];
-        }
-
-        pub fn values(self: View) []const Graph.Id {
-            if (self.len == 0) return &.{};
-
-            return @as([*]const Graph.Id, @ptrCast(@alignCast(self.bytes + @sizeOf(Header))))[0..self.len];
-        }
         pub fn copyTo(self: View, destination: Storage) void {
-            @memcpy(destination.nameColumn()[0..self.len], self.names());
-            @memcpy(destination.valueColumn()[0..self.len], self.values());
-        }
-        pub fn at(self: View, index: usize) Member {
-            return .{ .name = self.names()[index], .value = self.values()[index] };
+            const columns = destination.buffer.?.rows;
+
+            @memcpy(columns.items(.name)[0..self.len], self.names);
+            @memcpy(columns.items(.value)[0..self.len], self.values);
         }
 
-        fn header(self: View) *const Header {
-            return @ptrCast(@alignCast(self.bytes));
+        pub fn at(self: View, index: usize) Member {
+            return .{ .name = self.names[index], .value = self.values[index] };
         }
     };
-    bytes: [*]u8 = undefined,
+    buffer: ?*Buffer = null,
     len: usize = 0,
     pub fn initRows(buffers: *Buffers, allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error!Storage {
-        const fields = try allocate(buffers, allocator, count, count);
-
-        if (count != 0) fields.header().published = @intCast(count);
-
-        return fields;
-    }
-
-    pub fn layout(fields: anytype) Layout {
-        const header_value = if (fields.len == 0) Header{ .capacity = 0, .published = 0 } else fields.header().*;
-
-        return .{
-            .prefix = fields.len,
-            .capacity = header_value.capacity,
-            .published = header_value.published,
-        };
+        return grow(buffers, allocator, .{}, count, count);
     }
     pub fn grow(buffers: *Buffers, allocator: std.mem.Allocator, existing: Storage, count: usize, capacity: ?usize) std.mem.Allocator.Error!Storage {
         if (capacity) |size| {
-            const next = try allocate(buffers, allocator, count, size);
+            if (size == 0) return .{};
 
-            if (existing.len != 0) existing.copyTo(next);
-            if (count != 0) next.header().published = @intCast(count);
+            const before = existing.view();
 
-            return next;
+            _ = std.math.cast(u32, size) orelse return error.OutOfMemory;
+            _ = std.math.mul(usize, size, @sizeOf(Member)) catch return error.OutOfMemory;
+            var table: Table = .empty;
+
+            try table.setCapacity(allocator, size);
+
+            errdefer table.deinit(allocator);
+
+            table.len = size;
+
+            const rows = table.slice();
+            const slot = try buffers.getOrPut(allocator, rows.items(.value).ptr);
+
+            slot.value_ptr.* = .{ .rows = rows, .published = count };
+            const result: Storage = .{ .buffer = slot.value_ptr, .len = count };
+
+            if (before.len != 0) before.copyTo(result);
+
+            return result;
         }
 
-        var resized = existing;
+        existing.buffer.?.published = count;
 
-        resized.len = count;
-
-        if (count != 0) resized.header().published = @intCast(count);
-
-        return resized;
-    }
-    fn allocate(buffers: *Buffers, allocator: std.mem.Allocator, count: usize, capacity: usize) std.mem.Allocator.Error!Storage {
-        if (capacity == 0) return .{};
-
-        const reserved = std.math.cast(u32, capacity) orelse return error.OutOfMemory;
-        const rows = std.math.mul(usize, capacity, row_bytes) catch return error.OutOfMemory;
-        const size = std.math.add(usize, rows, @sizeOf(Header)) catch return error.OutOfMemory;
-        const storage = try allocator.alignedAlloc(u8, .of(Name), size);
-        const fields: Storage = .{ .bytes = storage.ptr + capacity * @sizeOf(Name), .len = count };
-
-        fields.header().capacity = reserved;
-
-        try buffers.put(allocator, fields.valuePtr(), fields.bytes);
-
-        return fields;
-    }
-
-    /// Reconstruct a read-only descriptor from the complete value column of this layout.
-    pub fn viewFromValues(column: []const Graph.Id) View {
-        if (column.len == 0) return .{};
-
-        const data: [*]const u8 = @ptrCast(column.ptr);
-
-        return .{ .bytes = data - @sizeOf(Header), .len = column.len };
-    }
-    pub fn fromValues(buffers: *const Buffers, column: []const Graph.Id) Storage {
-        if (column.len == 0) return .{};
-
-        return .{ .bytes = buffers.get(column.ptr).?, .len = column.len };
+        return .{ .buffer = existing.buffer, .len = count };
     }
 
     pub fn view(self: Storage) View {
-        return .{ .bytes = self.bytes, .len = self.len };
-    }
-    pub fn names(self: Storage) []const []const u8 {
-        return self.nameColumn();
-    }
+        const buffer = self.buffer orelse return .{};
 
-    pub fn values(self: Storage) []const Graph.Id {
-        return self.valueColumn();
+        return .{
+            .names = buffer.rows.items(.name)[0..self.len],
+            .values = buffer.rows.items(.value)[0..self.len],
+            .len = self.len,
+        };
     }
 
     pub fn set(self: Storage, index: usize, name: []const u8, value: Graph.Id) void {
-        self.nameColumn()[index] = name;
-        self.valueColumn()[index] = value;
-    }
-
-    pub fn copyTo(self: Storage, destination: Storage) void {
-        @memcpy(destination.nameColumn()[0..self.len], self.names());
-        @memcpy(destination.valueColumn()[0..self.len], self.values());
-    }
-
-    pub fn nameColumn(self: Storage) []Name {
-        if (self.len == 0) return &.{};
-
-        const start = self.bytes - @as(usize, self.header().capacity) * @sizeOf(Name);
-
-        return @as([*]Name, @ptrCast(@alignCast(start)))[0..self.len];
-    }
-
-    pub fn valueColumn(self: Storage) []Graph.Id {
-        if (self.len == 0) return &.{};
-
-        return self.valuePtr()[0..self.len];
-    }
-
-    fn valuePtr(self: Storage) [*]Graph.Id {
-        return @ptrCast(@alignCast(self.bytes + @sizeOf(Header)));
-    }
-
-    fn header(self: Storage) *Header {
-        return @ptrCast(@alignCast(self.bytes));
+        self.buffer.?.rows.set(index, .{ .name = name, .value = value });
     }
 };
 
@@ -561,25 +483,13 @@ const Unification = struct {
 
         work.bind();
 
-        var arena = std.heap.ArenaAllocator.init(graph.scratch);
-
-        defer arena.deinit();
-
-        var buffer: [512]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-        const result = rule.executeIn(scratch.allocator(), &.{
+        try execution.run(rule, graph.scratch, &.{
             .left = @backingInt(left),
             .right = @backingInt(right),
             .forest = &work.forest,
             .view = &work.view,
             .depth = 0,
-        }, &work) catch |err| return switch (@as(anyerror, err)) {
-            error.Overflow, error.IntegerOverflow => error.OutOfMemory,
-            else => @import("frontend").project.executionError(err),
-        };
-
-        if (result) |issue| return graph.reporter.fail(if (issue.depth) .unsupported else .type_mismatch, span, issue.message);
+        }, &work, @import("frontend").project.executionError);
     }
     pub fn commit(self: *Unification, pending: rule.zx_pending) zx.Error!void {
         const effect = pending.store_0 orelse return;
@@ -587,19 +497,19 @@ const Unification = struct {
         const reply = self.reply;
 
         switch (effect.step) {
+            .Reject => return graph.reporter.fail(if (effect.depth.?) .unsupported else .type_mismatch, self.span, effect.message.?),
             .ReadAlignment => {
-                reply.left_names = effect.existing_names orelse Fields.viewFromValues(@ptrCast(effect.existing_values.?)).names();
-                reply.field_names = Fields.viewFromValues(@ptrCast(effect.incoming_values.?)).names();
+                reply.left_names = effect.existing_names orelse graph.mutableFields(effect.existing_values.?).view().names;
+                reply.field_names = graph.mutableFields(effect.incoming_values.?).view().names;
             },
             .DescribeFields => {
                 const left = graph.mutableFields(effect.existing_values.?);
-                const right = Fields.viewFromValues(@ptrCast(effect.incoming_values.?));
-                const layout = Fields.layout(left);
-                reply.field_names = right.names();
-                reply.field_values = @ptrCast(right.values());
-                reply.prefix = layout.prefix;
-                reply.field_capacity = layout.capacity;
-                reply.published = layout.published;
+                const right = graph.mutableFields(effect.incoming_values.?).view();
+                reply.field_names = right.names;
+                reply.field_values = @ptrCast(right.values);
+                reply.prefix = left.len;
+                reply.field_capacity = if (left.buffer) |buffer| buffer.rows.len else 0;
+                reply.published = if (left.buffer) |buffer| buffer.published else 0;
             },
             .PublishFields => {
                 const left = graph.mutableFields(effect.existing_values.?);
@@ -633,7 +543,7 @@ const Unification = struct {
         }
     }
     fn publishFields(graph: *Self, left: Fields, length: u64, reserved: ?u64, additions: anytype) std.mem.Allocator.Error![]const Id {
-        if (length == left.len) return left.values();
+        if (length == left.len) return left.view().values;
 
         const capacity = if (reserved) |size| std.math.cast(usize, size) orelse return error.OutOfMemory else null;
         const published = try Fields.grow(&graph.field_buffers, graph.allocator, left, @intCast(length), capacity);
@@ -642,7 +552,7 @@ const Unification = struct {
             published.set(@intCast(item.position), item.name, @fromBackingInt(item.value));
         }
 
-        return published.values();
+        return published.view().values;
     }
 };
 
@@ -784,22 +694,15 @@ pub const FieldAccess = struct {
         members: Members = undefined,
         fn prepare(self: *Frame, previous: ?*const View.Extent) View.Summary {
             const summary = View.describe(self.graph, self.root_id, previous);
-            const view = View.columns(self.graph, self.root_id, summary);
             self.receiver = zx.columns.view(Receiver, summary);
-            self.members = zx.columns.view(Members, view);
-
-            const layout: Graph.Fields.Layout = if (summary.mode == .Inferred)
-                Graph.Fields.layout(Graph.Fields.viewFromValues(@ptrCast(view.values)))
-
-            else
-                .{ .prefix = 0, .capacity = 0, .published = 0 };
+            self.members = zx.columns.view(Members, summary);
 
             self.site = .{
                 .receiver = &self.receiver,
                 .members = &self.members,
-                .prefix = layout.prefix,
-                .capacity = layout.capacity,
-                .published = layout.published,
+                .prefix = summary.prefix,
+                .capacity = summary.capacity,
+                .published = summary.published,
             };
 
             return summary;
@@ -827,21 +730,10 @@ pub const FieldAccess = struct {
         var reply = execution.snapshot(std.meta.Child(Store), .{ .object_step = .AddNode, .id = 0, .ready = false });
         var store: Store = &reply;
         var host: Host = .{ .frame = &frame, .reply = &reply, .store_0 = &store };
-        var arena = std.heap.ArenaAllocator.init(graph.scratch);
-
-        defer arena.deinit();
-
-        var bytes: [512]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&bytes, arena.allocator());
-
-        const outcome = rule.executeIn(scratch.allocator(), &input, &host) catch |err| return switch (@as(anyerror, err)) {
-            error.Overflow, error.IntegerOverflow => error.OutOfMemory,
-            else => @import("frontend").project.executionError(err),
-        };
+        const outcome = try execution.run(rule, graph.scratch, &input, &host, @import("frontend").project.executionError);
 
         return @fromBackingInt(outcome);
     }
-
     pub fn apply(frame: *Frame, effect: anytype, reply: anytype) zx.Error!void {
         switch (effect.object_step) {
             .AddNode => reply.id = @backingInt(try frame.graph.add(.unknown, frame.span)),
@@ -897,26 +789,31 @@ pub const FieldAccess = struct {
     }
     pub const View = struct {
         const entry = @import("generated_rx_object_view");
-        const ViewSelf = @This();
         const ViewInput = std.meta.Child(entry.Input);
         const TypeRows = std.meta.Child(@FieldType(ViewInput, "types"));
         const Summary = @typeInfo(@TypeOf(entry.executeValue(undefined, undefined))).error_union.payload;
         pub const Mode = @FieldType(Summary, "mode");
         const Extent = std.meta.Child(std.meta.Child(@FieldType(ViewInput, "previous")));
 
-        mode: Mode,
-        names: []const []const u8 = &.{},
-        values: []const u32 = &.{},
         pub fn describe(graph: *const Graph, root_id: Graph.Id, previous: ?*const Extent) Summary {
             const index = @backingInt(root_id);
             const rows = graph.nodes.slice();
+            const kind = rows.items(.kind)[index];
             const types = zx.columns.view(TypeRows, graph.types.items.view());
+            const inferred = if (kind == .Object) graph.mutableFields(rows.items(.members)[index]) else Fields{};
+            const columns = inferred.view();
 
             const input: ViewInput = .{
-                .kind = rows.items(.kind)[index],
+                .kind = kind,
                 .argument = rows.items(.argument)[index],
                 .restricted = rows.items(.allowed)[index] != null,
-                .inferred_count = rows.items(.members)[index].len,
+                .inferred_count = columns.len,
+                .inferred = if (inferred.buffer) |buffer| &.{
+                    .names = columns.names,
+                    .values = @ptrCast(columns.values),
+                    .capacity = buffer.rows.len,
+                    .published = buffer.published,
+                } else null,
                 .types = &types,
                 .previous = previous,
             };
@@ -924,22 +821,6 @@ pub const FieldAccess = struct {
             var scratch = std.heap.FixedBufferAllocator.init(&.{});
 
             return entry.executeValue(scratch.allocator(), &input) catch unreachable;
-        }
-        pub fn read(graph: *const Graph, root_id: Graph.Id) ViewSelf {
-            return columns(graph, root_id, describe(graph, root_id, null));
-        }
-        fn columns(graph: *const Graph, root_id: Graph.Id, summary: Summary) ViewSelf {
-            return if (summary.mode == .Inferred) inferred(graph, root_id) else .{
-                .mode = summary.mode,
-                .names = summary.names,
-                .values = summary.values,
-            };
-        }
-        pub fn inferred(graph: *const Graph, root_id: Graph.Id) ViewSelf {
-            const members = graph.nodes.items(.members)[@backingInt(root_id)];
-            const fields = Graph.Fields.viewFromValues(@ptrCast(members));
-
-            return .{ .mode = .Inferred, .names = fields.names(), .values = members };
         }
     };
 
@@ -1106,7 +987,7 @@ pub const Resolution = struct {
         return frame.graph.reporter.fail(tag, frame.rows.items(.span)[node], message);
     }
     fn prepareConstruction(frame: *Cursor, node: u32, object: bool) void {
-        const names = if (object) Graph.Fields.viewFromValues(@ptrCast(frame.rows.items(.members)[node])).names() else &.{};
+        const names = if (object) frame.graph.mutableFields(frame.rows.items(.members)[node]).view().names else &.{};
 
         frame.base = zx.ir.TypeTable.borrow(Table, frame.graph.types.items.view());
         frame.payload = .{ .names = names };
@@ -1162,7 +1043,7 @@ fn queryOptional(graph: *Self, source: Id, mode: @FieldType(QueryInput, "mode"),
     topology.bind(graph);
 
     const input: QueryInput = .{
-        .view = &.{ .graph = &topology.graph, .known = &topology.known, .parents = topology.parents, .allowed = graph.nodes.items(.allowed) },
+        .view = &.{ .graph = &topology.graph, .known = &topology.known, .parents = graph.parents(), .allowed = graph.nodes.items(.allowed) },
         .mode = mode,
         .value = @backingInt(source),
     };

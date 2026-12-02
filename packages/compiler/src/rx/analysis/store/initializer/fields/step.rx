@@ -35,18 +35,32 @@
         ]}
     />
 
-    <Call
-        fn="../stage"
-        in={{
-            step: Effect.Step.Compile,
-            index: $in.row,
-            position: $in.position,
-            name: $ctx.attributes.first ?? [],
-            value: $ctx.attributes.second ?? [],
-            link: !$in.invalid_link
-        }}
-        setter={[$store.initializer.effect]}
-    />
+    <Task name="compiled_field" out={$ctx.read_field}>
+        <Call
+            fn="../stage"
+            in={{
+                step: Effect.Step.Compile,
+                index: $in.row,
+                name: $ctx.attributes.first ?? [],
+                value: $ctx.attributes.second ?? []
+            }}
+            setter={[$store.initializer.effect]}
+        />
+
+        <Call fn="../read_field" in={$store.initializer.effect} />
+    </Task>
+
+    <If on={$ctx.task.compiled_field.valid}>
+        <Call
+            fn="../stage"
+            in={{
+                step: Effect.Step.PublishField,
+                position: $in.position,
+                link: !$in.invalid_link
+            }}
+            setter={[$store.initializer.effect]}
+        />
+    </If>
 
     <Call fn="../read_field" in={$store.initializer.effect} />
 

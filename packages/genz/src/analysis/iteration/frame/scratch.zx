@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
-import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
@@ -10,6 +9,7 @@ import method from "../../../ast/context/method"
 import text from "../../../ast/context/text"
 import collect from "../../../ast/rows/collect_spans"
 import origin from "../../../ast/rows/origin"
+import publishAstRows from "../../../ast/rows/publish"
 import publish from "../../../ast/statements/publish_basic"
 import { ExpressionsKind } from "../../../printer/model/expressions"
 import { StatementsKind } from "../../../printer/model/statements"
@@ -50,7 +50,7 @@ export default function (in: Input): Output {
 
     requireAllocation(reset.state.valid)
 
-    const published = ast.publishAstRows(
+    const published = publishAstRows([
         writer,
         {
             expression: {
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    )
+    ])
 
     const discard = unpackSpan(publish([
         writer,

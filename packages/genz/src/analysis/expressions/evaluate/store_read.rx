@@ -58,16 +58,13 @@
     </If>
 
     <Call
-        fn="../read/represented"
+        module="../read/convert_represented"
         in={{
-            ...$in.pick([
-                "frame",
-                "writer",
-                "type_id"
-            ]),
+            source: $in.conversion,
+            type_id: $in.type_id,
             value: $ctx.store_observe
         }}
     />
 
-    <Return value={$ctx.represented} />
+    <Return value={$ctx.convert_represented} />
 </Module>

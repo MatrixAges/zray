@@ -1,11 +1,13 @@
 <Module>
     <Type from="model" as="Cache" />
 
-    <Args in={Cache.Request} out={void} />
+    <Args in={Cache.Request} out={bool} />
 
     <Call fn="start_cursor" in={$in} />
 
     <Loop on={$in.running}>
         <Call module="advance" />
     </Loop>
+
+    <Return value={$ctx.advance.position == $in.count} />
 </Module>

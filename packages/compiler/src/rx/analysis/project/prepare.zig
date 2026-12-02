@@ -70,7 +70,7 @@ pub fn loadSignatures(allocator: std.mem.Allocator, backing: std.mem.Allocator, 
 
     defer store_memory.deinit();
 
-    var state: ModulePreparation.State = .{
+    var state: ModulePreparation = .{
         .loader = &loader,
         .store_memory = &store_memory,
         .modules = modules,
@@ -320,88 +320,80 @@ pub const CallInputs = struct {
 };
 
 const ModulePreparation = struct {
+    const Self = @This();
     const Error = Loader.Error;
+    const entry = if (generated) @import("generated_rx_prepare_modules") else void;
+    const Slot = if (generated) std.meta.Child(@FieldType(entry.zx_pending, "store_0")) else void;
 
-    pub const State = struct {
-        loader: *Loader,
-        store_memory: *std.heap.ArenaAllocator,
-        modules: []const rx.ModuleSource,
-        registered: []const []const Graph.Edge,
-        definitions: []const Store.Definition,
-        plans: []Module,
-        local_calls: []bool,
-        pub fn load(self: *const State) Error!void {
-            if (comptime generated) {
-                const entry = @import("generated_rx_prepare_modules");
-                const Command = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+    loader: *Loader,
+    store_memory: *std.heap.ArenaAllocator,
+    modules: []const rx.ModuleSource,
+    registered: []const []const Graph.Edge,
+    definitions: []const Store.Definition,
+    plans: []Module,
+    local_calls: []bool,
+    store_0: if (generated) *Slot else void = undefined,
+    pub fn load(self: *Self) Error!void {
+        if (comptime generated) {
+            const initial: std.meta.Child(Slot) = .{ .step = .Begin, .row = 0 };
+            var command: Slot = &initial;
+            self.store_0 = &command;
 
-                const Host = struct {
-                    state: *const State,
-                    store_0: *Command,
-                    pub fn commit(host: *@This(), pending: entry.zx_pending) Error!void {
-                        const command = pending.store_0 orelse return;
-                        const row: usize = @intCast(command.row);
-
-                        switch (command.step) {
-                            .Begin => try beginPreparedModule(host.state, row),
-                            .Stores => try prepareModuleStores(host.state, row),
-                            .Flow => try prepareModuleFlow(host.state, row),
-                            .Imports => try prepareModuleImports(host.state, row),
-                            .Publish => try publishPreparedModule(host.state, row),
-                        }
-                    }
-                };
-
-                const initial: std.meta.Child(Command) = .{ .step = .Begin, .row = 0 };
-                var command: Command = &initial;
-                var host: Host = .{ .state = self, .store_0 = &command };
-                var arena = std.heap.ArenaAllocator.init(self.store_memory.child_allocator);
-
-                defer arena.deinit();
-
-                var buffer: [512]u8 = undefined;
-                var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-                return entry.executeIn(scratch.allocator(), &.{
-                    .row = 0,
-                    .count = self.modules.len,
-                }, &host) catch |err| return loadError(err);
-            }
-
-            for (0..self.modules.len) |row| {
-                try beginPreparedModule(self, row);
-                try prepareModuleStores(self, row);
-                try prepareModuleFlow(self, row);
-                try prepareModuleImports(self, row);
-                try publishPreparedModule(self, row);
-            }
+            return @import("../project.zig").execution.run(entry, self.store_memory.child_allocator, &.{
+                .row = 0,
+                .count = self.modules.len,
+                .has_stores = self.definitions.len != 0,
+            }, self, loadError);
         }
-    };
-    fn beginPreparedModule(self: *const State, index: usize) std.mem.Allocator.Error!void {
-        const loader = self.loader;
 
-        if (self.definitions.len != 0 and !self.store_memory.reset(.retain_capacity)) return error.OutOfMemory;
+        for (0..self.modules.len) |row| {
+            self.beginPreparedModule(row);
+
+            if (self.definitions.len != 0) try self.prepareModuleStores(row);
+            try self.prepareModuleFlow(row);
+            try self.prepareModuleImports(row);
+            try self.publishPreparedModule(row);
+        }
+    }
+    pub fn commit(self: *Self, pending: if (generated) entry.zx_pending else void) Error!void {
+        const command = pending.store_0 orelse return;
+        const row: usize = @intCast(command.row);
+
+        switch (command.step) {
+            .Begin => self.beginPreparedModule(row),
+            .Stores => try self.prepareModuleStores(row),
+            .Flow => try self.prepareModuleFlow(row),
+            .Imports => try self.prepareModuleImports(row),
+            .Publish => try self.publishPreparedModule(row),
+        }
+    }
+
+    fn beginPreparedModule(self: *const Self, index: usize) void {
+        const loader = self.loader;
 
         loader.owner = self.modules[index].path;
         loader.references = .{ .edges = self.registered[index] };
         loader.calls = .empty;
+        loader.stores = .{};
         loader.local_calls = true;
         loader.arguments = .empty;
         loader.plan = .{};
         loader.deferred_shortcut = false;
     }
 
-    fn prepareModuleStores(self: *const State, index: usize) Error!void {
+    fn prepareModuleStores(self: *const Self, index: usize) Error!void {
         const loader = self.loader;
+
+        if (!self.store_memory.reset(.retain_capacity)) return error.OutOfMemory;
 
         loader.stores = try StoreReferences.resolve(loader.allocator, self.store_memory.allocator(), self.modules[index], loader.references.edges, loader.signatures.graph.sources, self.definitions, &loader.issue);
     }
 
-    fn prepareModuleFlow(self: *const State, index: usize) Error!void {
+    fn prepareModuleFlow(self: *const Self, index: usize) Error!void {
         self.plans[index].plan = try self.loader.moduleBody(self.modules[index]);
     }
 
-    fn prepareModuleImports(self: *const State, index: usize) Error!void {
+    fn prepareModuleImports(self: *const Self, index: usize) Error!void {
         const loader = self.loader;
         const types = loader.project.context.types;
         const imports = try TypeImports.collect(loader.allocator, loader.allocator, self.modules[index], loader.references.edges, loader.signatures, types.kinds, &loader.issue);
@@ -409,7 +401,7 @@ const ModulePreparation = struct {
         plan.type_imports = imports.types;
         plan.value_imports = imports.values;
     }
-    fn publishPreparedModule(self: *const State, index: usize) std.mem.Allocator.Error!void {
+    fn publishPreparedModule(self: *const Self, index: usize) std.mem.Allocator.Error!void {
         const loader = self.loader;
 
         try loader.inputs.publish(self.modules.len, index, loader.arguments.items);
@@ -424,7 +416,6 @@ const ModulePreparation = struct {
 
 const InvocationPreparation = struct {
     const availability = @import("../call.zig").SeedAdmission;
-    const wrapper = Libraries;
     const result_names = @import("../call.zig").result_name;
     const void_type = @import("zx").ir.Scalar.void;
     const Error = Loader.Error;
@@ -446,12 +437,13 @@ const InvocationPreparation = struct {
     const Catalog = if (generated) std.meta.Child(@FieldType(Resolution, "instances")) else void;
     const CompiledMembers = if (generated) std.meta.Child(@FieldType(CompiledView, "members")) else void;
     const CompiledAdmission = if (generated) std.meta.Child(@FieldType(CompiledView, "admission")) else void;
+    const CompiledMember = if (generated) std.meta.Child(std.meta.Child(@FieldType(CompiledAdmission, "member"))) else void;
     const CompiledCheck = if (generated) std.meta.Child(@FieldType(CompiledView, "check")) else void;
     const SignatureView = if (generated) std.meta.Child(@FieldType(Input, "signatures")) else void;
     const SourceRanges = if (generated) std.meta.Child(@FieldType(SignatureView, "sources")) else void;
     const MembersView = if (generated) std.meta.Child(@FieldType(SignatureView, "members")) else void;
     const Member = std.meta.Elem(@FieldType(@FieldType(frontend.project.signature_project.Module, "signature"), "members"));
-    const MemberColumns = struct { names: memory.ListColumn, kinds: memory.ListColumn, stores: memory.ListColumn };
+    const member_fields = .{ .names = "name", .kinds = "kind", .stores = "has_store" };
 
     pub const Invocation = struct {
         loader: *Loader,
@@ -476,14 +468,15 @@ const InvocationPreparation = struct {
         catalog_instances: if (generated) memory.TextColumn else void = undefined,
         catalog_artifacts: if (generated) memory.TextColumn else void = undefined,
         compiled_members: CompiledMembers = undefined,
-        compiled_admission: CompiledAdmission = undefined,
+        compiled_admission: CompiledAdmission = if (generated) .{ .member = null, .setter = false } else {},
+        compiled_member: CompiledMember = undefined,
         compiled_check: CompiledCheck = undefined,
         compiled_names: if (generated) memory.TextColumn else void = undefined,
         signature_view: SignatureView = undefined,
         sources: SourceRanges = undefined,
         type_only: if (generated) memory.ReadColumn else void = undefined,
         members: MembersView = undefined,
-        member_columns: if (generated) MemberColumns else void = undefined,
+        member_columns: if (generated) memory.ListFields(member_fields) else void = undefined,
         snapshot: Effect = if (generated) @import("../project.zig").execution.snapshot(Effect, .{ .step = .Begin }) else {},
         store: StoreState = undefined,
         store_0: if (generated) *StoreState else void = undefined,
@@ -549,7 +542,10 @@ const InvocationPreparation = struct {
                     state.snapshot = effect.*;
                     state.snapshot.flag = findLibrary(state, effect.index.?);
                 },
-                .LinkLibrary => try linkLibrary(state, effect.index.?),
+                .LinkLibrary => {
+                    state.snapshot = effect.*;
+                    state.snapshot.flag = try linkLibrary(state, effect.index.?);
+                },
                 .ReadMembers => readLibraryMembers(state, effect.index.?, effect.edge.?),
                 .SelectMember => selectLibraryMember(state, effect.index.?, effect.member.?),
                 .RejectLibrary => {
@@ -565,21 +561,24 @@ const InvocationPreparation = struct {
                 .Publish => {
                     const call = effect.publication.?;
                     state.snapshot = effect.*;
-                    state.snapshot.port_type = try publishCall(state, call.edge.?, call.route, call.callee, call.module, call.signature, call.member);
+                    state.snapshot.port_type = try publishCall(state, call.edge.?, call.route, call.callee, call.module, call.signature, call.member, call.ports);
                 },
                 .ReadPrevious => {
                     const row = effect.previous.?.call.?;
                     const previous = state.loader.calls.get(row);
-                    const attr = previous.name_source;
+
                     state.snapshot = effect.*;
-                    state.snapshot.name = attr.value;
-                    state.snapshot.flag = std.mem.eql(u8, attr.name, "fn");
+                    state.snapshot.previous_attribute = std.mem.asBytes(previous.name_source);
                     state.snapshot.port_type = if (previous.callee == .signature) @backingInt(previous.callee.signature.output_type) else null;
                 },
-                .PublishPrevious => try publishPrevious(state, effect.name.?),
+                .PublishPrevious => {
+                    const loader = state.loader;
+                    const value = try loader.allocator.dupe(u8, effect.name.?);
+
+                    try installPrevious(loader, loader.calls.len - 1, value);
+                },
             }
         }
-
         pub fn view(self: *Invocation) *const Input {
             self.store = &self.snapshot;
             self.store_0 = &self.store;
@@ -590,20 +589,11 @@ const InvocationPreparation = struct {
 
             self.sources = .{ .zx_count = signatures.graph.sources.zx_count, .rx_end = signatures.graph.sources.rx_end };
             self.type_only = memory.borrowNestedColumn(bool, &.{ "signature", "type_only" }, signatures.modules);
-            const member_path = &.{ "signature", "members" };
+            self.member_columns = memory.borrowListFields(&.{ "signature", "members" }, member_fields, signatures.modules);
 
-            self.member_columns = .{
-                .names = memory.borrowListPath([]const u8, member_path, &.{"name"}, signatures.modules),
-                .kinds = memory.borrowListPath(Member.Kind, member_path, &.{"kind"}, signatures.modules),
-                .stores = memory.borrowListPath(bool, member_path, &.{"has_store"}, signatures.modules),
-            };
+            self.member_columns.fill(&self.members);
 
-            self.members = .{
-                .names = @ptrCast(&self.member_columns.names),
-                .kinds = @ptrCast(&self.member_columns.kinds),
-                .stores = @ptrCast(&self.member_columns.stores),
-                .callable = @backingInt(Member.Kind.callable),
-            };
+            self.members.callable = @backingInt(Member.Kind.callable);
 
             self.signature_view = .{
                 .indices = @ptrCast(signatures.indices),
@@ -732,7 +722,7 @@ const InvocationPreparation = struct {
             const route = availability.seed(facts);
             const name = if (route == .NamedSource) @import("../call.zig").result_name.resolveCall(state.attributes.function.?.*).name else "";
             const callee = availability.seedCallee(loader.signatures, route, facts, name);
-            const input_type = try publishCall(&state, row, route, callee.callee, callee.module, callee.signature, callee.member);
+            const input_type = try publishCall(&state, row, route, callee.callee, callee.module, callee.signature, callee.member, {});
 
             loader.local_calls = loader.local_calls and (route == .Source or route == .NamedSource);
 
@@ -761,13 +751,15 @@ const InvocationPreparation = struct {
 
         return true;
     }
-    fn linkLibrary(state: *Invocation, index: u64) Error!void {
+    fn linkLibrary(state: *Invocation, index: u64) Error!bool {
         const loader = state.loader;
 
         state.compiled.binding = loader.libraries.link(&loader.project, @intCast(index)) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => return libraryError(state, .Unlinked),
+            else => return false,
         };
+
+        return true;
     }
     fn readLibraryMembers(state: *Invocation, index: u64, row: u64) void {
         const loader = state.loader;
@@ -778,25 +770,21 @@ const InvocationPreparation = struct {
     }
     fn selectLibraryMember(state: *Invocation, index: u64, row: u64) void {
         const exported = &state.loader.project.compiled_libraries[@intCast(index)].exports[@intCast(row)];
-
         state.compiled.export_row = exported;
+        const binding = state.compiled.binding;
 
-        if (comptime generated) {
-            const binding = state.compiled.binding;
+        const member = if (exported.function) |id| selected: {
+            state.compiled_member = Libraries.bindMember(CompiledMember, id, &binding.functions);
 
-            state.compiled_admission = wrapper.facts(CompiledAdmission, exported.function, &binding.functions, state.setter != null);
+            break :selected &state.compiled_member;
+        } else null;
 
-            state.compiled_check = .{
-                .words = binding.checked,
-                .function = if (exported.function) |function| @backingInt(function) else 0,
-            };
-        }
-    }
+        state.compiled_admission = .{ .member = member, .setter = state.setter != null };
 
-    fn libraryError(state: *const Invocation, status: wrapper.Status) Error {
-        const issue = wrapper.rejection(status);
-
-        return state.loader.fail(state.attributes.module.?.value_location, issue.code, issue.message);
+        state.compiled_check = .{
+            .words = binding.checked,
+            .function = if (exported.function) |id| @backingInt(id) else 0,
+        };
     }
     fn validateLibraryWords(state: *Invocation, verified_prefix: bool, index: u64, word: u64, first: ?u64) Error!void {
         try validateLibrary(state, verified_prefix);
@@ -831,7 +819,7 @@ const InvocationPreparation = struct {
             .ambient_store = state.loader.project.context.stores.len != 0,
         };
     }
-    fn publishCall(state: *Invocation, row: u64, route: Route, kind: CalleeRoute, module_row: ?u64, signature: ?u64, member: ?u64) Error!?u32 {
+    fn publishCall(state: *Invocation, row: u64, route: Route, kind: CalleeRoute, module_row: ?u64, signature: ?u64, member: ?u64, ports: if (generated) @FieldType(Publication, "ports") else void) Error!?u32 {
         const loader = state.loader;
         const index = loader.calls.len;
         const attributes = state.attributes;
@@ -840,7 +828,10 @@ const InvocationPreparation = struct {
 
         const callee: Callee = switch (route) {
             .Source, .AuthorizedSource, .NamedSource => try loadSource(state, edge.location, route == .NamedSource, kind, module_row, signature, member),
-            .Compiled => if (comptime generated) .{ .signature = state.compiled.ports() } else unreachable,
+            .Compiled => if (comptime generated) .{ .signature = .{
+                .input_type = @fromBackingInt(ports.?.input_type),
+                .output_type = @fromBackingInt(ports.?.output_type),
+            } } else unreachable,
             .NamedSetter => if (comptime generated) unreachable else return loader.fail(attributes.function.?.value_location, "capability", "a named Call cannot grant a Store setter"),
             .NamedTarget => if (comptime generated) unreachable else return loader.fail(attributes.function.?.value_location, "module", "a qualified Call.fn requires a ZX source module"),
             .Native => if (comptime generated) unreachable else return loader.fail(edge.location, "module", "native and standard imports must use the interface registry"),
@@ -886,11 +877,6 @@ const InvocationPreparation = struct {
             .MissingStore => if (comptime generated) unreachable else loader.fail(location, "capability", "a Call.setter target must declare its second parameter as { $store }"),
             .Unused => unreachable,
         };
-    }
-    fn publishPrevious(state: *Invocation, value: []const u8) std.mem.Allocator.Error!void {
-        const owned = try state.loader.allocator.dupe(u8, value);
-
-        try installPrevious(state.loader, state.loader.calls.len - 1, owned);
     }
 
     const PreviousResult = struct { name: ?[]const u8, output_type: ?u32 = null };
@@ -1152,6 +1138,13 @@ pub const Declarations = struct {
             else => unreachable,
         };
 
+        if (comptime kind == .Store) {
+            if (plan.failure) |issue| return work.fail(attribute(issue.at).value_location, issue.message);
+            try work.publishPlanned(plan.entries);
+
+            return;
+        }
+
         for (plan.entries) |row| {
             switch (kind) {
                 .Arguments => try work.append(@ptrCast(@alignCast(row.node.ptr)), .{
@@ -1159,8 +1152,7 @@ pub const Declarations = struct {
                     .second = attribute(row.second.?),
                 }),
                 .TypeImport => try work.publishPlanned(row.imports.?),
-                .Store => try work.publishPlanned(row.bindings.?),
-                .Field => unreachable,
+                .Store, .Field => unreachable,
             }
         }
 
@@ -1169,8 +1161,7 @@ pub const Declarations = struct {
 
             switch (kind) {
                 .TypeImport => return work.fail(at, failure.message),
-                .Store => return work.fail(at.value_location, failure.message),
-                .Arguments, .Field => unreachable,
+                .Arguments, .Store, .Field => unreachable,
             }
         }
     }

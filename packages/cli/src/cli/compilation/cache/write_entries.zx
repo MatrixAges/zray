@@ -1,3 +1,5 @@
+import readField from "core/column_view/referenced_bytes"
+
 import { Operation } from "./model"
 
 import type { Effect, WriteWalk } from "./model"
@@ -9,8 +11,13 @@ export type Output = WriteWalk
 export default function (in: Input): Output {
     const { dirty, index, is_native } = in
 
+    const flag = readField({
+        column: dirty,
+        index
+    })
+
     const pending: Effect? = match {
-        dirty[index] => {
+        flag[0] != 0 => {
             operation: Operation.Save,
             is_native,
             index

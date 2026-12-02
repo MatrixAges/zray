@@ -1,0 +1,19 @@
+export type Input = bool[]
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const flags: u8[] = []
+
+    return loop({
+        index: 0,
+        flags
+    }, {
+        while: state => state.index < in.length,
+        next: state => {
+            state.flags = state.flags.push(in[state.index] ? 1 : 0)[0]
+            state.index += 1
+        },
+        return: state => state.flags
+    })
+}

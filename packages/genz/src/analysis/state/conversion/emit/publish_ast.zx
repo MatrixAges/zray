@@ -1,8 +1,8 @@
-import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import effects from "../../../../ast/rows/effects"
+import publishAstRows from "../../../../ast/rows/publish"
 import publishSpan from "../../../../ast/statements/publish_span"
 
 import type { PublishAst as Input, Published as Output } from "./execute_model"
@@ -14,7 +14,7 @@ export default function (in: Input): Output {
 
     requireAllocation(output.valid)
 
-    const published_expressions = ast.publishAstRows(
+    const published_expressions = publishAstRows([
         writer,
         {
             expression: {
@@ -23,9 +23,9 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    )
+    ])
 
-    const published_statements = ast.publishAstRows(
+    const published_statements = publishAstRows([
         writer,
         {
             statement: {
@@ -34,9 +34,9 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Selected
             }
         }
-    )
+    ])
 
-    const published_storage = ast.publishAstRows(
+    const published_storage = publishAstRows([
         writer,
         {
             statement: {
@@ -45,7 +45,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Hoisted
             }
         }
-    )
+    ])
 
     const binding = publishSpan({
         writer,
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
         ownership: AstPayloadOwnership.Selected
     })
 
-    const published_fields = ast.publishAstRows(
+    const published_fields = publishAstRows([
         writer,
         {
             effects: effects([
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
                 borrow_text: true
             }
         }
-    )
+    ])
 
     return {
         root: output.root,

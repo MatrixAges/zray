@@ -1,5 +1,7 @@
 import { observe, Operation, PathKind } from "snapshot_host"
 
+import classify from "../../../observation/classification"
+
 export type Input = string
 
 export type Output = bool
@@ -12,13 +14,18 @@ export default function (in: Input): Output {
         path: value
     })
 
+    const classified = classify({
+        observed: result,
+        follow_symlinks: true
+    })
+
     const checked = match {
-        result.failure != null => observe({
+        classified.failure != null => observe({
             operation: Operation.ReportFailure,
-            failure: result.failure
-        }),
-        _ => result
+            failure: classified.failure
+        }).kind,
+        _ => classified.kind
     }
 
-    return checked.kind == PathKind.File
+    return checked == PathKind.File
 }

@@ -52,11 +52,11 @@
     />
 
     <Call
-        fn="stage"
+        module="check_calls"
         in={{
-            step: Effect.Step.CheckCalls
+            row: 0,
+            count: $store.task.effect.call_count
         }}
-        setter={[$store.task.effect]}
     />
 
     <Call
@@ -114,6 +114,8 @@
         setter={[$store.task.effect]}
     />
 
+    <Call module="check_purity" />
+
     <Call
         fn="stage"
         in={{
@@ -122,13 +124,15 @@
         setter={[$store.task.effect]}
     />
 
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.Validate
-        }}
-        setter={[$store.task.effect]}
-    />
+    <If on={$in.verify_internal}>
+        <Call
+            fn="stage"
+            in={{
+                step: Effect.Step.Validate
+            }}
+            setter={[$store.task.effect]}
+        />
+    </If>
 
     <Call
         fn="stage"

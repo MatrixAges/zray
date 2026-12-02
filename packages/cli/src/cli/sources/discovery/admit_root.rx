@@ -1,0 +1,45 @@
+<Module>
+    <Type from="model" as="Discovery" />
+    <Type from="../../scopes/source_status" as="Scope" />
+
+    <Args in={Discovery.Root} out={Scope.Decision} />
+
+    <If on={$in.registration != null}>
+        <Call
+            module="../../observation/add"
+            in={{
+                registration: $in.registration,
+                path: $in.path,
+                directory_entries: false,
+                backend_input: false
+            }}
+        />
+    </If>
+
+    <Call
+        module="../../scopes/scoped_source"
+        in={{
+            registration: $in.registration,
+            path: $in.path,
+            roots: $in.scope_roots,
+            windows: $in.windows
+        }}
+    />
+
+    <If on={$ctx.scoped_source != Scope.Decision.Valid}>
+        <Return value={$ctx.scoped_source} />
+    </If>
+
+    <If on={$in.registration != null && !$in.recorded}>
+        <Call
+            module="../../observation/register_file"
+            in={{
+                registration: $in.registration,
+                path: $in.path,
+                bytes: $in.source
+            }}
+        />
+    </If>
+
+    <Return value={$ctx.scoped_source} />
+</Module>

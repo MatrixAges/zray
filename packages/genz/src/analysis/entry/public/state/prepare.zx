@@ -2,12 +2,11 @@ import { requireAllocation } from "memory"
 
 import identifier from "../../../../ast/context/identifier"
 import initialize from "../../../../ast/context/initialize"
-import fieldColumns from "../field_columns"
 
+import type { FieldRows } from "ast_rows"
 import type { Input as Bases } from "../../../../ast/context/model"
 import type { Columns as Expressions } from "../../../../ast/expressions/model"
 import type { Columns as Fields } from "../../../../ast/fields/model"
-import type { Input as FieldRows } from "../field_columns"
 
 export type Input = {
     parameters: FieldRows,
@@ -23,7 +22,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const parameters = fieldColumns(in.parameters)
+    const parameters = in.parameters
     const arguments: u32[] = []
 
     const prepared = loop({

@@ -4,6 +4,7 @@ import type { Input as Loop } from "./model"
 export type Input = Loop.Pick(
     "frame",
     "writer",
+    "conversion",
     "expressions",
     "ownership_facts",
     "state_active",
@@ -16,6 +17,7 @@ export default function (in: Input): Output {
     return {
         lower: in.frame,
         writer: in.writer,
+        conversion: in.conversion.state,
         types: in.ownership_facts.types,
         table: in.expressions,
         selected: in.ownership_facts.selected,

@@ -73,15 +73,23 @@ pub fn publishAstRows(writer: *const Ast.AstWriter, publication: *const Ast.AstP
     }
 
     if (publication.expression) |rows| {
-        try appendExpressionRows(self, rows.source, rows.forms, rows.ownership, rows.details);
+        if (rows.arms) |arms| plain.appendArms(self.allocator, &self.builder.nodes.arm_columns, arms) catch |err| return failure(err);
+
+        if (rows.forms) |forms| {
+            const source = view.join(rows.source.*, forms.*);
+
+            try appendExpression(self, &source, rows.details, rows.ownership);
+        } else try appendExpression(self, rows.source, rows.details, rows.ownership);
     }
 
     if (publication.statement) |rows| {
-        try appendStatementRows(self, rows.source, rows.variables, rows.ownership, rows.scopes);
+        if (rows.basic) |source| try appendStatementRows(self, source, rows.ownership);
+        if (rows.extended) |source| try appendStatementRows(self, source, rows.ownership);
     }
 
     if (publication.body) |rows| {
-        try appendStatementRows(self, rows.source, rows.variables, rows.ownership, rows.scopes);
+        if (rows.basic) |source| try appendStatementRows(self, source, rows.ownership);
+        if (rows.extended) |source| try appendStatementRows(self, source, rows.ownership);
     }
 
     if (publication.field) |rows| {
@@ -120,71 +128,28 @@ pub fn commitFragment(lowering: *Lower, state: anytype) Lower.Error!void {
     if (append.expressions) |rows| {
         const source = zx.columns.pointer(*const Ast.ExpressionRows, rows);
 
-        try appendExpressionRows(lowering, source, null, .Owned, null);
+        try appendRows(lowering, &lowering.builder.nodes.expressions, source, .Owned);
     }
 
     if (append.statements) |rows| {
         const source = zx.columns.pointer(*const Ast.StatementRows, rows);
 
-        try appendStatementRows(lowering, source, null, .Owned, null);
+        try appendRows(lowering, &lowering.builder.nodes.statements, source, .Owned);
     }
 
     if (append.serial) |serial| applyEffects(lowering, serial, append.uses_allocator);
 }
 
-pub fn appendExpressionRows(self: *Lower, source: *const Ast.ExpressionRows, forms: ?*const Ast.ExpressionForms, mode: Ast.AstPayloadOwnership, details: ?*const Ast.ExpressionDetails) Lower.Error!void {
+fn appendExpression(self: *Lower, source: anytype, details: ?*const Ast.ExpressionDetails, ownership: Ast.AstPayloadOwnership) Lower.Error!void {
     const target = &self.builder.nodes.expressions;
 
-    if (details) |extra| {
-        if (extra.selection) |selection| {
-            const joined = view.join(source.*, selection.columns.*);
+    if (details) |columns| {
+        const joined = view.join(source.*, columns.*);
 
-            plain.appendArms(self.allocator, &self.builder.nodes.arm_columns, selection.arms) catch |err| return failure(err);
-
-            if (forms) |values| {
-                const composed = view.join(joined, values.*);
-
-                return appendRows(self, target, &composed, mode);
-            }
-
-            return appendRows(self, target, &joined, mode);
-        }
-
-        if (extra.layouts) |columns| {
-            const joined = view.join(source.*, columns.*);
-
-            if (extra.extensions) |extensions| {
-                const extended = view.join(joined, .{
-                    .error_set = extensions.error_set,
-                    .error_union_payload = extensions.error_union_payload,
-                    .error_union_errors = extensions.error_union_errors,
-                    .error_union_inferred = extensions.error_union_inferred,
-                });
-
-                return appendRows(self, target, &extended, mode);
-            }
-
-            return appendRows(self, target, &joined, mode);
-        }
-
-        const joined = view.join(view.join(source.*, extra.extensions.?.*), .{ .many_pointer = extra.many_pointer orelse &.{} });
-
-        if (forms) |values| {
-            const composed = view.join(joined, values.*);
-
-            return appendRows(self, target, &composed, mode);
-        }
-
-        return appendRows(self, target, &joined, mode);
+        return appendRows(self, target, &joined, ownership);
     }
 
-    if (forms) |extra| {
-        const joined = view.join(source.*, extra.*);
-
-        return appendRows(self, target, &joined, mode);
-    }
-
-    return appendRows(self, target, source, mode);
+    return appendRows(self, target, source, ownership);
 }
 
 fn publishAstDeclarations(self: *Lower, functions: ?*const Ast.FunctionRows, constants: ?*const Ast.ConstantRows, parameter_base: ?u32, replace_slot: ?u64) Lower.Error![]const u8 {
@@ -209,49 +174,15 @@ fn publishAstDeclarations(self: *Lower, functions: ?*const Ast.FunctionRows, con
     return values[0];
 }
 
-pub fn appendStatementRows(self: *Lower, source: *const Ast.StatementRows, variables: ?*const Ast.StatementVariables, mode: Ast.AstPayloadOwnership, scopes: ?*const Ast.StatementScopeColumns) Lower.Error!void {
-    if (mode == .Hoisted) {
-        const joined = view.join(source.*, variables.?.*);
-
-        return self.hoistReferences(&joined);
-    }
-
+fn appendStatementRows(self: *Lower, source: anytype, ownership: Ast.AstPayloadOwnership) Lower.Error!void {
     const target = &self.builder.nodes.statements;
 
-    if (scopes) |range| {
-        const joined = view.join(view.join(source.*, variables.?.*), .{
-            .scope_start = range.starts,
-            .scope_len = range.counts,
-        });
-
-        return appendRows(self, target, &joined, mode);
-    }
-
-    if (mode == .Selected or mode == .SelectedBorrowingText) {
-        return switch (mode) {
-            .Selected => appendSelected(self, target, source, variables, false),
-            .SelectedBorrowingText => appendSelected(self, target, source, variables, true),
-            else => unreachable,
-        };
-    }
-
-    if (variables) |extra| {
-        const joined = view.join(source.*, extra.*);
-
-        return appendRows(self, target, &joined, mode);
-    }
-
-    return appendRows(self, target, source, mode);
-}
-
-fn appendSelected(self: *Lower, target: anytype, source: *const Ast.StatementRows, variables: ?*const Ast.StatementVariables, comptime borrow_text: bool) Lower.Error!void {
-    if (variables) |extra| {
-        const joined = view.join(source.*, extra.*);
-
-        return payloads.append(self.allocator, target, &joined, .selected, true, borrow_text) catch |err| failure(err);
-    }
-
-    return payloads.append(self.allocator, target, source, .selected, true, borrow_text) catch |err| failure(err);
+    return switch (ownership) {
+        .Hoisted => if (@hasField(std.meta.Child(@TypeOf(source)), "variable_name")) self.hoistReferences(source) else unreachable,
+        .Selected => payloads.append(self.allocator, target, source, .selected, true, false) catch |err| failure(err),
+        .SelectedBorrowingText => payloads.append(self.allocator, target, source, .selected, true, true) catch |err| failure(err),
+        else => appendRows(self, target, source, ownership),
+    };
 }
 
 pub fn appendRows(self: *Lower, target: anytype, source: anytype, mode: Ast.AstPayloadOwnership) Lower.Error!void {

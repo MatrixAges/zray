@@ -1,8 +1,8 @@
 import integers from "std:integer"
-import { publishAstRows } from "ast_rows"
 
 import { word_radix } from "../../analysis/node_headers/block/const"
 import { astStatementCount } from "../rows/counts"
+import publishAstRows from "../rows/publish"
 
 import type {
     AstPayloadOwnership,
@@ -25,7 +25,7 @@ export default function (in: Input): Output {
     const start = astStatementCount(in.writer)
 
     if (count != 0) {
-        const published = publishAstRows(
+        const published = publishAstRows([
             in.writer,
             {
                 statement: {
@@ -34,7 +34,7 @@ export default function (in: Input): Output {
                     ownership: in.ownership
                 }
             }
-        )
+        ])
     }
 
     return integers.widen(start) * word_radix + count

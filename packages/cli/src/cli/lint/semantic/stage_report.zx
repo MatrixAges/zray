@@ -1,4 +1,6 @@
-import { Stage } from "./model"
+import { CommandStatus } from "../../compilation/model"
+import { SemanticOutcome } from "../model"
+import { Failure, Stage } from "./model"
 
 import type {
     Report as Output,
@@ -8,7 +10,7 @@ import type {
 
 export default function (in: Input): Output {
     const { previous, step } = in
-    const { special } = step
+    const { special, outcome } = step
 
     const continuation = special == null ? step.continuation : special.continuation
 
@@ -21,8 +23,21 @@ export default function (in: Input): Output {
         }
     }
 
+    const completed: CommandStatus? = match {
+        outcome == SemanticOutcome.Valid => CommandStatus.success,
+        outcome == SemanticOutcome.Invalid => CommandStatus.failed,
+        _ => null
+    }
+
+    const failure: Failure? = match {
+        outcome == SemanticOutcome.MissingPublicModules => Failure.MissingPublicModules,
+        outcome == SemanticOutcome.InvalidInput => Failure.InvalidSemanticInput,
+        _ => null
+    }
+
     return {
         ...step.omit([
+            "outcome",
             "failure",
             "special",
             "continuation"
@@ -40,6 +55,8 @@ export default function (in: Input): Output {
             special,
             source_result: null
         },
-        syntax
+        syntax,
+        completed,
+        command_failure: failure
     }
 }

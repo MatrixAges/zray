@@ -20,16 +20,26 @@ export type Input = {
     zig_archive_path: string
 }
 
-export type Output = {
+export type ToolchainPaths = {
+    root: string,
+    executable: string,
+    library: string,
+    standard: string
+}
+
+export type Installed = {
     status: Status,
-    root?: string,
-    executable?: string,
-    library?: string,
-    standard?: string,
+    paths?: ToolchainPaths
+}
+
+export type CacheOutput = {
+    status: Status,
     cache?: CacheInput
 }
 
-export type CacheOutput = Output.Pick("status", "cache")
+export type Output = CacheOutput & {
+    executable?: string
+}
 
 export type Completed = {
     status: Status,

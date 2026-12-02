@@ -1,0 +1,44 @@
+import readBool from "core/column_view/bool"
+import readU64 from "core/column_view/u64"
+import { requireColumnBounds } from "memory/columns"
+
+import type { SlotRange } from "./model"
+
+export type Input = [SlotRange, u64]
+
+export type Output = {
+    index: u64,
+    writable: bool
+}
+
+export default function (in: Input): Output {
+    const [slots, row] = in
+    const { columns, rows } = slots
+
+    if (columns != null) {
+        return {
+            index: columns.indices[row],
+            writable: columns.writable[row]
+        }
+    }
+
+    if (rows != null) {
+        return {
+            index: readU64({
+                ...rows.indices,
+                row
+            }),
+            writable: readBool({
+                column: rows.writable,
+                row
+            })
+        }
+    }
+
+    requireColumnBounds(false)
+
+    return {
+        index: 0,
+        writable: false
+    }
+}

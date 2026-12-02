@@ -49,18 +49,20 @@ const Frame = struct {
         switch (effect.step) {
             .Prepare => try state.prepare(@intCast(effect.index.?), false),
             .Compile => {
-                defer state.releaseField();
-
                 try state.openField(@intCast(effect.index.?), Declarations.attribute(effect.name.?), Declarations.attribute(effect.value.?));
 
                 frame.snapshot.* = effect.*;
                 frame.snapshot.valid = try state.compileField();
+                frame.store_0.* = frame.snapshot;
+            },
+            .PublishField => {
+                defer state.releaseField();
 
-                if (frame.snapshot.valid) {
-                    try state.recordField(@intCast(effect.position.?), false);
-                    if (effect.link.?) frame.snapshot.expression = try state.linkExpression();
-                }
+                try state.recordField(@intCast(effect.position.?), false);
 
+                frame.snapshot.* = effect.*;
+                frame.snapshot.valid = true;
+                frame.snapshot.expression = if (effect.link.?) try state.linkExpression() else null;
                 frame.store_0.* = frame.snapshot;
             },
             .Resolve => {

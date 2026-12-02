@@ -78,7 +78,7 @@ fn encode(value: Graph.Shape) Encoded {
             else => 0,
         },
         .members = switch (value) {
-            .object => |fields| @ptrCast(fields.values()),
+            .object => |fields| @ptrCast(fields.values),
             .tuple => |members| @ptrCast(members),
             else => &.{},
         },
@@ -97,12 +97,12 @@ fn record(parent: u32, value: Graph.Shape, span: zx.Span) Row {
     };
 }
 
-pub fn shape(rows: Storage.Slice, index: usize) Graph.Shape {
+pub fn shape(graph: *const Graph, rows: Storage.Slice, index: usize) Graph.Shape {
     return switch (rows.items(.kind)[index]) {
         .Unknown => .unknown,
         .Sequence => .sequence,
         .Known => .{ .known = @fromBackingInt(rows.items(.argument)[index]) },
-        .Object => .{ .object = Graph.Fields.viewFromValues(@ptrCast(rows.items(.members)[index])) },
+        .Object => .{ .object = graph.mutableFields(rows.items(.members)[index]).view() },
         .List => .{ .list = @fromBackingInt(rows.items(.argument)[index]) },
         .Optional => .{ .optional = @fromBackingInt(rows.items(.argument)[index]) },
         .Tuple => .{ .tuple = @ptrCast(rows.items(.members)[index]) },
@@ -115,11 +115,11 @@ pub fn allowed(rows: Storage.Slice, index: usize) ?Graph.Mask {
     return .{ .bits = .{ .mask = @intCast(bits) } };
 }
 
-pub fn get(rows: Storage.Slice, index: usize) Graph.Node {
+pub fn get(graph: *const Graph, rows: Storage.Slice, index: usize) Graph.Node {
     const fallback = rows.items(.fallback)[index];
 
     return .{
-        .shape = shape(rows, index),
+        .shape = shape(graph, rows, index),
         .span = rows.items(.span)[index],
         .allowed = allowed(rows, index),
         .fallback = if (fallback) |code| @fromBackingInt(@intCast(code)) else null,

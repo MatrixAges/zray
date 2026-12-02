@@ -1,11 +1,13 @@
 export type Input = {
     written: u64[],
-    failures: u64[]
+    failures: u64[],
+    last_error: u32
 }
 
 export type Output = {
     written: u64,
-    failures: u64
+    failures: u64,
+    last_error?: u32
 }
 
 export default function (in: Input): Output {
@@ -24,5 +26,8 @@ export default function (in: Input): Output {
         }
     })
 
-    return totals.omit(["index"])
+    return {
+        ...totals.omit(["index"]),
+        last_error: in.last_error == 0 ? null : in.last_error
+    }
 }

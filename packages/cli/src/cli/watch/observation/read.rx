@@ -4,22 +4,21 @@
     <Args in={Snapshot.ReadInput} out={Snapshot.Reading} />
 
     <Call
-        fn="index.observe"
+        module="classify"
         in={{
-            operation: Snapshot.Operation.Classify,
             path: $in.path
         }}
     />
 
     <If
-        on={$ctx.observe.kind == Snapshot.PathKind.Directory ||
-            $ctx.observe.kind == Snapshot.PathKind.File}
+        on={$ctx.classify.kind == Snapshot.PathKind.Directory ||
+            $ctx.classify.kind == Snapshot.PathKind.File}
     >
         <Call
             module="read_content"
             in={{
                 ...$in,
-                directory: $ctx.observe.kind == Snapshot.PathKind.Directory
+                directory: $ctx.classify.kind == Snapshot.PathKind.Directory
             }}
         />
 
@@ -28,7 +27,7 @@
 
     <Call
         fn="probe_fact"
-        in={$ctx.observe.pick([
+        in={$ctx.classify.pick([
             "kind",
             "tag",
             "failure"

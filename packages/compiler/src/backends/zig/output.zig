@@ -51,18 +51,14 @@ pub const tree = struct {
         const input: TreeInput = .{
             .partitions = partitions,
             .assembly = &.{
-                .public = &.{
-                    .paths = @ptrCast(&paths),
-                    .bodies = @ptrCast(&bodies),
-                    .count = bundle.public_modules.len,
-                    .names = @ptrCast(public.column("member")),
-                    .companions = @ptrCast(&companions),
-                },
                 .inventory = &modules.bind(std.meta.Child(@FieldType(AssemblyInput, "inventory"))),
                 .types = bundle.types,
-                .signatures = bundle.signatures orelse "",
                 .separator = std.fs.path.sep_str,
             },
+            .paths = zx.columns.pointer(@FieldType(TreeInput, "paths"), &paths),
+            .bodies = zx.columns.pointer(@FieldType(TreeInput, "bodies"), &bodies),
+            .companions = zx.columns.pointer(@FieldType(TreeInput, "companions"), &companions),
+            .signatures = bundle.signatures,
             .public = &public.bind(std.meta.Child(@FieldType(TreeInput, "public"))),
         };
 
@@ -270,7 +266,6 @@ const Mirror = struct {
                 .folders = null,
                 .files = null,
                 .paths = &.{},
-                .manifest = null,
             };
 
             var effects: Publication = .{ .frame = self, .allocator = allocator, .store_0 = &operation };
@@ -289,29 +284,30 @@ const Mirror = struct {
                 const operation = pending.store_0 orelse return;
                 const frame = self.frame;
 
-                self.reply = operation.*;
+                self.store_0.* = operation;
 
                 switch (operation.step) {
                     .Write => {
-                        for (operation.folders.?) |folder| try frame.directory.createDirPath(frame.io, folder);
+                        for (operation.folders orelse &.{}) |folder| try frame.directory.createDirPath(frame.io, folder);
 
                         const files = operation.files.?;
+                        const output: Writer = .{ .io = frame.io, .directory = frame.directory };
+
+                        if (files.len == 1) return output.write(files[0].path, files[0].source);
+
                         const arenas = try parallel.Arenas.init(frame.io, self.allocator, files.len);
 
                         defer arenas.deinit();
 
-                        try parallel.each(arenas, files.len, &Writing{ .files = files, .output = .{ .io = frame.io, .directory = frame.directory } });
+                        try parallel.each(arenas, files.len, &Writing{ .files = files, .output = output });
                     },
-                    .List => self.reply.paths = try frame.listFiles(self.allocator),
+                    .List => {
+                        self.reply = operation.*;
+                        self.reply.paths = try frame.listFiles(self.allocator);
+                        self.store_0.* = &self.reply;
+                    },
                     .Remove => for (operation.paths) |path| try remove(frame.io, frame.directory, path),
-                    .Commit => {
-                        const manifest = operation.manifest.?;
-
-                        try frame.directory.writeFile(frame.io, .{ .sub_path = manifest.path, .data = manifest.text });
-                    },
                 }
-
-                self.store_0.* = &self.reply;
             }
         };
         fn listFiles(self: *const Frame, allocator: std.mem.Allocator) ![]const []const u8 {

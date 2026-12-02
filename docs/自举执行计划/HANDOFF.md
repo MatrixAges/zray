@@ -1,36 +1,48 @@
-# Wave 142 自举交接单（Tier 2 里程碑波）
+# Wave 143 交接文档（HANDOFF）
 
-## 当前基线
+## 1. 当前基线与执行模式
 
-- **Wave 141**。已完成共享构建集成、Tier 1 增量验收与空 Stage 0 构建验证，最新代码位于本交接单所在提交之前紧邻的 Wave 141 提交（此前基线为 `a0d044e4d`）。详情见 [Wave 141 验收记录](waves/wave-141.md)。
-- **固定 Stage 0**。当前仍沿用 `.zig-cache/verification-tmp/wave138/stage2/bin/zxc-bootstrap`（SHA-256 `011601163d11fec70e4319cbe2761e1e92228dde2fbafad3f31e40f79d7c32ec`，登记于 `.zig-cache/.cleanup-keep`）。Wave 142 作为 **Tier 2 里程碑波**，将在通过三阶段一致与全套回归后刷新并钉选新的 `stage2` 引导器，随后更新 `.zig-cache/.cleanup-keep` 并清理旧引导器。
-- **治理与库存实测（Wave 141 收口）**：
-    - 门禁指标：`AUDIT=PASS POW=PASS`，`PROD_ZIG +2026/-3553 NET=-1527`（`RATIO=0.5702`），`MAX_SINGLE=+50`（`packages/compiler/src/zx/modules/artifact.zig`），`SEED_NET=+0`，物理删除 4 个生产 `.zig` 文件（`zx/ir/compare/initializer.zig`、`zx/modules/artifact/prepared/run.zig`、`zx/modules/compiled/initializer_registry.zig`、`zx/modules/project/execution/signatures/module.zig`），`EFF_RX_ZX=+1846`（`unref=0`、`micro_wrap=0`），`ptrCast=-53(+30/-83)`、`bad_mem=0`、`zig_imp=0`、`std_opaque=0`、`serve_procs=0`、受保护目录零改动。
-    - 逃生口子库存：`mutable_opaque=2`（`Genz`）、`opaque=1`（`Core AtomicRows`）、原子读 `8`（`Genz`）、业务 `.d.zx` `58` 文件 / `54` 声明（`CLI 20/12`、`Compiler 6/0`、`Genz 22/6`、`Core 10/36`、`Pkgs 0/0`；含 `Std` 共 `81/244`）、`.store.rx` `131`（非 `CLI` `102`）、`void` ZX `166`（授权 `165` / 纯校验 `1` / 越界 `0`）、`std` `opaque/mutable_opaque=0`、`zig:*` 与内存写 `0`。
-    - 剩余非 seed `.zig` 分布（`src` 排除 `tests/` 与 `uniqueness/atomic/`）：`compiler` `132f / 47,209L`、`genz` `85f / 17,207L`、`cli` `36f / 7,079L`、`lint` `2f / 999L`、`pkgs` `2f / 243L`。
+- **基线提交**：Wave 142（Tier 2 里程碑已全量验收并提交推送至 `master`）
+- **验证档位**：**Wave 143 = Tier 1 常规快迭代波**（复用缓存 `stage1` + 30s 单 `main.json` 冒烟 + 改动包 `-Dgenerated-partitions=4` 回归；跳过清缓存 3 阶段自编译与 3 轮基准，下一 Tier 2 里程碑为 **Wave 147**）
+- **调度模式**：`CODEX_DELEGATION=off`，按 [Swarm 编排指南](../../skills/swarm-orchestrator/SKILL.md) 使用 Antigravity 原生 `swarm`（3 个 `gemini-4-hydrogen-high` 执行者 + Coordinator 直接收口、验收、写文档与提交交棒；禁止调用 `skills/codex-executor/` 委托脚本，仅可运行 `AGENTS.md` 规定的 `audit_wave.py` 与 `relay_goal_session.py`）。
+- **固定引导器（Stage 0）**：`.zig-cache/verification-tmp/wave142/stage2/bin/zxc-bootstrap`
+    - SHA-256：`0478373f250a87c66e0f1518f05059c932dd99e49e500cf89d87fdda31b4ddef`
+    - 已在 `.zig-cache/.cleanup-keep` 登记，Wave 143 复用，不得删除。
+- **最近性能记录（Wave 142 交错冷 `main` 中位）**：墙钟 `4.69s`，CPU `16.59s`（`14.01u + 2.61s`），Max RSS `1,521,958,912 B`（`10,146` 输出文件，16-hex 短标识符哈希）；相对 Wave 138 提速 `-0.16s` 墙钟 / `-1.13s` CPU / `-181.8 MB` RSS。
 
-## Wave 142 执行计划（每 5 波里程碑全验波）
+---
 
-| IDEA          | 本波计划                                                                                                                                                                                                                                                                                                                                 |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Intent · 目标 | 聚焦 **Compiler 后端/验证/库/前端活跃转换、`Compiler RX` 核心推理、Genz 降级/唯一性及 2 个 `mutable_opaque` 句柄收口、CLI 命令驱动与宿主边界压缩**，继续大步整文件淘汰 `.zig`；收口后执行 **Tier 2 全量里程碑验收**并刷新固定 `stage2` 引导器。                                                                                          |
-| Data · 证据   | Wave 141 验收记录、当前 `HEAD`、固定 `wave138/stage2`、`packages/{compiler,genz,cli}` 剩余非 seed `.zig` 分布与 [越界写法治理清单](越界写法治理清单.md)。                                                                                                                                                                                |
-| Edges · 边界  | 保护 `packages/genz/src/analysis/uniqueness/atomic/`；遵守 `PROD_ZIG_NET <= -1,000`、`EFF_RX_ZX >= +1,500`、`DELETED_PROD_ZIG >= 2`（或单文件大块破壁 `<= -1,800`）、`MAX_SINGLE <= +50`、`SEED_NET <= 0`、`unref=0`、零新增越界；严格执行 1-entry manifest 隔离排查，严禁退回 Zig 或 Zig→Zig 拼文件。                                   |
-| Answer · 验收 | 通过 `audit_wave.py --base HEAD --wave-gate --check-serve`、清缓存 3 阶段自编译（`stage1 == stage2 == stage3`）、8 清单 + `standard_abi` 逐字节对照、3 轮交错冷 `main` 基准与全部 10 项串行回归套件；更新独立 `wave-142.md` 与总览台账，刷新固定 `stage2` 与 `HANDOFF.md`，全量提交推送后自动接力至 Wave 143（下一批 Tier 1 快迭代波）。 |
+## 2. 存量分布与硬门禁红线
 
-### 优先攻坚目标（避开 pure seed，专攻活跃大块与边界销项）
+全仓剩余非 seed 生产 `.zig` 共 **`387` 个文件 / `101,333` 行**：
 
-1. **Compiler 后端、库、输入与验证（`packages/compiler/src/{backends,library,inputs,verification}`）**：重点削减 `backends/zig/modules.zig`（1,169L）、`cache.zig`（1,057L）、`library.zig`（986L）、`verification/root.zig`、`library/root.zig`、`inputs/generation.zig`、`backends/hardware/root.zig` 中的编码解码、缓存持久状态、库导出和符号求值逻辑，淘汰已解除引用的旧生成器入口与内部 `.zig`。
-2. **Compiler RX 与 ZX 前端/分析（`packages/compiler/src/{rx,zx}`）**：跳过 `zx/analysis/analyzer.zig`（3,186L）和 `zx/frontend/parser.zig`（1,368L）中仅服务 `stage0=""` 的纯 seed 逻辑，主攻 `rx/analysis/project/prepare.zig`（1,342L）、`inference/types.zig`（1,190L）、`project/constraints.zig`（1,154L）、`project/flow.zig`、`flow_compile.zig`、`program.zig` 及 `zx/frontend/{module_result,parse,resources/root,format_xml}.zig`、`zx/modules/{project,parse_cache,project/target/host,link/source}.zig` 的活跃生成分支。
-3. **Genz 唯一性与降级（`packages/genz/src`）**：推进 `zx/uniqueness/function.zig`（979L）、`zx/types.zig`（526L）、`zx/uniqueness/memo.zig`（497L）、`zx/uniqueness/program/{visits,driver}.zig`（461L / 442L）、`zx/module/execution/frame.zig`（457L）、`zx/lower.zig` 与 `zx/construction/publication.zig` 迁入 RX/ZX/`<Store>`；尝试收口 `frames.d.zx`（`Lowering`）与 `ast/rows/`（`AstSink`）剩余 `2` 个 `mutable_opaque` 句柄及生成阶段元组/Store 边界，力争使 `mutable_opaque` 清零或净降。
-4. **CLI 命令驱动与 `.d.zx` 边界压缩（`packages/cli/src`）**：主攻 `cli/compilation/{state,emit}.zig`（500L+）、`cli/rx/{load,collection,compile}.zig`、`cli/sources.zig`、`cli/watch/observation/read.zig`、`cli/library/analyze.zig`、`cli/build/native.zig` 与 `package/store.zig`，继续整文件淘汰内部 `.zig` 并将业务 `.d.zx` 声明（CLI 12 条 / Genz 6 条 / Core 36 条）向最小 OS/进程/I/O 原语收敛。
+| 包         | 非 seed 生产 `.zig`（文件 / 行） | 治理与迁移现状                                                                                                                                          |
+| :--------- | -------------------------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `compiler` |                 `131` / `46,716` | `<Store>` `67` 文件 / `269` 标签；重点大块仍在后端 Zig 生成、调度与语义子系统                                                                           |
+| `std`      |                  `87` / `21,379` | `.d.zx` `23` 文件 / `190` 声明                                                                                                                          |
+| `genz`     |                  `78` / `16,596` | `mutable_opaque=2`、`atomic_reads=8`、`void_non_setter=1`（禁止触碰 `packages/genz/src/analysis/uniqueness/atomic` 以外的未经计划改动；需确认目标边界） |
+| `core`     |                   `35` / `6,879` | `opaque=1`（`AtomicRows`）                                                                                                                              |
+| `cli`      |                   `34` / `6,816` | `<Store>` `29` 文件 / `108` 标签；`publish.zig` 导出名 BUG 已修                                                                                         |
+| `dsl`      |                   `11` / `1,282` | 轻量待收敛                                                                                                                                              |
+| `lint`     |                      `2` / `999` | 接近收口，高优先级可清零候选                                                                                                                            |
+| `napi`     |                      `7` / `423` | 轻量绑定层                                                                                                                                              |
+| `pkgs`     |                      `2` / `243` | 仅剩 2 文件，极高性价比整文件删除候选                                                                                                                   |
 
-### 调度与 Tier 2 里程碑验收要求
+**Wave 143 必须满足的硬门禁**（`python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --wave-gate --check-serve`）：
 
-- **并发执行**：继续按 `CODEX_DELEGATION=on`、`CODEX_SPEED_TIER=default`、`CODEX_CONCURRENT=6` 遵循 [ORCHESTRATOR.md](../../skills/codex-executor/ORCHESTRATOR.md) 与 [RULES.md](../../skills/codex-executor/RULES.md) 拆分为互斥切片（如 `cli`、`rx`、`comp-back`、`zx-mod`、`zx-front`、`genz-lower`、`genz-uniq` 等，严禁与受保护目录重叠），并行阶段只做编辑、窄静态检查与 1-entry `$STAGE0` 探针，随后由单个串行 `closeout` worker 收口 `entries.zig`、`parser.zig` 与 Tier 2 全验。
-- **Tier 2 全量里程碑验收清单（Wave 142 必过）**：
-    1. 清理目标缓存后执行三阶段自编译（`stage1 -> stage2 -> stage3`），核验 `stage1 == stage2 == stage3` 产物一致；
-    2. 执行 8 清单 + `standard_abi` 生成输出逐字节对照；
-    3. 执行 3 轮交错冷 `main` 基准（对比固定基线并记录单波/累计时间与内存；若累计退化 >3s 必须定位）；
-    4. 串行跑完全部 10 项回归测试套件（含 Compiler、Pkgs、CLI、`stage0=""`、Store 运行时/代码生成/诊断等全套）；
-    5. 通过 `audit_wave.py --base HEAD --wave-gate --check-serve`（`AUDIT=PASS POW=PASS`、`serve_procs=0`）、更新 `wave-142.md` / `README.md` / `越界写法治理清单.md`，并把新验收的 `stage2` 引导器登记到 `.zig-cache/.cleanup-keep`、清理过期临时产物与旧 `wave138/stage2`。
+- `AUDIT=PASS POW=PASS`：`PROD_ZIG_NET <= -1,000`（或主攻核心大文件 `<= -1,800`）、`DEL_FILES >= 2`、`EFF_RX_ZX >= +1,500`、单保留 `.zig` 净增 `<= 50` 行、全部 `*_seed.zig` 净变 `<= 0`、`bad_mem=0`、`zig_imp=0`、`std_opaque=0`、`unref=0`、`micro_wrap=0`、`serve_procs=0`。
+- 始终设置 `export ZXC_RESIDENT_GENERATOR=0`；严禁出现 `Wave NNN` / `wave *` 于 Git commit title/body。
+
+---
+
+## 3. Wave 143 优先切片建议（Swarm 3 Worker 正交划分）
+
+建议按独立目录与包边界正交拆给 3 名 `gemini-4-hydrogen-high` worker（`workspace="share"`）：
+
+1. **Worker A — `cli` 剩余命令/构建工具链整文件迁出**（目标删文件 ≥ 3，净删 Zig ~600–900 行）：
+    - 优先扫描 `packages/cli/src/cli/` 下尚余 34 个非 seed `.zig` 中可整文件迁移的独立命令/工具模块（排除已干净的 `publish.zig` 除非整模块彻底 RX/ZX 化），连同对应测试与 `zxc fmt/lint` 一并闭环。
+2. **Worker B — `compiler` 中高密度独立子系统迁入 RX/ZX**（目标删文件 ≥ 3，净删 Zig ~900–1,400 行）：
+    - 从 `packages/compiler/src/` 剩余 131 个非 seed `.zig` 中选取 1–2 个自包含子树（例如诊断/校验/后端发射或工具构建器模块），将编排、循环与状态迁入 RX `<Loop>`/`<Store>` + 纯 ZX，直接 `git rm` 对应 `.zig` 并收缩接口 `.d.zx`。
+3. **Worker C — `pkgs` / `lint` / `dsl` 或 `genz` 轻量模块收口**（目标删文件 ≥ 3，净删 Zig ~400–800 行，兼顾 `EFF_RX_ZX` 净增与 `.d.zx` 消减）：
+    - 清理 `packages/pkgs`（仅余 2 文件 / 243 行）、`packages/lint`（仅余 2 文件 / 999 行）或 `packages/genz` 非 `atomic` 独立模块，避免触碰 `packages/genz/src/analysis/uniqueness/atomic` 以保持 `Stage 1 == Stage 2` 快验稳定。
+    - **重要提示**：修改 `compiler`/`genz`/`core` 前先抽检确认是否破坏 `zig build test`（`compiler`）和 `Stage 1` 30s 冒烟；每个 worker 退出前必须自跑 `zxc fmt --write` / `zxc lint` / `zig ast-check`。

@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Sources" />
 
-    <Args in={Sources.Plan?} out={void} />
+    <Args in={Sources.Generation} out={void} />
 
     <Store from="operation" as="operation" />
 
@@ -9,7 +9,7 @@
         fn="submit"
         in={{
             step: Sources.Step.Generate,
-            plan: $in
+            generation: $in
         }}
         setter={[$store.operation.current]}
     />
@@ -28,12 +28,12 @@
             setter={[$store.operation.current]}
         />
 
-        <If on={$in != null}>
+        <If on={$in.positions != null}>
             <Call
                 fn="submit"
                 in={{
                     step: Sources.Step.Commit,
-                    plan: $in
+                    generation: $in
                 }}
                 setter={[$store.operation.current]}
             />

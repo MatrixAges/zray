@@ -1,0 +1,51 @@
+import bytes from "std:bytes"
+
+import type { File as Rendered, Files as Input } from "../model"
+import type { File, Generated as Output } from "./model"
+
+export default function (in: Input): Output {
+    const rendered: Rendered[] = [
+        in.contract,
+        in.state,
+        in.application
+    ]
+
+    const files: File[] = []
+
+    const packed = loop({
+        row: 0,
+        files
+    }, {
+        while: state => state.row < rendered.length,
+        next: state => {
+            const file = rendered[state.row]
+            const items: string[] = []
+
+            const imports = loop({
+                index: 0,
+                items
+            }, {
+                while: part => part.index < file.imports.length,
+                next: part => {
+                    part.items = part.items.push(file.imports[part.index])[0]
+                    part.index += 1
+                },
+                return: part => part.items
+            })
+
+            state.files = state.files.push({
+                name: file.name,
+                imports,
+                source: bytes.join(bytes.fromText(""), file.chunks)
+            })[0]
+            state.row += 1
+        },
+        return: state => state.files
+    })
+
+    return {
+        contract: packed[0],
+        state: packed[1],
+        application: packed[2]
+    }
+}

@@ -1,14 +1,9 @@
-export type Reuse = {
-    stored: u64[],
-    ordered: bool
-}
+import type { Accounting, Output } from "../model"
 
-export enum Order {
-    All,
-    StoredDescending
-}
+export type Reuse = Output.Pick("accounting", "count", "ordered", "stored")
 
 export type Record = {
-    order: Order,
-    stored: u64[]
+    end: u64,
+    stored?: u64[],
+    accounting?: Accounting
 }

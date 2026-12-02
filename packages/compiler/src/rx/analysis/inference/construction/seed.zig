@@ -85,7 +85,7 @@ pub fn propagate(graph: *Graph, object: Object, final: bool) zx.Error!void {
 fn collect(graph: *Graph, value: Graph.Id, names: *std.StringHashMapUnmanaged(void), span: zx.Span) zx.Error!void {
     switch (graph.shape(value)) {
         .unknown => {},
-        .object => |fields| for (fields.names()) |name| {
+        .object => |fields| for (fields.names) |name| {
             try names.put(graph.allocator, name, {});
         },
         .known => |id| {
@@ -105,7 +105,7 @@ fn collect(graph: *Graph, value: Graph.Id, names: *std.StringHashMapUnmanaged(vo
 
 fn lookup(graph: *Graph, value: Graph.Id, name: []const u8, span: zx.Span) zx.Error!?Graph.Id {
     switch (graph.shape(value)) {
-        .object => |fields| for (fields.names(), fields.values()) |candidate, field| {
+        .object => |fields| for (fields.names, fields.values) |candidate, field| {
             if (std.mem.eql(u8, candidate, name)) return field;
         },
         .known => |id| {

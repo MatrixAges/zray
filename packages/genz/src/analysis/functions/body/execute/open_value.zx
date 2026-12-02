@@ -1,0 +1,28 @@
+import { Command } from "./phase"
+
+import type { ValueScope as Input } from "./phase"
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.body.phase = {
+        command: Command.OpenValue,
+        value_scope: in,
+        span: 0,
+        references: [],
+        scratch_sites: [],
+        scratch_loops: [],
+        store_backed: [],
+        ephemeral_getters: [],
+        uses_allocator: false,
+        uses_scratch: 0,
+        loop_scratch: false,
+        uses_io: false,
+        uses_process: false,
+        uses_context: false,
+        used_input: false,
+        auxiliary_base: 0
+    }
+}

@@ -40,20 +40,35 @@ fn renderWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.Allocato
     return printer.output.toOwnedSlice(allocator);
 }
 
-/// Generated host sources borrow their chunks until they are copied to the output.
-pub fn generatedChunks(allocator: std.mem.Allocator, comptime entry: type, input: anytype) std.mem.Allocator.Error![]u8 {
-    var arena = std.heap.ArenaAllocator.init(allocator);
+/// The rendered chunks are borrowed until copied to the destination allocator.
+pub fn generatedChunks(allocator: std.mem.Allocator, workspace: std.mem.Allocator, comptime entry: type, input: entry.Input, comptime rejected: anytype) SourceError(rejected)![]u8 {
+    var arena = std.heap.ArenaAllocator.init(workspace);
 
     defer arena.deinit();
 
-    const result = zx.columns.invoke(entry.executeValue, arena.allocator(), input) catch |err| switch (err) {
+    return copyGeneratedChunks(allocator, arena.allocator(), entry, input, rejected);
+}
+
+pub fn copyGeneratedChunks(allocator: std.mem.Allocator, scratch: std.mem.Allocator, comptime entry: type, input: entry.Input, comptime rejected: anytype) SourceError(rejected)![]u8 {
+    const rendered = (if (comptime @typeInfo(entry.Input).pointer.size == .slice)
+        entry.executeValue(scratch, input)
+    else
+        zx.columns.invoke(entry.executeValue, scratch, input)) catch |err| switch (err) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
 
-    const chunks = result orelse return error.OutOfMemory;
+    if (comptime @TypeOf(rejected) != @TypeOf(null)) {
+        if (rendered.rejected) return rejected;
 
-    return chunkBytes(allocator, chunks);
+        return chunkBytes(allocator, rendered.chunks orelse return error.OutOfMemory);
+    }
+
+    return chunkBytes(allocator, rendered orelse return error.OutOfMemory);
+}
+
+fn SourceError(comptime rejected: anytype) type {
+    return std.mem.Allocator.Error || if (@TypeOf(rejected) == @TypeOf(null)) error{} else @TypeOf(rejected);
 }
 
 pub fn chunkBytes(allocator: std.mem.Allocator, chunks: []const []const u8) std.mem.Allocator.Error![]u8 {

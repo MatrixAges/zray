@@ -77,7 +77,7 @@ pub fn result(self: *const Lower, id: ir.TypeId, target: ir.TypeId, raw_value: b
 pub fn borrowed(self: *const Lower, target: ir.ExprId, name: []const u8) bool {
     const context = self.loop_fields orelse return false;
 
-    if (!context.expression(target)) return false;
+    if (!context.states[@backingInt(target)]) return false;
 
     const fields = self.program.typeOf(context.type_id).object;
 

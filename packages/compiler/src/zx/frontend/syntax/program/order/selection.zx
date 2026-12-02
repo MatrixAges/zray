@@ -1,44 +1,52 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
+import os from "std:os"
 import strings from "std:string"
+import readU64 from "core/bytes/read_u64"
+import readReferencedBytes from "core/column_view/referenced_bytes"
 import memory from "memory"
 
 import { ExprKind } from "../../../parser/expressions/state/model"
 import decodedBytes from "../../../string_literal/decoded_bytes"
 
+import type { ReferenceColumn } from "memory/columns"
 import type { Span } from "../../../lexer/token_model"
-import type { ExprTree } from "../../../parser/expressions/state/model"
+import type { ExprNode } from "../../../parser/expressions/state/model"
 import type { Output as Order } from "./slices"
 
 export type Selection = {
     source: u8[],
     node: u64,
-    order: Order,
+    order: Order.Pick("expressions", "edges"),
     offset: u64,
     decode: bool,
     recognize?: bool
 }
 
 export type Input = Selection & {
-    tree: ExprTree
+    nodes: ExprNode[],
+    items: ReferenceColumn,
+    value_offset: u64
 }
 
 export type Output = Span & {
     names: string[],
     message: string,
-    duplicate: bool,
+    code: string,
     recognized?: bool
 }
 
 export default function (in: Input): Output {
-    const { tree, source, order, offset } = in
+    const { nodes, items, value_offset, source, order, offset } = in
 
-    const call = tree.nodes[in.node]
+    const little_endian = os.endianness() == "LE"
+
+    const call = nodes[in.node]
 
     const start: Output = {
         names: [],
         message: "",
-        duplicate: false,
+        code: "",
         start: 0,
         end: 0
     }
@@ -48,7 +56,7 @@ export default function (in: Input): Output {
             return start
         }
 
-        const callee = tree.nodes[call.first]
+        const callee = nodes[call.first]
         const span = callee.name
 
         if (callee.kind != ExprKind.Field || span.end - span.start != 4) {
@@ -71,20 +79,31 @@ export default function (in: Input): Output {
             ...call.span,
             names: [],
             message: "object selection requires one static field array",
-            duplicate: false
+            code: "type_mismatch"
         }
     }
 
     const argument = order.expressions[in.node]
-    const list_id = tree.items[order.edges[argument + offset]].value
-    const key_list = tree.nodes[list_id]
+
+    const row = readReferencedBytes({
+        column: items,
+        index: order.edges[argument + offset]
+    })
+
+    const list_id = readU64({
+        source: row,
+        offset: value_offset,
+        little_endian
+    })
+
+    const key_list = nodes[list_id]
 
     if (key_list.kind != ExprKind.List) {
         return {
             ...key_list.span,
             names: [],
             message: "object selection fields must be a string literal array",
-            duplicate: false
+            code: "type_mismatch"
         }
     }
 
@@ -99,9 +118,17 @@ export default function (in: Input): Output {
     }, {
         while: state => state.position < size && state.invalid == null,
         next: state => {
-            const id = tree.items[order.edges[first + state.position]].value
+            const row = readReferencedBytes({
+                column: items,
+                index: order.edges[first + state.position]
+            })
+            const id = readU64({
+                source: row,
+                offset: value_offset,
+                little_endian
+            })
 
-            if (tree.nodes[id].kind != ExprKind.String) {
+            if (nodes[id].kind != ExprKind.String) {
                 state.invalid = id
             }
 
@@ -112,10 +139,10 @@ export default function (in: Input): Output {
 
     if (checked != null) {
         return {
-            ...tree.nodes[checked].span,
+            ...nodes[checked].span,
             names: [],
             message: "object selection fields must be string literals",
-            duplicate: false
+            code: "type_mismatch"
         }
     }
 
@@ -129,8 +156,16 @@ export default function (in: Input): Output {
     }, {
         while: state => state.position < size && state.result.message == "",
         next: state => {
-            const id = tree.items[order.edges[first + state.position]].value
-            const row = tree.nodes[id]
+            const item = readReferencedBytes({
+                column: items,
+                index: order.edges[first + state.position]
+            })
+            const id = readU64({
+                source: item,
+                offset: value_offset,
+                little_endian
+            })
+            const row = nodes[id]
             const span = row.name
 
             const literal =
@@ -149,7 +184,7 @@ export default function (in: Input): Output {
                     ...row.span,
                     names: [],
                     message: "duplicate object selection field",
-                    duplicate: true
+                    code: "name"
                 }
             } else {
                 state.result.names = state.result.names.push(key)[0]

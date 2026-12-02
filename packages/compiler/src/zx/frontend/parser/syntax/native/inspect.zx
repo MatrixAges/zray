@@ -1,0 +1,97 @@
+import encoding from "std:encoding"
+
+import { ImportKind } from "../../imports/model"
+
+import type { Span } from "../../../lexer/token_model"
+import type { Program } from "../model"
+
+export enum Query {
+    Outline,
+    Import,
+    LocalBinding,
+    SourceBinding,
+    FunctionName
+}
+
+export type Input = {
+    source: string,
+    program: Program,
+    query: Query,
+    row: u64,
+    binding: u64
+}
+
+export type Output = {
+    span?: Span,
+    text?: string,
+    kind?: u8,
+    exported?: bool,
+    wildcard?: bool,
+    has_store?: bool,
+    function_start?: u64,
+    body_start?: u64
+}
+
+export default function (in: Input): Output {
+    const { program, source, query, row, binding } = in
+
+    if (query == Query.Outline) {
+        const body = program.body
+        const local = program.local_span
+
+        const body_start: u64? = match {
+            body != null => program.blocks.blocks[body].span.start,
+            _ => null
+        }
+
+        const barrel_finding: string? = match {
+            local != null =>
+                "index.zx may only re-export from other modules; move declarations to a named ZX file",
+            _ => null
+        }
+
+        return {
+            has_store: program.has_store,
+            function_start: program.function_start,
+            body_start,
+            span: local,
+            text: barrel_finding
+        }
+    }
+
+    if (query == Query.Import) {
+        const item = program.imports[row]
+
+        return {
+            span: item.span,
+            exported: item.exported,
+            wildcard: item.wildcard,
+            kind: match item.kind {
+                ImportKind.TypeOnly => 0,
+                ImportKind.Function => 1,
+                _ => 2
+            },
+            text: encoding.sliceBytes(
+                source,
+                item.path.start + 1,
+                item.path.end - 1
+            )
+        }
+    }
+
+    const span: Span? = match query {
+        Query.FunctionName => program.function_name,
+        Query.LocalBinding =>
+            program.import_names[program.imports[row].first + binding],
+        _ => program.import_sources[program.imports[row].first + binding]
+    }
+
+    if (span == null) {
+        return {}
+    }
+
+    return {
+        span,
+        text: encoding.sliceBytes(source, span.start, span.end)
+    }
+}

@@ -4,9 +4,28 @@
 
     <Args in={Plan.Input} out={Plan.Output} />
 
-    <Call module="../../../publication/library/publish" in={$in.publication} />
+    <Call module="../../../publication/library/verify_inputs" in={$in.publication} />
 
-    <If on={$ctx.publish.status == Publication.StatusCode.Retirement}>
+    <If on={$ctx.verify_inputs.scan != null && $ctx.verify_inputs.scan.failure != null}>
+        <Return
+            value={{
+                observation_error: $ctx.verify_inputs.scan.failure
+            }}
+        />
+    </If>
+
+    <If on={$ctx.verify_inputs.status == Publication.StatusCode.Overlap}>
+        <Return
+            value={{
+                failure: Plan.Failure.OutputOverlapsInput
+            }}
+        />
+    </If>
+
+    <If
+        on={$ctx.verify_inputs.status == Publication.StatusCode.Retirement &&
+            $ctx.verify_inputs.scan != null}
+    >
         <Call
             fn="../../../library/retirement/inventory_source"
             in={$in.publication.destination}
@@ -50,25 +69,23 @@
             }}
         />
 
+        <If on={$ctx.read.failure != null}>
+            <Return
+                value={{
+                    failure: $ctx.read.failure
+                }}
+            />
+        </If>
+
         <Return
             value={{
-                published: false,
-                retain: false,
-                retirement: $ctx.read,
-                scan: $ctx.publish.scan
+                prepared: {
+                    retired: $ctx.read.paths,
+                    updates: $ctx.verify_inputs.scan.updates
+                }
             }}
         />
     </If>
 
-    <Call fn="finish_publication" in={$ctx.publish.status} />
-
-    <Return
-        value={{
-            ...$ctx.finish_publication,
-            retain:
-                $ctx.publish.status == Publication.StatusCode.Published &&
-                $in.publication.versioned,
-            scan: $ctx.publish.scan
-        }}
-    />
+    <Return value={{}} />
 </Module>

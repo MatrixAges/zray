@@ -10,6 +10,7 @@ import type { ManifestData } from "package_workspace_host"
 import type { ObservationContext } from "snapshot_host"
 import type { DeclarationsPlan, PublishedModule } from "./model"
 import type { Output as Owned } from "./own_module"
+import type { Output as Publication } from "./publication_result"
 import type { Registry } from "./rules/naming/model"
 
 export type ScopeManifest = ManifestData
@@ -17,8 +18,16 @@ export type ScopeManifest = ManifestData
 export type Workspace = {
     roots: TextColumn,
     manifests: ManifestData[],
+    owner: u64,
     entry_root: string,
     registration?: ObservationContext
+}
+
+export type Result = {
+    status: Admission,
+    artifact?: Input,
+    publication?: Publication,
+    scopes?: Owned[]
 }
 
 export enum Phase {

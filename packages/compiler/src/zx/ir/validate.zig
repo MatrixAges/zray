@@ -170,89 +170,53 @@ pub fn programPureWithSuffix(allocator: std.mem.Allocator, program: ir.Program, 
 pub const Coverage = struct {
     const Table = ir.FunctionTable;
     const Input = std.meta.Child(@typeInfo(@FieldType(Request, "comparison")).optional.child);
-    const Columns = std.meta.Child(@FieldType(Input, "columns"));
-    const Kind = std.meta.Elem(@FieldType(Columns, "kinds"));
+    const ColumnPointer = std.meta.Elem(@FieldType(Input, "columns"));
+    const Column = std.meta.Child(ColumnPointer);
     const Tables = std.meta.Child(@typeInfo(@FieldType(Input, "tables")).optional.child);
     const Functions = std.meta.Child(@FieldType(Tables, "current"));
     const names = @typeInfo(Table).@"struct".field_names;
 
-    const Layout = struct {
-        offsets: [names.len]u64,
-        kinds: [names.len]Kind,
-        widths: [names.len]u64,
-        masks: [names.len]u64,
-    };
-    const layout: Layout = blk: {
-        var descriptors: Layout = undefined;
-
-        for (names, 0..) |name, index| {
-            const Element = std.meta.Elem(@FieldType(Table, name));
+    columns: [names.len]Column = undefined,
+    pointers: [names.len]ColumnPointer = undefined,
+    current: Functions = undefined,
+    verified: Functions = undefined,
+    tables: Tables = undefined,
+    pub fn bind(self: *Coverage, table: *const Table, prefix: *const Table, limit: usize, strict: bool) Input {
+        inline for (names, 0..) |name, index| {
+            const left = @field(table, name);
+            const right = @field(prefix, name);
+            const Element = std.meta.Elem(@TypeOf(left));
             const element = @typeInfo(Element);
 
-            const kind: Kind = switch (element) {
-                .optional => if (Element == ?u32)
-                    .Ids
-                else if (@typeInfo(element.optional.child) == .pointer and @typeInfo(element.optional.child).pointer.size == .slice)
-                    .OptionalViews
-                else
-                    @compileError("Unsupported optional function column"),
+            const kind: @FieldType(Column, "kind") = switch (element) {
+                .optional => if (Element == ?u32) .Ids else if (@typeInfo(element.optional.child) == .pointer and @typeInfo(element.optional.child).pointer.size == .slice) .OptionalViews else @compileError("Unsupported optional function column"),
                 .pointer => if (element.pointer.size == .slice) .Views else .Bytes,
                 .bool, .@"enum", .int => .Bytes,
                 else => @compileError("Unsupported function column"),
             };
 
-            const mask: u64 = mask: {
-                if (kind != .Bytes) break :mask std.math.maxInt(u8);
+            if ((element == .bool or element == .@"enum") and @sizeOf(Element) != 1) @compileError("Unsupported function tag size");
 
-                if (element == .bool or element == .@"enum") {
-                    if (@sizeOf(Element) != 1) @compileError("Unsupported function tag size");
-
-                    break :mask std.math.maxInt(@Int(.unsigned, @bitSizeOf(Element)));
-                }
-
-                if (@bitSizeOf(Element) != 8 * @sizeOf(Element)) @compileError("Unsupported padded function column");
-
-                break :mask std.math.maxInt(u8);
+            self.columns[index] = .{
+                .left = std.mem.sliceAsBytes(left),
+                .right = std.mem.sliceAsBytes(right),
+                .width = @sizeOf(Element),
+                .kind = kind,
+                .mask = if (element == .bool or element == .@"enum") std.math.maxInt(@Int(.unsigned, @bitSizeOf(Element))) else std.math.maxInt(u8),
             };
 
-            descriptors.offsets[index] = @offsetOf(Table, name);
-            descriptors.kinds[index] = kind;
-            descriptors.widths[index] = @sizeOf(Element);
-            descriptors.masks[index] = mask;
+            self.pointers[index] = &self.columns[index];
         }
 
-        break :blk descriptors;
-    };
-
-    const columns: Columns = .{ .offsets = &layout.offsets, .kinds = &layout.kinds, .widths = &layout.widths, .masks = &layout.masks };
-
-    current: Functions = undefined,
-    verified: Functions = undefined,
-    tables: Tables = undefined,
-    pub fn bind(_: *Coverage, table: *const Table, prefix: *const Table, limit: usize, strict: bool) Input {
-        return .{
-            .columns = &columns,
-            .left = std.mem.asBytes(table),
-            .right = std.mem.asBytes(prefix),
-            .limit = limit,
-            .strict = strict,
-            .tables = null,
-        };
+        return .{ .columns = &self.pointers, .limit = limit, .strict = strict, .tables = null };
     }
 
     pub fn bindChecked(self: *Coverage, table: *const Table, prefix: *const Table) Input {
-        const view = @import("zx").columns.view;
         var input = self.bind(table, prefix, 0, false);
 
-        self.current = view(Functions, table.*);
-        self.verified = view(Functions, prefix.*);
-
-        self.tables = .{
-            .current = &self.current,
-            .verified = &self.verified,
-            .maximum_count = std.math.maxInt(u32),
-        };
-
+        self.current = zx.columns.view(Functions, table.*);
+        self.verified = zx.columns.view(Functions, prefix.*);
+        self.tables = .{ .current = &self.current, .verified = &self.verified, .maximum_count = std.math.maxInt(u32) };
         input.tables = &self.tables;
 
         return input;

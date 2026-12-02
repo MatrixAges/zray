@@ -3,55 +3,29 @@
 
     <Args in={Publication.Input} out={Publication.Output} />
 
-    <If on={$in.entry == null && $in.changes.length == 0}>
-        <Return
-            value={{
-                entry: null,
-                functions: null
-            }}
+    <Call fn="entry" in={$in.entry} />
+
+    <If on={$in.changes.length != 0}>
+        <Call
+            fn="functions"
+            in={$in.pick([
+                "source",
+                "changes"
+            ])}
         />
-    </If>
-
-    <If on={$in.entry != null}>
-        <Call fn="entry" in={$in.entry} />
-
-        <If on={$in.changes.length != 0}>
-            <Call
-                fn="functions"
-                in={{
-                    source: $in.source,
-                    changes: $in.changes
-                }}
-            />
-
-            <Return
-                value={{
-                    entry: $ctx.entry,
-                    functions: $ctx.functions
-                }}
-            />
-        </If>
 
         <Return
             value={{
                 entry: $ctx.entry,
-                functions: null
+                functions: $ctx.functions
             }}
         />
     </If>
 
-    <Call
-        fn="functions"
-        in={{
-            source: $in.source,
-            changes: $in.changes
-        }}
-    />
-
     <Return
         value={{
-            entry: null,
-            functions: $ctx.functions
+            entry: $ctx.entry,
+            functions: $in.source
         }}
     />
 </Module>

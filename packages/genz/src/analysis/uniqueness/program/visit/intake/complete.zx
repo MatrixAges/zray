@@ -1,17 +1,37 @@
+import integers from "std:integer"
+
 import choose from "../select"
 
-import type { Found, Output } from "./model"
+import type { Found, Output, Record } from "./model"
 
 export type Input = Found & {
     ahead: bool
 }
 
 export default function (in: Input): Output {
+    const { trace_row, memo_row, ahead } = in
+
+    const record: Record? = match {
+        trace_row != null => {
+            trace: true,
+            row: trace_row
+        },
+        memo_row != null => {
+            trace: false,
+            row: integers.widen(memo_row)
+        },
+        _ => null
+    }
+
     return {
-        ...in.omit(["ahead"]),
+        ...in.omit([
+            "ahead",
+            "trace_row"
+        ]),
+        record,
         origin: choose({
-            cached: in.trace_row != null || in.memo_row != null,
-            ahead: in.ahead
+            cached: record != null,
+            ahead
         })
     }
 }

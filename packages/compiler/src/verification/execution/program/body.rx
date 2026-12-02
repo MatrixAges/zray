@@ -1,45 +1,47 @@
 <Module>
     <Type from="model" as="Program" />
+    <Type from="../../contracts/apply" as="Contracts" />
 
-    <Args in={Program.Body} out={Program.Progress} />
-
-    <Store from="execution" as="program" />
-
-    <Call
-        fn="operation"
-        in={{
-            step: Program.Step.RunBody,
-            flow: $in.flow
-        }}
-        setter={[$store.program.operation]}
-    />
+    <Args in={Program.Body} out={Contracts.Path?} />
 
     <Call
-        fn="returns_unit"
+        module="../block/walk"
         in={{
-            kinds: $in.entry.types.kinds,
-            first: $in.entry.types.first,
-            type_id: $in.entry.output
+            block: {
+                ...$in.entry.body,
+                ...$in.flow
+            }
         }}
     />
 
-    <If on={$ctx.returns_unit}>
-        <Call fn="progress" in={$store.program.operation} />
-
+    <If on={$ctx.walk != null}>
         <Call
-            fn="operation"
+            fn="returns_unit"
             in={{
-                step: Program.Step.CheckUnit,
-                flow: $ctx.progress.pick([
-                    "path",
-                    "violations"
-                ])
+                kinds: $in.entry.types.kinds,
+                first: $in.entry.types.first,
+                type_id: $in.entry.output
             }}
-            setter={[$store.program.operation]}
         />
+
+        <If on={$ctx.returns_unit}>
+            <Call
+                module="../../contracts/run"
+                in={{
+                    ...$ctx.walk,
+                    input: $in.entry.argument,
+                    output: {
+                        fields: [],
+                        safe: "true"
+                    },
+                    kinds: $in.entry.body.scope.contract_kinds,
+                    mode: Contracts.Mode.Returned
+                }}
+            />
+
+            <Return value={$ctx.run} />
+        </If>
     </If>
 
-    <Call fn="progress" in={$store.program.operation} />
-
-    <Return value={$ctx.progress} />
+    <Return value={$ctx.walk} />
 </Module>

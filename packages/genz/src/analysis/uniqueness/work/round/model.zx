@@ -87,7 +87,7 @@ export type Plan = [u64, u64, u8[]]
 
 export type Advance = Request & Notify.Pick("active") & {
     outputs: AtomicRows,
-    callers: u64[][],
+    callers: u64[],
     recursive: bool[],
     plan_count: u64,
     previous?: Feedback
@@ -117,3 +117,17 @@ export type Dispatch = Visit.Omit("window") & Actions & {
     additions: Slot[],
     prefetch?: Prefetch
 }
+
+export type Source = Advance.Pick(
+    "active",
+    "outputs",
+    "recursive",
+    "persistent"
+) & {
+    callers: u64[][],
+    facts: Facts.Omit("active")
+}
+
+export type Publication = Dispatch.Omit("claim", "cursor")
+
+export type Buffers = Filled.Pick("queued", "slots")

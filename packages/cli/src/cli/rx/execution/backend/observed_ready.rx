@@ -77,9 +77,15 @@
             />
         </Loop>
 
+        <Call
+            fn="../../../backend/diagnostics/render/report"
+            in={$ctx.observed_artifacts.response}
+        />
+
         <Return
             value={{
                 phase: Backend.Phase.ReportObserved,
+                diagnostic: $ctx.report,
                 observation: $ctx.observed_artifacts,
                 bindings: $ctx.create
             }}

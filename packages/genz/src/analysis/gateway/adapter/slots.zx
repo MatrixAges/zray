@@ -1,6 +1,4 @@
 import bytes from "std:bytes"
-import readBool from "core/column_view/bool"
-import readU64 from "core/column_view/u64"
 
 import binary from "../../../ast/context/binary"
 import builtin from "../../../ast/context/builtin"
@@ -16,6 +14,7 @@ import {
     ExpressionsKind as K
 } from "../../../printer/model/expressions"
 import slotName from "../../store/slot_name"
+import readSlot from "./read_slot"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -29,12 +28,12 @@ export default function (in: Input): Output {
         while: current => current.index < slots.count,
         next: current => {
             const row = slots.first + current.index
-            const index = readU64({
-                ...slots.indices,
+            const slot = readSlot([
+                slots,
                 row
-            })
+            ])
             const local = slotName(current.index)
-            const global = slotName(index)
+            const global = slotName(slot.index)
             const change = field({
                 state: current.state.context,
                 target: in.symbols.changes,
@@ -85,10 +84,7 @@ export default function (in: Input): Output {
                 pending
             }
 
-            if (!readBool({
-                column: slots.writable,
-                row
-            })) {
+            if (!slot.writable) {
                 const condition = binary({
                     state: current.state.context,
                     operator: B.NotEqual,

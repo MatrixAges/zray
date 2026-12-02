@@ -1,9 +1,9 @@
-import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 
 import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
+import publishAstRows from "../../../ast/rows/publish"
 import lowerType from "../../types/type_expression"
 import { Requirement } from "../projection/model"
 
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
             const origin = readAstOrigin(writer)
             const next_serial = origin.serial + plan.fresh[state.row]
 
-            const published_effects = publishAstRows(
+            const published_effects = publishAstRows([
                 writer,
                 {
                     effects: effects([
@@ -70,7 +70,7 @@ export default function (in: Input): Output {
                         false
                     ])
                 }
-            )
+            ])
 
             state.prepared = state.prepared.push(value)[0]
             state.serials = state.serials.push(origin.serial)[0]

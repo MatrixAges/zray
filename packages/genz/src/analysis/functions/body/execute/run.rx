@@ -1,105 +1,34 @@
 <Module>
     <Type from="model" as="Function" />
-    <Type from="phase" as="Phase" />
 
     <Args in={Function.Input} out={Function.Output} />
 
     <Store from="body" as="body" />
 
-    <If on={$in.adapter != null}>
-        <Call module="prelude" in={$in} />
+    <If on={$in.value_mode != null}>
+        <Call module="../../value_mode/plan" in={$in.value_mode} />
 
         <Call
-            module="../../adapter/sections"
+            fn="open_value"
             in={{
-                writer: $in.writer,
-                result: $in.adapter,
-                prelude: $ctx.prelude
+                mode: $ctx.plan,
+                reset: !$in.prototype_only
+            }}
+            setter={[$store.body.phase]}
+        />
+
+        <Call
+            module="lower"
+            in={{
+                ...$in,
+                value: $ctx.plan.value_output
             }}
         />
 
-        <Call
-            module="signature"
-            in={{
-                source: $in,
-                errors: $in.prototype_errors
-            }}
-        />
-
-        <Call
-            fn="join"
-            in={{
-                writer: $in.writer,
-                spans: $ctx.sections
-            }}
-        />
-
-        <Call
-            fn="function_result"
-            in={[
-                $ctx.signature,
-                $ctx.join
-            ]}
-        />
-
-        <Return value={$ctx.function_result} />
+        <Return value={$ctx.lower} />
     </If>
 
-    <Call fn="error_request" in={$in} />
+    <Call module="lower" in={$in} />
 
-    <Call fn="../../errors/query" />
-
-    <If on={$in.prototype_only}>
-        <Call
-            module="signature"
-            in={{
-                source: $in,
-                errors: $ctx.query
-            }}
-        />
-
-        <Call
-            fn="function_result"
-            in={[
-                $ctx.signature,
-                null
-            ]}
-        />
-
-        <Return value={$ctx.function_result} />
-    </If>
-
-    <Call fn="placement_request" in={$in} />
-
-    <Call module="placement" />
-
-    <Call
-        fn="submit"
-        in={[
-            Phase.Command.Prepare,
-            $ctx.placement,
-            $ctx.query
-        ]}
-        setter={[$store.body.phase]}
-    />
-
-    <Call module="sections" in={$in} />
-
-    <Call
-        module="signature"
-        in={{
-            source: $in,
-            errors: $ctx.query
-        }}
-    />
-
-    <Call
-        fn="function_result"
-        in={[
-            $ctx.signature,
-            $ctx.sections
-        ]}
-    />
-
-    <Return value={$ctx.function_result} />
+    <Return value={$ctx.lower} />
 </Module>

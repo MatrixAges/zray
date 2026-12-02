@@ -2,34 +2,18 @@ const std = @import("std");
 const zx = @import("zx");
 const rows = @import("../row_output.zig");
 const Growth = rows.Growth;
+const Retained = rows.Result;
+const Publication = @import("../memo/table.zig").Record;
 const Updates = @import("../summaries.zig").Updates;
 const Context = @import("../root.zig").Context;
 const Ahead = @import("../ahead.zig");
 const Function = @import("../function.zig");
 const Memo = @import("../memo.zig");
 const Round = @import("../work.zig").Round;
-const compute = Analysis.Compute;
 const Error = std.mem.Allocator.Error;
 
-pub fn settle(ctx: *Context, round: *std.heap.ArenaAllocator, index: usize) Error!Round.Feedback {
-    return runForeground(.settled, true, ctx, round, index);
-}
-
-pub fn demand(ctx: *Context, round: *std.heap.ArenaAllocator, index: usize) Error!Round.Feedback {
-    return runForeground(.demanded, true, ctx, round, index);
-}
-
-pub fn plan(ctx: *Context, round: *std.heap.ArenaAllocator, index: usize) Error!Function.Plan {
-    return switch (ctx.memo.persistent) {
-        inline else => |persistent| runForeground(.planned, persistent, ctx, round, index),
-    };
-}
-
-fn ForegroundOutput(comptime kind: Memo.Kind) type {
-    return if (kind == .planned) Function.Plan else Round.Feedback;
-}
-
-fn runForeground(comptime kind: Memo.Kind, comptime persistent: bool, ctx: *Context, round: *std.heap.ArenaAllocator, index: usize) Error!ForegroundOutput(kind) {
+pub fn foreground(comptime kind: Memo.Kind, ctx: *Context, round: *std.heap.ArenaAllocator, index: usize) Error!(if (kind == .planned) Function.Plan else Round.Feedback) {
+    const persistent = kind != .planned or ctx.memo.persistent;
     const choice = try Intake.run(kind, persistent, ctx, round, index);
     const scratch = round.allocator();
     const memo: ?*Memo = if (persistent) ctx.memo else null;
@@ -37,7 +21,7 @@ fn runForeground(comptime kind: Memo.Kind, comptime persistent: bool, ctx: *Cont
     const growth = &ctx.bodies.units[index].growth;
 
     const result = switch (choice.origin) {
-        .Analyze => try compute.run(kind, false, .{
+        .Analyze => try Analysis.run(kind, false, .{
             .bodies = ctx.bodies,
             .slots = ctx.slots,
             .summaries = ctx.summaries,
@@ -63,12 +47,6 @@ fn runForeground(comptime kind: Memo.Kind, comptime persistent: bool, ctx: *Cont
     };
 }
 
-pub fn copyPlan(owner: std.mem.Allocator, source: *const Function.Plan) Error!Function.Plan {
-    const adopted = try Reuse.run(owner, .{ .settlement = null, .demand = null, .plan = &.{ .source = &Reuse.planView(source), .memo = null } });
-
-    return Function.Plan.fromColumns(adopted.plan.?);
-}
-
 const Reuse = struct {
     const entry = @import("generated_uniqueness_visit_reuse");
     const Input = std.meta.Child(entry.Input);
@@ -85,24 +63,13 @@ const Reuse = struct {
         }).?;
     }
 
-    fn planView(source: *const Function.Plan) rows.Target(Planned, "source") {
-        return zx.columns.storage.view(rows.Target(Planned, "source"), .{
-            .flags = source.flags,
-            .renewals = &source.renewals,
-            .transfers = source.transfers,
-            .slot_first = source.slot_first,
-        });
-    }
-
-    fn apply(comptime kind: Memo.Kind, scratch: std.mem.Allocator, owner: std.mem.Allocator, ctx: *Context, growth: *Growth.Rows, source: *const Memo.Result(kind), origin: Origin, memo: ?*Memo) Error!compute.Output(kind, false) {
+    fn apply(comptime kind: Memo.Kind, scratch: std.mem.Allocator, owner: std.mem.Allocator, ctx: *Context, growth: *Growth.Rows, source: *const Memo.Result(kind), origin: Origin, memo: ?*Memo) Error!Analysis.Output(kind, false) {
         if (kind == .planned and origin == .Cached) return .{ .record = source.* };
 
-        var stored: @import("../memo/table.zig").Record.Frame(kind, MemoTarget) = undefined;
-
-        if (memo) |cache| stored.open(cache);
-
-        const save = if (memo != null) &stored.target else null;
+        const target = Publication.view(kind, MemoTarget, memo);
+        const save = if (target) |*view| view else null;
         const summaries = ctx.summaries;
+        const plan = if (kind == .planned) source.plan() else {};
 
         const result = try run(if (kind == .planned) owner else scratch, .{
             .settlement = if (kind == .settled) &.{
@@ -118,24 +85,36 @@ const Reuse = struct {
                 .grew = origin == .Ahead and source.grew,
                 .save = save,
             } else null,
-            .plan = if (kind == .planned) &.{ .source = &planView(&source.plan()), .memo = save } else null,
+            .plan = if (kind == .planned) &.{ .source = &plan.columns(rows.Target(Planned, "source")), .memo = save } else null,
         });
 
-        const record: Memo.Result(kind) = switch (kind) {
-            .settled => if (memo != null) try rows.settlement(owner, .{ .passed = &source.passed, .levels = std.mem.sliceAsBytes(source.output) }) else source.*,
-            .demanded => demand: {
-                const snapshot: Growth.Rows = .{ .normalized = source.normalized, .renewed = source.renewed };
-                const next = if (result.retain_growth) try snapshot.retain(owner, growth.*) else snapshot;
-                const marks = if (memo != null) try rows.retainColumns(owner, source.marks) else source.marks;
+        const adopted_growth = if (kind == .demanded) adopted: {
+            const snapshot: Growth.Rows = .{ .normalized = source.normalized, .renewed = source.renewed };
 
-                break :demand .{ .marks = marks, .normalized = next.normalized, .renewed = next.renewed, .grew = source.grew };
+            break :adopted if (result.retain_growth) try snapshot.retain(owner, growth.*) else snapshot;
+        } else {};
+
+        const retained = if (memo != null and kind != .planned) try rows.Retain.retain(Retained.entry, owner, Retained.Input{
+            .settlement = if (kind == .settled) &.{
+                .passed = &zx.columns.view(rows.Target(Retained.Settlement, "passed"), source.passed),
+                .levels = std.mem.sliceAsBytes(source.output),
+            } else null,
+            .marks = if (kind == .demanded) &zx.columns.view(Retained.Marks, source.marks) else null,
+            .reads = null,
+        }) else undefined;
+
+        const record: Memo.Result(kind) = switch (kind) {
+            .settled => if (memo != null) Retained.settlement(retained.settlement.?) else source.*,
+            .demanded => .{
+                .marks = if (memo != null) zx.columns.view(Function.MarkColumns, retained.marks.?) else source.marks,
+                .normalized = adopted_growth.normalized,
+                .renewed = adopted_growth.renewed,
+                .grew = source.grew,
             },
             .planned => Memo.Planned.fromPlan(Function.Plan.fromColumns(result.plan.?)),
         };
 
-        errdefer if (kind == .demanded and memo != null) rows.releaseColumns(owner, record.marks);
-
-        const row = try stored.publish(record, result.publication);
+        const row = try Publication.commit(kind, memo, record, result.publication);
 
         switch (kind) {
             .settled => Updates.commit(summaries.input, &.{}, result.updates),
@@ -166,7 +145,7 @@ const Intake = struct {
     fn Decision(comptime kind: Memo.Kind) type {
         return struct { origin: Origin, cached: ?Memo.Result(kind), ahead: ?Ahead.Found(kind), encoded: ?[]const u8 };
     }
-    pub fn run(comptime kind: Memo.Kind, comptime persistent: bool, ctx: *Context, scratch: *std.heap.ArenaAllocator, index: usize) std.mem.Allocator.Error!Decision(kind) {
+    pub fn run(comptime kind: Memo.Kind, persistent: bool, ctx: *Context, scratch: *std.heap.ArenaAllocator, index: usize) std.mem.Allocator.Error!Decision(kind) {
         const ahead = &ctx.rounds.?.ahead;
         const memo = ctx.memo;
         const table = &@field(memo, @tagName(kind));
@@ -222,11 +201,9 @@ const Intake = struct {
         if (history) |visits| try ctx.replay.advance(kind, index, visits.starts, result.next);
         if (!result.following) ctx.replay.trace = null;
 
-        const cached = if (history) |visits|
-            (if (result.trace_row) |row| visits.entries.items[row].value else if (result.memo_row) |row| table.values.items[row] else null)
+        const cached = if (result.record) |record|
+            (if (record.trace) history.?.entries.items[record.row].value else table.values.items[record.row])
 
-        else if (result.memo_row) |row|
-            table.values.items[row]
         else
             null;
 
@@ -247,7 +224,6 @@ pub const Analysis = struct {
     const Bodies = @import("bodies.zig");
     const Slots = @import("../slots.zig");
     const Summaries = @import("../summaries.zig");
-    const record = @import("../memo/table.zig").Record;
     const generated = @import("generated_uniqueness_function_visit");
     const Input = std.meta.Child(generated.Input);
     const Body = rows.Target(Input, "body");
@@ -266,7 +242,7 @@ pub const Analysis = struct {
         memo: ?*Memo = null,
     };
 
-    pub fn run(comptime kind: Memo.Kind, comptime deferred: bool, in: Compute.Request) Error!Compute.Output(kind, deferred) {
+    pub fn run(comptime kind: Memo.Kind, comptime deferred: bool, in: Request) Error!Output(kind, deferred) {
         const unit = &in.bodies.units[in.body];
 
         return visit(kind, deferred, false, .{
@@ -298,13 +274,12 @@ pub const Analysis = struct {
         return result.record.plan();
     }
 
-    fn visit(comptime kind: Memo.Kind, comptime deferred: bool, comptime independent: bool, frame: Frame) Error!Compute.Output(kind, deferred) {
+    fn visit(comptime kind: Memo.Kind, comptime deferred: bool, comptime independent: bool, frame: Frame) Error!Output(kind, deferred) {
         const facts = try frame.unit.facts(frame.lasting, frame.scratch, frame.body, frame.slots, frame.summaries);
         const metadata = frame.summaries;
         const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), frame.slots.types);
         const growth = frame.growth;
-        const normalized: GrowthView.Stored = .{ .keys32 = growth.normalized.keys, .keys64 = &.{}, .wants = growth.normalized.wants };
-        const renewed: GrowthView.Stored = .{ .keys32 = &.{}, .keys64 = growth.renewed.keys, .wants = growth.renewed.wants };
+        const Snapshot = rows.Target(Body, "growth");
         const index = if (frame.body.function) |function| @as(?u32, @intCast(function)) else null;
         const input_lengths = zx.memory.borrowSliceLengths(metadata.input);
         const output_lengths = zx.memory.borrowSliceLengths(metadata.output);
@@ -323,14 +298,13 @@ pub const Analysis = struct {
             .held = metadata.held,
             .written = metadata.written,
             .record = deferred,
-            .normalized = &GrowthView.bind(&normalized),
-            .renewed = &GrowthView.bind(&renewed),
+            .growth = &.{
+                .normalized = &zx.columns.view(rows.Target(Snapshot, "normalized"), growth.normalized),
+                .renewed = &zx.columns.view(rows.Target(Snapshot, "renewed"), growth.renewed),
+            },
         };
 
-        var stored: record.Frame(kind, rows.Target(Input, "memo")) = undefined;
-
-        if (frame.memo) |cache| stored.open(cache);
-
+        const target = Publication.view(kind, rows.Target(Input, "memo"), frame.memo);
         const demand_input_lengths = zx.memory.borrowSliceLengths(metadata.inputs);
         const demand_output_lengths = zx.memory.borrowSliceLengths(metadata.outputs);
         const Demand = rows.Target(Input, "demand");
@@ -341,7 +315,7 @@ pub const Analysis = struct {
             .types = &types,
             .deferred = deferred,
             .independent = independent,
-            .memo = if (frame.memo != null) &stored.target else null,
+            .memo = if (target) |*view| view else null,
             .settling = kind == .settled,
             .demand = if (kind == .demanded) &.{
                 .exchange = &.{
@@ -368,22 +342,22 @@ pub const Analysis = struct {
 
             return .{
                 .record = planned,
-                .row = try stored.publish(planned, value.publication),
+                .row = try Publication.commit(kind, frame.memo, planned, value.publication),
             };
         }
 
-        const retained_reads = if (deferred) try rows.retainColumns(frame.owner, zx.columns.view(Function.ReadColumns, value.reads)) else {};
-
-        errdefer if (deferred) rows.releaseColumns(frame.owner, retained_reads);
+        const retained = try rows.Retain.retain(Retained.entry, frame.owner, Retained.Input{
+            .settlement = if (kind == .settled) &zx.columns.view(Retained.Settlement, value) else null,
+            .marks = if (kind == .demanded) &zx.columns.view(Retained.Marks, value.marks) else null,
+            .reads = if (deferred) &zx.columns.view(Retained.Reads, value.reads) else null,
+        });
 
         var next_growth: ?Growth.Rows = null;
 
         const published: Memo.Result(kind) = switch (kind) {
-            .settled => try rows.settlement(frame.owner, value),
+            .settled => Retained.settlement(retained.settlement.?),
             .demanded => demand: {
-                const marks = try rows.retainColumns(frame.owner, zx.columns.view(Function.MarkColumns, value.marks));
-
-                errdefer rows.releaseColumns(frame.owner, marks);
+                const marks = zx.columns.view(Function.MarkColumns, retained.marks.?);
 
                 const updated = if (value.growth) |snapshot| retained: {
                     // Replay reconstructs its inputs in the scan arena, which the next scan resets.
@@ -404,7 +378,7 @@ pub const Analysis = struct {
             .planned => unreachable,
         };
 
-        const row = try stored.publish(published, value.publication);
+        const row = try Publication.commit(kind, frame.memo, published, value.publication);
 
         if (next_growth) |updated| growth.* = updated;
 
@@ -419,45 +393,29 @@ pub const Analysis = struct {
         return .{
             .record = published,
             .changed = if (deferred) {} else value.changed,
-            .reads = retained_reads,
+            .reads = if (deferred) zx.columns.view(Function.ReadColumns, retained.reads.?) else {},
             .row = row,
         };
     }
 
-    const GrowthView = struct {
-        const Rows = std.meta.Child(@FieldType(Body, "normalized"));
-        const Stored = std.meta.Child(@typeInfo(@FieldType(Rows, "stored")).optional.child);
-
-        fn bind(stored: *const Stored) Rows {
-            const count = stored.wants.len;
-
-            return .{ .count = count, .stored = if (count != 0) stored else null, .items = &.{} };
-        }
+    pub const Request = struct {
+        bodies: *const Bodies,
+        slots: Slots,
+        summaries: *Summaries,
+        body: usize,
+        growth: ?*Growth.Store,
+        scratch: std.mem.Allocator,
+        lasting: std.mem.Allocator,
+        owner: std.mem.Allocator,
+        restored_growth: bool = false,
+        memo: ?*Memo = null,
     };
-    pub const Compute = struct {
-        pub const Request = struct {
-            bodies: *const Bodies,
-            slots: Slots,
-            summaries: *Summaries,
-            body: usize,
-            growth: ?*Growth.Store,
-            scratch: std.mem.Allocator,
-            lasting: std.mem.Allocator,
-            owner: std.mem.Allocator,
-            restored_growth: bool = false,
-            memo: ?*Memo = null,
+    pub fn Output(comptime kind: Memo.Kind, comptime deferred: bool) type {
+        return struct {
+            record: Memo.Result(kind),
+            changed: if (deferred) void else []const u64 = if (deferred) {} else &.{},
+            reads: if (deferred) Function.ReadColumns else void = if (deferred) .{} else {},
+            row: ?u32 = null,
         };
-        pub fn Output(comptime kind: Memo.Kind, comptime deferred: bool) type {
-            return struct {
-                record: Memo.Result(kind),
-                changed: if (deferred) void else []const u64 = if (deferred) {} else &.{},
-                reads: if (deferred) Function.ReadColumns else void = if (deferred) .{} else {},
-                row: ?u32 = null,
-            };
-        }
-
-        pub fn run(comptime kind: Memo.Kind, comptime deferred: bool, in: Request) std.mem.Allocator.Error!Output(kind, deferred) {
-            return Analysis.run(kind, deferred, in);
-        }
-    };
+    }
 };

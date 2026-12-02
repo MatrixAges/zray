@@ -2,6 +2,7 @@ import {
     duplicate_package,
     invalid_package_library,
     invalid_package_source,
+    missing_owner,
     undeclared_package
 } from "../const"
 import direction from "../direction"
@@ -9,15 +10,24 @@ import { PackageShape } from "../model"
 import classify from "../package"
 import resolve from "./path"
 
-import type { PackageRequest as Input, PackageTarget as Output } from "../model"
+import type {
+    CompiledPackage,
+    PackageRequest as Input,
+    PackageTarget as Output
+} from "../model"
 
 export default function (in: Input): Output {
+    if (in.missing_owner) {
+        return {
+            issue: missing_owner,
+            path: ""
+        }
+    }
+
     if (!in.present) {
         return {
             issue: undeclared_package,
-            path: "",
-            instance: "",
-            export_name: ""
+            path: ""
         }
     }
 
@@ -32,9 +42,7 @@ export default function (in: Input): Output {
         if (issue != null) {
             return {
                 issue,
-                path: "",
-                instance: "",
-                export_name: ""
+                path: ""
             }
         }
     }
@@ -50,27 +58,21 @@ export default function (in: Input): Output {
     if (kind == PackageShape.InvalidSource) {
         return {
             issue: invalid_package_source,
-            path: "",
-            instance: "",
-            export_name: ""
+            path: ""
         }
     }
 
     if (kind == PackageShape.InvalidCompiled) {
         return {
             issue: invalid_package_library,
-            path: "",
-            instance: "",
-            export_name: ""
+            path: ""
         }
     }
 
     if (in.duplicate) {
         return {
             issue: duplicate_package,
-            path: "",
-            instance: "",
-            export_name: ""
+            path: ""
         }
     }
 
@@ -84,10 +86,16 @@ export default function (in: Input): Output {
         path: target
     })
 
+    const compiled: CompiledPackage? = match {
+        members != null => {
+            ...members,
+            artifact: path
+        },
+        _ => null
+    }
+
     return {
-        issue: null,
         path,
-        instance: members == null ? "" : members.instance,
-        export_name: members == null ? "" : members.name
+        compiled
     }
 }

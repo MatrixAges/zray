@@ -1,20 +1,30 @@
 <Module>
     <Type from="core/ir/body" as="IR" />
     <Type from="core/native_module_table/model" as="Native" />
+    <Type from="core/symbol_table/model" as="Symbols" />
     <Type from="../expression_program/input" as="Program" />
+    <Type from="../expression_program/model" as="Analysis" />
 
     <Args
         in={{
-            body: IR.Body,
+            analysis: Analysis.HostResult,
             mode: Program.Mode,
             file_name: string,
             native_modules: Native.Modules,
             borrow_native_modules: bool
         }}
         out={{
-            body: IR.Body,
-            file_name: string,
-            native_modules: Native.Modules
+            expression?: IR.Body.Pick("symbols", "expressions") & {
+                value: u32
+            },
+            program?: {
+                body: IR.Body,
+                file_name: string,
+                native_modules: Native.Modules,
+                input_type: u32,
+                output_type: u32,
+                output_ownership: Symbols.Ownership
+            }
         }}
     />
 
@@ -22,25 +32,23 @@
         <Call
             module="values"
             in={{
-                symbols: $in.body.symbols,
-                expressions: $in.body.expressions
+                symbols: $in.analysis.body.symbols,
+                expressions: $in.analysis.body.expressions
             }}
         />
 
         <Return
             value={{
-                body: {
-                    ...$in.body,
+                expression: {
                     symbols: $ctx.values.symbols,
-                    expressions: $ctx.values.expressions
-                },
-                file_name: $in.file_name,
-                native_modules: $in.native_modules
+                    expressions: $ctx.values.expressions,
+                    value: $in.analysis.value
+                }
             }}
         />
     </If>
 
-    <Call module="own_body" in={$in.body} />
+    <Call module="own_body" in={$in.analysis.body} />
 
     <Call fn="module/description" in={$in.file_name} />
 
@@ -54,9 +62,16 @@
 
     <Return
         value={{
-            body: $ctx.own_body,
-            file_name: $ctx.description,
-            native_modules: $ctx.native_modules ?? $in.native_modules
+            program: {
+                body: $ctx.own_body,
+                file_name: $ctx.description,
+                native_modules: $ctx.native_modules ?? $in.native_modules,
+                ...$in.analysis.pick([
+                    "input_type",
+                    "output_type",
+                    "output_ownership"
+                ])
+            }
         }}
     />
 </Module>

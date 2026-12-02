@@ -63,7 +63,7 @@ fn objectMode(self: *Lower, id: ir.ExprId, value: Object, layout: bool) Lower.Er
         return finish(self, &body, if (!layout and !selected) try self.construct(type_id, result) else result);
     }
 
-    const projection = if (self.loop_fields) |context| (if (context.expression(id)) context else null) else null;
+    const projection = if (self.loop_fields) |context| (if (context.states[@backingInt(id)]) context else null) else null;
     const convert = self.state_active and !selected;
     const field_names = self.program.typeOf(type_id).object.names;
     const fields = try self.allocator.alloc(node.Field, value.fields.len);
@@ -112,8 +112,8 @@ fn lowerGeneratedObject(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprI
         .layout_only = layout_only,
         .loop_states = if (self.loop_fields) |context| context.states else null,
         .borrowed = if (self.loop_fields) |context| context.borrowed else null,
-        .projection_seed = if (self.loop_fields) |context| @backingInt(context.seed) else null,
-        .projection_layout = if (self.loop_fields) |context| @backingInt(context.layout) else null,
+        .projection_seed = if (self.loop_fields) |context| context.seed else null,
+        .projection_layout = if (self.loop_fields) |context| context.layout else null,
         .evaluation = @ptrCast(source.evaluation),
         .cache_reads = self.cache_reads,
     };

@@ -294,8 +294,28 @@ pub const Plan = struct {
             .slot_first = record.slot_first,
         };
     }
+
+    pub fn columns(self: *const Plan, comptime View: type) View {
+        return @import("zx").columns.storage.view(View, .{
+            .flags = self.flags,
+            .renewals = &self.renewals,
+            .transfers = self.transfers,
+            .slot_first = self.slot_first,
+        });
+    }
     pub fn copy(self: Plan, allocator: std.mem.Allocator) std.mem.Allocator.Error!Plan {
-        if (generated_analysis) return @import("program/visits.zig").copyPlan(allocator, &self);
+        if (generated_analysis) {
+            const entry = @import("generated_uniqueness_visit_adopt_plan");
+            const rows = @import("row_output.zig");
+            const Input = std.meta.Child(entry.Input);
+
+            const copied = try rows.Retain.retain(entry, allocator, Input{
+                .source = &self.columns(rows.Target(Input, "source")),
+                .memo = null,
+            });
+
+            return fromColumns(copied.plan);
+        }
 
         const owned_flags = try allocator.dupe(Flags, self.flags);
 

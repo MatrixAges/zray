@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import integer from "std:integer"
 
 import {
@@ -21,7 +22,7 @@ export default function (in: Input): Output {
         return Status.InvalidBackendProtocol
     }
 
-    if (strings[0] != 0) {
+    if (bytes.fromText(strings)[0] != 0) {
         return Status.InvalidBackendProtocol
     }
 

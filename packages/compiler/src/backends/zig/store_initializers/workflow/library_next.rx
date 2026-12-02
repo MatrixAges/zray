@@ -3,16 +3,33 @@
 
     <Args in={Initializers.Input} out={Initializers.Input} />
 
-    <Store from="library_publication" as="library" />
-
     <Call fn="prepare_library" in={$in} />
 
-    <Call fn="publish_initializer" setter={[$store.library.initializer]} />
-
-    <Return
-        value={{
-            ...$in,
-            row: $in.row + 1
+    <Call
+        module="../../../../library/entry_view/select"
+        in={{
+            functions: $in.bodies,
+            function_id: $ctx.prepare_library.function,
+            initializer: {
+                file: $ctx.prepare_library.module,
+                store_mode: $in.store_mode
+            }
         }}
     />
+
+    <Call
+        fn="publish_initializer"
+        in={[
+            $in,
+            {
+                ...$ctx.prepare_library.omit([
+                    "function",
+                    "module"
+                ]),
+                body: $ctx.select
+            }
+        ]}
+    />
+
+    <Return value={$ctx.publish_initializer} />
 </Module>

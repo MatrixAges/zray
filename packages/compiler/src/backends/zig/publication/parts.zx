@@ -1,4 +1,6 @@
-import { public_prefix, store_prefix } from "./const"
+import encoding from "std:encoding"
+
+import { digest_hex_length, public_prefix, store_prefix } from "./const"
 import { Kind } from "./model"
 
 import type { Input as Name, Output } from "./model"
@@ -10,6 +12,6 @@ export default function (in: Input): Output {
 
     return {
         prefix: kind == Kind.Store ? store_prefix : public_prefix,
-        digest
+        digest: encoding.sliceBytes(digest, 0, digest_hex_length)
     }
 }

@@ -1,0 +1,71 @@
+import read from "./label"
+import { Kind } from "./model"
+import previous from "./previous"
+import probe from "./probe"
+
+import type { LabelView, Scan, Scan as Output } from "./model"
+
+export type Input = [Scan, LabelView?]
+
+export default function (in: Input): Output {
+    const [scan, view] = in
+
+    const value = read(view)
+    const index = scan.labels.length
+
+    if (value.kind == Kind.Invalid) {
+        return {
+            ...scan,
+            failure: {
+                index,
+                duplicate: false
+            }
+        }
+    }
+
+    if (value.kind == Kind.Default) {
+        return {
+            ...scan,
+            labels: scan.labels.push(value)[0],
+            has_default: true
+        }
+    }
+
+    const hashed = scan.slots.length != 0
+
+    const found = match {
+        hashed => probe({
+            labels: scan.labels,
+            slots: scan.slots,
+            value
+        }),
+        _ => {
+            slot: 0,
+            duplicate: previous({
+                labels: scan.labels,
+                value
+            })
+        }
+    }
+
+    if (found.duplicate) {
+        return {
+            ...scan,
+            failure: {
+                index,
+                duplicate: true
+            }
+        }
+    }
+
+    const slots = match {
+        hashed => scan.slots.with(found.slot, index + 1),
+        _ => scan.slots
+    }
+
+    return {
+        ...scan,
+        slots,
+        labels: scan.labels.push(value)[0]
+    }
+}

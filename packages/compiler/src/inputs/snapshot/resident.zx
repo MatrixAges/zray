@@ -28,18 +28,19 @@ export default function (in: Input): Output {
     const next_mtime = observed.modified
     const next_ctime = observed.changed
 
-    const same = (
-        - stored.inode == observed.inode
-        - and stored.size == observed.size
-        - and mtime.high == next_mtime.high
-        - and mtime.low == next_mtime.low
-        - and ctime.high == next_ctime.high
-        - and ctime.low == next_ctime.low
-    )
+    const same_file = stored.inode == observed.inode && stored.size == observed.size
+    const same_modified = mtime.high == next_mtime.high && mtime.low == next_mtime.low
+    const same_changed = ctime.high == next_ctime.high && ctime.low == next_ctime.low
+    const same = same_file && same_modified && same_changed
 
-    const settled = same && age({
+    if (!same) {
+        return null
+    }
+
+    const settled = age({
         changed: ctime,
-        read: in.read
+        read: in.read,
+        signed: true
     })
 
     return settled ? upgrade(in.borrow) : null

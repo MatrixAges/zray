@@ -1,3 +1,5 @@
+import type { BindingOutput, Names } from "../capture/model"
+
 export enum Kind {
     Call,
     Parallel,
@@ -58,16 +60,25 @@ export type Row = {
 
 export type Input = {
     shape: Shape,
-    capture_count: u64,
+    capture?: Capture,
     void_output: bool
+}
+
+export type Capture = Names & {
+    types: u32[],
+    input_type: u32
 }
 
 export type Counts = Row.Omit("tag")
 
-export type Output = Counts & {
+export type Layout = Counts & {
     status: Status,
     implicit_return: bool,
     layout: u32[],
     block_firsts: u32[],
     block_counts: u32[]
+}
+
+export type Output = Layout & {
+    capture?: BindingOutput
 }

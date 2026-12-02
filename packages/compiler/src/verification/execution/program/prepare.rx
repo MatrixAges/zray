@@ -1,0 +1,55 @@
+<Module>
+    <Type from="model" as="Program" />
+
+    <Args in={Program.Preparation} out={Program.Prepared} />
+
+    <If on={$in.type_only || $in.stores != 0}>
+        <If on={$in.proof}>
+            <Return
+                value={{
+                    diagnostic: {
+                        unsupported: true,
+                        message:
+                            "verification requires an executable pure function without Store capabilities"
+                    }
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                diagnostic: {
+                    unsupported: true,
+                    message:
+                        "symbolic execution requires a pure executable function without Store capabilities"
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../parameter/root"
+        in={{
+            types: $in.types,
+            type_id: $in.input,
+            proof: $in.proof
+        }}
+    />
+
+    <If on={$ctx.root.diagnostic != null}>
+        <Return
+            value={{
+                diagnostic: {
+                    message: $ctx.root.diagnostic,
+                    unsupported: true
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            parameters: $ctx.root.plan
+        }}
+    />
+</Module>

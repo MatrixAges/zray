@@ -1,8 +1,8 @@
-import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
 
 import emptyExpressions from "../../../../ast/expressions/empty"
 import emptyForms from "../../../../ast/expressions/forms/empty"
+import publishAstRows from "../../../../ast/rows/publish"
 import retainText from "../../../../ast/rows/retain_text"
 
 import type { Publish as Input } from "./execute_model"
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         string: output.nodes.string
     }
 
-    const published = ast.publishAstRows(
+    const published = publishAstRows([
         writer,
         {
             expression: {
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    )
+    ])
 
     return output.root
 }

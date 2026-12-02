@@ -1,21 +1,26 @@
 <Store name="module_declaration_emission" version={1}>
     <Type from="operation" as="Operation" />
+    <Type from="../../../functions/adapter/model" as="Adapter" />
 
     <Object name="operation">
         <Field name="declarations" type={Operation.DeclarationBatch?} value={null} />
         <Field name="step" type={Operation.Step?} value={null} />
-        <Field name="request" type={Operation.Request} value={Operation.Request.Done} />
-        <Field name="request_id" type={u32?} value={null} />
+        <Field name="queued_ids" type={u32[]} value={[]} />
+        <Field name="queued_forms" type={Operation.Request[]} value={[]} />
+        <Field name="requested_id" type={u32?} value={null} />
         <Field name="function_name" type={u8[]?} value={null} />
         <Field name="uses_parallel" type={bool} value={false} />
         <Field name="comparisons" type={u32[]} value={[]} />
         <Field name="scalars" type={u32[]} value={[]} />
         <Field name="named" type={bool} value={false} />
-        <Field name="public_body" type={Operation.PublicBody?} value={null} />
-        <Field name="wrapper" type={Operation.Wrapper?} value={null} />
+        <Field name="body_request" type={Operation.BodyRequest?} value={null} />
+        <Field name="body" type={Operation.Body?} value={null} />
+        <Field name="view_return_type" type={u32?} value={null} />
+        <Field name="view" type={Operation.View?} value={null} />
         <Field name="references" type={u64[]?} value={null} />
         <Field name="signature" type={Operation.Signature?} value={null} />
         <Field name="span" type={Operation.Span?} value={null} />
         <Field name="uses_allocator" type={bool?} value={null} />
+        <Field name="adapter" type={Adapter.Selection?} value={null} />
     </Object>
 </Store>

@@ -93,7 +93,7 @@ pub fn extend(backing: std.mem.Allocator, table: ir.FunctionTable, prefix: ir.Fu
     var buffer: [4096]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-    const selected = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (err) {
+    const selected = rule.executeIn(scratch.allocator(), &input) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return error.InvalidModule,
     };

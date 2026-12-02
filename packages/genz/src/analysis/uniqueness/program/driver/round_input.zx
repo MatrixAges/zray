@@ -1,0 +1,29 @@
+import { Phase } from "../model"
+import { Kind } from "./effect"
+
+import type { Input as WorkInput } from "../../work/round/model"
+import type { Round } from "./model"
+
+export type Input = Round
+
+export type Output = WorkInput
+
+export default function (in: Input): Output {
+    const { kind, source, exhausted } = in
+
+    const phase = match kind {
+        Kind.Settle => Phase.Settle,
+        Kind.Demand => Phase.Demand,
+        _ => Phase.Plan
+    }
+
+    return {
+        queue: {
+            active: source.active,
+            capacity: source.active.length
+        },
+        phase,
+        exhausted,
+        facts: source.facts
+    }
+}

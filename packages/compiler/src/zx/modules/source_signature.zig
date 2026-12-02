@@ -176,36 +176,14 @@ pub const Project = struct {
     pub const Ports = SignaturePorts;
     pub const missing_entry: zx.Diagnostic = .{ .code = .module, .span = .{ .start = 0, .end = 0 }, .message = "signature entry module is missing" };
 
-    const BatchHost = struct {
-        project: *@import("project.zig").Project,
-        modules: []Module,
-        pub fn commit(self: *BatchHost, pending: anytype) zx.Error!void {
-            const item = pending.store_0 orelse return;
-            const row: usize = @intCast(item.row);
-            const project = self.project;
-
-            try project.loadFrames(row, .signature);
-
-            const unit = &project.units[row];
-
-            self.modules[@intCast(item.index)] = .{
-                .path = unit.path,
-                .source_row = row,
-                .signature = unit.signature.?,
-                .type_imports = unit.signature_aliases,
-                .function_imports = unit.signature_imports,
-                .reexport_functions = unit.signature_reexports,
-                .constant_imports = unit.signature_constant_imports,
-            };
-        }
-    };
-
-    pub fn runGenerated(state: *@import("project.zig").Project, entries: Entries, registered: bool) std.mem.Allocator.Error!@FieldType(@This().Result, "value") {
+    pub fn runGenerated(state: *@import("project.zig").Project, entries: Entries, registered: bool, modules: []Module) std.mem.Allocator.Error!?zx.Diagnostic {
         const rule = @import("generated_project_signatures_batch");
+        const Walk = @import("project/load/host.zig").Walk;
+        var snapshot: Walk.Effect = undefined;
+        var context: Walk.StateView = undefined;
+        var walk = Walk.init(state, .signature, &snapshot, &context);
 
-        const count = switch (entries) {
-            inline else => |items| items.len,
-        };
+        defer walk.paths.deinit();
 
         var arena = std.heap.ArenaAllocator.init(state.arena.child_allocator);
 
@@ -213,11 +191,10 @@ pub const Project = struct {
 
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        var host: BatchHost = .{ .project = state, .modules = try state.allocator.alloc(Module, count) };
         const index = state.options.source_index.?;
 
         const input: std.meta.Child(rule.Input) = .{
-            .entries = count,
+            .states = std.mem.sliceAsBytes(state.load_states),
             .units = state.units.len,
             .rows = if (entries == .rows) entries.rows else null,
             .paths = if (entries == .paths) entries.paths else &.{},
@@ -225,29 +202,28 @@ pub const Project = struct {
             .index = &.{ .keys = index.keys, .buckets = @ptrCast(&index.buckets), .capacity = index.buckets.len },
         };
 
-        const complete = rule.executeIn(scratch.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
+        const loaded = rule.executeIn(scratch.allocator(), &input, &walk) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            error.InvalidSource => {
-                var issue = state.reporter.diagnostic.?;
-
-                issue.source_index = state.current_source;
-
-                return .{ .diagnostic = issue };
-            },
+            error.InvalidSource => return diagnostic(state),
             else => unreachable,
         };
 
-        if (!complete) return .{ .diagnostic = missing_entry };
+        if (!loaded.complete) return missing_entry;
 
-        return .{ .data = .{
-            .types = state.types.view(),
-            .nominal_types = state.nominal_origins.items.view(),
-            .native_modules = state.native_modules.view(),
-            .functions = state.functions.view(),
-            .store_initializers = state.store_initializers.items,
-            .modules = host.modules,
-            .libraries = state.compiled_units.added,
-        } };
+        for (loaded.items, modules) |source, *module| {
+            const row: usize = @intCast(source);
+
+            module.* = Module.fromUnit(&state.units[row], row);
+        }
+
+        return null;
+    }
+
+    pub fn diagnostic(state: *const @import("project.zig").Project) zx.Diagnostic {
+        var issue = state.reporter.diagnostic.?;
+        issue.source_index = state.current_source;
+
+        return issue;
     }
 
     pub const Entries = union(enum) {
@@ -262,6 +238,17 @@ pub const Project = struct {
         function_imports: []const @import("function_import.zig"),
         constant_imports: []const zx.ir.Constant = &.{},
         reexport_functions: []const @import("function_import.zig") = &.{},
+        pub fn fromUnit(unit: *const @import("project.zig").Unit, row: usize) Module {
+            return .{
+                .path = unit.path,
+                .source_row = row,
+                .signature = unit.signature.?,
+                .type_imports = unit.signature_aliases,
+                .function_imports = unit.signature_imports,
+                .reexport_functions = unit.signature_reexports,
+                .constant_imports = unit.signature_constant_imports,
+            };
+        }
     };
     pub const Data = struct {
         types: zx.ir.TypeTable,

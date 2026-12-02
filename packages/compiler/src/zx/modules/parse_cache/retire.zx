@@ -1,15 +1,18 @@
 import integers from "std:integer"
 import readByte from "core/column_view/byte"
+import { readColumnIndex } from "memory"
 
 import type { ReadColumn } from "memory"
 
 export type Input = {
     marks: ReadColumn,
+    capacities: ReadColumn,
     first: u64
 }
 
 export type Output = {
     retained: u64,
+    capacity: u64,
     end: u64
 }
 
@@ -20,27 +23,30 @@ export default function (in: Input): Output {
     const remaining = marks.count - first
     const count = remaining < width ? remaining : width
 
-    const retained = loop({
+    return loop({
         row: 0,
-        retained: 0
+        retained: 0,
+        capacity: 0
     }, {
         while: state => state.row < count,
         next: state => {
+            const row = first + state.row
+
             if (readByte({
                 column: marks,
-                row: first + state.row
+                row
             }) != 0) {
                 state.retained =
                     integers.orBits(state.retained, integers.bitMask(state.row))
+                state.capacity += readColumnIndex(in.capacities, row)
             }
 
             state.row += 1
         },
-        return: state => state.retained
+        return: state => ({
+            retained: state.retained,
+            capacity: state.capacity,
+            end: first + count
+        })
     })
-
-    return {
-        retained,
-        end: first + count
-    }
 }

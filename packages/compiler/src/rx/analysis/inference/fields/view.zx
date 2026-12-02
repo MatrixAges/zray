@@ -27,11 +27,19 @@ export type TypeRows = {
     field_types: u32[]
 }
 
+export type Inferred = {
+    names: string[],
+    values: u32[],
+    capacity: u64,
+    published: u64
+}
+
 export type Input = {
     kind: Shape,
     argument: u32,
     restricted: bool,
     inferred_count: u64,
+    inferred?: Inferred,
     types: TypeRows,
     previous?: Extent
 }
@@ -45,11 +53,14 @@ export type Output = {
     count: u64,
     names: string[],
     values: u32[],
-    revised: bool
+    revised: bool,
+    prefix: u64,
+    capacity: u64,
+    published: u64
 }
 
 export default function (in: Input): Output {
-    const { kind, types, restricted, previous } = in
+    const { kind, types, restricted, previous, inferred } = in
 
     const known = kind == Kind.Known
     const row = integers.widen(in.argument)
@@ -74,6 +85,19 @@ export default function (in: Input): Output {
     const revised = previous != null &&
         (kind != previous.kind || count != previous.count)
 
+    const inferred_names: string[] = match {
+        inferred != null => inferred.names,
+        _ => []
+    }
+
+    const inferred_values: u32[] = match {
+        inferred != null => inferred.values,
+        _ => []
+    }
+
+    const capacity = inferred == null ? 0 : inferred.capacity
+    const published = inferred == null ? 0 : inferred.published
+
     return {
         kind,
         type_kind,
@@ -83,12 +107,17 @@ export default function (in: Input): Output {
         count,
         names: match mode {
             Mode.Declared => memory.borrowStringRange(types.field_names, first, count),
+            Mode.Inferred => inferred_names,
             _ => []
         },
         values: match mode {
             Mode.Declared => memory.borrowU32Range(types.field_types, first, count),
+            Mode.Inferred => inferred_values,
             _ => []
         },
-        revised
+        revised,
+        prefix: in.inferred_count,
+        capacity,
+        published
     }
 }

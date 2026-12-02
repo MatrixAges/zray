@@ -1,4 +1,4 @@
-import readBool from "core/column_view/bool"
+import readSlot from "../adapter/read_slot"
 
 import type { SlotRange as Input } from "../adapter/model"
 
@@ -13,10 +13,12 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < end && !state.writable,
         next: state => {
-            state.writable = readBool({
-                column: in.writable,
-                row: state.row
-            })
+            const slot = readSlot([
+                in,
+                state.row
+            ])
+
+            state.writable = slot.writable
             state.row += 1
         },
         return: state => state.writable

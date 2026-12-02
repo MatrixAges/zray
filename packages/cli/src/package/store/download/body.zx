@@ -1,4 +1,3 @@
-import { Status } from "../cache/model"
 import { maximum_archive } from "../const"
 
 import type { ResponseHead } from "package_download_host"
@@ -6,20 +5,20 @@ import type { ResponseHead } from "package_download_host"
 export type Input = ResponseHead
 
 export type Output = {
-    status: Status,
+    read: bool,
+    unsupported_encoding: bool,
+    archive_too_large: bool,
     limit: u64
 }
 
 export default function (in: Input): Output {
-    const status = match {
-        !in.ok => Status.PackageDownloadFailed,
-        !in.identity => Status.UnsupportedPackageContentEncoding,
-        in.length != null && in.length > maximum_archive => Status.PackageArchiveTooLarge,
-        _ => Status.Ready
-    }
+    const accepted = in.ok && in.identity
+    const oversized = in.length != null && in.length > maximum_archive
 
     return {
-        status,
+        read: accepted && !oversized,
+        unsupported_encoding: in.ok && !in.identity,
+        archive_too_large: accepted && oversized,
         limit: maximum_archive
     }
 }

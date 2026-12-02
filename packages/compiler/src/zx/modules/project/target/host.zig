@@ -270,6 +270,7 @@ fn resolvePackage(memory: Memory, root: []const u8, package: ?*const scopes.Pack
 
     const input: std.meta.Child(rule.Input) = .{
         .present = package != null,
+        .missing_owner = false,
         .entry = if (package) |value| value.entry else "",
         .members = if (compiled_target) |value| &.{
             .instance = value.instance,
@@ -290,13 +291,12 @@ fn resolvePackage(memory: Memory, root: []const u8, package: ?*const scopes.Pack
 
     errdefer allocator.free(result.path);
 
-    if (compiled_target == null) return .{ .source = result.path };
-
-    const instance = try allocator.dupe(u8, result.instance);
+    const library = result.compiled orelse return .{ .source = result.path };
+    const instance = try allocator.dupe(u8, library.instance);
 
     errdefer allocator.free(instance);
 
-    return .{ .compiled = .{ .artifact = result.path, .instance = instance, .name = try allocator.dupe(u8, result.export_name) } };
+    return .{ .compiled = .{ .artifact = library.artifact, .instance = instance, .name = try allocator.dupe(u8, library.name) } };
 }
 
 pub fn select(allocator: std.mem.Allocator, candidate: []const u8, index: ?*const source_index.Map) std.mem.Allocator.Error![]const u8 {

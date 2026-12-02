@@ -1,8 +1,9 @@
 import integers from "std:integer"
-import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import effects from "../../../ast/rows/effects"
+import publishAstRows from "../../../ast/rows/publish"
 import branch from "../../../ast/statements/builder/branch"
 import close from "../../../ast/statements/builder/close"
 import publish from "../../../ast/statements/builder/publish"
@@ -56,32 +57,41 @@ export default function (in: Input): Output {
 
     requireAllocation(context.valid && rows.valid)
 
-    const published_expressions = publishAstRows(writer, {
-        expression: {
-            source: context.expressions,
-            forms: context.forms,
-            ownership: AstPayloadOwnership.BorrowingText
+    const published_expressions = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: context.expressions,
+                forms: context.forms,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
         }
-    })
+    ])
 
-    const published_statements = publishAstRows(writer, {
-        statement: {
-            source: rows.statements,
-            variables: rows.variables,
-            ownership: AstPayloadOwnership.BorrowingText
+    const published_statements = publishAstRows([
+        writer,
+        {
+            statement: {
+                source: rows.statements,
+                variables: rows.variables,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
         }
-    })
+    ])
 
-    const published_fields = publishAstRows(writer, {
-        field: {
-            source: edit.fields,
-            borrow_text: true
-        },
-        effects: effects([
-            context.serial,
-            true
-        ])
-    })
+    const published_fields = publishAstRows([
+        writer,
+        {
+            field: {
+                source: edit.fields,
+                borrow_text: true
+            },
+            effects: effects([
+                context.serial,
+                true
+            ])
+        }
+    ])
 
     return span([
         closed.first,

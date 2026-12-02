@@ -1,11 +1,13 @@
 <Module>
     <Type from="range" as="Entries" />
 
-    <Args in={Entries.Faces} out={void} />
+    <Args in={Entries.Faces} out={Entries.Entry[]} />
 
     <Call fn="start" in={$in} />
 
     <Loop on={$in.index < $in.ends.length}>
         <Call module="next" />
     </Loop>
+
+    <Return value={$ctx.next.entries} />
 </Module>

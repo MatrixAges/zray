@@ -154,8 +154,11 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
                 run.addFileInput(project_interface);
                 addSubtree(run, tracked[0], "zx/modules");
                 addSubtree(run, tracked[0], "zx/analysis/publication");
+                addSubtree(run, tracked[0], "zx/analysis/binding_path");
                 addSubtree(run, tracked[0], "zx/frontend/retention");
+                addSubtree(run, tracked[0], "zx/ir/canonical");
                 addSubtree(run, tracked[0], "rx/analysis/inference");
+                addSubtree(run, tracked[0], "rx/analysis/expression");
                 addSubtree(run, tracked[0], "rx/analysis/condition");
                 addSubtree(run, tracked[0], "rx/analysis/selection");
                 addSubtree(run, tracked[0], "rx/analysis/parallel_task");
@@ -174,6 +177,7 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
                 addSubtree(run, tracked[0], "rx/analysis/project/prepare/modules");
                 addSubtree(run, tracked[0], "rx/analysis/project/prepare/selection");
                 addSubtree(run, tracked[0], "rx/schema/tree");
+                addSubtree(run, tracked[0], "rx/syntax/document");
                 addSubtree(run, tracked[0], "rx/syntax/tree");
                 addSubtree(run, tracked[0], "rx/analysis/program/statements");
                 addSubtree(run, tracked[0], "rx/analysis/project/workflow");
@@ -191,6 +195,8 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
                 addSubtree(run, tracked[0], "backends/hardware");
                 addSubtree(run, tracked[0], "backends/verilog");
                 addSubtree(run, tracked[0], "library/admission");
+                addSubtree(run, tracked[0], "library/entry_view");
+                addSubtree(run, tracked[0], "library/publication");
                 addSubtree(run, tracked[0], "verification");
                 addSources(run, tracked[2]);
                 addSubtree(run, tracked[3], "analysis");

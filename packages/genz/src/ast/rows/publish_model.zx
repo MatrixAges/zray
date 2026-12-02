@@ -1,0 +1,48 @@
+import type {
+    AstEffects,
+    AstFreshName,
+    AstPayloadOwnership,
+    DeclarationPublication,
+    ExpressionExtensions,
+    ExpressionForms,
+    ExpressionLayouts,
+    ExpressionRows,
+    ExpressionSelection,
+    FieldPublication,
+    SpanPublication,
+    StatementRows,
+    StatementScopeColumns,
+    StatementVariables
+} from "ast_rows"
+
+export type ExpressionDetails = {
+    extensions?: ExpressionExtensions,
+    layouts?: ExpressionLayouts,
+    selection?: ExpressionSelection
+    many_pointer?: u32[]
+}
+
+export type ExpressionPublication = {
+    source: ExpressionRows,
+    forms?: ExpressionForms,
+    ownership: AstPayloadOwnership,
+    details?: ExpressionDetails
+}
+
+export type StatementPublication = {
+    source: StatementRows,
+    variables?: StatementVariables,
+    ownership: AstPayloadOwnership,
+    scopes?: StatementScopeColumns
+}
+
+export type AstPublication = {
+    effects?: AstEffects,
+    fresh_name?: AstFreshName,
+    expression?: ExpressionPublication,
+    statement?: StatementPublication,
+    body?: StatementPublication,
+    field?: FieldPublication,
+    declaration?: DeclarationPublication,
+    span?: SpanPublication
+}

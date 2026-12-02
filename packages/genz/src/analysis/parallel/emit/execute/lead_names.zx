@@ -1,6 +1,5 @@
-import { publishAstRows } from "ast_rows"
-
 import effects from "../../../../ast/rows/effects"
+import publishAstRows from "../../../../ast/rows/publish"
 import retainText from "../../../../ast/rows/retain_text"
 import label from "../label"
 import { Kind } from "../label"
@@ -48,7 +47,7 @@ export default function (in: Input): Output {
         worker_value.name
     ])
 
-    const published_effects = publishAstRows(
+    const published_effects = publishAstRows([
         writer,
         {
             effects: effects([
@@ -56,7 +55,7 @@ export default function (in: Input): Output {
                 false
             ])
         }
-    )
+    ])
 
     return {
         type_name,

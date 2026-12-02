@@ -18,9 +18,18 @@
         </If>
 
         <Call
+            fn="compilation_diagnostic"
+            in={{
+                path: $in.settings.input_path,
+                diagnostic: $in.response.compilation.diagnostic,
+                failure: $in.response.compilation.failure
+            }}
+        />
+
+        <Call
             fn="diagnostic_key"
             in={{
-                diagnostic: $in.response.compilation.diagnostic,
+                diagnostic: $ctx.compilation_diagnostic,
                 normalize: $in.response.compilation.status ==
                     Driver.Status.backend_failed,
                 windows: $in.settings.windows,
@@ -37,7 +46,7 @@
                         $in.response.compilation.has_published_snapshot,
                     request: {
                         operation: Driver.Operation.Write,
-                        message: $in.response.compilation.diagnostic,
+                        message: $ctx.compilation_diagnostic,
                         key: $ctx.diagnostic_key
                     }
                 }}

@@ -1,4 +1,4 @@
-import type { ReadColumn } from "memory"
+import type { ReadColumn, TextColumn } from "memory"
 import type { Job } from "../../partition/placement/model"
 import type { Status } from "../../partition/scanning/model"
 import type { File, Input as AssemblyInput } from "../assembly/model"
@@ -7,8 +7,12 @@ import type { OriginalFunctions } from "../inventory/model"
 export type { File } from "../assembly/model"
 
 export type Input = {
-    assembly: AssemblyInput.Omit("partitioned"),
+    assembly: AssemblyInput.Omit("partitioned", "public", "signatures"),
     public: Public,
+    paths: TextColumn,
+    bodies: TextColumn,
+    companions: TextColumn,
+    signatures?: string,
     partitions: u32
 }
 

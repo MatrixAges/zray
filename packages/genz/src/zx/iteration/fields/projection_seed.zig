@@ -2,7 +2,7 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../../../node.zig");
 const Lower = @import("../../lower.zig");
-const Self = @import("root.zig");
+const Self = @import("../execution/frame.zig").SeedProjection;
 
 pub fn minimum(self: *const Self, lowering: *Lower, operation: ir.ExprId) Lower.Error!?node.ExpressionId {
     const capacity = self.capacity orelse return null;

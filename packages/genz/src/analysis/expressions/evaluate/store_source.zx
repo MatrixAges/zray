@@ -4,18 +4,21 @@ import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { Source as Access } from "../../access/store"
+import type { Source as Conversion } from "../../state/conversion/prepare/model"
 import type { Input as Read } from "../../store/claim/read"
 import type { Expressions, StoreContext } from "./model"
 
-export { AstPayloadOwnership, publishAstRows } from "ast_rows"
+export { AstPayloadOwnership } from "ast_rows"
 export { requireAllocation } from "memory"
 
+export { default as publishAstRows } from "../../../ast/rows/publish"
 export { Result } from "../../access/model"
 
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
     store: StoreContext,
+    conversion: Conversion,
     types: Table,
     id: u32,
     type_id: u32,

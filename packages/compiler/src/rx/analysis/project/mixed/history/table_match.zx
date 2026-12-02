@@ -1,80 +1,143 @@
 import bytes from "std:bytes"
 import memory from "memory"
 
+import texts from "../../../../../zx/ir/compare/texts"
+import { extent_slots, word_bytes } from "./table_layout"
+
 import type { Input as Capture } from "./snapshot"
-import type { Checkpoints, Column } from "./table_layout"
+import type { Checkpoints } from "./table_layout"
 
 export type Input = [Capture, Checkpoints, u64[], u64]
 
 export type Output = bool
 
+export type TextPair = {
+    live: string[],
+    saved: string[]
+}
+
+export type BytePair = {
+    live: u8[],
+    saved: u8[],
+    width: u64
+}
+
 export default function (in: Input): Output {
     const [current, earlier, checkpoint, position] = in
-    const { layout } = current
 
-    const width = layout.types.length + layout.origins.length
-    const end = position * earlier.stride
-    const start = position == 0 ? end : end - earlier.stride
+    const column_count = checkpoint.length - extent_slots
+    const start = position * earlier.stride
+
+    const types = current.tables.types
+    const old_types = earlier.tables.types
+    const origins = current.tables.origins
+    const old_origins = earlier.tables.origins
 
     return loop({
         row: 0,
         same: true
     }, {
-        while: state => state.same && state.row < width,
+        while: state => state.same && state.row < column_count,
         next: state => {
             const row = state.row
-            const before = match position {
+
+            const first = match position {
                 0 => 0,
-                _ => memory.readColumnIndex(earlier.words, start + row)
+                _ => memory.readColumnIndex(
+                    earlier.words,
+                    start - earlier.stride + row
+                )
             }
-            const after = memory.readColumnIndex(earlier.words, end + row)
 
-            if (after != checkpoint[row]) {
-                state.same = false
-            } else if (before != after) {
-                const typed = row < layout.types.length
-                const column: Column = match {
-                    typed => layout.types[row],
-                    _ => layout.origins[row - layout.types.length]
+            const count = checkpoint[row] - first
+
+            if (count != 0) {
+                const text: TextPair? = match row {
+                    3 => {
+                        live: types.labels,
+                        saved: old_types.labels
+                    },
+                    6 => {
+                        live: types.field_names,
+                        saved: old_types.field_names
+                    },
+                    7 => {
+                        live: types.names,
+                        saved: old_types.names
+                    },
+                    10 => {
+                        live: origins.owners,
+                        saved: old_origins.owners
+                    },
+                    11 => {
+                        live: origins.members,
+                        saved: old_origins.members
+                    },
+                    12 => {
+                        live: origins.names,
+                        saved: old_origins.names
+                    },
+                    _ => null
                 }
 
-                const previous = {
-                    bytes: typed ? earlier.tables.types : earlier.tables.origins,
-                    list_offset: column.offset,
-                    count: 1,
-                    list_stride: 0,
-                    offset: 0,
-                    stride: column.width
-                }
-
-                const live = {
-                    ...previous,
-                    bytes: typed ? current.tables.types : current.tables.origins
-                }
-
-                if (column.text) {
-                    state.same = loop({
-                        row: before,
-                        equal: true
-                    }, {
-                        while: range => range.equal && range.row < after,
-                        next: range => {
-                            const index = range.row
-                            range.equal = memory.readListText(previous, 0, index) ==
-                                memory.readListText(live, 0, index)
-                            range.row += 1
-                        },
-                        return: range => range.equal
+                if (text != null) {
+                    state.same = texts({
+                        left: memory.borrowStringRange(text.live, first, count),
+                        right: memory.borrowStringRange(
+                            text.saved,
+                            first,
+                            count
+                        )
                     })
                 } else {
-                    const offset = before * column.width
-                    const count = (after - before) * column.width
-                    const left = memory.borrowListBytes(previous, 0)
-                    const right = memory.borrowListBytes(live, 0)
+                    const numeric: BytePair = match row {
+                        0 => {
+                            live: types.kinds,
+                            saved: old_types.kinds,
+                            width: 1
+                        },
+                        1 => {
+                            live: types.first,
+                            saved: old_types.first,
+                            width: word_bytes
+                        },
+                        2 => {
+                            live: types.second,
+                            saved: old_types.second,
+                            width: word_bytes
+                        },
+                        4 => {
+                            live: types.children,
+                            saved: old_types.children,
+                            width: word_bytes
+                        },
+                        5 => {
+                            live: types.field_types,
+                            saved: old_types.field_types,
+                            width: word_bytes
+                        },
+                        8 => {
+                            live: origins.ids,
+                            saved: old_origins.ids,
+                            width: word_bytes
+                        },
+                        _ => {
+                            live: origins.kinds,
+                            saved: old_origins.kinds,
+                            width: 1
+                        }
+                    }
+
+                    const offset = first * numeric.width
+                    const size = count * numeric.width
 
                     state.same = bytes.equals(
-                        memory.borrowU8Range(left, offset, count),
-                        memory.borrowU8Range(right, offset, count)
+                        memory.borrowU8Range(
+                            numeric.live,
+                            offset,
+                            size
+                        ),
+                        memory.borrowU8Range(numeric.saved, offset, size)
                     )
                 }
             }

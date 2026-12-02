@@ -1,10 +1,10 @@
+import { scalar_void } from "core/type_table/const"
 import columns from "memory/columns"
 
 import { name_attribute } from "../../../../schema/attribute/const"
 import findAttribute from "../../../../schema/tree/attribute_row"
 import selectName from "../../../result_name/select"
 import resultPath from "./previous_path"
-import readName from "./read_name"
 
 import type { Layout } from "../../../../syntax/tree/layout"
 import type { Effect } from "./effect"
@@ -44,7 +44,23 @@ export default function (in: Input): Output {
         return null
     }
 
-    const reference = source.call == null ? null : readName(reply)
+    const attribute = reply.previous_attribute
+
+    if (source.call == null || reply.port_type == scalar_void) {
+        return null
+    }
+
+    if (attribute == null) {
+        return null
+    }
+
+    const reference = columns.readBorrowedRowText(
+        attribute,
+        layout.attribute_value,
+        false
+    )
+
+    const target = columns.readBorrowedRowText(attribute, layout.attribute_name, false)
 
     if (reference == null) {
         return null
@@ -52,7 +68,7 @@ export default function (in: Input): Output {
 
     const name = selectName({
         reference,
-        function_target: reply.flag ?? false
+        function_target: target == "fn"
     })
 
     return resultPath([

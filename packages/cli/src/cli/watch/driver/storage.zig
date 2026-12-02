@@ -76,7 +76,8 @@ pub const State = struct {
         self.replaceSnapshot(.Failure, null);
         self.replaceSnapshot(.Success, null);
         discardPending(self);
-        stop(self, false) catch {};
+
+        _ = stop(self) catch null;
     }
 
     pub fn replaceSnapshot(self: *State, slot: SnapshotSlot, next: ?Snapshot) void {
@@ -142,6 +143,7 @@ pub fn compileTurn(allocator: std.mem.Allocator, self: *State, cache: bool, prev
     try begin(self, cache, previous, backend_paths);
 
     const turn = &self.turn.?;
+    var failure: ?[]const u8 = null;
 
     const status = compiler_command.run(.{
         .io = self.io,
@@ -155,32 +157,25 @@ pub fn compileTurn(allocator: std.mem.Allocator, self: *State, cache: bool, prev
     }) catch |err| failed: {
         if (err == error.OutOfMemory or err == error.Canceled) return err;
 
-        const diagnostic = try source.cli_diagnostic.executeIn(turn.arena.allocator(), &.{
-            .path = self.options.input, .code = null, .message = @errorName(err), .position = null, .source = null,
-        });
-
-        try turn.diagnostics.writer.writeAll(diagnostic);
+        failure = @errorName(err);
 
         break :failed .failed;
     };
 
-    refreshParseCache(turn);
+    if (turn.attempt.parse_cache) |parsed| {
+        parsed.release();
+        parsed.retainPaths(&turn.inputs);
+    }
 
     compilation.* = .{
         .status = status,
         .diagnostic = turn.diagnostics.written(),
+        .failure = failure,
         .backend_paths = adoptBackend(self, turn),
         .has_published_snapshot = turn.inputs.published != null,
     };
 
     return compilation;
-}
-
-fn refreshParseCache(turn: *Turn) void {
-    if (turn.attempt.parse_cache) |cache| {
-        cache.release();
-        cache.retainPaths(&turn.inputs);
-    }
 }
 
 fn adoptBackend(self: *State, turn: *Turn) ?[]const []const u8 {
@@ -262,36 +257,30 @@ pub fn applicationFinished(self: *State) !bool {
     return running.process.finished();
 }
 
-pub fn stopApplication(self: *State, report_exit: bool) !?[]const u8 {
-    stop(self, report_exit) catch |err| {
+pub fn stopApplication(allocator: std.mem.Allocator, self: *State, report_exit: bool) !?[]const u8 {
+    const term = stop(self) catch |err| {
         if (report_exit) return err;
 
         return recoverStart(self, err);
     };
 
-    return null;
+    if (!report_exit or term == null) return null;
+
+    return try std.fmt.allocPrint(allocator, "{f}", .{term.?});
 }
 
-fn stop(self: *State, report_exit: bool) !void {
-    const running = if (self.application.active) |*application| application else return;
+fn stop(self: *State) !?std.process.Child.Term {
+    const running = if (self.application.active) |*application| application else return null;
+    const protection = self.io.swapCancelProtection(.blocked);
+    defer _ = self.io.swapCancelProtection(protection);
+    const path = running.path;
+    const termination = try running.process.stop(self.io);
 
-    const term = stopped: {
-        const protection = self.io.swapCancelProtection(.blocked);
-        defer _ = self.io.swapCancelProtection(protection);
-        const path = running.path;
-        const termination = try running.process.stop(self.io);
+    self.application.active = null;
 
-        self.application.active = null;
+    try removeCopy(self, path);
 
-        try removeCopy(self, path);
-
-        break :stopped termination;
-    };
-
-    if (report_exit) {
-        try self.stderr.print("zxc watch: application {f}; waiting for changes\n", .{term});
-        try self.stderr.flush();
-    }
+    return termination;
 }
 
 fn recoverStart(self: *State, err: anyerror) !?[]const u8 {

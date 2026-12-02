@@ -8,6 +8,7 @@ const Graph = @import("../project/source_graph/model.zig");
 const Signatures = @import("../project/signatures.zig").SignatureIndex;
 const Contract = @import("../module.zig").Contract;
 const Imports = @import("../project/prepare.zig").TypeImports;
+const execution = @import("../project.zig").execution;
 const generated = @import("rx_options").generated_graph;
 const Error = std.mem.Allocator.Error || error{InvalidSource};
 pub const Data = struct { definitions: []Store.Definition, context: frontend.Context };
@@ -47,18 +48,12 @@ pub fn publish(allocator: std.mem.Allocator, definitions: []Store.Definition, co
 
     if (comptime generated) {
         const rule = @import("generated_rx_publish_store_registry");
-        var scratch = std.heap.ArenaAllocator.init(allocator);
 
-        defer scratch.deinit();
-
-        rule.executeIn(scratch.allocator(), &.{
+        execution.run(rule, allocator, &.{
             .retained = retained,
             .count = definitions.len,
             .row = 0,
-        }, &publication) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => unreachable,
-        };
+        }, &publication, frontend.project.executionError) catch |err| return @errorCast(err);
     } else {
         for (0..definitions.len) |row| try publication.apply(row, retained and row == 0, retained);
     }
@@ -79,18 +74,13 @@ const Load = struct {
     fn run(work: *Load) Error!void {
         if (comptime generated) {
             const rule = @import("generated_rx_load_store_registry");
-            var scratch = std.heap.ArenaAllocator.init(work.backing);
 
-            defer scratch.deinit();
-
-            return rule.executeIn(scratch.allocator(), &.{
+            execution.run(rule, work.backing, &.{
                 .count = work.sources.len,
                 .row = 0,
-            }, work) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory => error.OutOfMemory,
-                error.InvalidSource => error.InvalidSource,
-                else => unreachable,
-            };
+            }, work, frontend.project.executionError) catch |err| return @errorCast(err);
+
+            return;
         }
 
         for (0..work.sources.len) |row| {

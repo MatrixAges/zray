@@ -20,8 +20,8 @@
     <If on={!$ctx.build.supported}>
         <Return
             value={{
-                status: Binding.Status.Unsupported,
-                chunks: []
+                rejected: true,
+                chunks: null
             }}
         />
     </If>
@@ -29,8 +29,8 @@
     <If on={!$ctx.build.valid}>
         <Return
             value={{
-                status: Binding.Status.Invalid,
-                chunks: []
+                rejected: false,
+                chunks: null
             }}
         />
     </If>
@@ -44,7 +44,7 @@
 
     <Return
         value={{
-            status: Binding.Status.Ready,
+            rejected: false,
             chunks: $ctx.render
         }}
     />

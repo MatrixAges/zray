@@ -1,0 +1,54 @@
+export type Input = {
+    options: string,
+    project: string,
+    config: string,
+    native_settings: string,
+    diagnostic: string,
+    node: string,
+    napi: string,
+    entry: string,
+    modules: string,
+    abi_views: string,
+    state_module: string
+}
+
+export type Output = {
+    configuration: string[],
+    graph: string[]
+}
+
+export default function (in: Input): Output {
+    const { options, project, config, native_settings, diagnostic, node, napi } = in
+    const { entry, modules, abi_views, state_module } = in
+
+    return {
+        configuration: [
+            "{\"options\":",
+            options,
+            ",\"project\":{\"project\":",
+            project,
+            ",\"config\":",
+            config,
+            ",\"native_settings\":",
+            native_settings,
+            ",\"diagnostic\":",
+            diagnostic,
+            "},\"node_host_sources\":",
+            node,
+            ",\"node_sources\":",
+            napi,
+            "}"
+        ],
+        graph: [
+            "{\"entry\":",
+            entry,
+            ",\"modules\":",
+            modules,
+            ",\"abi_views\":",
+            abi_views,
+            ",\"state_module\":",
+            state_module,
+            "}"
+        ]
+    }
+}

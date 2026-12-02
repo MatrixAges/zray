@@ -1,0 +1,115 @@
+import integers from "std:integer"
+import strings from "std:string"
+
+import {
+    message_count,
+    message_text,
+    source_column,
+    source_line_text,
+    source_span_end,
+    source_span_main,
+    source_span_start
+} from "../const"
+import coordinate from "./coordinate"
+import bundleText from "./text"
+import wrapMessage from "./wrap_message"
+
+import type { Input as Bundle } from "../model"
+import type { Part } from "./model"
+
+export type Input = {
+    bundle: Bundle,
+    index: u64,
+    source?: u64,
+    root: bool,
+    indent: u64,
+    parts: Part[]
+}
+
+export type Output = Part[]
+
+export default function (in: Input): Output {
+    const { bundle, index, source, root, indent } = in
+    const { words, strings: table } = bundle
+
+    const message = bundleText({
+        table,
+        start: integers.widen(words[index + message_text])
+    })
+
+    const count = words[index + message_count]
+    const severity = root ? "error" : "note"
+
+    const suffix = match {
+        count == 1 => "\n",
+        _ => ` (${count} times)\n`
+    }
+
+    const parts = in.parts.push({
+        spaces: indent
+    })[0]
+
+    if (source == null) {
+        return parts.push({
+            text: `${severity}: `
+        })[0].push({
+            text: message
+        })[0].push({
+            text: suffix
+        })[0]
+    }
+
+    const location = coordinate({
+        ...bundle,
+        source
+    })
+
+    const prefix = `${location}: ${severity}: `
+
+    const headline = wrapMessage({
+        message,
+        indent: indent + prefix.length,
+        parts: parts.push({
+            text: prefix
+        })[0]
+    }).push({
+        text: suffix
+    })[0]
+
+    const line_offset = integers.widen(words[source + source_line_text])
+
+    if (line_offset == 0) {
+        return headline
+    }
+
+    const original = bundleText({
+        table,
+        start: line_offset
+    })
+
+    const line = strings.replaceAll(original, "\t", " ")
+    const start = integers.widen(words[source + source_span_start])
+    const main = integers.widen(words[source + source_span_main])
+    const end = integers.widen(words[source + source_span_end])
+    const column = integers.widen(words[source + source_column])
+    const before = main - start
+    const after = end > main ? end - main - 1 : 0
+
+    return headline.push({
+        spaces: indent
+    })[0].push({
+        text: line
+    })[0].push({
+        text: "\n"
+    })[0].push({
+        spaces: indent + column - before
+    })[0].push({
+        tildes: before
+    })[0].push({
+        text: "^"
+    })[0].push({
+        tildes: after
+    })[0].push({
+        text: "\n"
+    })[0]
+}

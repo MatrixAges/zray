@@ -1,0 +1,33 @@
+import marks from "./marks"
+import normalized from "./normalized_rows"
+import renewed from "./renewed_rows"
+
+import type { DemandResult, Demands as Input } from "./model"
+
+export type Output = DemandResult[]
+
+export default function (in: Input): Output {
+    const { source, digests, placements } = in
+
+    return in.demanded.map((shape, row) => ({
+        digest: digests[row],
+        slot: placements[row],
+        used: false,
+        marks: marks({
+            source,
+            start: shape.marks_start,
+            count: shape.marks_count
+        }),
+        normalized: normalized({
+            source,
+            start: shape.normalized_start,
+            count: shape.normalized_count
+        }),
+        renewed: renewed({
+            source,
+            start: shape.renewed_start,
+            count: shape.renewed_count
+        }),
+        grew: shape.grew
+    }))[0]
+}

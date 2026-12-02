@@ -1,12 +1,11 @@
 import summarizeUnit from "./unit"
 
-import type { Row, Shape } from "./model"
+import type { Input, Row } from "./model"
 
-export type Input = {
-    shape: Shape
+export type Output = {
+    rows: Row[],
+    capture_count: u64
 }
-
-export type Output = Row[]
 
 export default function (in: Input): Output {
     const count = in.shape.units.firsts.length
@@ -14,7 +13,8 @@ export default function (in: Input): Output {
 
     return loop({
         unit: 0,
-        rows
+        rows,
+        capture_count: in.capture == null ? 0 : in.capture.types.length
     }, {
         while: state => state.unit < count,
         next: state => {
@@ -27,6 +27,6 @@ export default function (in: Input): Output {
             state.rows = state.rows.push(row)[0]
             state.unit += 1
         },
-        return: state => state.rows
+        return: state => state.omit(["unit"])
     })
 }

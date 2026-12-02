@@ -1,0 +1,42 @@
+import { PathKind } from "./model"
+
+import type { ObservationResult } from "snapshot_host"
+import type { ProbeResult } from "./model"
+
+export type Input = {
+    observed: ObservationResult,
+    follow_symlinks: bool
+}
+
+export type Output = ProbeResult
+
+export default function (in: Input): Output {
+    const { observed, follow_symlinks } = in
+
+    const missing =
+        observed.missing_target || (follow_symlinks && observed.missing_parent)
+
+    if (missing) {
+        return {
+            kind: PathKind.Missing,
+            tag: 0
+        }
+    }
+
+    const { native_kind } = observed
+
+    const kind = match {
+        native_kind == null => PathKind.Missing,
+        native_kind == "file" => PathKind.File,
+        native_kind == "directory" => PathKind.Directory,
+        native_kind == "sym_link" && !follow_symlinks => PathKind.Symlink,
+        _ => PathKind.Other
+    }
+
+    return {
+        kind,
+        after: observed.after,
+        failure: observed.failure,
+        tag: kind == PathKind.File || kind == PathKind.Directory ? 0 : observed.tag
+    }
+}

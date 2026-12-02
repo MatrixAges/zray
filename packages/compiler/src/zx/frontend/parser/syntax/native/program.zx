@@ -5,14 +5,13 @@ import namesIn from "./names"
 
 import type { Span } from "../../../lexer/token_model"
 import type { Program } from "../model"
-import type { Input as Imports, Import } from "./imports"
+import type { Import } from "./imports"
 import type { Name } from "./names"
 
-export type Input = Imports & Program.Pick(
-    "declarations",
-    "members",
-    "function_name"
-)
+export type Input = {
+    source: string,
+    program: Program
+}
 
 export type Declaration = {
     name: Name,
@@ -21,16 +20,37 @@ export type Declaration = {
     value: u64
 }
 
-export type Output = {
+export type Constant = {
+    name: Name,
+    span: Span,
+    annotation: u64,
+    value: u64
+}
+
+export enum ContractKind {
+    Requires,
+    Ensures
+}
+
+export type Contract = {
+    kind: ContractKind,
+    span: Span,
+    predicate: u64
+}
+
+export type Output = Program.Pick("has_store", "function_start", "body") & {
     imports: Import[],
     declarations: Declaration[],
+    constants: Constant[],
+    contracts: Contract[],
     function_name?: Name
 }
 
 export default function (in: Input): Output {
-    const { source, members, function_name } = in
+    const { source, program } = in
+    const { members, function_name } = program
 
-    const declarations: Declaration[] = in.declarations.map(row => {
+    const declarations: Declaration[] = program.declarations.map(row => {
         const { name, first, count, enumeration } = row
 
         const names: Name[]? = match {
@@ -45,8 +65,8 @@ export default function (in: Input): Output {
 
         return {
             name: {
-                span: name,
-                text: encoding.sliceBytes(source, name.start, name.end)
+                text: encoding.sliceBytes(source, name.start, name.end),
+                span: name
             },
             span: row.span,
             enumeration: names,
@@ -54,30 +74,55 @@ export default function (in: Input): Output {
         }
     })[0]
 
-    const imports = readImports(in.pick([
-        "source",
-        "imports",
-        "import_names",
-        "import_sources"
-    ]))
+    const imports = readImports({
+        source,
+        ...program.pick([
+            "imports",
+            "import_names",
+            "import_sources"
+        ])
+    })
 
-    if (function_name == null) {
+    const constants: Constant[] = program.constants.map(row => {
+        const { name } = row
+
         return {
-            imports,
-            declarations
+            name: {
+                text: encoding.sliceBytes(source, name.start, name.end),
+                span: name
+            },
+            ...row.pick([
+                "span",
+                "annotation",
+                "value"
+            ])
         }
+    })[0]
+
+    const contracts: Contract[] = program.contracts.map(row => ({
+        kind: row.ensures ? ContractKind.Ensures : ContractKind.Requires,
+        span: row.span,
+        predicate: row.predicate
+    }))[0]
+
+    const function_label: Name? = match {
+        function_name != null => {
+            text: encoding.sliceBytes(source, function_name.start, function_name.end),
+            span: function_name
+        },
+        _ => null
     }
 
     return {
         imports,
         declarations,
-        function_name: {
-            span: function_name,
-            text: encoding.sliceBytes(
-                source,
-                function_name.start,
-                function_name.end
-            )
-        }
+        constants,
+        contracts,
+        function_name: function_label,
+        ...program.pick([
+            "has_store",
+            "function_start",
+            "body"
+        ])
     }
 }

@@ -42,7 +42,7 @@ pub fn createWith(allocator: std.mem.Allocator, program: ir.Program, origins: an
 
         hash.final(&digest);
 
-        name.* = try std.fmt.allocPrint(allocator, "zxc_module_{s}", .{std.fmt.bytesToHex(digest, .lower)});
+        name.* = try std.fmt.allocPrint(allocator, "zxc_module_{s}", .{std.fmt.bytesToHex(digest[0..8].*, .lower)});
     }
 
     return .{ .types = type_names, .functions = functions };
@@ -129,7 +129,7 @@ pub fn typeNamesIn(allocator: std.mem.Allocator, program: ir.Program, origins: a
 
         hash.final(&digests[index]);
 
-        type_names[index] = try std.fmt.allocPrint(allocator, "zx_type_{s}", .{std.fmt.bytesToHex(digests[index], .lower)});
+        type_names[index] = try std.fmt.allocPrint(allocator, "zx_type_{s}", .{std.fmt.bytesToHex(digests[index][0..8].*, .lower)});
     }
 
     return type_names;

@@ -1,12 +1,18 @@
+import { ColumnStoreMode } from "memory/columns"
+
 import { CompiledCallStatus } from "./admission_model"
 import explain from "./compiled_issue"
 
+import type { Ports } from "./admission_model"
+
+export type Member = Ports & {
+    store_count: u64,
+    store_mode: ColumnStoreMode
+}
+
 export type Input = {
-    failure?: CompiledCallStatus,
-    executable: bool,
-    setter: bool,
-    has_stores: bool,
-    orchestration: bool
+    member?: Member,
+    setter: bool
 }
 
 export type Output = {
@@ -16,10 +22,13 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const status = in.failure ?? match {
-        !in.executable => CompiledCallStatus.MissingFunction,
-        in.setter => CompiledCallStatus.Setter,
-        in.has_stores && !in.orchestration => CompiledCallStatus.Transaction,
+    const { member, setter } = in
+
+    const status = match {
+        member == null => CompiledCallStatus.MissingFunction,
+        setter => CompiledCallStatus.Setter,
+        member.store_count != 0 && member.store_mode != ColumnStoreMode.orchestration =>
+            CompiledCallStatus.Transaction,
         _ => CompiledCallStatus.Ready
     }
 

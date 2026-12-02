@@ -1,7 +1,8 @@
 <Module>
     <Type from="model" as="Workflow" />
+    <Type from="../../../functions/adapter/model" as="Adapter" />
 
-    <Args in={Workflow.FunctionForm} out={void} />
+    <Args in={Workflow.FunctionForm} out={Adapter.Selection?} />
 
     <Store from="emission" as="emission" />
 
@@ -30,4 +31,8 @@
             </If>
         </Else>
     </If>
+
+    <Call fn="receipt" in={$store.emission.operation} />
+
+    <Return value={$ctx.receipt.adapter} />
 </Module>

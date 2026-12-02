@@ -2,6 +2,7 @@ import encoding from "std:encoding"
 
 import { TypeKind } from "../../types/model"
 
+import type { Span } from "../../../lexer/token_model"
 import type { Order, TypeTree } from "../../types/model"
 import type { Name } from "./names"
 
@@ -16,14 +17,39 @@ export type Field = {
     value: u64
 }
 
+export enum Kind {
+    named,
+    optional,
+    list,
+    application,
+    intersection,
+    selection,
+    object,
+    tuple,
+    group
+}
+
 export type Row = {
-    kind: TypeKind,
-    name: Name,
-    child: u64,
-    right: u64,
-    fields: Field[],
-    items: u64[],
-    keys: Name[]
+    kind: Kind,
+    named?: Name,
+    optional?: u64,
+    list?: u64,
+    application?: {
+        name: Name,
+        argument: u64
+    },
+    intersection?: {
+        left: u64,
+        right: u64,
+        span: Span
+    },
+    selection?: {
+        name: Name,
+        base: u64,
+        keys: Name[]
+    },
+    object?: Field[],
+    tuple?: u64[]
 }
 
 export type Output = Row[]
@@ -89,20 +115,58 @@ export default function (in: Input): Output {
         })
 
         const span = node.name
+        const name: Name = {
+            span,
+            text: encoding.sliceBytes(source, span.start, span.end)
+        }
 
-        return {
-            kind: node.kind,
-            name: {
-                span,
-                text: encoding.sliceBytes(source, span.start, span.end)
+        return match node.kind {
+            TypeKind.Named => {
+                kind: Kind.named,
+                named: name
             },
-            child: node.child,
-            right: node.head,
-            ...parts.pick([
-                "fields",
-                "items",
-                "keys"
-            ])
+            TypeKind.Optional => {
+                kind: Kind.optional,
+                optional: node.child
+            },
+            TypeKind.List => {
+                kind: Kind.list,
+                list: node.child
+            },
+            TypeKind.Application => {
+                kind: Kind.application,
+                application: {
+                    name,
+                    argument: node.child
+                }
+            },
+            TypeKind.Intersection => {
+                kind: Kind.intersection,
+                intersection: {
+                    left: node.child,
+                    right: node.head,
+                    span
+                }
+            },
+            TypeKind.Selection => {
+                kind: Kind.selection,
+                selection: {
+                    name,
+                    base: node.child,
+                    keys: parts.keys
+                }
+            },
+            TypeKind.Object => {
+                kind: Kind.object,
+                object: parts.fields
+            },
+            TypeKind.Tuple => {
+                kind: Kind.tuple,
+                tuple: parts.items
+            },
+            _ => {
+                kind: Kind.group
+            }
         }
     })[0]
 }

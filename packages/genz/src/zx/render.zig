@@ -11,52 +11,78 @@ pub const capabilities = @import("entry_flags/seed.zig").Io.Capabilities;
 pub const tasks = @import("tasks/worker.zig").TaskStart;
 pub const references = @import("references.zig");
 pub const names = @import("names.zig");
-pub const prepare = @import("inline_call/root.zig").prepare;
-pub const prepareWithWorkspace = @import("inline_call/root.zig").prepareWithWorkspace;
 pub const function_analysis = @import("function_analysis.zig");
 pub const constant_namespace = "zx.constants";
 
+pub fn prepare(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!zx.ir.Program {
+    return prepareWithWorkspace(allocator, allocator, program);
+}
+
+/// Unchanged columns borrow the input program. Replacements belong to the output allocator.
+pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!zx.ir.Program {
+    if (!generated) return program;
+
+    const ir = zx.ir;
+    const plan = @import("generated_inline_prepare");
+    const publish = @import("generated_inline_publish");
+    var scratch = std.heap.ArenaAllocator.init(workspace);
+
+    defer scratch.deinit();
+
+    var program_view: @import("function_analysis/generated.zig").ProgramView = .{};
+    const source = program_view.bind(&program);
+    const failure = @import("construction/publication.zig").failure;
+    const changes = (plan.executeIn(scratch.allocator(), &.{ .program = &source }) catch |err| return failure(err)) orelse return program;
+    const columns = publish.executeIn(allocator, changes) catch |err| return failure(err);
+    var result = program;
+
+    result.symbols = zx.columns.view(ir.SymbolTable, columns.entry.symbols);
+    result.expressions = zx.columns.view(ir.ExpressionTable, columns.entry.expressions);
+
+    result.body = .{
+        .control = zx.columns.pointer(*const ir.ControlTable, columns.entry.control),
+        .root = if (columns.entry.root) |root| @fromBackingInt(root) else null,
+    };
+
+    const functions = columns.functions.*;
+
+    inline for (@typeInfo(@TypeOf(functions)).@"struct".field_names) |name| {
+        @field(result.functions, name) = zx.columns.view(@FieldType(ir.FunctionTable, name), @field(functions, name));
+    }
+
+    return result;
+}
+
 pub fn emit(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error![]u8 {
-    return emitWithConcurrency(allocator, program, false);
+    return (try render(allocator, program, false, false)).source;
 }
 
 /// `allocator` and its parents must be threadsafe.
 pub fn emitConcurrent(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error![]u8 {
-    return emitWithConcurrency(allocator, program, true);
-}
-
-fn emitWithConcurrency(allocator: std.mem.Allocator, program: zx.ir.Program, comptime concurrent: bool) std.mem.Allocator.Error![]u8 {
-    var arena = std.heap.ArenaAllocator.init(allocator);
-
-    defer arena.deinit();
-
-    const temporary = arena.allocator();
-    var lower = try initializePreparedWithConcurrency(temporary, allocator, try prepareWithWorkspace(temporary, allocator, program), concurrent);
-
-    return @import("../render.zig").renderStored(allocator, lower.builder.nodes, try lower.declarations());
+    return (try render(allocator, program, true, false)).source;
 }
 
 pub fn bundle(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!Bundle {
-    return bundleWithConcurrency(allocator, program, false);
+    return render(allocator, program, false, true);
 }
 
 /// `allocator` and its parents must be threadsafe.
 pub fn bundleConcurrent(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!Bundle {
-    return bundleWithConcurrency(allocator, program, true);
+    return render(allocator, program, true, true);
 }
 
-fn bundleWithConcurrency(allocator: std.mem.Allocator, program: zx.ir.Program, comptime concurrent: bool) std.mem.Allocator.Error!Bundle {
+fn render(allocator: std.mem.Allocator, program: zx.ir.Program, comptime concurrent: bool, comptime with_types: bool) std.mem.Allocator.Error!Bundle {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
     const temporary = arena.allocator();
     var lower = try initializePreparedWithConcurrency(temporary, allocator, try prepareWithWorkspace(temporary, allocator, program), concurrent);
-    const types = try @import("modules.zig").TypeBundle.render(allocator, &lower);
+    const types = if (with_types) try modules.TypeBundle.render(allocator, &lower) else &.{};
 
-    errdefer allocator.free(types);
+    errdefer if (with_types) allocator.free(types);
 
-    lower.shared_types = true;
+    lower.shared_types = with_types;
 
     return .{ .source = try @import("../render.zig").renderStored(allocator, lower.builder.nodes, try lower.declarations()), .types = types };
 }
@@ -166,16 +192,8 @@ pub const partition = struct {
         if (!available) unreachable;
 
         const entry = @import("generated_partition_groups");
-        const Fields = std.meta.Child(entry.Input);
 
-        const input: Fields = .{
-            .callees = graph.callees,
-            .sizes = graph.sizes,
-            .roots = graph.roots,
-            .partitions = graph.partitions,
-        };
-
-        const output = zx.columns.invoke(entry.executeValue, allocator, &input) catch |err| switch (err) {
+        const output = zx.columns.invoke(entry.executeValue, allocator, &graph) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => std.debug.panic("partition grouping failed: {s}", .{@errorName(err)}),
         };

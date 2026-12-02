@@ -2,7 +2,7 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../../../node.zig");
 const Lower = @import("../../lower.zig");
-const Context = @import("root.zig");
+const Context = @import("../execution/frame.zig").SeedProjection;
 
 pub fn prepare(self: *Lower, iteration: ir.Iteration, type_id: ir.TypeId, body: *std.ArrayList(node.Statement), seed: node.ExpressionId) Lower.Error!?Context {
     if (self.loop_fields != null or self.iteration_value != null or self.capture != null) return null;

@@ -1,11 +1,11 @@
 import {
     AstPayloadOwnership
 } from "ast_rows"
-import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import { astExpressionCount } from "../../../ast/rows/counts"
+import publishAstRows from "../../../ast/rows/publish"
 import publishBasic from "../../../ast/statements/publish_basic"
 import assignment from "../basic/assignment"
 import storeTarget from "../basic/store_target"
@@ -31,7 +31,7 @@ export default function (in: Input): Output {
 
     requireAllocation(target.valid)
 
-    const published = publishAstRows(
+    const published = publishAstRows([
         in.writer,
         {
             expression: {
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
     const value = host.lowerExpression(in.frame, in.value, false, null, null, null)
 

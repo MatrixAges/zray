@@ -188,7 +188,9 @@ pub fn name(self: Self, allocator: std.mem.Allocator, id: ir.TypeId, base: []con
     hash.update(&.{0});
     hash.update(&self.keys[@backingInt(id)]);
 
-    return std.fmt.allocPrint(allocator, "value_{x}", .{hash.finalResult()});
+    const digest = hash.finalResult();
+
+    return std.fmt.allocPrint(allocator, "value_{s}", .{std.fmt.bytesToHex(digest[0..8].*, .lower)});
 }
 
 pub fn nested(self: Self, program: ir.Program, id: ir.TypeId) bool {

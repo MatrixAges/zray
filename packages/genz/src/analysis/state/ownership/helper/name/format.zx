@@ -2,6 +2,7 @@ import crypto from "std:crypto"
 import encoding from "std:encoding"
 import strings from "std:string"
 
+import { digest_hex_length } from "../../../../names/const"
 import { helper_prefix } from "../../const"
 
 import type { Format as Input, Output } from "./model"
@@ -11,11 +12,15 @@ export default function (in: Input): Output {
         "",
         [
             helper_prefix,
-            encoding.encodeHex(
-                crypto.sha256Parts([
-                    in.seed,
-                    in.slots
-                ])
+            encoding.sliceBytes(
+                encoding.encodeHex(
+                    crypto.sha256Parts([
+                        in.seed,
+                        in.slots
+                    ])
+                ),
+                0,
+                digest_hex_length
             )
         ]
     )

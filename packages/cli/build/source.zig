@@ -111,9 +111,10 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
     _ = files.addCopyDirectory(core.path("src/native_module_table"), "core/native_module_table", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(core.path("src/bytes/index"), "core/bytes/index", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(core.path("src/store_table"), "core/store_table", .{ .include_extensions = &.{".zx"} });
+    _ = files.addCopyFile(core.path("src/type_table/const.zx"), "core/type_table/const.zx");
     _ = files.addCopyDirectory(compiler.path("src/zx/modules/compiled/identity/aliases"), "compiler_rules/compiled/identity/aliases", .{ .include_extensions = &.{ ".rx", ".zx" } });
 
-    for ([_][]const u8{ "snapshot/resident.zx", "snapshot/age.zx", "snapshot/const.zx", "file_versions/mark.zx" }) |file|
+    for ([_][]const u8{ "snapshot/resident.zx", "snapshot/age.zx", "snapshot/const.zx", "snapshot/timestamp_order.zx", "file_versions/mark.zx" }) |file|
         _ = files.addCopyFile(compiler.path(b.fmt("src/inputs/{s}", .{file})), b.fmt("compiler_rules/inputs/{s}", .{file}));
 
     _ = files.addCopyDirectory(compiler.path("src/zx/modules/path"), "compiler_path", .{ .include_extensions = &.{".zx"} });

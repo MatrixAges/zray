@@ -4,8 +4,7 @@ export enum Stage {
     Start,
     Verify,
     Lower,
-    Render,
-    Encode,
+    Artifacts,
     Done
 }
 
@@ -19,13 +18,15 @@ export type Input = Settings & {
     stage: Stage,
     accepted: bool,
     proof_required: bool,
+    lowering_issue?: string,
     verilog?: string,
     evidence_json?: string
 }
 
 export type Step = {
     stage: Stage,
-    notice?: string
+    notice?: string,
+    published?: bool
 }
 
 export type Publication = {

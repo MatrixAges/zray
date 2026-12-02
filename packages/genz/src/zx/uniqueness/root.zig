@@ -48,10 +48,12 @@ pub const Context = struct {
     round_memory: ?std.heap.ArenaAllocator = null,
     pool: ?Pool = null,
     rounds: ?Rounds = null,
-    const Rounds = struct {
+    const Rounds = if (generated) struct {
+        ahead: Ahead,
+        queue: Work.Buffers,
+    } else struct {
         work: Work,
         reverse: TopologyPlan,
-        ahead: if (generated) Ahead else void,
     };
     pub fn roundMemory(self: *Context) std.mem.Allocator {
         if (self.round_memory == null) self.round_memory = .init(self.workspace);
@@ -66,6 +68,7 @@ pub const Context = struct {
 
         return Ahead.init(memory, &self.pool.?, self.slots, self.summaries, self.bodies, self.calls.recursive);
     }
+
     pub fn openSeed(self: *Context) Error!void {
         const reverse = try @import("topology/seed.zig").build(self.roundMemory(), self.calls.callees, self.exported);
         const work = try Work.init(self.workspace, self.calls.active.len);
@@ -73,12 +76,11 @@ pub const Context = struct {
         self.rounds = .{
             .work = work,
             .reverse = reverse,
-            .ahead = {},
         };
     }
 
     pub fn release(self: *Context) void {
-        if (self.rounds) |*rounds| rounds.work.deinit();
+        if (!generated) if (self.rounds) |*rounds| rounds.work.deinit();
         if (self.pool) |*pool| pool.deinit();
         if (self.round_memory) |*memory| memory.deinit();
 

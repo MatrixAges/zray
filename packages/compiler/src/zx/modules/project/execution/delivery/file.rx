@@ -1,26 +1,12 @@
 <Module>
     <Type from="model" as="Delivery" />
-    <Type from="effect" as="Effect" />
 
     <Args in={Delivery.FileDelivery} out={u64?} />
-
-    <Store from="delivery" as="delivery" />
 
     <Call fn="../../target/file/scoped" in={$in.file} />
 
     <If on={$ctx.scoped.issue != null}>
-        <Call
-            fn="stage"
-            in={{
-                step: Effect.Step.Reject,
-                diagnostic: {
-                    code: "module",
-                    location: Effect.Location.Import,
-                    message: $ctx.scoped.issue
-                }
-            }}
-            setter={[$store.delivery.effect]}
-        />
+        <Call module="reject_import" in={$ctx.scoped.issue} />
 
         <Return value={null} />
     </If>

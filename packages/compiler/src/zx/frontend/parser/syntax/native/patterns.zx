@@ -18,12 +18,22 @@ export type Field = {
     pattern: u64
 }
 
+export enum Kind {
+    name,
+    object,
+    sequence
+}
+
+export type Value = {
+    kind: Kind,
+    name?: Name,
+    object?: Field[],
+    sequence?: u64?[]
+}
+
 export type Row = {
-    kind: PatternKind,
     span: Span,
-    name: string,
-    fields: Field[],
-    items: u64?[]
+    value: Value
 }
 
 export type Output = Row[]
@@ -68,20 +78,33 @@ export default function (in: Input): Output {
         })
 
         const span = node.span
-        const name = match node.kind {
+        const text = match node.kind {
             PatternKind.Name => encoding.sliceBytes(source, span.start, span.end),
             PatternKind.Hole => "_",
             _ => ""
         }
 
+        const value: Value = match node.kind {
+            PatternKind.Object => {
+                kind: Kind.object,
+                object: parts.fields
+            },
+            PatternKind.Sequence => {
+                kind: Kind.sequence,
+                sequence: parts.items
+            },
+            _ => {
+                kind: Kind.name,
+                name: {
+                    text,
+                    span
+                }
+            }
+        }
+
         return {
-            kind: node.kind,
             span,
-            name,
-            ...parts.pick([
-                "fields",
-                "items"
-            ])
+            value
         }
     })[0]
 }

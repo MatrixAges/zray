@@ -1,0 +1,26 @@
+<Module>
+    <Type from="represented_model" as="Read" />
+    <Type from="../../state/conversion/model" as="Conversion" />
+
+    <Args in={Read.Input} out={u32} />
+
+    <Call
+        module="../../state/conversion/emit/execute"
+        in={{
+            ...$in,
+            mode: Conversion.Mode.Value,
+            bind: true
+        }}
+    />
+
+    <Call
+        fn="finish_represented"
+        in={[
+            $in.source.frame,
+            $in.source.writer,
+            $ctx.execute
+        ]}
+    />
+
+    <Return value={$ctx.finish_represented} />
+</Module>

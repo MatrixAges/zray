@@ -1,3 +1,5 @@
+import flagBytes from "../../flag_bytes"
+
 import type { Context } from "../../body/model"
 import type { Plan } from "../../model"
 import type { Entry as Output } from "../model"
@@ -7,7 +9,8 @@ export type Input = {
     entry: Entry,
     context: Context,
     plan: Plan,
-    version: u32
+    version: u32,
+    file: string
 }
 
 export default function (in: Input): Output {
@@ -22,11 +25,17 @@ export default function (in: Input): Output {
         expressions: entry.expressions,
         control: entry.control,
         root: entry.root,
-        entry_flags: entry.entry_flags,
-        members: entry.members.count == 0 ? null : entry.members,
+        entry_flags: flagBytes(entry.entry_flags),
+        members: match {
+            entry.members.count == 0 => null,
+            _ => {
+                ...entry.members,
+                names: context.calls.names
+            }
+        },
         ports: {
             prefix,
-            file: entry.file,
+            file: in.file,
             input_type: entry.input_type,
             output_type: entry.output_type
         },

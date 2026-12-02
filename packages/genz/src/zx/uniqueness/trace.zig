@@ -153,8 +153,30 @@ pub const Replay = struct {
 
 pub const OrderedRows = struct {
     const memory = @import("zx").memory;
+    const Table = enum { settled, demanded, planned, flowed };
 
-    pub fn Binding(comptime kind: Kind) type {
+    pub fn Writer(comptime name: []const u8, comptime Request: type) type {
+        const Input = std.meta.Child(@FieldType(Request, name));
+        const Values = std.meta.Child(@FieldType(Input, "values"));
+        const Rows = std.meta.Child(@FieldType(Input, "rows"));
+
+        return struct {
+            used: memory.ReadColumn,
+            rows: Rows,
+            values: Values,
+            columns: Binding(name),
+            pub fn bind(self: *@This(), table: anytype) Input {
+                self.used = memory.borrowReadColumn(bool, "used", table.values.items);
+                self.rows = .{ .keys = std.mem.sliceAsBytes(table.keys.items), .used = @ptrCast(&self.used) };
+                self.values = self.columns.bind(Values, &.{}, table.values.items);
+
+                return .{ .rows = &self.rows, .values = &self.values };
+            }
+        };
+    }
+    pub fn Binding(comptime name: []const u8) type {
+        const kind = @field(Table, name);
+
         const paths = switch (kind) {
             .settled => .{
                 .callees = &[_][]const u8{ "passed", "callees" },
@@ -178,6 +200,11 @@ pub const OrderedRows = struct {
                 .paths = &[_][]const u8{ "renewals", "paths" },
                 .transfers = &[_][]const u8{"transfers"},
                 .slot_first = &[_][]const u8{"slot_first"},
+            },
+            .flowed => .{
+                .held = &[_][]const u8{"held"},
+                .text_held = &[_][]const u8{"text_held"},
+                .written = &[_][]const u8{"written"},
             },
         };
 
@@ -277,8 +304,8 @@ const Recording = struct {
         const View = target(Pair, "left");
 
         return struct {
-            left: views.Binding(kind),
-            right: views.Binding(kind),
+            left: views.Binding(@tagName(kind)),
+            right: views.Binding(@tagName(kind)),
             pair: [2]View,
             fn bind(self: *@This(), previous: anytype, current: *const Memo.Result(kind)) Pair {
                 const singleton: []const Memo.Result(kind) = @as(*const [1]Memo.Result(kind), @ptrCast(current));

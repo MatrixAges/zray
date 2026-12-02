@@ -3,45 +3,66 @@
 
     <Args in={Entries.Input} out={Entries.Input} />
 
-    <Store from="operation" as="entry" />
-
     <Call fn="range" in={$in} />
 
     <Call
-        fn="submit"
+        module="../publication/name"
+        in={$ctx.range.identity}
+    />
+
+    <If on={$in.file_imports}>
+        <Call
+            module="../library_entry/build"
+            in={{
+                functions: $in.functions,
+                function_id: $ctx.range.function_id
+            }}
+        />
+
+        <Call
+            fn="advance"
+            in={[
+                $in,
+                {
+                    ...$ctx.range.pick([
+                        "first",
+                        "end",
+                        "constant_only"
+                    ]),
+                    ...$ctx.name,
+                    ...$ctx.build,
+                    name: $ctx.range.identity.identity
+                }
+            ]}
+        />
+
+        <Return value={$ctx.advance} />
+    </If>
+
+    <Call
+        module="../../../library/entry_view/select"
         in={{
-            ...$ctx.range,
-            index: $in.index,
-            step: Entries.Step.Analyze
+            functions: $in.functions,
+            function_id: $ctx.range.function_id
         }}
-        setter={[$store.entry.operation]}
     />
 
     <Call
-        fn="identity"
-        in={$in.pick([
-            "index",
-            "names"
-        ])}
-    />
-
-    <Call module="../publication/name" />
-
-    <Call
-        fn="submit"
-        in={{
-            ...$ctx.range,
-            index: $in.index,
-            step: Entries.Step.Publish,
-            publication: {
+        fn="advance"
+        in={[
+            $in,
+            {
+                ...$ctx.range.pick([
+                    "first",
+                    "end",
+                    "constant_only"
+                ]),
                 ...$ctx.name,
-                identity: $ctx.identity.identity
+                selected: $ctx.select,
+                name: $ctx.range.identity.identity
             }
-        }}
-        setter={[$store.entry.operation]}
+        ]}
     />
-
-    <Call fn="advance" in={$in} />
 
     <Return value={$ctx.advance} />
 </Module>

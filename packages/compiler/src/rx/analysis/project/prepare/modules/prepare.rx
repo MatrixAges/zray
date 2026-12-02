@@ -16,16 +16,18 @@
         />
     </Task>
 
-    <Task name="stores">
-        <Call
-            fn="publish"
-            in={[
-                Preparation.Step.Stores,
-                $in.row
-            ]}
-            setter={[$store.publication.command]}
-        />
-    </Task>
+    <If on={$in.has_stores}>
+        <Task name="stores">
+            <Call
+                fn="publish"
+                in={[
+                    Preparation.Step.Stores,
+                    $in.row
+                ]}
+                setter={[$store.publication.command]}
+            />
+        </Task>
+    </If>
 
     <Task name="flow">
         <Call

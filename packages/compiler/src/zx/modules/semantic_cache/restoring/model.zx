@@ -1,11 +1,49 @@
+import type { Rows as Constants } from "core/constant/rows"
+import type { Modules } from "core/native_module_table/model"
+import type { Table as Signatures } from "core/signature_table/model"
+import type { Table } from "core/type_table/model"
+import type { Bindings as Origins } from "core/type_table/nominal"
+import type { Rows as Names } from "../../../ir/canonical/validation/names/model"
+import type { BindingColumns } from "../../binding/model"
+import type { Columns as Dependencies } from "./dependencies/model"
 import type { Published } from "./publication/model"
 import type { Views } from "./publication/model"
-import type { Input as Planning } from "./transaction_model"
+
+export type Module = {
+    types: Table,
+    origins: Origins,
+    dependencies: Dependencies,
+    aliases: Names,
+    constants: Constants,
+    signatures: Signatures,
+    modules: Modules,
+    bindings: BindingColumns,
+    members: BindingColumns
+}
+
+export type Cached = {
+    module: Module,
+    origin_names: string[],
+    exports: Constants,
+    decoded: bool
+}
+
+export type Destination = {
+    module: Module,
+    verified_native: bool
+}
+
+export type Target = {
+    scalars: Table,
+    maximum_count: u64,
+    max_offset: u64
+}
 
 export type Input = {
-    planning: Planning,
-    publication: Views,
-    max_offset: u64
+    cached: Cached,
+    destination: Destination,
+    target: Target,
+    publication: Views
 }
 
 export type Output = Published

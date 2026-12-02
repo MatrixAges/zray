@@ -1,9 +1,10 @@
-import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import emptyExpressions from "../../ast/expressions/empty"
 import emptyForms from "../../ast/expressions/forms/empty"
 import effects from "../../ast/rows/effects"
+import publishAstRows from "../../ast/rows/publish"
 import retainText from "../../ast/rows/retain_text"
 
 import type { AstWriter } from "ast_rows"
@@ -31,7 +32,7 @@ export default function (in: Input): Output {
         prepared.label
     ])
 
-    const published_effects = publishAstRows(
+    const published_effects = publishAstRows([
         writer,
         {
             effects: effects([
@@ -39,9 +40,9 @@ export default function (in: Input): Output {
                 false
             ])
         }
-    )
+    ])
 
-    const published_expression = publishAstRows(
+    const published_expression = publishAstRows([
         writer,
         {
             expression: {
@@ -60,7 +61,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    )
+    ])
 
     return {
         name,

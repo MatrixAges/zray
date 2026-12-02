@@ -14,26 +14,30 @@
     />
 
     <Call
-        fn="publish_public_body"
+        module="publish_body"
         in={{
-            name: $ctx.base.name,
-            aggregate: false,
-            exported: $ctx.base.exported,
-            public_value_output: false,
-            wrapper: $ctx.base.forward,
-            state: false
+            writer: $in.writer,
+            request: {
+                name: $ctx.base.name,
+                aggregate: false,
+                exported: $ctx.base.exported,
+                public_value_output: false,
+                requested: false
+            },
+            publish_exported: true
         }}
-        setter={[$store.emission.operation]}
     />
 
-    <Call fn="receipt" in={$store.emission.operation} />
-
-    <If on={$ctx.receipt.wrapper != null}>
+    <If on={$ctx.base.forward && $ctx.publish_body != null}>
         <Call
             module="../../../entry/public/arena/execute"
             in={{
                 writer: $in.writer,
-                inner: $ctx.receipt.wrapper
+                inner: $ctx.publish_body.pick([
+                    "name",
+                    "parameters",
+                    "return_type"
+                ])
             }}
         />
 

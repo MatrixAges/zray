@@ -30,7 +30,7 @@ pub fn after(self: *const Lower, symbol: ?ir.SymbolId, by_value: bool, scope: bo
 
     return .{
         .kind = if (mutable) .variable else .constant,
-        .type_mode = if (scope and self.loop_fields != null and self.loop_fields.?.symbol(id)) .LoopLayout else if (by_value) .Layout else .Abi,
+        .type_mode = if (scope and self.loop_fields != null and self.loop_fields.?.symbols[@backingInt(id)]) .LoopLayout else if (by_value) .Layout else .Abi,
     };
 }
 

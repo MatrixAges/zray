@@ -87,14 +87,21 @@ pub fn hasStateEntry(self: Self, program: ir.Program) bool {
     if (!generated_analysis) return !program.type_only and self.entry_flags.value and !self.entry_flags.tasks and
         (self.value.state.represented(program, program.output_type) or self.value.state.represented(program, program.input_type) or self.value.state.inlineRows(program, program.input_type));
 
-    return @import("entry.zig").Policy.select(.{
+    const entry = @import("generated_public_entry_policy");
+
+    const input: std.meta.Child(entry.Input) = .{
         .tasks = self.entry_flags.tasks,
         .enabled = self.entry_flags.value,
         .type_only = program.type_only,
         .represented_input = self.value.state.represented(program, program.input_type) or self.value.state.inlineRows(program, program.input_type),
         .represented_output = self.value.state.represented(program, program.output_type),
         .output_kind = @fromBackingInt(@intCast(program.types.kinds[@backingInt(program.output_type)])),
-    }).state;
+    };
+
+    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+    const policy = zx.columns.invoke(entry.executeValue, scratch.allocator(), &input) catch unreachable;
+
+    return policy.state;
 }
 
 /// Whether the entry of `program` has `executeIn`: a body that starts tasks shares its allocator between threads, so
@@ -102,7 +109,12 @@ pub fn hasStateEntry(self: Self, program: ir.Program) bool {
 pub fn hasAllocatorEntry(self: Self) bool {
     if (!generated_analysis) return !self.entry_flags.tasks;
 
-    return @import("entry.zig").Policy.allocator(self.entry_flags.tasks);
+    const entry = @import("generated_public_entry_base");
+    const input: std.meta.Child(entry.Input) = .{ .tasks = self.entry_flags.tasks };
+    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+    const policy = zx.columns.invoke(entry.executeValue, scratch.allocator(), &input) catch unreachable;
+
+    return policy.forward;
 }
 
 pub const Owned = struct {

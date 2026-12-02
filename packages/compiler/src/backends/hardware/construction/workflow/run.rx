@@ -3,21 +3,8 @@
 
     <Args in={Hardware.Program} out={Hardware.Result} />
 
-    <Call
-        module="../../../../verification/execution/program/hardware"
-        in={$in}
-    />
-
-    <If on={$ctx.hardware.diagnostic != null}>
-        <Return
-            value={{
-                diagnostic: $ctx.hardware.diagnostic
-            }}
-        />
-    </If>
-
-    <If on={$ctx.hardware.merged != null && $ctx.hardware.definitions != null}>
-        <If on={$ctx.hardware.merged.failure != null}>
+    <If on={$in.model.merged != null && $in.model.definitions != null}>
+        <If on={$in.model.merged.failure != null}>
             <Return
                 value={{
                     diagnostic: {
@@ -28,17 +15,17 @@
             />
         </If>
 
-        <If on={$ctx.hardware.merged.nodes != null && $ctx.hardware.merged.name != null}>
+        <If on={$in.model.merged.nodes != null && $in.model.merged.name != null}>
             <Call
                 module="construct"
                 in={{
                     types: $in.types,
-                    inputs: $ctx.hardware.inputs,
-                    rows: $ctx.hardware.definitions,
+                    inputs: $in.inputs,
+                    rows: $in.model.definitions,
                     output_type: $in.output,
-                    output: $ctx.hardware.merged.nodes,
+                    output: $in.model.merged.nodes,
                     value_layout: $in.layout,
-                    safety: $ctx.hardware.merged.name
+                    safety: $in.model.merged.name
                 }}
             />
 

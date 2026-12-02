@@ -19,24 +19,87 @@ export type AstOrigin = {
 }
 
 export type ExpressionDetails = {
-    extensions?: ExpressionExtensions,
-    layouts?: ExpressionLayouts,
-    selection?: ExpressionSelection
-    many_pointer?: u32[]
+    catch_scope_value: u32[],
+    catch_scope_capture: u8[]?[],
+    catch_scope_body_start: u32[],
+    catch_scope_body_len: u32[],
+    mutable_slice: u32[],
+    error_union_payload: u32[],
+    error_union_errors: u8[][]?[],
+    error_union_inferred: bool[],
+    namespace_type_start: u32[],
+    namespace_type_len: u32[],
+    error_set: u8[][][],
+    optional_type: u32[],
+    struct_type_start: u32[],
+    struct_type_len: u32[],
+    container_type_fields_start: u32[],
+    container_type_fields_len: u32[],
+    container_type_declarations_start: u32[],
+    container_type_declarations_len: u32[],
+    const_pointer: u32[],
+    tuple_type: u32[][],
+    many_pointer: u32[],
+    selection_subject: u32[],
+    selection_arms_start: u32[],
+    selection_arms_len: u32[]
 }
 
 export type ExpressionPublication = {
     source: ExpressionRows,
     forms?: ExpressionForms,
-    ownership: AstPayloadOwnership,
-    details?: ExpressionDetails
+    details?: ExpressionDetails,
+    arms?: StatementSelectionArms,
+    ownership: AstPayloadOwnership
 }
 
 export type StatementPublication = {
-    source: StatementRows,
-    variables?: StatementVariables,
-    ownership: AstPayloadOwnership,
-    scopes?: StatementScopeColumns
+    basic?: StatementRows,
+    extended?: {
+        tags: StatementsKind[],
+        offsets: u32[],
+        errdefer_expression: u32[],
+        defer_expression: u32[],
+        defer_scope_start: u32[],
+        defer_scope_len: u32[],
+        discard_error: u32[],
+        expression: u32[],
+        discard: u32[],
+        result: u32?[],
+        constant_name: u8[][],
+        constant_type_expr: u32?[],
+        constant_value: u32[],
+        constant_exported: bool[],
+        assignment_target: u32[],
+        assignment_value: u32[],
+        for_loop_iterable: u32[],
+        for_loop_capture: u8[][],
+        for_loop_body_start: u32[],
+        for_loop_body_len: u32[],
+        for_loop_capture_reference: bool[],
+        for_loop_index_capture: u8[]?[],
+        while_loop_condition: u32[],
+        while_loop_body_start: u32[],
+        while_loop_body_len: u32[],
+        while_loop_capture: u8[]?[],
+        break_value_label: u8[][],
+        break_value_value: u32[],
+        branch_condition: u32[],
+        branch_yes_start: u32[],
+        branch_yes_len: u32[],
+        branch_no_start: u32[],
+        branch_no_len: u32[],
+        branch_capture: u8[]?[],
+        branch_capture_reference: bool[],
+        branch_error_capture: u8[]?[],
+        variable_name: u8[][],
+        variable_type_expr: u32?[],
+        variable_value: u32[],
+        variable_exported: bool[],
+        scope_start: u32[],
+        scope_len: u32[]
+    },
+    ownership: AstPayloadOwnership
 }
 
 export type FieldPublication = {

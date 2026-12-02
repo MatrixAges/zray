@@ -1,5 +1,5 @@
 import type { Cursor, Replacements } from "../../replay/shortcut/model"
-import type { Feedback } from "../../work/round/model"
+import type { Buffers, Feedback, Prepared, Publication } from "../../work/round/model"
 
 export enum Kind {
     Settle,
@@ -10,7 +10,6 @@ export enum Kind {
 export enum Step {
     OpenRounds,
     BeginRound,
-    ClaimBody,
     VisitBody,
     FinishRound,
     ScanReplay,
@@ -21,19 +20,19 @@ export enum Step {
 export type Request = {
     step: Step,
     kind?: Kind,
-    exhausted?: bool,
     body?: u64,
     publish?: bool,
-    previous?: Feedback,
+    initial?: Prepared,
+    dispatch?: Publication,
     cursor?: Cursor,
     recovered?: u32,
     replacements?: Replacements
 }
 
 export type Result = {
-    body?: u64,
-    grew: bool,
-    exhausted: bool,
+    workers: u64,
+    queue: Buffers,
+    following: bool,
     feedback?: Feedback,
     cursor: Cursor,
     replacements: Replacements,

@@ -1,6 +1,7 @@
-import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 
 import { astExpressionCount } from "../../../../../../ast/rows/counts"
+import publishAstRows from "../../../../../../ast/rows/publish"
 import identifierRows from "../../../../../aggregate/binding/identifier_rows"
 import { Completion } from "../../model"
 
@@ -20,7 +21,7 @@ export default function (in: Input): Output {
 
     const condition = astExpressionCount(writer)
 
-    const published = publishAstRows(
+    const published = publishAstRows([
         writer,
         {
             expression: {
@@ -28,7 +29,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
     return condition
 }

@@ -4,7 +4,7 @@ const Memo = @import("memo.zig");
 const Slots = @import("slots.zig");
 const Summaries = @import("summaries.zig");
 const Bodies = @import("program/bodies.zig");
-const compute = @import("program/visits.zig").Analysis.Compute;
+const compute = @import("program/visits.zig").Analysis;
 const BodyRows = @import("memo.zig").BodyRows;
 const Error = std.mem.Allocator.Error;
 const Self = @This();
@@ -239,18 +239,14 @@ pub const Pool = struct {
     /// Queues body `index` for a background thread; false when the ring is full.
     pub fn submit(self: *Pool, index: u32) bool {
         if (self.threads.len == 0) return false;
+        if (self.started < self.threads.len) self.start();
+        if (self.started == 0) return false;
 
         const position = self.ring.reserve() orelse return false;
 
-        self.publishReserved(position, index);
+        self.ring.publish(position, index);
 
         return true;
-    }
-
-    pub fn publishReserved(self: *Pool, position: u32, index: u32) void {
-        if (self.started < self.threads.len) self.start();
-
-        self.ring.publish(position, index);
     }
 
     /// Drops every request no worker took and waits for the workers that hold one.

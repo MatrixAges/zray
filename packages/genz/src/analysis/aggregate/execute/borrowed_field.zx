@@ -2,12 +2,12 @@ import bytes from "std:bytes"
 import {
     AstPayloadOwnership
 } from "ast_rows"
-import { publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import addressColumns from "../../../ast/rows/address_columns"
 import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
+import publishAstRows from "../../../ast/rows/publish"
 import retainText from "../../../ast/rows/retain_text"
 import emptyStatements from "../../../ast/statements/empty"
 import discard from "../../statements/basic/discard"
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
 
     const columns = addressColumns(address.nodes)
 
-    const published_rows = publishAstRows(
+    const published_rows = publishAstRows([
         writer,
         {
             expression: {
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
     const break_statements = breakRows({
         name: label,
@@ -81,7 +81,7 @@ export default function (in: Input): Output {
         guard: null
     })
 
-    const published_statement = publishAstRows(
+    const published_statement = publishAstRows([
         writer,
         {
             statement: {
@@ -96,9 +96,9 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
-    const published_break_statements = publishAstRows(
+    const published_break_statements = publishAstRows([
         writer,
         {
             statement: {
@@ -106,9 +106,9 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
-    const published_block = publishAstRows(
+    const published_block = publishAstRows([
         writer,
         {
             effects: effects([
@@ -121,7 +121,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
     return planned.root
 }

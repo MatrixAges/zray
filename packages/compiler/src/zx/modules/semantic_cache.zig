@@ -40,15 +40,14 @@ pub fn put(self: *Self, result: Artifact.Result, context_digest: [32]u8) std.mem
 
 pub fn filePath(allocator: std.mem.Allocator, directory: []const u8, key: []const u8, native: bool) std.mem.Allocator.Error![]u8 {
     const entry = @import("generated_semantic_file_key");
-    var scratch_memory: [512]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&scratch_memory);
+    const input: std.meta.Child(entry.Input) = .{ .directory = directory, .native = native, .key = key };
 
-    const parts = entry.executeIn(scratch.allocator(), &.{ .directory = directory, .native = native, .key = key }) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
+    const path = zx.columns.invoke(entry.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
 
-    return std.mem.concat(allocator, u8, parts);
+    return @constCast(path);
 }
 
 pub fn ContextView(comptime Input: type) type {

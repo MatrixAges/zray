@@ -1,0 +1,28 @@
+import encoding from "std:encoding"
+import memory from "memory"
+
+import type { Request } from "./model"
+
+export type Input = {
+    request: Request,
+    index: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { request, index } = in
+    const { native, first } = request
+
+    if (native == null) {
+        const span = request.names[index]
+
+        return encoding.sliceBytes(request.source, span.start, span.end)
+    }
+
+    if (index < first) {
+        return native.previous[index]
+    }
+
+    return memory.readTextColumn(native.current, index - first, false) ?? ""
+}

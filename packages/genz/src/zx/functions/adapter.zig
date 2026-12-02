@@ -3,44 +3,34 @@ const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const scope = @import("../state_value/root.zig").Scope;
-const generated = @import("genz_options").generated_analysis;
+const body = @import("body.zig");
+const Errors = ?[]const []const u8;
 
-pub fn build(self: *Lower, id: ir.FunctionId) Lower.Error!?node.Declaration {
-    if (!generated and !seedEligible(self, id)) return null;
-
-    const errors = if (generated)
-        if (self.function_errors) |known| known[@backingInt(id)] else null
-
-    else
-        try @import("zx").error_effects.programWith(self.allocator, self.program, self.function_errors);
-
-    const names = errors orelse &.{};
-    const argument = (if (generated) selectArgument(self, id, names) else seedArgument(self, names)) orelse return null;
+pub fn lower(self: *Lower, temporary: std.mem.Allocator, id: ir.FunctionId, argument: ir.ExprId) Lower.Error!@import("generated_lower_function_body").Output {
     const saved = scope.activate(self, .Adapter, .{ .cache = .empty, .plan = .{ .flags = &.{} } });
 
     defer saved.restore();
 
-    @import("context.zig").reset(self, .Adapter);
+    const result = try invoke(self, id, argument);
 
-    if (generated) {
-        try @import("context.zig").clear(self);
-    } else {
-        @memset(self.used, false);
-        @memset(self.cache_reads, 0);
-    }
-
-    self.used[0] = true;
-
-    try self.cache.put(self.allocator, argument, try self.builder.identifier("in"));
-
-    const result = try @import("../invocation/execute.zig").Value.pointerInvocation(self, .{
-        .function = id,
-        .argument = argument,
-        .stores = &.{},
+    return body.run(self, temporary, .{
+        .name = "call",
+        .prototype_only = true,
+        .errors = knownErrors(self, id),
+        .adapter = result,
     });
+}
 
-    if (generated) return try @import("body.zig").lowerAdapter(self, result, errors);
+pub fn build(self: *Lower, id: ir.FunctionId) Lower.Error!?node.Declaration {
+    if (!seedEligible(self, id)) return null;
 
+    const errors = try @import("zx").error_effects.programWith(self.allocator, self.program, self.function_errors);
+    const argument = seedArgument(self, errors orelse &.{}) orelse return null;
+    const saved = scope.activate(self, .Adapter, .{ .cache = .empty, .plan = .{ .flags = &.{} } });
+
+    defer saved.restore();
+
+    const result = try invoke(self, id, argument);
     const prelude = try @import("body.zig").Prelude.emit(self, .{ .exported = false, .io = false, .process = false });
     const references = try self.referenceBlock();
     const returned = try self.builder.statements(&.{.{ .result = result }});
@@ -56,37 +46,57 @@ pub fn build(self: *Lower, id: ir.FunctionId) Lower.Error!?node.Declaration {
     return .{ .function = function };
 }
 
-fn selectArgument(self: *const Lower, id: ir.FunctionId, errors: []const []const u8) ?ir.ExprId {
-    const entry = @import("generated_function_adapter_argument");
-    const Input = std.meta.Child(entry.Input);
-    const Argument = std.meta.Child(@FieldType(Input, "argument"));
+fn invoke(self: *Lower, id: ir.FunctionId, argument: ir.ExprId) Lower.Error!node.ExpressionId {
+    const context = @import("context.zig");
+
+    context.reset(self, .Adapter);
+
+    if (@import("genz_options").generated_analysis) {
+        try context.clear(self);
+    } else {
+        @memset(self.used, false);
+        @memset(self.cache_reads, 0);
+    }
+
+    self.used[0] = true;
+
+    try self.cache.put(self.allocator, argument, try self.builder.identifier("in"));
+
+    return @import("../invocation/execute.zig").Value.pointerInvocation(self, .{
+        .function = id,
+        .argument = argument,
+        .stores = &.{},
+    });
+}
+
+pub fn facts(self: *const Lower, id: ir.FunctionId, selection: anytype, eligibility: anytype, argument: anytype) void {
     const program = self.program;
     const table = program.expressions;
     const queries = self.state_plan.queries;
 
-    const input: Input = .{
-        .eligibility = &.{
-            .value = self.value_functions[@backingInt(id)],
-            .tasks = self.entry_flags.tasks,
-            .io = self.entry_flags.io,
-            .process = self.entry_flags.process,
-            .stores = program.stores.count() != 0,
-            .contracts = program.contracts.count() != 0,
-            .input = @fromBackingInt(@backingInt(queries[@backingInt(program.input_type)])),
-            .output = @fromBackingInt(@backingInt(queries[@backingInt(program.output_type)])),
-        },
-        .argument = &.{
-            .kinds = @import("../../node/view.zig").slice(@FieldType(Argument, "kinds"), table.kinds),
-            .payloads = table.payloads,
-            .references = table.references,
-            .errors = errors,
-        },
+    eligibility.* = .{
+        .value = self.value_functions[@backingInt(id)],
+        .tasks = self.entry_flags.tasks,
+        .io = self.entry_flags.io,
+        .process = self.entry_flags.process,
+        .stores = program.stores.count() != 0,
+        .contracts = program.contracts.count() != 0,
+        .input = @fromBackingInt(@backingInt(queries[@backingInt(program.input_type)])),
+        .output = @fromBackingInt(@backingInt(queries[@backingInt(program.output_type)])),
     };
 
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
-    const found = entry.executeIn(fixed.allocator(), &input) catch unreachable;
+    argument.* = .{
+        .kinds = @import("../../node/view.zig").slice(@FieldType(@TypeOf(argument.*), "kinds"), table.kinds),
+        .payloads = table.payloads,
+        .references = table.references,
+        .errors = knownErrors(self, id) orelse &.{},
+    };
 
-    return if (found) |row| @fromBackingInt(row) else null;
+    selection.* = .{ .eligibility = eligibility, .argument = argument };
+}
+
+fn knownErrors(self: *const Lower, id: ir.FunctionId) Errors {
+    return if (self.function_errors) |known| known[@backingInt(id)] else null;
 }
 
 fn seedEligible(self: *const Lower, id: ir.FunctionId) bool {

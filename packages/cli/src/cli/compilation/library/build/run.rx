@@ -47,14 +47,6 @@
         </Case>
 
         <Case value={Library.Stage.Link}>
-            <Return
-                value={{
-                    stage: Library.Stage.CollectSources
-                }}
-            />
-        </Case>
-
-        <Case value={Library.Stage.CollectSources}>
             <Call
                 fn="../../cache/generation_path"
                 in={{
@@ -65,16 +57,8 @@
 
             <Return
                 value={{
-                    stage: Library.Stage.OpenGeneration,
+                    stage: Library.Stage.Emit,
                     generation_path: $ctx.generation_path
-                }}
-            />
-        </Case>
-
-        <Case value={Library.Stage.OpenGeneration}>
-            <Return
-                value={{
-                    stage: Library.Stage.Emit
                 }}
             />
         </Case>
@@ -95,21 +79,13 @@
 
                 <Return
                     value={{
-                        stage: Library.Stage.ResolveToolchain,
+                        stage: Library.Stage.ResolveProject,
                         notice: $ctx.generation_report.io_notice,
                         statistics: $ctx.generation_report.stats
                     }}
                 />
             </If>
 
-            <Return
-                value={{
-                    stage: Library.Stage.ResolveToolchain
-                }}
-            />
-        </Case>
-
-        <Case value={Library.Stage.ResolveToolchain}>
             <Return
                 value={{
                     stage: Library.Stage.ResolveProject

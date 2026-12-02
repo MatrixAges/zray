@@ -1,7 +1,7 @@
-import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
 
 import effects from "../../../../ast/rows/effects"
+import publishAstRows from "../../../../ast/rows/publish"
 import retainText from "../../../../ast/rows/retain_text"
 import publishSpan from "../../../../ast/statements/publish_span"
 
@@ -42,7 +42,7 @@ export default function (in: Input): Output {
         _ => references
     }
 
-    const published = ast.publishAstRows(
+    const published = publishAstRows([
         writer,
         {
             expression: {
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    )
+    ])
 
     const statements = match {
         operand_name != null && output.body.constant_name.length != 0 => ({
@@ -74,7 +74,7 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const published_effects = ast.publishAstRows(
+    const published_effects = publishAstRows([
         writer,
         {
             effects: effects([
@@ -82,7 +82,7 @@ export default function (in: Input): Output {
                 output.uses_allocator
             ])
         }
-    )
+    ])
 
     return {
         root: output.root,

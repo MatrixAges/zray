@@ -34,14 +34,6 @@
 
     <If on={$ctx.plan.changed.length != 0}>
         <Call
-            fn="../parents"
-            in={{
-                paths: $ctx.hash.paths,
-                changed: $ctx.plan.changed
-            }}
-        />
-
-        <Call
             fn="write_work"
             in={[
                 $in.sections,
@@ -53,8 +45,8 @@
             fn="submit"
             in={{
                 step: Mirror.Step.Write,
-                folders: $ctx.parents,
-                files: $ctx.write_work
+                folders: $ctx.write_work.folders,
+                files: $ctx.write_work.files
             }}
             setter={[$store.mirror.operation]}
         />
@@ -98,11 +90,11 @@
     <Call
         fn="submit"
         in={{
-            step: Mirror.Step.Commit,
-            manifest: {
+            step: Mirror.Step.Write,
+            files: [{
                 path: $in.manifest_path,
-                text: $ctx.write
-            }
+                source: $ctx.write
+            }]
         }}
         setter={[$store.mirror.operation]}
     />

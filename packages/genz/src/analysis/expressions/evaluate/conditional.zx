@@ -1,8 +1,8 @@
-import { publishAstRows } from "ast_rows"
 import { ExpressionAccess } from "lowering_host"
 import host from "lowering_host"
 
 import { astExpressionCount } from "../../../ast/rows/counts"
+import publishAstRows from "../../../ast/rows/publish"
 import operands from "./conditional_operands"
 import publication from "./conditional_publication"
 
@@ -25,14 +25,14 @@ export default function (in: Input): Output {
 
     const root = astExpressionCount(writer)
 
-    const published = publishAstRows(
+    const published = publishAstRows([
         writer,
         publication({
             condition,
             yes: accepted,
             no: declined
         })
-    )
+    ])
 
     return root
 }

@@ -1,0 +1,25 @@
+<Module>
+    <Type from="../../construction/workflow/model" as="Graph" />
+    <Type from="model" as="Publication" />
+
+    <Args in={Graph.Output} out={Publication.Output} />
+
+    <Call fn="nodes" in={$in.nodes} />
+
+    <Task name="inputs" out={$ctx.ports}>
+        <Call fn="ports" in={$in.inputs} />
+    </Task>
+
+    <Task name="outputs" out={$ctx.ports}>
+        <Call fn="ports" in={$in.outputs} />
+    </Task>
+
+    <Return
+        value={{
+            nodes: $ctx.nodes,
+            inputs: $ctx.task.inputs,
+            outputs: $ctx.task.outputs,
+            safe: $in.safe
+        }}
+    />
+</Module>

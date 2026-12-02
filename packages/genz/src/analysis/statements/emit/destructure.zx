@@ -2,7 +2,6 @@ import integers from "std:integer"
 import {
     AstPayloadOwnership
 } from "ast_rows"
-import { publishAstRows } from "ast_rows"
 import { ExpressionKind } from "core/expression_table/kinds"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
@@ -10,6 +9,7 @@ import { requireAllocation } from "memory"
 import { astExpressionCount, astStatementCount } from "../../../ast/rows/counts"
 import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
+import publishAstRows from "../../../ast/rows/publish"
 import retainText from "../../../ast/rows/retain_text"
 import lowerCapture from "../../capture/lower"
 import packSpan from "../../node_headers/block/span"
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
         generated.name
     ])
 
-    const published_effects = publishAstRows(
+    const published_effects = publishAstRows([
         writer,
         {
             effects: effects([
@@ -55,7 +55,7 @@ export default function (in: Input): Output {
                 false
             ])
         }
-    )
+    ])
 
     const capture = context.expressions.kinds[integers.widen(value)] ==
         ExpressionKind.Capture
@@ -99,7 +99,7 @@ export default function (in: Input): Output {
 
     requireAllocation(built.valid)
 
-    const published_expressions = publishAstRows(
+    const published_expressions = publishAstRows([
         writer,
         {
             expression: {
@@ -107,11 +107,11 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
     const start = astStatementCount(writer)
 
-    const published_statements = publishAstRows(
+    const published_statements = publishAstRows([
         writer,
         {
             statement: {
@@ -119,7 +119,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
     return packSpan([
         start,

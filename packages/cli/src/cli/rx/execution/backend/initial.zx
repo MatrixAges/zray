@@ -6,12 +6,14 @@ import environmentRows from "./environment_rows"
 import { Phase } from "./turn"
 
 import type { BackendTarget, ProtocolConfig } from "native_build_host"
+import type { Setup } from "../../../command/scope/model"
 import type { Input as Environment } from "./environment_rows"
-import type { CommandSettings, NativeWalk } from "./model"
+import type { CommandSettings } from "./model"
 import type { Invocation } from "./turn"
 
 export type Input = Invocation.Omit(
     "phase",
+    "has_signature",
     "files",
     "declaration",
     "bindings",
@@ -36,7 +38,7 @@ export type Input = Invocation.Omit(
     version: string,
     target?: BackendTarget.Omit("node_library"),
     command: CommandSettings.Omit("optimize", "cpu"),
-    native: NativeWalk.Omit("environment", "protocol", "observed", "abi_views")
+    native: Setup.Pick("includes", "libraries")
 }
 
 export type Output = Invocation
@@ -93,12 +95,19 @@ export default function (in: Input): Output {
             target: command_target
         },
         native: {
-            ...in.native,
+            modules: in.abi_input.natives,
+            setup: {
+                root: in.abi_input.root,
+                includes: in.native.includes,
+                libraries: in.native.libraries,
+                settings: in.abi_input.settings
+            },
             environment,
             protocol,
             observed: in.registration != null
         },
         phase: Phase.Start,
+        has_signature: in.signature != null,
         node: cli_options.host == Host.node,
         assembly: cli_options.assembly,
         observed_published: false

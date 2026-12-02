@@ -165,12 +165,6 @@ export default function (in: Input): Output {
         Route.List => host.lowerTerm(frame, id, LowerTerm.BufferedList),
         Route.Collection => host.lowerTerm(frame, id, LowerTerm.BufferedCollection),
         Route.Scope => host.lowerTerm(frame, id, LowerTerm.BufferedScope),
-        Route.Call =>
-            host.lowerTerm(
-                frame,
-                id,
-                in.value_call ? LowerTerm.BufferedValueCall : LowerTerm.BufferedCall
-            ),
         Route.Match => host.lowerTerm(frame, id, LowerTerm.Match),
         _ => requireRow(null)
     }

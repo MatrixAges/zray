@@ -3,8 +3,6 @@
 
     <Args in={Entry.ValueEntry} out={void} />
 
-    <Store from="emission" as="emission" />
-
     <If on={$in.route.value == Entry.Value.Alias}>
         <Call
             module="public_alias"
@@ -17,16 +15,18 @@
 
         <Else>
             <Call
-                fn="publish_public_body"
+                module="publish_body"
                 in={{
-                    name: $in.route.name,
-                    aggregate: $in.route.value == Entry.Value.Aggregate,
-                    exported: false,
-                    public_value_output: $in.route.public_value_output,
-                    wrapper: false,
-                    state: false
+                    writer: $in.writer,
+                    request: {
+                        name: $in.route.name,
+                        aggregate: $in.route.value == Entry.Value.Aggregate,
+                        exported: false,
+                        public_value_output: $in.route.public_value_output,
+                        requested: false
+                    },
+                    publish_exported: true
                 }}
-                setter={[$store.emission.operation]}
             />
         </Else>
     </If>

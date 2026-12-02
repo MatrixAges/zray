@@ -1,0 +1,32 @@
+import type { ReadColumn, TextColumn } from "memory"
+import type { Files } from "../model"
+
+export type Columns = {
+    names: TextColumn,
+    sources: TextColumn,
+    imports: ReadColumn,
+    count: u64
+}
+
+export type Input = {
+    existing: Columns,
+    facades: Columns,
+    rendered: Files
+}
+
+export type File = {
+    name: string,
+    source: u8[],
+    imports: string[]
+}
+
+export type Generated = {
+    contract: File,
+    state: File,
+    application: File
+}
+
+export type Output = {
+    entry: File,
+    modules: File[]
+}

@@ -1,0 +1,203 @@
+import encoding from "std:encoding"
+
+import { ExprKind } from "../../../parser/expressions/state/model"
+
+import type { Operator } from "../../../parser/expressions/prepare/model"
+import type { ExprNode } from "../../../parser/expressions/state/model"
+
+export enum Kind {
+    number,
+    string,
+    boolean,
+    null_value,
+    capture,
+    task,
+    await_task,
+    cancel_task,
+    identifier,
+    field,
+    index,
+    list,
+    call,
+    lambda,
+    state_block,
+    template,
+    unary,
+    binary,
+    pipeline,
+    conditional,
+    match_expr,
+    object
+}
+
+export type Input = {
+    source: string,
+    node: ExprNode,
+}
+
+export type Output = {
+    kind: Kind,
+    text?: string,
+    boolean?: bool,
+    capture?: u64,
+    task?: u64,
+    await_task?: u64,
+    cancel_task?: u64,
+    field?: {
+        target: u64
+    },
+    index?: {
+        target: u64,
+        index: u64
+    },
+    call?: {
+        callee: u64,
+        type_argument?: u64
+    },
+    lambda?: {
+        body: u64
+    },
+    state_block?: u64,
+    unary?: {
+        operator: bool,
+        operand: u64
+    },
+    binary?: {
+        operator: Operator,
+        left: u64,
+        right: u64
+    },
+    pipeline?: {
+        input: u64,
+        stage: u64
+    },
+    conditional?: {
+        condition: u64,
+        yes: u64,
+        no: u64
+    },
+    match_expr?: {
+        subject?: u64,
+        fallback: u64
+    }
+}
+
+export default function (in: Input): Output {
+    const { node, source } = in
+    const { first, second, third, name } = node
+
+    return match node.kind {
+        ExprKind.Number => {
+            kind: Kind.number,
+            text: encoding.sliceBytes(source, name.start, name.end)
+        },
+        ExprKind.String => {
+            kind: Kind.string,
+            text: encoding.sliceBytes(source, name.start, name.end)
+        },
+        ExprKind.Boolean => {
+            kind: Kind.boolean,
+            boolean: node.flag
+        },
+        ExprKind.Identifier => {
+            kind: Kind.identifier,
+            text: encoding.sliceBytes(source, name.start, name.end)
+        },
+        ExprKind.Field => {
+            kind: Kind.field,
+            field: {
+                target: first
+            },
+            text: encoding.sliceBytes(source, name.start, name.end)
+        },
+        ExprKind.Index => {
+            kind: Kind.index,
+            index: {
+                target: first,
+                index: second
+            }
+        },
+        ExprKind.List => {
+            kind: Kind.list
+        },
+        ExprKind.Call => {
+            kind: Kind.call,
+            call: {
+                callee: first,
+                type_argument: node.type_argument == 0 ? null : node.type_argument - 1
+            }
+        },
+        ExprKind.Lambda => {
+            kind: Kind.lambda,
+            lambda: {
+                body: first
+            }
+        },
+        ExprKind.Capture => {
+            kind: Kind.capture,
+            capture: first
+        },
+        ExprKind.Async => {
+            kind: Kind.task,
+            task: first
+        },
+        ExprKind.Await => {
+            kind: Kind.await_task,
+            await_task: first
+        },
+        ExprKind.Cancel => {
+            kind: Kind.cancel_task,
+            cancel_task: first
+        },
+        ExprKind.StateBlock => {
+            kind: Kind.state_block,
+            state_block: first
+        },
+        ExprKind.Template => {
+            kind: Kind.template
+        },
+        ExprKind.Unary => {
+            kind: Kind.unary,
+            unary: {
+                operator: node.flag,
+                operand: first
+            }
+        },
+        ExprKind.Binary => {
+            kind: Kind.binary,
+            binary: {
+                operator: node.operator,
+                left: first,
+                right: second
+            }
+        },
+        ExprKind.Pipeline => {
+            kind: Kind.pipeline,
+            pipeline: {
+                input: first,
+                stage: second
+            }
+        },
+        ExprKind.Conditional => {
+            kind: Kind.conditional,
+            conditional: {
+                condition: first,
+                yes: second,
+                no: third
+            }
+        },
+        ExprKind.Match => {
+            kind: Kind.match_expr,
+            match_expr: {
+                subject: first == 0 ? null : first - 1,
+                fallback: second
+            }
+        },
+        ExprKind.Object => {
+            kind: Kind.object
+        },
+        _ => {
+            kind: Kind.null_value
+        }
+    }
+}

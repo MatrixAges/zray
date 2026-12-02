@@ -9,11 +9,11 @@ import type { Identity as Input } from "./model"
 export type Output = string
 
 export default function (in: Input): Output {
-    const fields = [
-        in.entry,
-        in.abi,
-        in.runner,
-        in.result,
+    const fields: string[][] = [
+        [in.entry],
+        [in.abi],
+        [in.runner],
+        [in.result],
         in.configuration,
         in.graph
     ]
@@ -30,13 +30,35 @@ export default function (in: Input): Output {
         {
             while: current => current.index < fields.length,
             next: current => {
-                const data = bytes.fromText(fields[current.index])
+                const field = fields[current.index]
+                const length = loop({
+                    index: 0,
+                    bytes: 0
+                }, {
+                    while: sum => sum.index < field.length,
+                    next: sum => {
+                        sum.bytes += field[sum.index].length
+                        sum.index += 1
+                    },
+                    return: sum => sum.bytes
+                })
 
-                current.parts = current.parts
-                    .push(bytes.encodeU64Le(data.length))[0]
-                    .push(
-                        data
-                    )[0]
+                const size = bytes.encodeU64Le(length)
+
+                const { parts } = loop({
+                    index: 0,
+                    parts: current.parts.push(size)[0]
+                }, {
+                    while: field_state => field_state.index < field.length,
+                    next: field_state => {
+                        const part = bytes.fromText(field[field_state.index])
+
+                        field_state.parts = field_state.parts.push(part)[0]
+                        field_state.index += 1
+                    }
+                })
+
+                current.parts = parts
                 current.index += 1
             }
         }

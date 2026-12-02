@@ -1,18 +1,26 @@
+import strings from "std:string"
 import readBool from "core/column_view/bool"
 import memory from "memory"
 
-import type { DeferredSignatures } from "./model"
+import type { DeferredSignatures, SignatureCheck } from "./model"
 
-export type Input = DeferredSignatures?
+export type Input = SignatureCheck.Omit("delegate") & {
+    deferred: DeferredSignatures
+}
 
-export type Output = string?
+export type Output = SignatureCheck
 
 export default function (in: Input): Output {
-    if (in == null) {
-        return null
+    const { default_call, rejected, deferred } = in
+
+    if (!default_call || rejected != null) {
+        return {
+            default_call,
+            rejected
+        }
     }
 
-    const { flags, paths } = in
+    const { flags, paths } = deferred
 
     const row = loop(0, {
         while: index =>
@@ -26,8 +34,17 @@ export default function (in: Input): Output {
         }
     })
 
-    return match {
+    const delegate = match {
         row < flags.count => memory.readTextColumn(paths, row, false),
         _ => null
+    }
+
+    return {
+        default_call,
+        rejected,
+        delegate: match {
+            delegate != null => strings.copy(delegate),
+            _ => null
+        }
     }
 }

@@ -1,4 +1,5 @@
-import { Collision } from "../bindings/model"
+import { Collision, Status } from "../bindings/model"
+import inspect from "../bindings/node"
 import collision from "./collision"
 
 import type { DeferredPair, Input, Output } from "./registration"
@@ -8,6 +9,20 @@ export default function (in: Input): Output {
 
     const deferred: DeferredPair[] = []
     const conflict_row: u64? = null
+
+    if (!in.parallel) {
+        const status = inspect({
+            topology,
+            value: incoming.values[0]
+        })
+
+        if (status == Status.Void) {
+            return {
+                deferred,
+                accepted: 0
+            }
+        }
+    }
 
     return loop({
         row: in.parallel ? 1 : 0,

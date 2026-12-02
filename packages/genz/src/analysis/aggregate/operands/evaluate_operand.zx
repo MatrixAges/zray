@@ -1,10 +1,11 @@
-import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import { astExpressionCount } from "../../../ast/rows/counts"
 import effects from "../../../ast/rows/effects"
 import astOrigin from "../../../ast/rows/origin"
+import publishAstRows from "../../../ast/rows/publish"
 import retainText from "../../../ast/rows/retain_text"
 import { Role } from "../../expressions/fresh_name"
 import reserve from "../../expressions/fresh_name"
@@ -33,7 +34,7 @@ export default function (in: Input): Output {
     if (reserved != null) {
         const reference = astExpressionCount(writer)
 
-        const published = publishAstRows(
+        const published = publishAstRows([
             writer,
             {
                 expression: {
@@ -41,7 +42,7 @@ export default function (in: Input): Output {
                     ownership: AstPayloadOwnership.Borrowed
                 }
             }
-        )
+        ])
 
         return {
             key,
@@ -65,7 +66,7 @@ export default function (in: Input): Output {
         ref.name
     ])
 
-    const published = publishAstRows(
+    const published = publishAstRows([
         writer,
         {
             effects: effects([
@@ -77,7 +78,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
     return {
         key,

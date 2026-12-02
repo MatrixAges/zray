@@ -4,7 +4,6 @@ import {
     convertStateValue,
     StateValueMode
 } from "ast_rows"
-import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 import { requireAllocation } from "memory"
@@ -13,6 +12,7 @@ import emptyExpressions from "../../ast/expressions/empty"
 import emptyForms from "../../ast/expressions/forms/empty"
 import { astExpressionCount, astStatementCount } from "../../ast/rows/counts"
 import readAstOrigin from "../../ast/rows/origin"
+import publishAstRows from "../../ast/rows/publish"
 import emptyStatements from "../../ast/statements/empty"
 import emitCast from "../collections/workflow/emit_cast"
 import finish from "./finish"
@@ -117,7 +117,7 @@ export default function (in: Input): Output {
 
     const statement_base = astStatementCount(writer)
 
-    const published_statement = publishAstRows(
+    const published_statement = publishAstRows([
         writer,
         {
             statement: {
@@ -128,9 +128,9 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    )
+    ])
 
-    const published_expression_2 = publishAstRows(
+    const published_expression_2 = publishAstRows([
         writer,
         {
             expression: {
@@ -145,7 +145,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    )
+    ])
 
     const succeeded =
         convertStateValue(
@@ -168,7 +168,7 @@ export default function (in: Input): Output {
 
     requireAllocation(completed.valid)
 
-    const published_statement_2 = publishAstRows(
+    const published_statement_2 = publishAstRows([
         writer,
         {
             statement: {
@@ -179,9 +179,9 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    )
+    ])
 
-    const published_expression_3 = publishAstRows(
+    const published_expression_3 = publishAstRows([
         writer,
         {
             expression: {
@@ -192,7 +192,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    )
+    ])
 
     if (in.by_value) {
         return completed.root

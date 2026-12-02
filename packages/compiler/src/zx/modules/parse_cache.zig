@@ -19,7 +19,11 @@ const Entry = struct {
     }
 };
 
-const Transient = struct { result: ModuleResult, retention: retention.Retention };
+const Transient = struct {
+    result: ModuleResult,
+    retention: retention.Retention,
+    capacity: if (generated) usize else void,
+};
 
 allocator: std.mem.Allocator,
 entries: Index = .empty,
@@ -113,25 +117,27 @@ fn retire(self: *Self, published: bool) void {
         else
             memory.borrowNestedColumn(bool, &.{ "retention", "keep_on_abort" }, versions);
 
-        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+        const capacities = memory.borrowReadColumn(usize, "capacity", versions);
         var first: usize = 0;
 
         while (first < versions.len) {
             const input: std.meta.Child(rule.Input) = .{
                 .marks = @ptrCast(&marks),
+                .capacities = zx.columns.pointer(@FieldType(std.meta.Child(rule.Input), "capacities"), &capacities),
                 .first = first,
             };
 
-            const batch = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+            const batch = zx.columns.invoke(rule.executeValue, .failing, &input) catch unreachable;
             const end: usize = @intCast(batch.end);
             var retained = batch.retained;
 
             for (versions[first..end]) |*version| {
-                self.retireVersion(&version.result, retained & 1 != 0);
+                if (retained & 1 != 0) self.replaced.appendAssumeCapacity(version.result) else version.result.deinit();
 
                 retained >>= 1;
             }
 
+            self.retained_capacity += @intCast(batch.capacity);
             first = end;
         }
     } else {
@@ -415,104 +421,85 @@ const PrefetchPublisher = struct {
     }
 };
 
-const Adoption = struct {
-    cache: *Self,
-    path: []const u8,
-    found: Index.Slot,
-    fn insert(self: *const Adoption, value: *const Entry) std.mem.Allocator.Error!*Entry {
-        const cache = self.cache;
-        const slot = try cache.entries.prepare(cache.allocator, self.path, self.found.position);
-        const key = try cache.allocator.dupe(u8, self.path);
-
-        errdefer cache.allocator.free(key);
-
-        const entry = try cache.allocator.create(Entry);
-        entry.* = value.*;
-        entry.mark = cache.clock.current;
-
-        cache.entries.append(slot, key, entry);
-
-        cache.parsed += 1;
-
-        return entry;
-    }
-};
-
 const Replacement = struct {
-    cache: *Self,
-    entry: *const Entry,
-    fn discard(self: *const Replacement) void {
-        var owned = self.entry.result;
+    action: enum { discard, keep, queue },
+    retention: retention.Retention = .{ .keep_on_publish = false, .keep_on_abort = false },
+    reserve: usize = 0,
+    fn plan(cache: *const Self, mark: u64) Replacement {
+        if (comptime generated) {
+            const rule = @import("generated_parse_cache_replacement");
 
-        owned.deinit();
-    }
-    fn keep(self: *const Replacement) std.mem.Allocator.Error!void {
-        try self.cache.replaced.append(self.cache.allocator, self.entry.result);
+            const input: std.meta.Child(rule.Input) = .{
+                .keeps_replaced = cache.keeps_replaced,
+                .transactional = cache.transactional,
+                .mark = mark,
+                .published = cache.clock.published,
+                .pending = cache.transient.items.len,
+            };
 
-        self.cache.retained_capacity += self.entry.result.queryCapacity();
-    }
-    fn queue(self: *const Replacement, plan: retention.Retention, reserve: ?usize) std.mem.Allocator.Error!void {
-        const cache = self.cache;
+            const decision = zx.columns.invoke(rule.executeValue, .failing, &input) catch unreachable;
 
-        if (reserve) |count| try cache.replaced.ensureUnusedCapacity(cache.allocator, count);
-        try cache.transient.append(cache.allocator, .{ .result = self.entry.result, .retention = plan });
+            return .{
+                .action = switch (decision.action) {
+                    .Discard => .discard,
+                    .Keep => .keep,
+                    .Queue => .queue,
+                },
+                .retention = .{ .keep_on_publish = decision.keep_on_publish, .keep_on_abort = decision.keep_on_abort },
+                .reserve = @intCast(decision.reserve),
+            };
+        }
+
+        if (!cache.keeps_replaced) return .{ .action = .discard };
+        if (!cache.transactional) return .{ .action = .keep };
+
+        const keep = cache.clock.classify(mark);
+
+        return .{ .action = .queue, .retention = keep, .reserve = if (keep.keep_on_abort) cache.transient.items.len + 1 else 0 };
     }
 };
 
-fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *Entry) std.mem.Allocator.Error!*Entry {
-    const adoption: Adoption = .{ .cache = self, .path = path, .found = found };
-    const entry = found.existing;
-
-    if (comptime generated) {
-        const rule = @import("generated_parse_cache_replacement");
-
-        const input: std.meta.Child(rule.Input) = .{
-            .keeps_replaced = self.keeps_replaced,
-            .transactional = self.transactional,
-            .mark = if (entry) |previous| previous.mark else null,
-            .published = self.clock.published,
-            .pending = self.transient.items.len,
-        };
-
-        var buffer: [128]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const decision = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
-
-        if (decision.action == .Insert) return adoption.insert(value);
-
-        const replacement: Replacement = .{ .cache = self, .entry = entry.? };
+fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *const Entry) std.mem.Allocator.Error!*Entry {
+    const entry = if (found.existing) |previous| entry: {
+        const decision = Replacement.plan(self, previous.mark);
 
         switch (decision.action) {
-            .Insert => unreachable,
-            .Discard => replacement.discard(),
-            .Keep => try replacement.keep(),
-            .Queue => try replacement.queue(.{
-                .keep_on_publish = decision.keep_on_publish,
-                .keep_on_abort = decision.keep_on_abort,
-            }, if (decision.reserve) |count| @intCast(count) else null),
+            .discard => previous.result.deinit(),
+            .keep => {
+                try self.replaced.ensureUnusedCapacity(self.allocator, 1);
+
+                self.retireVersion(&previous.result, true);
+            },
+            .queue => {
+                if (decision.reserve != 0) try self.replaced.ensureUnusedCapacity(self.allocator, decision.reserve);
+
+                try self.transient.append(self.allocator, .{
+                    .result = previous.result,
+                    .retention = decision.retention,
+                    .capacity = if (generated) previous.result.queryCapacity() else {},
+                });
+            },
         }
-    } else {
-        const previous = entry orelse return adoption.insert(value);
-        const replacement: Replacement = .{ .cache = self, .entry = previous };
 
-        if (!self.keeps_replaced) {
-            replacement.discard();
-        } else if (!self.transactional) {
-            try replacement.keep();
-        } else {
-            const plan = self.clock.classify(previous.mark);
+        break :entry previous;
+    } else entry: {
+        const slot = try self.entries.prepare(self.allocator, path, found.position);
+        const key = try self.allocator.dupe(u8, path);
 
-            try replacement.queue(plan, if (plan.keep_on_abort) self.transient.items.len + 1 else null);
-        }
-    }
+        errdefer self.allocator.free(key);
 
-    const current = entry.?;
+        const next = try self.allocator.create(Entry);
 
-    current.* = value.*;
-    current.mark = self.clock.current;
+        self.entries.append(slot, key, next);
+
+        break :entry next;
+    };
+
+    entry.* = value.*;
+    entry.mark = self.clock.current;
     self.parsed += 1;
 
-    return current;
+    return entry;
 }
 
 fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []const u8) std.mem.Allocator.Error!*Entry {

@@ -1,10 +1,10 @@
 import {
     AstPayloadOwnership
 } from "ast_rows"
-import { publishAstRows } from "ast_rows"
 
 import { astExpressionCount, astFieldCount } from "../../../ast/rows/counts"
 import operandsColumns from "../../../ast/rows/operands_columns"
+import publishAstRows from "../../../ast/rows/publish"
 import objectExpression from "../object/expression"
 import selectFields from "../object/fields"
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         count: fields.name.length
     })
 
-    const published_fields = publishAstRows(
+    const published_fields = publishAstRows([
         writer,
         {
             field: {
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                 borrow_text: true
             }
         }
-    )
+    ])
 
     const columns = operandsColumns({
         ...expression,
@@ -58,7 +58,7 @@ export default function (in: Input): Output {
         address_of: []
     })
 
-    const published_rows = publishAstRows(
+    const published_rows = publishAstRows([
         writer,
         {
             expression: {
@@ -67,7 +67,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
     return base
 }

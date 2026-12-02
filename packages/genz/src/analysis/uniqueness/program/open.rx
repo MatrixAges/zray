@@ -1,15 +1,19 @@
 <Module>
-    <Type from="model" as="Program" />
-    <Type from="../topology/model" as="Graph" />
+    <Type from="driver/model" as="Driver" />
+    <Type from="../work/round/model" as="Round" />
 
-    <Args in={Graph.Input} out={Program.Open} />
+    <Args in={Driver.Opening} out={Round.Source} />
 
-    <Call module="../topology/build" in={$in} />
+    <Call module="../topology/build" in={$in.graph} />
 
     <Return
         value={{
-            ...$ctx.build,
-            queue_count: $in.callees.length
+            ...$in.dispatch.omit(["layout"]),
+            callers: $ctx.build.callers,
+            facts: {
+                layout: $in.dispatch.layout,
+                known: $ctx.build.known
+            }
         }}
     />
 </Module>

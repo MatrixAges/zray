@@ -11,9 +11,11 @@ export type Output = Rows
 export default function (in: Input): Output {
     const { rows, paths, root, units, index } = in
 
+    const entries = rows == null ? paths.length : rows.length
+
     if (rows != null) {
         const end = loop(0, {
-            while: row => row < in.entries && rows[row] < units,
+            while: row => row < entries && rows[row] < units,
             next: row => {
                 row += 1
             }
@@ -21,7 +23,7 @@ export default function (in: Input): Output {
 
         return {
             items: memory.borrowU64Range(rows, 0, end),
-            complete: end == in.entries
+            complete: end == entries
         }
     }
 
@@ -30,7 +32,7 @@ export default function (in: Input): Output {
     if (index.capacity == 0) {
         return {
             items,
-            complete: in.entries == 0
+            complete: entries == 0
         }
     }
 
@@ -38,7 +40,7 @@ export default function (in: Input): Output {
         items,
         complete: true
     }, {
-        while: state => state.complete && state.items.length < in.entries,
+        while: state => state.complete && state.items.length < entries,
         next: state => {
             const source = paths[state.items.length]
 

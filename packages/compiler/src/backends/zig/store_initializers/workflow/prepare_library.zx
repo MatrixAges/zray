@@ -1,29 +1,40 @@
+import encoding from "std:encoding"
+import strings from "std:string"
 import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import digest from "../../../../zx/artifact_codec/digest"
-import { store_prefix } from "../../publication/const"
+import { digest_hex_length, store_prefix } from "../../publication/const"
 
 import type { ReadColumn, TextColumn } from "memory"
+import type { ColumnStoreMode, FunctionBodyRow } from "memory/columns"
+import type { FunctionColumns } from "../../../../zx/modules/entry_body/model"
 
 export type Table = {
     identities: TextColumn,
     functions: ReadColumn,
     versions: ReadColumn,
+    bodies: FunctionColumns,
+    store_mode: ColumnStoreMode,
     count: u64
 }
 
 export type Input = Table & {
-    row: u64
+    row: u64,
+    initializers: Initializer[]
 }
 
 export type Output = {
-    row: u64,
     function: u32,
     identity: string,
     schema_version: u32,
     prefix: string,
-    digest: string
+    digest: string,
+    module: string
+}
+
+export type Initializer = Output.Omit("function", "module") & {
+    body?: FunctionBodyRow
 }
 
 export default function (in: Input): Output {
@@ -31,8 +42,16 @@ export default function (in: Input): Output {
 
     const identity = (memory.readTextColumn(identities, row, false) ?? "")
 
+    const hash = encoding.sliceBytes(
+        digest({
+            source: identity,
+            start: 0
+        }),
+        0,
+        digest_hex_length
+    )
+
     return {
-        row,
         identity,
         function: readU32({
             ...functions,
@@ -43,9 +62,10 @@ export default function (in: Input): Output {
             row
         }),
         prefix: store_prefix,
-        digest: digest({
-            source: identity,
-            start: 0
-        })
+        digest: hash,
+        module: strings.join("", [
+            store_prefix,
+            hash
+        ])
     }
 }

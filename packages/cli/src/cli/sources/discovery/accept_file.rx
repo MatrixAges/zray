@@ -1,0 +1,48 @@
+<Module>
+    <Type from="model" as="Discovery" />
+    <Type from="../../compiler_rules/project/target/scope/check" as="Scope" />
+
+    <Args in={Discovery.Exchange} out={Discovery.Exchange} />
+
+    <If on={$in.path != null}>
+        <Call
+            fn="../../compiler_rules/project/target/scope/owner"
+            in={{
+                roots: {
+                    items: $in.scope_roots,
+                    length: $in.scope_roots.count
+                },
+                path: $in.owner,
+                windows: $in.windows
+            }}
+        />
+
+        <Call
+            fn="../../compiler_rules/project/target/scope/check"
+            in={{
+                roots: {
+                    items: $in.scope_roots,
+                    length: $in.scope_roots.count
+                },
+                path: $in.path,
+                owner: $ctx.owner.index,
+                windows: $in.windows
+            }}
+        />
+
+        <If on={$ctx.check == Scope.Boundary.Allowed}>
+            <Call module="register_text" in={$in} />
+
+            <Return value={$ctx.register_text} />
+        </If>
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            phase: Discovery.Phase.AdvanceImport,
+            index: $in.index + 1,
+            path: null
+        }}
+    />
+</Module>

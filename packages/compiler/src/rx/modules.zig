@@ -260,6 +260,7 @@ const DependencyGraph = struct {
                 .indices = indices,
                 .reference_layout = &.{
                     .width = @sizeOf(Reference),
+                    .node = @offsetOf(Reference, "node"),
                     .attribute = @offsetOf(Reference, "attribute"),
                     .value_width = @sizeOf([]const u8),
                     .graph = @offsetOf(Reference, "graph"),
@@ -276,19 +277,13 @@ const DependencyGraph = struct {
 
         if (result.diagnostic) |issue| {
             decode.row = @intCast(issue.owner);
-
-            const link = if (issue.indexed) |row|
-                sources[decode.row].indexedGraphReferences().?.entries[@intCast(row)]
-            else
-                References.Tree.fromWire(issue.raw.?);
-
-            const attribute = link.attribute.?;
+            const site = issue.site.?;
 
             return decode.reporter.fail(.{
                 .code = .context,
-                .location = attribute.value_location,
-                .element = link.node.name,
-                .attribute = attribute.name,
+                .location = std.mem.bytesToValue(dsl.ast.Location, site.location),
+                .element = site.element,
+                .attribute = site.attribute,
                 .message = issue.message,
             });
         }

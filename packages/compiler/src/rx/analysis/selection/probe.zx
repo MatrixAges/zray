@@ -3,13 +3,12 @@ import integers from "std:integer"
 
 import { empty_slot } from "./const"
 import equal from "./equal"
-import read from "./label"
 import { Kind } from "./model"
 
-import type { Label, Labels } from "./model"
+import type { Label } from "./model"
 
 export type Input = {
-    labels: Labels,
+    labels: Label[],
     slots: u64[],
     value: Label
 }
@@ -37,12 +36,8 @@ export default function (in: Input): Output {
             if (entry == empty_slot) {
                 state.done = true
             } else {
-                const previous = read({
-                    labels: in.labels,
-                    index: entry - 1
-                })
                 const same = equal({
-                    left: previous,
+                    left: in.labels[entry - 1],
                     right: in.value
                 })
 

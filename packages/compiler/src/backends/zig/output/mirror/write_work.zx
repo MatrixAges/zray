@@ -1,20 +1,36 @@
+import bytes from "std:bytes"
+import path from "std:path"
+import claim from "core/bytes/index/claim"
+
+import { current_directory } from "../const"
 import selectFile from "../parallel/step"
 
+import type { Index } from "core/bytes/index/model"
 import type { File } from "../inventory/model"
 import type { Sections } from "../parallel/model"
 
 export type Input = [Sections, u32[]]
 
-export type Output = File[]
+export type Output = {
+    files: File[],
+    folders: u8[][]
+}
 
 export default function (in: Input): Output {
     const [sections, changed] = in
 
     const files: File[] = []
 
-    return loop({
+    const seen: Index = {
+        keys: [],
+        values: [],
+        buckets: []
+    }
+
+    const planned = loop({
         row: 0,
-        files
+        files,
+        seen
     }, {
         while: state => state.row < changed.length,
         next: state => {
@@ -23,9 +39,23 @@ export default function (in: Input): Output {
                 changed[state.row]
             ])
 
+            const parent = path.dirname(file.path)
+
+            if (parent != current_directory) {
+                state.seen = claim({
+                    index: state.seen,
+                    key: bytes.fromText(parent),
+                    value: 0
+                }).index
+            }
+
             state.files = state.files.push(file)[0]
             state.row += 1
-        },
-        return: state => state.files
+        }
     })
+
+    return {
+        files: planned.files,
+        folders: planned.seen.keys
+    }
 }

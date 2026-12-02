@@ -3,7 +3,9 @@ import type {
     CheckRows,
     SelectedCall
 } from "rx_checking_host"
+import type { ProjectPaths } from "../../collection/model"
 import type { Result, SignatureCheck } from "../function/model"
+import type { Input as DocumentRows } from "./check_rows"
 
 export type CallEdges = {
     kinds: ReadColumn,
@@ -37,7 +39,6 @@ export enum Phase {
     Start,
     Load,
     Documents,
-    Types,
     Graph,
     CallRow,
     Store,
@@ -52,6 +53,8 @@ export enum Phase {
 export type Exchange = {
     phase: Phase,
     load_issue?: string,
+    cwd?: string,
+    documents?: DocumentRows,
     check?: CheckRows,
     buckets: CallBucket[],
     index: u64,
@@ -60,14 +63,18 @@ export type Exchange = {
     path?: string,
     root?: string,
     has_rx?: bool,
+    function_error?: string,
+    config_path?: string,
     signatures?: SignatureCheck
 }
 
 export type Step = {
     phase: Phase,
+    project_paths?: ProjectPaths,
     index?: u64,
     buckets?: CallBucket[],
     entry?: string,
+    check?: CheckRows,
     selected?: SelectedCall[],
     result?: Result
 }

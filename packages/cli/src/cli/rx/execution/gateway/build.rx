@@ -93,14 +93,6 @@
         </Case>
 
         <Case value={Execution.Phase.GatewayLink}>
-            <Return
-                value={{
-                    phase: Execution.Phase.GatewayBind
-                }}
-            />
-        </Case>
-
-        <Case value={Execution.Phase.GatewayBind}>
             <If on={$in.loaded != null}>
                 <Call
                     fn="../../../compilation/cache/generation_path"
@@ -123,22 +115,15 @@
             <If on={$in.linked}>
                 <Return
                     value={{
-                        phase: Execution.Phase.GatewaySources
+                        phase: Execution.Phase.GatewayServices
                     }}
                 />
             </If>
 
             <Return
                 value={{
-                    phase: Execution.Phase.GatewayEmpty
-                }}
-            />
-        </Case>
-
-        <Case value={Execution.Phase.GatewaySources}>
-            <Return
-                value={{
-                    phase: Execution.Phase.GatewayServices
+                    phase: Execution.Phase.GatewayAssemble,
+                    empty_gateway: true
                 }}
             />
         </Case>
@@ -163,22 +148,6 @@
         </Case>
 
         <Case value={Execution.Phase.GatewayAssemble}>
-            <Return
-                value={{
-                    phase: Execution.Phase.GatewayRunner
-                }}
-            />
-        </Case>
-
-        <Case value={Execution.Phase.GatewayEmpty}>
-            <Return
-                value={{
-                    phase: Execution.Phase.GatewayRunner
-                }}
-            />
-        </Case>
-
-        <Case value={Execution.Phase.GatewayRunner}>
             <Return
                 value={{
                     phase: Execution.Phase.ReportCache

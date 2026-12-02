@@ -1,0 +1,30 @@
+import integers from "std:integer"
+
+import {
+    source_column,
+    source_line_number,
+    source_path
+} from "../const"
+import bundleText from "./text"
+
+import type { Input as Bundle } from "../model"
+
+export type Input = Bundle & {
+    source: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { words, strings, source } = in
+
+    const path = bundleText({
+        table: strings,
+        start: integers.widen(words[source + source_path])
+    })
+
+    const line = integers.widen(words[source + source_line_number]) + 1
+    const column = integers.widen(words[source + source_column]) + 1
+
+    return `${path}:${line}:${column}`
+}

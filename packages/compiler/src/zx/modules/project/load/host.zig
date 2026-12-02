@@ -15,6 +15,7 @@ pub fn RouteView(comptime Input: type) type {
         const Self = @This();
         const Claim = std.meta.Child(std.meta.Child(@FieldType(Input, "claim")));
         const Bucket = std.meta.Child(@FieldType(Claim, "buckets"));
+        const NativeClaim = std.meta.Child(std.meta.Child(@FieldType(Claim, "native")));
         const TargetInput = std.meta.Child(@FieldType(Input, "target"));
         const Interfaces = std.meta.Child(@FieldType(TargetInput, "interfaces"));
         const Native = std.meta.Child(@FieldType(Interfaces, "native"));
@@ -29,19 +30,20 @@ pub fn RouteView(comptime Input: type) type {
         legacy_rows: Rows,
         internal_rows: Rows,
         buckets: []u64,
+        claims: *Claims,
+        pending_names: []const zx.ast.Name = &.{},
+        names_column: zx.memory.TextColumn = undefined,
+        native_claim: NativeClaim = undefined,
         bucket_view: Bucket = undefined,
         claim: Claim = undefined,
         native: Native,
         interfaces: Interfaces,
         target: TargetInput,
         input: Input,
-        pub fn bind(self: *Self, allocator: std.mem.Allocator, claims: *Claims, internal: []const interface.Native, scoped: []const interface.Native, externals: []const interface.External, item: anytype) std.mem.Allocator.Error!?zx.ast.Name {
+        pub fn bind(self: *Self, allocator: std.mem.Allocator, claims: *Claims, internal: []const interface.Native, scoped: []const interface.Native, externals: []const interface.External, item: anytype) std.mem.Allocator.Error!void {
             const indexed = @hasField(@TypeOf(item.header), "storage");
-
-            if (comptime !indexed) {
-                if (try claims.claim(allocator, item)) |duplicate| return duplicate;
-            }
-
+            self.claims = claims;
+            self.pending_names = &.{};
             self.standard = zx.memory.borrowTextColumn("specifier", @as([]const interface.Native, &interface.standard));
             self.local = zx.memory.borrowTextColumn("specifier", scoped);
             self.legacy = zx.memory.borrowTextColumn("specifier", externals);
@@ -74,35 +76,70 @@ pub fn RouteView(comptime Input: type) type {
 
             self.input = .{ .target = &self.target, .claim = null };
 
+            const count = item.nameCount();
+
+            if (item.exported or count == 0) return;
+
             if (comptime indexed) {
                 const row = item.header.storage.imports[item.index];
 
-                if (!row.exported and row.count != 0) {
-                    self.buckets = try claims.buckets(allocator, item.header.importBindingCount());
-                    self.bucket_view = .{ .values = self.buckets };
+                self.buckets = try claims.buckets(allocator, item.header.importBindingCount());
 
-                    self.claim = .{
-                        .source = item.header.source,
-                        .names = zx.columns.slice(@FieldType(Claim, "names"), item.header.storage.import_names),
-                        .first = row.first,
-                        .count = row.count,
-                        .buckets = &self.bucket_view,
-                        .capacity = self.buckets.len,
-                    };
+                self.claim = .{
+                    .source = item.header.source,
+                    .names = zx.columns.slice(@FieldType(Claim, "names"), item.header.storage.import_names),
+                    .native = null,
+                    .first = row.first,
+                    .count = count,
+                    .buckets = &self.bucket_view,
+                    .capacity = self.buckets.len,
+                };
+            } else {
+                if (claims.state == .empty) claims.state = .{ .names = try Index.init(allocator, item.header.importBindingCount()) };
 
-                    self.input.claim = &self.claim;
-                }
+                const index = &claims.state.names;
+
+                self.pending_names = item.header.program.imports[item.index].names;
+                self.names_column = zx.memory.borrowTextColumn("text", self.pending_names);
+
+                self.native_claim = .{
+                    .previous = index.keys[0..claims.claimed],
+                    .current = zx.columns.pointer(@FieldType(NativeClaim, "current"), @as(*const zx.memory.TextColumn, &self.names_column)),
+                };
+
+                self.buckets = index.buckets;
+
+                self.claim = .{
+                    .source = "",
+                    .names = &.{},
+                    .native = &self.native_claim,
+                    .first = claims.claimed,
+                    .count = count,
+                    .buckets = &self.bucket_view,
+                    .capacity = self.buckets.len,
+                };
             }
 
-            return null;
+            self.bucket_view = .{ .values = self.buckets };
+            self.input.claim = &self.claim;
         }
         fn rows(column: *const zx.memory.TextColumn) Rows {
             return .{ .items = @ptrCast(column), .length = column.count };
         }
         pub fn publish(self: *Self, slots: []const u64) void {
-            if (self.input.claim) |claim| {
-                for (slots, claim.first..) |slot, index| self.buckets[@intCast(slot)] = index + 1;
+            if (slots.len == 0) return;
+
+            const first: usize = @intCast(self.input.claim.?.first);
+
+            if (self.pending_names.len != 0) {
+                const index = &self.claims.state.names;
+
+                for (self.pending_names[0..slots.len], index.keys[first..][0..slots.len]) |name, *key| key.* = name.text;
+
+                self.claims.claimed += slots.len;
             }
+
+            for (slots, first..) |slot, index| self.buckets[@intCast(slot)] = index + 1;
         }
     };
 }
@@ -111,8 +148,8 @@ pub const Walk = struct {
     const owner = @import("../../project.zig");
     const Project = owner.Project;
     const entry = @import("generated_project_execute_load");
-    const StateView = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
-    const Effect = std.meta.Child(StateView);
+    pub const StateView = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+    pub const Effect = std.meta.Child(StateView);
     const Cursor = std.meta.Child(@typeInfo(@FieldType(Effect, "cursor")).optional.child);
 
     const Header = union(enum) {
@@ -132,19 +169,23 @@ pub const Walk = struct {
 
         return &frames[frames.len - 1];
     }
-    pub fn run(project: *Project, index: usize, phase: Phase) zx.Error!void {
-        const base = project.load_frames.items.len;
-        var snapshot: Effect = .{ .action = .Push, .row = null, .first = 0, .completed = null, .cursor = null, .parents = &.{} };
-        var store: StateView = &snapshot;
+    pub fn init(project: *Project, phase: Phase, snapshot: *Effect, state: *StateView) Walk {
+        snapshot.* = .{ .action = .Push, .row = null, .first = 0, .completed = null, .cursor = null, .parents = &.{} };
+        state.* = snapshot;
 
-        var walk: Walk = .{
+        return .{
             .project = project,
             .phase = phase,
             .paths = .init(project.arena.child_allocator),
-            .base = base,
-            .store_0 = &store,
-            .snapshot = &snapshot,
+            .base = project.load_frames.items.len,
+            .store_0 = state,
+            .snapshot = snapshot,
         };
+    }
+    pub fn run(project: *Project, index: usize, phase: Phase) zx.Error!void {
+        var snapshot: Effect = undefined;
+        var state: StateView = undefined;
+        var walk = init(project, phase, &snapshot, &state);
 
         defer walk.paths.deinit();
 
@@ -155,7 +196,7 @@ pub const Walk = struct {
         const input: std.meta.Child(entry.Input) = .{
             .states = std.mem.sliceAsBytes(project.load_states),
             .row = index,
-            .depth = base,
+            .depth = walk.base,
         };
 
         var buffer: [512]u8 = undefined;

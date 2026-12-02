@@ -1,4 +1,4 @@
-import { Request, Step } from "./operation"
+import { Step } from "./operation"
 
 import type { DeclarationBatch as Input } from "./operation"
 
@@ -9,7 +9,8 @@ export default function (in: Input, {
 }): Output {
     $store.emission.operation = {
         step: Step.Declarations,
-        request: Request.Done,
+        queued_ids: [],
+        queued_forms: [],
         uses_parallel: false,
         comparisons: [],
         scalars: [],

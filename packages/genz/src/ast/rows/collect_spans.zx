@@ -1,9 +1,9 @@
 import integers from "std:integer"
-import { publishAstRows } from "ast_rows"
 
 import { word_radix } from "../../analysis/node_headers/block/const"
 import layout from "../../analysis/node_headers/block/layout"
 import { astDeclarationCount, astStatementCount } from "./counts"
+import publishAstRows from "./publish"
 
 import type { AstWriter } from "ast_rows"
 import type { LayoutRequest } from "../../analysis/node_headers/block/model"
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
     const block = layout(request)
 
     if (block.append) {
-        const published = publishAstRows(
+        const published = publishAstRows([
             writer,
             {
                 span: {
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
                     declarations
                 }
             }
-        )
+        ])
     }
 
     return block.start * word_radix + block.count

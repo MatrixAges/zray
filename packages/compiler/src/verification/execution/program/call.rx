@@ -1,89 +1,98 @@
 <Module>
     <Type from="model" as="Program" />
+    <Type from="../../contracts/apply" as="Contracts" />
 
     <Args in={Program.Entry} out={Program.Called} />
 
-    <Store from="execution" as="program" />
     <Store from="../../returns/ledger" as="returns" />
     <Store from="../../graph/workflow/definitions" as="graph" />
 
-    <Call
-        fn="operation"
-        in={{
-            step: Program.Step.CallPreconditions
-        }}
-        setter={[$store.program.operation]}
-    />
-
-    <Task name="preconditions" out={$ctx.progress}>
-        <Call fn="progress" in={$store.program.operation} />
+    <Task name="preconditions" out={$ctx.run}>
+        <Call
+            module="../../contracts/run"
+            in={{
+                input: $in.argument,
+                kinds: $in.body.scope.contract_kinds,
+                mode: Contracts.Mode.Called,
+                path: $in.body.path,
+                violations: $in.body.violations
+            }}
+        />
     </Task>
 
     <Call
         module="body"
         in={{
             entry: $in,
-            flow: $ctx.task.preconditions.pick([
-                "path",
-                "violations"
-            ])
+            flow: $ctx.task.preconditions
         }}
     />
 
-    <Call
-        fn="returns_unit"
-        in={{
-            kinds: $in.types.kinds,
-            first: $in.types.first,
-            type_id: $in.output
-        }}
-    />
-
-    <If on={$ctx.returns_unit}>
+    <If on={$ctx.body != null}>
         <Call
-            fn="../../returns/append"
+            fn="returns_unit"
             in={{
-                items: $store.returns.entries.items,
-                returned: {
-                    path: $ctx.body.path,
-                    value: {
-                        fields: [],
-                        safe: "true"
+                kinds: $in.types.kinds,
+                first: $in.types.first,
+                type_id: $in.output
+            }}
+        />
+
+        <If on={$ctx.returns_unit}>
+            <Call
+                fn="../../returns/append"
+                in={{
+                    items: $store.returns.entries.items,
+                    returned: {
+                        path: $ctx.body.path,
+                        value: {
+                            fields: [],
+                            safe: "true"
+                        }
                     }
+                }}
+                setter={[$store.returns.entries]}
+            />
+        </If>
+
+        <Call
+            fn="merge_request"
+            in={{
+                entry: $in,
+                violations: $ctx.body.violations,
+                returns: $store.returns.entries.items
+            }}
+        />
+
+        <If on={$ctx.merge_request != null}>
+            <Call module="../merge/run" in={$ctx.merge_request} />
+
+            <Call
+                fn="finish_call"
+                in={[
+                    $ctx.run,
+                    $store.graph.table
+                ]}
+            />
+
+            <Return value={$ctx.finish_call} />
+        </If>
+
+        <Return
+            value={{
+                diagnostic: {
+                    message: "verified call has no return value",
+                    unsupported: false
                 }
             }}
-            setter={[$store.returns.entries]}
         />
-    </If>
-
-    <Call
-        fn="merge_request"
-        in={{
-            entry: $in,
-            violations: $ctx.body.violations,
-            returns: $store.returns.entries.items
-        }}
-    />
-
-    <If on={$ctx.merge_request != null}>
-        <Call module="../merge/run" in={$ctx.merge_request} />
-
-        <Call
-            fn="finish_call"
-            in={[
-                $ctx.run,
-                $store.graph.table
-            ]}
-        />
-
-        <Return value={$ctx.finish_call} />
     </If>
 
     <Return
         value={{
             diagnostic: {
-                message: "verified call has no return value",
-                unsupported: false
+                message: "verification does not yet model this statement",
+                unsupported: true
             }
         }}
     />

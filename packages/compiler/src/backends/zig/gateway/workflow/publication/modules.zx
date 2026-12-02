@@ -1,0 +1,55 @@
+import bytes from "std:bytes"
+import memory from "memory"
+
+import type { Columns, File, Generated } from "./model"
+
+export type Input = {
+    existing: Columns,
+    facades: Columns,
+    generated: Generated
+}
+
+export type Output = File[]
+
+export default function (in: Input): Output {
+    const files: File[] = []
+
+    const { existing, facades, generated } = in
+
+    const borrowed = loop({
+        row: 0,
+        files
+    }, {
+        while: state => state.row < existing.count + facades.count,
+        next: state => {
+            const installed = state.row < existing.count
+            const columns = installed ? existing : facades
+            const row = installed ? state.row : state.row - existing.count
+
+            state.files = state.files.push({
+                name: (memory.readTextColumn(columns.names, row, false) ?? ""),
+                source: bytes.fromText(
+                    (
+                        memory.readTextColumn(
+                            columns.sources,
+                            row,
+                            false
+                        ) ?? ""
+                    )
+                ),
+                imports:
+                    (
+                        memory.readTextListColumn(columns.imports, row, false) ??
+                            []
+                    )
+            })[0]
+            state.row += 1
+        },
+        return: state => state.files
+    })
+
+    return borrowed.concat([
+        generated.contract,
+        generated.state
+    ])[0]
+}

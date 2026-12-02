@@ -1,0 +1,39 @@
+import { publishAstRows as commit } from "ast_rows"
+
+import prepareExpressions from "./prepare_expressions"
+import prepareStatements from "./prepare_statements"
+
+import type { AstWriter } from "ast_rows"
+import type { AstPublication } from "./publish_model"
+
+export type Input = [AstWriter, AstPublication]
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const [writer, publication] = in
+    const { expression, statement, body } = publication
+
+    return commit(
+        writer,
+        {
+            ...publication.omit([
+                "expression",
+                "statement",
+                "body"
+            ]),
+            expression: match {
+                expression != null => prepareExpressions(expression),
+                _ => null
+            },
+            statement: match {
+                statement != null => prepareStatements(statement),
+                _ => null
+            },
+            body: match {
+                body != null => prepareStatements(body),
+                _ => null
+            }
+        }
+    )
+}

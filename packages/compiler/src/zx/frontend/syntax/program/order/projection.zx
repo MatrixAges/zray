@@ -4,7 +4,6 @@ import type { Span, Token } from "../../../lexer/token_model"
 export type Input = {
     source_text: string,
     tokens: Token[],
-    raw_tokens?: Span[],
     comments: Span[],
     ops: Op[]
 }
@@ -14,7 +13,7 @@ export type Output = ProjectionInput
 export default function (in: Input): Output {
     return {
         source_text: in.source_text,
-        raw_tokens: in.raw_tokens ?? in.tokens.map(token => token.span)[0],
+        raw_tokens: in.tokens.map(token => token.span)[0],
         raw_comments: in.comments,
         ops: in.ops
     }

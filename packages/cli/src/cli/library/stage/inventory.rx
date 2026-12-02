@@ -1,6 +1,5 @@
 <Module>
     <Type from="model" as="Stage" />
-    <Type from="../../genz/analysis/host/library/model" as="Library" />
 
     <Args in={Stage.Input} out={Stage.Input} />
 
@@ -33,7 +32,7 @@
             }}
         />
 
-        <If on={$ctx.build.status != Library.Status.Ready}>
+        <If on={$ctx.build.rejected}>
             <Return
                 value={{
                     ...$in,

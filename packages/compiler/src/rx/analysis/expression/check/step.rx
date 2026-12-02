@@ -1,0 +1,20 @@
+<Module>
+    <Type from="model" as="Check" />
+
+    <Args in={Check.Scan} out={Check.Scan} />
+
+    <Store from="check" as="check" />
+
+    <Call fn="next" in={$in} />
+
+    <If on={$ctx.next.item != null}>
+        <Call fn="stage" in={$ctx.next.item} setter={[$store.check.item]} />
+    </If>
+
+    <Return
+        value={{
+            input: $in.input,
+            cursor: $ctx.next.cursor
+        }}
+    />
+</Module>

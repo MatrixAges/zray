@@ -1,0 +1,74 @@
+<Module>
+    <Type from="model" as="Driver" />
+    <Type from="effect" as="Effect" />
+
+    <Args in={Driver.Step} out={Driver.Cursor} />
+
+    <Store from="execution" as="driver" />
+
+    <Call
+        module="../../work/round/advance"
+        in={{
+            ...$in.cursor.source.omit([
+                "facts",
+                "callers"
+            ]),
+            callers: $in.callers,
+            state: {
+                queued: $in.cursor.queue.queued,
+                cursor: $in.cursor.cursor,
+                capacity: $in.cursor.queue.slots.length
+            },
+            slots: $in.cursor.queue.slots,
+            phase: $in.cursor.phase,
+            following: $in.cursor.following,
+            workers: $in.cursor.workers,
+            plan_count: $in.cursor.source.active.length - 1,
+            previous: $in.cursor.feedback
+        }}
+    />
+
+    <Call
+        fn="submit"
+        in={{
+            step: Effect.Step.VisitBody,
+            kind: $in.cursor.kind,
+            body: $ctx.advance.claim.body,
+            dispatch: $ctx.advance.omit([
+                "claim",
+                "cursor"
+            ])
+        }}
+        setter={[$store.driver.exchange]}
+    />
+
+    <If on={$ctx.advance.claim.body != null}>
+        <Call fn="read" in={$store.driver.exchange} />
+
+        <Return
+            value={{
+                ...$in.cursor,
+                cursor: $ctx.advance.cursor,
+                feedback: $ctx.read.feedback,
+                following: $ctx.read.following
+            }}
+        />
+    </If>
+
+    <Call
+        fn="outcome"
+        in={$ctx.advance.claim.pick([
+            "exhausted",
+            "grew"
+        ])}
+    />
+
+    <Return
+        value={{
+            ...$in.cursor,
+            outcome: $ctx.outcome,
+            feedback: null,
+            running: false
+        }}
+    />
+</Module>

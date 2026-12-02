@@ -21,21 +21,24 @@ independent verification, and completion accounting.
 
 ## Outcome & Role Boundary
 
-- **Orchestrator (Antigravity)**: sets high-level direction, plans task waves,
-  enforces disjoint file ownership, dispatches up to 4 concurrent workers (or a
-  single uncontended serial worker for full-wave verification), monitors
-  layered liveness (`<= 15m` checkpoints), performs independent acceptance
-  (inspecting `git diff`, SHA-256 receipts, benchmarks, test results, and
-  governance invariants), and owns final commit/push and completion accounting.
-  Never trust a worker's prose self-report without checking independent evidence.
-- **Worker (Codex — Full-Delegation Mode)**: executes tasks end-to-end
-  autonomously inside `WORKDIR` (within declared `--owns`), including coding,
-  refactoring, debugging/reproducers, `zig build`, `bootstrap-stage`, targeted
-  and full package tests (`zig build test`, `test-verification`), 3-stage
-  bootstraps, benchmarks, governance audits, cleanup, and wave doc updates, and
-  reports an explicit structured outcome. Workers must set
+- **Orchestrator (Main Session — Antigravity)**: sets high-level direction, plans
+  task waves, enforces disjoint file ownership, dispatches concurrent Codex
+  coding/rework workers (up to `CODEX_CONCURRENT` = 6), monitors layered
+  liveness (`<= 15m` checkpoints), performs independent compliance audit, **and
+  directly executes all wave closeouts** (manifest/build wiring integration,
+  static/lint checks, incremental or Tier 2 builds/tests, 3-stage bootstraps,
+  parity checks, cold benchmarks, artifact cleanup & `.cleanup-keep`, wave doc
+  updates, `HANDOFF.md`, Git commit/push, and `relay_goal_session.py`). **NEVER
+  delegate wave closeout (`wNNN-closeout`) to Codex workers.**
+- **Worker (Codex — Scoped Coding & Rework Mode)**: executes assigned
+  self-hosting migrations, refactorings, and targeted bugfixes/rework inside
+  `WORKDIR` (strictly within declared `--owns`) plus pre-exit static checks
+  (`zig ast-check`, per-file `zxc fmt --write`, `zxc lint`, `git diff --check`),
+  and reports an explicit structured outcome. Workers must set
   `export ZXC_RESIDENT_GENERATOR=0` on compiler/build commands and must never
   leave persistent daemons, watchers, or orphaned background jobs running.
+  Heavy closeout, 3-stage self-compilation, benchmarks, cleanup, and wave
+  documentation remain the Orchestrator's direct responsibility.
 - **Done gate & Self-Hosting Compliance Audit**: end your turn only when
   every dispatched task has an explicit outcome (`succeeded` / `failed` /
   `blocked`), independent verification evidence, and an explicit

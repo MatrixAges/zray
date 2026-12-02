@@ -1,11 +1,18 @@
+import type { Table as Index } from "core/bytes/index/slot"
+import type { ReferenceColumn } from "memory/columns"
 import type { Input as Context } from "../../../semantic_cache/fingerprint/context/model"
-import type { Candidate } from "../../../semantic_cache/state/lookup"
+
+export type Entries = Index & {
+    contexts: ReferenceColumn,
+    sources: ReferenceColumn
+}
 
 export type Request = {
     root: bool,
-    context?: Context,
-    digest: u8[],
-    candidate?: Candidate,
+    context: Context,
+    dependency?: u8[],
+    entries: Entries,
+    path: string,
     source: u8[]
 }
 

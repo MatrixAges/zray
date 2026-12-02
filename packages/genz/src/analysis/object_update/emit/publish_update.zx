@@ -1,5 +1,7 @@
-import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
+
+import publishAstRows from "../../../ast/rows/publish"
 
 import type { AstWriter, StateConversion } from "ast_rows"
 import type { Output as Initial } from "./initial"
@@ -14,7 +16,7 @@ export default function (in: Input): Output {
 
     requireAllocation(output.valid)
 
-    const expressions = publishAstRows(
+    const expressions = publishAstRows([
         writer,
         {
             expression: {
@@ -23,9 +25,9 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    )
+    ])
 
-    const statements = publishAstRows(
+    const statements = publishAstRows([
         writer,
         {
             statement: {
@@ -34,12 +36,12 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    )
+    ])
 
     const fields = output.fields
 
     if (fields != null) {
-        const published = publishAstRows(
+        const published = publishAstRows([
             writer,
             {
                 field: {
@@ -47,7 +49,7 @@ export default function (in: Input): Output {
                     borrow_text: false
                 }
             }
-        )
+        ])
     }
 
     const prefix: u64[] = [initial.span]

@@ -1,10 +1,5 @@
 import type { Input as Bindings, Status } from "../model"
 
-export enum Action {
-    Reuse,
-    Render
-}
-
 export type Key = {
     imports: string[],
     writable: bool[],
@@ -25,16 +20,16 @@ export type Lookup = {
     source?: u8[]
 }
 
-export type Source = {
-    action: Action,
-    source?: u8[],
-    cache_key?: u8[]
+export type Render = Key & {
+    application: string
 }
 
-export type Output = Source & {
+export type Output = {
     name: string,
     imports: string[],
-    render_imports?: string[]
+    source?: u8[],
+    cache_key?: u8[],
+    render?: Render
 }
 
 export type State = {

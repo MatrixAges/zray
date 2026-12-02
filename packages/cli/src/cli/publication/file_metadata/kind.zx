@@ -1,6 +1,8 @@
 import { PublicationFileKind } from "publication_host"
 import { observe, Operation, PathKind } from "snapshot_host"
 
+import classify from "../../observation/classification"
+
 export type Input = string
 
 export type Output = PublicationFileKind
@@ -14,15 +16,20 @@ export default function (in: Input): Output {
         follow_symlinks: false
     })
 
+    const classified = classify({
+        observed: result,
+        follow_symlinks: false
+    })
+
     const checked = match {
-        result.failure != null => observe({
+        classified.failure != null => observe({
             operation: Operation.ReportFailure,
-            failure: result.failure
-        }),
-        _ => result
+            failure: classified.failure
+        }).kind,
+        _ => classified.kind
     }
 
-    return match checked.kind {
+    return match checked {
         PathKind.Missing => PublicationFileKind.Missing,
         PathKind.File => PublicationFileKind.Regular,
         PathKind.Symlink => PublicationFileKind.Symlink,

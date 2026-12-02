@@ -49,6 +49,7 @@ pub fn resolve(allocator: std.mem.Allocator, temporary: std.mem.Allocator, sourc
     defer if (!generated) work.namespaces.deinit(temporary);
 
     try Declarations.walk(source.node, .Store, &work);
+    if (comptime generated) return work.scope;
 
     const rows = work.bindings.slice();
 
@@ -63,6 +64,7 @@ const Work = struct {
     sources: Graph.Sources,
     definitions: []const Store.Definition,
     issue: *?target.Diagnostic,
+    scope: Scope = .{},
     bindings: Storage = .empty,
     namespaces: if (generated) void else std.StringHashMapUnmanaged(void) = if (generated) {} else .empty,
     pub fn append(self: *Work, attributes: Declarations.Attributes) Declarations.Error!void {
@@ -83,12 +85,18 @@ const Work = struct {
 
         return &self.definitions[self.sources.at(source).store];
     }
-    pub fn publishPlanned(self: *Work, rows: anytype) std.mem.Allocator.Error!void {
-        try self.bindings.ensureUnusedCapacity(self.temporary, rows.len);
+    pub fn publishPlanned(self: *Work, entries: anytype) std.mem.Allocator.Error!void {
+        if (entries.len == 0) return;
 
-        for (rows) |object| {
-            self.bindings.appendAssumeCapacity(.{ .name = try self.allocator.dupe(u8, object.name), .path = object.path, .type_id = object.type_id });
-        }
+        const entry = @import("generated_rx_store_reference_columns");
+        const source = zx.columns.slice(entry.Input, entries);
+
+        const columns = entry.executeValue(self.allocator, source) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        self.scope = zx.columns.view(Scope, columns);
     }
 
     pub fn fail(self: *Work, location: rx.ast.Location, message: []const u8) Declarations.Error {

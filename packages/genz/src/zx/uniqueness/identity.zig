@@ -33,7 +33,12 @@ pub fn program(value: ir.Program, basis: *const Basis, return_allocations: []con
 
 /// The types every list slot derives from.
 pub fn types(value: ir.TypeTable) [32]u8 {
-    if (@import("genz_options").generated_analysis) return generatedTypesDigest(value);
+    if (@import("genz_options").generated_analysis) {
+        const entry = @import("generated_uniqueness_types_identity");
+        const Types = std.meta.Child(@FieldType(std.meta.Child(entry.Input), "types"));
+
+        return generatedDigest(entry, &.{ .types = &ir.TypeTable.borrow(Types, value) });
+    }
 
     var self = Self{};
 
@@ -228,18 +233,6 @@ fn write(self: *Self, value: anytype) void {
 fn bytes(self: *Self, value: []const u8) void {
     self.write(value.len);
     self.hash.update(value);
-}
-
-fn generatedTypesDigest(value: ir.TypeTable) [32]u8 {
-    const generated = @import("generated_uniqueness_types_identity");
-    const Input = std.meta.Child(generated.Input);
-    const borrowed_types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), value);
-
-    const input: Input = .{
-        .types = &borrowed_types,
-    };
-
-    return generatedDigest(generated, &input);
 }
 
 fn generatedDigest(comptime entry: type, input: entry.Input) [32]u8 {

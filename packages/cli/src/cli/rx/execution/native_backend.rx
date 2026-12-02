@@ -14,12 +14,13 @@
         </Case>
 
         <Case value={Execution.Phase.Toolchain}>
-            <If on={!$in.valid}>
+            <If on={$in.toolchain_failure != null}>
                 <Return
                     value={{
                         phase: Execution.Phase.Done,
                         outcome: {
-                            status: IO.Status.failed
+                            status: IO.Status.failed,
+                            diagnostic: `${$in.input_path}: ${$in.toolchain_failure}`
                         }
                     }}
                 />

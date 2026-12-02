@@ -1,4 +1,4 @@
-<Store name="uniqueness_program_execution" version={1}>
+<Store name="uniqueness_program_execution" version={2}>
     <Type from="effect" as="Driver" />
     <Type from="../../work/round/model" as="Round" />
     <Type from="../../replay/shortcut/model" as="Replay" />
@@ -6,9 +6,18 @@
 
     <Object name="exchange">
         <Field name="request" type={Driver.Request?} value={null} />
-        <Field name="body" type={u64?} value={null} />
-        <Field name="grew" type={bool} value={false} />
-        <Field name="exhausted" type={bool} value={false} />
+        <Field name="workers" type={u64} value={0} />
+
+        <Field
+            name="queue"
+            type={Round.Buffers}
+            value={{
+                queued: [],
+                slots: []
+            }}
+        />
+
+        <Field name="following" type={bool} value={false} />
         <Field name="feedback" type={Round.Feedback?} value={null} />
 
         <Field

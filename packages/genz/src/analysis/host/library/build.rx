@@ -15,7 +15,7 @@
 
         <Return
             value={{
-                status: $ctx.publish.status,
+                rejected: $ctx.publish.status == Library.Status.UnknownModuleDependency,
                 chunks: null
             }}
         />
@@ -28,7 +28,7 @@
 
         <Return
             value={{
-                status: $ctx.publish.status,
+                rejected: $ctx.publish.status == Library.Status.UnknownModuleDependency,
                 chunks: null
             }}
         />
@@ -42,7 +42,7 @@
     <If on={!$ctx.publish.valid}>
         <Return
             value={{
-                status: $ctx.publish.status,
+                rejected: $ctx.publish.status == Library.Status.UnknownModuleDependency,
                 chunks: null
             }}
         />
@@ -71,7 +71,7 @@
 
     <Return
         value={{
-            status: $ctx.publish.status,
+            rejected: $ctx.publish.status == Library.Status.UnknownModuleDependency,
             chunks: $ctx.render
         }}
     />

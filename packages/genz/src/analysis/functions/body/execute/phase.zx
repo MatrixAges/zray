@@ -1,10 +1,12 @@
 import type { Published, Request } from "../../prelude/model"
+import type { Output as ValueMode } from "../../value_mode/model"
 
 export enum Command {
     Prepare,
     Statements,
     Prelude,
-    PublishPrelude
+    PublishPrelude,
+    OpenValue
 }
 
 export type PreludeState = Request.Omit(
@@ -17,8 +19,14 @@ export type PreludeState = Request.Omit(
     "tasks"
 )
 
+export type ValueScope = {
+    mode: ValueMode,
+    reset: bool
+}
+
 export type Receipt = PreludeState & {
     command?: Command,
+    value_scope?: ValueScope,
     errors?: u8[][],
     span: u64,
     references: u64[],

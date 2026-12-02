@@ -26,10 +26,7 @@
     <Call
         module="document_syntax"
         in={{
-            ...$in.pick([
-                "program",
-                "native"
-            ]),
+            program: $in.program,
             source: $ctx.document_source.source
         }}
     />
@@ -38,7 +35,7 @@
         module="document_layout"
         in={{
             ...$ctx.document_source,
-            ...$ctx.document_syntax
+            program: $ctx.document_syntax
         }}
     />
 
@@ -55,7 +52,7 @@
             module="document_spacing"
             in={[
                 $ctx.document_source.source,
-                $ctx.document_syntax.program
+                $ctx.document_syntax
             ]}
         />
 

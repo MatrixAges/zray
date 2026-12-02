@@ -16,6 +16,21 @@
         />
     </If>
 
+    <If on={$in.phase == Driver.Phase.PollReportExit && $in.response.message != null}>
+        <Return
+            value={{
+                ...$in,
+                phase: Driver.Phase.PollExitNotice,
+                request: {
+                    operation: Driver.Operation.Write,
+                    message:
+                        `zxc watch: application ${$in.response.message}; waiting for changes\n`,
+                    flush: true
+                }
+            }}
+        />
+    </If>
+
     <Return
         value={{
             ...$in,

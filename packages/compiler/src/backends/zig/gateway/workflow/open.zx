@@ -1,6 +1,5 @@
 import memory from "memory"
 
-import type { SlotRange } from "../../../../genz/analysis/gateway/adapter/model"
 import type { Input as Entry } from "../../../../genz/analysis/gateway/entry/model"
 import type { Output as Binding, ServiceColumns as Bound } from "../bindings/model"
 import type { Exchange, Input as Gateway } from "./model"
@@ -17,7 +16,6 @@ export default function (in: Input): Output {
     const [input, binding, rendering, views] = in
 
     const bound: Bound? = binding == null ? null : binding.bound
-    const slots: SlotRange? = views.views == null ? null : views.views.slots
 
     return {
         views,
@@ -35,13 +33,16 @@ export default function (in: Input): Output {
                 rendering.application_imports.length - 1
             ),
             bound: match {
-                bound == null || slots == null => null,
+                bound == null => null,
                 _ => {
                     ...bound.omit([
                         "indices",
                         "writable"
                     ]),
-                    slots
+                    slots: {
+                        indices: bound.indices,
+                        writable: bound.writable
+                    }
                 }
             }
         }

@@ -1,0 +1,73 @@
+import integers from "std:integer"
+
+import {
+    source_trace_length,
+    source_words,
+    trace_source,
+    trace_text,
+    trace_words
+} from "../const"
+import coordinate from "./coordinate"
+import bundleText from "./text"
+
+import type { Input as Bundle } from "../model"
+import type { Part } from "./model"
+
+export type Input = {
+    bundle: Bundle,
+    source: u64,
+    indent: u64,
+    parts: Part[]
+}
+
+export type Output = Part[]
+
+export default function (in: Input): Output {
+    const { bundle, source, indent } = in
+    const { words, strings } = bundle
+
+    const count = integers.widen(words[source + source_trace_length])
+
+    if (count == 0) {
+        return in.parts
+    }
+
+    return loop({
+        index: 0,
+        parts: in.parts.push({
+            spaces: indent
+        })[0].push({
+            text: "referenced by:\n"
+        })[0]
+    }, {
+        while: state => state.index < count,
+        next: state => {
+            const at = source + source_words + state.index * trace_words
+            const name = integers.widen(words[at + trace_text])
+            const location = integers.widen(words[at + trace_source])
+
+            const detail = match {
+                location != 0 =>
+                    `    ${bundleText({
+                    table: strings,
+                    start: name
+                })}: ${coordinate({
+                    ...bundle,
+                    source: location
+                })}\n`,
+                name != 0 =>
+                    `    ${name} reference(s) hidden; use '-freference-trace=${name + count - 1}' to see all references\n`,
+                _ =>
+                    "    remaining reference traces hidden; use '-freference-trace' to see all reference traces\n"
+            }
+
+            state.parts = state.parts.push({
+                spaces: indent
+            })[0].push({
+                text: detail
+            })[0]
+            state.index += 1
+        },
+        return: state => state.parts
+    })
+}

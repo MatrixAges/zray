@@ -1,38 +1,89 @@
+import readReferencedBytes from "core/column_view/referenced_bytes"
 import memory from "memory"
+import columns from "memory/columns"
 
 import nextReference from "../../../../dependency_graph/reference/tree/next"
 
-import type { Locate as Input, Site as Output } from "./model"
+import type { Locate as Input, Site } from "./model"
+
+export type Output = Site?
 
 export default function (in: Input): Output {
     const { sources, result } = in
     const { owner, reference } = result
 
     if (reference == null) {
-        return {}
+        return null
     }
 
     const entries = sources.indices[owner]
 
-    if (entries != null) {
-        return {
-            indexed: reference
-        }
+    const layout = sources.layout
+    const refs = sources.reference_layout
+    const items = entries ?? []
+
+    const shared = {
+        items,
+        count: items.length / refs.width,
+        offset: 0,
+        stride: refs.width
     }
 
-    const layout = sources.layout
-    const node = memory.readFixedBytes(sources.nodes, owner, layout.node_width)
+    const raw = match {
+        entries != null => null,
+        _ => nextReference({
+            cursor: {
+                pending:
+                    [memory.readFixedBytes(
+                        sources.nodes,
+                        owner,
+                        layout.node_width
+                    )],
+                layout
+            },
+            graph_only: true,
+            skip: reference
+        }).reference
+    }
 
-    const step = nextReference({
-        cursor: {
-            pending: [node],
-            layout
-        },
-        graph_only: true,
-        skip: reference
-    })
+    const node = match {
+        entries != null => readReferencedBytes({
+            column: {
+                ...shared,
+                pointer_offset: refs.node,
+                size: layout.node_width
+            },
+            index: reference
+        }),
+        raw != null => raw.node,
+        _ => []
+    }
+
+    const attribute = match {
+        entries != null => readReferencedBytes({
+            column: {
+                ...shared,
+                pointer_offset: refs.attribute,
+                size: layout.attribute_width
+            },
+            index: reference
+        }),
+        raw != null => raw.attribute ?? [],
+        _ => []
+    }
+
+    if (attribute.length == 0) {
+        return null
+    }
 
     return {
-        raw: step.reference
+        location: memory.borrowU8Range(
+            attribute,
+            layout.attribute_value_location,
+            layout.location_width
+        ),
+        element: columns.readBorrowedRowText(node, layout.node_name, false) ?? "",
+        attribute:
+            columns.readBorrowedRowText(attribute, layout.attribute_name, false) ?? ""
     }
 }

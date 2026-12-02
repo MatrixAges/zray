@@ -1,11 +1,9 @@
 import equal from "./equal"
-import read from "./label"
 
-import type { Label, Labels } from "./model"
+import type { Label } from "./model"
 
 export type Input = {
-    labels: Labels,
-    index: u64,
+    labels: Label[],
     value: Label
 }
 
@@ -16,15 +14,10 @@ export default function (in: Input): Output {
         cursor: 0,
         found: false
     }, {
-        while: state => !state.found && state.cursor < in.index,
+        while: state => !state.found && state.cursor < in.labels.length,
         next: state => {
-            const previous = read({
-                labels: in.labels,
-                index: state.cursor
-            })
-
             state.found = equal({
-                left: previous,
+                left: in.labels[state.cursor],
                 right: in.value
             })
 

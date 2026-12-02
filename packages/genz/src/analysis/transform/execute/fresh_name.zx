@@ -1,7 +1,6 @@
-import { publishAstRows } from "ast_rows"
-
 import fresh from "../../../ast/fresh"
 import readAstOrigin from "../../../ast/rows/origin"
+import publishAstRows from "../../../ast/rows/publish"
 import { index } from "./const"
 
 import type { AstWriter } from "ast_rows"
@@ -23,7 +22,7 @@ export default function (in: Input): Output {
         prefix: prefix ?? index
     })
 
-    return publishAstRows(
+    return publishAstRows([
         writer,
         {
             fresh_name: {
@@ -31,5 +30,5 @@ export default function (in: Input): Output {
                 serial: generated.serial
             }
         }
-    )
+    ])
 }

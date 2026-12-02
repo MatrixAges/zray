@@ -5,7 +5,6 @@ const generated = @import("genz_options").generated_analysis;
 const Seed = @import("requests/seed.zig");
 const creating = @import("generated_function_requests_create");
 const pushing = @import("generated_function_requests_push");
-const taking = if (generated) @import("generated_function_requests_take") else void;
 const State = if (generated) @typeInfo(@typeInfo(@TypeOf(creating.executeState)).@"fn".return_type.?).error_union.payload else Seed;
 const Self = @This();
 
@@ -27,7 +26,7 @@ pub const Variant = enum {
 };
 
 pub const Item = struct { id: ir.FunctionId, variant: Variant, first: bool };
-pub const Form = if (generated) @FieldType(std.meta.Child(taking.Output), "form") else enum { Done, Native, FirstRegular, Regular, FirstValue, Value };
+pub const Form = enum { Done, Native, FirstRegular, Regular, FirstValue, Value };
 pub const Request = struct { id: ir.FunctionId, form: Form };
 
 pub const Publisher = struct {
@@ -79,38 +78,20 @@ pub fn add(self: *Self, allocator: std.mem.Allocator, id: ir.FunctionId, variant
 }
 
 pub fn next(self: *Self, native_modules: []const ?u32) ?Request {
-    if (!generated) {
-        const cursor = self.state.next;
+    const cursor = self.state.next;
 
-        if (cursor == self.state.items.items.len) return null;
+    if (cursor == self.state.items.items.len) return null;
 
-        const item = self.state.items.items[cursor];
+    const item = self.state.items.items[cursor];
 
-        self.state.next += 1;
+    self.state.next += 1;
 
-        const form: Form = if (native_modules[@backingInt(item.id)] != null) .Native else switch (item.variant) {
-            .regular => if (item.first) .FirstRegular else .Regular,
-            .value => if (item.first) .FirstValue else .Value,
-        };
-
-        return .{ .id = item.id, .form = form };
-    }
-
-    const input: std.meta.Child(taking.Input) = .{
-        .ids = self.state.ids.items,
-        .forms = self.state.forms.items,
-        .next = self.state.next,
-        .native_modules = native_modules,
+    const form: Form = if (native_modules[@backingInt(item.id)] != null) .Native else switch (item.variant) {
+        .regular => if (item.first) .FirstRegular else .Regular,
+        .value => if (item.first) .FirstValue else .Value,
     };
 
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
-    const result = zx.columns.invoke(taking.executeValue, fixed.allocator(), &input) catch unreachable;
-
-    self.state.next = @intCast(result.next);
-
-    if (result.form == .Done) return null;
-
-    return .{ .id = @fromBackingInt(result.id), .form = result.form };
+    return .{ .id = item.id, .form = form };
 }
 
 fn failure(err: anyerror) std.mem.Allocator.Error {

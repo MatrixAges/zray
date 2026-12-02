@@ -12,20 +12,14 @@ export enum Phase {
     Text,
     Cache,
     Modules,
-    CollectInitializers,
-    EmitInitializers,
-    EmitState,
+    StoreModules,
     GatewayStart,
     GatewayLoad,
     GatewayAnalyzeServices,
     GatewayLink,
-    GatewayBind,
     GatewayCache,
-    GatewaySources,
     GatewayServices,
     GatewayAssemble,
-    GatewayEmpty,
-    GatewayRunner,
     ReportCache,
     Toolchain,
     ResolveNative,
@@ -48,6 +42,7 @@ export type Exchange = {
     stores?: u64,
     gateway_routes?: GatewayRoutes,
     valid: bool,
+    toolchain_failure?: string,
     linked: bool,
     text?: ApplicationText,
     backend_status: CommandStatus
@@ -57,6 +52,7 @@ export type Step = {
     phase: Phase,
     generation_path?: string,
     gateway_analysis?: GatewayAnalysis,
+    empty_gateway?: bool,
     outcome?: EntryOutcome
 }
 

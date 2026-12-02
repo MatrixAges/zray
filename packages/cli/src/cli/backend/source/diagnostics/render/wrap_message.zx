@@ -1,0 +1,45 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import type { Part } from "./model"
+
+export type Input = {
+    message: string,
+    indent: u64,
+    parts: Part[]
+}
+
+export type Output = Part[]
+
+export default function (in: Input): Output {
+    const { message, indent, parts } = in
+
+    const raw = bytes.fromText(message)
+    const start: u64 = 0
+
+    return loop({
+        start,
+        running: true,
+        parts
+    }, {
+        while: state => state.running,
+        next: state => {
+            const newline = bytes.indexOfScalar(raw, state.start, 10)
+            const end: u64 = newline == null ? message.length : newline + 1
+
+            state.parts = state.parts.push({
+                text: encoding.sliceBytes(message, state.start, end)
+            })[0]
+
+            if (newline != null) {
+                state.parts = state.parts.push({
+                    spaces: indent
+                })[0]
+            }
+
+            state.running = newline != null
+            state.start = end
+        },
+        return: state => state.parts
+    })
+}

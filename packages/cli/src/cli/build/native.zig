@@ -9,11 +9,14 @@ const Loaded = project_model.Loaded;
 const Paths = @import("toolchain_cache").Paths;
 const memory = @import("zx").memory;
 const layouts = @import("cli_abi").layouts.@"zig:native_build_host";
-const native = @import("cli_abi").native.@"zig:native_build_host";
 const Inputs = @import("watch_inputs").Inputs;
 const Invocation = std.meta.Child(application_entry.Input);
 const Workspace = std.meta.Child(std.meta.Child(@FieldType(Invocation, "workspace")));
 const NodeSources = std.meta.Child(std.meta.Child(@FieldType(Invocation, "node_sources")));
+const Signature = std.meta.Child(std.meta.Child(@FieldType(Invocation, "signature")));
+const TypeEdges = std.meta.Child(@FieldType(Signature, "types"));
+const BundleSignature = std.meta.Child(@FieldType(compiler.zig.ModuleBundle, "signature"));
+const DiagnosticParts = std.meta.Child(@FieldType(std.meta.Child(application_entry.Output), "diagnostic"));
 const ArtifactTarget = std.meta.Child(std.meta.Child(@FieldType(Invocation, "artifact_target")));
 const PublicationInput = std.meta.Child(std.meta.Child(@FieldType(Invocation, "publication_input")));
 
@@ -40,7 +43,6 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     defer arena.deinit();
 
     const scratch = arena.allocator();
-    const native_modules = project.config.native_modules;
     const generated_names = memory.borrowTextColumn("name", bundle.modules);
     const generated_imports = memory.borrowReadColumn([]const []const u8, "imports", bundle.modules);
     const tracking = if (context.watch) |watch| watch.inputs else null;
@@ -73,6 +75,19 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
 
     defer if (snapshot) |*captured| captured.deinit();
 
+    var signature_edges: Signature = undefined;
+    var type_edges: TypeEdges = undefined;
+
+    if (bundle.signature) |value| {
+        type_edges = try @import("zx").columns.bridge(TypeEdges, scratch, value.types);
+
+        signature_edges = .{
+            .input = @backingInt(value.input),
+            .output = @backingInt(value.output),
+            .types = &type_edges,
+        };
+    }
+
     var invocation = (try source.initial_native_application.executeIn(scratch, &.{
         .abi = null,
         .registration = if (tracking != null) &observation_context else null,
@@ -85,7 +100,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
             .source = bundle.types,
             .modules = &.{ .specifiers = bundle.native_modules.specifiers, .identities = bundle.native_modules.identities },
             .scope = project.abi_scope,
-            .natives = native_modules,
+            .natives = project.config.native_modules,
             .settings = project.native_settings,
             .files = @ptrCast(&generated_names),
             .root = project.project.root_dir,
@@ -98,8 +113,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
         .configured_global = configured_global,
         .toolchain_root = toolchain_root,
         .bundled_runner = bundle.runner,
-        .has_signature = bundle.signature != null,
-        .native_ports = try hasNativePorts(scratch, bundle),
+        .signature = if (bundle.signature != null) &signature_edges else null,
         .target = if (target_query) |query| &.{ .arch = if (query.cpu_arch) |arch| @tagName(arch) else null, .os = if (query.os_tag) |os| @tagName(os) else null, .host_arch = @tagName(builtin.cpu.arch), .host_os = @tagName(builtin.os.tag) } else |_| null,
         .command = &.{
             .tool = toolchain.executable,
@@ -118,13 +132,8 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
             .imports = @ptrCast(&generated_imports),
         },
         .native = &.{
-            .modules = native_modules,
-            .setup = &.{
-                .root = project.project.root_dir,
-                .includes = project.config.include_paths,
-                .libraries = project.config.library_paths,
-                .settings = project.native_settings,
-            },
+            .includes = project.config.include_paths,
+            .libraries = project.config.library_paths,
         },
     })).*;
 
@@ -156,37 +165,26 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
                 invocation.declaration = try @import("napi_declarations").render(scratch, signature.types, signature.input, signature.output);
             },
             .RenderResources => {
-                node_sources = try renderNodeSources(scratch, bundle);
+                node_sources = try renderNodeSources(scratch, bundle.signature.?, step.stateful.?);
                 invocation.node_sources = &node_sources;
             },
             .RenderWorkspace => {
                 const resources = step.resources;
 
-                const configuration = try std.json.Stringify.valueAlloc(scratch, .{
-                    .options = step.cache_options.?.*,
-                    .project = .{
-                        .project = project.project,
-                        .config = project.config,
-                        .native_settings = project.native_settings,
-                        .diagnostic = project.diagnostic,
-                    },
-                    .node_host_sources = if (resources) |files| files.node else &.{},
-                    .node_sources = if (resources) |files| files.napi else &.{},
-                }, .{});
-
-                const result_source = try compiler.zig.host.result(scratch, options.result == .json);
-                const runner = try runnerSource(scratch, bundle, step.runner);
-
                 workspace = .{
-                    .runner = runner,
-                    .result = result_source,
-                    .configuration = configuration,
-                    .graph = try std.json.Stringify.valueAlloc(scratch, .{
-                        .entry = bundle.entry.imports,
-                        .modules = bundle.modules,
-                        .abi_views = step.abi.?.views,
-                        .state_module = bundle.state_module,
-                    }, .{}),
+                    .options = try json(scratch, step.cache_options.?.*),
+                    .project = try json(scratch, project.project),
+                    .config = try json(scratch, project.config),
+                    .native_settings = try json(scratch, project.native_settings),
+                    .diagnostic = try json(scratch, project.diagnostic),
+                    .node = try json(scratch, if (resources) |files| files.node else &.{}),
+                    .napi = try json(scratch, if (resources) |files| files.napi else &.{}),
+                    .entry = try json(scratch, bundle.entry.imports),
+                    .modules = try json(scratch, bundle.modules),
+                    .abi_views = try json(scratch, step.abi.?.views),
+                    .state_module = try json(scratch, bundle.state_module),
+                    .runner = if (step.runner) |kind| try runnerSource(scratch, bundle.signature.?, step.stateful.?, kind) else bundle.runner.?,
+                    .result = try compiler.zig.host.result(scratch, step.result_json.?),
                 };
 
                 invocation.workspace = &workspace;
@@ -200,13 +198,14 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
                         inline else => |format| @field(@FieldType(ArtifactTarget, "format"), @tagName(format)),
                     },
                     .executable_suffix = target.os.tag.exeFileExt(target.cpu.arch),
-                    .library_prefix = target.os.tag.libPrefix(target.abi),
+                    .os = @tagName(target.os.tag),
+                    .abi = @tagName(target.abi),
                 };
 
                 invocation.artifact_target = &artifact;
             },
             .ReportTranslation => {
-                if (step.response) |response| try reportTranslationFailure(context.io, response);
+                try reportTranslationFailure(context.io, step.diagnostic.?);
 
                 return .failed;
             },
@@ -216,7 +215,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
 
                 watch.backend_paths = try retainBackendPaths(watch.backend_owner.allocator(), observation.dependencies.paths);
 
-                try backend.report(observation.response, context.stderr);
+                try backend.report(step.diagnostic.?, context.stderr);
             },
             .PublishObserved => {
                 const inputs = tracking.?;
@@ -287,28 +286,19 @@ pub fn spawnBackend(allocator: std.mem.Allocator, io: std.Io, request: *const la
     return result;
 }
 
-fn reportTranslationFailure(io: std.Io, result: *const layouts.ReceivedResponse) !void {
-    try backend.checkStatus(result.response.status);
-
+fn reportTranslationFailure(io: std.Io, diagnostic: DiagnosticParts) !void {
     var buffer: [4096]u8 = undefined;
     var stderr = std.Io.File.stderr().writer(io, &buffer);
 
-    try backend.report(result, &stderr.interface);
+    try backend.report(diagnostic, &stderr.interface);
     try stderr.interface.flush();
 }
 
-fn hasNativePorts(allocator: std.mem.Allocator, bundle: *const compiler.zig.ModuleBundle) !bool {
-    const signature = bundle.signature orelse return false;
-
-    return try compiler.ir.containsNativeReference(allocator, signature.types, signature.input) or
-        try compiler.ir.containsNativeReference(allocator, signature.types, signature.output);
+fn json(allocator: std.mem.Allocator, value: anytype) ![]const u8 {
+    return std.json.Stringify.valueAlloc(allocator, value, .{});
 }
 
-fn runnerSource(allocator: std.mem.Allocator, bundle: *const compiler.zig.ModuleBundle, kind: ?native.RunnerKind) ![]const u8 {
-    const runner = kind orelse return bundle.runner.?;
-    const stateful = bundle.state_module != null;
-    const signature = bundle.signature.?;
-
+fn runnerSource(allocator: std.mem.Allocator, signature: BundleSignature, stateful: bool, runner: @import("cli_abi").native.@"zig:native_build_host".RunnerKind) ![]const u8 {
     return switch (runner) {
         .Node => compiler.zig.host.node.runner(allocator, stateful),
         .Wasm => compiler.zig.host.wasm(allocator, stateful, .{ .types = signature.types, .id = signature.output }),
@@ -316,10 +306,8 @@ fn runnerSource(allocator: std.mem.Allocator, bundle: *const compiler.zig.Module
     };
 }
 
-fn renderNodeSources(allocator: std.mem.Allocator, bundle: *const compiler.zig.ModuleBundle) !NodeSources {
+fn renderNodeSources(allocator: std.mem.Allocator, signature: BundleSignature, stateful: bool) !NodeSources {
     const node = compiler.zig.host.node;
-    const signature = bundle.signature.?;
-    const stateful = bundle.state_module != null;
     const api = @import("napi_resources").files[0];
 
     return .{

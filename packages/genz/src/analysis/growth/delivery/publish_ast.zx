@@ -1,8 +1,8 @@
-import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import effects from "../../../ast/rows/effects"
+import publishAstRows from "../../../ast/rows/publish"
 
 import type { PublishAst as Input, Published as Output } from "./execute_model"
 
@@ -24,7 +24,7 @@ export default function (in: Input): Output {
 
     const fields = output.fields
 
-    const published = ast.publishAstRows(
+    const published = publishAstRows([
         writer,
         {
             expression: {
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
                 output.uses_allocator
             ])
         }
-    )
+    ])
 
     return {
         root: result.root,

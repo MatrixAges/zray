@@ -9,9 +9,19 @@ import type { Columns as Fields } from "../../../ast/fields/model"
 import type { State as Statements } from "../../../ast/statements/builder/model"
 import type { Columns as StatementColumns } from "../../../ast/statements/model"
 
-export type SlotRange = {
+export type SlotColumns = {
+    indices: u64[],
+    writable: bool[]
+}
+
+export type SlotRows = {
     indices: ReadColumn,
-    writable: ReadColumn,
+    writable: ReadColumn
+}
+
+export type SlotRange = {
+    columns?: SlotColumns,
+    rows?: SlotRows,
     first: u64,
     count: u64
 }

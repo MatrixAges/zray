@@ -4,6 +4,20 @@ const lint = @import("lint");
 const parser = @import("parse.zig");
 pub const indexed_enabled = @import("parser_options").generated_parser;
 const Header = zx.syntax.header;
+const inspection = @import("generated_program_inspection");
+const InspectionInput = std.meta.Child(inspection.Input);
+
+fn inspect(source: []const u8, storage: anytype, query: @FieldType(InspectionInput, "query"), row: usize, binding: usize) @typeInfo(@typeInfo(@TypeOf(inspection.executeValue)).@"fn".return_type.?).error_union.payload {
+    const input: InspectionInput = .{
+        .source = source,
+        .program = zx.columns.pointer(@FieldType(InspectionInput, "program"), storage),
+        .query = query,
+        .row = row,
+        .binding = binding,
+    };
+
+    return zx.columns.invoke(inspection.executeValue, .failing, &input) catch unreachable;
+}
 
 pub fn HeaderView(comptime Storage: type) type {
     return struct {
@@ -17,18 +31,14 @@ pub fn HeaderView(comptime Storage: type) type {
             return self.storage.import_names.len;
         }
         pub fn importAt(self: Self, index: usize) Header.Import {
-            const item = self.storage.imports[index];
+            const item = inspect(self.source, self.storage, .Import, index, 0);
 
             return .{
-                .kind = switch (item.kind) {
-                    .Function => .function,
-                    .Enumeration => .enumeration,
-                    .TypeOnly => .type_only,
-                },
-                .exported = item.exported,
-                .wildcard = item.wildcard,
-                .path = self.source[@intCast(item.path.start + 1)..@intCast(item.path.end - 1)],
-                .span = Header.span(item.span),
+                .kind = @fromBackingInt(@intCast(item.kind.?)),
+                .exported = item.exported.?,
+                .wildcard = item.wildcard.?,
+                .path = item.text.?,
+                .span = Header.span(item.span.?),
             };
         }
 
@@ -36,22 +46,18 @@ pub fn HeaderView(comptime Storage: type) type {
             return @intCast(self.storage.imports[index].count);
         }
         pub fn importNameAt(self: Self, index: usize, name: usize) zx.ast.Name {
-            const first: usize = @intCast(self.storage.imports[index].first);
-
-            return self.named(self.storage.import_names[first + name]);
+            return self.inspectName(.LocalBinding, index, name).?;
         }
         pub fn importSourceAt(self: Self, index: usize, name: usize) zx.ast.Name {
-            const first: usize = @intCast(self.storage.imports[index].first);
-
-            return self.named(self.storage.import_sources[first + name]);
+            return self.inspectName(.SourceBinding, index, name).?;
         }
         pub fn functionName(self: Self) ?zx.ast.Name {
-            return if (self.storage.function_name) |position| self.named(position) else null;
+            return self.inspectName(.FunctionName, 0, 0);
         }
-        fn named(self: Self, position: anytype) zx.ast.Name {
-            const span = Header.span(position);
+        fn inspectName(self: Self, query: @FieldType(InspectionInput, "query"), row: usize, binding: usize) ?zx.ast.Name {
+            const name = inspect(self.source, self.storage, query, row, binding);
 
-            return .{ .text = self.source[span.start..span.end], .span = span };
+            return if (name.text) |text| .{ .text = text, .span = Header.span(name.span.?) } else null;
         }
     };
 }
@@ -107,31 +113,36 @@ pub const Result = union(enum) {
     }
     /// Where the default function's body block opens, when the module parsed and has one.
     pub fn bodyStart(self: *const Self) ?usize {
-        return switch (self.*) {
-            .native => |result| if (result.value == .diagnostic) null else if (result.value.parsed.ast.body) |body| body.span.start else null,
-            .indexed => |*result| if (indexed_enabled) block: {
-                const body = result.output.body orelse break :block null;
+        if (self.diagnostic() != null) return null;
 
-                break :block @intCast(result.output.blocks.blocks[@intCast(body)].span.start);
-            } else unreachable,
-        };
+        if (comptime indexed_enabled) {
+            const body = inspect(self.text().?, self.syntax(), .Outline, 0, 0).body_start;
+
+            return if (body) |start| @intCast(start) else null;
+        }
+
+        return if (self.native.value.parsed.ast.body) |body| body.span.start else null;
     }
-
     pub fn metadata(self: *const Self) struct { has_store: bool, function_start: usize } {
-        return switch (self.*) {
-            .native => |result| .{ .has_store = result.value.parsed.ast.has_store, .function_start = result.value.parsed.ast.function_start },
-            .indexed => |result| if (indexed_enabled) .{ .has_store = result.output.has_store, .function_start = @intCast(result.output.function_start) } else unreachable,
-        };
+        if (comptime indexed_enabled) {
+            const outline = inspect(self.text().?, self.syntax(), .Outline, 0, 0);
+
+            return .{ .has_store = outline.has_store.?, .function_start = @intCast(outline.function_start.?) };
+        }
+
+        const ast = self.native.value.parsed.ast;
+
+        return .{ .has_store = ast.has_store, .function_start = ast.function_start };
     }
     pub fn checkBarrel(self: *const Self) ?zx.Diagnostic {
         if (comptime indexed_enabled) {
-            const storage = if (self.* == .native) self.native.value.parsed.output else self.indexed.output;
-            const span = storage.local_span orelse return null;
+            const outline = inspect(self.text().?, self.syntax(), .Outline, 0, 0);
+            const message = outline.text orelse return null;
 
             return .{
                 .code = .style,
-                .span = Header.span(span),
-                .message = "index.zx may only re-export from other modules; move declarations to a named ZX file",
+                .span = Header.span(outline.span.?),
+                .message = message,
             };
         }
 
@@ -142,7 +153,7 @@ pub const Result = union(enum) {
     pub fn check(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!?zx.Diagnostic {
         if (self.diagnostic()) |issue| return issue;
 
-        if (!indexed_enabled or self.* == .native) {
+        if (comptime !indexed_enabled) {
             const native = self.native.value.parsed;
 
             return lint.source.check(allocator, .{ .source = native.source, .comments = native.lexed.comments, .program = native.ast });
@@ -174,14 +185,15 @@ pub const Result = union(enum) {
 
     const document_rule = @import("generated_syntax_document");
 
+    fn syntax(self: *const Self) @import("generated_parser").Output {
+        return if (self.* == .native) self.native.value.parsed.output else self.indexed.output;
+    }
     fn document(self: *const Self, allocator: std.mem.Allocator, check_source: bool) std.mem.Allocator.Error!document_rule.Output {
-        const storage = if (self.* == .native) self.native.value.parsed.output else self.indexed.output;
         const Input = std.meta.Child(document_rule.Input);
 
         return document_rule.executeIn(allocator, &.{
             .source = self.text().?,
-            .program = zx.columns.pointer(@FieldType(Input, "program"), storage),
-            .native = if (self.* == .native) try zx.columns.bridge(std.meta.Child(@FieldType(Input, "native")), allocator, self.native.value.parsed.lexed) else null,
+            .program = zx.columns.pointer(@FieldType(Input, "program"), self.syntax()),
             .check = check_source,
         }) catch |err| return IndexedSyntax.generationError(err);
     }
@@ -231,12 +243,6 @@ pub const IndexedSyntax = struct {
                     },
                 };
             }
-            pub fn program(self: *const Self) Model.Program {
-                return .{
-                    .body = if (self.storage.body) |index| self.block(index) else null,
-                    .contracts = .{ .context = self, .first = 0, .len = self.storage.contracts.len },
-                };
-            }
             pub fn expression(self: *const Self, index: u64) Model.Expression {
                 const id: usize = @intCast(index);
 
@@ -264,7 +270,7 @@ pub const IndexedSyntax = struct {
         };
     }
 
-    const Kind = enum { arguments, fields, parameters, parts, arms, statements, names, cases, contracts };
+    const Kind = enum { arguments, fields, parameters, parts, arms, statements, names, cases };
 
     fn SyntaxModel(comptime Context: type) type {
         return struct {
@@ -304,9 +310,11 @@ pub const IndexedSyntax = struct {
                 const selection_rule = @import("generated_syntax_selection");
                 const Selection = @typeInfo(@typeInfo(@TypeOf(selection_rule.executeValue)).@"fn".return_type.?).error_union.payload;
                 const SelectionQuery = struct { offset: usize = 0, decode: bool = false, recognize: bool = false };
-
                 fn selectionResult(self: Expression, allocator: std.mem.Allocator, query: SelectionQuery) std.mem.Allocator.Error!Selection {
                     const Input = std.meta.Child(selection_rule.Input);
+                    const expressions = self.context.storage.expressions;
+                    const items = zx.memory.borrowReferenceRows(expressions.items);
+                    const Item = std.meta.Child(std.meta.Elem(@TypeOf(expressions.items)));
 
                     const input: Input = .{
                         .source = self.context.source,
@@ -314,8 +322,10 @@ pub const IndexedSyntax = struct {
                         .offset = query.offset,
                         .decode = query.decode,
                         .recognize = query.recognize,
-                        .order = zx.columns.pointer(@FieldType(Input, "order"), &self.context.order),
-                        .tree = zx.columns.pointer(@FieldType(Input, "tree"), self.context.storage.expressions),
+                        .order = &.{ .expressions = self.context.order.expressions, .edges = self.context.order.edges },
+                        .nodes = zx.columns.slice(@FieldType(Input, "nodes"), expressions.nodes),
+                        .items = zx.columns.pointer(@FieldType(Input, "items"), &items),
+                        .value_offset = @offsetOf(Item, "value"),
                     };
 
                     return zx.columns.invoke(selection_rule.executeValue, allocator, &input) catch |err| generationError(err);
@@ -330,15 +340,15 @@ pub const IndexedSyntax = struct {
 
                     return .{
                         .names = result.names,
-                        .issue = if (result.message.len == 0) null else .{
-                            .code = if (result.duplicate) .name else .type_mismatch,
-                            .span = Header.span(result),
-                            .message = result.message,
-                        },
+                        .issue = if (result.message.len == 0) null else parser.Diagnostics.borrow(result),
                     };
                 }
                 pub fn read(self: Expression) Value {
-                    return readExpression(self);
+                    const context = self.context;
+                    const node = context.storage.expressions.nodes[self.index];
+                    const first = if (node.count == 0) 0 else context.order.expressions[self.index];
+
+                    return readProjection(@import("generated_syntax_expression_projection"), Value, context, node, first);
                 }
             };
             pub const BindingPattern = struct {
@@ -392,10 +402,6 @@ pub const IndexedSyntax = struct {
                     result: ?Expression,
                 },
             };
-            pub const Program = struct {
-                body: ?Block,
-                contracts: Sequence(.contracts),
-            };
             pub fn Sequence(comptime kind: Kind) type {
                 return struct {
                     const Self = @This();
@@ -411,7 +417,6 @@ pub const IndexedSyntax = struct {
                         .arms => struct { condition: Expression, result: Expression },
                         .statements => Statement,
                         .cases => struct { value: ?Expression, body: Block, span: zx.Span },
-                        .contracts => struct { kind: zx.syntax.ContractKind, predicate: Expression, span: zx.Span },
                     };
                     pub fn at(self: Self, index: usize) Item {
                         std.debug.assert(index < self.len);
@@ -423,50 +428,57 @@ pub const IndexedSyntax = struct {
         };
     }
 
-    fn readExpression(reference: anytype) @TypeOf(reference).Value {
-        const context = reference.context;
-        const node = context.storage.expressions.nodes[reference.index];
+    fn readProjection(comptime rule: type, comptime Value: type, context: anytype, node: anytype, first: u64) Value {
+        const Input = std.meta.Child(rule.Input);
+        const input: Input = .{ .source = context.source, .node = zx.columns.pointer(@FieldType(Input, "node"), node) };
+        const projection = zx.columns.invoke(rule.executeValue, .failing, &input) catch unreachable;
+        const slot = .{ .first = first, .count = node.count, .name = node.name, .text = projection.text };
 
-        return switch (node.kind) {
-            .Number => .{ .number = context.text(node.name) },
-            .String => .{ .string = context.text(node.name) },
-            .Boolean => .{ .boolean = node.flag },
-            .Null => .null_value,
-            .Identifier => .{ .identifier = context.name(node.name) },
-            .Field => .{ .field = .{ .target = context.expression(node.first), .name = context.name(node.name) } },
-            .Index => .{ .index = .{ .target = context.expression(node.first), .index = context.expression(node.second) } },
-            .List => .{ .list = expressionSequence(.arguments, reference, node.count) },
-            .Call => .{ .call = .{ .callee = context.expression(node.first), .arguments = expressionSequence(.arguments, reference, node.count), .type_argument = if (node.type_argument == 0) null else context.typeValue(node.type_argument - 1) } },
-            .Lambda => .{ .lambda = .{ .parameters = expressionSequence(.parameters, reference, node.count), .body = context.expression(node.first) } },
-            .Capture => .{ .capture = context.expression(node.first) },
-            .Async => .{ .task = context.expression(node.first) },
-            .Await => .{ .await_task = context.expression(node.first) },
-            .Cancel => .{ .cancel_task = context.expression(node.first) },
-            .StateBlock => .{ .state_block = context.block(node.first) },
-            .Template => .{ .template = expressionSequence(.parts, reference, node.count) },
-            .Unary => .{ .unary = .{ .operator = if (node.flag) .negate else .not, .operand = context.expression(node.first) } },
-            .Binary => .{ .binary = .{ .operator = operator.get(node.operator), .left = context.expression(node.first), .right = context.expression(node.second) } },
-            .Pipeline => .{ .pipeline = .{ .input = context.expression(node.first), .stage = context.expression(node.second) } },
-            .Conditional => .{ .conditional = .{ .condition = context.expression(node.first), .yes = context.expression(node.second), .no = context.expression(node.third) } },
-            .Match => .{ .match_expr = .{ .subject = if (node.first == 0) null else context.expression(node.first - 1), .arms = expressionSequence(.arms, reference, node.count), .fallback = context.expression(node.second) } },
-            .Object => .{ .object = expressionSequence(.fields, reference, node.count) },
+        return switch (projection.kind) {
+            inline else => |kind| value: {
+                const name = @tagName(kind);
+                const Target = @FieldType(Value, name);
+                const payload = if (@hasField(@TypeOf(projection), name)) @field(projection, name) else {};
+                const data = if (@typeInfo(@TypeOf(payload)) == .optional and @typeInfo(Target) != .optional) payload.? else payload;
+
+                break :value @unionInit(Value, name, attach(context, Target, data, slot));
+            },
         };
     }
 
-    fn expressionSequence(comptime kind: Kind, reference: anytype, count: u64) @TypeOf(reference.context.*).Model.Sequence(kind) {
-        const first = if (count == 0) 0 else reference.context.order.expressions[reference.index];
+    fn attach(context: anytype, comptime Target: type, data: anytype, slot: anytype) Target {
+        const Model = @TypeOf(context.*).Model;
 
-        return .{ .context = reference.context, .first = @intCast(first), .len = @intCast(count) };
+        if (Target == void) return {};
+        if (Target == @TypeOf(data)) return data;
+        if (Target == []const u8) return slot.text.?;
+        if (Target == zx.ast.Name) return .{ .text = slot.text.?, .span = Header.span(slot.name) };
+        if (Target == Model.Expression) return context.expression(data);
+        if (Target == Model.Block) return context.block(data);
+        if (Target == Model.Type) return context.typeValue(data);
+        if (Target == Model.BindingPattern) return .{ .context = context, .index = @intCast(data), .span = Header.span(context.storage.blocks.names[@intCast(data)].span) };
+        if (Target == zx.syntax.Operator) return operator.get(data);
+        if (@typeInfo(Target) == .@"enum") return if (data) .negate else .not;
+        if (@typeInfo(Target) == .optional) return if (data) |value| attach(context, std.meta.Child(Target), value, slot) else null;
+
+        if (@hasDecl(Target, "Item")) return .{
+            .context = context,
+            .first = if (slot.count == 0) 0 else @intCast(slot.first),
+            .len = @intCast(slot.count),
+        };
+
+        var value: Target = undefined;
+
+        inline for (@typeInfo(Target).@"struct".field_names) |name| {
+            const Field = @FieldType(Target, name);
+
+            @field(value, name) = attach(context, Field, if (@hasField(@TypeOf(data), name)) @field(data, name) else {}, slot);
+        }
+
+        return value;
     }
     fn readItem(comptime kind: Kind, sequence: anytype, index: usize) @TypeOf(sequence).Item {
         const context = sequence.context;
-
-        if (kind == .contracts) {
-            const edge = context.storage.contracts[sequence.first + index];
-
-            return .{ .kind = if (edge.ensures) .ensures else .requires, .predicate = context.expression(edge.predicate), .span = Header.span(edge.span) };
-        }
-
         const id: usize = @intCast(context.order.edges[sequence.first + index]);
 
         return switch (kind) {
@@ -498,24 +510,25 @@ pub const IndexedSyntax = struct {
 
                 break :block .{ .value = if (edge.value == 0) null else context.expression(edge.value - 1), .body = context.block(edge.body), .span = Header.span(edge.span) };
             },
-            .contracts => unreachable,
         };
     }
 
     fn readStatement(context: anytype, index: usize) @TypeOf(context.*).Model.Statement {
         const node = context.storage.blocks.statements[index];
-        const pattern: ?@TypeOf(context.*).Model.BindingPattern = if (node.kind != .Destructure or node.second == 0) null else .{ .context = context, .index = @intCast(node.second - 1), .span = Header.span(context.storage.blocks.names[@intCast(node.second - 1)].span) };
 
-        return .{ .span = zx.syntax.header.span(node.span), .value = switch (node.kind) {
-            .Constant => .{ .constant = .{ .name = context.name(node.name), .annotation = if (node.annotation == 0) null else context.typeValue(node.annotation - 1), .value = context.expression(node.first) } },
-            .Destructure => .{ .destructure = .{ .names = .{ .context = context, .first = if (node.count == 0) 0 else @intCast(context.order.statements[index]), .len = @intCast(node.count), .hole_span = if (pattern) |value| value.span else null }, .pattern = pattern, .value = context.expression(node.first) } },
-            .Result => .{ .result = if (node.first == 0) null else context.expression(node.first - 1) },
-            .Branch => .{ .branch = .{ .condition = context.expression(node.first), .yes = context.block(node.second), .no = if (node.third == 0) null else context.block(node.third - 1) } },
-            .Switch => .{ .switch_stmt = .{ .subject = context.expression(node.first), .cases = .{ .context = context, .first = if (node.count == 0) 0 else @intCast(context.order.statements[index]), .len = @intCast(node.count) } } },
-            .StoreSet => .{ .store_set = .{ .target = context.expression(node.first), .value = context.expression(node.second) } },
-            .Evaluate => .{ .evaluate = context.expression(node.first) },
-            .StateUpdate => .{ .state_update = .{ .target = context.expression(node.first), .value = context.expression(node.second), .operator = if (node.operator == .None) null else operator.get(node.operator) } },
-        } };
+        var value = readProjection(
+            @import("generated_syntax_statement_projection"),
+            @FieldType(@TypeOf(context.*).Model.Statement, "value"),
+            context,
+            node,
+            if (node.count == 0) 0 else context.order.statements[index],
+        );
+
+        if (value == .destructure) {
+            if (value.destructure.pattern) |pattern| value.destructure.names.hole_span = pattern.span;
+        }
+
+        return .{ .span = Header.span(node.span), .value = value };
     }
     pub const BinaryOperator = struct {
         pub fn get(value: anytype) zx.syntax.Operator {

@@ -3,7 +3,7 @@ import strings from "std:string"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import { type_prefix } from "./const"
+import { digest_hex_length, type_prefix } from "./const"
 import digest from "./digest"
 import fields from "./fields"
 
@@ -54,7 +54,11 @@ export default function (in: Input): Output {
                         "",
                         [
                             type_prefix,
-                            encoding.encodeHex(key)
+                            encoding.sliceBytes(
+                                encoding.encodeHex(key),
+                                0,
+                                digest_hex_length
+                            )
                         ]
                     )
                 )[0]

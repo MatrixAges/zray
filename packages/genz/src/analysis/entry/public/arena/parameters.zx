@@ -12,7 +12,6 @@ import {
     arena_type_name
 } from "../../../functions/signature/const"
 import { allocator_method } from "../const"
-import fieldColumns from "../field_columns"
 
 import type { Input, State as Output } from "./model"
 
@@ -48,7 +47,7 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const parameters = fieldColumns(in.parameters)
+    const parameters = in.parameters
     const arguments: u32[] = [allocator.id]
 
     const remaining = loop({

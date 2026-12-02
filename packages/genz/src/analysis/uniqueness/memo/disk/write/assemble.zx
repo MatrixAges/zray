@@ -1,19 +1,30 @@
 import bytes from "std:bytes"
+import integers from "std:integer"
 
 import { magic } from "../const"
 
-import type { Sections as Input } from "./model"
+export type Input = u8[][][]
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const [settled, demanded, planned, flowed] = in
+    const first: u8[][] = [bytes.fromText(magic)]
 
-    return bytes.join(bytes.fromText(""), [
-        bytes.fromText(magic),
-        settled,
-        demanded,
-        planned,
-        flowed
-    ])
+    const parts = loop({
+        index: 0,
+        parts: first
+    }, {
+        while: state => state.index < in.length,
+        next: state => {
+            const records = in[state.index]
+            const count = bytes.encodeU32Le(integers.narrow(records.length))
+
+            state.parts = state.parts.push(count)[0]
+            state.parts = state.parts.concat(records)[0]
+            state.index += 1
+        },
+        return: state => state.parts
+    })
+
+    return bytes.join(bytes.fromText(""), parts)
 }

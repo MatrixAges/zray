@@ -1,3 +1,7 @@
+import type { CompiledPackage } from "../../target/model"
+
+export type Library = CompiledPackage
+
 export enum ProjectImportRoute {
     Native,
     Legacy,
@@ -23,7 +27,8 @@ export enum ProjectImportKind {
 export type ProjectImportTarget = {
     kind: ProjectImportKind,
     row?: u64,
-    path?: string
+    path?: string,
+    compiled?: Library
 }
 
 export enum Step {
@@ -32,7 +37,7 @@ export enum Step {
     RegisterNative,
     LoadNative,
     BindLegacy,
-    Resolve,
+    ReadPackage,
     LoadLibrary,
     RestoreNative
 }
@@ -52,10 +57,11 @@ export type Diagnostic = {
 export type Effect = {
     step: Step,
     diagnostic?: Diagnostic,
-    path?: string,
     row?: u64,
     native_row?: u32,
     flag?: bool,
     name?: string,
-    namespace?: string
+    namespace?: string,
+    entry?: string,
+    compiled?: CompiledPackage
 }

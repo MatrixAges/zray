@@ -16,15 +16,49 @@
     <Call fn="read_selection" in={$store.operations.effect} />
 
     <If on={$ctx.read_selection != null}>
-        <Call module="../../../selection/check" in={$ctx.read_selection} />
+        <Call fn="../../../selection/domain" in={$ctx.read_selection} />
 
-        <Call fn="cases/diagnostic" />
+        <If on={!$ctx.domain.valid}>
+            <Call
+                fn="cases/diagnostic"
+                in={{
+                    coverage: $ctx.domain,
+                    failure: {
+                        duplicate: false
+                    }
+                }}
+            />
+
+            <If on={$ctx.diagnostic != null}>
+                <Call
+                    fn="stage"
+                    in={$ctx.diagnostic}
+                    setter={[$store.operations.effect]}
+                />
+            </If>
+
+            <Return value={false} />
+        </If>
+
+        <Call fn="../../../selection/scan_start" in={$ctx.read_selection.case_count} />
+
+        <Loop on={$in.failure.index == null && $in.labels.length < $in.count}>
+            <Call module="cases/scan_labels" />
+        </Loop>
+
+        <Call
+            fn="cases/diagnostic"
+            in={{
+                coverage: $ctx.domain,
+                failure: $ctx.scan_labels.failure
+            }}
+        />
 
         <If on={$ctx.diagnostic != null}>
             <Call fn="stage" in={$ctx.diagnostic} setter={[$store.operations.effect]} />
         </If>
 
-        <Return value={$ctx.check.coverage.exhaustive} />
+        <Return value={$ctx.domain.exhaustive || $ctx.scan_labels.has_default} />
     </If>
 
     <Return value={false} />

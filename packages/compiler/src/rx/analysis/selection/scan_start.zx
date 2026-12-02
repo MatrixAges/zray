@@ -1,0 +1,27 @@
+import bytes from "std:bytes"
+
+import { empty_slot, hash_capacity_factor, linear_case_limit } from "./const"
+
+import type { Scan as Output } from "./model"
+
+export type Input = u64
+
+export default function (in: Input): Output {
+    const slots: u64[] = match {
+        in > linear_case_limit => bytes.repeat(
+            in * hash_capacity_factor,
+            0
+        ).map(byte => empty_slot)[0],
+        _ => []
+    }
+
+    return {
+        count: in,
+        labels: [],
+        slots,
+        failure: {
+            duplicate: false
+        },
+        has_default: false
+    }
+}

@@ -1,11 +1,11 @@
 import {
     AstPayloadOwnership
 } from "ast_rows"
-import { publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import accessColumns from "../../../ast/rows/access_columns"
 import { astExpressionCount } from "../../../ast/rows/counts"
+import publishAstRows from "../../../ast/rows/publish"
 import optional from "../../access/optional"
 
 import type { AstWriter } from "ast_rows"
@@ -37,7 +37,7 @@ export default function (in: Input): Output {
         arguments: output.rows.builtin_arguments
     })
 
-    const published = publishAstRows(
+    const published = publishAstRows([
         in.writer,
         {
             expression: {
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    )
+    ])
 
     return output.root
 }

@@ -1,12 +1,12 @@
 import integers from "std:integer"
 import { AstPayloadOwnership, convertStateValue, StateValueMode } from "ast_rows"
-import { publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import emptyExpressions from "../../../ast/expressions/empty"
 import emptyForms from "../../../ast/expressions/forms/empty"
 import collectAstSpans from "../../../ast/rows/collect_spans"
 import { astExpressionCount } from "../../../ast/rows/counts"
+import publishAstRows from "../../../ast/rows/publish"
 import { Result } from "../../access/model"
 import reference from "../../access/reference"
 import finishStored from "../../aggregate/execute/finish_stored"
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
 
     requireAllocation(formed.valid)
 
-    const published = publishAstRows(
+    const published = publishAstRows([
         writer,
         {
             expression: {
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
     if (formed.result == Result.Direct) {
         return formed.root

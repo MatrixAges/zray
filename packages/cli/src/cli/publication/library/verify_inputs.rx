@@ -1,0 +1,46 @@
+<Module>
+    <Type from="model" as="Library" />
+
+    <Args in={Library.VerifyInput} out={Library.Output} />
+
+    <Call
+        fn="disjoint"
+        in={{
+            destination: $in.destination,
+            observed: $in.inputs.logical_inputs,
+            separator: $in.separator
+        }}
+    />
+
+    <If on={!$ctx.disjoint}>
+        <Return
+            value={{
+                status: Library.StatusCode.Overlap
+            }}
+        />
+    </If>
+
+    <Call
+        module="../../observation/verify"
+        in={{
+            ...$in.snapshot,
+            versioned: $in.versioned
+        }}
+    />
+
+    <If on={!$ctx.verify.same}>
+        <Return
+            value={{
+                status: Library.StatusCode.Changed,
+                scan: $ctx.verify
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            status: Library.StatusCode.Retirement,
+            scan: $ctx.verify
+        }}
+    />
+</Module>

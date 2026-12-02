@@ -9,6 +9,7 @@ import type {
 } from "native_build_host"
 import type { ObservationContext } from "snapshot_host"
 import type { Input as AbiInput, Output as AbiOutput } from "../../../abi/workflow"
+import type { Part as DiagnosticPart } from "../../../backend/diagnostics/render/model"
 import type { Output as Dependencies } from "../../../backend_dependencies/model"
 import type { CommandStatus } from "../../../compilation/model"
 import type { Captured } from "../../../observation/model"
@@ -20,6 +21,7 @@ import type { Files as StagedFiles } from "../../../publication/staged/place"
 import type { Input as WorkspaceInput } from "../../../workspace_files/model"
 import type { Source as NodeSources } from "../../../workspace_files/node_resources"
 import type { Target as ArtifactTarget } from "./artifact_name"
+import type { Input as WorkspaceIdentity } from "./cache_identity"
 import type {
     CacheContext,
     CommandSettings,
@@ -28,6 +30,7 @@ import type {
     PreparedCommand,
     ProcessContext
 } from "./model"
+import type { Signature } from "./native_ports"
 import type { ObservedBuild } from "./observed_build"
 
 export type { ObservedBuild } from "./observed_build"
@@ -75,7 +78,7 @@ export type Invocation = ProcessContext & CacheContext & {
     separator: string,
     bundled_runner?: string,
     has_signature: bool,
-    native_ports: bool,
+    signature?: Signature,
     target?: BackendTarget,
     assembly?: string,
     command: CommandSettings,
@@ -102,10 +105,12 @@ export type Step = {
     status?: Status,
     files?: StagedFiles,
     runner?: RunnerKind,
+    stateful?: bool,
+    result_json?: bool,
     resources?: NodeResources,
     abi?: AbiOutput,
     cache_options?: CliOptions,
-    response?: ReceivedResponse,
+    diagnostic?: DiagnosticPart[],
     observed_result?: ObservedBuild,
     observation?: ObservedResult,
     bindings?: NodeBindings,
@@ -134,11 +139,9 @@ export type Active = Invocation.Omit("target", "workspace") & {
     workspace: WorkspaceInput
 }
 
-export type WorkspaceRendering = {
+export type WorkspaceRendering = WorkspaceIdentity & {
     runner: string,
-    result: string,
-    configuration: string,
-    graph: string
+    result: string
 }
 
 export type Execution = Invocation & {

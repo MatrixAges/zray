@@ -9,19 +9,19 @@
     <Call module="context" in={$in} />
 
     <Call
-        fn="../../../semantic_cache/state/lookup"
+        fn="current"
         in={{
-            candidate: $in.candidate,
-            source: $in.source,
+            request: $in,
             context: $ctx.context
         }}
     />
 
-    <If on={$ctx.lookup}>
+    <If on={$ctx.current != null}>
         <Call
             fn="../body_stage"
             in={{
-                step: Effect.Step.Restore
+                step: Effect.Step.Restore,
+                cache_row: $ctx.current
             }}
             setter={[$store.body.effect]}
         />

@@ -1,5 +1,6 @@
-import type { CacheAccess, SemanticCacheRead } from "compilation_host"
+import type { CacheAccess, SemanticCacheRead, SemanticCacheStats } from "compilation_host"
 import type { Index } from "core/bytes/index/model"
+import type { ReferenceColumn } from "memory/columns"
 
 export enum Operation {
     Source,
@@ -26,20 +27,21 @@ export type ReadWalk = {
 
 export type WriteWalk = {
     is_native: bool,
-    dirty: bool[],
+    dirty: ReferenceColumn,
     index: u64,
     pending?: Effect
 }
 
 export type Input = {
     read_count?: u64,
-    source_dirty: bool[],
-    native_dirty: bool[],
+    source_dirty: ReferenceColumn,
+    native_dirty: ReferenceColumn,
     read?: ReadWalk,
     write?: WriteWalk,
     effect?: Effect,
     response?: SemanticCacheRead,
-    show_stats: bool
+    show_stats: bool,
+    analysis: AnalysisCounters
 }
 
 export type Next = {
@@ -50,7 +52,7 @@ export type Next = {
 
 export type Turn = Next & {
     next: Input,
-    counts?: Counters,
+    stats?: SemanticCacheStats,
     error_name?: string
 }
 
@@ -71,6 +73,14 @@ export type Counters = {
     native_loaded: u64,
     native_written: u64
 }
+
+export type AnalysisCounters = SemanticCacheStats.Pick(
+    "analyzed",
+    "reused",
+    "uncacheable",
+    "native_analyzed",
+    "native_reused"
+)
 
 export type Update = {
     counts: Counters,

@@ -21,23 +21,22 @@ export default function (in: Input): Output {
         width: shortest
     })
 
-    if (records.end == 0) {
-        return {
-            ...records,
-            digests: []
-        }
+    const initial: Output = {
+        end: records.end == 0 ? 0 : records.start,
+        digests: [],
+        settled: [],
+        demanded: [],
+        planned: [],
+        flowed: []
     }
 
-    const digests: u8[][] = []
-
-    const scan = loop({
-        offset: records.start,
-        remaining: records.count,
-        digests
+    return loop({
+        section: initial,
+        remaining: records.count
     }, {
-        while: state => state.offset != 0 && state.remaining != 0,
+        while: state => state.section.end != 0 && state.remaining != 0,
         next: state => {
-            const start = state.offset
+            const start = state.section.end
             const record = {
                 source: in.source,
                 start: start + sha256_digest_width,
@@ -47,23 +46,43 @@ export default function (in: Input): Output {
             if (in.kind == Kind.Settled) {
                 const decoded = settled(record)
 
-                state.offset = decoded == null ? 0 : decoded.end
+                if (decoded != null) {
+                    state.section.settled = state.section.settled.push(decoded)[0]
+                    state.section.end = decoded.end
+                } else {
+                    state.section.end = 0
+                }
             } else if (in.kind == Kind.Demanded) {
                 const decoded = demanded(record)
 
-                state.offset = decoded == null ? 0 : decoded.end
+                if (decoded != null) {
+                    state.section.demanded = state.section.demanded.push(decoded)[0]
+                    state.section.end = decoded.end
+                } else {
+                    state.section.end = 0
+                }
             } else if (in.kind == Kind.Planned) {
                 const decoded = planned(record)
 
-                state.offset = decoded == null ? 0 : decoded.end
+                if (decoded != null) {
+                    state.section.planned = state.section.planned.push(decoded)[0]
+                    state.section.end = decoded.end
+                } else {
+                    state.section.end = 0
+                }
             } else {
                 const decoded = flowed(record)
 
-                state.offset = decoded == null ? 0 : decoded.end
+                if (decoded != null) {
+                    state.section.flowed = state.section.flowed.push(decoded)[0]
+                    state.section.end = decoded.end
+                } else {
+                    state.section.end = 0
+                }
             }
 
-            if (state.offset != 0) {
-                state.digests = state.digests.push(
+            if (state.section.end != 0) {
+                state.section.digests = state.section.digests.push(
                     memory.borrowU8Range(
                         in.source,
                         start,
@@ -73,13 +92,7 @@ export default function (in: Input): Output {
             }
 
             state.remaining -= 1
-        }
+        },
+        return: state => state.section
     })
-
-    return {
-        start: records.start,
-        end: scan.offset,
-        count: records.count,
-        digests: scan.digests
-    }
 }

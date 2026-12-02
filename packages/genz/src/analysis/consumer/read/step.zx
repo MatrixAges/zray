@@ -1,0 +1,42 @@
+import integers from "std:integer"
+
+import { Representation } from "./model"
+import project from "./project"
+
+import type { Cursor as Input, Step as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { table } = in
+
+    const index = in.index - 1
+    const row = integers.widen(in.rows[index])
+    const payload = integers.widen(table.payloads[row])
+    const representation = in.representations[index]
+
+    const value = project({
+        ...in.pick([
+            "frame",
+            "writer",
+            "table",
+            "members",
+            "length_type"
+        ]),
+        kind: table.kinds[row],
+        payload,
+        value: in.state
+    })
+
+    const list_type: u32? = match {
+        representation == Representation.ReadElement =>
+            table.types[integers.widen(table.index_targets[payload])],
+        _ => null
+    }
+
+    return {
+        index,
+        type_id: table.types[row],
+        list_type,
+        representation,
+        value
+    }
+}

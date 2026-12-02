@@ -5,7 +5,6 @@ const lint = @import("lint");
 const indexed = @import("parser_options").generated_parser;
 const adapter = @import("xml_adapter");
 pub const Parsed = if (indexed) IndexedSyntax.Result else dsl.XmlResult;
-const Node = if (indexed) IndexedSyntax.Node else lint.rx.NodeView;
 pub const references = adapter.references;
 pub const IndexedXml = struct { xml: dsl.XmlResult, references: ?*const references.Index = null };
 
@@ -72,26 +71,7 @@ fn boundary(source: []const u8, start: usize) dsl.ExpressionBoundary {
 pub const Result = union(enum) { source: []u8, diagnostic: zx.Diagnostic };
 
 pub fn formatText(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!Result {
-    if (comptime indexed) {
-        const Diagnostics = @import("parse.zig").Diagnostics;
-        var scratch = std.heap.ArenaAllocator.init(allocator);
-
-        defer scratch.deinit();
-
-        const output = @import("generated_xml_format_text").executeIn(scratch.allocator(), source) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            else => return .{ .diagnostic = .{
-                .code = .syntax,
-                .span = .{ .start = 0, .end = 0 },
-                .message = try IndexedSyntax.failureMessage(allocator, err),
-                .message_allocator = allocator,
-            } },
-        };
-
-        if (output.diagnostic) |issue| return .{ .diagnostic = try Diagnostics.borrow(issue).clone(allocator) };
-
-        return .{ .source = try allocator.dupe(u8, output.source.?) };
-    }
+    if (comptime indexed) return formatIndexedText(allocator, source, null);
 
     var parsed: ?Parsed = try parse(allocator, source, false);
 
@@ -107,6 +87,36 @@ pub fn formatText(allocator: std.mem.Allocator, source: []const u8) std.mem.Allo
     return .{ .source = try formatParsed(allocator, source, &parsed) };
 }
 
+fn formatIndexedText(allocator: std.mem.Allocator, source: []const u8, document: ?*const IndexedSyntax.Document) std.mem.Allocator.Error!Result {
+    const Diagnostics = @import("parse.zig").Diagnostics;
+    const rule = @import("generated_xml_format_text");
+    const Input = std.meta.Child(rule.Input);
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+
+    defer scratch.deinit();
+
+    const output = rule.executeIn(scratch.allocator(), &.{
+        .source = source,
+        .prepared = zx.columns.view(@FieldType(Input, "prepared"), document),
+    }) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        else => {
+            if (document != null) unreachable;
+
+            return .{ .diagnostic = .{
+                .code = .syntax,
+                .span = .{ .start = 0, .end = 0 },
+                .message = try IndexedSyntax.failureMessage(allocator, err),
+                .message_allocator = allocator,
+            } };
+        },
+    };
+
+    if (output.diagnostic) |issue| return .{ .diagnostic = try Diagnostics.borrow(issue).clone(allocator) };
+
+    return .{ .source = try allocator.dupe(u8, output.source.?) };
+}
+
 pub fn format(allocator: std.mem.Allocator, source: []const u8, node: dsl.ast.Node) std.mem.Allocator.Error![]u8 {
     if (comptime indexed) {
         switch (try formatText(allocator, source)) {
@@ -118,8 +128,8 @@ pub fn format(allocator: std.mem.Allocator, source: []const u8, node: dsl.ast.No
     return formatSeed(allocator, source, .{ .node = node }, null);
 }
 
-pub fn schemaRoot(parsed: *const Parsed) if (indexed) Node else dsl.ast.Node {
-    if (comptime indexed) return root(parsed);
+pub fn schemaRoot(parsed: *const Parsed) if (indexed) IndexedSyntax.Node else dsl.ast.Node {
+    if (comptime indexed) return .{ .document = parsed.value.document, .index = @intCast(parsed.value.document.syntax.control.result) };
 
     return parsed.value.node;
 }
@@ -132,16 +142,7 @@ pub fn formatParsed(allocator: std.mem.Allocator, source: []const u8, parsed: *?
     if (comptime indexed) {
         if (value.formatted) |text| return allocator.dupe(u8, text);
 
-        var arena = std.heap.ArenaAllocator.init(allocator);
-
-        defer arena.deinit();
-
-        const entry = IndexedSyntax.generated;
-        const Input = std.meta.Child(entry.Input);
-        const prepared = zx.columns.pointer(@typeInfo(@FieldType(Input, "prepared")).optional.child, value.value.document);
-        const result = try IndexedSyntax.execute(arena.allocator(), &.{ .source = source, .schema = null, .format = null, .prepared = prepared });
-
-        return allocator.dupe(u8, result.formatted.?);
+        return (try formatIndexedText(allocator, source, value.value.document)).source;
     }
 
     return formatSeed(allocator, source, .{ .node = value.value.node }, parsed);
@@ -151,12 +152,6 @@ pub fn parse(allocator: std.mem.Allocator, source: []const u8, comptime schema: 
     if (comptime indexed) return IndexedSyntax.parse(allocator, source, schema);
 
     return dsl.parseXmlWith(allocator, source, boundary);
-}
-
-fn root(parsed: *const Parsed) Node {
-    if (comptime indexed) return .{ .document = parsed.value.document, .index = @intCast(parsed.value.document.syntax.control.result) };
-
-    return .{ .node = parsed.value.node };
 }
 
 pub fn release(parsed: *?Parsed) void {
@@ -317,13 +312,6 @@ pub const IndexedSyntax = struct {
     };
     fn slice(source: []const u8, span: anytype) []const u8 {
         return source[@intCast(span.start)..@intCast(span.end)];
-    }
-
-    fn execute(allocator: std.mem.Allocator, input: generated.Input) std.mem.Allocator.Error!generated.Output {
-        return generated.executeIn(allocator, input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-            else => unreachable,
-        };
     }
     fn failureMessage(allocator: std.mem.Allocator, err: anyerror) std.mem.Allocator.Error![]const u8 {
         return std.fmt.allocPrint(allocator, "internal compiler error: generated XML parser failed with {s}", .{@errorName(err)});

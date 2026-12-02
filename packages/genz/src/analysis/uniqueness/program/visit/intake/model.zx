@@ -38,6 +38,12 @@ export type Input = Cache & {
     ahead_reads?: Reads
 }
 
-export type Output = Found & {
-    origin: Origin
+export type Record = {
+    trace: bool,
+    row: u64
+}
+
+export type Output = Found.Omit("trace_row") & {
+    origin: Origin,
+    record?: Record
 }

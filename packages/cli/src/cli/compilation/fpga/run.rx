@@ -37,30 +37,23 @@
         </Case>
 
         <Case value={Fpga.Stage.Lower}>
-            <If on={$in.accepted}>
+            <If on={$in.lowering_issue != null}>
                 <Return
                     value={{
-                        stage: Fpga.Stage.Render
+                        stage: Fpga.Stage.Done,
+                        notice: `fpga: ${$in.lowering_issue}\n`
                     }}
                 />
             </If>
 
             <Return
                 value={{
-                    stage: Fpga.Stage.Done
+                    stage: Fpga.Stage.Artifacts
                 }}
             />
         </Case>
 
-        <Case value={Fpga.Stage.Render}>
-            <Return
-                value={{
-                    stage: Fpga.Stage.Encode
-                }}
-            />
-        </Case>
-
-        <Case value={Fpga.Stage.Encode}>
+        <Case value={Fpga.Stage.Artifacts}>
             <If on={$in.evidence_json != null}>
                 <Call
                     fn="publication"
@@ -92,7 +85,8 @@
                 <Return
                     value={{
                         stage: Fpga.Stage.Done,
-                        notice: $ctx.publish
+                        notice: $ctx.publish,
+                        published: $ctx.publish != null
                     }}
                 />
             </If>

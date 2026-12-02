@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Sources" />
 
-    <Args in={void} out={Sources.Plan?} />
+    <Args in={void} out={u64[]} />
 
     <Store from="operation" as="operation" />
 
@@ -20,24 +20,12 @@
             <Call module="../plan" in={$ctx.fetched.lookup} />
         </Task>
 
-        <If on={$ctx.task.classified.reused.length != 0}>
-            <Task name="reused" out={$ctx.plan}>
-                <Call
-                    module="../publication/plan"
-                    in={{
-                        items: $ctx.fetched.lookup.sources,
-                        count: $ctx.fetched.lookup.count,
-                        limit: $ctx.fetched.lookup.limit,
-                        reused: $ctx.task.classified.reused
-                    }}
-                />
-            </Task>
-
+        <If on={$ctx.task.classified.reused.sources.length != 0}>
             <Call
                 fn="submit"
                 in={{
                     step: Sources.Step.Copy,
-                    packing: $ctx.task.reused
+                    packing: $ctx.task.classified.reused
                 }}
                 setter={[$store.operation.current]}
             />
@@ -47,6 +35,8 @@
             module="../updates/record"
             in={$ctx.task.classified.pick([
                 "stored",
+                "accounting",
+                "count",
                 "ordered"
             ])}
         />
@@ -60,19 +50,8 @@
             setter={[$store.operation.current]}
         />
 
-        <If on={!$ctx.task.classified.ordered}>
-            <Call
-                fn="submit"
-                in={{
-                    step: Sources.Step.Account,
-                    plan: $ctx.task.classified
-                }}
-                setter={[$store.operation.current]}
-            />
-        </If>
-
-        <Return value={$ctx.task.classified} />
+        <Return value={$ctx.task.classified.pending} />
     </If>
 
-    <Return value={null} />
+    <Return value={[]} />
 </Module>

@@ -5,14 +5,12 @@ import type { Input } from "./table_match"
 export type Output = bool
 
 export default function (in: Input): Output {
-    const [current, earlier, checkpoint, position] = in
-    const { layout } = current
+    const [, earlier, checkpoint, position] = in
 
-    const first = layout.types.length + layout.origins.length
     const end = position * earlier.stride
 
     return loop({
-        row: first,
+        row: 0,
         same: true
     }, {
         while: state => state.same && state.row < checkpoint.length,

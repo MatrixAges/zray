@@ -11,6 +11,7 @@
             ...$in.pick([
                 "frame",
                 "writer",
+                "conversion",
                 "state"
             ]),
             table: $in.source.table,
@@ -22,7 +23,9 @@
         }}
     />
 
-    <Call fn="execute" />
+    <Loop on={$in.index != 0}>
+        <Call module="read_row" />
+    </Loop>
 
-    <Return value={$ctx.execute} />
+    <Return value={$ctx.read_row.state} />
 </Module>

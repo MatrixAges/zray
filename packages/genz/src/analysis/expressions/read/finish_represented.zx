@@ -1,0 +1,31 @@
+import collectAstSpans from "../../../ast/rows/collect_spans"
+import finishStored from "../../aggregate/execute/finish_stored"
+
+import type { AstWriter, StateConversion } from "ast_rows"
+import type { Lowering } from "lowering_host"
+
+export type Input = [Lowering, AstWriter, StateConversion]
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const [frame, writer, read] = in
+
+    const span = collectAstSpans([
+        writer,
+        [],
+        [],
+        read.parts,
+        read.last,
+        true,
+        false
+    ])
+
+    return finishStored([
+        frame,
+        writer,
+        span,
+        read.root,
+        null
+    ])
+}

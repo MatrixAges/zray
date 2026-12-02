@@ -34,7 +34,8 @@ pub fn run(context: Compile.Context) !Compile.Status {
 
     return execute(scoped, &arena) catch |err| {
         if (err == error.OutOfMemory or err == error.Canceled) return err;
-        try context.stderr.print("{s}: semantic lint: {s}\n", .{ context.options.input, @errorName(err) });
+
+        try scoped.writeOperationFailure(context.options.input, "semantic lint", err);
 
         return .failed;
     };
@@ -119,18 +120,11 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
 }
 
 fn report(context: Compile.Context, step: anytype) !Compile.Status {
-    const outcome = step.outcome.?;
-
-    if (outcome == .MissingPublicModules) return error.MissingPublicModules;
+    if (step.command_failure == .MissingPublicModules) return error.MissingPublicModules;
     if (step.diagnostic) |message| try context.stderr.writeAll(message);
     if (step.configuration) |result| _ = try context.writeConfiguration(result);
 
-    return switch (outcome) {
-        .Valid => .success,
-        .Invalid => .failed,
-        .InvalidInput => error.InvalidSemanticInput,
-        .MissingPublicModules => unreachable,
-    };
+    return step.completed orelse return error.InvalidSemanticInput;
 }
 
 fn loadProject(resources: *Resources, context: Compile.Context, is_manifest: bool) !?SemanticProject {
@@ -204,7 +198,7 @@ pub fn runWorkspace(context: Compile.Context) !Compile.Status {
     return executeWorkspace(context) catch |err| {
         if (err == error.OutOfMemory or err == error.Canceled) return err;
 
-        try writeFailure(context, context.options.input, "workspace lint", err);
+        try context.writeOperationFailure(context.options.input, "workspace lint", err);
 
         return .failed;
     };
@@ -225,7 +219,7 @@ fn executeWorkspace(context: Compile.Context) !Compile.Status {
     const prepared = resolve.executeIn(allocator, &.{ .path = context.options.input, .limit = std.math.maxInt(usize) }, &host, context.io) catch |err| {
         if (err == error.OutOfMemory) return err;
 
-        try writeFailure(context, context.options.input, null, err);
+        try context.writeOperationFailure(context.options.input, null, err);
 
         return .failed;
     };
@@ -257,16 +251,8 @@ fn executeWorkspace(context: Compile.Context) !Compile.Status {
 
 fn reportWorkspaceMember(context: Compile.Context, path: []const u8, result: anytype) !Compile.Status {
     return context.writeConfiguration(result) catch |err| {
-        try writeFailure(context, path, "configuration", err);
+        try context.writeOperationFailure(path, "configuration", err);
 
         return .failed;
     };
-}
-
-fn writeFailure(context: Compile.Context, path: []const u8, stage: ?[]const u8, err: anyerror) !void {
-    const message = try @import("cli_source").cli_diagnostic.executeIn(context.allocator, &.{
-        .path = path, .code = stage, .message = @errorName(err), .position = null, .source = null,
-    });
-
-    try context.stderr.writeAll(message);
 }

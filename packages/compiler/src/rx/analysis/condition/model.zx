@@ -1,7 +1,7 @@
 import type { ExprNode } from "../../../zx/frontend/parser/expressions/state/model"
 
 export type Scope = {
-    source: u8[],
+    source: string,
     nodes: ExprNode[],
     names: string[],
     implicit_input: bool
@@ -15,14 +15,7 @@ export enum Action {
 
 export type Fact = {
     action: Action,
-    node: u64,
-    length: u64,
     view: u8[]
-}
-
-export type Render = {
-    node: u64,
-    length: u64
 }
 
 export type Input = Scope & {
@@ -33,5 +26,5 @@ export type Input = Scope & {
 export type Output = {
     boolean?: bool,
     borrowed: u8[][],
-    rendered: Render[]
+    rendered: u8[][]
 }

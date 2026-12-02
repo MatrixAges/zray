@@ -1,5 +1,6 @@
 import type { YamlExport } from "package_workspace_host"
 import type { GatewayRoutes } from "rx_collection_host"
+import type { CommandStatus } from "../../compilation/model"
 import type {
     Input as ConfigurationInput,
     Report as ConfigurationReport
@@ -71,7 +72,19 @@ export type SyntaxRequest = {
     effect: SourceStage
 }
 
-export type Report = Step.Omit("failure", "special", "continuation") & {
+export enum Failure {
+    MissingPublicModules,
+    InvalidSemanticInput
+}
+
+export type Report = Step.Omit(
+    "outcome",
+    "failure",
+    "special",
+    "continuation"
+) & {
+    completed?: CommandStatus,
+    command_failure?: Failure,
     diagnostic?: string,
     next: Input,
     syntax?: SyntaxRequest

@@ -1,50 +1,46 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const Module = @import("../modules.zig");
-const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const borrow = @import("zx").memory;
+const zx = @import("zx");
+const borrow = zx.memory;
 const Frame = @import("../module/execution/frame.zig");
 const ast = @import("../construction/publication.zig");
-const parameter_fields = .{ .name = "name", .value = "value", .default_value = "default_value", .comptime_parameter = "comptime_parameter" };
-
-fn prepare(function: node.Function, columns: *borrow.ReadFields(parameter_fields), parameters: anytype, result: anytype) @TypeOf(result) {
-    columns.* = borrow.borrowReadFields(parameter_fields, function.parameters);
-    parameters.* = columns.bind(@TypeOf(parameters.*));
-
-    result.* = .{
-        .parameters = parameters,
-        .columns = null,
-        .return_type = @backingInt(function.return_type),
-        .abi_export = function.abi_export,
-        .calling_convention = if (function.calling_convention) |id| @backingInt(id) else null,
-    };
-
-    return result;
-}
+const Body = @import("../functions/body.zig");
 
 pub fn Buffers(comptime Result: type) type {
     const Prototype = std.meta.Child(@typeInfo(@FieldType(Result, "regular")).optional.child);
 
     return struct {
-        columns: [2]borrow.ReadFields(parameter_fields),
-        parameters: [2]std.meta.Child(std.meta.Child(@FieldType(Prototype, "parameters"))),
         prototypes: [2]Prototype,
         result: Result,
-        pub fn read(self: *@This(), lower: *Lower, row: anytype) Lower.Error!*const Result {
-            var selected = @import("../functions/scope.zig").inherit(lower, .Signature);
+        pub fn read(self: *@This(), parent: *Lower, temporary: std.mem.Allocator, row: anytype) Lower.Error!*const Result {
+            var selected = @import("../functions/scope.zig").inherit(parent, .Signature);
 
             try selected.selectFunction(@fromBackingInt(row.id));
 
             self.result = .{
-                .regular = if (row.regular) self.bind(0, try selected.prototype("signature", false)) else null,
-                .value = if (row.value) self.bind(1, try selected.valuePrototype("signature")) else null,
+                .regular = if (row.regular) try self.lower(&selected, temporary, 0, false) else null,
+                .value = if (row.value) try self.lower(&selected, temporary, 1, true) else null,
             };
 
             return &self.result;
         }
-        fn bind(self: *@This(), index: usize, prototype: node.Function) *const Prototype {
-            return prepare(prototype, &self.columns[index], &self.parameters[index], &self.prototypes[index]);
+        fn lower(self: *@This(), selected: *Lower, temporary: std.mem.Allocator, index: usize, value: bool) Lower.Error!*const Prototype {
+            const prototype = try Body.run(selected, temporary, .{
+                .name = "signature",
+                .prototype_only = true,
+                .aggregate = value,
+            });
+
+            self.prototypes[index] = .{
+                .columns = zx.columns.pointer(@FieldType(Prototype, "columns"), prototype.parameters),
+                .return_type = prototype.return_type,
+                .abi_export = false,
+                .calling_convention = null,
+            };
+
+            return &self.prototypes[index];
         }
     };
 }

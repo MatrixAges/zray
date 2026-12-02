@@ -25,6 +25,13 @@ pub const Context = struct {
     stdout: *std.Io.Writer,
     stderr: *std.Io.Writer,
     watch: ?*@import("../watch/driver/storage.zig").Attempt = null,
+    pub fn writeOperationFailure(self: Context, path: []const u8, operation: ?[]const u8, err: anyerror) !void {
+        const failure = try rules.compilation_operation_failure.executeIn(self.allocator, &.{
+            .path = path, .operation = operation, .reason = @errorName(err),
+        });
+
+        try self.stderr.writeAll(failure);
+    }
     pub fn writeConfiguration(self: Context, report: anytype) !Status {
         if (report.diagnostic) |diagnostic| try self.stderr.writeAll(diagnostic);
         if (report.output) |output| try self.stdout.writeAll(output);
@@ -181,8 +188,8 @@ pub fn run(context: Context) !Status {
         .LintSemantic => @import("../lint/semantic.zig").run(context),
         .LintSource => @import("../lint/source.zig").run(context),
         .RunRx => @import("../rx/compile.zig").run(state.context),
-        .LibraryProof => runLibraryProof(&state),
-        .LibraryBuild => runLibraryBuild(&state, result.library_manifest orelse false),
+        .LibraryProof => executeLibraryProof(&state) catch |err| reportOperationFailure(state.context, "public module verification", err, true),
+        .LibraryBuild => executeLibraryBuild(&state, result.library_manifest orelse false) catch |err| reportOperationFailure(state.context, "library build", err, true),
         else => unreachable,
     };
 }
@@ -214,24 +221,10 @@ fn loadProject(self: *State) !Loaded {
 fn reportOperationFailure(context: Context, operation: []const u8, err: anyerror, flush: bool) !Status {
     if (err == error.OutOfMemory or err == error.Canceled) return err;
 
-    const failure = try rules.compilation_operation_failure.executeIn(context.allocator, &.{
-        .path = context.options.input,
-        .operation = operation,
-        .reason = @errorName(err),
-    });
-
-    try context.stderr.writeAll(failure);
+    try context.writeOperationFailure(context.options.input, operation, err);
     if (flush) try context.stderr.flush();
 
     return .failed;
-}
-
-fn runLibraryProof(self: *State) !Status {
-    return executeLibraryProof(self) catch |err| reportOperationFailure(self.context, "public module verification", err, true);
-}
-
-fn runLibraryBuild(self: *State, manifest: bool) !Status {
-    return executeLibraryBuild(self, manifest) catch |err| reportOperationFailure(self.context, "library build", err, true);
 }
 
 pub const LibraryResources = struct {
@@ -313,13 +306,18 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
 
                 input.accepted = build.analyzed != null;
             },
-            .Link => build.library = try build.analyzed.?.link(context.allocator),
-            .CollectSources => build.sources = try build.analyzed.?.collectSources(context.allocator),
-            .OpenGeneration => self.generation = try compiler.zig.GenerationCache.initPersistent(context.allocator, context.io, step.generation_path.?, cache_digest),
-            .Emit => input.accepted = try emit.generateLibraryBundle(self, &build),
+            .Link => {
+                build.library = try build.analyzed.?.link(context.allocator);
+                build.sources = try build.analyzed.?.collectSources(context.allocator);
+            },
+            .Emit => {
+                self.generation = try compiler.zig.GenerationCache.initPersistent(context.allocator, context.io, step.generation_path.?, cache_digest);
+                input.accepted = try emit.generateLibraryBundle(self, &build);
+            },
             .ReadGeneration => input.generation_stats = try emit.finishCompilationGeneration(arena.allocator(), self, context.options.cache_stats),
-            .ResolveToolchain => self.paths = try toolchain.resolve(context.io, context.allocator, context.environment),
             .ResolveProject => {
+                self.paths = try toolchain.resolve(context.io, context.allocator, context.environment);
+
                 var publication = self.loaded;
 
                 if (build.analyzed.?.legacy_single) publication.config.exports = &.{};
@@ -461,20 +459,26 @@ fn readDependencies(allocator: std.mem.Allocator, self: *State, source: []const 
     return result;
 }
 
-const CacheResult = struct {
-    error_name: ?[]const u8,
-    stats: ?*const layouts.SemanticCacheStats,
-};
-
-fn walkCache(arena: *std.heap.ArenaAllocator, state: *State, host: *rules.@"walk_semantic_cache.State", read_count: ?u64) !CacheResult {
+fn walkCache(arena: *std.heap.ArenaAllocator, state: *State, host: *rules.@"walk_semantic_cache.State", read_count: ?u64) !SemanticWalk.Output {
     const allocator = arena.allocator();
-    const dirty = try Disk.dirtyDiskSemanticEntries(allocator, state);
+    const cache = &state.semantic.?;
+    const Initial = rules.initial_semantic_cache_walk;
+    const Column = @FieldType(std.meta.Child(Initial.Input), "source_dirty");
+    const source_dirty = Disk.borrowDirtyFlags(cache.entries.values.items, read_count == null);
+    const native_dirty = Disk.borrowDirtyFlags(cache.native.items.values.items, read_count == null);
 
-    var input = (try rules.initial_semantic_cache_walk.executeIn(allocator, &.{
+    var input = (try Initial.executeIn(allocator, &.{
         .read_count = read_count,
-        .source_dirty = dirty.source,
-        .native_dirty = dirty.native,
+        .source_dirty = @import("zx").columns.pointer(Column, &source_dirty),
+        .native_dirty = @import("zx").columns.pointer(Column, &native_dirty),
         .show_stats = state.context.options.cache_stats,
+        .analysis = &.{
+            .analyzed = cache.analyzed,
+            .reused = cache.reused,
+            .uncacheable = cache.uncacheable,
+            .native_analyzed = cache.native.analyzed,
+            .native_reused = cache.native.reused,
+        },
     })).*;
 
     var response: layouts.SemanticCacheRead = undefined;
@@ -489,10 +493,7 @@ fn walkCache(arena: *std.heap.ArenaAllocator, state: *State, host: *rules.@"walk
             .Source => (try Disk.loadDiskSemanticSource(allocator, state, effect.index.?)).*,
             .Native => try Disk.loadDiskSemanticNative(state, effect.key.?),
             .Save => try Disk.saveDiskSemanticEntry(state, effect.is_native.?, effect.index.?),
-            .Done => return .{
-                .error_name = step.error_name,
-                .stats = if (step.counts) |counts| try Disk.semanticDiskCacheStats(allocator, state, counts) else null,
-            },
+            .Done => return step,
         };
 
         input.response = &response;

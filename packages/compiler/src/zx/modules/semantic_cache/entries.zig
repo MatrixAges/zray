@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const Artifact = @import("../artifact.zig");
 const codec = @import("codec.zig");
 
@@ -36,11 +37,13 @@ pub fn get(entries: *const Map, path: []const u8, source_digest: [32]u8, context
 
 pub fn find(entries: *const Map, path: []const u8, source_digest: *const [32]u8, context_digest: *const [32]u8) ?*Entry {
     const entry = entries.get(path) orelse return null;
+    const rule = @import("generated_semantic_cache_lookup");
+    const Input = std.meta.Child(rule.Input);
+    const candidate = entry.digestView(std.meta.Child(std.meta.Child(@FieldType(Input, "candidate"))));
+    const input: Input = .{ .candidate = &candidate, .source = source_digest, .context = context_digest };
+    var scratch = std.heap.FixedBufferAllocator.init(&.{});
 
-    if (!std.mem.eql(u8, &entry.result.value.source_digest, source_digest)) return null;
-    if (!std.mem.eql(u8, &entry.context_digest, context_digest)) return null;
-
-    return entry;
+    return if (zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable) entry else null;
 }
 
 pub fn put(allocator: std.mem.Allocator, entries: *Map, result: Artifact.Result, context_digest: [32]u8) std.mem.Allocator.Error!void {
@@ -115,24 +118,10 @@ pub const Pending = struct {
 
 fn install(allocator: std.mem.Allocator, entries: *Map, value: Entry) std.mem.Allocator.Error!void {
     var slot: Pending = .{ .allocator = allocator, .entries = entries, .value = value };
+    const position = entries.position(value.result.value.path);
+    const replacement: ?u64 = if (position.row) |row| row else null;
 
-    errdefer slot.cancel();
+    if (replacement == null) try slot.stage(position.slot);
 
-    const entry = @import("generated_semantic_cache_install_entry");
-    const input = slot.installView(std.meta.Child(entry.Input), value.result.value.path);
-    var arena = std.heap.ArenaAllocator.init(allocator);
-
-    defer arena.deinit();
-
-    var buffer: [128]u8 = undefined;
-    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-    const plan = entry.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => unreachable,
-    };
-
-    if (plan.replacement == null) try slot.stage(plan.bucket);
-
-    slot.commit(plan.replacement);
+    slot.commit(replacement);
 }

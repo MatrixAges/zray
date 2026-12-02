@@ -16,6 +16,9 @@ pub const RoundKind = std.meta.Child(@FieldType(Request, "kind"));
 const Cursor = std.meta.Child(@FieldType(Exchange, "cursor"));
 const Feedback = std.meta.Child(std.meta.Child(@FieldType(Exchange, "feedback")));
 const Replacements = std.meta.Child(@FieldType(Exchange, "replacements"));
+const ProgramInput = std.meta.Child(program.Input);
+const Dispatch = std.meta.Child(@FieldType(ProgramInput, "dispatch"));
+const Buffers = std.meta.Child(@FieldType(Exchange, "queue"));
 const Error = std.mem.Allocator.Error;
 const Self = @This();
 
@@ -59,9 +62,19 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
 
     defer frame.close();
 
-    const input: std.meta.Child(program.Input) = .{
+    const layout = zx.columns.view(std.meta.Child(@FieldType(Dispatch, "layout")), ctx.summaries.storage.?.layout);
+
+    const input: ProgramInput = .{
         .following = ctx.replay.trace != null,
         .recording = ctx.replay.recording != null,
+        .graph = &.{ .callees = ctx.calls.callees, .exported = @ptrCast(ctx.exported) },
+        .dispatch = &.{
+            .active = ctx.calls.active,
+            .recursive = ctx.calls.recursive,
+            .persistent = ctx.memo.persistent,
+            .outputs = @ptrCast(&ctx.summaries.output),
+            .layout = &layout,
+        },
     };
 
     const commit = execute: {
@@ -75,9 +88,9 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
 
         var store: Store = &.{
             .request = null,
-            .body = null,
-            .grew = false,
-            .exhausted = false,
+            .workers = 0,
+            .queue = &.{ .queued = &.{}, .slots = &.{} },
+            .following = false,
             .feedback = null,
             .cursor = &.{ .body = 0, .visit = 0, .phase = .Start },
             .replacements = &.{ .visits = &.{}, .rows = &.{} },
@@ -115,32 +128,45 @@ const Host = struct {
         switch (effect.step) {
             .OpenRounds => {
                 var ahead = try ctx.prepareWorkers();
-                const prepared = try Analysis.Work.open(ctx.workspace, ctx.roundMemory(), ctx.calls.callees, ctx.exported);
 
                 ahead.memo_rows.init(ctx.bodies);
 
-                ctx.rounds = .{ .work = prepared.work, .reverse = prepared.reverse, .ahead = ahead };
+                const memory = ctx.roundMemory();
+                const count = ctx.calls.active.len;
+
+                ctx.rounds = .{
+                    .ahead = ahead,
+                    .queue = .{ .queued = try memory.alloc(u8, count), .slots = try memory.alloc(u64, count) },
+                };
 
                 return;
             },
             .BeginRound => {
                 frame.active = .{ .round = .{ .arena = .init(ctx.workspace) } };
+                const rounds = &ctx.rounds.?;
 
-                return frame.active.round.open(ctx, effect.kind.?, effect.exhausted.?);
-            },
-            .ClaimBody => {
-                const claim = try frame.active.round.claim(ctx, effect.kind.?, effect.previous);
+                try frame.active.round.open(ctx, effect.kind.?, effect.initial.?);
 
-                next.body = claim.body;
-                next.grew = claim.grew;
-                next.exhausted = claim.exhausted;
+                const queue = try host.temporary.create(Buffers);
+                queue.* = .{ .queued = rounds.queue.queued, .slots = rounds.queue.slots };
+                next.queue = queue;
+                next.workers = rounds.ahead.pool.count();
+                next.following = ctx.replay.trace != null;
             },
             .VisitBody => {
                 const round = &frame.active.round;
-                const visit = try round.visit(ctx, effect.kind.?, @intCast(effect.body.?));
+                const rounds = &ctx.rounds.?;
 
-                // The next claim consumes the receipt before another visit resets the arena.
+                switch (effect.kind.?) {
+                    inline else => |kind| try Analysis.Work.Dispatch.publish(Round.memoKind(kind), effect.dispatch.?, &round.columns, rounds.queue, &rounds.ahead, ctx.memo),
+                }
+
+                const body = effect.body orelse return;
+                const visit = try round.visit(ctx, effect.kind.?, @intCast(body));
+
+                // Dispatch consumes the receipt before another visit resets the arena.
                 reply_memory = round.arena.allocator();
+
                 const feedback = try reply_memory.create(Feedback);
 
                 feedback.* = .{
@@ -152,42 +178,52 @@ const Host = struct {
                 };
 
                 next.feedback = feedback;
+                next.following = ctx.replay.trace != null;
             },
             .FinishRound => {
                 if (effect.publish.?) frame.result = frame.active.round.plans.result();
 
-                return frame.close();
+                frame.close();
+
+                return;
             },
-            .ScanReplay => {
-                const cursor = effect.cursor.?.*;
+            .ScanReplay, .RecoverVisit, .PublishReplay => {
+                switch (effect.step) {
+                    .ScanReplay => {
+                        const cursor = effect.cursor.?.*;
 
-                if (cursor.phase == .Start) frame.active = .{ .replay = .{ .scratch = .init(ctx.workspace) } };
+                        if (cursor.phase == .Start) frame.active = .{ .replay = .{ .scratch = .init(ctx.workspace) } };
 
-                const scan = try frame.active.replay.advance(ctx, &cursor, effect.recovered);
-                const position = try host.temporary.create(Cursor);
-                position.* = zx.columns.view(Cursor, scan.cursor);
-                next.cursor = position;
+                        const scan = try frame.active.replay.advance(ctx, &cursor, effect.recovered);
+                        const position = try host.temporary.create(Cursor);
+                        position.* = zx.columns.view(Cursor, scan.cursor);
+                        next.cursor = position;
 
-                if (scan.replacements.rows.len != 0 and position.phase != .Reject) {
-                    const replacements = try host.temporary.create(Replacements);
+                        if (scan.replacements.rows.len != 0 and position.phase != .Reject) {
+                            const replacements = try host.temporary.create(Replacements);
 
-                    replacements.* = .{
-                        .visits = try host.temporary.dupe(u32, scan.replacements.visits),
-                        .rows = try host.temporary.dupe(u32, scan.replacements.rows),
-                    };
+                            replacements.* = .{
+                                .visits = try host.temporary.dupe(u32, scan.replacements.visits),
+                                .rows = try host.temporary.dupe(u32, scan.replacements.rows),
+                            };
 
-                    next.replacements = replacements;
+                            next.replacements = replacements;
+                        }
+
+                        if (position.phase == .Reject) frame.close();
+                    },
+                    .RecoverVisit => next.recovered = switch (effect.kind.?) {
+                        inline else => |kind| try frame.active.replay.recover(Round.memoKind(kind), ctx, @intCast(effect.body.?)),
+                    },
+                    .PublishReplay => {
+                        frame.result = try Replay.Publication.apply(ctx, effect.replacements.?.*);
+
+                        frame.close();
+
+                        return;
+                    },
+                    else => unreachable,
                 }
-
-                if (position.phase == .Reject) frame.close();
-            },
-            .RecoverVisit => next.recovered = switch (effect.kind.?) {
-                inline else => |kind| try frame.active.replay.recover(Round.memoKind(kind), ctx, @intCast(effect.body.?)),
-            },
-            .PublishReplay => {
-                frame.result = try Replay.Publication.apply(ctx, effect.replacements.?.*);
-
-                return frame.close();
             },
         }
 
@@ -221,15 +257,19 @@ const Round = struct {
     plans: PlanWriter = undefined,
     columns: WorkRound.Frame = undefined,
     plan: Function.Plan = undefined,
-    pub fn open(self: *Round, ctx: *Context, kind: RoundKind, exhausted: bool) Error!void {
+    pub fn open(self: *Round, ctx: *Context, kind: RoundKind, initial: anytype) Error!void {
         const rounds = &ctx.rounds.?;
+        const ahead = &rounds.ahead;
+        const count: usize = @intCast(initial.cursor.count);
+
+        @memcpy(rounds.queue.queued, initial.queued);
+        @memcpy(rounds.queue.slots[0..count], initial.slots[0..count]);
+
+        if (initial.guarantees) |guarantees| @memcpy(ctx.summaries.storage.?.guarantees, guarantees);
+        if (initial.plans) |layout| self.plans = try PlanWriter.fromLayout(ctx.allocator, layout);
 
         switch (kind) {
-            inline else => |phase| {
-                self.plans = (try rounds.work.prepare(ctx.summaries, ctx.calls.active, rounds.reverse.known, @field(WorkRound.Phase, @tagName(phase)), exhausted, ctx.allocator)) orelse undefined;
-
-                rounds.ahead.begin(memoKind(phase));
-            },
+            inline else => |phase| ahead.begin(memoKind(phase)),
         }
 
         self.started = true;
@@ -237,8 +277,8 @@ const Round = struct {
         self.columns = .{
             .active = ctx.calls.active,
             .outputs = ctx.summaries.output,
-            .dirty = rounds.ahead.dirty,
-            .callers = rounds.reverse.callers,
+            .dirty = ahead.dirty,
+            .callers = &.{},
             .plans = if (kind == .Plan) self.plans.target() else null,
         };
     }
@@ -248,21 +288,12 @@ const Round = struct {
 
         self.arena.deinit();
     }
-    pub fn claim(self: *Round, ctx: *Context, kind: RoundKind, previous: ?*const Feedback) Error!Work.Claim {
-        const rounds = &ctx.rounds.?;
-        const following = ctx.replay.trace != null;
-        const feedback = if (previous) |value| zx.columns.pointer(Work.Receipt, value) else null;
 
-        return switch (kind) {
-            inline else => |phase| try rounds.work.advance(memoKind(phase), @field(WorkRound.Phase, @tagName(phase)), &self.columns, feedback, following, &rounds.ahead, ctx.memo),
-        };
-    }
     pub fn visit(self: *Round, ctx: *Context, kind: RoundKind, body: usize) Error!WorkRound.Feedback {
         return switch (kind) {
-            .Settle => try visits.settle(ctx, &self.arena, body),
-            .Demand => try visits.demand(ctx, &self.arena, body),
+            inline .Settle, .Demand => |phase| try visits.foreground(memoKind(phase), ctx, &self.arena, body),
             .Plan => planned: {
-                self.plan = try visits.plan(ctx, &self.arena, body);
+                self.plan = try visits.foreground(.planned, ctx, &self.arena, body);
 
                 break :planned .{ .body = body, .changed = &.{}, .plan = std.mem.asBytes(&self.plan) };
             },
@@ -279,7 +310,7 @@ const Round = struct {
 };
 
 const Replay = struct {
-    const compute = @import("visits.zig").Analysis.Compute;
+    const compute = @import("visits.zig").Analysis;
     const Memo = @import("../memo.zig");
     const Growth = @import("../row_output.zig").Growth;
 
@@ -312,7 +343,7 @@ const Replay = struct {
     }
     const Publication = struct {
         const Function = @import("../function.zig");
-        const Reads = Trace.OrderedRows.Binding(.planned);
+        const Reads = Trace.OrderedRows.Binding("planned");
         const publishing = @import("generated_uniqueness_shortcut_publish");
         const Input = std.meta.Child(publishing.Input);
 
@@ -366,10 +397,10 @@ const Replay = struct {
             var settled: zx.memory.ListColumn = undefined;
             var demanded: zx.memory.ListColumn = undefined;
             var planned: zx.memory.ListColumn = undefined;
-            var previous_settled: Views.Binding(.settled) = undefined;
-            var current_settled: Views.Binding(.settled) = undefined;
-            var previous_demanded: Views.Binding(.demanded) = undefined;
-            var current_demanded: Views.Binding(.demanded) = undefined;
+            var previous_settled: Views.Binding("settled") = undefined;
+            var current_settled: Views.Binding("settled") = undefined;
+            var previous_demanded: Views.Binding("demanded") = undefined;
+            var current_demanded: Views.Binding("demanded") = undefined;
             const storage = ctx.summaries.storage.?;
 
             const input: Input = .{

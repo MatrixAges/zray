@@ -5,21 +5,13 @@ export enum Kind {
     OptionalViews
 }
 
-export type Column = {
-    offset: u64,
-    kind: Kind,
-    width: u64,
-    mask: u64
-}
-
-export type Columns = {
-    offsets: u64[],
-    kinds: Kind[],
-    widths: u64[],
-    masks: u64[]
-}
-
 export type Pair = {
     left: u8[],
     right: u8[]
+}
+
+export type Column = Pair & {
+    kind: Kind,
+    width: u64,
+    mask: u64
 }

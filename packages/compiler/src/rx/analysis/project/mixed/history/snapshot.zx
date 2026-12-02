@@ -1,6 +1,6 @@
-import memory from "memory"
+import { word_bytes } from "./table_layout"
 
-import type { Layout, Tables } from "./table_layout"
+import type { Tables } from "./table_layout"
 
 export type Extent = {
     functions: u64,
@@ -11,44 +11,32 @@ export type Extent = {
 
 export type Input = {
     tables: Tables,
-    layout: Layout,
     extent: Extent
 }
 
 export type Output = u64[]
 
 export default function (in: Input): Output {
-    const { tables, layout, extent } = in
+    const { types, origins } = in.tables
+    const { extent } = in
 
-    const counts: u64[] = []
-
-    const captured = loop(counts, {
-        while: values => values.length < layout.types.length + layout.origins.length,
-        next: values => {
-            const slot = values.length
-            const types = slot < layout.types.length
-            const column = match {
-                types => layout.types[slot],
-                _ => layout.origins[slot - layout.types.length]
-            }
-
-            const count = memory.listLength({
-                bytes: types ? tables.types : tables.origins,
-                count: 1,
-                list_offset: column.offset,
-                list_stride: 0,
-                offset: 0,
-                stride: column.width
-            }, 0)
-
-            values = values.push(count)[0]
-        }
-    })
-
-    return captured.concat([
+    return [
+        types.kinds.length,
+        types.first.length / word_bytes,
+        types.second.length / word_bytes,
+        types.labels.length,
+        types.children.length / word_bytes,
+        types.field_types.length / word_bytes,
+        types.field_names.length,
+        types.names.length,
+        origins.ids.length / word_bytes,
+        origins.kinds.length,
+        origins.owners.length,
+        origins.members.length,
+        origins.names.length,
         extent.functions,
         extent.native_modules,
         extent.initializers,
         extent.libraries
-    ])[0]
+    ]
 }

@@ -1,90 +1,53 @@
 <Module>
     <Type from="model" as="Program" />
+    <Type from="../../contracts/apply" as="Contracts" />
 
     <Args in={Program.Entry} out={Program.Verification} />
 
-    <Store from="execution" as="program" />
+    <Store from="../../graph/workflow/definitions" as="graph" />
 
-    <If on={$in.type_only || $in.stores != 0}>
-        <Return
-            value={{
-                diagnostic: {
-                    message:
-                        "verification requires an executable pure function without Store capabilities",
-                    unsupported: true
-                }
+    <Call
+        module="../../contracts/run"
+        in={{
+            input: $in.argument,
+            kinds: $in.body.scope.contract_kinds,
+            mode: Contracts.Mode.Entry,
+            path: $in.body.path,
+            violations: $in.body.violations
+        }}
+    />
+
+    <Task name="preconditions" out={$ctx.progress}>
+        <Call
+            fn="progress"
+            in={{
+                flow: $ctx.run,
+                table: $store.graph.table
             }}
         />
-    </If>
-
-    <Call
-        fn="../parameter/root"
-        in={{
-            types: $in.types,
-            type_id: $in.input,
-            proof: true
-        }}
-    />
-
-    <If on={$ctx.root.diagnostic != null}>
-        <Return
-            value={{
-                diagnostic: {
-                    message: $ctx.root.diagnostic,
-                    unsupported: true
-                }
-            }}
-        />
-    </If>
-
-    <Call
-        fn="operation"
-        in={{
-            step: Program.Step.PublishParameter,
-            parameters: $ctx.root.plan
-        }}
-        setter={[$store.program.operation]}
-    />
-
-    <Call
-        fn="operation"
-        in={{
-            step: Program.Step.EntryPreconditions
-        }}
-        setter={[$store.program.operation]}
-    />
-
-    <Call fn="progress" in={$store.program.operation} />
+    </Task>
 
     <Call
         module="body"
         in={{
             entry: $in,
-            flow: $ctx.progress.pick([
-                "path",
-                "violations"
-            ])
+            flow: $ctx.run
         }}
     />
 
-    <If on={$ctx.progress.definitions != null && $ctx.body.definitions != null}>
+    <If on={$ctx.body != null}>
         <Call
-            module="../../query/build"
+            fn="progress"
             in={{
-                precondition: $ctx.progress.path,
-                precondition_count: $ctx.progress.definition_count,
-                table: $ctx.body.definitions,
-                violations: $ctx.body.violations,
-                declarations: $ctx.root.plan.declarations
+                flow: $ctx.body,
+                table: $store.graph.table,
+                prior: $ctx.task.preconditions
             }}
         />
 
         <Return
             value={{
-                query: {
-                    ...$ctx.build,
-                    inputs: $ctx.root.plan.inputs
-                }
+                proof: $ctx.progress
             }}
         />
     </If>
@@ -92,8 +55,8 @@
     <Return
         value={{
             diagnostic: {
-                message: "symbolic execution did not produce a verification query",
-                unsupported: false
+                message: "verification does not yet model this statement",
+                unsupported: true
             }
         }}
     />

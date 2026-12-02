@@ -4,6 +4,19 @@
     <Args in={Check.Exchange} out={Check.Step} />
 
     <If on={$in.phase == Check.Phase.FunctionSources}>
+        <If on={$in.function_error != null && $in.path != null}>
+            <Return
+                value={{
+                    phase: Check.Phase.Done,
+                    result: {
+                        valid: false,
+                        diagnostic:
+                            `${$in.path}: source loading: ${$in.function_error}\n`
+                    }
+                }}
+            />
+        </If>
+
         <If on={$in.has_rx == null}>
             <Return
                 value={{
@@ -60,14 +73,12 @@
             <Return value={$ctx.check_types} />
         </If>
 
-        <Call fn="deferred_source" in={$in.signatures.deferred} />
-
-        <If on={$ctx.deferred_source != null}>
+        <If on={$in.signatures.delegate != null}>
             <If on={$in.root != null && $in.path != null && $in.check != null}>
                 <Call
                     fn="has_delegate"
                     in={{
-                        delegate: $ctx.deferred_source,
+                        delegate: $in.signatures.delegate,
                         root: $in.root,
                         module_paths: $in.check.roots
                     }}

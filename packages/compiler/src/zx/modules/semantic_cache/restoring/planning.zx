@@ -1,0 +1,68 @@
+import type { Table } from "core/type_table/model"
+import type { Input as Restore } from "./model"
+import type { Request as Output } from "./preflight/model"
+import type { Body } from "./publication/model"
+
+export type Input = Restore.Pick("cached", "destination", "target") & {
+    body?: Body
+    empty: Table
+}
+
+export default function (in: Input): Output {
+    const { cached, destination, target, body } = in
+
+    const previous = cached.module
+    const current = destination.module
+
+    return {
+        preflight: {
+            verified_native: destination.verified_native,
+            dependencies: {
+                previous: previous.dependencies,
+                current: current.dependencies
+            }
+        },
+        types: {
+            merge: {
+                source: previous.types,
+                origins: previous.origins,
+                names: cached.origin_names,
+                base_origins: current.origins
+            },
+            current_types: current.types,
+            scalar_types: target.scalars,
+            empty: in.empty,
+            current_constants: current.constants,
+            cached_constants: previous.constants,
+            cached_exports: cached.exports,
+            scalar_count: target.scalars.kinds.length,
+            maximum_count: target.maximum_count,
+            decoded: cached.decoded
+        },
+        rebind: {
+            aliases: {
+                previous: previous.aliases,
+                current: current.aliases
+            },
+            modules: {
+                previous: previous.modules,
+                current: current.modules
+            },
+            bindings: {
+                previous: previous.bindings,
+                current: current.bindings
+            },
+            members: {
+                previous: previous.members,
+                current: current.members
+            },
+            signatures: {
+                previous: previous.signatures,
+                current: current.signatures
+            },
+            has_body: body != null,
+            linked_count: current.signatures.files.length
+        },
+        body
+    }
+}

@@ -64,52 +64,34 @@ fn diagnostic(message: []const u8) zx.Diagnostic {
 }
 
 fn publish(comptime Graph: type, allocator: std.mem.Allocator, graph: anytype) std.mem.Allocator.Error!Graph {
+    const publication = @import("generated_publish_hardware_graph");
+
+    const published = publication.executeIn(allocator, graph) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
     const node = GraphView.GraphNode;
     const Node = if (Graph == Circuit) node.Row else ir.Node;
-    const nodes = try allocator.alloc(Node, graph.nodes.len);
-    var previous_file: []const u8 = &.{};
-    var owned_file: []const u8 = &.{};
+    const nodes = try allocator.alloc(Node, published.nodes.len);
 
-    for (graph.nodes, nodes) |row, *result| {
-        const origin: ?ir.Origin = if (row.origin) |location| loc: {
-            if (previous_file.ptr != location.file.ptr or previous_file.len != location.file.len) {
-                owned_file = try allocator.dupe(u8, location.file);
-                previous_file = location.file;
-            }
-
-            break :loc .{ .file_name = owned_file, .span = .{
-                .start = @intCast(location.span.start),
-                .end = @intCast(location.span.end),
-            } };
-        } else null;
-
+    for (published.nodes, nodes) |row, *result| {
         const value = zx.columns.view(node.Node, row.node);
+
+        const origin: ?ir.Origin = if (row.origin) |location| .{
+            .file_name = location.file_name,
+            .span = .{ .start = @intCast(location.span.start), .end = @intCast(location.span.end) },
+        } else null;
 
         result.* = if (Graph == Circuit) .{ .node = value, .origin = origin } else node.legacy(&value, origin);
     }
 
     return .{
         .nodes = nodes,
-        .inputs = try ports(allocator, graph.inputs),
-        .outputs = try ports(allocator, graph.outputs),
-        .safe = @fromBackingInt(graph.safe),
+        .inputs = try zx.columns.bridge([]const ir.Port, allocator, published.inputs),
+        .outputs = try zx.columns.bridge([]const ir.Port, allocator, published.outputs),
+        .safe = @fromBackingInt(published.safe),
     };
-}
-
-fn ports(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]const ir.Port {
-    const result = try allocator.alloc(ir.Port, rows.len);
-
-    for (rows, result) |row, *port| {
-        port.* = .{
-            .name = try allocator.dupe(u8, row.name),
-            .path = try allocator.dupe(u8, row.path),
-            .sort = zx.columns.view(ir.Sort, row.sort),
-            .signed = row.signed,
-            .node = @fromBackingInt(row.node),
-        };
-    }
-
-    return result;
 }
 
 pub const ir = struct {

@@ -1,0 +1,20 @@
+import { Step } from "./operation"
+
+export type Input = u32
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.emission.operation = {
+        step: Step.OpenView,
+        queued_ids: [],
+        queued_forms: [],
+        uses_parallel: false,
+        comparisons: [],
+        scalars: [],
+        named: false,
+        view_return_type: in
+    }
+}

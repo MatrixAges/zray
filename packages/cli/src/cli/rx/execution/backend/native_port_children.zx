@@ -1,0 +1,27 @@
+import integers from "std:integer"
+
+export type Input = {
+    ids: u32[],
+    first: u64,
+    length: u64,
+    marked: bool[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { ids, first, length, marked } = in
+
+    return loop({
+        index: first,
+        found: false
+    }, {
+        while: state => !state.found && state.index < first + length,
+        next: state => {
+            state.found = marked[integers.widen(ids[state.index])]
+            state.index += 1
+        },
+        return: state => state.found
+    })
+}
+

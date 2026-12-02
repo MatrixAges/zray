@@ -1,11 +1,17 @@
 export type Input = {
     path: string,
-    operation: string,
+    operation?: string,
     reason: string
 }
 
 export type Output = string
 
 export default function (in: Input): Output {
-    return `${in.path}: ${in.operation}: ${in.reason}\n`
+    const { path, operation, reason } = in
+
+    if (operation == null) {
+        return `${path}: ${reason}\n`
+    }
+
+    return `${path}: ${operation}: ${reason}\n`
 }

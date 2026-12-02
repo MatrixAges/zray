@@ -92,7 +92,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
                 response.nonce = &nonce;
             },
             .PrepareApplication => response.message = try driver.prepareApplication(&state, request.launch_path.?, request.argv.?),
-            .StopApplication => response.message = try driver.stopApplication(&state, request.report_exit orelse false),
+            .StopApplication => response.message = try driver.stopApplication(arena.allocator(), &state, request.report_exit orelse false),
             .StartApplication => response.message = try driver.startApplication(&state),
             .Flush => try driver.flush(&state),
             .Release => driver.releaseTurn(&state),

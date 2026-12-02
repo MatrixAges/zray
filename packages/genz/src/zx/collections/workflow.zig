@@ -53,9 +53,9 @@ pub fn run(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only
     const Loop = std.meta.Child(std.meta.Child(@FieldType(Input, "loop_fields")));
 
     const loop: Loop = if (self.loop_fields) |fields| .{
-        .type_id = @backingInt(fields.type_id),
-        .seed = @backingInt(fields.seed),
-        .capacity = if (fields.capacity) |limit| &.{ .operation = @backingInt(limit.operation), .source = limit.source } else null,
+        .type_id = fields.type_id,
+        .seed = fields.seed,
+        .capacity = if (fields.capacity) |limit| &.{ .operation = limit.operation, .source = limit.source } else null,
     } else undefined;
 
     const ast_writer = publication.Writer.init(self);

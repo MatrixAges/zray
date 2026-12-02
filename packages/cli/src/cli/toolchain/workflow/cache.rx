@@ -1,34 +1,9 @@
 <Module>
     <Type from="model" as="Toolchain" />
-    <Type from="../cache/model" as="CacheRoot" />
 
     <Args in={Toolchain.Input} out={Toolchain.CacheOutput} />
 
     <Call fn="../cache/root" in={$in.cache_config} />
-
-    <If on={$ctx.root.status == CacheRoot.Status.InvalidZxcCacheDirectory}>
-        <Return
-            value={{
-                status: Toolchain.Status.InvalidZxcCacheDirectory
-            }}
-        />
-    </If>
-
-    <If on={$ctx.root.status == CacheRoot.Status.MissingUserCacheDirectory}>
-        <Return
-            value={{
-                status: Toolchain.Status.MissingUserCacheDirectory
-            }}
-        />
-    </If>
-
-    <If on={$ctx.root.status == CacheRoot.Status.InvalidUserCacheDirectory}>
-        <Return
-            value={{
-                status: Toolchain.Status.InvalidUserCacheDirectory
-            }}
-        />
-    </If>
 
     <If on={$ctx.root.path != null}>
         <Call
@@ -69,13 +44,11 @@
                 }
             }}
         />
-
-        <Else>
-            <Return
-                value={{
-                    status: Toolchain.Status.MissingUserCacheDirectory
-                }}
-            />
-        </Else>
     </If>
+
+    <Return
+        value={{
+            status: $ctx.root.status
+        }}
+    />
 </Module>

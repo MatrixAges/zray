@@ -1,3 +1,4 @@
+import type { Input as Purity } from "../../../zx/ir/canonical/program_purity"
 import type { Input as Selection, Output as Layout } from "../task_captures/layout/model"
 
 export type CaptureInput = Selection.Omit("count") & {
@@ -9,10 +10,11 @@ export enum Step {
     Bind,
     RejectCapture,
     ReadCaptures,
-    CheckCalls,
+    CheckCall,
     Capture,
     Lower,
     CheckProgram,
+    RejectEffects,
     Ownership,
     Validate,
     Argument,
@@ -30,6 +32,13 @@ export type Command = {
 
 export type Effect = Command & {
     result_row: u64,
+    call_count: u64,
     id: u32,
     capture?: CaptureInput
+    purity?: Purity
+}
+
+export type CallScan = {
+    row: u64,
+    count: u64
 }

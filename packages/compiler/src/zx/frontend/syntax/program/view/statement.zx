@@ -1,0 +1,114 @@
+import encoding from "std:encoding"
+
+import { StatementKind } from "../../../parser/body/model"
+import { Operator } from "../../../parser/expressions/prepare/model"
+
+import type { Statement } from "../../../parser/body/model"
+
+export enum Kind {
+    evaluate,
+    state_update,
+    constant,
+    destructure,
+    branch,
+    switch_stmt,
+    store_set,
+    result
+}
+
+export type Input = {
+    source: string,
+    node: Statement
+}
+
+export type Output = {
+    kind: Kind,
+    text?: string,
+    evaluate?: u64,
+    result?: u64,
+    state_update?: {
+        target: u64,
+        value: u64,
+        operator?: Operator
+    },
+    constant?: {
+        annotation?: u64,
+        value: u64
+    },
+    destructure?: {
+        pattern?: u64,
+        value: u64
+    },
+    branch?: {
+        condition: u64,
+        yes: u64,
+        no?: u64
+    },
+    switch_stmt?: {
+        subject: u64
+    },
+    store_set?: {
+        target: u64,
+        value: u64
+    }
+}
+
+export default function (in: Input): Output {
+    const { node, source } = in
+    const { first, second, third, name, operator } = node
+
+    return match node.kind {
+        StatementKind.Constant => {
+            kind: Kind.constant,
+            text: encoding.sliceBytes(source, name.start, name.end),
+            constant: {
+                annotation: node.annotation == 0 ? null : node.annotation - 1,
+                value: first
+            }
+        },
+        StatementKind.Destructure => {
+            kind: Kind.destructure,
+            destructure: {
+                pattern: second == 0 ? null : second - 1,
+                value: first
+            }
+        },
+        StatementKind.Result => {
+            kind: Kind.result,
+            result: first == 0 ? null : first - 1
+        },
+        StatementKind.Branch => {
+            kind: Kind.branch,
+            branch: {
+                condition: first,
+                yes: second,
+                no: third == 0 ? null : third - 1
+            }
+        },
+        StatementKind.Switch => {
+            kind: Kind.switch_stmt,
+            switch_stmt: {
+                subject: first
+            }
+        },
+        StatementKind.StoreSet => {
+            kind: Kind.store_set,
+            store_set: {
+                target: first,
+                value: second
+            }
+        },
+        StatementKind.Evaluate => {
+            kind: Kind.evaluate,
+            evaluate: first
+        },
+        _ => {
+            kind: Kind.state_update,
+            state_update: {
+                target: first,
+                value: second,
+                operator: operator == Operator.None ? null : operator
+            }
+        }
+    }
+}

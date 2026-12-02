@@ -1,7 +1,8 @@
-import { AstPayloadOwnership, publishAstRows } from "ast_rows"
+import { AstPayloadOwnership } from "ast_rows"
 
 import emptyExpressions from "../../ast/expressions/empty"
 import emptyForms from "../../ast/expressions/forms/empty"
+import publishAstRows from "../../ast/rows/publish"
 
 import type { AstWriter } from "ast_rows"
 import type { Output as Emission } from "./model"
@@ -14,7 +15,7 @@ export default function (in: Input): Output {
     const [writer, emission] = in
     const { nodes } = emission
 
-    const published = publishAstRows(
+    const published = publishAstRows([
         writer,
         {
             expression: {
@@ -48,7 +49,7 @@ export default function (in: Input): Output {
                 }
             }
         }
-    )
+    ])
 
     return emission.root
 }

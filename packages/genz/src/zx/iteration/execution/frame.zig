@@ -6,13 +6,22 @@ const Lower = @import("../../lower.zig");
 const Context = @import("../../iteration_value/root.zig");
 const Consumer = @import("../../iteration_consumer.zig").Consumer;
 const SeedParameters = @import("../parameters_seed.zig");
-const Fields = @import("../fields/root.zig");
 const Mode = @import("../../iteration.zig").Mode;
 const state_scope = @import("../../state_value/root.zig").Scope;
 const Represented = @typeInfo(@TypeOf(@import("../../state_value/root.zig").enter)).@"fn".return_type.?;
 const Step = @import("../step_seed.zig");
 const generated = @import("genz_options").generated_analysis;
 pub const Representation = enum { plain, stack, state, deep, dereference, reject };
+
+pub const SeedProjection = struct {
+    states: []const bool,
+    symbols: []const bool,
+    borrowed: []const bool,
+    type_id: ir.TypeId,
+    layout: node.ExpressionId,
+    seed: node.ExpressionId,
+    capacity: ?struct { operation: ir.ExprId, source: u32 } = null,
+};
 
 pub const SeedSelection = struct {
     representation: Representation,
@@ -50,7 +59,7 @@ guard_name: ?[]const u8 = null,
 initial_value: node.ExpressionId = undefined,
 representation: @typeInfo(Represented).error_union.payload = null,
 seed: node.ExpressionId = undefined,
-fields: ?Fields = null,
+fields: if (generated) ?*const @import("../../iteration.zig").Projection else ?SeedProjection = null,
 changed_name: []const u8 = &.{},
 parameters: if (generated) Parameters else ?SeedParameters = if (generated) .{} else null,
 initial_state: node.ExpressionId = undefined,
@@ -85,7 +94,7 @@ pub fn openUpdate(frame: *Self, update: UpdateScope, delayed: bool) void {
     const self = frame.lowering;
 
     frame.step_scope = switch (update) {
-        .Projected => .{ .Projected = state_scope.activate(self, .Projected, .{ .loop_fields = &frame.fields.? }) },
+        .Projected => .{ .Projected = state_scope.activate(self, .Projected, .{ .loop_fields = if (generated) frame.fields.? else &frame.fields.? }) },
         .Ordinary => .{ .Ordinary = state_scope.activate(self, .Deferred, .{ .deferred_lists = delayed }) },
         .None => unreachable,
     };
@@ -234,7 +243,7 @@ pub const Preparation = struct {
         return name;
     }
     pub fn prepareLoopFields(frame: *Frame) Error!void {
-        frame.fields = try @import("../fields/root.zig").Preparation.prepare(frame.lowering, frame.iteration, frame.type_id, &frame.body, frame.seed);
+        frame.fields = try @import("../fields/prepare_seed.zig").prepare(frame.lowering, frame.iteration, frame.type_id, &frame.body, frame.seed);
     }
 
     pub fn openLoopParameters(frame: *Frame) Error!void {

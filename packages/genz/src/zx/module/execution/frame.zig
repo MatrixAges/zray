@@ -5,6 +5,8 @@ const Lower = @import("../../lower.zig");
 const publication = @import("../../../node/blocks.zig").DeclarationSequence;
 const Stored = @import("../../../node/stored.zig").Declarations;
 const Requests = @import("../../functions/requests.zig");
+const Body = @import("../../functions/body.zig");
+const Adapter = @import("../../functions/adapter.zig");
 const Auxiliary = @import("../../auxiliary.zig");
 const generated = @import("genz_options").generated_analysis;
 const Self = @This();
@@ -65,7 +67,7 @@ pub fn execute(self: *Self, comptime entry: type, input: entry.Input) Lower.Erro
 
 pub fn run(self: *Self, comptime entry: type, input: entry.Input) Lower.Error!entry.Output {
     const State = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
-    var receipt = std.mem.zeroInit(std.meta.Child(State), .{ .request = .Done });
+    var receipt = std.mem.zeroes(std.meta.Child(State));
     var state: State = &receipt;
     var scratch = std.heap.ArenaAllocator.init(self.lowering.workspace);
     var buffer: [512]u8 = undefined;
@@ -73,31 +75,37 @@ pub fn run(self: *Self, comptime entry: type, input: entry.Input) Lower.Error!en
 
     defer scratch.deinit();
 
-    var host: Delivery(State) = .{ .frame = self, .receipt = &receipt, .store_0 = &state, .temporary = memory.allocator() };
+    var host: Delivery(State) = .{ .frame = self, .receipt = &receipt, .store_0 = &state, .body_scratch = std.heap.ArenaAllocator.init(self.lowering.workspace) };
 
+    defer host.body_scratch.deinit();
     defer if (host.view_scope) |scope| scope.restore();
 
     return entry.executeIn(memory.allocator(), input, &host) catch |err| return @import("../../construction/publication.zig").failure(err);
 }
 
 fn Delivery(comptime State: type) type {
-    const emission = @import("emission.zig");
     const failure = @import("../../construction/publication.zig").failure;
     const requests = RequestDelivery;
     const signatures = @import("../../modules/signature.zig");
-    const public_entry = @import("../../entry.zig").Emission;
+    const state_value = @import("../../state_value/root.zig");
+    const Record = std.meta.Child(State);
     const Signature = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(State), "signature")).optional.child);
     const Prototypes = std.meta.Child(@typeInfo(@FieldType(Signature, "prototypes")).optional.child);
-    const Wrapper = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(State), "wrapper")));
+    const View = std.meta.Child(std.meta.Child(@FieldType(Record, "view")));
+    const Adapt = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(State), "adapter")).optional.child);
 
     return struct {
         frame: *Self,
         receipt: *std.meta.Child(State),
         store_0: *State,
-        temporary: std.mem.Allocator,
-        view_scope: public_entry.ViewScope = null,
+        body_scratch: std.heap.ArenaAllocator,
+        view_scope: ?state_value.Scope.Frame(.Represented) = null,
+        view: View = undefined,
         prototypes: signatures.Buffers(Prototypes) = undefined,
         signature: Signature = undefined,
+        adapter: Adapt = undefined,
+        eligibility: std.meta.Child(@FieldType(Adapt, "eligibility")) = undefined,
+        argument: std.meta.Child(@FieldType(Adapt, "argument")) = undefined,
         pub fn commit(host: *@This(), pending: anytype) Lower.Error!void {
             const frame = host.frame;
 
@@ -113,11 +121,11 @@ fn Delivery(comptime State: type) type {
             var receipt = operation.*;
 
             switch (operation.step.?) {
-                .Types => try emission.emitModuleTypes(frame),
+                .Types => try @import("../../types.zig").lower(frame.lowering, &frame.output, false),
                 .SignaturePrototype => {
                     const selected = receipt.signature.?;
-
-                    host.signature = .{ .row = selected.row, .prototypes = try host.prototypes.read(frame.lowering, selected.row) };
+                    _ = host.body_scratch.reset(.retain_capacity);
+                    host.signature = .{ .row = selected.row, .prototypes = try host.prototypes.read(frame.lowering, host.body_scratch.allocator(), selected.row) };
                     receipt.signature = &host.signature;
                 },
                 .Declarations => {
@@ -130,7 +138,37 @@ fn Delivery(comptime State: type) type {
 
                     receipt.declarations = null;
                 },
-                .Entry => receipt.wrapper = try public_entry.body(Wrapper, frame.lowering, &frame.output, host.temporary, &host.view_scope, operation.public_body.?),
+                .Body => {
+                    _ = host.body_scratch.reset(.retain_capacity);
+
+                    const request = operation.body_request.?;
+                    const lowering = if (request.requested) &frame.requests.?.selected else frame.lowering;
+                    const temporary = host.body_scratch.allocator();
+                    const prior = lowering.public_value_output;
+                    lowering.public_value_output = request.public_value_output;
+                    defer lowering.public_value_output = prior;
+
+                    const body = if (request.adapter_id) |id|
+                        try Adapter.lower(lowering, temporary, frame.function.?, @fromBackingInt(id))
+                    else
+                        try Body.run(lowering, temporary, .{
+                            .name = request.name,
+                            .exported = request.exported,
+                            .aggregate = request.aggregate,
+                        });
+
+                    const Result = @typeInfo(@FieldType(Record, "body")).optional.child;
+
+                    receipt.body = zx.columns.pointer(Result, body);
+                },
+                .OpenView => {
+                    const lowering = frame.lowering;
+                    host.view_scope = try state_value.enter(lowering);
+                    @import("../../functions/context.zig").reset(lowering, .StateView);
+                    const errors = lowering.builder.nodes.get(@fromBackingInt(operation.view_return_type.?)).error_union;
+                    host.view = .{ .errors = errors.errors, .inferred = errors.inferred };
+                    receipt.view = &host.view;
+                },
                 .ViewReferences => {
                     receipt.references = frame.lowering.reference_storage.items;
 
@@ -153,23 +191,24 @@ fn Delivery(comptime State: type) type {
                     frame.lowering.local_regular_function = operation.step.? == .OpenFunction;
 
                     try openFunctionModule(frame);
+
+                    if (frame.lowering.local_regular_function) {
+                        Adapter.facts(frame.lowering, frame.function.?, &host.adapter, &host.eligibility, &host.argument);
+
+                        receipt.adapter = &host.adapter;
+                    }
                 },
                 .OpenNative => {
                     frame.lowering.local_regular_function = true;
 
                     openNativeFunctionModule(frame);
                 },
-                .RegularBody => try emitFunctionModuleBody(frame, .Regular),
-                .ValueBody => try emitFunctionModuleBody(frame, .Value),
-                .TakeRequest => {
-                    const form = requests.takeModuleFunction(frame);
-
-                    receipt.request = @fromBackingInt(@backingInt(form));
-                    receipt.request_id = if (form != .Done) @backingInt(frame.requests.?.current.id) else null;
+                .ReadRequests => {
+                    const queue = &frame.requests.?.queue.state;
+                    receipt.queued_ids = queue.ids.items;
+                    receipt.queued_forms = zx.columns.slice(@FieldType(Record, "queued_forms"), queue.forms.items);
                 },
-                .RequestedOpen => try requests.openRequestedFunction(frame, operation.function_name.?),
-                .RequestedRegular => try requests.emitRequestedBody(frame, operation.function_name.?, false),
-                .RequestedValue => try requests.emitRequestedBody(frame, operation.function_name.?, true),
+                .RequestedOpen => try requests.openRequestedFunction(frame, @fromBackingInt(operation.requested_id.?), operation.function_name.?),
                 .RequestedPublish => requests.publishRequestedFunction(frame),
             }
 
@@ -336,7 +375,7 @@ fn seedFunction(frame: *Frame, form: Form) Lower.Error!void {
     try emission.suffixSeed(frame);
 }
 
-pub fn emitFunctionModuleBody(frame: *Frame, form: Form) Lower.Error!void {
+fn emitFunctionModuleBody(frame: *Frame, form: Form) Lower.Error!void {
     const self = frame.lowering;
     const id = frame.function.?;
 
@@ -347,7 +386,7 @@ pub fn emitFunctionModuleBody(frame: *Frame, form: Form) Lower.Error!void {
 
             break :native try @import("../../external_seed.zig").lower(self, &signature, index);
         },
-        .Regular => if (try @import("../../functions/adapter.zig").build(self, id)) |adapter| adapter else try self.function("call", false),
+        .Regular => if (try Adapter.build(self, id)) |adapter| adapter else try self.function("call", false),
         .Value => try self.functionValue("callValue"),
         .RegularAndValue => unreachable,
     };
@@ -380,11 +419,10 @@ pub const RequestDelivery = struct {
         try frame.output.append(lowering.allocator, try @import("../../external_seed.zig").lower(lowering, &signature, index));
     }
 
-    fn openRequestedFunction(frame: *Frame, pending_name: []const u8) Error!void {
+    fn openRequestedFunction(frame: *Frame, id: ir.FunctionId, pending_name: []const u8) Error!void {
         const state = frame.requests.?;
         const self = frame.lowering;
         const helper = &state.selected;
-        const id = state.current.id;
         helper.* = if (generated) scope.inherit(self, .Function) else self.*;
 
         try helper.selectFunction(id);
@@ -440,8 +478,7 @@ pub const RequestDelivery = struct {
                     const owner = frame.lowering.allocator;
                     const pending_name = try std.fmt.allocPrint(owner, "zx_pending_{d}", .{@backingInt(id)});
 
-                    try openRequestedFunction(frame, pending_name);
-
+                    try openRequestedFunction(frame, id, pending_name);
                     if (form == .FirstRegular or form == .FirstValue) try emitRequestedStore(frame);
 
                     const value = form == .Value or form == .FirstValue;

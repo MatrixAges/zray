@@ -1,4 +1,3 @@
-import rowList from "core/column_view/row_list"
 import { borrowU8Range } from "memory"
 import { sameBorrowedBytes } from "memory/columns"
 
@@ -7,10 +6,10 @@ import ids from "./ids"
 import { Kind } from "./model"
 import optionalViews from "./optional_views"
 
-import type { Column, Pair } from "./model"
+import type { Column } from "./model"
 import type { Window } from "./window"
 
-export type Input = Pair & {
+export type Input = {
     column: Column,
     window: Window
 }
@@ -19,21 +18,10 @@ export type Output = u64
 
 export default function (in: Input): Output {
     const { column, window } = in
-    const { offset, width } = column
 
-    const length = window.end * width
-
-    const left = borrowU8Range(rowList({
-        row: in.left,
-        offset,
-        width
-    }), 0, length)
-
-    const right = borrowU8Range(rowList({
-        row: in.right,
-        offset,
-        width
-    }), 0, length)
+    const length = window.end * column.width
+    const left = borrowU8Range(column.left, 0, length)
+    const right = borrowU8Range(column.right, 0, length)
 
     if (sameBorrowedBytes(left, right)) {
         return window.end

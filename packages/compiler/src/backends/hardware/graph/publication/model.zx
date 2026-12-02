@@ -1,0 +1,19 @@
+import type { Node } from "hardware_graph_host"
+import type { Port } from "../../construction/workflow/model"
+import type { NodeOrigin } from "../../terms/parse/model"
+
+export type Origin = NodeOrigin.Omit("file") & {
+    file_name: string
+}
+
+export type Row = {
+    node: Node,
+    origin?: Origin
+}
+
+export type Output = {
+    nodes: Row[],
+    inputs: Port[],
+    outputs: Port[],
+    safe: u32
+}

@@ -15,14 +15,6 @@ pub const Bound = struct {
 pub const Target = struct {
     binding: *Bound,
     export_row: *const compiled.Export,
-    pub fn ports(self: Target) frontend.project.signature_project.Ports {
-        const function = @backingInt(self.export_row.function.?);
-
-        return .{
-            .input_type = @fromBackingInt(self.binding.functions.input_types.items[function]),
-            .output_type = @fromBackingInt(self.binding.functions.output_types.items[function]),
-        };
-    }
     pub fn validate(self: Target, backing: std.mem.Allocator, context: *const frontend.Context, offset: usize, verified_prefix: bool) Error!?zx.Diagnostic {
         var temporary = std.heap.ArenaAllocator.init(backing);
 
@@ -132,41 +124,25 @@ pub const Rejection = struct { code: []const u8, message: []const u8 };
 const rule = @import("generated_rx_compiled_admission");
 const Admission = @typeInfo(@TypeOf(rule.executeValue(undefined, undefined))).error_union.payload;
 
-pub const Status = @FieldType(Admission, "status");
-
 pub fn reject(function: ?ir.FunctionId, functions: *const ir.FunctionStorage, setter: bool) ?Rejection {
-    const inspected = admit(facts(std.meta.Child(rule.Input), function, functions, setter));
+    const Facts = std.meta.Child(rule.Input);
+    const Member = std.meta.Child(std.meta.Child(@FieldType(Facts, "member")));
+    const member = if (function) |id| bindMember(Member, id, functions) else undefined;
+    var bytes: [256]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&bytes);
+    const input: Facts = .{ .member = if (function != null) &member else null, .setter = setter };
+    const inspected: Admission = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
 
     return if (inspected.message) |message| .{ .code = inspected.code, .message = message } else null;
 }
 
-pub fn rejection(kind: Status) Rejection {
-    const inspected = admit(.{
-        .failure = kind,
-        .executable = false,
-        .setter = false,
-        .has_stores = false,
-        .orchestration = false,
-    });
-
-    return .{ .code = inspected.code, .message = inspected.message.? };
-}
-
-pub fn facts(comptime Facts: type, function: ?ir.FunctionId, functions: *const ir.FunctionStorage, setter: bool) Facts {
-    const row = if (function) |id| @backingInt(id) else null;
+pub fn bindMember(comptime Member: type, function: ir.FunctionId, functions: *const ir.FunctionStorage) Member {
+    const row = @backingInt(function);
 
     return .{
-        .failure = null,
-        .executable = function != null,
-        .setter = setter,
-        .has_stores = if (row) |index| functions.stores.items[index].count() != 0 else false,
-        .orchestration = if (row) |index| functions.store_modes.items[index] == .orchestration else false,
+        .input_type = functions.input_types.items[row],
+        .output_type = functions.output_types.items[row],
+        .store_count = functions.stores.items[row].count(),
+        .store_mode = @fromBackingInt(@backingInt(functions.store_modes.items[row])),
     };
-}
-
-fn admit(input: std.meta.Child(rule.Input)) Admission {
-    var bytes: [256]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&bytes);
-
-    return zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
 }

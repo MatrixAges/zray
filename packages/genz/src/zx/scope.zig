@@ -202,7 +202,7 @@ pub const GeneratedScope = struct {
             .symbol_types = lowering.program.symbols.types,
             .loop_fields = if (lowering.loop_fields) |fields| &.{
                 .symbols = fields.symbols,
-                .layout = @backingInt(fields.layout),
+                .layout = fields.layout,
             } else null,
         };
 

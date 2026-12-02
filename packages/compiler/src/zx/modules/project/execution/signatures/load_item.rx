@@ -3,9 +3,19 @@
 
     <Args in={Signatures.Cursor} out={Signatures.Cursor} />
 
-    <Store from="batch" as="batch" />
+    <Call
+        module="../load"
+        in={{
+            states: $in.states,
+            row: $in.rows[$in.index],
+            depth: 0
+        }}
+    />
 
-    <Call fn="load_item" in={$in} setter={[$store.batch.item]} />
-
-    <Return value={$ctx.load_item} />
+    <Return
+        value={{
+            ...$in,
+            index: $in.index + 1
+        }}
+    />
 </Module>

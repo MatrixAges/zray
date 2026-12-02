@@ -72,8 +72,10 @@ export default function (in: Input): Output {
                         ))
 
                     current.references = current.references.push({
-                        start: span.start,
-                        end: tokens[index + 3].span.end,
+                        span: {
+                            start: span.start,
+                            end: tokens[index + 3].span.end
+                        },
                         path
                     })[0]
                     current.index += 3

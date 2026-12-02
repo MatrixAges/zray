@@ -1,0 +1,17 @@
+import { Step } from "./effect"
+
+import type { CallScan as Input } from "./effect"
+
+export type Output = void
+
+export default function (in: Input, {
+    $store
+}): Output {
+    $store.task.effect = {
+        step: Step.CheckCall,
+        row: in.row,
+        call_count: 0,
+        result_row: 0,
+        id: 0
+    }
+}

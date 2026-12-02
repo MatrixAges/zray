@@ -3,7 +3,7 @@ import type { Output as Rebuilt } from "../apply"
 import type { Input as Publication } from "./model"
 
 export type Input = {
-    program: Program.Pick("functions", "symbols"),
+    program: Program.Pick("functions", "symbols", "expressions", "control", "root"),
     rebuilt: Rebuilt
 }
 
@@ -25,12 +25,9 @@ export default function (in: Input): Output {
             roots: functions.roots
         },
         changes: rebuilt.functions,
-        entry: match {
-            rebuilt.entry != null => {
-                rebuilt: rebuilt.entry,
-                source: program.symbols
-            },
-            _ => null
+        entry: {
+            rebuilt: rebuilt.entry,
+            source: program.omit(["functions"])
         }
     }
 }

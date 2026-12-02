@@ -2,11 +2,11 @@ import integers from "std:integer"
 import {
     AstPayloadOwnership
 } from "ast_rows"
-import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 
 import emptyExpressions from "../../../ast/expressions/empty"
 import { astExpressionCount } from "../../../ast/rows/counts"
+import publishAstRows from "../../../ast/rows/publish"
 import emitUnary from "../../operators/unary"
 import binary from "./binary"
 
@@ -62,7 +62,7 @@ export default function (in: Input): Output {
         operand: value
     })
 
-    const published = publishAstRows(
+    const published = publishAstRows([
         writer,
         {
             expression: {
@@ -73,7 +73,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
     return root
 }

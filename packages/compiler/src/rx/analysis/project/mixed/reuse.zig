@@ -66,14 +66,16 @@ pub fn reuse(self: *Self, state: *State, first: usize, limit: usize) std.mem.All
 pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.mem.Allocator.Error!void {
     const owner = self.record orelse return;
     const rule = @import("generated_rx_mixed_history_record");
-    const views = @import("history/checkpoints.zig");
     const Input = std.meta.Child(rule.Input);
     const Capture = std.meta.Child(@FieldType(Input, "capture"));
     const Analysis = std.meta.Child(std.meta.Child(@FieldType(Input, "analysis")));
     const Surfaces = std.meta.Child(std.meta.Child(@FieldType(Analysis, "surfaces")));
-    var live: views.Live(Capture) = .{ .types = state.types.items.view(), .origins = state.types.origins.items.view() };
-    const capture = live.view(state);
+    const Checkpoint = history.Checkpoint;
+    const Columns = Checkpoint.Tables(std.meta.Child(@FieldType(Capture, "tables")));
+    const live = Columns.init(state.types.items.view(), state.types.origins.items.view());
     const saved = if (self.aligned) self.previous else null;
+    const retained = if (saved) |previous| Columns.init(previous.types, previous.origins) else undefined;
+    const capture: Capture = .{ .tables = &live.view(), .extent = &Checkpoint.extent(std.meta.Child(@FieldType(Capture, "extent")), state) };
     const prefix = self.prefix;
     var sides: [2]std.meta.Child(@FieldType(Surfaces, "left")) = undefined;
     const surface = if (saved) |previous| State.historySurfaces(Surfaces, &state.finished, &previous.finished, index, &sides) else null;
@@ -88,16 +90,16 @@ pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.m
         .capture = &capture,
         .target = &.{ .analyzed = owner.analyzed, .aligned = self.aligned },
         .position = position,
-        .first = self.boundaries[position].functions,
+        .first = self.boundaries[position].words[Checkpoint.function_slot],
         .analysis = if (saved) |previous| &Analysis{
-            .earlier = &.{ .tables = &.{ .types = std.mem.asBytes(&previous.types), .origins = std.mem.asBytes(&previous.origins) }, .words = @ptrCast(&prefix.?.checkpoint_words), .stride = prefix.?.boundaries.stride },
+            .earlier = &.{ .tables = &retained.view(), .words = @ptrCast(&prefix.?.checkpoint_words), .stride = prefix.?.boundaries.stride },
             .dependencies = &.{ .dependencies = prefix.?.dependencies.targets, .redone = self.redone, .first = prefix.?.dependencies.starts[index], .end = prefix.?.dependencies.ends[index] },
             .compiled_dependency = state.graph.modules.items(.compiled_dependency)[index],
             .store = state.graph.sources.at(index) == .store,
             .functions = &@import("frontend").compare_ir.range(std.meta.Child(@FieldType(Analysis, "functions")), &previous.functions, &state.functions, 0, 0),
             .surfaces = if (surface) |*value| value else null,
         } else null,
-    }) catch |err| switch (err) {
+    }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -136,8 +138,6 @@ const HistoryReplay = struct {
     const rule = @import("generated_rx_mixed_history_replay");
     const Window = std.meta.Child(@FieldType(std.meta.Child(rule.Input), "window"));
     pub const ScanHistory = std.meta.Child(@FieldType(Window, "history"));
-    const type_count = @typeInfo(@FieldType(Checkpoint, "types")).array.len;
-    const origin_count = @typeInfo(@FieldType(Checkpoint, "origins")).array.len;
     const function_count = @typeInfo(zx.ir.FunctionStorage).@"struct".field_names.len;
 
     pub const Borrowed = struct {
@@ -155,7 +155,6 @@ const HistoryReplay = struct {
         pub fn init(self: *Borrowed, state: *State, current: *const History.Frame, previous: *const History.Retained, digests: History.SourceDigests, redone: []const bool) void {
             const graph = &state.graph;
             const edges = graph.source_dependencies.?;
-            const word = @sizeOf(usize);
 
             self.* = .{
                 .dependencies = .{
@@ -185,7 +184,7 @@ const HistoryReplay = struct {
 
             self.boundaries = .{
                 .words = @ptrCast(&self.checkpoint_words),
-                .stride = @sizeOf(Checkpoint) / word,
+                .stride = Checkpoint.stride,
                 .functions_offset = Checkpoint.function_slot,
             };
 
@@ -236,7 +235,7 @@ const HistoryReplay = struct {
                     .sources = &.{ .zx_count = graph.sources.zx_count, .rx_end = graph.sources.rx_end },
                     .history = &prefix.history,
                 },
-                .origin_offset = type_count,
+                .origin_offset = Checkpoint.type_count,
                 .function_columns = function_count,
                 .publication = &.{
                     .available = previous.finished.present,
@@ -254,7 +253,7 @@ const HistoryReplay = struct {
             };
 
             if (result.publication) |publication| {
-                var transfers: [type_count + origin_count + function_count]Transfer.Column = undefined;
+                var transfers: [Checkpoint.function_slot + function_count]Transfer.Column = undefined;
                 const selected = transfers[0..result.ranges.len];
 
                 for (result.ranges, selected) |range, *column| {

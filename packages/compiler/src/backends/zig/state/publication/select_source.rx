@@ -5,9 +5,9 @@
 
     <Store from="cache" as="cache" />
 
-    <If on={$in.cached}>
-        <Call fn="fingerprint" in={$in.key} />
+    <Call fn="fingerprint" in={$in} />
 
+    <If on={$ctx.fingerprint != null}>
         <Call
             fn="request"
             in={{
@@ -22,35 +22,26 @@
         <If on={$ctx.cached_source != null}>
             <Return
                 value={{
-                    action: Publish.Action.Reuse,
                     source: $ctx.cached_source,
                     name: $in.name,
                     imports: $in.key.imports
                 }}
             />
         </If>
-
-        <Call fn="render_imports" in={$in.key.imports} />
-
-        <Return
-            value={{
-                action: Publish.Action.Render,
-                cache_key: $ctx.fingerprint,
-                name: $in.name,
-                imports: $in.key.imports,
-                render_imports: $ctx.render_imports
-            }}
-        />
     </If>
 
     <Call fn="render_imports" in={$in.key.imports} />
 
     <Return
         value={{
-            action: Publish.Action.Render,
+            cache_key: $ctx.fingerprint,
             name: $in.name,
             imports: $in.key.imports,
-            render_imports: $ctx.render_imports
+            render: {
+                ...$in.key,
+                application: $in.key.imports[0],
+                imports: $ctx.render_imports
+            }
         }}
     />
 </Module>

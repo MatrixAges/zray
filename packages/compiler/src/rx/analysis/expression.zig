@@ -18,18 +18,14 @@ pub const Result = struct {
 pub fn checkValues(allocator: std.mem.Allocator, input: anytype, owner: []const u8) std.mem.Allocator.Error!?Diagnostic {
     const node = rx.ast.view(input);
 
+    if (comptime @import("rx_options").generated_graph and @hasDecl(@TypeOf(node), "schemaChildren")) return @import("expression/check.zig").run(allocator, node, owner);
+
     for (0..node.attributeCount()) |index| {
         const attribute = node.schemaAttribute(index);
 
         if (attribute.kind != .expression) continue;
         if (rx.isTypeAttribute(node.name(), attribute.name)) continue;
-
-        var parsed = try Attribute.parse(allocator, attribute, owner);
-
-        defer parsed.deinit();
-
-        if (parsed.diagnostic()) |issue| return diagnostic(attribute, try issue.clone(allocator));
-        if (try Attribute.checkStyle(allocator, &parsed)) |issue| return diagnostic(attribute, try issue.clone(allocator));
+        if (try checkAttribute(allocator, attribute, owner)) |issue| return issue;
     }
 
     var children = node.children();
@@ -39,6 +35,16 @@ pub fn checkValues(allocator: std.mem.Allocator, input: anytype, owner: []const 
     }
 
     return null;
+}
+
+pub fn checkAttribute(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8) std.mem.Allocator.Error!?Diagnostic {
+    var parsed = try Attribute.readInput(allocator, attribute, owner, true);
+
+    defer parsed.deinit();
+
+    const issue = parsed.diagnostic() orelse try Attribute.validate(allocator, &parsed, true) orelse return null;
+
+    return diagnostic(attribute, try issue.clone(allocator));
 }
 
 pub fn compile(allocator: std.mem.Allocator, path: []const u8, attribute: rx.ast.Attribute, options: frontend.expressions.Options) std.mem.Allocator.Error!Result {
@@ -72,34 +78,40 @@ pub fn compileParsed(allocator: std.mem.Allocator, parsed: *const frontend.Expre
     // The expression analyzer publishes its own span columns, even when borrowing types.
     const arena = analyzed.arena.allocator();
 
-    try relocate(arena, attribute, &program.expressions.span_start, &program.expressions.span_end);
-    try relocate(arena, attribute, &program.symbols.span_start, &program.symbols.span_end);
+    try relocate(arena, attribute, &program);
 
     return .{ .arena = analyzed.arena, .value = .{ .ir = program } };
 }
 
-fn relocate(arena: std.mem.Allocator, attribute: rx.ast.Attribute, starts: *[]const u64, ends: *[]const u64) std.mem.Allocator.Error!void {
+fn relocate(arena: std.mem.Allocator, attribute: rx.ast.Attribute, program: *zx.ir.Program) std.mem.Allocator.Error!void {
     if (comptime @import("rx_options").generated_graph) {
         const rule = @import("generated_rx_relocate_expression_spans");
 
-        const result = rule.executeValue(arena, &.{
+        const result = rule.executeIn(arena, &.{
             .raw = attribute.raw_value orelse &.{},
             .decoded = if (attribute.raw_value != null) attribute.value else "",
             .expression = attribute.kind == .expression,
             .start = attribute.value_location.offset,
-            .starts = starts.*,
-            .ends = ends.*,
+            .expressions = &.{ .starts = program.expressions.span_start, .ends = program.expressions.span_end },
+            .symbols = &.{ .starts = program.symbols.span_start, .ends = program.symbols.span_end },
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
 
-        starts.* = result.starts;
-        ends.* = result.ends;
+        program.expressions.span_start = result.expressions.starts;
+        program.expressions.span_end = result.expressions.ends;
+        program.symbols.span_start = result.symbols.starts;
+        program.symbols.span_end = result.symbols.ends;
 
         return;
     }
 
+    try relocateSeed(arena, attribute, &program.expressions.span_start, &program.expressions.span_end);
+    try relocateSeed(arena, attribute, &program.symbols.span_start, &program.symbols.span_end);
+}
+
+fn relocateSeed(arena: std.mem.Allocator, attribute: rx.ast.Attribute, starts: *[]const u64, ends: *[]const u64) std.mem.Allocator.Error!void {
     const next_starts = try arena.alloc(u64, starts.*.len);
     const next_ends = try arena.alloc(u64, ends.*.len);
 
@@ -212,23 +224,13 @@ pub const Attribute = struct {
         return parseWithOwnership(allocator, attribute, owner, true);
     }
     fn parseWithOwnership(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8, comptime borrowed: bool) std.mem.Allocator.Error!frontend.ExpressionInput.Result {
-        var result: frontend.ExpressionInput.Result = switch (attribute.kind) {
-            .string => .{ .native = try frontend.stringExpression(allocator, attribute.value, owner) },
-            .expression => if (borrowed)
-                try frontend.parseBorrowedExpressionInput(allocator, attribute.value, owner)
-            else
-                try frontend.parseExpressionInput(allocator, attribute.value, owner),
-        };
+        var result = try readInput(allocator, attribute, owner, borrowed);
 
         errdefer result.deinit();
 
         if (result.diagnostic() != null) return result;
 
-        if (comptime frontend.ExpressionInput.indexed_enabled) {
-            if (result == .indexed) try result.indexed.prepareOrder();
-        }
-
-        if (try validate(allocator, &result)) |issue| {
+        if (try validate(allocator, &result, false)) |issue| {
             var arena = std.heap.ArenaAllocator.init(allocator);
 
             errdefer arena.deinit();
@@ -244,9 +246,31 @@ pub const Attribute = struct {
 
         return result;
     }
-    pub fn checkStyle(allocator: std.mem.Allocator, input: *const frontend.ExpressionInput.Result) std.mem.Allocator.Error!?zx.Diagnostic {
+    fn readInput(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8, comptime borrowed: bool) std.mem.Allocator.Error!frontend.ExpressionInput.Result {
+        var result: frontend.ExpressionInput.Result = switch (attribute.kind) {
+            .string => .{ .native = try frontend.stringExpression(allocator, attribute.value, owner) },
+            .expression => if (borrowed)
+                try frontend.parseBorrowedExpressionInput(allocator, attribute.value, owner)
+            else
+                try frontend.parseExpressionInput(allocator, attribute.value, owner),
+        };
+
+        errdefer result.deinit();
+
+        if (comptime frontend.ExpressionInput.indexed_enabled) {
+            if (result == .indexed) try result.indexed.prepareOrder();
+        }
+
+        return result;
+    }
+    fn validate(allocator: std.mem.Allocator, input: *const frontend.ExpressionInput.Result, comptime readable: bool) std.mem.Allocator.Error!?zx.Diagnostic {
         return switch (input.*) {
-            .native => |result| lint.checkReadableExpression(result.value.parsed.source, result.value.parsed.expression),
+            .native => |result| native: {
+                const parsed = result.value.parsed;
+
+                break :native ValuePolicy.validateValue(parsed.expression) orelse lint.checkRxExpression(parsed.expression) orelse
+                    if (readable) lint.checkReadableExpression(parsed.source, parsed.expression) else null;
+            },
             .indexed => |result| if (frontend.ExpressionInput.indexed_enabled) block: {
                 var scratch = std.heap.ArenaAllocator.init(allocator);
 
@@ -254,27 +278,10 @@ pub const Attribute = struct {
 
                 const view = try result.view(scratch.allocator());
 
-                break :block lint.checkReadableExpression(result.source, view.expression(result.output.result));
+                break :block try ValuePolicy.indexed(scratch.allocator(), &view, result.output.result) orelse
+                    if (readable) lint.checkReadableExpression(result.source, view.expression(result.output.result)) else null;
             } else unreachable,
         };
-    }
-
-    fn validate(allocator: std.mem.Allocator, input: *const frontend.ExpressionInput.Result) std.mem.Allocator.Error!?zx.Diagnostic {
-        return switch (input.*) {
-            .native => |result| check(result.value.parsed.expression),
-            .indexed => |result| if (frontend.ExpressionInput.indexed_enabled) block: {
-                var scratch = std.heap.ArenaAllocator.init(allocator);
-
-                defer scratch.deinit();
-
-                const view = try result.view(scratch.allocator());
-
-                break :block try ValuePolicy.indexed(scratch.allocator(), &view, result.output.result);
-            } else unreachable,
-        };
-    }
-    fn check(expression: anytype) ?zx.Diagnostic {
-        return ValuePolicy.validateValue(expression) orelse lint.checkRxExpression(expression);
     }
     pub const ValuePolicy = struct {
         const syntax = zx.syntax.borrow;
@@ -444,8 +451,11 @@ pub const Condition = struct {
             else => unreachable,
         };
 
-        for (outcome.borrowed) |view| try scope.facts.append(scope.allocator, view);
-        for (outcome.rendered) |item| try scope.publish(try frontend.binding_path.renderIndexed(scope.allocator, source, nodes, item.node, item.length));
+        try scope.facts.ensureUnusedCapacity(scope.allocator, outcome.borrowed.len + outcome.rendered.len);
+
+        scope.facts.appendSliceAssumeCapacity(outcome.borrowed);
+
+        for (outcome.rendered) |text| scope.facts.appendAssumeCapacity(try scope.allocator.dupe(u8, text));
     }
     fn assumeNative(expression: anytype, present: bool, scope: Facts) zx.Error!void {
         const value = syntax.value(expression);

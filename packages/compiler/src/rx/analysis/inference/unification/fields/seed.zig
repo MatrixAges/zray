@@ -14,11 +14,11 @@ pub fn combine(graph: *Graph, left: Graph.Fields.View, right: Graph.Fields.View,
     defer arena.deinit();
 
     const allocator = scratch.allocator();
-    const names = left.names();
-    const values = left.values();
+    const names = left.names;
+    const values = left.values;
     var additions: std.ArrayList(Graph.Field) = .empty;
 
-    for (right.names(), right.values()) |name, value| {
+    for (right.names, right.values) |name, value| {
         if (memberPosition(names, name)) |position| {
             try merge(graph, values[position], value, span, depth);
         } else {
@@ -40,7 +40,7 @@ pub fn combine(graph: *Graph, left: Graph.Fields.View, right: Graph.Fields.View,
 pub fn applyKnown(graph: *Graph, inferred: Graph.Fields.View, known: zx.ir.TypeFields, span: zx.Span, depth: usize) zx.Error!void {
     const names = known.names[0..known.len];
 
-    for (inferred.names(), inferred.values()) |name, field| {
+    for (inferred.names, inferred.values) |name, field| {
         const index = memberPosition(names, name) orelse return graph.reporter.fail(.type_mismatch, span, "the complete input type does not contain a required field");
         const value = try graph.known(known.at(index).type_id, span);
 

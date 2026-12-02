@@ -33,14 +33,7 @@
     <Call fn="read_flag" in={$store.invocation.effect} />
 
     <If on={!$ctx.read_flag}>
-        <Call
-            fn="stage"
-            in={{
-                step: Effect.Step.LinkLibrary,
-                index: $ctx.resolve.row
-            }}
-            setter={[$store.invocation.effect]}
-        />
+        <Call module="link_library" in={$ctx.resolve.row} />
     </If>
 
     <Call

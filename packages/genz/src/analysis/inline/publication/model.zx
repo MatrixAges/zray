@@ -1,3 +1,5 @@
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
 import type { Symbols } from "core/symbol_table/model"
 import type { Functions } from "../../model"
 import type { Rebuilt } from "../apply"
@@ -5,21 +7,24 @@ import type { Rebuilt } from "../apply"
 export type Columns = Functions.Pick("symbols", "expressions", "control", "roots")
 
 export type Output = {
-    entry?: Entry,
-    functions?: Columns
+    entry: Entry,
+    functions: Columns
 }
 
-export type Entry = Rebuilt.Pick("expressions", "control", "root") & {
-    symbols: Symbols
+export type Entry = {
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root?: u32
 }
 
 export type EntryPlan = {
-    rebuilt: Rebuilt,
-    source: Symbols
+    rebuilt?: Rebuilt,
+    source: Entry
 }
 
 export type Input = {
     source: Columns,
     changes: Rebuilt[],
-    entry?: EntryPlan
+    entry: EntryPlan
 }

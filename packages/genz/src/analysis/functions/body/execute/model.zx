@@ -1,10 +1,11 @@
-import type { AstWriter, FieldRows } from "ast_rows"
+import type { AstWriter } from "ast_rows"
 import type { Control } from "core/control_table/model"
 import type { StoreMode } from "core/function_table/complete"
 import type { Lowering } from "lowering_host"
 import type { Source as Placement } from "../../../uniqueness/order/placement_model"
 import type { Source as Errors } from "../../errors/query"
 import type { Input as Contracts } from "../../precondition/execute/model"
+import type { Input as ValueMode } from "../../value_mode/model"
 
 export type Transaction = {
     mode: StoreMode,
@@ -27,6 +28,7 @@ export type Input = {
     io: bool,
     process: bool,
     value: bool,
+    value_mode?: ValueMode,
     public_value: bool,
     placement: Placement,
     error_source: Errors,
@@ -48,22 +50,9 @@ export type Sections = {
     spans: u64[]
 }
 
-export type Block = {
-    start: u32,
-    count: u32
-}
-
 export type SignatureRequest = {
     source: Input,
     errors?: u8[][]
 }
 
-export type Signature = {
-    name: u8[],
-    parameters: FieldRows,
-    return_type: u32,
-    exported: bool,
-    inlined: bool
-}
-
-export type Output = Block & Signature
+export { Block, Signature, Output } from "./result_model"

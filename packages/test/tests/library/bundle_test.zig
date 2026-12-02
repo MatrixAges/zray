@@ -31,7 +31,7 @@ test "unified bundle owns public path names and code after library release" {
 
         std.crypto.hash.sha2.Sha256.hash(public.name, &digest, .{});
 
-        const expected = try std.fmt.allocPrint(std.testing.allocator, "public_{s}", .{std.fmt.bytesToHex(digest, .lower)});
+        const expected = try std.fmt.allocPrint(std.testing.allocator, "public_{s}", .{std.fmt.bytesToHex(digest[0..8].*, .lower)});
 
         defer std.testing.allocator.free(expected);
 

@@ -505,13 +505,16 @@ pub const ParallelTask = struct {
             const Table = std.meta.Child(@FieldType(Tables, "base"));
             const base = ir.TypeTable.borrow(Table, parent.types);
             const delta = ir.TypeTable.borrow(Table, .{});
-            const input: Input = .{ .label = &.{ .parent = parent.owner, .task = branch.id.? }, .result_types = @ptrCast(parent.results.types), .tables = &.{ .base = &base, .delta = &delta }, .names = work.environment.names, .children = @ptrCast(work.environment.types), .facts = parent.nonnull.items };
+            const input: Input = .{ .label = &.{ .parent = parent.owner, .task = branch.id.? }, .result_types = @ptrCast(parent.results.types), .tables = &.{ .base = &base, .delta = &delta }, .names = work.environment.names, .children = @ptrCast(work.environment.types), .facts = parent.nonnull.items, .verify_internal = frontend.checks_internal_ir };
             const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
             const CaptureInput = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(Store), "capture")));
+            const Purity = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(Store), "purity")));
+            const Functions = std.meta.Child(@FieldType(Purity, "functions"));
 
             var snapshot = @import("project.zig").execution.snapshot(std.meta.Child(Store), .{
                 .step = .CompileBody,
                 .result_row = 0,
+                .call_count = 0,
                 .id = 0,
             });
 
@@ -522,6 +525,25 @@ pub const ParallelTask = struct {
                 snapshot: *std.meta.Child(Store),
                 store_0: *Store,
                 capture: CaptureInput = undefined,
+                purity: Purity = undefined,
+                prefix: Functions = undefined,
+                tail: Functions = undefined,
+                fn bindPurity(host: *@This(), program: *const ir.Program, suffix: ?*const ir.FunctionTable) *const Purity {
+                    host.prefix = zx.columns.view(Functions, program.functions);
+
+                    host.purity = .{
+                        .functions = &host.prefix,
+                        .suffix = if (suffix) |table| tail: {
+                            host.tail = zx.columns.view(Functions, table.*);
+
+                            break :tail &host.tail;
+                        } else null,
+                        .stores = zx.columns.pointer(@FieldType(Purity, "stores"), &program.stores),
+                        .expressions = zx.columns.pointer(@FieldType(Purity, "expressions"), &program.expressions),
+                    };
+
+                    return &host.purity;
+                }
                 pub fn commit(host: *@This(), pending: anytype) Error!void {
                     const effect = pending.store_0 orelse return;
                     const task = host.work;
@@ -545,8 +567,14 @@ pub const ParallelTask = struct {
                             try compileBody(task);
 
                             host.snapshot.result_row = task.parent.next_binding;
+                            host.snapshot.call_count = task.nested.calls.items.len;
                         },
-                        .CheckCalls => try checkCalls(task),
+                        .CheckCall => {
+                            const compiled = &task.nested.calls.items[@intCast(effect.row.?)];
+                            host.snapshot.purity = if (compiled.getters.len == 0) host.bindPurity(&compiled.callee, compiled.callee_suffix) else null;
+                            compiled.callee.types = task.nested.types;
+                            compiled.argument.types = task.nested.types;
+                        },
                         .Capture => {
                             const layout: Layout = if (effect.layout) |result| .{
                                 .positions = result.positions,
@@ -558,7 +586,8 @@ pub const ParallelTask = struct {
                             try resolveCaptures(task, layout);
                         },
                         .Lower => try lowerProgram(task, effect.owner.?),
-                        .CheckProgram => try checkProgram(task),
+                        .CheckProgram => host.snapshot.purity = host.bindPurity(&task.program, task.suffix),
+                        .RejectEffects => return task.rejectEffects(),
                         .Ownership => try analyzeOwnership(task),
                         .Validate => try validateProgram(task),
                         .Argument => try buildArgument(task),
@@ -586,14 +615,6 @@ pub const ParallelTask = struct {
         };
 
         work.parent.next_binding = work.nested.next_binding;
-    }
-    fn checkCalls(work: *Work) Error!void {
-        for (work.nested.calls.items) |*compiled| {
-            if (compiled.getters.len != 0 or !try frontend.isParallelSafeWithSuffix(work.parent.allocator, compiled.callee, compiled.callee_suffix)) return work.rejectEffects();
-
-            compiled.callee.types = work.nested.types;
-            compiled.argument.types = work.nested.types;
-        }
     }
     fn resolveCaptures(work: *Work, layout: Layout) Error!void {
         work.layout = layout;
@@ -643,16 +664,11 @@ pub const ParallelTask = struct {
             work.suffix = tail;
         }
     }
-
-    fn checkProgram(work: *Work) Error!void {
-        if (!try frontend.isParallelSafeWithSuffix(work.parent.allocator, work.program, work.suffix)) return work.rejectEffects();
-    }
     fn analyzeOwnership(work: *Work) Error!void {
         const suffix: zx.ir.FunctionTable = if (work.suffix) |tail| tail.* else .{};
         work.program.output_ownership = frontend.analyzeOwnershipWithSuffix(work.parent.allocator, work.program, suffix, &work.reporter) catch |err| return work.diagnostic(err);
     }
     fn validateProgram(work: *Work) Error!void {
-        if (comptime !frontend.checks_internal_ir) return;
         if (try frontend.validateIrExtending(work.parent.allocator, work.program, work.parent.verified_functions)) |issue| return work.fail(issue);
     }
     fn buildArgument(work: *Work) Error!void {

@@ -246,6 +246,8 @@ pub const Callees = struct {
         const Library = std.meta.Child(@FieldType(Rule.zx_pending, "store_0"));
         const Setter = std.meta.Child(@FieldType(Rule.zx_pending, "store_1"));
         const Imported = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(Library), "value")));
+        const Member = std.meta.Child(std.meta.Child(@FieldType(Imported, "member")));
+        const Bindings = @import("../../call/library_bindings.zig");
 
         state: *State,
         cache: *frontend.project.ParseCache,
@@ -259,6 +261,7 @@ pub const Callees = struct {
         library_reply: std.meta.Child(Library) = undefined,
         setter_reply: std.meta.Child(Setter) = undefined,
         imported: Imported = undefined,
+        member: Member = undefined,
         pub fn commit(self: *Delivery, pending: Rule.zx_pending) State.Error!void {
             const state = self.state;
 
@@ -268,11 +271,12 @@ pub const Callees = struct {
                 const export_ = try state.loadLibrary(edge, self.calls.items(.node)[row].location, "");
                 const index = if (export_.function) |id| @backingInt(id) else null;
 
+                if (export_.function) |id| self.member = Bindings.bindMember(Member, id, &state.functions);
+
                 self.imported = .{
                     .function_id = index,
                     .setter = self.calls.items(.setter)[row] != null,
-                    .has_stores = if (index) |id| state.functions.stores.items[id].count() != 0 else false,
-                    .orchestration = if (index) |id| state.functions.store_modes.items[id] == .orchestration else false,
+                    .member = if (index != null) &self.member else null,
                 };
 
                 self.library_reply = request.*;

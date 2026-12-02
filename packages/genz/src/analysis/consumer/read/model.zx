@@ -2,6 +2,7 @@ import type { AstWriter } from "ast_rows"
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
+import type { Source as Conversion } from "../../state/conversion/prepare/model"
 import type { Query } from "../../state/queries/model"
 
 export enum Representation {
@@ -32,20 +33,30 @@ export type Output = {
 export type Request = {
     frame: Lowering,
     writer: AstWriter,
+    conversion: Conversion,
     source: Input,
     state: u32
 }
 
-export type Prepare = Request.Pick("frame", "writer", "state") & {
+export type Prepare = Request.Pick("frame", "writer", "conversion", "state") & {
     table: Expressions,
     members: Table.Pick("first", "field_names"),
     plan: Output
 }
 
-export type Runnable = Request.Pick("frame", "writer", "state") & {
+export type Cursor = Request.Pick("frame", "writer", "conversion", "state") & {
     table: Expressions,
     members: Table.Pick("first", "field_names"),
     rows: u32[],
     representations: Representation[],
-    length_type?: u32
+    length_type?: u32,
+    index: u64
+}
+
+export type Step = {
+    index: u64,
+    type_id: u32,
+    list_type?: u32,
+    representation: Representation,
+    value: u32
 }

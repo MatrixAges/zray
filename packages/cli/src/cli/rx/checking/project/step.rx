@@ -32,31 +32,42 @@
                 />
             </If>
 
-            <Return
-                value={{
-                    phase: Check.Phase.Documents
-                }}
-            />
-        </Case>
+            <If on={$in.root != null && $in.cwd != null && $in.path != null}>
+                <Call
+                    fn="../../collection/index.resolvePathParts"
+                    in={[
+                        $in.cwd,
+                        $in.path
+                    ]}
+                />
 
-        <Case value={Check.Phase.Documents}>
-            <If on={$in.valid}>
+                <Call
+                    module="../../collection/files/project_paths"
+                    in={{
+                        root: $in.root,
+                        entry: $ctx.resolvePathParts
+                    }}
+                />
+
                 <Return
                     value={{
-                        phase: Check.Phase.Types
+                        phase: Check.Phase.Documents,
+                        project_paths: $ctx.project_paths
                     }}
                 />
             </If>
         </Case>
 
-        <Case value={Check.Phase.Types}>
-            <If on={$in.check != null}>
-                <Call fn="empty_calls" in={$in.check.source_count} />
+        <Case value={Check.Phase.Documents}>
+            <If on={$in.documents != null}>
+                <Call fn="check_rows" in={$in.documents} />
+                <Call fn="empty_calls" in={$ctx.check_rows.source_count} />
 
-                <If on={$in.check.gateway && $in.check.roots.length == 0}>
+                <If on={$ctx.check_rows.gateway && $ctx.check_rows.roots.length == 0}>
                     <Return
                         value={{
                             phase: Check.Phase.Store,
+                            check: $ctx.check_rows,
                             buckets: $ctx.empty_calls
                         }}
                     />
@@ -65,7 +76,8 @@
                 <Return
                     value={{
                         phase: Check.Phase.Graph,
-                        entry: $in.check.gateway ? $in.check.roots[0] : $in.check.owner,
+                        check: $ctx.check_rows,
+                        entry: $ctx.check_rows.entry,
                         buckets: $ctx.empty_calls
                     }}
                 />
@@ -101,6 +113,31 @@
         </Case>
 
         <Case value={Check.Phase.FunctionProject}>
+            <If on={$in.load_issue != null}>
+                <Return
+                    value={{
+                        phase: Check.Phase.Done,
+                        result: {
+                            valid: false,
+                            diagnostic: `${$in.load_issue}\n`
+                        }
+                    }}
+                />
+            </If>
+
+            <If on={$in.function_error != null}>
+                <Return
+                    value={{
+                        phase: Check.Phase.Done,
+                        result: {
+                            valid: false,
+                            diagnostic:
+                                `${$in.config_path ?? "pkg.yaml"}: ${$in.function_error}\n`
+                        }
+                    }}
+                />
+            </If>
+
             <If on={$in.root != null}>
                 <Return
                     value={{

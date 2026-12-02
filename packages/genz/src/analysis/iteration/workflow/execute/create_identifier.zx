@@ -1,12 +1,12 @@
 import {
     AstPayloadOwnership
 } from "ast_rows"
-import { publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import fresh from "../../../../ast/fresh"
 import effects from "../../../../ast/rows/effects"
 import readAstOrigin from "../../../../ast/rows/origin"
+import publishAstRows from "../../../../ast/rows/publish"
 import retainText from "../../../../ast/rows/retain_text"
 import identifierRows from "../../../aggregate/binding/identifier_rows"
 
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
         generated.name
     ])
 
-    const published = publishAstRows(
+    const published = publishAstRows([
         writer,
         {
             effects: effects([
@@ -51,7 +51,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
     return {
         name,

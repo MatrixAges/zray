@@ -1,10 +1,10 @@
 import {
     AstPayloadOwnership
 } from "ast_rows"
-import { publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import effects from "../../../../ast/rows/effects"
+import publishAstRows from "../../../../ast/rows/publish"
 import retainText from "../../../../ast/rows/retain_text"
 
 import type { Publication as Input } from "./model"
@@ -16,7 +16,7 @@ export default function (in: Input): Output {
 
     requireAllocation(built.valid)
 
-    const published_expression = publishAstRows(
+    const published_expression = publishAstRows([
         writer,
         {
             expression: {
@@ -33,9 +33,9 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    )
+    ])
 
-    const published_statement = publishAstRows(
+    const published_statement = publishAstRows([
         writer,
         {
             statement: {
@@ -51,9 +51,9 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Borrowed
             }
         }
-    )
+    ])
 
-    const published_fields = publishAstRows(
+    const published_fields = publishAstRows([
         writer,
         {
             effects: effects([
@@ -65,7 +65,7 @@ export default function (in: Input): Output {
                 borrow_text: true
             }
         }
-    )
+    ])
 
     return built.root
 }

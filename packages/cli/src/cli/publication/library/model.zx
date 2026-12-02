@@ -8,13 +8,11 @@ export type Inventory = {
     inputs: ObservedPaths
 }
 
-export type Staged = {
-    directory: u64,
+export type Input = Inventory & {
     retired: string[]
 }
 
-export type Input = Inventory.Omit("directory") & {
-    staged?: Staged,
+export type VerifyInput = Inventory.Omit("directory") & {
     snapshot: Captured,
     versioned: bool,
     separator: u8

@@ -1,11 +1,11 @@
 import integers from "std:integer"
-import ast from "ast_rows"
 import { AstPayloadOwnership } from "ast_rows"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 import { requireAllocation } from "memory"
 
 import { astExpressionCount } from "../../../ast/rows/counts"
+import publishAstRows from "../../../ast/rows/publish"
 import build from "./build"
 
 import type { AstWriter } from "ast_rows"
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
 
     requireAllocation(output.valid)
 
-    const published = ast.publishAstRows(
+    const published = publishAstRows([
         in.writer,
         {
             expression: {
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    )
+    ])
 
     return output.root
 }

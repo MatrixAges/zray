@@ -259,36 +259,9 @@ const Published = struct {
 
 const Entries = struct {
     owned: std.mem.Allocator,
-    library: *const Library,
     batch: *const Batch,
     plan: PublicationPlan,
-    file_imports: bool,
     published: Published,
-};
-
-const EntryPublication = struct {
-    const rule = @import("generated_library_publish_entries");
-    const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-    entries: *const Entries,
-    store_0: *Store,
-    pub fn commit(self: *EntryPublication, pending: rule.zx_pending) Error!void {
-        const operation = pending.store_0 orelse return;
-        const index: usize = @intCast(operation.index);
-        const first: usize = @intCast(operation.first);
-        const end: usize = @intCast(operation.end);
-
-        switch (operation.step) {
-            .Analyze => try analyzeEntry(self.entries, index, first, end),
-            .Publish => {
-                const selected = operation.publication.?;
-                const identity = try InitializerPublication.Identity.pack(self.entries.owned, selected.identity, selected.prefix, selected.digest);
-
-                try publishEntry(self.entries, index, first, end, operation.constant_only, identity);
-            },
-        }
-
-        self.store_0.* = operation;
-    }
 };
 
 fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, library: *const Library, batch: *const Batch, plan: PublicationPlan, file_imports: bool) Error!Published {
@@ -296,10 +269,8 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
 
     const frame: Entries = .{
         .owned = owned,
-        .library = library,
         .batch = batch,
         .plan = plan,
-        .file_imports = file_imports,
         .published = .{
             .modules = try owned.alloc(PublicModule, count),
             .batches = try workspace.alloc(Batch, count),
@@ -308,32 +279,43 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
     };
 
     if (comptime @import("parser_options").generated_parser) {
-        var operation: EntryPublication.Store = &.{ .step = .Analyze, .index = 0, .first = 0, .end = 0, .constant_only = false, .publication = null };
-        var effects: EntryPublication = .{ .entries = &frame, .store_0 = &operation };
+        const rule = @import("generated_library_publish_entries");
+        const Input = std.meta.Child(rule.Input);
         const names = memory.borrowTextColumn("name", library.exports);
-        const Input = std.meta.Child(EntryPublication.rule.Input);
+        const defaults = memory.borrowOptionalU32Column("function", library.exports);
+        const functions = zx.columns.borrow(std.meta.Child(@FieldType(Input, "functions")), &library.program.functions);
 
-        const input: Input = .{
+        const entries = rule.executeIn(workspace, &.{
             .ends = plan.ends,
             .constant_only = plan.constant_only,
-            .names = zx.columns.pointer(@FieldType(Input, "names"), &names),
+            .names = @ptrCast(&names),
+            .defaults = @ptrCast(&defaults),
+            .functions = &functions,
+            .file_imports = file_imports,
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
         };
 
-        EntryPublication.rule.executeIn(workspace, &input, &effects) catch |err| switch (@as(anyerror, err)) {
-            error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => return @errorCast(err),
-        };
+        for (entries, 0..) |entry, index| {
+            var view = try library.moduleMetadata(index);
+
+            if (entry.selected) |body| frontend.applyFunctionBody(&view, body);
+            if (entry.forwarded) |body| try frontend.applyForwardedBody(workspace, &view, body);
+
+            const identity = try InitializerPublication.Identity.pack(owned, entry.name, entry.prefix, entry.digest);
+
+            try publishEntry(&frame, index, @intCast(entry.first), @intCast(entry.end), entry.constant_only, identity, view);
+        }
     } else {
         var first: usize = 0;
 
         for (plan.ends, library.exports, 0..) |end, exported, index| {
             const constant_only = library.program.type_only and exported.function == null and exported.constants.len != 0 and exported.types.len == 0 and exported.members.len == 0;
-
-            try analyzeEntry(&frame, index, first, @intCast(end));
-
+            const view = if (file_imports) try @import("library_entry_seed.zig").create(owned, library, index) else try library.module(index);
             const identity = try InitializerPublication.Identity.create(owned, .Public, exported.name);
 
-            try publishEntry(&frame, index, first, @intCast(end), constant_only, identity);
+            try publishEntry(&frame, index, first, @intCast(end), constant_only, identity, view);
 
             first = @intCast(end);
         }
@@ -342,22 +324,14 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
     return frame.published;
 }
 
-fn analyzeEntry(frame: *const Entries, index: usize, first: usize, end: usize) Error!void {
-    const view = if (frame.file_imports)
-        try functionEntry(frame.owned, frame.library, index)
-    else
-        try frame.library.module(index);
-
+fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize, constant_only: bool, identity: InitializerPublication.Identity, view: zx.ir.Program) std.mem.Allocator.Error!void {
     const batch = &frame.published.batches[index];
     batch.* = frame.batch.*;
     batch.program = view;
     batch.public_members = frame.plan.members[first..end];
 
     try batch.analysis.value.reentry(frame.owned, batch.backing, view);
-}
 
-fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize, constant_only: bool, identity: InitializerPublication.Identity) std.mem.Allocator.Error!void {
-    const batch = &frame.published.batches[index];
     const program = &batch.program;
     const imports = try references.imports(frame.owned, batch.backing, program.expressions, program.contracts, batch.names.functions, frame.plan.member_ids[first..end]);
     const analysis = &batch.analysis.value;
@@ -375,30 +349,6 @@ fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize, c
     };
 
     frame.published.roots[index] = program;
-}
-
-fn functionEntry(allocator: std.mem.Allocator, library: *const Library, index: usize) (std.mem.Allocator.Error || error{InvalidModule})!zx.ir.Program {
-    if (comptime !@import("parser_options").generated_parser) return @import("library_entry_seed.zig").create(allocator, library, index);
-
-    var program = try library.moduleMetadata(index);
-    const entry = @import("generated_library_entry");
-    const Input = std.meta.Child(entry.Input);
-    const functions = zx.columns.borrow(std.meta.Child(@FieldType(Input, "functions")), @as(*const zx.ir.FunctionTable, &program.functions));
-
-    const input: Input = .{
-        .function_id = if (library.exports[index].function) |id| @backingInt(id) else null,
-        .functions = &functions,
-    };
-
-    const result = zx.columns.invoke(entry.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-        else => unreachable,
-    };
-
-    if (result.selected) |body| frontend.applyFunctionBody(&program, body);
-    if (result.forwarded) |body| try frontend.applyForwardedBody(allocator, &program, body);
-
-    return program;
 }
 
 pub const InitializerPublication = struct {
@@ -449,7 +399,7 @@ pub const InitializerPublication = struct {
 
             zx.Sha256.hash(name, bytes[0..width], .{});
 
-            const hex = std.fmt.bytesToHex(bytes[0..width].*, .lower);
+            const hex = std.fmt.bytesToHex(bytes[0..8].*, .lower);
 
             return pack(allocator, name, if (kind == .Public) "public_" else "zxc_store_initial_", &hex);
         }
@@ -462,32 +412,14 @@ pub const InitializerPublication = struct {
     };
     pub const Result = struct { files: []modules.File, entries: []const modules.StoreInitializer };
 
-    const LibraryPublication = struct {
-        const rule = @import("generated_library_initializer_workflow");
-        const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-        allocator: std.mem.Allocator,
-        batch: *const Batch,
-        files: []modules.File,
-        entries: []modules.StoreInitializer,
-        store_0: *Store,
-        pub fn commit(self: *LibraryPublication, pending: rule.zx_pending) modules.Error!void {
-            const initializer = pending.store_0 orelse return;
-            const identity = try Identity.pack(self.allocator, initializer.identity, initializer.prefix, initializer.digest);
-            const published = try emitFromBatch(self.allocator, self.batch, identity, initializer.schema_version, @fromBackingInt(initializer.function));
-            const row: usize = @intCast(initializer.row);
-
-            self.files[row] = published.file;
-            self.entries[row] = published.entry;
-            self.store_0.* = initializer;
-        }
-    };
     pub fn publishBacked(allocator: std.mem.Allocator, batch: *const Batch, initializers: []const frontend.project.compiled.StoreInitializer) modules.Error!Result {
         const count = initializers.len;
         const files = try allocator.alloc(modules.File, count);
         const entries = try allocator.alloc(modules.StoreInitializer, count);
 
         if (comptime generated_parser) {
-            const rule = LibraryPublication.rule;
+            const rule = @import("generated_library_initializer_workflow");
+            const Input = std.meta.Child(rule.Input);
             const identities = zx.memory.borrowTextColumn("identity", initializers);
             const functions = zx.memory.borrowReadColumn(zx.ir.FunctionId, "function", initializers);
             const versions = zx.memory.borrowReadColumn(u32, "schema_version", initializers);
@@ -495,27 +427,26 @@ pub const InitializerPublication = struct {
 
             defer arena.deinit();
 
-            var operation: LibraryPublication.Store = &.{ .row = 0, .function = 0, .identity = "", .schema_version = 0, .prefix = "", .digest = "" };
+            const bodies = zx.columns.borrow(std.meta.Child(@FieldType(Input, "bodies")), &batch.program.functions);
 
-            var effects: LibraryPublication = .{
-                .allocator = allocator,
-                .batch = batch,
-                .files = files,
-                .entries = entries,
-                .store_0 = &operation,
-            };
-
-            const input: std.meta.Child(rule.Input) = .{
+            const planned = rule.executeIn(arena.allocator(), &.{
                 .count = count,
                 .identities = @ptrCast(&identities),
                 .functions = @ptrCast(&functions),
                 .versions = @ptrCast(&versions),
+                .bodies = &bodies,
+                .store_mode = @fromBackingInt(@backingInt(batch.program.store_mode)),
+            }) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+                else => unreachable,
             };
 
-            rule.executeIn(arena.allocator(), &input, &effects) catch |err| switch (@as(anyerror, err)) {
-                error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-                else => return @errorCast(err),
-            };
+            for (planned, files, entries) |row, *file, *entry| {
+                const identity = try Identity.pack(allocator, row.identity, row.prefix, row.digest);
+                const published = try emitFromBatch(allocator, batch, identity, row.schema_version, row.body);
+                file.* = published.file;
+                entry.* = published.entry;
+            }
         } else {
             for (initializers, files, entries) |row, *file, *entry| {
                 const identity = try Identity.create(allocator, .Store, row.identity);
@@ -527,7 +458,7 @@ pub const InitializerPublication = struct {
 
         return .{ .files = files, .entries = entries };
     }
-    fn emitFromBatch(allocator: std.mem.Allocator, parent: *const Batch, identity: Identity, version: u32, function: zx.ir.FunctionId) modules.Error!@This() {
+    fn emitFromBatch(allocator: std.mem.Allocator, parent: *const Batch, identity: Identity, version: u32, body: anytype) modules.Error!@This() {
         var scratch = std.heap.ArenaAllocator.init(parent.backing);
 
         defer scratch.deinit();
@@ -536,7 +467,13 @@ pub const InitializerPublication = struct {
         batch.program.file_name = identity.module;
         batch.program.exports = &.{};
 
-        model.applyEntry(&batch.program, function, true);
+        if (comptime generated_parser) {
+            if (body) |view| frontend.applyFunctionBody(&batch.program, view);
+
+            batch.program.file_name = identity.module;
+        } else {
+            model.applyEntry(&batch.program, body, true);
+        }
 
         try batch.analysis.value.reentry(scratch.allocator(), batch.backing, batch.program);
 
@@ -651,33 +588,40 @@ pub const Gateway = struct {
 
         if (emitted.invalid_route) @panic("invalid Gateway method group");
 
+        const publication = @import("generated_publish_gateway_files");
         const layout = emitted.files orelse return error.OutOfMemory;
-        const files = try owned.alloc(File, existing.len + facades.len + 2);
+        const Publication = std.meta.Child(publication.Input);
+        const Columns = std.meta.Child(@FieldType(Publication, "existing"));
+        const fields = .{ .names = "name", .sources = "source", .imports = "imports" };
+        const installed = memory.borrowReadFields(fields, existing);
+        const public_names = memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, facades);
+        const public_sources = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, facades);
+        const public_imports = memory.borrowNestedColumn([]const []const u8, &.{ "file", "imports" }, facades);
 
-        @memcpy(files[0..existing.len], existing);
+        const published = publication.executeIn(owned, &.{
+            .existing = &installed.bind(Columns),
+            .facades = &.{
+                .count = facades.len,
+                .names = zx.columns.pointer(@FieldType(Columns, "names"), &public_names),
+                .sources = zx.columns.pointer(@FieldType(Columns, "sources"), &public_sources),
+                .imports = zx.columns.pointer(@FieldType(Columns, "imports"), &public_imports),
+            },
+            .rendered = layout,
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        };
 
-        for (facades, files[existing.len..][0..facades.len]) |facade, *out| out.* = facade.file;
-
-        files[files.len - 2] = try publishFile(owned, layout.contract);
-        files[files.len - 1] = try publishFile(owned, layout.state);
-        const entry = try publishFile(owned, layout.application);
+        const files = try zx.columns.bridge([]const File, owned, published.modules);
 
         return .{
             .arena = arena.*,
-            .entry = entry,
+            .entry = zx.columns.view(File, published.entry),
             .modules = files,
             .types = if (bundle) |value| value.types else "",
             .type_names = if (bundle) |value| value.type_names else &.{},
             .native_modules = if (bundle) |value| value.native_modules else .{},
             .store_initializers = if (bundle) |value| value.store_initializers else &.{},
-        };
-    }
-
-    fn publishFile(allocator: std.mem.Allocator, file: anytype) std.mem.Allocator.Error!File {
-        return .{
-            .name = file.name,
-            .source = try std.mem.concat(allocator, u8, file.chunks),
-            .imports = try allocator.dupe([]const u8, file.imports),
         };
     }
     fn bindAndRender(temporary: std.mem.Allocator, owned: std.mem.Allocator, backing: std.mem.Allocator, bundle: *const Bundle, library: *const Library, input: *Request) BindingError!rule.Output {
@@ -734,7 +678,6 @@ pub const Gateway = struct {
         const Exchange = std.meta.Child(Store);
         const Reply = std.meta.Child(@typeInfo(@FieldType(Exchange, "views")).optional.child);
         const Objects = std.meta.Child(@FieldType(Reply, "objects"));
-        const Slots = std.meta.Child(@FieldType(Reply, "slots"));
         const state = generating.zx.state;
         temporary: std.mem.Allocator,
         store_0: *Store,
@@ -742,27 +685,13 @@ pub const Gateway = struct {
         reply: Reply = undefined,
         objects: state.ObjectColumns = undefined,
         view: Objects = undefined,
-        slots: Slots = undefined,
-        indices: memory.ReadColumn = undefined,
-        access: memory.ReadColumn = undefined,
         pub fn commit(self: *Views, pending: rule.zx_pending) std.mem.Allocator.Error!void {
             const columns = (pending.store_0 orelse return).requested.?;
 
             self.objects = state.ObjectColumns.fromBindings(columns.modules, columns.writable, columns.independent);
             self.view = self.objects.bind(Objects);
-            self.indices = .{ .bytes = std.mem.sliceAsBytes(columns.indices), .count = columns.indices.len, .stride = @sizeOf(u64), .offset = 0 };
-            self.access = .{ .bytes = std.mem.sliceAsBytes(columns.access), .count = columns.access.len, .stride = @sizeOf(bool), .offset = 0 };
-
-            self.slots = .{
-                .indices = zx.columns.pointer(@FieldType(Slots, "indices"), @as(*const memory.ReadColumn, &self.indices)),
-                .writable = zx.columns.pointer(@FieldType(Slots, "writable"), @as(*const memory.ReadColumn, &self.access)),
-                .first = 0,
-                .count = columns.indices.len,
-            };
-
             const fallback = if (comptime state.generated) null else try state.renderStorage(self.temporary, try modules.state.createObjects(self.temporary, columns.modules, columns.writable, columns.independent));
-
-            self.reply = .{ .objects = &self.view, .slots = &self.slots, .state = fallback };
+            self.reply = .{ .objects = &self.view, .state = fallback };
             self.exchange = .{ .requested = null, .views = &self.reply };
             self.store_0.* = &self.exchange;
         }

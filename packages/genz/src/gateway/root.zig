@@ -11,6 +11,6 @@ pub const storage = struct {
         const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
         const input: Input = .{ .modules = modules };
 
-        return @import("../render.zig").generatedChunks(allocator, renderer, &input);
+        return @import("../render.zig").generatedChunks(allocator, allocator, renderer, &input, null);
     }
 };

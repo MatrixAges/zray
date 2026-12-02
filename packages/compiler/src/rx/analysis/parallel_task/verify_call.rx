@@ -1,0 +1,18 @@
+<Module>
+    <Type from="effect" as="Task" />
+
+    <Args in={Task.CallScan} out={Task.CallScan} />
+
+    <Store from="compilation" as="task" />
+
+    <Call fn="check_call" in={$in} setter={[$store.task.effect]} />
+
+    <Call module="check_purity" />
+
+    <Return
+        value={{
+            ...$in,
+            row: $in.row + 1
+        }}
+    />
+</Module>

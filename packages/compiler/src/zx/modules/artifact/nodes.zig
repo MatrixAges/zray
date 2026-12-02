@@ -29,10 +29,7 @@ pub fn typeMapping(comptime Target: type, value: TypeMap) Target {
         .count = if (value == .identity) value.identity else 0,
     };
 
-    var scratch = std.heap.FixedBufferAllocator.init(&.{});
-    const selected = mapping_rule.executeValue(scratch.allocator(), &input) catch unreachable;
-
-    return zx.columns.view(Target, selected);
+    return bindMapping(Target, &input);
 }
 
 pub fn idMapping(comptime Target: type, value: anytype) Target {
@@ -46,8 +43,14 @@ pub fn idMapping(comptime Target: type, value: anytype) Target {
         .count = range.count,
     };
 
-    var scratch = std.heap.FixedBufferAllocator.init(&.{});
-    const selected = mapping_rule.executeValue(scratch.allocator(), &input) catch unreachable;
+    return bindMapping(Target, &input);
+}
+
+fn bindMapping(comptime Target: type, input: *const MappingInput) Target {
+    const Output = std.meta.Child(mapping_rule.Output);
+    var buffer: [@sizeOf(Output)]u8 align(@alignOf(Output)) = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const selected = zx.columns.invoke(mapping_rule.executeValue, scratch.allocator(), input) catch unreachable;
 
     return zx.columns.view(Target, selected);
 }

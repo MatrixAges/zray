@@ -1,20 +1,32 @@
+import type { Rows } from "core/constant/rows"
+import type { TextColumn } from "memory"
+import type { Row as ConstantRow } from "../../zx/modules/artifact/surface/constants"
 import type {
-    Input as Constants,
-    Row as ConstantRow
-} from "../../zx/modules/artifact/surface/constants"
-import type { Row as MemberRow } from "../../zx/modules/link/source/members/model"
+    Lists,
+    Row as MemberRow,
+    Source
+} from "../../zx/modules/link/source/members/model"
 import type { Input as Types, Row as ExportRow, Status } from "../interface/model"
-import type { Input as Members } from "../members/model"
 
 export type Row = {
     name: string,
     path: string
 }
 
-export type Input = {
-    types: Types,
-    constants: Constants,
-    members: Members,
+export type FunctionRange = {
+    first: u64,
+    prefix: u64,
+    count: u64
+}
+
+export type Input = Types.Omit("executable") & {
+    type_only: bool,
+    constants: Rows,
+    functions: FunctionRange,
+    direct: Source,
+    reexports: Lists,
+    module_paths: TextColumn,
+    module_count: u64,
     row: Row
 }
 

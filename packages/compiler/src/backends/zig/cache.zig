@@ -338,29 +338,30 @@ fn writeAllInto(storage: Storage, writing: *Writing) void {
     const participants = @min(writers, items.len);
 
     zx.parallel.spread(WriteBatch, &batch, WriteBatch.run, participants);
-    collectWrites(writing, batch.written[0..participants], batch.failures[0..participants]);
 
+    const written = batch.written[0..participants];
+    const failures = batch.failures[0..participants];
     const code = batch.last_io_error[0];
 
-    if (code != 0) writing.last_io_error = @errorFromInt(@as(u16, @intCast(code)));
-}
+    const last_error: ?u32 = if (comptime generated_parser) totals: {
+        const summary = @import("generated_generation_cache_write_results");
+        const input: std.meta.Child(summary.Input) = .{ .written = written, .failures = failures, .last_error = code };
+        var fixed = std.heap.FixedBufferAllocator.init(&.{});
+        const result = zx.columns.invoke(summary.executeValue, fixed.allocator(), &input) catch unreachable;
+        writing.written += @intCast(result.written);
+        writing.io_errors += @intCast(result.failures);
 
-fn collectWrites(writing: *Writing, written: []const u64, failures: []const u64) void {
-    if (comptime !@import("parser_options").generated_parser) {
+        break :totals result.last_error;
+    } else totals: {
         for (written, failures) |count, errors| {
             writing.written += @intCast(count);
             writing.io_errors += @intCast(errors);
         }
 
-        return;
-    }
+        break :totals if (code != 0) code else null;
+    };
 
-    const summary = @import("generated_generation_cache_write_results");
-    const input: std.meta.Child(summary.Input) = .{ .written = written, .failures = failures };
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
-    const totals = zx.columns.invoke(summary.executeValue, fixed.allocator(), &input) catch unreachable;
-    writing.written += @intCast(totals.written);
-    writing.io_errors += @intCast(totals.failures);
+    if (last_error) |failure| writing.last_io_error = @errorFromInt(@as(u16, @intCast(failure)));
 }
 
 const writers = 8;
@@ -609,23 +610,22 @@ const Storage = struct {
         var seed_buffer: [if (generated_parser) 0 else seed_header_width]u8 = undefined;
         const expected = if (comptime generated_parser) {} else self.seedHeader(&seed_buffer, &seed_key, total, true) orelse return error.InvalidCache;
         var recorded: [header_width]u8 = undefined;
-
-        if (try file.readPositionalAll(self.io, &recorded, 0) != recorded.len) return error.InvalidCache;
+        const length = try file.readPositionalAll(self.io, &recorded, 0);
 
         const size: usize = if (comptime generated_parser) checked: {
             const inspect = @import("generated_generation_cache_inspect");
             var empty = std.heap.FixedBufferAllocator.init(&.{});
 
-            const length = (inspect.executeValue(empty.allocator(), &.{
-                .header = &recorded,
+            const payload = (inspect.executeValue(empty.allocator(), &.{
+                .header = recorded[0..length],
                 .compiler = &self.compiler_hex,
                 .key = location.key,
                 .size = total,
             }) catch unreachable) orelse return error.InvalidCache;
 
-            break :checked @intCast(length);
+            break :checked @intCast(payload);
         } else checked: {
-            if (!std.mem.eql(u8, &recorded, expected.bytes)) return error.InvalidCache;
+            if (!std.mem.eql(u8, recorded[0..length], expected.bytes)) return error.InvalidCache;
 
             break :checked expected.payload_size;
         };
@@ -642,8 +642,9 @@ const Storage = struct {
         return source;
     }
     pub fn write(self: Storage, allocator: std.mem.Allocator, key: [32]u8, source: []const u8) !bool {
-        const Frame = struct { path: []const u8, header: []const u8 };
+        const Frame = struct { path: []const u8, chunks: []const []const u8 };
         var seed_buffer: [if (generated_parser) 0 else stack_capacity]u8 = undefined;
+        var seed_parts: [if (generated_parser) 0 else 2][]const u8 = undefined;
         var frame_buffer: [if (generated_parser) 2048 + path_capacity else path_capacity]u8 = undefined;
         var arena = std.heap.ArenaAllocator.init(allocator);
         var scratch = std.heap.BufferFirstAllocator.init(&frame_buffer, arena.allocator());
@@ -657,7 +658,7 @@ const Storage = struct {
                 .directory = self.directory,
                 .compiler = &self.compiler_hex,
                 .key = &key,
-                .size = source.len,
+                .source = source,
             }) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
                 else => unreachable,
@@ -668,7 +669,12 @@ const Storage = struct {
             const key_hex = std.fmt.bytesToHex(key, .lower);
             const header = self.seedHeader(&seed_buffer, &key_hex, source.len, false) orelse return false;
 
-            break :seed .{ .path = try std.fmt.allocPrint(scratch.allocator(), "{s}/{s}.cache", .{ self.directory, &key_hex }), .header = header.bytes };
+            seed_parts = .{ header.bytes, source };
+
+            break :seed .{
+                .path = try std.fmt.allocPrint(scratch.allocator(), "{s}/{s}.cache", .{ self.directory, &key_hex }),
+                .chunks = &seed_parts,
+            };
         };
 
         const directory = std.Io.Dir.cwd();
@@ -685,7 +691,7 @@ const Storage = struct {
         defer file.close(self.io);
 
         var writer = file.writerStreaming(self.io, &.{});
-        var parts = [_][]const u8{ frame.header, source };
+        var parts = frame.chunks[0..2].*;
 
         writer.interface.writeVecAll(&parts) catch return writer.err.?;
 
@@ -718,6 +724,7 @@ pub const Fingerprint = struct {
     const Hash = @import("zx").Sha256;
     const generated = @import("parser_options").generated_parser;
     const Uniqueness = @import("genz").zx.function_analysis.Uniqueness;
+    const Facts = @import("genz").zx.modules.Analysis;
     const generated_plans = generated and @typeInfo(@FieldType(Uniqueness.Plan, "renewals")) == .@"struct";
     pub const Unit = @import("genz").zx.modules.Unit;
     const Identity = struct { name: ?[]const u8 = null, digest: [32]u8 };
@@ -725,12 +732,14 @@ pub const Fingerprint = struct {
     program: ir.Program,
     current_function: ?ir.FunctionId = null,
     names: Names,
-    facts: *const @import("genz").zx.modules.Analysis,
+    facts: *const Facts,
     public_members: []const @import("genz").zx.modules.PublicMember,
     pub fn createAnalyzed(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember) std.mem.Allocator.Error![32]u8 {
         return (try identify(scratch, program, names, unit, facts, public_members)).digest;
     }
     pub fn identify(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember) std.mem.Allocator.Error!Identity {
+        if (comptime generated) return Source.identify(scratch, &program, names, unit, &facts, public_members);
+
         var self = Fingerprint{
             .hash = Hash.init(.{}),
             .program = program,
@@ -739,20 +748,11 @@ pub const Fingerprint = struct {
             .public_members = public_members,
         };
 
-        return self.finish(scratch, unit);
+        return self.finish(unit);
     }
-    fn finish(self: *Fingerprint, scratch: std.mem.Allocator, unit: Unit) std.mem.Allocator.Error!Identity {
-        var pending: [8192]u8 = undefined;
-        var arena = std.heap.ArenaAllocator.init(scratch);
-
-        defer arena.deinit();
-
-        var local = std.heap.BufferFirstAllocator.init(&pending, arena.allocator());
-        const allocator = local.allocator();
+    fn finish(self: *Fingerprint, unit: Unit) Identity {
         const program = &self.program;
         const value_functions = self.facts.value.values;
-
-        if (comptime generated) return Source.identify(allocator, self, unit);
 
         self.bytes("zxc.zig.input.v93");
         self.bytes(@tagName(unit));
@@ -974,34 +974,39 @@ pub const Fingerprint = struct {
         const Flags = @import("genz").zx.modules.Analysis.Entry.Flags;
         const flag_fields = @typeInfo(Flags).@"struct".field_names;
 
-        fn flagBytes(flags: Flags) [flag_fields.len]u8 {
-            var result: [flag_fields.len]u8 = undefined;
+        fn flagView(flags: Flags) [flag_fields.len]bool {
+            var result: [flag_fields.len]bool = undefined;
 
-            inline for (flag_fields, 0..) |field, index| {
-                result[index] = @intFromBool(@field(flags, field));
-            }
+            inline for (flag_fields, &result) |field, *value| value.* = @field(flags, field);
 
             return result;
         }
-        fn identify(allocator: std.mem.Allocator, state: *const Fingerprint, unit: Unit) std.mem.Allocator.Error!Identity {
+        fn identify(allocator: std.mem.Allocator, program: *const ir.Program, names: Names, unit: Unit, facts: *const Facts, public_members: []const @import("genz").zx.modules.PublicMember) std.mem.Allocator.Error!Identity {
+            var arena = std.heap.ArenaAllocator.init(allocator);
+
+            defer arena.deinit();
+
+            var buffer: [8192]u8 = undefined;
+            var local = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+            const scratch = local.allocator();
             const rule = @import("generated_generation_fingerprint");
+            const function_rule = @import("generated_generation_key_function");
             const Input = std.meta.Child(rule.Input);
             const EntryData = std.meta.Child(@typeInfo(@FieldType(Input, "entry")).optional.child);
             const Members = std.meta.Child(@FieldType(EntryData, "members"));
-            const program = &state.program;
-            const keys = state.facts.value.state.keys;
+            const keys = facts.value.state.keys;
             const exports = zx.memory.borrowNamedRows("type_id", program.exports);
-            const members = zx.memory.borrowNamedRows("function", state.public_members);
+            const members = zx.memory.borrowNamedRows("function", public_members);
             const constants = @import("frontend").ConstantRows.borrow(program.constant_exports);
-            const flags = if (unit == .entry) flagBytes(state.facts.entry_flags) else undefined;
+            const flags = if (unit == .entry) flagView(facts.entry_flags) else undefined;
             const functions = zx.columns.columns(std.meta.Child(@FieldType(Input, "functions")), program.functions);
             const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), program.types);
             const Plan = std.meta.Child(@FieldType(Input, "plan"));
             var borrowed: PlanColumns(Plan) = undefined;
 
             const selected_plan = switch (unit) {
-                .entry => borrowed.init(state.facts.uniqueness.entry),
-                .function, .regular => |id| borrowed.init(state.facts.uniqueness.functions[@backingInt(id)]),
+                .entry => borrowed.init(facts.uniqueness.entry),
+                .function, .regular => |id| borrowed.init(facts.uniqueness.functions[@backingInt(id)]),
                 .types => Plan{ .flags = &.{}, .transfers = &.{}, .slot_first = &.{}, .keys = &.{}, .paths = &.{}, .rows = null },
             };
 
@@ -1013,16 +1018,15 @@ pub const Fingerprint = struct {
                     .function, .regular => |id| @backingInt(id),
                     else => 0,
                 },
-                .prefix = &.{ .key_count = keys.len, .keys = std.mem.sliceAsBytes(keys), .names = state.names.types },
+                .prefix = &.{ .key_count = keys.len, .keys = std.mem.sliceAsBytes(keys), .names = names.types },
                 .modules = zx.columns.pointer(@FieldType(Input, "modules"), &program.native_modules),
                 .functions = &functions,
                 .table = &table,
-                .names = state.names.functions,
-                .effects = &zx.columns.view(std.meta.Child(@FieldType(Input, "effects")), state.facts),
-                .value = &zx.columns.view(std.meta.Child(@FieldType(Input, "value")), state.facts.value),
+                .names = names.functions,
+                .effects = &zx.columns.view(std.meta.Child(@FieldType(Input, "effects")), facts),
+                .value = &zx.columns.view(std.meta.Child(@FieldType(Input, "value")), facts.value),
                 .plan = &selected_plan,
                 .entry = if (unit == .entry) &.{
-                    .file = program.file_name,
                     .input_type = @backingInt(program.input_type),
                     .output_type = @backingInt(program.output_type),
                     .symbols = zx.columns.pointer(@FieldType(EntryData, "symbols"), &program.symbols),
@@ -1039,7 +1043,6 @@ pub const Fingerprint = struct {
                     .members = &.{
                         .count = members.count,
                         .members = zx.columns.pointer(@FieldType(Members, "members"), &members),
-                        .names = state.names.functions,
                         .word_width = @sizeOf(usize),
                         .little_endian = @import("builtin").cpu.arch.endian() == .little,
                     },
@@ -1047,14 +1050,17 @@ pub const Fingerprint = struct {
             };
 
             const identity = (switch (unit) {
-                .entry, .types => zx.columns.invoke(rule.executeValue, allocator, &input),
-                .function, .regular => zx.columns.invoke(@import("generated_generation_key_function").executeValue, allocator, &input),
+                .entry, .types => zx.columns.invoke(rule.executeValue, scratch, &input),
+                .function, .regular => zx.columns.invoke(function_rule.executeValue, scratch, &input),
             }) catch |err| return switch (@as(anyerror, err)) {
                 error.OutOfMemory => error.OutOfMemory,
                 else => std.debug.panic("generation fingerprint failed: {s}", .{@errorName(err)}),
             };
 
-            return .{ .name = identity.name, .digest = identity.digest[0..32].* };
+            // Ordinary function names borrow names.functions; formatted names borrow the temporary arena.
+            const name = if (unit == .function) identity.name else try allocator.dupe(u8, identity.name);
+
+            return .{ .name = name, .digest = identity.digest[0..32].* };
         }
     };
 };

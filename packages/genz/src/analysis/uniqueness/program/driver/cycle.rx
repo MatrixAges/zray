@@ -9,7 +9,8 @@
             module="round"
             in={{
                 kind: Effect.Kind.Settle,
-                exhausted: false
+                exhausted: false,
+                source: $in.source
             }}
         />
     </Task>
@@ -18,12 +19,14 @@
         module="round"
         in={{
             kind: Effect.Kind.Demand,
-            exhausted: $ctx.task.settle == Driver.Outcome.Exhausted
+            exhausted: $ctx.task.settle == Driver.Outcome.Exhausted,
+            source: $in.source
         }}
     />
 
     <Return
         value={{
+            source: $in.source,
             running: $ctx.round == Driver.Outcome.Grew
         }}
     />

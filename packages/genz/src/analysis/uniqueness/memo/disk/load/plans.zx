@@ -1,0 +1,32 @@
+import paths from "./paths"
+import vectors from "./plan_vectors"
+
+import type { Plan, Plans as Input } from "./model"
+
+export type Output = Plan[]
+
+export default function (in: Input): Output {
+    const { source, digests, placements } = in
+
+    return in.planned.map((shape, row) => {
+        const fields = vectors({
+            source,
+            shape
+        })
+
+        return {
+            ...fields.omit(["keys"]),
+            digest: digests[row],
+            slot: placements[row],
+            used: false,
+            renewals: {
+                keys: fields.keys,
+                paths: paths({
+                    source,
+                    start: shape.paths_start,
+                    count: shape.paths_count
+                })
+            }
+        }
+    })[0]
+}

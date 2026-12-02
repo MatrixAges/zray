@@ -1,6 +1,6 @@
 <Module>
     <Type from="model" as="Disk" />
-    <Type from="load/section/model" as="Cache" />
+    <Type from="load/model" as="Cache" />
 
     <Args in={Disk.Load} out={Cache.Loaded?} />
 
@@ -70,50 +70,6 @@
         <Return value={null} />
     </If>
 
-    <Call
-        module="load/section/settled"
-        in={{
-            source: $in.source,
-            start: $ctx.task.settled.start,
-            count: $ctx.task.settled.count
-        }}
-    />
-
-    <Call
-        module="load/section/demanded"
-        in={{
-            source: $in.source,
-            start: $ctx.task.demanded.start,
-            count: $ctx.task.demanded.count
-        }}
-    />
-
-    <If on={!$ctx.settled.valid || !$ctx.demanded.valid}>
-        <Return value={null} />
-    </If>
-
-    <Call
-        module="load/section/planned"
-        in={{
-            source: $in.source,
-            start: $ctx.task.planned.start,
-            count: $ctx.task.planned.count
-        }}
-    />
-
-    <Call
-        module="load/section/flowed"
-        in={{
-            source: $in.source,
-            start: $ctx.task.flowed.start,
-            count: $ctx.task.flowed.count
-        }}
-    />
-
-    <If on={!$ctx.planned.valid || !$ctx.flowed.valid}>
-        <Return value={null} />
-    </If>
-
     <Task name="settled_index" out={$ctx.prepare}>
         <Call
             module="../table/batch/prepare"
@@ -154,16 +110,56 @@
         />
     </Task>
 
+    <Call
+        fn="load/settlements"
+        in={{
+            source: $in.source,
+            digests: $ctx.task.settled.digests,
+            settled: $ctx.task.settled.settled,
+            placements: $ctx.task.settled_index.placements
+        }}
+    />
+
+    <Call
+        fn="load/demands"
+        in={{
+            source: $in.source,
+            digests: $ctx.task.demanded.digests,
+            demanded: $ctx.task.demanded.demanded,
+            placements: $ctx.task.demanded_index.placements
+        }}
+    />
+
+    <Call
+        fn="load/plans"
+        in={{
+            source: $in.source,
+            digests: $ctx.task.planned.digests,
+            planned: $ctx.task.planned.planned,
+            placements: $ctx.task.planned_index.placements
+        }}
+    />
+
+    <Call
+        fn="load/flows"
+        in={{
+            source: $in.source,
+            digests: $ctx.task.flowed.digests,
+            flowed: $ctx.task.flowed.flowed,
+            placements: $ctx.task.flowed_index.placements
+        }}
+    />
+
     <Return
         value={{
-            settled: $ctx.settled.records,
-            demanded: $ctx.demanded.records,
-            planned: $ctx.planned.records,
-            flowed: $ctx.flowed.records,
-            settled_index: $ctx.task.settled_index,
-            demanded_index: $ctx.task.demanded_index,
-            planned_index: $ctx.task.planned_index,
-            flowed_index: $ctx.task.flowed_index
+            settled: $ctx.settlements,
+            demanded: $ctx.demands,
+            planned: $ctx.plans,
+            flowed: $ctx.flows,
+            settled_reserve: $ctx.task.settled_index.reserved,
+            demanded_reserve: $ctx.task.demanded_index.reserved,
+            planned_reserve: $ctx.task.planned_index.reserved,
+            flowed_reserve: $ctx.task.flowed_index.reserved
         }}
     />
 </Module>

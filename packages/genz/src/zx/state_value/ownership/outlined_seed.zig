@@ -22,7 +22,7 @@ pub fn append(self: *Lower, body: *std.ArrayList(node.Statement), id: ir.ExprId,
 
     hash.final(&digest);
 
-    const name = try std.fmt.allocPrint(self.allocator, "zx_weaken_{s}", .{std.fmt.bytesToHex(digest, .lower)});
+    const name = try std.fmt.allocPrint(self.allocator, "zx_weaken_{s}", .{std.fmt.bytesToHex(digest[0..8].*, .lower)});
 
     if (!self.task_declarations.containsSeedFunction(name)) {
         var statements: std.ArrayList(node.Statement) = .empty;

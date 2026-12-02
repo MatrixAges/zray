@@ -1,150 +1,30 @@
 const std = @import("std");
-const zx = @import("zx");
-const Summaries = @import("summaries.zig");
-const TopologyPlan = @import("root.zig").TopologyPlan;
-const PlanWriter = @import("root.zig").PlanWriter;
 const Ahead = @import("ahead.zig");
 const Memo = @import("memo.zig");
-const opening = @import("generated_uniqueness_open_program");
-const preparing = @import("generated_uniqueness_prepare_round");
-const Queue = std.meta.Child(@FieldType(Dispatch.Advance, "state"));
-const Self = @This();
-const Cursor = std.meta.Child(@FieldType(Queue, "cursor"));
-pub const Receipt = @typeInfo(@FieldType(Dispatch.Advance, "previous")).optional.child;
-pub const Claim = std.meta.Child(@FieldType(std.meta.Child(Dispatch.entry.Output), "claim"));
+const Error = std.mem.Allocator.Error;
+pub const Buffers = struct { queued: []u8, slots: []u64 };
 
-allocator: std.mem.Allocator,
-slots: []u64,
-queued: []u8,
-
-cursor: Cursor = std.mem.zeroes(Cursor),
-pub fn open(owner: std.mem.Allocator, scratch: std.mem.Allocator, called: []const []const u32, exported: []const zx.ir.FunctionId) std.mem.Allocator.Error!struct { work: Self, reverse: TopologyPlan } {
-    const input: std.meta.Child(opening.Input) = .{
-        .callees = called,
-        .exported = @ptrCast(exported),
-    };
-
-    const reverse = try invoke(opening, scratch, &input);
-    const slots = try owner.alloc(u64, @intCast(reverse.queue_count));
-
-    errdefer owner.free(slots);
-
-    const queued = try owner.alloc(u8, @intCast(reverse.queue_count));
-
-    return .{
-        .work = .{ .allocator = owner, .slots = slots, .queued = queued },
-        .reverse = .{ .callers = reverse.callers, .known = reverse.known },
-    };
-}
-
-pub fn deinit(self: *Self) void {
-    self.allocator.free(self.queued);
-    self.allocator.free(self.slots);
-}
-
-pub fn prepare(self: *Self, summaries: *const Summaries, active: []const bool, known: []const bool, phase: Round.Phase, exhausted: bool, owner: std.mem.Allocator) std.mem.Allocator.Error!?PlanWriter {
-    const storage = summaries.storage.?;
-    const Facts = std.meta.Child(@FieldType(std.meta.Child(preparing.Input), "facts"));
-    const layout = zx.columns.view(std.meta.Child(@FieldType(Facts, "layout")), storage.layout);
-
-    const fill_view: std.meta.Child(@FieldType(std.meta.Child(preparing.Input), "queue")) = .{
-        .capacity = self.slots.len,
-        .active = active,
-    };
-
-    const facts: Facts = .{
-        .layout = &layout,
-        .known = known,
-    };
-
-    const input: std.meta.Child(preparing.Input) = .{
-        .queue = &fill_view,
-        .facts = &facts,
-        .phase = phase,
-        .exhausted = exhausted,
-    };
-
-    var scratch_buf: [4096]u8 = undefined;
-    var arena = std.heap.ArenaAllocator.init(self.allocator);
-
-    defer arena.deinit();
-
-    var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
-    const prepared = try invoke(preparing, fallback.allocator(), &input);
-    const count: usize = @intCast(prepared.cursor.count);
-
-    @memcpy(self.queued, prepared.queued);
-    @memcpy(self.slots[0..count], prepared.slots[0..count]);
-
-    self.cursor = zx.columns.view(Cursor, prepared.cursor);
-
-    if (prepared.guarantees) |guarantees| @memcpy(storage.guarantees, guarantees);
-
-    return if (prepared.plans) |plan| try PlanWriter.fromLayout(owner, plan) else null;
-}
-
-pub fn advance(self: *Self, comptime kind: Memo.Kind, phase: Round.Phase, frame: *Round.Frame, previous: ?Receipt, following: bool, ahead: *Ahead, memo: *Memo) std.mem.Allocator.Error!Claim {
-    const Input = Dispatch.Advance;
-
-    const input: Input = .{
-        .state = &.{ .queued = self.queued, .cursor = &self.cursor, .capacity = self.slots.len },
-        .slots = self.slots,
-        .phase = phase,
-        .following = following,
-        .workers = ahead.pool.count(),
-        .persistent = memo.persistent,
-        .outputs = @ptrCast(&frame.outputs),
-        .active = frame.active,
-        .callers = frame.callers,
-        .recursive = ahead.recursive,
-        .plan_count = if (frame.plans) |target| target.functions.len else 0,
-        .previous = previous,
-    };
-
-    return Dispatch.run(ahead, memo, kind, &input, self, frame);
-}
-
-inline fn invoke(comptime entry: type, allocator: std.mem.Allocator, input: entry.Input) std.mem.Allocator.Error!@typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload {
-    return zx.columns.invoke(entry.executeValue, allocator, input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => std.debug.panic("ownership queue failed: {s}", .{@errorName(err)}),
-    };
-}
-
-const Dispatch = struct {
+pub const Dispatch = struct {
     const updates = @import("summaries.zig").Updates;
-    const BodyRows = @import("memo.zig").BodyRows;
-    const Schedule = @import("ahead.zig").Schedule;
-    const entry = @import("generated_uniqueness_work_dispatch");
+    const BodyRows = Memo.BodyRows;
+    const Schedule = Ahead.Schedule;
     const probe_entry = @import("generated_uniqueness_memo_probe");
     const ProbeInput = std.meta.Child(probe_entry.Input);
     const RowsType = std.meta.Child(@FieldType(ProbeInput, "rows"));
     const SummariesType = std.meta.Child(@FieldType(ProbeInput, "summaries"));
     const TableType = std.meta.Child(@FieldType(ProbeInput, "table"));
-    pub const Advance = std.meta.Child(entry.Input);
 
-    pub fn run(ahead: *Ahead, memo: *Memo, comptime kind: Memo.Kind, request: *const Advance, work: *Self, frame: *const Round.Frame) std.mem.Allocator.Error!Claim {
-        var scratch_buf: [4096]u8 = undefined;
-        var scratch = std.heap.ArenaAllocator.init(memo.arena.child_allocator);
-
-        defer scratch.deinit();
-
-        var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, scratch.allocator());
-        const allocator = fallback.allocator();
-
-        const chosen = zx.columns.invoke(entry.executeValue, allocator, request) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => std.debug.panic("ownership work dispatch failed: {s}", .{@errorName(err)}),
-        };
-
+    pub fn publish(comptime kind: Memo.Kind, chosen: anytype, frame: *const Round.Frame, queue: Buffers, ahead: *Ahead, memo: *Memo) Error!void {
         updates.commit(&.{}, frame.outputs, chosen.updates);
 
         for (chosen.dirty) |index| frame.dirty[index] = true;
 
-        for (chosen.additions) |update| {
-            work.slots[update.slot] = update.body;
-            work.queued[update.body] = 1;
+        for (chosen.additions) |addition| {
+            queue.slots[addition.slot] = addition.body;
+            queue.queued[addition.body] = 1;
         }
+
+        if (chosen.dequeued) |index| queue.queued[index] = 0;
 
         if (chosen.plan) |plan| {
             const target = frame.plans.?;
@@ -153,12 +33,7 @@ const Dispatch = struct {
             @memcpy(std.mem.asBytes(row), plan.fields);
         }
 
-        if (chosen.dequeued) |index| work.queued[index] = 0;
-
-        work.cursor = zx.columns.view(Cursor, chosen.cursor);
-
-        const claim = zx.columns.view(Claim, chosen.claim);
-        const prefetch = chosen.prefetch orelse return claim;
+        const prefetch = chosen.prefetch orelse return;
         const pool = ahead.pool;
         const body_rows = if (prefetch.probe) ahead.memo_rows.view(RowsType) else undefined;
         const summary = if (prefetch.probe) BodyRows.summaries(SummariesType, ahead.summaries) else undefined;
@@ -200,23 +75,16 @@ const Dispatch = struct {
             if (!pool.submit(@intCast(index))) {
                 _ = Schedule.transition(ahead.states, index, .Withdraw);
 
-                return claim;
+                return;
             }
         }
-
-        return claim;
     }
 };
 
 pub const Round = struct {
     const Plan = @import("root.zig").Plan;
     const Level = @import("summaries.zig").Level;
-
-    pub const Phase = if (@import("genz_options").generated_analysis)
-        @FieldType(@import("std").meta.Child(@import("generated_uniqueness_prepare_round").Input), "phase")
-    else
-        enum { Start, Replay, Settle, Demand, Plan, Commit, Done };
-
+    pub const Phase = enum { Start, Replay, Settle, Demand, Plan, Commit, Done };
     pub const Outcome = struct { exhausted: bool = false, grew: bool = false };
     pub const Visit = union(enum) { done, exhausted, body: usize };
 

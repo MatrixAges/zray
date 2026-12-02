@@ -2,12 +2,12 @@ import integers from "std:integer"
 import {
     AstPayloadOwnership
 } from "ast_rows"
-import { publishAstRows } from "ast_rows"
 import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import effects from "../../../../ast/rows/effects"
 import readAstOrigin from "../../../../ast/rows/origin"
+import publishAstRows from "../../../../ast/rows/publish"
 import retainText from "../../../../ast/rows/retain_text"
 import switchName from "../../switch/name"
 import switchReference from "../../switch/reference"
@@ -41,7 +41,7 @@ export default function (in: Input): Output {
         generated.name
     ])
 
-    const published_effects = publishAstRows(
+    const published_effects = publishAstRows([
         writer,
         {
             effects: effects([
@@ -49,7 +49,7 @@ export default function (in: Input): Output {
                 false
             ])
         }
-    )
+    ])
 
     const subject = host.lowerExpression(frame, subject_ir, false, null, null, null)
     const ref_origin = readAstOrigin(writer)
@@ -61,7 +61,7 @@ export default function (in: Input): Output {
 
     requireAllocation(ref.valid)
 
-    const published = publishAstRows(
+    const published = publishAstRows([
         writer,
         {
             expression: {
@@ -69,7 +69,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.BorrowingText
             }
         }
-    )
+    ])
 
     const no_fallback: u64? = null
 

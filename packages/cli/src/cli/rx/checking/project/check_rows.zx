@@ -3,15 +3,21 @@ import columnValues from "../../../standard/column_values"
 import type { TextColumn } from "memory"
 import type { CheckRows } from "rx_checking_host"
 
-export type Input = CheckRows.Omit("roots") & {
-    paths: TextColumn
+export type Input = CheckRows.Pick("source_count", "gateway") & {
+    paths: TextColumn,
+    owner: string
 }
 
 export type Output = CheckRows
 
 export default function (in: Input): Output {
+    const roots = columnValues(in.paths)
+    const gateway_root = in.gateway && roots.length != 0
+
     return {
-        ...in.omit(["paths"]),
-        roots: columnValues(in.paths)
+        source_count: in.source_count,
+        gateway: in.gateway,
+        entry: gateway_root ? roots[0] : in.owner,
+        roots
     }
 }

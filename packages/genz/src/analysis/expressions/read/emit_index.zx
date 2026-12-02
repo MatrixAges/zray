@@ -1,11 +1,11 @@
 import {
     AstPayloadOwnership
 } from "ast_rows"
-import { publishAstRows } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
+import publishAstRows from "../../../ast/rows/publish"
 import failure from "../../intrinsics/guard/failure"
 import bind from "../../intrinsics/index/bind"
 import check from "../../intrinsics/index/check"
@@ -54,7 +54,7 @@ export default function (in: Input): Output {
 
     requireAllocation(output.valid)
 
-    const published_expressions = publishAstRows(
+    const published_expressions = publishAstRows([
         writer,
         {
             expression: {
@@ -63,9 +63,9 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    )
+    ])
 
-    const published_statements = publishAstRows(
+    const published_statements = publishAstRows([
         writer,
         {
             effects: effects([
@@ -77,7 +77,7 @@ export default function (in: Input): Output {
                 ownership: AstPayloadOwnership.Owned
             }
         }
-    )
+    ])
 
     return output.root
 }

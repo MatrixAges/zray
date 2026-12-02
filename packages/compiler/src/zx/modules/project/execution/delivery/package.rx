@@ -1,0 +1,90 @@
+<Module>
+    <Type from="model" as="Delivery" />
+    <Type from="effect" as="Effect" />
+
+    <Args in={Delivery.PackageDelivery} out={u64?} />
+
+    <Store from="delivery" as="delivery" />
+
+    <Call
+        fn="../../target/select"
+        in={{
+            specifiers: $in.packages,
+            name: $in.file.path,
+            check_duplicates: true
+        }}
+    />
+
+    <If on={$ctx.select.first != null}>
+        <Call
+            fn="stage"
+            in={{
+                step: Effect.Step.ReadPackage,
+                row: $ctx.select.first
+            }}
+            setter={[$store.delivery.effect]}
+        />
+    </If>
+
+    <Call
+        fn="../../target/package/admit"
+        in={{
+            present: $ctx.select.first != null,
+            missing_owner: $in.file.roots.length != 0 && $in.file.owner == null,
+            entry: $store.delivery.effect.entry ?? "",
+            members: $store.delivery.effect.compiled,
+            duplicate: $ctx.select.duplicate,
+            root: $in.package_root,
+            allow_rx: $in.file.allow_rx
+        }}
+    />
+
+    <If on={$ctx.admit.issue != null}>
+        <Call module="reject_import" in={$ctx.admit.issue} />
+
+        <Return value={null} />
+    </If>
+
+    <If on={$ctx.admit.compiled == null}>
+        <Call
+            module="source"
+            in={{
+                ...$in.pick([
+                    "signature",
+                    "exported",
+                    "function_import",
+                    "depth",
+                    "sources"
+                ]),
+                path: $ctx.admit.path
+            }}
+        />
+
+        <Return value={$ctx.source} />
+    </If>
+
+    <Call
+        fn="stage"
+        in={{
+            step: Effect.Step.LoadLibrary,
+            compiled: $ctx.admit.compiled
+        }}
+        setter={[$store.delivery.effect]}
+    />
+
+    <Call
+        module="bind"
+        in={{
+            ...$in.pick([
+                "signature",
+                "exported"
+            ]),
+            target: {
+                kind: Delivery.ProjectImportKind.Compiled,
+                compiled: $ctx.admit.compiled
+            }
+        }}
+    />
+
+    <Return value={null} />
+</Module>

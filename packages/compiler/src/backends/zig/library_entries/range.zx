@@ -1,43 +1,53 @@
-import type { TextColumn } from "memory"
+import memory from "memory"
+
+import { Kind } from "../publication/model"
+
+import type { ReadColumn, TextColumn } from "memory"
+import type { FunctionColumns } from "../../../zx/modules/entry_body/model"
+import type { Output as Body } from "../library_entry/model"
+import type { Input as Identity } from "../publication/model"
 import type { Output as Name } from "../publication/model"
 
 export type Faces = {
     ends: u64[],
     constant_only: bool[],
-    names: TextColumn
+    names: TextColumn,
+    defaults: ReadColumn,
+    functions: FunctionColumns,
+    file_imports: bool
 }
 
 export type Input = Faces & {
-    index: u64
+    index: u64,
+    entries: Entry[]
 }
 
 export type Output = {
     first: u64,
     end: u64,
-    constant_only: bool
+    constant_only: bool,
+    function_id?: u32,
+    identity: Identity
 }
 
-export enum Step {
-    Analyze,
-    Publish
-}
-
-export type Operation = Output & {
-    step: Step,
-    index: u64,
-    publication?: Publication
-}
-
-export type Publication = Name & {
-    identity: string
+export type Entry = Output.Pick("first", "end", "constant_only") & Name & Body & {
+    name: string
 }
 
 export default function (in: Input): Output {
     const { ends, index } = in
 
+    const identity = memory.readTextColumn(in.names, index, false) ?? ""
+    const function_id = memory.readColumnOptionalU32(in.defaults, index)
+
     return {
         first: index == 0 ? 0 : ends[index - 1],
         end: ends[index],
-        constant_only: in.constant_only[index]
+        constant_only: in.constant_only[index],
+        function_id,
+        identity: {
+            kind: Kind.Public,
+            identity
+        }
     }
 }

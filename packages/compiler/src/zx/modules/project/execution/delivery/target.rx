@@ -1,10 +1,7 @@
 <Module>
     <Type from="model" as="Delivery" />
-    <Type from="effect" as="Effect" />
 
     <Args in={Delivery.TargetRequest} out={u64?} />
-
-    <Store from="delivery" as="delivery" />
 
     <If on={$in.file && $in.delivery.file != null}>
         <Call
@@ -24,48 +21,25 @@
         <Return value={$ctx.file} />
     </If>
 
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.Resolve
-        }}
-        setter={[$store.delivery.effect]}
-    />
+    <If on={$in.delivery.file != null}>
+        <Call
+            module="package"
+            in={{
+                ...$in.delivery.pick([
+                    "signature",
+                    "exported",
+                    "function_import",
+                    "depth",
+                    "sources",
+                    "package_root",
+                    "packages"
+                ]),
+                file: $in.delivery.file
+            }}
+        />
 
-    <Call
-        fn="read_source"
-        in={[
-            $in.delivery,
-            $store.delivery.effect
-        ]}
-    />
-
-    <If on={$ctx.read_source != null}>
-        <Call module="source" in={$ctx.read_source} />
-
-        <Return value={$ctx.source} />
+        <Return value={$ctx.package} />
     </If>
-
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.LoadLibrary
-        }}
-        setter={[$store.delivery.effect]}
-    />
-
-    <Call
-        module="bind"
-        in={{
-            ...$in.delivery.pick([
-                "signature",
-                "exported"
-            ]),
-            target: {
-                kind: Delivery.ProjectImportKind.Compiled
-            }
-        }}
-    />
 
     <Return value={null} />
 </Module>

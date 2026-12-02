@@ -1,33 +1,107 @@
 <Module>
     <Type from="prepare_model" as="Preparation" />
+    <Type from="../model" as="Plan" />
 
     <Args in={Preparation.Input} out={Preparation.Output} />
+
+    <If
+        on={$in[1].preparation == Plan.Preparation.Reserve ||
+            $in[1].preparation == Plan.Preparation.Block}
+    >
+        <Call
+            fn="finish_early"
+            in={[
+                $in[0].pick([
+                    "frame",
+                    "writer",
+                    "state"
+                ]),
+                $in[1].preparation
+            ]}
+        />
+
+        <Return value={$ctx.finish_early} />
+    </If>
 
     <Call fn="project_input" in={$in} />
 
     <If on={$ctx.project_input != null}>
         <Call module="../../../workflow/execute/project" in={$ctx.project_input} />
 
-        <Call
-            fn="prepare_value"
-            in={[
-                $in[0],
-                $in[1],
-                $ctx.project
-            ]}
-        />
+        <If
+            on={$in[1].preparation == Plan.Preparation.ConvertedConsumer &&
+                $in[0].consumer != null}
+        >
+            <Call
+                fn="prepare_model.publishOperand"
+                in={{
+                    ...$in[0].pick([
+                        "frame",
+                        "writer"
+                    ]),
+                    value: $ctx.project
+                }}
+            />
 
-        <Return value={$ctx.prepare_value} />
+            <Call
+                fn="conversion_input"
+                in={[
+                    $in,
+                    $ctx.publishOperand.root
+                ]}
+            />
+
+            <Call module="../../../../state/conversion/emit/execute" />
+
+            <Call
+                fn="finish_value"
+                in={[
+                    $in[0].pick([
+                        "frame",
+                        "writer"
+                    ]),
+                    $ctx.execute,
+                    $ctx.publishOperand.span
+                ]}
+            />
+
+            <Return value={$ctx.finish_value} />
+        </If>
+
+        <Call fn="prepare_model.withoutStatements" in={$ctx.project} />
+
+        <Return value={$ctx.withoutStatements} />
+    </If>
+
+    <If on={$in[1].preparation == Plan.Preparation.Unit}>
+        <Call fn="prepare_model.emitUnit" in={$in[0].writer} />
+
+        <Call fn="prepare_model.withoutStatements" />
+
+        <Return value={$ctx.withoutStatements} />
     </If>
 
     <Call
-        fn="prepare_value"
+        fn="conversion_input"
         in={[
-            $in[0],
-            $in[1],
+            $in,
             null
         ]}
     />
 
-    <Return value={$ctx.prepare_value} />
+    <Call module="../../../../state/conversion/emit/execute" />
+
+    <Call
+        fn="finish_value"
+        in={[
+            $in[0].pick([
+                "frame",
+                "writer"
+            ]),
+            $ctx.execute,
+            null
+        ]}
+    />
+
+    <Return value={$ctx.finish_value} />
 </Module>

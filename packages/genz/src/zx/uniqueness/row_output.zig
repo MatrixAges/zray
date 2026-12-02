@@ -10,41 +10,26 @@ pub fn Target(comptime Input: type, comptime field: []const u8) type {
     return std.meta.Child(if (@typeInfo(Field) == .optional) @typeInfo(Field).optional.child else Field);
 }
 
-pub fn settlement(owner: std.mem.Allocator, value: anytype) std.mem.Allocator.Error!Memo.Settled {
-    const kept = try Retain.retain(@import("generated_uniqueness_result_retain"), owner, value);
+pub const Result = struct {
+    pub const entry = @import("generated_uniqueness_result_retain");
+    pub const Input = std.meta.Child(entry.Input);
+    pub const Settlement = Target(Input, "settlement");
+    pub const Marks = Target(Input, "marks");
+    pub const Reads = Target(Input, "reads");
 
-    return .{ .passed = zx.columns.view(@FieldType(Memo.Settled, "passed"), kept.passed), .output = std.mem.bytesAsSlice(Level, kept.levels) };
-}
-
-pub fn retainColumns(owner: std.mem.Allocator, source: anytype) std.mem.Allocator.Error!@TypeOf(source) {
-    var retained: @TypeOf(source) = .{};
-
-    errdefer releaseColumns(owner, retained);
-
-    inline for (@typeInfo(@TypeOf(source)).@"struct".field_names) |name| {
-        const column = @field(source, name);
-
-        @field(retained, name) = try owner.dupe(std.meta.Elem(@TypeOf(column)), column);
+    pub fn settlement(value: anytype) Memo.Settled {
+        return .{ .passed = zx.columns.view(@FieldType(Memo.Settled, "passed"), value.passed), .output = std.mem.bytesAsSlice(Level, value.levels) };
     }
-
-    return retained;
-}
-
-pub fn releaseColumns(owner: std.mem.Allocator, source: anytype) void {
-    inline for (@typeInfo(@TypeOf(source)).@"struct".field_names) |name| {
-        owner.free(@field(source, name));
-    }
-}
+};
 
 pub const Retain = struct {
-    const storage = zx.columns.storage;
     const Error = std.mem.Allocator.Error;
 
     pub fn retain(comptime entry: type, owner: std.mem.Allocator, source: anytype) Error!@typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload {
         const Parameter = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
         const indirect = @typeInfo(Parameter) == .pointer and @typeInfo(Parameter).pointer.size == .one;
         const Input = if (indirect) std.meta.Child(Parameter) else Parameter;
-        const input = storage.view(Input, source);
+        const input = if (Input == @TypeOf(source)) source else zx.columns.borrow(Input, &source);
 
         return entry.executeValue(owner, if (indirect) &input else input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,

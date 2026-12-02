@@ -1,21 +1,9 @@
-const std = @import("std");
-const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
 const Context = @import("root.zig");
 const Lower = @import("../lower.zig");
 const aggregate = @import("../aggregate.zig");
-const generated = @import("genz_options").generated_analysis;
-
-const ArgumentHost = struct {
-    context: *Context,
-    pub fn commit(self: *ArgumentHost, pending: anytype) Lower.Error!void {
-        const next = pending.store_0 orelse return;
-
-        try install(self.context, @fromBackingInt(next.operand), @fromBackingInt(next.value));
-    }
-};
 
 pub fn lower(self: *Context, id: ir.ExprId, row: ir.ExpressionRow, value_call: bool) Lower.Error!node.ExpressionId {
     const lowering = self.lowering;
@@ -30,59 +18,24 @@ pub fn lower(self: *Context, id: ir.ExprId, row: ir.ExpressionRow, value_call: b
         self.argument_binding = previous_binding;
     }
 
-    if (!generated) {
-        var body: Context.Statements = .empty;
-        const operand = row.value.call.argument;
-        const operand_type = lowering.program.expressions.types[@backingInt(operand)];
-        const value = try lowering.expr(operand);
-        const bound = try aggregate.bind(lowering, &body, value);
-        const borrowed = try @import("borrow_seed.zig").lower(self, &body, @fromBackingInt(operand_type), bound);
+    var body: Context.Statements = .empty;
+    const operand = row.value.call.argument;
+    const operand_type = lowering.program.expressions.types[@backingInt(operand)];
+    const value = try lowering.expr(operand);
+    const bound = try aggregate.bind(lowering, &body, value);
+    const borrowed = try @import("borrow_seed.zig").lower(self, &body, @fromBackingInt(operand_type), bound);
 
-        try install(self, operand, borrowed);
+    try install(self, operand, borrowed);
 
-        const invocation = if (value_call)
-            try @import("../invocation/execute.zig").Value.invocation(lowering, row.value.call)
-        else
-            try lowering.regular(id);
+    const invocation = if (value_call)
+        try @import("../invocation/execute.zig").Value.invocation(lowering, row.value.call)
+    else
+        try lowering.regular(id);
 
-        const result = try aggregate.bind(lowering, &body, invocation);
-        const converted = try @import("conversion_seed.zig").convert(self, row.type_id, result, false);
+    const result = try aggregate.bind(lowering, &body, invocation);
+    const converted = try @import("conversion_seed.zig").convert(self, row.type_id, result, false);
 
-        return aggregate.finish(lowering, &body, converted);
-    }
-
-    const entry = @import("generated_lower_iteration_call");
-    const ast_writer = AstWriterStorage.init(lowering);
-    const writer = ast_writer.bind();
-    const Input = std.meta.Child(entry.Input);
-    const expressions = zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), @as(*const ir.ExpressionTable, &lowering.program.expressions));
-    const Borrow = std.meta.Child(@FieldType(Input, "borrow"));
-    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Borrow, "types")), lowering.program.types);
-
-    const input: Input = .{
-        .borrow = &.{ .types = &types, .layouts = zx.columns.slice(@FieldType(Borrow, "layouts"), lowering.layout_types) },
-        .frame = @ptrCast(lowering),
-        .writer = @ptrCast(&writer),
-        .call_id = @backingInt(id),
-        .expressions = &expressions,
-        .value_call = value_call,
-        .inline_lists = self.inline_lists,
-    };
-
-    var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
-    var buffer: [512]u8 = undefined;
-    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-    defer scratch.deinit();
-
-    var host: ArgumentHost = .{ .context = self };
-
-    const lowered = entry.executeIn(memory.allocator(), &input, &host) catch |err|
-        return @import("../construction/publication.zig").failure(err);
-
-    if (lowered.conversion_span) |span| try self.declarations.append(@import("../construction/publication.zig").unpackSpan(span));
-
-    return @fromBackingInt(lowered.root);
+    return aggregate.finish(lowering, &body, converted);
 }
 
 fn install(context: *Context, argument: ir.ExprId, value: node.ExpressionId) Lower.Error!void {

@@ -1,0 +1,46 @@
+import integers from "std:integer"
+
+import {
+    constants_lane,
+    evaluations_lane,
+    lane_count,
+    parallels_lane,
+    results_lane,
+    selections_lane
+} from "./const"
+
+import type { Binding as Output } from "../capture/model"
+import type { Capture } from "./model"
+
+export type Input = [Capture, u32[]]
+
+export default function (in: Input): Output {
+    const [capture, layout] = in
+
+    const start = layout.length - lane_count
+    const constant = integers.widen(layout[start + constants_lane])
+
+    const statement =
+        integers.widen(layout[start + evaluations_lane]) +
+        constant +
+        integers.widen(layout[start + parallels_lane]) +
+        integers.widen(layout[start + selections_lane]) +
+        integers.widen(layout[start + results_lane])
+
+    return {
+        prefix: {
+            types: capture.types,
+            span: {
+                start: 0,
+                end: 0
+            },
+            input_type: capture.input_type,
+            constant
+        },
+        names: capture.pick([
+            "source",
+            "positions"
+        ]),
+        statement: integers.narrow(statement)
+    }
+}

@@ -9,13 +9,7 @@ pub const Use = struct { value: Graph.Id, span: zx.Span };
 pub const Collision = struct { left: Graph.Id, right: Graph.Id, span: zx.Span, message: []const u8 };
 pub const Lookup = struct { candidates: []const Graph.Id, value: Graph.Id, span: zx.Span };
 
-pub fn isVoid(graph: *const Graph, id: Graph.Id) bool {
-    if (comptime generated) {
-        const outcome = inspect(graph, id) catch unreachable;
-
-        return outcome.message != null;
-    }
-
+pub fn isVoidSeed(graph: *const Graph, id: Graph.Id) bool {
     return seedStatus(graph, id) == .Void;
 }
 

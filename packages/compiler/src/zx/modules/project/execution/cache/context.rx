@@ -5,27 +5,27 @@
 
     <Store from="../body_metrics" as="metrics" />
 
-    <If on={$in.context != null}>
-        <Call
-            module="../../../semantic_cache/fingerprint/context/encode"
-            in={$in.context}
-        />
-
-        <Call
-            fn="publish"
-            in={{
-                fingerprint: {
-                    root: $in.root,
-                    bytes: $ctx.encode
-                },
-                analyzed: 0,
-                reused: 0
-            }}
-            setter={[$store.metrics.delta]}
-        />
-
-        <Return value={$ctx.encode} />
+    <If on={!$in.root && $in.dependency != null}>
+        <Return value={$in.dependency} />
     </If>
 
-    <Return value={$in.digest} />
+    <Call
+        module="../../../semantic_cache/fingerprint/context/encode"
+        in={$in.context}
+    />
+
+    <Call
+        fn="publish"
+        in={{
+            fingerprint: {
+                root: $in.root,
+                bytes: $ctx.encode
+            },
+            analyzed: 0,
+            reused: 0
+        }}
+        setter={[$store.metrics.delta]}
+    />
+
+    <Return value={$ctx.encode} />
 </Module>

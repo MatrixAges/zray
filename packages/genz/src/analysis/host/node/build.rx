@@ -1,0 +1,28 @@
+<Module>
+    <Type from="model" as="Node" />
+    <Type from="../../../printer/model" as="Printer" />
+
+    <Args in={Node.Input} out={Printer.Published} />
+
+    <If on={$in.part == Node.Part.Context}>
+        <Call module="context/build" in={$in.pick(["stateful"])} />
+
+        <Return value={$ctx.build} />
+    </If>
+
+    <If on={$in.part == Node.Part.Task}>
+        <Call module="task/build" in={$in.pick(["stateful"])} />
+
+        <Return value={$ctx.build} />
+    </If>
+
+    <If on={$in.part == Node.Part.Enqueue}>
+        <Call module="enqueue/build" in={$in.pick(["stateful"])} />
+
+        <Return value={$ctx.build} />
+    </If>
+
+    <Call module="runner/build" in={$in.pick(["stateful"])} />
+
+    <Return value={$ctx.build} />
+</Module>

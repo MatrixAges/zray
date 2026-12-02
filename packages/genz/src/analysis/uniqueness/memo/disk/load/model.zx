@@ -1,35 +1,70 @@
 import type { Snapshot } from "../../../function/demand/snapshot/model"
 import type { MarkColumns } from "../../../function/result/columns"
-import type { SettlementRecord } from "../../../function/result/model"
+import type { Contributions } from "../../../function/summary/model"
 import type { Planned } from "../../../replay/ordered/model"
+import type { Placement } from "../../table/batch/model"
+import type { Reserved } from "../../table/model"
+import type { Demanded, Flowed, Input, Planned as PlanShape, Settled } from "../model"
 import type { Input as Cursor } from "../rows/model"
 
-export type Input = Cursor
-
-export type Rows = Input & {
+export type Rows = Cursor & {
     count: u32
 }
 
 export type Record = {
     digest: u8[],
-    end: u64
+    slot: Placement,
+    used: bool
 }
 
-export type SettlementResult = Record & SettlementRecord
+export type SettlementResult = Record & {
+    passed: Contributions,
+    output: u8[]
+}
 
-export type DemandResult = Record & {
+export type DemandResult = Record & Snapshot & {
     marks: MarkColumns,
-    growth: Snapshot,
     grew: bool
 }
 
 export type Plan = Planned & Record
 
 export type FlowFields = {
-    end: u64,
     held: bool[],
     text_held: bool[],
     written: bool[]
 }
 
 export type Flow = FlowFields & Record
+
+export type Admission = Input & {
+    digests: u8[][],
+    placements: Placement[],
+}
+
+export type Settlements = Admission & {
+    settled: Settled[]
+}
+
+export type Demands = Admission & {
+    demanded: Demanded[]
+}
+
+export type Plans = Admission & {
+    planned: PlanShape[]
+}
+
+export type Flows = Admission & {
+    flowed: Flowed[]
+}
+
+export type Loaded = {
+    settled: SettlementResult[],
+    demanded: DemandResult[],
+    planned: Plan[],
+    flowed: Flow[],
+    settled_reserve?: Reserved,
+    demanded_reserve?: Reserved,
+    planned_reserve?: Reserved,
+    flowed_reserve?: Reserved
+}

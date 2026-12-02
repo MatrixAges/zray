@@ -11,9 +11,9 @@ const publication = @import("../publication/host.zig");
 const function_rows = @import("../../artifact.zig").FunctionPublication;
 const exports = @import("../../public_exports.zig");
 const restore = @import("../../semantic_cache/restoring/run.zig");
-const cache_entries = @import("../../semantic_cache/entries.zig");
+const CacheEntry = @import("../../semantic_cache/entries.zig").Entry;
 const SemanticCache = @import("../../semantic_cache.zig");
-const errorSet = @import("../../project.zig").executionError;
+const errorSet = project_api.executionError;
 const generated = @import("parser_options").generated_parser;
 const entry = if (generated) @import("generated_project_execute_body") else void;
 const EffectSlot = if (generated) bodyEffectSlot() else "";
@@ -37,7 +37,6 @@ const Body = struct {
     first_type: usize,
     declared: bool,
     check_ownership: bool,
-    cached: ?*const cache_entries.Entry = null,
     restored: ?restore.Result = null,
     program: ir.Program = undefined,
     installation: if (generated) @import("body.zig").Installation else void = undefined,
@@ -55,7 +54,10 @@ const StoreHost = struct {
 
         if (@field(pending, EffectSlot)) |effect| switch (effect.step) {
             .Restore => {
-                body.restored = try restore.run(body.cached.?, body.project, body.frame);
+                const cache = body.project.semantic_cache.?;
+                const candidate = cache.entries.values.items[@intCast(effect.cache_row.?)];
+
+                body.restored = try restore.run(candidate, body.project, body.frame);
 
                 if (body.restored) |*value| {
                     body.program = value.program;
@@ -135,21 +137,43 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         const cache = project.semantic_cache;
         const Input = std.meta.Child(entry.Input);
         const Cache = std.meta.Child(std.meta.Child(@FieldType(Input, "cache")));
-        const Candidate = std.meta.Child(std.meta.Child(@FieldType(Cache, "candidate")));
-        body.cached = if (cache) |store| store.entries.get(unit.path) else null;
-        const candidate = if (body.cached) |stored| stored.digestView(Candidate) else null;
-        const digests = &project.cache_context;
-        const hash_context = cache != null and (body.entry or !digests.dependency_ready);
-        var context: SemanticCache.ContextView(std.meta.Child(std.meta.Child(@FieldType(Cache, "context")))) = undefined;
+        const Entries = std.meta.Child(@FieldType(Cache, "entries"));
+        const Column = std.meta.Child(@FieldType(Entries, "contexts"));
+        var context: SemanticCache.ContextView(std.meta.Child(@FieldType(Cache, "context"))) = undefined;
+        var contexts: Column = undefined;
+        var sources: Column = undefined;
+        var entries: Entries = undefined;
+        var buckets: std.meta.Child(@FieldType(Entries, "buckets")) = undefined;
 
-        if (hash_context) context.bind(if (body.entry) project.options.context else .{});
+        if (cache) |store| {
+            const index = &store.entries;
+
+            contexts = zx.memory.borrowReferenceColumnAs(Column, "context_digest", index.values.items);
+            sources = contexts;
+
+            sources.offset = @offsetOf(CacheEntry, "result") + @offsetOf(@FieldType(CacheEntry, "result"), "value") +
+                @offsetOf(@FieldType(@FieldType(CacheEntry, "result"), "value"), "source_digest");
+
+            buckets = .{ .values = index.buckets };
+
+            entries = .{
+                .keys = index.keys.items,
+                .buckets = &buckets,
+                .capacity = index.buckets.len,
+                .contexts = &contexts,
+                .sources = &sources,
+            };
+
+            context.bind(if (body.entry) project.options.context else .{});
+        }
 
         const request: Input = .{
             .cache = if (cache != null) &.{
                 .root = body.entry,
-                .context = if (hash_context) &context.input else null,
-                .digest = if (hash_context) &.{} else &digests.dependency,
-                .candidate = if (candidate) |*value| value else null,
+                .context = &context.input,
+                .dependency = if (project.cache_context.dependency_ready) &project.cache_context.dependency else null,
+                .entries = &entries,
+                .path = unit.path,
                 .source = &frame.parsed.digest,
             } else null,
             .options = &.{
@@ -163,6 +187,7 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
 
         var response: std.meta.Child(StoreState) = .{
             .step = .Analyze,
+            .cache_row = null,
             .type_only = false,
             .restored = false,
             .restored_function = null,

@@ -4,7 +4,7 @@ import { max_u32 } from "core/const"
 import { continues, lane_count, tag_lane, unreachable } from "./const"
 import { Status } from "./model"
 
-import type { Output, Row, Units } from "./model"
+import type { Layout as Output, Row, Units } from "./model"
 
 export type Input = {
     units: Units,
@@ -18,7 +18,10 @@ export default function (in: Input): Output {
     const root = in.rows[last].tag
     const implicit_return = root == continues && in.void_output
     const extra_return = implicit_return ? 1 : 0
-    const root_extra = in.capture_count + extra_return
+
+    const { capture_count } = in
+
+    const root_extra = capture_count + extra_return
 
     const status = match {
         root == unreachable => Status.Unreachable,
@@ -118,7 +121,7 @@ export default function (in: Input): Output {
         return: state => {
             const overflow = state.statement + root_extra > integers.widen(max_u32)
             const ready = status == Status.Ready && !overflow
-            const constants = state.constants + in.capture_count
+            const constants = state.constants + capture_count
 
             return {
                 status: status == Status.Ready && overflow ? Status.Overflow : status,

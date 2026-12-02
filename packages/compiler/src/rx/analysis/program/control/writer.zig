@@ -186,6 +186,8 @@ pub const Plan = struct {
     const Shape = @import("../../program.zig").Flow;
     const Layout = @This();
     const enabled = @import("rx_options").generated_graph;
+    const rule = if (enabled) @import("generated_rx_control_layout") else void;
+    const Capture = if (enabled) @FieldType(std.meta.Child(rule.Output), "capture") else ?void;
 
     // The packed planning rows use the lane order in const.zx.
     pub const Counts = extern struct {
@@ -219,14 +221,16 @@ pub const Plan = struct {
     blocks: []const bool,
     size: Counts,
     implicit_return: bool,
-    pub fn make(allocator: std.mem.Allocator, shape: *const Shape, blocks: Blocks, capture_count: usize, void_output: bool) Error!Layout {
+    capture: Capture = null,
+    pub fn make(allocator: std.mem.Allocator, contract: @import("../../program.zig").Options, blocks: Blocks) Error!Layout {
+        const shape = contract.flow;
+        const void_output = @backingInt(contract.output_type) == @backingInt(ir.Scalar.void);
+
         if (comptime !enabled) {
             return @import("seed.zig").plan(shape, try allocator.alloc(Row, shape.units.len), blocks, void_output);
         }
 
-        const rule = @import("generated_rx_control_layout");
-        const Parameter = rule.Input;
-        const Input = if (comptime @typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
+        const Input = std.meta.Child(rule.Input);
         const Columns = std.meta.Child(@FieldType(Input, "shape"));
         const Steps = std.meta.Child(@FieldType(Columns, "steps"));
 
@@ -243,11 +247,16 @@ pub const Plan = struct {
                 .cases = shape.cases.items(.body),
                 .calls = &.{ .getters = shape.calls.items(.getters), .publishes = shape.calls.items(.publishes) },
             },
-            .capture_count = capture_count,
+            .capture = if (contract.captures) |captures| &.{
+                .types = zx.columns.storage.view([]const u32, captures.types),
+                .source = captures.names,
+                .positions = captures.positions,
+                .input_type = @backingInt(contract.input_type),
+            } else null,
             .void_output = void_output,
         };
 
-        const planned = rule.executeValue(allocator, if (comptime @typeInfo(Parameter) == .pointer) &input else input) catch |err| switch (@as(anyerror, err)) {
+        const planned = rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
             error.IndexOutOfBounds => return error.InvalidModule,
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
@@ -265,7 +274,13 @@ pub const Plan = struct {
         @memcpy(blocks.firsts[0..planned.block_firsts.len], planned.block_firsts);
         @memcpy(blocks.counts[0..planned.block_counts.len], planned.block_counts);
 
-        return .{ .rows = rows, .blocks = shape.units.items(.block), .size = zx.columns.view(Counts, planned), .implicit_return = planned.implicit_return };
+        return .{
+            .rows = rows,
+            .blocks = shape.units.items(.block),
+            .size = zx.columns.view(Counts, planned),
+            .implicit_return = planned.implicit_return,
+            .capture = planned.capture,
+        };
     }
     pub fn root(self: Layout) u32 {
         return @intCast(self.rows.len - 1);

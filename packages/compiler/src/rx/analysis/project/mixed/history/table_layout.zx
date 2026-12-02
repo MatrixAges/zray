@@ -1,19 +1,33 @@
+import type { Table } from "core/type_table/model"
 import type { ReadColumn } from "memory"
 
-export type Column = {
-    offset: u64,
-    width: u64,
-    text: bool
+export const word_bytes: u64 = 4
+
+export const extent_slots: u64 = 4
+
+export type TypeColumns = Table.Omit(
+    "first",
+    "second",
+    "children",
+    "field_types"
+) & {
+    first: u8[],
+    second: u8[],
+    children: u8[],
+    field_types: u8[]
 }
 
-export type Layout = {
-    types: Column[],
-    origins: Column[]
+export type Origins = {
+    ids: u8[],
+    kinds: u8[],
+    owners: string[],
+    members: string[],
+    names: string[]
 }
 
 export type Tables = {
-    types: u8[],
-    origins: u8[]
+    types: TypeColumns,
+    origins: Origins
 }
 
 export type Checkpoints = {

@@ -6,12 +6,10 @@
     <Call module="select" in={$in.omit(["coverage"])} />
 
     <If on={$ctx.select != null && $in.coverage != null}>
-        <If on={$in.coverage.columns.offsets.length != 0}>
-            <Call fn="../../../../ir/verified_prefix/scan" in={$in.coverage} />
+        <Call fn="../../../../ir/verified_prefix/scan" in={$in.coverage} />
 
-            <If on={$ctx.scan != $in.coverage.limit}>
-                <Return value={null} />
-            </If>
+        <If on={$ctx.scan != $in.coverage.limit}>
+            <Return value={null} />
         </If>
     </If>
 

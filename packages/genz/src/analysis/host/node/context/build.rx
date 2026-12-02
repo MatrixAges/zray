@@ -1,7 +1,7 @@
 <Module>
     <Type from="../../tree/ast" as="Context" />
 
-    <Args in={Context.Input} out={u8[][]?} />
+    <Args in={Context.Input} out={Context.Published} />
 
     <Call fn="../../tree/initialize_ast" in={$in} />
 
@@ -13,9 +13,5 @@
     <Call fn="cleanup" />
     <Call fn="publish" />
 
-    <Call
-        module="../../../../printer/render_checked"
-    />
-
-    <Return value={$ctx.render_checked} />
+    <Return value={$ctx.publish} />
 </Module>

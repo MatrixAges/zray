@@ -1,0 +1,26 @@
+import contributions from "./contributions"
+import payload from "./payload"
+
+import type { SettlementResult, Settlements as Input } from "./model"
+
+export type Output = SettlementResult[]
+
+export default function (in: Input): Output {
+    const { source, digests, placements } = in
+
+    return in.settled.map((shape, row) => ({
+        digest: digests[row],
+        slot: placements[row],
+        used: false,
+        passed: contributions({
+            source,
+            start: shape.passed_start,
+            count: shape.passed_count
+        }),
+        output: payload({
+            source,
+            start: shape.output_start,
+            end: shape.output_end
+        })
+    }))[0]
+}

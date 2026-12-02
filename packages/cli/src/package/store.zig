@@ -72,26 +72,22 @@ pub fn fetchArchive(allocator: std.mem.Allocator, io: std.Io, source: []const u8
 
     var redirect_buffer: [8192]u8 = undefined;
     var response = try request.receiveHead(&redirect_buffer);
-    const Head = std.meta.Child(@FieldType(ArchiveTransfer, "head"));
-    const head = try allocator.create(Head);
-    const transfer = try allocator.create(ArchiveTransfer);
 
-    head.* = .{
+    const decision = try @import("cli_source").package_archive_body_limit.executeIn(allocator, &.{
         .ok = response.head.status == .ok,
         .identity = response.head.content_encoding == .identity,
         .length = response.head.content_length,
-    };
+    });
 
-    transfer.* = .{ .head = head, .body = null };
+    const transfer = try allocator.create(ArchiveTransfer);
 
-    const decision = try @import("cli_source").package_archive_body_limit.executeIn(allocator, head);
+    transfer.* = .{ .unsupported_encoding = decision.unsupported_encoding, .archive_too_large = decision.archive_too_large, .body = null };
 
-    if (decision.status != .Ready) return transfer;
-
-    var buffer: [65536]u8 = undefined;
-
-    transfer.body = try response.reader(&buffer).allocRemaining(allocator, .limited(@intCast(decision.limit)));
-    accepted = true;
+    if (decision.read) {
+        var buffer: [65536]u8 = undefined;
+        transfer.body = try response.reader(&buffer).allocRemaining(allocator, .limited(@intCast(decision.limit)));
+        accepted = true;
+    }
 
     return transfer;
 }
@@ -169,7 +165,11 @@ pub fn extractToStage(io: std.Io, staged: Staged) !void {
     const archive_input = archiveInput(&unpacked, package);
     const result = try ExtractRule.execute(&temporary, &.{ .archive = &archive_input, .staged = staged }, &stores, io);
 
-    try checkExtraction(result);
+    switch (result.status) {
+        .Valid => {},
+        .Next => unreachable,
+        inline else => |reason| return @field(anyerror, @tagName(reason)),
+    }
 }
 
 fn decompress(allocator: std.mem.Allocator, bytes: []const u8) !Unpacked {
@@ -206,12 +206,4 @@ fn archiveInput(unpacked: *const Unpacked, directory: std.Io.Dir) ArchiveInput {
         .maximum_name = std.fs.max_path_bytes,
         .payload = unpacked,
     };
-}
-
-fn checkExtraction(result: anytype) !void {
-    switch (result.status) {
-        .Valid => {},
-        .Next => unreachable,
-        inline else => |reason| return @field(anyerror, @tagName(reason)),
-    }
 }

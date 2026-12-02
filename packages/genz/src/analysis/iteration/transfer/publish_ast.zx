@@ -1,8 +1,9 @@
 import integers from "std:integer"
-import { AstAllocation, AstPayloadOwnership, publishAstRows } from "ast_rows"
+import { AstAllocation, AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import { astStatementCount } from "../../../ast/rows/counts"
+import publishAstRows from "../../../ast/rows/publish"
 import { word_radix } from "../../node_headers/block/const"
 
 import type { Published as Output, PublishAst as Input } from "./execute_model"
@@ -17,7 +18,7 @@ export default function (in: Input): Output {
 
     const count = output.prefix.tags.length
 
-    const published = publishAstRows(
+    const published = publishAstRows([
         writer,
         {
             expression: {
@@ -42,7 +43,7 @@ export default function (in: Input): Output {
                 allocation: AstAllocation.Required
             }
         }
-    )
+    ])
 
     return {
         root: output.root,

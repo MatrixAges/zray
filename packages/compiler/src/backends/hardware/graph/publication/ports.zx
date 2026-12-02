@@ -1,0 +1,29 @@
+import strings from "std:string"
+
+import type { Port } from "../../construction/workflow/model"
+
+export type Input = Port[]
+
+export type Output = Port[]
+
+export default function (in: Input): Output {
+    const ports: Port[] = []
+
+    return loop({
+        row: 0,
+        ports
+    }, {
+        while: state => state.row < in.length,
+        next: state => {
+            const port = in[state.row]
+
+            state.ports = state.ports.push({
+                ...port,
+                name: strings.copy(port.name),
+                path: strings.copy(port.path)
+            })[0]
+            state.row += 1
+        },
+        return: state => state.ports
+    })
+}

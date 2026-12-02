@@ -125,7 +125,7 @@ fn enterLoweredLoop(frame: *Frame) Error!struct { growth: node.Block, declaratio
 }
 
 fn maskLoopBorrowedFieldsFrame(frame: *Frame) Error!void {
-    return frame.fields.?.maskBorrowed(frame.lowering, frame.output());
+    return @import("fields/projection_seed.zig").maskBorrowed(&frame.fields.?, frame.lowering, frame.output());
 }
 
 fn declareProjectedLoopStateFrame(frame: *Frame) Error!void {
@@ -135,7 +135,7 @@ fn declareProjectedLoopStateFrame(frame: *Frame) Error!void {
     _ = try declare(self, frame.output(), .{
         .name = frame.name,
         .layout = fields.layout,
-        .initial = try fields.initial(self),
+        .initial = try @import("fields/projection_seed.zig").initial(fields, self),
     });
 }
 
@@ -158,7 +158,7 @@ fn recoverLoweredLoop(frame: *Frame) Error!u32 {
 fn restoreLoopFieldsFrame(frame: *Frame) Error!u32 {
     const self = frame.lowering;
 
-    return @backingInt(try aggregate.bind(self, frame.output(), try frame.fields.?.restore(self, frame.state)));
+    return @backingInt(try aggregate.bind(self, frame.output(), try @import("fields/projection_seed.zig").restore(&frame.fields.?, self, frame.state)));
 }
 
 fn finishLoweredLoop(frame: *Frame, state: u32, spans: result_seed.Prefix) Error!u32 {

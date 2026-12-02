@@ -53,6 +53,21 @@ export type GrowthRows = {
     items: Growth[]
 }
 
+export type NormalizedGrowth = {
+    keys: u32[],
+    wants: u8[]
+}
+
+export type RenewedGrowth = {
+    keys: u64[],
+    wants: u8[]
+}
+
+export type GrowthSnapshot = {
+    normalized: NormalizedGrowth,
+    renewed: RenewedGrowth
+}
+
 export type Body = {
     facts: Facts,
     expressions: Expressions,
@@ -67,8 +82,7 @@ export type Body = {
     held: bool[][],
     written: bool[][],
     record: bool,
-    normalized: GrowthRows,
-    renewed: GrowthRows
+    growth: GrowthSnapshot
 }
 
 export type Context = {

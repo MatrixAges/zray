@@ -7,6 +7,8 @@
 
     <Call module="../resolve" />
 
+    <Call fn="../../../frontend/diagnostic/present" in={$ctx.resolve.diagnostic} />
+
     <If on={$ctx.resolve.publish}>
         <Call
             fn="publication_target"
@@ -30,8 +32,10 @@
             value={{
                 id: $ctx.resolve.id,
                 cache: $ctx.resolve.cache,
-                diagnostic: $ctx.resolve.diagnostic,
-                publication: $ctx.write
+                diagnostic: $ctx.present,
+                publication: $ctx.write,
+                publish_origins:
+                    $ctx.host_request.shared && $ctx.resolve.origins.ids.length != 0
             }}
         />
     </If>
@@ -40,7 +44,7 @@
         value={{
             id: $ctx.resolve.id,
             cache: $ctx.resolve.cache,
-            diagnostic: $ctx.resolve.diagnostic
+            diagnostic: $ctx.present
         }}
     />
 </Module>

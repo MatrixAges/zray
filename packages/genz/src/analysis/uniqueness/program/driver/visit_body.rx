@@ -1,60 +1,29 @@
 <Module>
     <Type from="model" as="Driver" />
-    <Type from="effect" as="Effect" />
 
     <Args in={Driver.Cursor} out={Driver.Cursor} />
 
     <Store from="execution" as="driver" />
 
-    <Call
-        fn="submit"
-        in={{
-            step: Effect.Step.ClaimBody,
-            kind: $in.kind,
-            previous: $in.feedback
-        }}
-        setter={[$store.driver.exchange]}
-    />
-
-    <Task name="claim" out={$ctx.read}>
-        <Call fn="read" in={$store.driver.exchange} />
-    </Task>
-
-    <If on={$ctx.task.claim.body != null}>
+    <If on={$in.feedback != null}>
         <Call
-            fn="submit"
+            module="visit_step"
             in={{
-                step: Effect.Step.VisitBody,
-                kind: $in.kind,
-                body: $ctx.task.claim.body
-            }}
-            setter={[$store.driver.exchange]}
-        />
-
-        <Call fn="read" in={$store.driver.exchange} />
-
-        <Return
-            value={{
-                ...$in,
-                feedback: $ctx.read.feedback
+                cursor: $in,
+                callers: $in.source.callers[$in.feedback.body]
             }}
         />
+
+        <Return value={$ctx.visit_step} />
     </If>
 
     <Call
-        fn="outcome"
-        in={$ctx.task.claim.pick([
-            "exhausted",
-            "grew"
-        ])}
-    />
-
-    <Return
-        value={{
-            ...$in,
-            outcome: $ctx.outcome,
-            feedback: null,
-            running: false
+        module="visit_step"
+        in={{
+            cursor: $in,
+            callers: []
         }}
     />
+
+    <Return value={$ctx.visit_step} />
 </Module>
