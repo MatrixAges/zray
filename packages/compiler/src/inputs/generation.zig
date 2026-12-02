@@ -1,13 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const InputDigest = Fingerprint.Digest;
-pub const generated = @import("parser_options").generated_parser;
-
-const settings = if (generated) @import("generated_generation_constants").@"zx.constants" else struct {
-    pub const stamp_name = ".zxc-inputs";
-    pub const stamp_width = @sizeOf(InputDigest) * 2;
-};
-
+const settings = @import("generated_generation_constants").@"zx.constants";
 pub const stamp_name = settings.stamp_name;
 pub const stamp_width = settings.stamp_width;
 pub const Stamp = [stamp_width]u8;
@@ -17,15 +11,6 @@ pub fn stamp(digest: *const InputDigest) Stamp {
 }
 
 pub fn entries(allocator: std.mem.Allocator, source: anytype, roots: [][]const u8, exports: anytype) void {
-    if (comptime !generated) {
-        for (source, roots, exports) |entry, *root, *exported| {
-            root.* = entry.path;
-            exported.* = .{ .name = entry.name, .path = entry.path };
-        }
-
-        return;
-    }
-
     const memory = zx.memory;
     const columns = memory.borrowReadFields(.{ .paths = "path", .names = "name" }, source);
     const rule = @import("generated_generation_entries");
@@ -57,12 +42,6 @@ pub const Counts = struct {
 pub const Durations = struct { infer: u64, emit: u64, write: u64 };
 
 pub fn report(allocator: std.mem.Allocator, counts: Counts, durations: Durations) ![]const u8 {
-    if (comptime !generated) return std.fmt.allocPrint(allocator, "bootstrap: {d} entries, {d} modules analyzed, {d} reused{s}, {d} function files, {d} generated, {d} reused; infer {d}ms, emit {d}ms, write {d}ms\n", .{
-        counts.entries, counts.analyzed,  counts.reused, if (counts.bodies_only) " (bodies only)" else "",
-        counts.files,   counts.generated, counts.cached, durations.infer,
-        durations.emit, durations.write,
-    });
-
     const rule = @import("generated_generation_report");
     const Input = std.meta.Child(rule.Input);
     var buffer: [1024]u8 = undefined;
@@ -83,29 +62,6 @@ pub const Fingerprint = struct {
     pub const Digest = [zx.Sha256.digest_length]u8;
     pub const Frame = struct { content: Digest, shape: Digest };
 
-    pub fn seedFrame(generator: *const Digest, manifest: []const u8, modules: anytype, interfaces: anytype) Frame {
-        var content = zx.Sha256.init(.{});
-        var shape = zx.Sha256.init(.{});
-
-        frameSeed(&content, generator, manifest, true, modules, interfaces);
-        frameSeed(&shape, generator, manifest, false, modules, interfaces);
-
-        return .{ .content = content.finalResult(), .shape = shape.finalResult() };
-    }
-    fn frameSeed(hash: *zx.Sha256, generator: *const Digest, manifest: []const u8, texts: bool, modules: anytype, interfaces: anytype) void {
-        hash.update(generator);
-        field(hash, if (texts) "frame" else "shape");
-        field(hash, manifest);
-
-        for (modules) |*module| {
-            field(hash, module.path);
-
-            if (texts) hash.update(&module.digest);
-        }
-
-        for (interfaces) |interface| field(hash, interface.source);
-    }
-
     pub fn packages(_: std.mem.Allocator, records: anytype) std.mem.Allocator.Error!Digest {
         var hash = zx.Sha256.init(.{});
 
@@ -116,47 +72,19 @@ pub const Fingerprint = struct {
 
         return hash.finalResult();
     }
-
-    pub fn seedOutput(digest: *const Digest, partitions: u32, sources: anytype, templates: anytype, cache: anytype) Digest {
-        var hash = zx.Sha256.init(.{});
-
-        field(&hash, "zxc.bootstrap.inputs.v2");
-        hash.update(digest);
-        integer(u32, &hash, partitions);
-
-        inline for (.{ sources, templates }) |rows| {
-            for (rows) |row| {
-                field(&hash, row.path);
-                hash.update(&cache.digest(row.path, row.source));
-            }
-        }
-
-        return hash.finalResult();
-    }
     pub fn snapshot(generator: *const Digest, partitions: u32, directory: []const u8, manifest: []const u8) Digest {
-        if (comptime generated) {
-            const rule = @import("generated_input_snapshot_digest");
-            var buffer: [512]u8 = undefined;
-            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const rule = @import("generated_input_snapshot_digest");
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-            const digest = rule.executeIn(scratch.allocator(), &.{
-                .generator = generator,
-                .partitions = partitions,
-                .directory = directory,
-                .manifest = manifest,
-            }) catch unreachable;
+        const digest = rule.executeIn(scratch.allocator(), &.{
+            .generator = generator,
+            .partitions = partitions,
+            .directory = directory,
+            .manifest = manifest,
+        }) catch unreachable;
 
-            return digest[0..zx.Sha256.digest_length].*;
-        }
-
-        var hash = zx.Sha256.init(.{});
-
-        hash.update(generator);
-        integer(u32, &hash, partitions);
-        field(&hash, directory);
-        hash.update(manifest);
-
-        return hash.finalResult();
+        return digest[0..zx.Sha256.digest_length].*;
     }
     fn field(hash: *zx.Sha256, bytes: []const u8) void {
         integer(u64, hash, bytes.len);
@@ -174,7 +102,6 @@ pub const Fingerprint = struct {
 pub const FileVersions = struct {
     const memory = zx.memory;
     const retention = @import("frontend").cache_retention;
-    const seed = @import("file_versions/seed.zig");
     pub const Version = struct { text: []const u8, mark: u64 };
     pub const Counters = struct { active: usize = 0, publishable: usize = 0, abortable: usize = 0 };
     pub const Read = struct {
@@ -187,12 +114,10 @@ pub const FileVersions = struct {
 
     pub const Update = struct { reuse: bool, mark: u64, previous: ?retention.Retention, counters: Counters };
     pub const Retired = struct { count: usize = 0, bytes: usize = 0 };
-    const digest_rule = if (generated) @import("generated_input_file_digest") else void;
-    pub const Digest = if (generated) digest_rule.Output else enum { Hash, Reuse, Save };
+    const digest_rule = @import("generated_input_file_digest");
+    pub const Digest = digest_rule.Output;
 
     pub fn update(read: Read) Update {
-        if (comptime !generated) return seed.update(read);
-
         const rule = @import("generated_input_file_update");
         const Input = std.meta.Child(rule.Input);
         const Previous = std.meta.Child(@typeInfo(@FieldType(Input, "previous")).optional.child);
@@ -222,7 +147,6 @@ pub const FileVersions = struct {
     }
     pub fn retire(pending: anytype, kept: [][]u8, published: bool) Retired {
         if (pending.len == 0) return .{};
-        if (comptime !generated) return seed.retire(pending, kept, published);
 
         const rule = @import("generated_input_file_retire");
         const texts = memory.borrowReadColumn([]u8, "text", pending);
@@ -256,12 +180,6 @@ pub const FileVersions = struct {
         return .{ .count = result.rows.len, .bytes = @intCast(result.bytes) };
     }
     pub fn digest(stored: []const u8, text: []const u8, cached: bool) Digest {
-        if (comptime !generated) {
-            if (stored.ptr != text.ptr or stored.len != text.len) return .Hash;
-
-            return if (cached) .Reuse else .Save;
-        }
-
         const input: std.meta.Child(digest_rule.Input) = .{ .stored = stored, .text = text, .cached = cached };
         var scratch = std.heap.FixedBufferAllocator.init(&.{});
 
@@ -271,7 +189,7 @@ pub const FileVersions = struct {
 
 pub const ModuleVersions = struct {
     const memory = zx.memory;
-    const seed = @import("module_versions/seed.zig");
+
     pub const Plan = struct {
         whole: bool,
         prefix: usize,
@@ -283,8 +201,6 @@ pub const ModuleVersions = struct {
         }
     };
     pub fn prepare(allocator: std.mem.Allocator, before: anytype, sources: anytype, previous_packages: ?*const [32]u8, packages: *const [32]u8) !Plan {
-        if (comptime !generated) return seed.prepare(allocator, before, sources, previous_packages, packages);
-
         const rule = @import("generated_input_module_versions");
         const Input = std.meta.Child(rule.Input);
         const previous_paths = memory.borrowReferencedTextColumn("path", before);
@@ -304,15 +220,13 @@ pub const ModuleVersions = struct {
         return .{ .whole = result.whole, .prefix = @intCast(result.prefix), .tail = result.tail };
     }
 
-    const transition_rule = if (generated) @import("generated_input_module_transition") else void;
-    const TransitionInput = if (generated) std.meta.Child(transition_rule.Input) else void;
-    pub const Operation = if (generated) @FieldType(TransitionInput, "operation") else enum { Publish, Discard, Restore };
-    pub const Slot = if (generated) @FieldType(Transition, "next") else enum { Current, Pending, Previous };
-    pub const Transition = if (generated) std.meta.Child(transition_rule.Output) else struct { next: Slot, drop_current: bool, drop_pending: bool, retain: bool };
+    const transition_rule = @import("generated_input_module_transition");
+    const TransitionInput = std.meta.Child(transition_rule.Input);
+    pub const Operation = @FieldType(TransitionInput, "operation");
+    pub const Slot = @FieldType(Transition, "next");
+    pub const Transition = std.meta.Child(transition_rule.Output);
 
     pub fn transition(operation: Operation, pending: bool, already_current: bool) Transition {
-        if (comptime !generated) return seed.transition(operation, pending, already_current);
-
         const input: TransitionInput = .{ .operation = operation, .pending = pending, .already_current = already_current };
         var memory_buffer: [128]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&memory_buffer);
@@ -326,9 +240,7 @@ pub const Snapshot = struct {
     pub const Input = std.meta.Child(reuse_rule.Input);
     pub const Files = std.meta.Child(@FieldType(Input, "current"));
     pub const Snapshot = std.meta.Child(@FieldType(Input, "previous"));
-    const source = @import("parser_options").generated_parser;
-    const envelope_seed = @import("snapshot/envelope_seed.zig");
-    pub const storage_limit: usize = if (source) @import("generated_input_snapshot_constants").@"zx.constants".snapshot_limit else envelope_seed.limit;
+    pub const storage_limit: usize = @import("generated_input_snapshot_constants").@"zx.constants".snapshot_limit;
     const Hash = std.crypto.hash.Blake3;
     const Tag = [Hash.digest_length * 2]u8;
     pub const Time = struct { high: u32, low: u64 };
@@ -359,28 +271,17 @@ pub const Snapshot = struct {
         }
     };
     pub fn open(allocator: std.mem.Allocator, bytes: []const u8) std.mem.Allocator.Error!?[]const u8 {
-        if (comptime !source) return envelope_seed.open(bytes, checksum);
-
         const accept = @import("generated_input_snapshot_accept");
 
         return accept.executeIn(allocator, bytes) catch |err| return envelopeFailure(err);
     }
     pub fn seal(payload: []const u8) ?Tag {
-        if (comptime !source) return if (envelope_seed.fits(payload.len)) checksum(payload) else null;
-
         const rule = @import("generated_input_snapshot_seal");
         var buffer: [4096]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const tag = rule.executeIn(scratch.allocator(), payload) catch unreachable;
 
         return if (tag) |bytes| bytes[0..@sizeOf(Tag)].* else null;
-    }
-    fn checksum(payload: []const u8) Tag {
-        var digest: [Hash.digest_length]u8 = undefined;
-
-        Hash.hash(payload, &digest, .{});
-
-        return std.fmt.bytesToHex(digest, .lower);
     }
     fn envelopeFailure(err: anyerror) std.mem.Allocator.Error {
         return switch (err) {
@@ -390,9 +291,6 @@ pub const Snapshot = struct {
     }
     pub fn timestamp(value: i96) Time {
         const parts = timeParts(value);
-
-        if (comptime !source) return .{ .high = parts.high ^ (1 << 31), .low = parts.low };
-
         const rule = @import("generated_input_timestamp_order");
         var scratch = std.heap.FixedBufferAllocator.init(&.{});
 
@@ -402,34 +300,28 @@ pub const Snapshot = struct {
     pub const Borrow = struct { previous: u64 = 0, current: u64 = 0, borrowable: bool = false };
 
     pub fn residentMark(stored: Metadata, observed: Metadata, read: i96, borrow: Borrow) ?u64 {
-        if (comptime source) {
-            const rule = @import("generated_input_resident_reuse");
-            const Fields = std.meta.Child(rule.Input);
-            const File = std.meta.Child(@FieldType(Fields, "stored"));
-            const Span = std.meta.Child(@FieldType(File, "modified"));
-            var empty = std.heap.FixedBufferAllocator.init(&.{});
+        const rule = @import("generated_input_resident_reuse");
+        const Fields = std.meta.Child(rule.Input);
+        const File = std.meta.Child(@FieldType(Fields, "stored"));
+        const Span = std.meta.Child(@FieldType(File, "modified"));
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
 
-            return rule.executeValue(empty.allocator(), &.{
-                .stored = &.{
-                    .inode = stored.inode,
-                    .size = stored.size,
-                    .modified = &zx.columns.view(Span, timeParts(stored.mtime)),
-                    .changed = &zx.columns.view(Span, timeParts(stored.ctime)),
-                },
-                .observed = &.{
-                    .inode = observed.inode,
-                    .size = observed.size,
-                    .modified = &zx.columns.view(Span, timeParts(observed.mtime)),
-                    .changed = &zx.columns.view(Span, timeParts(observed.ctime)),
-                },
-                .read = &zx.columns.view(Span, timeParts(read)),
-                .borrow = &zx.columns.view(std.meta.Child(@FieldType(Fields, "borrow")), borrow),
-            }) catch unreachable;
-        }
-
-        if (stored.inode != observed.inode or stored.size != observed.size or stored.mtime != observed.mtime or stored.ctime != observed.ctime or observed.ctime + std.time.ns_per_s >= read) return null;
-
-        return if (borrow.previous == 0 and borrow.borrowable) borrow.current else borrow.previous;
+        return rule.executeValue(empty.allocator(), &.{
+            .stored = &.{
+                .inode = stored.inode,
+                .size = stored.size,
+                .modified = &zx.columns.view(Span, timeParts(stored.mtime)),
+                .changed = &zx.columns.view(Span, timeParts(stored.ctime)),
+            },
+            .observed = &.{
+                .inode = observed.inode,
+                .size = observed.size,
+                .modified = &zx.columns.view(Span, timeParts(observed.mtime)),
+                .changed = &zx.columns.view(Span, timeParts(observed.ctime)),
+            },
+            .read = &zx.columns.view(Span, timeParts(read)),
+            .borrow = &zx.columns.view(std.meta.Child(@FieldType(Fields, "borrow")), borrow),
+        }) catch unreachable;
     }
     fn timeParts(value: i96) Time {
         const bits: u96 = @bitCast(value);
@@ -442,173 +334,4 @@ pub const Snapshot = struct {
             else => return false,
         };
     }
-};
-
-/// Source collection used by the initial bootstrap, before generation_request can run.
-pub const SeedCollection = struct {
-    pub const Kind = enum { Ignored, ZX, RX, Template };
-    pub const interface_seed = @import("collection/interface_seed.zig");
-
-    pub fn kind(name: []const u8) Kind {
-        if (std.mem.endsWith(u8, name, ".zx")) return .ZX;
-        if (std.mem.endsWith(u8, name, ".rx")) return .RX;
-        if (std.mem.endsWith(u8, name, ".tpl")) return .Template;
-
-        return .Ignored;
-    }
-    pub fn qualify(allocator: std.mem.Allocator, prefix: []const u8, parent: []const u8, name: []const u8) std.mem.Allocator.Error![]const u8 {
-        return std.mem.concat(allocator, u8, &.{ prefix, parent, if (parent.len == 0) "" else "/", name });
-    }
-    pub const catalog = struct {
-        pub const Document = struct { path: []const u8, text: []const u8, kind: u8 };
-
-        pub const Plan = struct {
-            source_rows: []const u64,
-            module_rows: []const u64,
-            template_rows: []const u64,
-            sources: usize,
-            modules: usize,
-        };
-        pub fn publish(files: []const Document, plan: Plan, output: anytype, packages: anytype, attach_templates: bool) !void {
-            const Source = std.meta.Child(@TypeOf(output.sources));
-            const templates: @FieldType(Source, "templates") = if (attach_templates) output.templates else &.{};
-
-            for (plan.source_rows, output.sources) |row, *slot| {
-                const file = files[@intCast(row)];
-
-                slot.* = .{ .path = file.path, .source = file.text, .templates = templates };
-            }
-
-            for (plan.module_rows, output.modules) |row, *slot| {
-                const file = files[@intCast(row)];
-
-                slot.* = .{ .path = file.path, .source = file.text, .packages = packages };
-            }
-
-            for (plan.template_rows, output.templates) |row, *slot| {
-                const file = files[@intCast(row)];
-
-                slot.* = .{ .path = file.path, .source = file.text };
-            }
-        }
-        pub fn prepare(allocator: std.mem.Allocator, files: []const Document) !Plan {
-            const indices = try order.positions(allocator, files.len);
-
-            std.mem.sort(u64, indices, files, struct {
-                fn less(items: []const Document, left: u64, right: u64) bool {
-                    const a = items[@intCast(left)];
-                    const b = items[@intCast(right)];
-
-                    if (a.kind != b.kind) return a.kind < b.kind;
-
-                    return std.mem.lessThan(u8, a.path, b.path);
-                }
-            }.less);
-
-            var counts: [std.enums.values(Kind).len]usize = @splat(0);
-
-            for (files) |file| counts[file.kind] += 1;
-
-            std.debug.assert(counts[@intFromEnum(Kind.Ignored)] == 0);
-
-            const sources = counts[@intFromEnum(Kind.ZX)];
-            const modules = counts[@intFromEnum(Kind.RX)];
-            const end = sources + modules;
-
-            return .{
-                .source_rows = indices[0..sources],
-                .module_rows = indices[sources..end],
-                .template_rows = indices[end..],
-                .sources = sources,
-                .modules = modules,
-            };
-        }
-    };
-    pub const order = struct {
-        pub fn positions(allocator: std.mem.Allocator, count: usize) ![]u64 {
-            const rows = try allocator.alloc(u64, count);
-
-            for (rows, 0..) |*row, index| row.* = index;
-
-            return rows;
-        }
-        pub fn sort(comptime Row: type, _: std.mem.Allocator, rows: []Row) !void {
-            if (rows.len < 2) return;
-
-            std.mem.sort(Row, rows, {}, struct {
-                fn less(_: void, left: Row, right: Row) bool {
-                    return std.mem.lessThan(u8, left.path, right.path);
-                }
-            }.less);
-        }
-    };
-    pub const directory = struct {
-        pub const File = struct {
-            kind: Kind,
-            path: []const u8,
-            relative: []const u8,
-            lookup: bool,
-            retain: bool,
-        };
-        pub const Schedule = struct { next: []const []const u8, files: usize };
-
-        pub fn file(allocator: std.mem.Allocator, base: []const u8, name: []const u8, prefix_length: usize, lookup_limit: usize) !?File {
-            const selected = kind(name);
-
-            if (selected == .Ignored) return null;
-
-            const path = try std.mem.concat(allocator, u8, &.{ base, name });
-
-            return .{
-                .kind = selected,
-                .path = path,
-                .relative = path[prefix_length..],
-                .lookup = path.len <= lookup_limit,
-                .retain = selected != .RX,
-            };
-        }
-        pub fn seedSchedule(allocator: std.mem.Allocator, parents: []const []const u8, listings: anytype) !Schedule {
-            var next: std.ArrayList([]const u8) = .empty;
-            var files: usize = 0;
-
-            for (parents, listings) |parent, listing| {
-                files += listing.files.len;
-
-                for (listing.directories) |name| try next.append(allocator, try qualify(allocator, "", parent, name));
-            }
-
-            return .{ .next = next.items, .files = files };
-        }
-        pub fn seedFlatten(allocator: std.mem.Allocator, listings: anytype, output_entries: anytype, prefix_length: usize, copy_paths: bool) !void {
-            var next: usize = 0;
-
-            for (listings) |listing| {
-                const output = output_entries[next..][0..listing.files.len];
-
-                @memcpy(output, listing.files);
-
-                if (copy_paths) for (output) |*item| {
-                    item.path = try allocator.dupe(u8, item.path);
-                    item.relative = item.path[prefix_length..];
-                };
-
-                next += output.len;
-            }
-        }
-    };
-    pub const darwin_directory = struct {
-        pub const settings = @import("collection/darwin/seed.zig");
-        pub const decode = darwin_directory.settings.decode;
-        pub const Record = struct {
-            name: []const u8,
-            kind: u8,
-            has_metadata: bool,
-            inode: u64,
-            size: u64,
-            modified_seconds: u64,
-            modified_nanos: u64,
-            changed_seconds: u64,
-            changed_nanos: u64,
-        };
-    };
 };

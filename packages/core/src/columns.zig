@@ -67,12 +67,7 @@ pub const storage = struct {
 
         comptime storage.compatible(Target, Source);
 
-        if (target == .pointer) {
-            if (target.pointer.size == .slice) return @as([*]const target.pointer.child, @ptrCast(source.ptr))[0..source.len];
-
-            return @ptrCast(source);
-        }
-
+        if (target == .pointer) return @ptrCast(source);
         if (@typeInfo(Source) == .@"enum") return @backingInt(source);
         if (target == .int and @typeInfo(Source) == .int) return @intCast(source);
 
@@ -112,7 +107,7 @@ pub const storage = struct {
             return;
         }
 
-        if (target == .int and source == .@"enum" and Source != Target) {
+        if (target == .int and source == .@"enum") {
             if (Target == source.@"enum".tag_type) return;
         }
 
@@ -146,7 +141,7 @@ pub fn checkLayout(comptime Layout: type, comptime Table: type, comptime ordered
     if (ordered and !std.meta.eql(expected, actual)) @compileError("IR column order does not match the Source layout");
 
     inline for (actual) |name| {
-        if (!@hasField(Layout, name)) @compileError("IR column is absent from the Source layout: " ++ name);
+        if (!ordered and !@hasField(Layout, name)) @compileError("IR column is absent from the Source layout: " ++ name);
 
         // Descriptor columns retain pointers to the native table types.
         const Native = @FieldType(Table, name);
@@ -200,9 +195,7 @@ pub fn slice(comptime Target: type, source: anytype) Target {
 
     comptime compatible(Target, @TypeOf(source));
 
-    const Child = @typeInfo(Target).pointer.child;
-
-    return @as([*]const Child, @ptrCast(source.ptr))[0..source.len];
+    return @ptrCast(source);
 }
 
 pub fn pointer(comptime Target: type, source: anytype) Target {

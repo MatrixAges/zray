@@ -4,7 +4,6 @@ const ir = zx.ir;
 const Error = @import("../artifact.zig").Error;
 const Self = @This();
 const own = zx.columns.own;
-const generated = @import("parser_options").generated_parser;
 
 pub const TypeMap = union(enum) {
     mapped: []const ir.TypeId,
@@ -80,32 +79,11 @@ pub fn appendFunctions(self: *Self, storage: *ir.FunctionStorage, table: ir.Func
     const count = table.count();
 
     if (count == 0) return;
-
-    if (comptime generated) {
-        try @import("../link/source/workflow/host.zig").append(self, storage, table, null, null);
-    } else {
-        for (0..count) |row| try storage.append(self.allocator, try self.function(table.at(row)));
-    }
+    try @import("../link/source/workflow/host.zig").append(self, storage, table, null, null);
 }
 
 pub fn appendProgram(self: *Self, storage: *ir.FunctionStorage, program: *const ir.Program, _: std.mem.Allocator) Error!void {
-    if (comptime generated) return @import("../link/source/workflow/host.zig").append(self, storage, program, null, null);
-    try storage.append(self.allocator, try self.function(@import("../function_body.zig").value(program.*)));
-}
-
-pub fn function(self: *Self, value: ir.Function) Error!ir.Function {
-    var result = value;
-    result.file_name = try self.allocator.dupe(u8, value.file_name);
-    result.input_type = try self.types.include(value.input_type);
-    result.output_type = try self.types.include(value.output_type);
-    result.symbols = try self.symbolsSeed(value.symbols);
-    result.expressions = try self.expressionsSeed(value.expressions);
-    result.body = try self.bodySeed(value.body);
-    result.stores = try self.stores(value.stores);
-    result.contracts = try self.contractsSeed(value.contracts);
-    result.external = if (value.external) |entry| try self.external(entry) else null;
-
-    return result;
+    return @import("../link/source/workflow/host.zig").append(self, storage, program, null, null);
 }
 
 fn stores(self: *Self, values: ir.StoreTable) Error!ir.StoreTable {
@@ -126,80 +104,6 @@ fn stores(self: *Self, values: ir.StoreTable) Error!ir.StoreTable {
     }
 
     return storage.finish(self.allocator);
-}
-
-fn symbolsSeed(self: *Self, values: ir.SymbolTable) Error!ir.SymbolTable {
-    if (!values.validStructure()) return error.InvalidModule;
-
-    var storage: ir.SymbolStorage = .{};
-
-    errdefer storage.deinit(self.allocator);
-
-    for (0..values.count()) |index| {
-        var item = values.at(index);
-
-        item.name = try self.allocator.dupe(u8, item.name);
-        item.type_id = try self.types.include(item.type_id);
-
-        try storage.append(self.allocator, item);
-    }
-
-    return storage.finish(self.allocator);
-}
-
-fn expressionsSeed(self: *Self, values: ir.ExpressionTable) Error!ir.ExpressionTable {
-    @setEvalBranchQuota(100_000);
-
-    if (!values.validStructure()) return error.InvalidModule;
-
-    var result: ir.ExpressionTable = .{};
-
-    inline for (@typeInfo(ir.ExpressionTable).@"struct".field_names) |name| {
-        const source = @field(values, name);
-        const owned = try self.allocator.dupe(@typeInfo(@TypeOf(source)).pointer.child, source);
-
-        if (comptime std.mem.eql(u8, name, "types")) {
-            for (owned) |*id| id.* = @backingInt(try self.types.include(@fromBackingInt(id.*)));
-        } else if (comptime std.mem.eql(u8, name, "call_functions")) {
-            for (owned) |*id| id.* = @backingInt(try self.functionId(@fromBackingInt(id.*)));
-        } else if (comptime std.mem.eql(u8, name, "strings")) {
-            for (owned) |*text| text.* = try self.allocator.dupe(u8, text.*);
-        }
-
-        @field(result, name) = owned;
-    }
-
-    return result;
-}
-
-fn contractsSeed(self: *Self, values: ir.ContractTable) Error!ir.ContractTable {
-    if (!values.validStructure()) return error.InvalidModule;
-    if (values.count() == 0) return .{};
-
-    const owned_symbols = try self.allocator.alloc(*const ir.SymbolTable, values.count());
-    const owned_expressions = try self.allocator.alloc(*const ir.ExpressionTable, values.count());
-
-    for (values.symbols, values.expressions, owned_symbols, owned_expressions) |source_symbols, source_expressions, *symbols_slot, *expressions_slot| {
-        const symbol_table = try self.allocator.create(ir.SymbolTable);
-        const expression_table = try self.allocator.create(ir.ExpressionTable);
-        symbol_table.* = try self.symbolsSeed(source_symbols.*);
-        expression_table.* = try self.expressionsSeed(source_expressions.*);
-        symbols_slot.* = symbol_table;
-        expressions_slot.* = expression_table;
-    }
-
-    return own(self.allocator, values, .{ .symbols = owned_symbols, .expressions = owned_expressions });
-}
-
-fn bodySeed(self: *Self, value: ir.ControlBody) Error!ir.ControlBody {
-    if (!try value.validStructure(self.allocator)) return error.InvalidModule;
-    if (value.root == null) return .{};
-
-    const table = try self.allocator.create(ir.ControlTable);
-
-    table.* = try own(self.allocator, value.control.*, .{});
-
-    return .{ .control = table, .root = value.root };
 }
 
 pub fn external(self: *Self, value: ir.External) Error!ir.External {

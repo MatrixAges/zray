@@ -129,8 +129,6 @@ pub const Validation = struct {
         return validateIndexed(allocator, library, null);
     }
     pub fn validateIndexed(allocator: std.mem.Allocator, library: model.Graph, names: ?*model.ExportIndex) Error!void {
-        if (comptime !@import("parser_options").generated_parser) return error.InvalidLibrary;
-
         var scratch = std.heap.ArenaAllocator.init(allocator);
 
         defer scratch.deinit();
@@ -190,8 +188,6 @@ pub const Validation = struct {
         };
     }
     pub fn validateHeader(program: *const ir.Program, public_count: usize) error{InvalidLibrary}!void {
-        if (comptime !@import("parser_options").generated_parser) return @import("../seed_validate.zig").validateHeader(program, public_count);
-
         const rule = @import("generated_compiled_header");
 
         const input: std.meta.Child(rule.Input) = .{

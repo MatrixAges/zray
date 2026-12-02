@@ -49,20 +49,6 @@ pub fn externalEntry(allocator: std.mem.Allocator, program: *ir.Program, id: ir.
     program.contracts = .{};
 }
 
-pub fn completeSeed(allocator: std.mem.Allocator, program: *ir.Program, functions: ir.FunctionTable, declared: bool) std.mem.Allocator.Error!?ir.FunctionId {
-    program.functions = functions;
-
-    if (!declared or program.type_only) return null;
-
-    const id: ir.FunctionId = @fromBackingInt(@intCast(functions.count()));
-
-    if (!calls(program.expressions, id)) return null;
-
-    program.functions = try @import("link/function_table.zig").join(allocator, functions, try single(allocator, program.*));
-
-    return id;
-}
-
 pub fn single(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!ir.FunctionTable {
     var storage: ir.FunctionStorage = .{};
 
@@ -113,8 +99,6 @@ pub const Call = struct {
 };
 
 pub fn writeForward(allocator: std.mem.Allocator, program: *ir.Program, call: Call) std.mem.Allocator.Error!void {
-    if (comptime !@import("parser_options").generated_parser) return @import("forward_entry/seed.zig").write(allocator, program, call);
-
     const generated = @import("generated_recursive_forward_entry");
     const Input = std.meta.Child(generated.Input);
     const Parameter = std.meta.Child(@FieldType(Input, "parameter"));

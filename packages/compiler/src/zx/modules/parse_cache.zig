@@ -5,8 +5,7 @@ const retention = @import("cache_retention.zig");
 const Index = @import("source_index.zig").Growing(*Entry);
 const Self = @This();
 pub const ModuleResult = parser.ModuleResult;
-pub const indexed_enabled = @import("../frontend/module_result.zig").indexed_enabled;
-const generated = @import("parser_options").generated_parser;
+pub const indexed_enabled = true;
 const Digest = [zx.Sha256.digest_length]u8;
 
 const Entry = struct {
@@ -22,7 +21,7 @@ const Entry = struct {
 const Transient = struct {
     result: ModuleResult,
     retention: retention.Retention,
-    capacity: if (generated) usize else void,
+    capacity: usize,
 };
 
 allocator: std.mem.Allocator,
@@ -115,7 +114,7 @@ fn retire(self: *Self, published: bool) void {
 
     if (versions.len == 0) return;
 
-    if (comptime generated) {
+    {
         const rule = @import("generated_parse_cache_retire");
         const memory = zx.memory;
 
@@ -147,8 +146,6 @@ fn retire(self: *Self, published: bool) void {
             self.retained_capacity += @intCast(batch.capacity);
             first = end;
         }
-    } else {
-        for (versions) |*version| self.retireVersion(&version.result, version.retention.keep(published));
     }
 
     self.transient.clearRetainingCapacity();
@@ -269,9 +266,7 @@ fn prefetchInto(self: *Self, requests: Registered, output: []*const Entry) std.m
 
     errdefer for (results[publisher.committed..]) |result| if (result) |value| value.result.deinit();
 
-    if (comptime generated) return publisher.drain();
-    for (results, 0..) |result, index| if (result != null) try publisher.adopt(index);
-    if (work.failed.load(.monotonic)) return error.OutOfMemory;
+    return publisher.drain();
 }
 
 const ParseWork = struct {
@@ -290,11 +285,10 @@ const ParseWork = struct {
 
         const staged = work.staging[participant].allocator();
         const width = @min(max_parse_batch, @max(1, work.results.len / work.staging.len));
-        var batch_view: if (generated) BatchView else void = undefined;
+        var batch_view: BatchView = undefined;
         var batch_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
-        if (comptime generated) batch_view.bind(work);
-
+        batch_view.bind(work);
         defer batch_arena.deinit();
 
         while (!work.failed.load(.monotonic)) {
@@ -302,31 +296,20 @@ const ParseWork = struct {
 
             if (first >= work.results.len) return;
 
-            const parsed = if (comptime generated) plan: {
+            const parsed = plan: {
                 const input: BatchView.Input = .{ .cache = &batch_view.cache, .sources = &batch_view.sources, .range = &.{ .first = first, .width = width, .limit = work.results.len } };
                 var buffer: [4096]u8 = undefined;
                 var temporary = std.heap.BufferFirstAllocator.init(&buffer, batch_arena.allocator());
                 defer _ = batch_arena.reset(.retain_capacity);
 
                 break :plan work.parseBatch(staged, &scratch, temporary.allocator(), &input);
-            } else work.parseSeed(staged, &scratch, first, @min(width, work.results.len - first));
+            };
 
             parsed catch {
                 work.failed.store(true, .monotonic);
 
                 return;
             };
-        }
-    }
-    fn parseSeed(work: *ParseWork, staged: std.mem.Allocator, scratch: *zx.Arena, first: usize, count: usize) std.mem.Allocator.Error!void {
-        for (first..first + count) |index| {
-            const request = work.requests.at(index);
-            const existing = work.cache.entries.get(request.path);
-            var digest: Digest = undefined;
-
-            if (lookup(existing, request.source, false, &digest) == .Reuse) {
-                work.output[index] = existing.?;
-            } else work.results[index] = try stageResult(staged, scratch, request, digest);
         }
     }
     const BatchView = struct {
@@ -433,36 +416,27 @@ const Replacement = struct {
     retention: retention.Retention = .{ .keep_on_publish = false, .keep_on_abort = false },
     reserve: usize = 0,
     fn plan(cache: *const Self, mark: u64) Replacement {
-        if (comptime generated) {
-            const rule = @import("generated_parse_cache_replacement");
+        const rule = @import("generated_parse_cache_replacement");
 
-            const input: std.meta.Child(rule.Input) = .{
-                .keeps_replaced = cache.keeps_replaced,
-                .transactional = cache.transactional,
-                .mark = mark,
-                .published = cache.clock.published,
-                .pending = cache.transient.items.len,
-            };
+        const input: std.meta.Child(rule.Input) = .{
+            .keeps_replaced = cache.keeps_replaced,
+            .transactional = cache.transactional,
+            .mark = mark,
+            .published = cache.clock.published,
+            .pending = cache.transient.items.len,
+        };
 
-            const decision = zx.columns.invoke(rule.executeValue, .failing, &input) catch unreachable;
+        const decision = zx.columns.invoke(rule.executeValue, .failing, &input) catch unreachable;
 
-            return .{
-                .action = switch (decision.action) {
-                    .Discard => .discard,
-                    .Keep => .keep,
-                    .Queue => .queue,
-                },
-                .retention = .{ .keep_on_publish = decision.keep_on_publish, .keep_on_abort = decision.keep_on_abort },
-                .reserve = @intCast(decision.reserve),
-            };
-        }
-
-        if (!cache.keeps_replaced) return .{ .action = .discard };
-        if (!cache.transactional) return .{ .action = .keep };
-
-        const keep = cache.clock.classify(mark);
-
-        return .{ .action = .queue, .retention = keep, .reserve = if (keep.keep_on_abort) cache.transient.items.len + 1 else 0 };
+        return .{
+            .action = switch (decision.action) {
+                .Discard => .discard,
+                .Keep => .keep,
+                .Queue => .queue,
+            },
+            .retention = .{ .keep_on_publish = decision.keep_on_publish, .keep_on_abort = decision.keep_on_abort },
+            .reserve = @intCast(decision.reserve),
+        };
     }
 };
 
@@ -483,7 +457,7 @@ fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *const Entry) 
                 try self.transient.append(self.allocator, .{
                     .result = previous.result,
                     .retention = decision.retention,
-                    .capacity = if (generated) previous.result.queryCapacity() else {},
+                    .capacity = previous.result.queryCapacity(),
                 });
             },
         }
@@ -533,42 +507,25 @@ fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []cons
     return self.adopt(path, found, &prepared);
 }
 
-const Probe = if (generated) @import("generated_parse_cache_probe") else void;
-const Action = if (generated) @FieldType(@typeInfo(@TypeOf(Probe.executeValue(undefined, undefined))).error_union.payload, "action") else enum { Reuse, Upgrade, ParseNative, ParseModule };
+const Probe = @import("generated_parse_cache_probe");
+const Action = @FieldType(@typeInfo(@TypeOf(Probe.executeValue(undefined, undefined))).error_union.payload, "action");
 
 fn lookup(entry: ?*const Entry, source: []const u8, native: bool, digest: *Digest) Action {
-    if (comptime generated) {
-        const Input = std.meta.Child(Probe.Input);
-        const Cached = std.meta.Child(@typeInfo(@FieldType(Input, "cached")).optional.child);
+    const Input = std.meta.Child(Probe.Input);
+    const Cached = std.meta.Child(@typeInfo(@FieldType(Input, "cached")).optional.child);
 
-        const cached: Cached = if (entry) |value| .{
-            .text = value.text,
-            .digest = &value.digest,
-            .indexed = value.result == .indexed,
-        } else undefined;
+    const cached: Cached = if (entry) |value| .{
+        .text = value.text,
+        .digest = &value.digest,
+        .indexed = value.result == .indexed,
+    } else undefined;
 
-        const input: Input = .{ .source = source, .native = native, .cached = if (entry != null) &cached else null };
-        var buffer: [256]u8 = undefined;
-        var fixed = std.heap.FixedBufferAllocator.init(&buffer);
-        const result = zx.columns.invoke(Probe.executeValue, fixed.allocator(), &input) catch unreachable;
+    const input: Input = .{ .source = source, .native = native, .cached = if (entry != null) &cached else null };
+    var buffer: [256]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&buffer);
+    const result = zx.columns.invoke(Probe.executeValue, fixed.allocator(), &input) catch unreachable;
 
-        if (result.digest) |value| digest.* = value[0..digest.len].*;
+    if (result.digest) |value| digest.* = value[0..digest.len].*;
 
-        return result.action;
-    }
-
-    if (entry) |cached| {
-        if (cached.text) |text| {
-            if (zx.bytes.equal(text, source)) return .Reuse;
-        }
-    }
-
-    zx.Sha256.hash(source, digest, .{});
-
-    const parse: Action = if (native) .ParseNative else .ParseModule;
-    const previous = entry orelse return parse;
-
-    if (!std.mem.eql(u8, &previous.digest, digest)) return parse;
-
-    return .Reuse;
+    return result.action;
 }

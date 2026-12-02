@@ -1,64 +1,20 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const generated = @import("genz_options").generated_analysis;
 pub const Analysis = @import("analysis.zig");
 pub const conversion = @import("conversion.zig");
 const Cache = @import("../expression_map.zig").Map(ir.ExprId);
-
-const Seed = struct {
-    lowering: *Lower,
-    types: []node.ExpressionId,
-    layouts: []node.ExpressionId,
-    cache: ?Cache,
-    active: bool,
-    pub fn restore(self: Seed) void {
-        self.lowering.types = self.types;
-        self.lowering.layouts = self.layouts;
-
-        if (self.cache) |cache| self.lowering.cache = cache;
-
-        self.lowering.state_active = self.active;
-    }
-};
-
-const Represented = if (generated) Scope.Frame(.Represented) else Seed;
-const Borrowed = if (generated) Scope.Frame(.Borrowed) else Seed;
+const Represented = Scope.Frame(.Represented);
+const Borrowed = Scope.Frame(.Borrowed);
 
 pub fn enter(lowering: *Lower) Lower.Error!?Represented {
     if (!Scope.applies(lowering, .Represented)) return null;
-    if (generated) return try Represent.activate(lowering);
 
-    const saved: Seed = .{ .lowering = lowering, .types = lowering.types, .layouts = lowering.layouts, .cache = lowering.cache, .active = lowering.state_active };
-    var cache: Cache = .empty;
-    var entries = saved.cache.?.state.iterator();
-
-    while (entries.next()) |entry| {
-        var body: std.ArrayList(node.Statement) = .empty;
-        const value = try conversion.convert(lowering, &body, lowering.program.expression(entry.key_ptr.*).type_id, entry.value_ptr.*, .value);
-
-        try cache.put(lowering.allocator, entry.key_ptr.*, try @import("../aggregate.zig").finish(lowering, &body, value));
-    }
-
-    lowering.cache = cache;
-    lowering.types = lowering.state_types;
-    lowering.layouts = lowering.state_layouts;
-    lowering.state_active = true;
-
-    return saved;
+    return try Represent.activate(lowering);
 }
 
 pub fn enterBorrowed(lowering: *Lower) Borrowed {
-    if (generated) return Scope.activate(lowering, .Borrowed, .{ .state_active = false });
-
-    const saved: Seed = .{ .lowering = lowering, .types = lowering.types, .layouts = lowering.layouts, .cache = null, .active = lowering.state_active };
-
-    lowering.types = lowering.abi_types;
-    lowering.layouts = lowering.abi_layouts;
-    lowering.state_active = false;
-
-    return saved;
+    return Scope.activate(lowering, .Borrowed, .{ .state_active = false });
 }
 
 pub fn selected(lowering: *const Lower, id: ir.TypeId) bool {
@@ -66,10 +22,10 @@ pub fn selected(lowering: *const Lower, id: ir.TypeId) bool {
 }
 
 pub const Scope = struct {
-    const entry = if (generated) @import("generated_lowering_scope") else struct {};
-    const Form = if (generated) entry.Input else enum { Represented, Borrowed, Adapter, Value, Iteration, Projected, Deferred };
-    const Plan = if (generated) @typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload else void;
-    const Field = if (generated) @FieldType(Plan, "first") else enum { StateActive, Cache, Plan, ValueOutput, IterationValue, LoopFields, DeferredLists };
+    const entry = @import("generated_lowering_scope");
+    const Form = entry.Input;
+    const Plan = @typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload;
+    const Field = @FieldType(Plan, "first");
 
     pub fn Frame(comptime form: Form) type {
         const fields = comptime fieldsFor(form);
@@ -101,7 +57,7 @@ pub const Scope = struct {
     }
 
     pub inline fn applies(lowering: *const Lower, comptime form: Form) bool {
-        const if_inactive = if (generated) (comptime plan(form)).if_inactive else form == .Represented;
+        const if_inactive = (comptime plan(form)).if_inactive;
 
         return !if_inactive or !lowering.state_active;
     }
@@ -129,21 +85,9 @@ pub const Scope = struct {
     }
 
     fn fieldsFor(comptime form: Form) []const Field {
-        if (generated) {
-            const grouping = comptime plan(form);
+        const grouping = comptime plan(form);
 
-            return if (grouping.second) |second| &.{ grouping.first, second } else &.{grouping.first};
-        }
-
-        return switch (form) {
-            .Represented => &.{ .Cache, .StateActive },
-            .Borrowed => &.{.StateActive},
-            .Adapter => &.{ .Cache, .Plan },
-            .Value => &.{.ValueOutput},
-            .Iteration => &.{.IterationValue},
-            .Projected => &.{.LoopFields},
-            .Deferred => &.{.DeferredLists},
-        };
+        return if (grouping.second) |second| &.{ grouping.first, second } else &.{grouping.first};
     }
     fn plan(comptime form: Form) Plan {
         var fixed = std.heap.FixedBufferAllocator.init(&.{});
@@ -158,7 +102,8 @@ pub const Represent = struct {
     const emission = @import("conversion.zig").Emission;
 
     pub fn activate(self: *Lower) Lower.Error!Scope.Frame(.Represented) {
-        const cache = if (self.cache.state.count != 0) try represent(self) else Cache.empty;
+        var cache = if (self.cache.state.count != 0) try represent(self) else Cache.empty;
+        cache.allocator = self.allocator;
 
         return Scope.activate(self, .Represented, .{ .cache = cache, .state_active = true });
     }

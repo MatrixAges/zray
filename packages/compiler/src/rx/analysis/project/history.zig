@@ -12,7 +12,7 @@ const ir = zx.ir;
 const frontend = @import("frontend");
 const Graph = @import("source_graph/model.zig").Graph;
 const Types = frontend.project.artifact.type_link.Table;
-const generated = @import("rx_options").generated_graph;
+
 pub const OriginStorage = @FieldType(@FieldType(Types, "origins"), "items");
 pub const OriginTable = @typeInfo(@TypeOf(OriginStorage.view)).@"fn".return_type.?;
 pub const Word = extern struct { value: usize };
@@ -174,44 +174,24 @@ pub const History = struct {
     /// Set when the analysis takes the earlier signatures, which then outlive it.
     signatures_reused: bool = false,
     pub fn exceedsBudget(capacities: []const u64) bool {
-        if (comptime @import("rx_options").generated_graph) {
-            var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
 
-            return @import("generated_rx_history_budget").executeValue(empty.allocator(), capacities) catch unreachable;
-        }
-
-        const seed_retained_limit = 3 << 30;
-        var available: u64 = seed_retained_limit;
-
-        for (capacities) |capacity| {
-            if (capacity > available) return true;
-
-            available -= capacity;
-        }
-
-        return false;
+        return @import("generated_rx_history_budget").executeValue(empty.allocator(), capacities) catch unreachable;
     }
-
     pub fn borrowsPrevious(self: *const History) bool {
-        if (comptime @import("rx_options").generated_graph) {
-            var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
 
-            return @import("generated_rx_history_borrows").executeValue(empty.allocator(), &.{
-                .modules = self.reused,
-                .frame = self.bodies_only,
-                .signatures = self.signatures_reused,
-            }) catch unreachable;
-        }
-
-        return false;
+        return @import("generated_rx_history_borrows").executeValue(empty.allocator(), &.{
+            .modules = self.reused,
+            .frame = self.bodies_only,
+            .signatures = self.signatures_reused,
+        }) catch unreachable;
     }
 
     /// Whether `sources` differ from the earlier analysis's only inside ZX function bodies: the same files, and each
     /// changed one identical up to and including its body's opening brace. Nothing may follow a body, so the rest of
     /// such a file is that body.
     pub fn bodiesOnly(self: *const History, sources: []const frontend.project.Source, cache: *frontend.project.ParseCache) std.mem.Allocator.Error!bool {
-        if (comptime !generated) return false;
-
         const earlier = if (self.previous) |*value| value else return false;
 
         return checkBodyEdits(self, earlier, sources, cache);
@@ -370,8 +350,6 @@ pub const Resident = struct {
     };
     /// Returns the latest prefix with this fingerprint.
     pub fn exact(epochs: anytype, fingerprint: *const [32]u8) usize {
-        if (comptime !generated) return @import("history/resident/seed.zig").exact(epochs, fingerprint);
-
         const rows = memory.borrowReadColumn([32]u8, "fingerprint", epochs);
         var bytes: [512]u8 = undefined;
         var empty = std.heap.FixedBufferAllocator.init(&bytes);
@@ -387,13 +365,6 @@ pub const Resident = struct {
     }
     pub fn select(epochs: anytype, frame: *const [32]u8, shape: *const [32]u8, digests: []const Digest, sources: []const Source) Selection {
         if (epochs.len == 0) return .{};
-
-        if (comptime !generated) {
-            const latest = &epochs[epochs.len - 1];
-            const same = @import("history/resident/seed.zig").sameInput(latest, frame, shape, digests, sources);
-
-            return .{ .parent_count = epochs.len, .same_input = same };
-        }
 
         const Request = std.meta.Child(std.meta.Child(@FieldType(Input, "select")));
         const Pair = std.meta.Child(@FieldType(Request, "sources"));
@@ -436,14 +407,6 @@ pub const Resident = struct {
         return .{ .parent_count = @intCast(found.parent_count), .rx_only = found.rx_only, .same_input = found.same_input };
     }
     pub fn publication(allocator: std.mem.Allocator, selected: Selection, borrowed: bool, previous: []const Digest, current: []const Digest) Error!Publication {
-        if (comptime !generated) return .{
-            .restore = selected.same_input,
-            .parent_count = if (selected.same_input) selected.parent_count else 0,
-            .release_history = !selected.same_input,
-            .slots = if (selected.same_input) selected.parent_count else 1,
-            .edits = null,
-        };
-
         const earlier = memory.borrowReadColumn(@FieldType(Digest, "digest"), "digest", previous);
         const after = memory.borrowReadColumn(@FieldType(Digest, "digest"), "digest", current);
 
@@ -473,8 +436,6 @@ pub const Resident = struct {
         };
     }
     pub fn capacity(parent: u64, analysis: usize, inputs: usize) u64 {
-        if (comptime !generated) return parent + analysis + inputs;
-
         var scratch: [512]u8 = undefined;
         var local = std.heap.FixedBufferAllocator.init(&scratch);
 

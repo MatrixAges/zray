@@ -1,9 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
-const node = @import("../node.zig");
 const Lower = @import("lower.zig");
-const publication = @import("../node/blocks.zig").DeclarationSequence;
-const generated = @import("genz_options").generated_analysis;
 pub const Analysis = @import("function_analysis.zig");
 pub const Names = struct { types: []const []const u8, functions: []const []const u8 };
 /// `function` is one function's file; a value function's file holds only its value variant. `regular` is the same file
@@ -32,86 +29,9 @@ pub fn functionSignatures(allocator: std.mem.Allocator, backing: std.mem.Allocat
 
     const temporary = arena.allocator();
     var lower = try initialize(temporary, backing, program, names, facts, null, false);
-
-    const declarations = if (generated)
-        try @import("modules/signature.zig").lowerUnits(&lower, names.functions, units)
-
-    else seed: {
-        var output = publication.init(lower.builder.nodes, lower.workspace);
-
-        try output.append(temporary, .{ .constant = .{ .name = "std", .value = try lower.builtin(.import, &.{try lower.builder.string("std")}) } });
-        try @import("types.zig").lower(&lower, &output, false);
-        try signatureSeed(&lower, &output, names, units);
-
-        break :seed try publication.finish(&output, lower.builder.nodes, temporary);
-    };
+    const declarations = try @import("modules/signature.zig").lowerUnits(&lower, names.functions, units);
 
     return @import("../render.zig").renderStored(allocator, lower.builder.nodes, declarations);
-}
-
-fn signatureSeed(lower: *Lower, output: *publication.Output, names: Names, units: []const FunctionUnit) Error!void {
-    const temporary = lower.allocator;
-    var emitted: std.StringHashMapUnmanaged(void) = .empty;
-
-    for (units) |unit| {
-        const id = unit.id;
-        const path = names.functions[@backingInt(id)];
-        const name = std.fs.path.stem(path);
-
-        if ((try emitted.getOrPut(temporary, name)).found_existing) continue;
-
-        var selected = lower.*;
-        const index = @backingInt(id);
-
-        if (index >= selected.program.functions.count()) return error.InvalidFunction;
-        try selected.selectFunction(id);
-
-        const native = selected.program.functions.native_modules[index] != null;
-        const value = !native and selected.value_functions[index];
-        var variants: std.ArrayList(node.Declaration) = .empty;
-
-        if (!value or unit.regular) {
-            const prototype = if (native) native_prototype: {
-                const signature = ir.SignatureTable.read(&selected.program.functions, index);
-
-                break :native_prototype try @import("external_seed.zig").prototype(&selected, &signature, index);
-            } else try selected.prototype("signature", false);
-
-            try variants.append(temporary, try signatureType(&selected, "call", prototype));
-        }
-
-        if (value) {
-            try variants.append(temporary, try signatureType(&selected, "callValue", try selected.valuePrototype("signature")));
-
-            if (@import("functions/requests.zig").threadEligible(&selected, id)) {
-                selected.thread_state = true;
-                defer selected.thread_state = false;
-
-                try variants.append(temporary, try signatureType(&selected, "callThread", try selected.valuePrototype("signature")));
-            }
-        }
-
-        try output.append(temporary, .{ .constant = .{ .name = name, .exported = true, .value = try lower.builder.expression(.{ .namespace_type = variants.items }) } });
-    }
-}
-
-fn signatureType(lower: *Lower, name: []const u8, prototype: node.Function) Error!node.Declaration {
-    var function_type = prototype;
-    function_type.name = "signature";
-    function_type.exported = false;
-    function_type.inlined = false;
-    function_type.body = try lower.builder.statements(&.{.unreachable_stmt});
-
-    const parameters = try lower.allocator.dupe(node.Field, prototype.parameters);
-
-    for (parameters) |*parameter| parameter.name = "_";
-
-    function_type.parameters = parameters;
-
-    const declarations = try lower.allocator.dupe(node.Declaration, &.{.{ .function = function_type }});
-    const container = try lower.builder.expression(.{ .namespace_type = declarations });
-
-    return .{ .constant = .{ .name = name, .exported = true, .value = try lower.builtin(.TypeOf, &.{try lower.builder.field(container, "signature")}) } };
 }
 
 pub fn publicEntry(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, members: []const PublicMember) Error![]u8 {
@@ -130,8 +50,6 @@ pub fn publicEntry(allocator: std.mem.Allocator, backing: std.mem.Allocator, pro
 }
 
 fn appendPublicExports(lower: *Lower, names: Names, members: []const PublicMember) Error!@import("../node/stored.zig").Declarations {
-    if (comptime !@import("genz_options").generated_analysis) return @import("public_exports_seed.zig").append(lower, names, members);
-
     const ast = @import("construction/publication.zig");
     const entry_module = @import("generated_public_exports");
     const Input = std.meta.Child(entry_module.Input);
@@ -229,23 +147,12 @@ fn functionPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, pr
 
     defer arena.deinit();
 
-    const working = if (@import("genz_options").generated_analysis) scratch else null;
+    const working = scratch;
 
     defer if (working) |storage| storage.reset();
 
     const temporary = arena.allocator();
     var lower = try initialize(temporary, backing, program, names, facts, working, false);
-
-    if (!generated) {
-        const context = @import("functions/context.zig");
-
-        try lower.selectFunction(id);
-
-        context.selectPlan(&lower, id);
-
-        if (program.functions.native_modules[@backingInt(id)] == null) try context.reserve(&lower);
-    }
-
     const declarations = try @import("module/execution/frame.zig").lowerFunction(&lower, id, regular);
 
     return @import("../render.zig").renderStored(allocator, lower.builder.nodes, declarations);
@@ -264,44 +171,14 @@ fn initialize(allocator: std.mem.Allocator, backing: std.mem.Allocator, program:
 }
 
 const AbiView = struct {
-    const Builder = @import("../builder.zig");
     const zx = @import("zx");
     const printer = @import("../render.zig").Generated;
     const abi_generator = @import("generated_abi_view");
     const AbiInput = std.meta.Child(abi_generator.Input);
-
-    pub const Alias = if (@import("genz_options").generated_analysis)
-        std.meta.Child(std.meta.Child(@FieldType(AbiInput, "aliases")))
-    else
-        struct { name: []const u8, identity: []const u8 };
+    pub const Alias = std.meta.Child(std.meta.Child(@FieldType(AbiInput, "aliases")));
 
     pub fn render(allocator: std.mem.Allocator, type_names: []const []const u8, aliases: []const Alias, imported: bool) std.mem.Allocator.Error![]u8 {
-        if (@import("genz_options").generated_analysis) return renderGenerated(allocator, type_names, aliases, imported);
-
-        var arena = std.heap.ArenaAllocator.init(allocator);
-
-        defer arena.deinit();
-
-        const temporary = arena.allocator();
-        const builder = try Builder.init(temporary);
-        var declarations: std.ArrayList(node.Declaration) = .empty;
-        const canonical = try builder.identifier("canonical");
-
-        if (imported) {
-            try declarations.append(temporary, .{ .constant = .{ .name = "canonical", .value = try builder.expression(.{ .builtin = .{ .name = .import, .arguments = try temporary.dupe(node.ExpressionId, &.{try builder.string("zxc_abi_canonical")}) } }) } });
-            for (type_names) |name| try declarations.append(temporary, .{ .constant = .{ .name = name, .value = try builder.expression(.{ .field = .{ .target = canonical, .name = name } }), .exported = true } });
-        }
-
-        for ([_][]const u8{ "native", "layouts" }) |namespace| {
-            const name = try std.fmt.allocPrint(temporary, "{s}_by_identity", .{namespace});
-            const target = if (imported) try builder.expression(.{ .field = .{ .target = canonical, .name = name } }) else try builder.identifier(name);
-            const members = try temporary.alloc(node.Declaration, aliases.len);
-
-            for (aliases, members) |alias, *member| member.* = .{ .constant = .{ .name = alias.name, .value = try builder.expression(.{ .field = .{ .target = target, .name = alias.identity } }), .exported = true } };
-            try declarations.append(temporary, .{ .constant = .{ .name = namespace, .value = try builder.expression(.{ .namespace_type = members }), .exported = true } });
-        }
-
-        return @import("../render.zig").render(allocator, builder.nodes, declarations.items);
+        return renderGenerated(allocator, type_names, aliases, imported);
     }
     fn renderGenerated(allocator: std.mem.Allocator, type_names: []const []const u8, source: []const Alias, imported: bool) std.mem.Allocator.Error![]u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);
@@ -330,13 +207,6 @@ pub const TypeBundle = struct {
     const Range = @import("../node/stored.zig").Declarations;
 
     pub fn render(allocator: std.mem.Allocator, self: *Lower) Lower.Error![]u8 {
-        if (!@import("genz_options").generated_analysis) {
-            const declarations = try @import("type_bundle/seed.zig").declarations(self);
-            const stored = try self.builder.nodes.declarations(self.allocator, declarations);
-
-            return printer.renderStoredScoped(allocator, self.workspace, self.builder.nodes, &.{stored});
-        }
-
         const first = self.builder.nodes.declaration_rows.tags.items.len;
 
         try @import("types.zig").lower(self, null, true);

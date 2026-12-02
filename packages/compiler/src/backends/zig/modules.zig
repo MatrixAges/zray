@@ -129,7 +129,6 @@ fn functionFilesPlanned(owned: std.mem.Allocator, batch: *const Batch, graph: re
 
 /// The files of function `units` from their generated `sources`, once the `roots` that call them are known.
 pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: []generating.FunctionUnit, sources: [][]const u8, roots: []const []const u8, native_names: []const []const u8, initializers: []const File) Error![]const File {
-    if (comptime !@import("parser_options").generated_parser) return @import("function_files_seed.zig").create(owned, batch, units, sources, roots, initializers);
     try Sources.completeRegularCalls(owned, batch, roots, initializers, units, sources);
 
     return registerFunctionFiles(owned, batch, units, sources, native_names, initializers);
@@ -193,7 +192,6 @@ pub fn nativeModules(owned: std.mem.Allocator, program: @import("zx").ir.Program
     const count = modules.count();
 
     if (count == 0) return .{};
-    if (comptime !@import("parser_options").generated_parser) return nativeModulesSeed(owned, modules);
 
     const write = @import("generated_native_catalog_write");
     const Names = std.meta.Child(write.Input);
@@ -207,44 +205,10 @@ pub fn nativeModules(owned: std.mem.Allocator, program: @import("zx").ir.Program
     return zx.columns.view(zx.ir.NativeModuleTable, result);
 }
 
-fn nativeModulesSeed(owned: std.mem.Allocator, modules: @import("zx").ir.NativeModuleTable) std.mem.Allocator.Error!@import("zx").ir.NativeModuleTable {
-    const ir = @import("zx").ir;
-    var storage: ir.NativeModuleStorage = .{};
-
-    errdefer storage.deinit(owned);
-
-    for (0..modules.count()) |index| {
-        const module = modules.at(index);
-
-        try storage.append(owned, .{
-            .specifier = try owned.dupe(u8, module.specifier),
-            .identity = if (module.identity) |identity| try owned.dupe(u8, identity) else null,
-            .import_name = try owned.dupe(u8, module.import_name),
-        });
-    }
-
-    return storage.finish(owned);
-}
-
 pub fn publishFunctionUnits(allocator: std.mem.Allocator, graph: @import("genz").zx.references.Reachability, regular: []const u8) std.mem.Allocator.Error![]generating.FunctionUnit {
     const zx = @import("zx");
     const Function = generating.FunctionUnit;
     const needed = graph.needed;
-
-    if (comptime !@import("parser_options").generated_parser) {
-        const units = try allocator.alloc(Function, graph.count);
-        var row: usize = 0;
-
-        for (needed, 0..) |wanted, index| {
-            if (!wanted) continue;
-
-            units[row] = .{ .id = @fromBackingInt(@intCast(index)), .regular = regular.len != 0 and regular[index] != 0 };
-            row += 1;
-        }
-
-        return units;
-    }
-
     var buffer: [2048]u8 align(@alignOf(u64)) = undefined;
     var backing = std.heap.BufferFirstAllocator.init(&buffer, allocator);
     var scratch = std.heap.ArenaAllocator.init(backing.allocator());
@@ -324,54 +288,14 @@ pub const Batch = struct {
     pub fn identify(self: *const Batch, scratch: std.mem.Allocator, unit: generating.Unit) generating.Error!Lookup {
         const identity = try fingerprint.identify(scratch, self.program, self.names, unit, self.analysis.value, self.public_members);
 
-        if (comptime @import("parser_options").generated_parser) {
-            return .{ .name = identity.name.?, .key = identity.digest, .source = null };
-        }
-
-        return self.namedLookup(scratch, unit, identity.digest);
+        return .{ .name = identity.name.?, .key = identity.digest, .source = null };
     }
 
     pub fn identifyWithScratch(self: *const Batch, owned: std.mem.Allocator, scratch: std.mem.Allocator, unit: generating.Unit) generating.Error!Lookup {
         const identity = try fingerprint.identifyWithScratch(owned, scratch, self.program, self.names, unit, self.analysis.value, self.public_members);
 
-        if (comptime @import("parser_options").generated_parser) {
-            return .{ .name = identity.name.?, .key = identity.digest, .source = null };
-        }
-
-        return self.namedLookup(owned, unit, identity.digest);
+        return .{ .name = identity.name.?, .key = identity.digest, .source = null };
     }
-
-    fn namedLookup(self: *const Batch, scratch: std.mem.Allocator, unit: generating.Unit, initial_digest: [32]u8) generating.Error!Lookup {
-        const name = switch (unit) {
-            .function => |id| self.names.functions[@backingInt(id)],
-            // Kept beside the value-only file, so a run that needs both finds each one cached.
-            .regular => |id| try std.fmt.allocPrint(scratch, "{s}:call", .{self.names.functions[@backingInt(id)]}),
-            .entry, .types => try std.fmt.allocPrint(scratch, "{s}:{s}", .{ @tagName(unit), self.program.file_name }),
-        };
-
-        var key = initial_digest;
-
-        if (unit == .entry and self.public_members.len != 0) {
-            const Hash = @import("zx").Sha256;
-            var hash = Hash.init(.{});
-
-            hash.update(&key);
-
-            for (self.public_members) |member| {
-                const target = self.names.functions[@backingInt(member.function)];
-
-                hash.update(std.mem.asBytes(&member.name.len));
-                hash.update(member.name);
-                hash.update(std.mem.asBytes(&target.len));
-                hash.update(target);
-            }
-
-            hash.final(&key);
-        }
-
-        return .{ .name = name, .key = key, .source = null };
-    }
-
     /// Pure generation of one unit; threads may share a batch when each passes its own `owned` and a thread-safe `backing`.
     pub fn generate(self: *const Batch, owned: std.mem.Allocator, backing: std.mem.Allocator, unit: generating.Unit, scratch: ?*generating.TypeScratch) generating.Error![]u8 {
         if (unit == .entry and self.public_members.len != 0) return generating.publicEntry(owned, backing, self.program, self.names, self.analysis.value, self.public_members);
@@ -387,7 +311,6 @@ pub const Batch = struct {
 };
 
 pub const Sources = struct {
-    const generated = @import("parser_options").generated_parser;
     const zx = @import("zx");
     /// One unit to generate and the batch whose program and facts it comes from.
     const Job = struct { batch: *const Batch, unit: generating.Unit };
@@ -495,8 +418,8 @@ pub const Sources = struct {
         types: generating.TypeScratch,
         fn step(self: *RenderWorker, row: usize, job: Job) generating.Error!void {
             const scratch = self.scratch.allocator();
-            const backing = if (generated and job.unit == .types) std.heap.page_allocator else scratch;
-            const cache_owned = generated and job.batch.cache != null;
+            const backing = if (job.unit == .types) std.heap.page_allocator else scratch;
+            const cache_owned = job.batch.cache != null;
             const source = try job.batch.generate(if (cache_owned) std.heap.smp_allocator else self.output, backing, job.unit, &self.types);
 
             self.task.results[row] = if (cache_owned) .{ .source = source, .owned = source } else .{ .source = source };
@@ -520,130 +443,89 @@ pub const Sources = struct {
 
         defer for (arenas) |*arena| arena.deinit();
 
-        if (comptime generated) {
-            if (count == 0) return sources;
+        if (count == 0) return sources;
 
-            var frame: Frame = .{
-                .owned = owned,
-                .temporary = temporary,
-                .jobs = &jobs,
-                .arenas = arenas,
-                .sources = sources,
+        var frame: Frame = .{
+            .owned = owned,
+            .temporary = temporary,
+            .jobs = &jobs,
+            .arenas = arenas,
+            .sources = sources,
+        };
+
+        errdefer frame.release();
+
+        var buffer: [1024]u8 = undefined;
+        var buffered = std.heap.BufferFirstAllocator.init(&buffer, temporary);
+        var pending: ?[]const u64 = null;
+
+        if (jobs.batch.cache != null) {
+            try frame.fetch();
+
+            const cached = &frame.cached.?;
+            const cache_sources = zx.memory.borrowReadColumn(?[]u8, "source", cached.fetched);
+            const kinds = zx.memory.borrowReadColumn(Cache.Fetched.Kind, "kind", cached.fetched);
+
+            const disk: Workflow.Disk = .{
+                .kinds = zx.columns.pointer(@FieldType(Workflow.Disk, "kinds"), @as(*const @TypeOf(kinds), &kinds)),
+                .stored = @backingInt(Cache.Fetched.Kind.stored),
+                .invalid = @backingInt(Cache.Fetched.Kind.invalid),
+                .failed = @backingInt(Cache.Fetched.Kind.failed),
+                .writer_active = cached.cache.writer != null,
             };
 
-            errdefer frame.release();
+            const lookup: Workflow.Lookup = .{
+                .count = cached.fetched.len,
+                .limit = std.math.maxInt(usize),
+                .sources = zx.columns.pointer(@FieldType(Workflow.Lookup, "sources"), @as(*const @TypeOf(cache_sources), &cache_sources)),
+                .disk = if (cached.cache.storage != null) &disk else null,
+            };
 
-            var buffer: [1024]u8 = undefined;
-            var buffered = std.heap.BufferFirstAllocator.init(&buffer, temporary);
-            var pending: ?[]const u64 = null;
+            const res = Workflow.entry.executeIn(buffered.allocator(), &.{
+                .lookup = &lookup,
+                .publication = null,
+            }) catch |err| return generationError(err);
 
-            if (jobs.batch.cache != null) {
-                try frame.fetch();
+            const hit = res.cached.?;
 
-                const cached = &frame.cached.?;
-                const cache_sources = zx.memory.borrowReadColumn(?[]u8, "source", cached.fetched);
-                const kinds = zx.memory.borrowReadColumn(Cache.Fetched.Kind, "kind", cached.fetched);
+            if (hit.reused.sources.len != 0) try frame.copy(hit.reused.*);
+            try frame.record(hit.record);
 
-                const disk: Workflow.Disk = .{
-                    .kinds = zx.columns.pointer(@FieldType(Workflow.Disk, "kinds"), @as(*const @TypeOf(kinds), &kinds)),
-                    .stored = @backingInt(Cache.Fetched.Kind.stored),
-                    .invalid = @backingInt(Cache.Fetched.Kind.invalid),
-                    .failed = @backingInt(Cache.Fetched.Kind.failed),
-                    .writer_active = cached.cache.writer != null,
-                };
+            pending = hit.pending;
+        }
 
-                const lookup: Workflow.Lookup = .{
-                    .count = cached.fetched.len,
+        if (pending == null or pending.?.len != 0) {
+            const gen_count = if (pending) |positions| positions.len else count;
+
+            try frame.generate(gen_count, pending);
+
+            if (pending) |positions| {
+                for (positions, frame.results) |row, result| {
+                    sources[@intCast(row)] = result.owned.?;
+                }
+
+                try frame.commit(positions);
+            } else {
+                const pub_sources = zx.memory.borrowReadColumn(?[]const u8, "source", frame.results);
+
+                const publication: Workflow.Published = .{
+                    .items = zx.columns.pointer(@FieldType(Workflow.Published, "items"), @as(*const zx.memory.ReadColumn, &pub_sources)),
+                    .count = frame.results.len,
                     .limit = std.math.maxInt(usize),
-                    .sources = zx.columns.pointer(@FieldType(Workflow.Lookup, "sources"), @as(*const @TypeOf(cache_sources), &cache_sources)),
-                    .disk = if (cached.cache.storage != null) &disk else null,
+                    .positions = null,
+                    .reused = null,
                 };
 
                 const res = Workflow.entry.executeIn(buffered.allocator(), &.{
-                    .lookup = &lookup,
-                    .publication = null,
+                    .lookup = null,
+                    .publication = &publication,
                 }) catch |err| return generationError(err);
 
-                const hit = res.cached.?;
-
-                if (hit.reused.sources.len != 0) try frame.copy(hit.reused.*);
-                try frame.record(hit.record);
-
-                pending = hit.pending;
+                try frame.copy(res.packing.?.*);
             }
-
-            if (pending == null or pending.?.len != 0) {
-                const gen_count = if (pending) |positions| positions.len else count;
-
-                try frame.generate(gen_count, pending);
-
-                if (pending) |positions| {
-                    for (positions, frame.results) |row, result| {
-                        sources[@intCast(row)] = result.owned.?;
-                    }
-
-                    try frame.commit(positions);
-                } else {
-                    const pub_sources = zx.memory.borrowReadColumn(?[]const u8, "source", frame.results);
-
-                    const publication: Workflow.Published = .{
-                        .items = zx.columns.pointer(@FieldType(Workflow.Published, "items"), @as(*const zx.memory.ReadColumn, &pub_sources)),
-                        .count = frame.results.len,
-                        .limit = std.math.maxInt(usize),
-                        .positions = null,
-                        .reused = null,
-                    };
-
-                    const res = Workflow.entry.executeIn(buffered.allocator(), &.{
-                        .lookup = null,
-                        .publication = &publication,
-                    }) catch |err| return generationError(err);
-
-                    try frame.copy(res.packing.?.*);
-                }
-            }
-
-            return sources;
         }
-
-        const cache = jobs.batch.cache orelse {
-            try produceSeed(owned, temporary, &jobs, null, null, arenas, sources);
-
-            return sources;
-        };
-
-        var search = Search{ .jobs = &jobs, .lookups = try temporary.alloc(Batch.Lookup, count), .fetched = try temporary.alloc(Cache.Fetched, count) };
-
-        @memset(search.fetched, .{});
-        errdefer for (search.fetched) |fetched| cache.releaseFetched(fetched);
-
-        try spread(Search, &search, arenas[0..@min(arenas.len, count)]);
-
-        const seed = @import("function_sources_seed.zig");
-        const plan = try seed.create(temporary, search.fetched);
-
-        try seed.restore(owned, search.fetched, plan, sources, arenas);
-        for (search.lookups, search.fetched) |found, *fetched| _ = try cache.record(found.name, found.key, fetched);
-        try produceSeed(owned, temporary, &jobs, plan.pending, search.lookups, arenas, sources);
 
         return sources;
-    }
-    fn produceSeed(owned: std.mem.Allocator, temporary: std.mem.Allocator, jobs: *const Jobs, pending: ?[]const u64, lookups: ?[]const Batch.Lookup, arenas: []std.heap.ArenaAllocator, sources: [][]const u8) generating.Error!void {
-        const count = if (pending) |positions| positions.len else sources.len;
-        const results = try temporary.alloc(Publication.Result, count);
-        var work = Work{ .jobs = jobs, .pending = pending, .results = results };
-
-        try spread(Work, &work, arenas[0..@min(arenas.len, count)]);
-
-        for (results, 0..) |result, index| {
-            const position = if (pending) |positions| positions[index] else index;
-
-            sources[position] = try owned.dupe(u8, result.source.?);
-        }
-
-        if (pending) |positions| {
-            for (positions) |position| try jobs.batch.remember(lookups.?[position], sources[position]);
-        }
     }
     const CacheWork = struct {
         cache: *Cache,
@@ -787,7 +669,6 @@ pub const Sources = struct {
     const BuildInput = std.meta.Child(@FieldType(StepInput, "request"));
 
     pub fn completeRegularCalls(owned: std.mem.Allocator, batch: *const Batch, roots: []const []const u8, initializers: []const File, units: []generating.FunctionUnit, sources: [][]const u8) generating.Error!void {
-        if (comptime !generated) return @import("regular_calls_seed.zig").complete(owned, batch, roots, initializers, units, sources);
         if (units.len == 0) return;
 
         var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -925,7 +806,7 @@ pub const state = struct {
             if (try bindings.cache.?.get(file.name, key[0..32].*)) |hit|
                 try allocator.dupe(u8, hit)
             else blk: {
-                const rendered = try renderState(allocator, bindings.temporary, file.render.?);
+                const rendered = try renderState(allocator, file.render.?);
 
                 bindings.cache.?.generated += 1;
 
@@ -935,24 +816,17 @@ pub const state = struct {
             }
 
         else
-            try renderState(allocator, bindings.temporary, file.render.?);
+            try renderState(allocator, file.render.?);
 
         return .{ .name = file.name, .source = source, .imports = file.imports };
     }
-    fn renderState(allocator: std.mem.Allocator, temporary: std.mem.Allocator, render: anytype) std.mem.Allocator.Error![]const u8 {
+    fn renderState(allocator: std.mem.Allocator, render: anytype) std.mem.Allocator.Error![]const u8 {
         const capabilities: state_codegen.Requirements = .{ .io = render.io, .process = render.process };
+        var columns = state_codegen.ObjectColumns.fromBindings(render.imports, render.writable, render.independent);
 
-        if (comptime state_codegen.generated) {
-            var columns = state_codegen.ObjectColumns.fromBindings(render.imports, render.writable, render.independent);
+        columns.application = render.application;
 
-            columns.application = render.application;
-
-            return state_codegen.renderColumns(allocator, columns, capabilities, true);
-        }
-
-        const objects = try createObjects(temporary, render.imports, render.writable, render.independent);
-
-        return state_codegen.renderWithCapabilities(allocator, objects, capabilities);
+        return state_codegen.renderColumns(allocator, columns, capabilities, true);
     }
     fn available(allocator: std.mem.Allocator, bundle: *const Modules.Bundle, analysis: *const frontend.AnalysisResult) state.Error!bool {
         const entry = @import("generated_state_available");
@@ -998,37 +872,6 @@ pub const state = struct {
             bundle.state_module = file.name;
         }
     };
-    pub fn createObjects(allocator: std.mem.Allocator, module_names: []const []const u8, writable: []const bool, independent: bool) std.mem.Allocator.Error![]const state_codegen.Object {
-        const rule = @import("generated_state_objects");
-        var buffer: [1024]u8 align(@alignOf(u64)) = undefined;
-        var backing = std.heap.BufferFirstAllocator.init(&buffer, allocator);
-        var scratch = std.heap.ArenaAllocator.init(backing.allocator());
-
-        defer scratch.deinit();
-
-        const input: std.meta.Child(rule.Input) = .{
-            .modules = module_names,
-            .writable = writable,
-            .independent = independent,
-        };
-
-        const result = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        const objects = try allocator.alloc(state_codegen.Object, result.len);
-
-        for (result, objects) |item, *slot| {
-            slot.* = .{
-                .module_name = item.module_name,
-                .writable = item.writable,
-                .independent = item.independent,
-            };
-        }
-
-        return objects;
-    }
 };
 
 pub const Backend = struct {

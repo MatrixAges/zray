@@ -1,36 +1,13 @@
 const Owner = @This();
 const std = @import("std");
 const ir = @import("zx").ir;
-const node = @import("../../../node.zig");
 const Lower = @import("../../lower.zig");
 const Context = @import("../../iteration_value/root.zig");
 const Consumer = @import("../../iteration_consumer.zig").Consumer;
-const SeedParameters = @import("../parameters_seed.zig");
 const Mode = @import("../../iteration.zig").Mode;
 const state_scope = @import("../../state_value/root.zig").Scope;
 const Represented = @typeInfo(@TypeOf(@import("../../state_value/root.zig").enter)).@"fn".return_type.?;
-const Step = @import("../step_seed.zig");
-const generated = @import("genz_options").generated_analysis;
-pub const Representation = enum { plain, stack, state, deep, dereference, reject };
-
-pub const SeedProjection = struct {
-    states: []const bool,
-    symbols: []const bool,
-    borrowed: []const bool,
-    type_id: ir.TypeId,
-    layout: node.ExpressionId,
-    seed: node.ExpressionId,
-    capacity: ?struct { operation: ir.ExprId, source: u32 } = null,
-};
-
-pub const SeedSelection = struct {
-    representation: Representation,
-    forwarded: ?ir.ExprId = null,
-    pure: bool = false,
-    direct_initial: bool = false,
-};
-
-pub const Initial = if (generated) @import("../../iteration.zig").Initial else @import("../initial_seed.zig").Plan;
+pub const Initial = @import("../../iteration.zig").Initial;
 pub const UpdateScope = enum { None, Projected, Ordinary };
 const Self = @This();
 
@@ -46,31 +23,18 @@ iteration: ir.Iteration,
 mode: Mode,
 consumer: ?Consumer,
 body: Context.Statements,
-loop: if (generated) void else Context.Statements = if (generated) {} else .empty,
-projected_body: if (generated) void else Context.Statements = if (generated) {} else .empty,
-name: []const u8 = undefined,
-state: node.ExpressionId = undefined,
-selection: if (generated) void else SeedSelection = undefined,
-type_id: ir.TypeId = undefined,
 initial: Initial = std.mem.zeroes(Initial),
 context: Context = undefined,
 initial_scope: ?state_scope.Frame(.Iteration) = null,
 guard_name: ?[]const u8 = null,
-initial_value: node.ExpressionId = undefined,
 representation: @typeInfo(Represented).error_union.payload = null,
-seed: node.ExpressionId = undefined,
-fields: if (generated) ?*const @import("../../iteration.zig").Projection else ?SeedProjection = null,
-changed_name: []const u8 = &.{},
-parameters: if (generated) Parameters else ?SeedParameters = if (generated) .{} else null,
-initial_state: node.ExpressionId = undefined,
-schedule: if (generated) void else Step.Plan = undefined,
+fields: ?*const @import("../../iteration.zig").Projection = null,
+parameters: Parameters = .{},
 step_scope: union(UpdateScope) {
     None,
     Projected: state_scope.Frame(.Projected),
     Ordinary: state_scope.Frame(.Deferred),
 } = .None,
-next: if (generated) void else Step.Values = undefined,
-tracker: ?[]const u8 = undefined,
 pub fn create(lowering: *Lower, id: ir.ExprId, iteration: ir.Iteration, mode: Mode, consumer: ?Consumer) Self {
     return .{
         .lowering = lowering,
@@ -83,18 +47,14 @@ pub fn create(lowering: *Lower, id: ir.ExprId, iteration: ir.Iteration, mode: Mo
 }
 
 pub fn statements(lowering: *Lower) Context.Statements {
-    return if (generated) lowering.builder.statementSequence(lowering.workspace) else .empty;
-}
-
-pub fn output(self: *Self) *Context.Statements {
-    return if (self.fields != null) &self.projected_body else &self.body;
+    return lowering.builder.statementSequence(lowering.workspace);
 }
 
 pub fn openUpdate(frame: *Self, update: UpdateScope, delayed: bool) void {
     const self = frame.lowering;
 
     frame.step_scope = switch (update) {
-        .Projected => .{ .Projected = state_scope.activate(self, .Projected, .{ .loop_fields = if (generated) frame.fields.? else &frame.fields.? }) },
+        .Projected => .{ .Projected = state_scope.activate(self, .Projected, .{ .loop_fields = frame.fields.? }) },
         .Ordinary => .{ .Ordinary = state_scope.activate(self, .Deferred, .{ .deferred_lists = delayed }) },
         .None => unreachable,
     };
@@ -104,14 +64,6 @@ pub fn restoreUpdate(self: *Self) void {
     const active: UpdateScope = self.step_scope;
 
     if (active != .None) self.closeLoopUpdate(active);
-}
-
-pub fn restoreSeed(self: *Self) void {
-    self.restoreUpdate();
-
-    if (self.initial_scope) |saved| saved.restore();
-    if (self.parameters) |parameters| parameters.restore();
-    if (self.representation) |saved| saved.restore();
 }
 
 pub fn release(self: *Self) void {
@@ -159,57 +111,18 @@ pub fn closeLoopUpdate(self: *Self, active: UpdateScope) void {
 }
 
 fn restoreParameterContext(self: *Self) void {
-    if (generated) {
-        if (self.parameters.context) |saved| {
-            saved.restore();
+    if (self.parameters.context) |saved| {
+        saved.restore();
 
-            self.parameters.context = null;
-        }
-    } else if (self.parameters) |parameters| {
-        parameters.restoreContext();
+        self.parameters.context = null;
     }
 }
 
 pub const Preparation = struct {
     const Frame = Owner;
-    const aggregate = @import("../../aggregate.zig");
-    const seed_parameters = @import("../parameters_seed.zig");
-    const initial = @import("../initial_seed.zig");
     const scope = @import("../../state_value/root.zig").Scope;
-    const step = @import("../step_seed.zig");
-    const Admission = enum { Proceed, Dereference, Reject };
     const Error = Lower.Error;
 
-    pub fn beginSeedLoop(frame: *Frame) Error!Admission {
-        const self = frame.lowering;
-        const projected = if (frame.consumer) |selected| try @import("../../iteration_value/result_seed.zig").candidate(self.allocator, self.program, selected) else false;
-        frame.name = try self.fresh("state");
-        frame.state = try self.builder.identifier(frame.name);
-        frame.selection = try @import("../../iteration_layout/select_seed.zig").choose(self, frame.id, frame.iteration, frame.mode, frame.consumer, projected);
-
-        const admission: Admission = switch (frame.selection.representation) {
-            .dereference => .Dereference,
-            .reject => .Reject,
-            else => .Proceed,
-        };
-
-        if (admission == .Proceed) {
-            frame.type_id = @fromBackingInt(self.program.expressions.types[@backingInt(frame.id)]);
-
-            frame.initial = initial.plan(.{
-                .representation = frame.selection.representation,
-                .mode = frame.mode,
-                .state_active = self.state_active,
-                .direct_initial = frame.selection.direct_initial,
-                .pure = frame.selection.pure,
-                .forwarded = frame.selection.forwarded != null,
-            });
-
-            frame.context = .{ .lowering = self, .declarations = &frame.body };
-        }
-
-        return admission;
-    }
     pub fn setLoopInitialScope(frame: *Frame, active: bool) void {
         if (active) {
             frame.initial_scope = scope.activate(frame.lowering, .Iteration, .{ .iteration_value = &frame.context });
@@ -220,34 +133,8 @@ pub const Preparation = struct {
         }
     }
 
-    pub fn saveLoopInitial(frame: *Frame, value: u32) Error!void {
-        frame.initial_value = if (frame.initial.local) try aggregate.bind(frame.lowering, &frame.body, @fromBackingInt(value)) else @fromBackingInt(value);
-    }
-    pub fn prepareLoopState(frame: *Frame) Error!void {
-        if (frame.initial.state_scope) try enterLoopRepresentation(frame);
-
-        _ = try createLoopSeed(frame);
-
-        if (frame.initial.project_fields) try prepareLoopFields(frame);
-        if (frame.initial.track) frame.changed_name = try frame.lowering.fresh("state_changed");
-    }
     pub fn enterLoopRepresentation(frame: *Frame) Error!void {
         frame.representation = try @import("../../state_value/root.zig").enter(frame.lowering);
-    }
-
-    fn createLoopSeed(frame: *Frame) Error![]const u8 {
-        const lowering = frame.lowering;
-        const name = try lowering.fresh("loop_seed");
-        frame.seed = try lowering.builder.identifier(name);
-
-        return name;
-    }
-    pub fn prepareLoopFields(frame: *Frame) Error!void {
-        frame.fields = try @import("../fields/prepare_seed.zig").prepare(frame.lowering, frame.iteration, frame.type_id, &frame.body, frame.seed);
-    }
-
-    pub fn openLoopParameters(frame: *Frame) Error!void {
-        frame.parameters = try seed_parameters.enter(frame.lowering, frame.iteration, frame.initial.parameters, frame.name, &frame.context);
     }
 
     pub fn addLoopParameterMembers(frame: *Frame, condition: bool, step_parameter: bool) Error!void {
@@ -268,29 +155,5 @@ pub const Preparation = struct {
     }
     pub fn openLoopParameterContext(frame: *Frame) void {
         frame.parameters.context = scope.activate(frame.lowering, .Iteration, .{ .iteration_value = &frame.context });
-    }
-    pub fn prepareLoopUpdate(frame: *Frame) Error!void {
-        const initial_value = @backingInt(frame.initial_value);
-
-        const value = switch (frame.initial.storage) {
-            .Keep => initial_value,
-            .Dereference => @backingInt(try frame.lowering.dereference(frame.initial_value)),
-            .Deep => @backingInt(try @import("../../iteration_value/conversion_seed.zig").convert(&frame.context, frame.type_id, frame.initial_value, false)),
-            .State, .StateValue => @backingInt(try @import("../../state_value/conversion.zig").convert(frame.lowering, &frame.body, frame.type_id, frame.initial_value, if (frame.initial.storage == .StateValue) .value_layout else .value)),
-            .Clip => @backingInt(try @import("../../state_value/ownership.zig").clip(frame.lowering, &frame.body, frame.iteration.initial, frame.initial_value)),
-        };
-
-        frame.initial_state = @fromBackingInt(value);
-
-        frame.schedule = step.plan(.{
-            .condition = @backingInt(frame.iteration.condition),
-            .body = @backingInt(frame.iteration.body),
-            .forwarded = if (frame.selection.forwarded) |call| @backingInt(call) else null,
-            .postcondition = frame.iteration.postcondition,
-            .projected = frame.fields != null,
-            .selected_state = frame.initial.selected_state,
-            .layout = frame.initial.layout,
-            .discard = frame.mode == .discard,
-        });
     }
 };

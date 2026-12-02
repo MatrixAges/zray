@@ -18,7 +18,7 @@ pub const Object = struct {
 
 pub fn infer(self: *Expression, fields: anytype, expected: ?Graph.Id, span: zx.Span) zx.Error!Graph.Id {
     const first = self.graph.pending.construction_parts.len;
-    const indexed = @import("rx_options").generated_graph and @typeInfo(@TypeOf(fields)) == .@"struct";
+    const indexed = @typeInfo(@TypeOf(fields)) == .@"struct";
 
     try self.graph.pending.construction_parts.resize(self.graph.pending.allocator, first + fields.len);
 
@@ -56,7 +56,7 @@ fn inferFields(self: *Expression, fields: anytype, expected: ?Graph.Id, first: u
         var hint: ?Graph.Id = null;
 
         if (!field.spread and expected != null) {
-            const final_field = if (indexed) hints.len == 0 or hints[index] else seedHint(fields, index, field.name.text);
+            const final_field = if (indexed) hints.len == 0 or hints[index] else nativeHint(fields, index, field.name.text);
 
             if (final_field) hint = try self.graph.field(expected.?, field.name.text, self.sourceSpan(field.name.span));
         }
@@ -88,7 +88,7 @@ fn markHints(allocator: std.mem.Allocator, fields: anytype) std.mem.Allocator.Er
     };
 }
 
-fn seedHint(fields: anytype, index: usize, name: []const u8) bool {
+fn nativeHint(fields: anytype, index: usize, name: []const u8) bool {
     for (index + 1..fields.len) |later_index| {
         const later = syntax.item(fields, later_index);
 
@@ -100,7 +100,6 @@ fn seedHint(fields: anytype, index: usize, name: []const u8) bool {
 
 pub const Projection = struct {
     const selection = @import("frontend").object_selection;
-    const ObjectReadiness = @import("object_closure/seed.zig");
     pub const Selection = struct { source: Graph.Id, result: Graph.Id, keys: []const []const u8, omit: bool, span: zx.Span };
     pub const incomplete_source = "object selection requires a complete source type; declare Args or Input";
 
@@ -132,16 +131,5 @@ pub const Projection = struct {
 
             return self.graph.reporter.fail(issue.code, self.sourceSpan(issue.span), issue.message);
         };
-    }
-    pub fn replaySeed(graph: *Graph, final: bool) zx.Error!void {
-        const pending = graph.pending.selections.slice();
-
-        for (0..pending.len) |index| {
-            const value = pending.get(index);
-
-            if (ObjectReadiness.prove(graph, value.source, .selection, 0)) {
-                try @import("selection/seed.zig").apply(graph, value, final);
-            } else if (final) return graph.reporter.fail(.type_mismatch, value.span, incomplete_source);
-        }
     }
 };

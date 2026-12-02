@@ -7,11 +7,10 @@ const intrinsic = @import("../../function_import.zig").Intrinsic.specifier;
 const source_index = @import("../../source_index.zig");
 const compiled = @import("../../compiled.zig");
 const registry = @import("registry.zig");
-const enabled = @import("parser_options").generated_parser;
 pub const Target = union(enum) { source: []const u8, compiled: compiled.Target };
 pub const Resolved = struct { target: Target, source_row: ?usize = null };
 pub const SourceSelection = struct { path: []const u8, row: ?usize = null };
-pub const Route = if (enabled) @FieldType(Specifier.Classification, "route") else enum { File, Package, Intrinsic, Interface, Invalid };
+pub const Route = @FieldType(Specifier.Classification, "route");
 pub const Scope = @import("../../package_scope.zig").ImportScope;
 
 pub const Memory = struct {
@@ -19,98 +18,14 @@ pub const Memory = struct {
     compiled: std.mem.Allocator,
 };
 
-const SeedFilePlan = struct {
-    kind: enum { Relative, Root, Extension, Invalid },
-    prefix: u64,
-    path: []const u8,
-    suffix: []const u8,
-    directory: bool,
-    rx: bool,
-};
-
-const ResolvedFile = struct { path: []const u8, fallback: bool };
-
 pub fn classify(path: []const u8) Route {
-    if (comptime enabled) return Specifier.lookup(path).route;
-
-    return switch (Specifier.classify(path) catch return .Invalid) {
-        .file => .File,
-        .package => .Package,
-        else => if (std.mem.eql(u8, path, intrinsic)) .Intrinsic else .Interface,
-    };
+    return Specifier.lookup(path).route;
 }
 
 pub fn resolvePath(allocator: std.mem.Allocator, from: []const u8, path: []const u8, root: []const u8, reporter: *zx.Reporter, span: zx.Span) zx.Error![]const u8 {
-    if (comptime enabled) {
-        const result = try resolveFile(allocator, from, path, root, null, .{ .scopes = &.{}, .owner = null }, false, false, reporter, span);
+    const result = try resolveFile(allocator, from, path, root, null, .{ .scopes = &.{}, .owner = null }, false, false, reporter, span);
 
-        return result.target.source;
-    }
-
-    return (try seedResolveFile(allocator, from, path, root, false, false, reporter, span)).path;
-}
-
-fn seedResolveFile(allocator: std.mem.Allocator, from: []const u8, path: []const u8, root: []const u8, allow_rx: bool, check_direction: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!ResolvedFile {
-    if (check_direction) try checkImportDirection(allow_rx, path, reporter, span);
-
-    const plan = seedFilePlan(path, allow_rx);
-
-    try reportPath(plan.kind, reporter, span);
-
-    var buffer: [512]u8 = undefined;
-    var scratch = std.heap.BufferFirstAllocator.init(&buffer, allocator);
-    const temporary = scratch.allocator();
-
-    const source = if (plan.directory)
-        try paths.directoryFor(temporary, plan.path, plan.rx)
-    else
-        try std.fmt.allocPrint(temporary, "{s}{s}", .{ plan.path, plan.suffix });
-
-    defer temporary.free(source);
-
-    const base = switch (plan.kind) {
-        .Root => root,
-        .Relative => std.fs.path.dirname(from) orelse ".",
-        else => unreachable,
-    };
-
-    return .{
-        .path = try std.fs.path.resolve(allocator, &.{ base, source[@intCast(plan.prefix)..] }),
-        .fallback = !plan.directory and !plan.rx,
-    };
-}
-
-fn reportPath(kind: anytype, reporter: *zx.Reporter, span: zx.Span) zx.Error!void {
-    switch (kind) {
-        .Extension => return reporter.fail(.module, span, "project imports must omit the .zx extension; runtime and RX imports are forbidden"),
-        .Invalid => return reporter.fail(.module, span, "imports require ./, ../ or @/ paths; external interfaces require explicit registration"),
-        .Relative, .Root => {},
-    }
-}
-
-fn seedFilePlan(path: []const u8, allow_rx: bool) SeedFilePlan {
-    const rx = allow_rx and std.mem.endsWith(u8, path, ".rx");
-    const stem = if (rx) path[0 .. path.len - ".rx".len] else path;
-    const directory = paths.directoryReference(stem);
-
-    const kind: @FieldType(SeedFilePlan, "kind") = if (!directory and std.fs.path.extension(stem).len != 0)
-        .Extension
-
-    else if (std.mem.startsWith(u8, stem, "@/"))
-        .Root
-    else if (std.mem.eql(u8, stem, ".") or std.mem.eql(u8, stem, "..") or std.mem.startsWith(u8, stem, "./") or std.mem.startsWith(u8, stem, "../"))
-        .Relative
-    else
-        .Invalid;
-
-    return .{
-        .kind = kind,
-        .prefix = if (kind == .Root) "@/".len else 0,
-        .path = stem,
-        .suffix = if (rx) ".rx" else ".zx",
-        .directory = directory,
-        .rx = rx,
-    };
+    return result.target.source;
 }
 
 pub fn resolve(allocator: std.mem.Allocator, from: []const u8, path: []const u8, route: Route, options: anytype, reporter: *zx.Reporter, span: zx.Span) zx.Error!Target {
@@ -125,7 +40,7 @@ pub fn resolveScoped(memory: Memory, from: []const u8, path: []const u8, route: 
 
 pub fn resolveIndexed(memory: Memory, from: []const u8, path: []const u8, route: Route, options: anytype, scope: Scope, matched_package: ?registry.Match, reporter: *zx.Reporter, span: zx.Span) zx.Error!Resolved {
     if (route == .Invalid) return reporter.fail(.module, span, "invalid or unknown import specifier");
-    if (!enabled or route != .File) try scope.checkOwner(reporter, span);
+    if (route != .File) try scope.checkOwner(reporter, span);
 
     const allow_rx = std.mem.endsWith(u8, from, ".rx");
 
@@ -134,28 +49,7 @@ pub fn resolveIndexed(memory: Memory, from: []const u8, path: []const u8, route:
             const allocator = memory.source;
             const root = scope.root(options.root_dir);
 
-            if (comptime enabled) {
-                return resolveFile(allocator, from, path, root, options.source_index, scope, allow_rx, true, reporter, span);
-            }
-
-            const file = try seedResolveFile(allocator, from, path, root, allow_rx, true, reporter, span);
-            var resolved = file.path;
-
-            errdefer allocator.free(resolved);
-
-            const selected: SourceSelection = if (!file.fallback)
-                .{ .path = resolved }
-
-            else
-                try selectIndexed(allocator, resolved, options.source_index);
-
-            if (selected.path.ptr != resolved.ptr) allocator.free(resolved);
-
-            resolved = selected.path;
-
-            try scope.checkFile(resolved, reporter, span);
-
-            return .{ .target = .{ .source = resolved }, .source_row = selected.row };
+            return resolveFile(allocator, from, path, root, options.source_index, scope, allow_rx, true, reporter, span);
         },
         .Package => {
             const dependencies = scope.dependencies(options.packages);
@@ -169,20 +63,14 @@ pub fn resolveIndexed(memory: Memory, from: []const u8, path: []const u8, route:
 }
 
 pub fn checkImportDirection(allow_rx: bool, target: []const u8, reporter: *zx.Reporter, span: zx.Span) zx.Error!void {
-    if (comptime enabled) {
-        const rule = @import("generated_project_import_direction");
-        const input: std.meta.Child(rule.Input) = .{ .path = target, .allow_rx = allow_rx };
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-        const issue = zx.columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable;
+    const rule = @import("generated_project_import_direction");
+    const input: std.meta.Child(rule.Input) = .{ .path = target, .allow_rx = allow_rx };
+    var empty = std.heap.FixedBufferAllocator.init(&.{});
+    const issue = zx.columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable;
 
-        if (issue) |message| return reporter.fail(.module, span, message);
+    if (issue) |message| return reporter.fail(.module, span, message);
 
-        return;
-    }
-
-    if (!allow_rx and std.mem.endsWith(u8, target, ".rx")) {
-        return reporter.fail(.module, span, "ZX cannot import RX modules; compose RX calls in an RX module");
-    }
+    return;
 }
 
 fn resolveFile(allocator: std.mem.Allocator, from: []const u8, path: []const u8, root: []const u8, index: ?*const source_index.Map, scope: Scope, allow_rx: bool, check_direction: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!Resolved {
@@ -246,21 +134,9 @@ pub fn FileView(comptime Input: type) type {
 }
 
 fn dependency(memory: Memory, root: []const u8, packages: []const scopes.Package, selected: registry.Match, allow_rx: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!Target {
-    if (comptime enabled) {
-        const package = if (selected.first) |index| &packages[index] else null;
+    const package = if (selected.first) |index| &packages[index] else null;
 
-        return resolvePackage(memory, root, package, selected.duplicate, allow_rx, reporter, span);
-    }
-
-    const index = selected.first orelse return reporter.fail(.module, span, "ZX package is not declared in the project dependencies");
-    const package = &packages[index];
-
-    if (package.compiled != null) return reporter.fail(.module, span, "compiled library is missing from the input set");
-    try checkImportDirection(allow_rx, package.entry, reporter, span);
-    if (!std.mem.endsWith(u8, package.entry, ".zx") and !std.mem.endsWith(u8, package.entry, ".rx")) return reporter.fail(.module, span, "package entry must be a .zx or .rx source file");
-    if (selected.duplicate) return reporter.fail(.module, span, "duplicate ZX package specifier");
-
-    return .{ .source = try std.fs.path.resolve(memory.source, &.{ root, package.entry }) };
+    return resolvePackage(memory, root, package, selected.duplicate, allow_rx, reporter, span);
 }
 
 fn resolvePackage(memory: Memory, root: []const u8, package: ?*const scopes.Package, duplicate: bool, allow_rx: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!Target {
@@ -305,17 +181,9 @@ pub fn select(allocator: std.mem.Allocator, candidate: []const u8, index: ?*cons
 
 pub fn selectIndexed(allocator: std.mem.Allocator, candidate: []const u8, index: ?*const source_index.Map) std.mem.Allocator.Error!SourceSelection {
     const known = index orelse return .{ .path = candidate };
+    const selected = try paths.selectIndexed(allocator, candidate, known, null);
 
-    if (comptime enabled) {
-        const selected = try paths.selectIndexed(allocator, candidate, known, null);
-
-        return .{ .path = selected.path, .row = selected.row };
-    }
-
-    var row: ?usize = null;
-    const selected = try paths.select(allocator, candidate, source_index.Known{ .paths = known, .matched_row = &row });
-
-    return .{ .path = selected, .row = row };
+    return .{ .path = selected.path, .row = selected.row };
 }
 
 pub fn checkFile(from: []const u8, target: []const u8, packages: []const scopes.Scope, reporter: *zx.Reporter, span: zx.Span) zx.Error!void {
@@ -336,44 +204,15 @@ pub const Specifier = struct {
         return if (@typeInfo(@TypeOf(output)) == .pointer) output.* else output;
     }
     pub fn classify(specifier: []const u8) error{InvalidSpecifier}!Kind {
-        if (comptime enabled) {
-            return switch (lookup(specifier).kind) {
-                .File => .file,
-                .Package => .package,
-                .Zig => .zig,
-                .C => .c,
-                .Standard => .standard,
-                .LegacyLibrary => .legacy_library,
-                .Invalid => error.InvalidSpecifier,
-            };
-        }
-
-        if (specifier.len == 0 or std.mem.indexOfAny(u8, specifier, "\\\x00\r\n\t ") != null) return error.InvalidSpecifier;
-
-        if (std.mem.indexOfScalar(u8, specifier, ':')) |separator| {
-            if (separator + 1 == specifier.len or std.mem.indexOfScalar(u8, specifier[separator + 1 ..], ':') != null) return error.InvalidSpecifier;
-
-            const prefix = specifier[0..separator];
-
-            if (std.mem.eql(u8, prefix, "zig")) return .zig;
-            if (std.mem.eql(u8, prefix, "c")) return .c;
-            if (std.mem.eql(u8, prefix, "std")) return .standard;
-            if (std.mem.eql(u8, prefix, "lib")) return .legacy_library;
-
-            return error.InvalidSpecifier;
-        }
-
-        if (std.mem.eql(u8, specifier, ".") or std.mem.eql(u8, specifier, "..")) return .file;
-        if (std.mem.startsWith(u8, specifier, "./") or std.mem.startsWith(u8, specifier, "../") or std.mem.startsWith(u8, specifier, "@/")) return .file;
-        if (specifier[0] == '/' or specifier[specifier.len - 1] == '/') return error.InvalidSpecifier;
-
-        var segments = std.mem.splitScalar(u8, specifier, '/');
-
-        while (segments.next()) |segment| {
-            if (segment.len == 0 or std.mem.eql(u8, segment, ".") or std.mem.eql(u8, segment, "..")) return error.InvalidSpecifier;
-        }
-
-        return .package;
+        return switch (lookup(specifier).kind) {
+            .File => .file,
+            .Package => .package,
+            .Zig => .zig,
+            .C => .c,
+            .Standard => .standard,
+            .LegacyLibrary => .legacy_library,
+            .Invalid => error.InvalidSpecifier,
+        };
     }
 };
 
@@ -416,32 +255,16 @@ pub const Paths = struct {
     }
     pub fn callMember(reference: []const u8) ?[]const u8 {
         const name = std.fs.path.basename(reference);
+        const action = metadata(.Member, reference, name);
 
-        if (comptime enabled) {
-            const action = metadata(.Member, reference, name);
-
-            return if (action.member) |offset| name[@intCast(offset)..] else null;
-        }
-
-        if (std.mem.endsWith(u8, reference, "/")) return null;
-
-        const dot = std.mem.lastIndexOfScalar(u8, name, '.') orelse return null;
-
-        if (dot == 0 or dot + 1 == name.len) return null;
-        if (std.mem.eql(u8, name[0..dot], ".") or std.mem.eql(u8, name[0..dot], "..")) return null;
-
-        for ([_][]const u8{ ".zx", ".rx", ".zig" }) |suffix| {
-            if (std.mem.eql(u8, name[dot..], suffix)) return null;
-        }
-
-        return name[dot + 1 ..];
+        return if (action.member) |offset| name[@intCast(offset)..] else null;
     }
 
     pub const CallSource = struct { path: []const u8, named: bool };
 
     /// The candidate is the normalized file path for the complete dotted spelling.
     pub fn selectQualified(allocator: std.mem.Allocator, candidate: []const u8, member: []const u8, known: anytype) !CallSource {
-        if (comptime enabled and @TypeOf(known) == source_index.Known) {
+        if (comptime @TypeOf(known) == source_index.Known) {
             const selected = try Paths.selectIndexed(allocator, candidate, known.paths, member.len);
 
             if (known.matched_row) |row| row.* = selected.row;
@@ -475,9 +298,7 @@ pub const Paths = struct {
     pub fn directoryReference(path: []const u8) bool {
         const name = std.fs.path.basename(path);
 
-        if (comptime enabled) return metadata(.Directory, path, name).directory;
-
-        return std.mem.endsWith(u8, path, "/") or std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..");
+        return metadata(.Directory, path, name).directory;
     }
     pub fn directory(allocator: std.mem.Allocator, path: []const u8) std.mem.Allocator.Error![]const u8 {
         return directoryFor(allocator, path, false);
@@ -486,16 +307,12 @@ pub const Paths = struct {
         return indexFor(allocator, std.mem.trimEnd(u8, path, "/"), rx);
     }
     fn indexFor(allocator: std.mem.Allocator, path: []const u8, rx: bool) std.mem.Allocator.Error![]const u8 {
-        if (comptime enabled) {
-            const result = inspect(allocator, .{ .action = .Index, .path = path, .basename = "", .rx = rx }) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
-                else => unreachable,
-            };
+        const result = inspect(allocator, .{ .action = .Index, .path = path, .basename = "", .rx = rx }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
+            else => unreachable,
+        };
 
-            return result.index.?;
-        }
-
-        return std.fs.path.join(allocator, &.{ path, if (rx) "index.rx" else "index.zx" });
+        return result.index.?;
     }
     pub const Selection = struct { path: []const u8, row: ?usize = null, named: bool = false };
 

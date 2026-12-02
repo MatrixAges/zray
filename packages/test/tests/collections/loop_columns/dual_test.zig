@@ -1,6 +1,6 @@
 const std = @import("std");
 const program = @import("program");
-const seed_input = @import("seed.zig");
+const seed_input = @import("baseline.zig");
 const allocation_testing = @import("allocation_testing");
 const Case = struct { count: u64, frames: usize = 17, columns: usize, selected: u64 = 0 };
 

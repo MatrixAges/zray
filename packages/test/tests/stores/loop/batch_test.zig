@@ -3,7 +3,7 @@ const allocation_testing = @import("allocation_testing");
 const application = @import("application");
 const State = @import("zxc_state");
 const Input = std.meta.Child(application.Input);
-const defaults: Input = .{ .loop = false, .count = 0, .seed = false, .snapshot = false, .repeat = false, .index = 0 };
+const defaults: Input = .{ .loop = false, .count = 0, .publish_first = false, .snapshot = false, .repeat = false, .index = 0 };
 
 test "prepared Store edits execute in source order and replace only row descriptors" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -62,7 +62,7 @@ test "a failed second column edit preserves a successful preceding publication" 
 
     var input = defaults;
 
-    input.seed = true;
+    input.publish_first = true;
     input.index = 1;
 
     try std.testing.expectError(error.IndexOutOfBounds, request.execute(&input));
@@ -73,7 +73,7 @@ test "a failed second column edit preserves a successful preceding publication" 
     const previous = state.value_0;
     const region = state.retained;
 
-    input.seed = false;
+    input.publish_first = false;
 
     try std.testing.expectError(error.IndexOutOfBounds, request.execute(&input));
     try std.testing.expectEqual(previous, state.value_0);

@@ -14,26 +14,6 @@ const Requests = @import("signatures.zig").Requests;
 const PortStorage = @import("contracts.zig").ConstraintPorts;
 pub const Ports = PortStorage.Slice;
 
-pub fn collectSeed(graph: *Graph, modules: []const Prepared.Module, source_map: SourceMap, arguments: *const Inputs, requests: *Requests) zx.Error!Ports {
-    const states = try PortStorage.initializeSeed(graph, modules, source_map);
-
-    var collection: Collection = .{
-        .graph = graph,
-        .modules = modules,
-        .source_map = source_map,
-        .states = states,
-        .arguments = arguments,
-        .requests = requests,
-        .scope = zx.Arena.init(graph.scratch),
-    };
-
-    defer collection.scope.deinit();
-
-    try collection.seed();
-
-    return states;
-}
-
 pub const Walker = struct {
     expression: *Expression,
     module: *const Prepared.Module,
@@ -150,7 +130,7 @@ fn inferParsedAttribute(expression: *Expression, parsed: *const frontend.Express
 
     return switch (parsed.*) {
         .native => |result| expression.infer(result.value.parsed.expression, expected),
-        .indexed => |result| if (@import("frontend").ExpressionInput.indexed_enabled) block: {
+        .indexed => |result| block: {
             var scratch = std.heap.ArenaAllocator.init(expression.graph.scratch);
 
             defer scratch.deinit();
@@ -158,7 +138,7 @@ fn inferParsedAttribute(expression: *Expression, parsed: *const frontend.Express
             const view = try result.view(scratch.allocator());
 
             break :block try expression.infer(view.expression(result.output.result), expected);
-        } else unreachable,
+        },
     };
 }
 
@@ -461,35 +441,6 @@ const Collection = struct {
             .task_first = self.requests.tasks.items.len,
         };
     }
-    pub fn seed(self: *Self) zx.Error!void {
-        const fixed = self.states.items(.input_fixed);
-        const binding_ends = self.states.items(.binding_end);
-        const task_ends = self.states.items(.task_end);
-        var unused: usize = 0;
-
-        for (0..self.modules.len) |row| {
-            self.open(row);
-
-            if (self.modules[row].deferred_shortcut) {
-                try self.walker.forwardShortcut();
-
-                fixed[row] = true;
-            } else {
-                try self.walker.inferBody();
-                if (!self.walker.returned) try self.defaultType(self.walker.output, @import("frontend").types.scalarId(.void));
-
-                fixed[row] = fixed[row] or self.expression.input_used;
-            }
-
-            unused += @intFromBool(!fixed[row]);
-            binding_ends[row] = self.requests.bindings.len;
-            task_ends[row] = self.requests.tasks.items.len;
-        }
-
-        self.scope.reset(0);
-
-        if (unused != 0) try self.defaultInputs(fixed);
-    }
     pub fn defaultType(self: *Self, input: Graph.Id, type_id: zx.ir.TypeId) zx.Error!void {
         const span = self.graph.nodes.items(.span)[@backingInt(input)];
 
@@ -608,7 +559,6 @@ pub const Solver = struct {
     const Contracts = @import("contracts.zig");
     const Signatures = @import("signatures.zig");
     const Error = zx.Error;
-    const generated = @import("rx_options").generated_graph;
     pub const rule = @import("generated_rx_execute_inference");
     pub const RuleInput = std.meta.Child(rule.Input);
     pub const PortsInput = std.meta.Child(@typeInfo(@FieldType(RuleInput, "ports")).optional.child);
@@ -861,18 +811,6 @@ pub const Solver = struct {
             stages.inference.resolution.view.parents = state.graph.parents();
         }
     }
-    pub fn runSeed(derivation: *Derivation) Error!void {
-        const backing = derivation.backing;
-        var state: State = .{ .derivation = derivation, .workspace = .init(backing), .pending = .init(backing) };
-
-        defer state.workspace.deinit();
-        defer state.pending.deinit();
-        defer state.close();
-
-        try state.open();
-
-        state.seed() catch |err| return state.report(err);
-    }
     pub fn prepare(state: *State, stages: *Stages, idle: std.mem.Allocator) void {
         const derivation = state.derivation;
         const backing = derivation.backing;
@@ -926,7 +864,7 @@ pub const Solver = struct {
         graph: Graph = undefined,
         requests: Requests = .{},
         ports: PortStorage.Slice = undefined,
-        stages: if (generated) *Stages else void = undefined,
+        stages: *Stages = undefined,
         pub fn open(self: *State) Error!void {
             const owner = self.derivation;
 
@@ -942,8 +880,7 @@ pub const Solver = struct {
             };
 
             self.started = true;
-
-            if (comptime generated) self.stages.body.source_map = self.source_map;
+            self.stages.body.source_map = self.source_map;
         }
         pub fn close(self: *State) void {
             if (self.started) {
@@ -991,19 +928,6 @@ pub const Solver = struct {
             const derivation = self.derivation;
             derivation.frame.resolved = table;
             derivation.frame.types = self.graph.types.items.view();
-        }
-        fn seed(self: *State) Error!void {
-            const derivation = self.derivation;
-            const loaded = &derivation.prepared.?;
-
-            try self.openGraph();
-
-            self.ports = try collectSeed(&self.graph, loaded.modules, self.source_map, derivation.inputs, &self.requests);
-
-            try @import("../inference/solve/seed.zig").finish(&self.graph);
-
-            self.releasePending();
-            self.publish(try Signatures.resolveSeed(&self.graph, self.ports, self.requests));
         }
         pub fn report(self: *State, err: Error) Error {
             const project = @import("../project.zig");
@@ -1065,16 +989,16 @@ pub const Solver = struct {
     }
     pub const InferenceState = struct {
         graph: *Graph = undefined,
-        input: if (generated) Solve else void = undefined,
-        resolution: if (generated) Graph.Resolution.Cursor else void = if (generated) .{} else {},
+        input: Solve = undefined,
+        resolution: Graph.Resolution.Cursor = .{},
         workspace: std.heap.ArenaAllocator,
-        closure: if (generated) std.heap.ArenaAllocator else void,
+        closure: std.heap.ArenaAllocator,
         scope: *zx.memory.ArenaScope = undefined,
-        objects: if (generated) Objects else void = if (generated) .{} else {},
-        assignments: if (generated) Assignments.ViewFrame else void = undefined,
-        bindings: if (generated) Bindings.Frame else void = undefined,
-        non_null: if (generated) NonNullFrame else void = undefined,
-        projections: if (generated) SequenceProjection.ProjectionFrame else void = undefined,
+        objects: Objects = .{},
+        assignments: Assignments.ViewFrame = undefined,
+        bindings: Bindings.Frame = undefined,
+        non_null: NonNullFrame = undefined,
+        projections: SequenceProjection.ProjectionFrame = undefined,
         pub fn bind(self: *InferenceState, graph: *Graph, scope: *zx.memory.ArenaScope) void {
             self.graph = graph;
             self.scope = scope;
@@ -1116,8 +1040,7 @@ pub const Solver = struct {
         }
         pub fn deinit(self: *InferenceState, _: *zx.memory.ArenaScope) void {
             self.workspace.deinit();
-
-            if (comptime generated) self.closure.deinit();
+            self.closure.deinit();
         }
     };
     const Assignments = struct {

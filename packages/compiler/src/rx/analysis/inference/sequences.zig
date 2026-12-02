@@ -46,32 +46,6 @@ fn inferElements(self: *Expression, items: anytype) zx.Error!Elements.Slice {
     return rows;
 }
 
-pub fn replaySeed(graph: *Graph) zx.Error!void {
-    const sequences = graph.pending.sequences.slice();
-
-    for (0..sequences.len) |row| try seedPropagate(graph, sequences.get(row));
-}
-
-fn seedPropagate(graph: *Graph, sequence: Sequence) zx.Error!void {
-    const target = Target.Seed.read(graph, sequence.value);
-
-    switch (target.sequenceRoute(sequence.elements.len)) {
-        .Wait => return,
-        .Length => return lengthMismatch(graph, sequence.span),
-        .Invalid => return invalidSequence(graph, sequence.span),
-        .List => {
-            const child = target.member(0);
-
-            try expectList(graph, sequence, child.value, child.declared);
-        },
-        .Tuple => for (sequence.elements, sequence.spans, 0..) |element, span, index| {
-            const child = target.member(index);
-
-            try graph.expect(element, try Target.child(graph, child.value, child.declared, span), span);
-        },
-    }
-}
-
 fn expectList(graph: *Graph, sequence: Sequence, child: u32, declared: bool) zx.Error!void {
     if (sequence.elements.len == 0) return;
 
@@ -111,74 +85,7 @@ pub const Target = struct {
     pub fn child(graph: *Graph, value: u32, declared: bool, span: zx.Span) zx.Error!Graph.Id {
         return if (declared) graph.known(@fromBackingInt(value), span) else @fromBackingInt(value);
     }
-
-    pub const Seed = union(enum) {
-        unknown,
-        sequence,
-        list: Graph.Id,
-        tuple: []const Graph.Id,
-        declared_list: zx.ir.TypeId,
-        declared_tuple: @FieldType(zx.ir.Type, "tuple"),
-        scalar: zx.ir.Scalar,
-        other,
-        const SequenceRoute = enum { Wait, List, Tuple, Length, Invalid };
-        const IndexRoute = enum { Wait, List, Tuple, String, MissingLiteral, OutOfBounds, Invalid };
-        pub const Child = struct { value: u32, declared: bool };
-
-        pub fn read(graph: *const Graph, id: Graph.Id) Seed {
-            return switch (graph.shape(id)) {
-                .unknown => .unknown,
-                .sequence => .sequence,
-                .list => |element| .{ .list = element },
-                .tuple => |children| .{ .tuple = children },
-                .known => |declared| switch (graph.types.get(declared)) {
-                    .list => |element| .{ .declared_list = element },
-                    .tuple => |children| .{ .declared_tuple = children },
-                    .scalar => |scalar| .{ .scalar = scalar },
-                    else => .other,
-                },
-                else => .other,
-            };
-        }
-        pub fn sequenceRoute(self: Seed, count: usize) SequenceRoute {
-            return switch (self) {
-                .sequence => .Wait,
-                .list, .declared_list => .List,
-                .tuple, .declared_tuple => if (self.tupleLength() == count) .Tuple else .Length,
-                else => if (count == 0) .Wait else .Invalid,
-            };
-        }
-
-        pub fn indexRoute(self: Seed, position: ?u64) IndexRoute {
-            return switch (self) {
-                .unknown, .sequence => .Wait,
-                .list, .declared_list => .List,
-                .tuple, .declared_tuple => if (position) |value| (if (value < self.tupleLength()) .Tuple else .OutOfBounds) else .MissingLiteral,
-                .scalar => |value| if (value == .string) .String else .Invalid,
-                .other => .Invalid,
-            };
-        }
-
-        pub fn member(self: Seed, position: usize) Child {
-            return switch (self) {
-                .list => |value| .{ .value = @backingInt(value), .declared = false },
-                .tuple => |children| .{ .value = @backingInt(children[position]), .declared = false },
-                .declared_list => |value| .{ .value = @backingInt(value), .declared = true },
-                .declared_tuple => |children| .{ .value = @backingInt(children.at(position)), .declared = true },
-                else => unreachable,
-            };
-        }
-        fn tupleLength(self: Seed) usize {
-            return switch (self) {
-                .tuple => |children| children.len,
-                .declared_tuple => |children| children.len,
-                else => unreachable,
-            };
-        }
-    };
 };
-
-const seed = @import("index/seed.zig");
 
 pub const Index = struct { target: Graph.Id, value: Graph.Id, position: ?u64, span: zx.Span, index_span: zx.Span, resolved: bool = false };
 
@@ -197,10 +104,8 @@ pub fn inferIndex(self: *Expression, item: anytype, span: zx.Span) zx.Error!Grap
         .index_span = self.sourceSpan(item.index.span),
     };
 
-    if (comptime @import("rx_options").generated_graph) {
+    {
         try register(self.graph, projection);
-    } else if (!try seed.propagate(self.graph, projection)) {
-        try self.graph.pending.indexes.append(self.graph.pending.allocator, projection);
     }
 
     return value;

@@ -1,8 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
-const generated = @import("parser_options").generated_parser;
-const seed = @import("resident/seed.zig");
-pub const settings = if (generated) @import("generated_resident_constants").@"zx.constants" else seed;
+pub const settings = @import("generated_resident_constants").@"zx.constants";
 pub const Command = enum { Missing, Unknown, Incomplete, StandardAbi, Manifest, Partitioned, Serve, Warm };
 pub const Status = enum(u8) { Done, Failed, Stale, Declined };
 
@@ -29,8 +27,6 @@ pub const Identity = struct {
 pub const Envelope = struct { caller: Identity, cwd: []const u8, request: Request };
 
 pub fn command(arguments: []const [:0]const u8) Command {
-    if (comptime !generated) return seed.command(arguments);
-
     const rule = @import("generated_resident_command");
 
     const input: std.meta.Child(rule.Input) = .{
@@ -46,8 +42,6 @@ pub fn command(arguments: []const [:0]const u8) Command {
 }
 
 pub fn receive(allocator: std.mem.Allocator, reader: *std.Io.Reader) !Envelope {
-    if (comptime !generated) return seed.receive(allocator, reader);
-
     const rule = @import("generated_resident_receive");
     var identity: [settings.request_identity_width]u8 = undefined;
 
@@ -83,8 +77,6 @@ pub fn receive(allocator: std.mem.Allocator, reader: *std.Io.Reader) !Envelope {
 }
 
 pub fn send(allocator: std.mem.Allocator, writer: *std.Io.Writer, identity: Identity, cwd: []const u8, request: Request) !void {
-    if (comptime !generated) return seed.send(writer, identity, cwd, request);
-
     const rule = @import("generated_resident_send");
     const Input = std.meta.Child(rule.Input);
     const caller = zx.columns.view(std.meta.Child(@FieldType(Input, "caller")), &identity);
@@ -94,8 +86,6 @@ pub fn send(allocator: std.mem.Allocator, writer: *std.Io.Writer, identity: Iden
 }
 
 pub fn admit(own: *const Identity, message: *const Envelope, here: []const u8) Status {
-    if (comptime !generated) return seed.admit(own, message, here);
-
     const rule = @import("generated_resident_admit");
     const Input = std.meta.Child(rule.Input);
     const Peer = std.meta.Child(@FieldType(Input, "own"));
@@ -109,8 +99,6 @@ pub fn admit(own: *const Identity, message: *const Envelope, here: []const u8) S
 }
 
 pub fn reply(allocator: std.mem.Allocator, writer: *std.Io.Writer, status: Status, summary: []const u8) !void {
-    if (comptime !generated) return seed.reply(writer, status, summary);
-
     const rule = @import("generated_resident_reply");
     const input: std.meta.Child(rule.Input) = .{ .status = @fromBackingInt(@intCast(@backingInt(status))), .summary = summary };
 
@@ -133,8 +121,6 @@ fn writeFrame(comptime rule: type, comptime chunk_count: usize, comptime capacit
 }
 
 pub fn readSummary(allocator: std.mem.Allocator, reader: *std.Io.Reader) !?[]const u8 {
-    if (comptime !generated) return seed.summary(allocator, reader);
-
     var empty = std.heap.FixedBufferAllocator.init(&.{});
     const code = try reader.takeByte();
 
@@ -152,8 +138,6 @@ fn readText(allocator: std.mem.Allocator, reader: *std.Io.Reader) ![]const u8 {
 }
 
 pub fn expired(last: u64, now: u64) bool {
-    if (comptime !generated) return now >= last and now - last >= seed.idle_nanoseconds;
-
     const rule = @import("generated_resident_expired");
     const input: std.meta.Child(rule.Input) = .{ .last = last, .now = now };
     var empty = std.heap.FixedBufferAllocator.init(&.{});

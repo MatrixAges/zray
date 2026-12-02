@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const node = @import("node.zig");
-const Printer = @import("printer.zig");
 const Range = @import("node/stored.zig").Declarations;
 const Storage = @import("node/storage.zig");
 
@@ -10,34 +9,15 @@ pub fn render(allocator: std.mem.Allocator, nodes: *@import("node/storage.zig"),
 }
 
 pub fn renderStored(allocator: std.mem.Allocator, nodes: *@import("node/storage.zig"), selected: Range) std.mem.Allocator.Error![]u8 {
-    return renderWithWorkspace(allocator, nodes.allocator, nodes, &.{selected}, false);
+    return Generated.renderStored(allocator, nodes.allocator, nodes, &.{selected}, false);
 }
 
 pub fn renderStoredScoped(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *@import("node/storage.zig"), ranges: []const Range) std.mem.Allocator.Error![]u8 {
-    return renderWithWorkspace(allocator, workspace, nodes, ranges, true);
+    return Generated.renderStored(allocator, workspace, nodes, ranges, true);
 }
 
 pub fn renderIndices(allocator: std.mem.Allocator, nodes: *@import("node/storage.zig"), indices: []const u32) (std.mem.Allocator.Error || error{InvalidAst})![]u8 {
-    if (Generated.available) return Generated.renderIndices(allocator, nodes.allocator, nodes, indices);
-
-    return renderStored(allocator, nodes, try nodes.selectDeclarations(nodes.allocator, indices));
-}
-
-fn renderWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *@import("node/storage.zig"), ranges: []const Range, comptime scoped: bool) std.mem.Allocator.Error![]u8 {
-    if (Generated.available) return Generated.renderStored(allocator, workspace, nodes, ranges, scoped);
-
-    var printer = Printer{ .allocator = allocator, .nodes = nodes };
-
-    defer printer.output.deinit(allocator);
-
-    for (ranges) |range| {
-        for (0..range.len) |index| {
-            try printer.declaration(nodes.declaration_rows.get(range.start + @as(u32, @intCast(index))));
-            try printer.write("\n");
-        }
-    }
-
-    return printer.output.toOwnedSlice(allocator);
+    return Generated.renderIndices(allocator, nodes.allocator, nodes, indices);
 }
 
 /// The rendered chunks are borrowed until copied to the destination allocator.
@@ -94,7 +74,6 @@ pub fn measuredBytes(allocator: std.mem.Allocator, chunks: []const []const u8, s
 }
 
 pub const Generated = struct {
-    pub const available = @import("genz_options").generated;
     const selection = @import("generated_printer_selection");
     const Selection = std.meta.Child(selection.Input);
     const Ast = std.meta.Child(std.meta.Elem(@FieldType(Selection, "ast")));

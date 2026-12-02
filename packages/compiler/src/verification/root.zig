@@ -7,17 +7,6 @@ pub fn hasContracts(program: *const zx.ir.Program) bool {
 }
 
 pub fn requiresProof(program: *const zx.ir.Program, skip: bool, force: bool) bool {
-    if (comptime !@import("parser_options").generated_parser) {
-        if (skip) return false;
-        if (force or program.contracts.count() != 0) return true;
-
-        for (program.functions.contracts) |contracts| {
-            if (contracts.count() != 0) return true;
-        }
-
-        return false;
-    }
-
     const rule = @import("generated_verification_requirements");
     const Input = std.meta.Child(rule.Input);
 

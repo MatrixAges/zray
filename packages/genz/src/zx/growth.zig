@@ -2,11 +2,6 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
-const seed_calls = @import("growth/call_seed.zig");
-pub const reserve = seed_calls.reserve;
-pub const reserveBounded = seed_calls.reserveBounded;
-pub const copy = seed_calls.copy;
-pub const retract = seed_calls.retract;
 
 pub const RenewalWorkspace = struct {
     const zx = @import("zx");
@@ -84,30 +79,17 @@ const Delivery = struct {
 };
 
 const Flags = @import("uniqueness/root.zig").Flags;
-const generated_analysis = @import("genz_options").generated_analysis;
-const GrowthMode = if (generated_analysis) @typeInfo(@typeInfo(@TypeOf(@import("generated_expression_growth").executeValue)).@"fn".return_type.?).error_union.payload else enum { Keep, Normalize, Renew };
+const GrowthMode = @typeInfo(@typeInfo(@TypeOf(@import("generated_expression_growth").executeValue)).@"fn".return_type.?).error_union.payload;
 
 pub inline fn finish(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
     const getters = self.placement.ephemeral_getters;
     const mode = selectGrowth(self.plan.get(id), getters.len != 0 and getters[@backingInt(id)]);
 
     if (mode == .Keep) return value;
-    if (generated_analysis) return Delivery.finish(self, id, value, mode == .Normalize);
 
-    return switch (mode) {
-        .Keep => value,
-        .Normalize => @import("growth/normalize_seed.zig").normalize(self, id, value),
-        .Renew => @import("growth/value_seed.zig").renewValue(self, id, value),
-    };
+    return Delivery.finish(self, id, value, mode == .Normalize);
 }
 
 inline fn selectGrowth(flags: Flags, borrowed_store: bool) GrowthMode {
-    if (!generated_analysis) {
-        if (flags.normalize) return .Normalize;
-        if (flags.renew) return .Renew;
-
-        return .Keep;
-    }
-
     return @import("generated_expression_growth").executeValue(.failing, &.{ .flags = @as(u8, @bitCast(flags)), .borrowed_store = borrowed_store }) catch unreachable;
 }

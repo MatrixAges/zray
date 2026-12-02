@@ -24,12 +24,12 @@ pub fn value(allocator: std.mem.Allocator, types: ir.TypeTable, index: usize, ma
     };
 
     errdefer if (source == .tuple or source == .object or source == .tagged_union) allocator.free(target);
-    seed(source, mapping, target);
+    remapIds(source, mapping, target);
 
     return borrowValue(source, target);
 }
 
-fn seed(source: ir.Type, mapping: Mapping, target: []u32) void {
+fn remapIds(source: ir.Type, mapping: Mapping, target: []u32) void {
     switch (source) {
         .optional, .list => |id| target[0] = @backingInt(mapping.at(@backingInt(id))),
         .task => |task| {

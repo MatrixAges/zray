@@ -3,7 +3,7 @@ const allocation_testing = @import("allocation_testing");
 const f = @import("fixture.zig");
 
 fn emptySummary(allocator: std.mem.Allocator, program: f.ir.Program) !void {
-    const result = try f.checks.functions(allocator, program);
+    const result = try f.functionEffects(allocator, program);
 
     defer allocator.free(result);
 
@@ -11,7 +11,7 @@ fn emptySummary(allocator: std.mem.Allocator, program: f.ir.Program) !void {
 }
 
 fn missingTask(allocator: std.mem.Allocator, program: f.ir.Program) !void {
-    try std.testing.expect(!try f.checks.tasks.callSafe(allocator, program.functions, @fromBackingInt(std.math.maxInt(u32))));
+    try std.testing.expect(!try f.callSafe(allocator, program.functions, @fromBackingInt(std.math.maxInt(u32))));
 }
 
 fn emptyFailures(operation: anytype) !void {
@@ -44,7 +44,7 @@ test "generated effects retain owned summaries after all input columns are relea
 
         const program = try f.program(arena.allocator(), &.{ .{}, .{ .native = true, .concurrent = true }, .{} }, .none);
 
-        break :block try f.checks.functions(std.testing.allocator, program);
+        break :block try f.functionEffects(std.testing.allocator, program);
     };
 
     defer std.testing.allocator.free(result);
@@ -59,11 +59,11 @@ test "generated effect summaries stay independent across repeated calls" {
 
     const pure_program = try f.program(arena.allocator(), &.{.{}}, .none);
     const impure_program = try f.program(arena.allocator(), &.{.{ .native = true }}, .none);
-    const first = try f.checks.functions(std.testing.allocator, pure_program);
+    const first = try f.functionEffects(std.testing.allocator, pure_program);
 
     defer std.testing.allocator.free(first);
 
-    const second = try f.checks.functions(std.testing.allocator, impure_program);
+    const second = try f.functionEffects(std.testing.allocator, impure_program);
 
     defer std.testing.allocator.free(second);
 
@@ -72,7 +72,7 @@ test "generated effect summaries stay independent across repeated calls" {
 }
 
 fn summarize(allocator: std.mem.Allocator, program: f.ir.Program) !void {
-    const result = try f.checks.functions(allocator, program);
+    const result = try f.functionEffects(allocator, program);
 
     defer allocator.free(result);
 
@@ -80,11 +80,11 @@ fn summarize(allocator: std.mem.Allocator, program: f.ir.Program) !void {
 }
 
 fn pure(allocator: std.mem.Allocator, program: f.ir.Program) !void {
-    try std.testing.expect(try f.checks.validate.programPure(allocator, program));
+    try std.testing.expect(try f.programPure(allocator, program));
 }
 
 fn task(allocator: std.mem.Allocator, program: f.ir.Program) !void {
-    try std.testing.expect(try f.checks.tasks.callSafe(allocator, program.functions, @fromBackingInt(2)));
+    try std.testing.expect(try f.callSafe(allocator, program.functions, @fromBackingInt(2)));
 }
 
 fn failures(operation: anytype) !void {
@@ -120,5 +120,5 @@ test "generated program purity rejects Store capabilities before allocating summ
     var storage: [0]u8 = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&storage);
 
-    try std.testing.expect(!try f.checks.validate.programPure(fixed.allocator(), program));
+    try std.testing.expect(!try f.programPure(fixed.allocator(), program));
 }

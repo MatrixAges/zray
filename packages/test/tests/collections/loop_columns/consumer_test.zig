@@ -1,7 +1,7 @@
 const std = @import("std");
 const program = @import("program");
 const choose = @import("choose");
-const seed_input = @import("seed.zig");
+const seed_input = @import("baseline.zig");
 const model = @import("model.zig");
 const allocation_testing = @import("allocation_testing");
 const Case = struct { count: u64, columns: usize, slot: u64, fail: bool = false, later_fail: bool = true, frames: usize = 17 };

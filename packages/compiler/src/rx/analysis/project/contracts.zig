@@ -9,23 +9,6 @@ const Source = PortSource;
 pub const Ports = struct {
     owners: []const u64 = &.{},
     types: []const zx.ir.TypeId = &.{},
-    pub const Pair = struct {
-        owner: usize,
-        input: zx.ir.TypeId,
-        output: zx.ir.TypeId,
-        next: usize,
-    };
-
-    pub fn seedAt(self: Ports, start: usize) ?Pair {
-        if (start == self.owners.len) return null;
-
-        const owner = self.owners[start];
-        var end = start + 2;
-
-        while (end < self.owners.len and self.owners[end] == owner) : (end += 2) {}
-
-        return .{ .owner = @intCast(owner), .input = self.types[end - 2], .output = self.types[end - 1], .next = end };
-    }
 };
 
 pub fn resolve(temporary: std.mem.Allocator, graph: *Graph, modules: []const Prepared.Module, source_map: SourceMap) zx.Error!Ports {
@@ -43,43 +26,17 @@ pub fn resolve(temporary: std.mem.Allocator, graph: *Graph, modules: []const Pre
 
     if (parsed.diagnostic()) |issue| return fail(graph, source, source_map, issue);
 
-    switch (parsed) {
-        .native => |native| {
-            const program = native.value.parsed.ast;
-            const view = frontend.type_views.Native{ .items = program.declarations };
+    const indexed = parsed.indexed;
 
-            if (!validSeed(source, view, program.imports.len, program.constants.len, program.contracts.len, program.body != null, program.has_store)) return invalid(graph, source, source_map);
+    if (!validIndexed(source, indexed.source, indexed.output)) return invalid(graph, source, source_map);
 
-            return resolveDeclarations(graph, modules, source, source_map, view);
-        },
-        .indexed => |indexed| if (comptime @TypeOf(indexed) != void) {
-            if (!validIndexed(source, indexed.source, indexed.output)) return invalid(graph, source, source_map);
-
-            return resolveIndexed(graph, modules, &source, source_map, indexed.source, indexed.output);
-        } else unreachable,
-    }
+    return resolveIndexed(graph, modules, &source, source_map, indexed.source, indexed.output);
 }
 
 fn validIndexed(source: Source, text: []const u8, output: anytype) bool {
     const admission = validateIndexed(text, output, source.names, null);
 
     return admission.valid and admission.mismatch == null;
-}
-
-fn validSeed(source: Source, view: anytype, imports: usize, constants: usize, contracts: usize, body: bool, store: bool) bool {
-    if (imports != 0 or constants != 0 or contracts != 0 or body or store) return false;
-
-    const declarations = view.declarations();
-
-    if (declarations.count() != source.names.len) return false;
-
-    var iterator = declarations.iterator();
-
-    for (source.names) |name| {
-        if (!std.mem.eql(u8, iterator.next().?.name.text, name)) return false;
-    }
-
-    return true;
 }
 
 fn resolveIndexed(graph: *Graph, modules: []const Prepared.Module, source: *const Source, source_map: SourceMap, text: []const u8, output: anytype) zx.Error!Ports {
@@ -102,52 +59,6 @@ fn resolveIndexed(graph: *Graph, modules: []const Prepared.Module, source: *cons
     if (try frontend.type_batch.resolve(&scratch, request, text, output)) |issue| return fail(graph, source.*, source_map, issue);
 
     return .{ .owners = owners, .types = types };
-}
-
-fn resolveDeclarations(graph: *Graph, modules: []const Prepared.Module, source: Source, source_map: SourceMap, view: frontend.type_views.Native) zx.Error!Ports {
-    const previous_reporter = graph.types.reporter;
-    const previous_aliases = graph.types.aliases;
-    var reporter: zx.Reporter = .{};
-    graph.types.reporter = &reporter;
-
-    defer {
-        graph.types.reporter = previous_reporter;
-        graph.types.aliases = previous_aliases;
-    }
-
-    const owners = source.owners;
-    const types = try source.allocator.alloc(zx.ir.TypeId, owners.len);
-    var declarations = view.declarations().iterator();
-    var start: usize = 0;
-
-    while (start < owners.len) {
-        const group = ownerGroup(owners, start);
-
-        graph.types.aliases = modules[group.owner].type_imports;
-
-        for (types[start..group.end]) |*type_id| {
-            const declaration = declarations.next().?;
-
-            type_id.* = graph.types.resolveView(frontend.type_views.Native{ .items = &.{} }, declaration.value) catch |err| {
-                if (err == error.OutOfMemory) return error.OutOfMemory;
-
-                return fail(graph, source, source_map, reporter.diagnostic.?);
-            };
-        }
-
-        start = group.end;
-    }
-
-    return .{ .owners = owners, .types = types };
-}
-
-fn ownerGroup(owners: []const u64, start: usize) struct { owner: usize, end: usize } {
-    const owner: usize = @intCast(owners[start]);
-    var end = start + 1;
-
-    while (end < owners.len and owners[end] == owner) : (end += 1) {}
-
-    return .{ .owner = owner, .end = end };
 }
 
 fn invalid(graph: *Graph, source: Source, source_map: SourceMap) zx.Error {
@@ -191,23 +102,20 @@ const PortSource = struct {
     const rx = @import("rx");
     const Declarations = @import("prepare.zig").Declarations;
     const Flow = @import("flow.zig");
-    const enabled = @import("rx_options").generated_graph;
     const Self = @This();
     const Entry = struct { module: u64, location: @FieldType(rx.ast.Node, "location"), attribute: *const rx.ast.Attribute, expression: []const u8 };
-    const assemble = if (enabled) @import("generated_rx_args_source") else void;
-    const Output = if (enabled) @typeInfo(@TypeOf(assemble.executeValue(undefined, undefined))).error_union.payload else void;
+    const assemble = @import("generated_rx_args_source");
+    const Output = @typeInfo(@TypeOf(assemble.executeValue(undefined, undefined))).error_union.payload;
 
     allocator: std.mem.Allocator,
     text: []const u8 = &.{},
     owners: []const u64 = &.{},
     expressions: []const []const u8 = &.{},
-    origins: if (enabled) @FieldType(Output, "origins") else void = if (enabled) &.{} else {},
+    origins: @FieldType(Output, "origins") = &.{},
     entries: std.MultiArrayList(Entry) = .empty,
     names: []const []const u8 = &.{},
     ends: []const u64 = &.{},
     pub fn collect(self: *Self, modules: []const Prepared.Module) std.mem.Allocator.Error!void {
-        if (comptime !enabled) return self.seed(modules);
-
         const Input = std.meta.Child(assemble.Input);
         const Layout = std.meta.Child(@FieldType(Input, "layout"));
         const children = zx.memory.borrowSliceColumn(&.{ "source", "node", "children" }, modules);
@@ -241,56 +149,16 @@ const PortSource = struct {
             }
         }
     };
-    fn seed(self: *Self, modules: []const Prepared.Module) std.mem.Allocator.Error!void {
-        for (modules, 0..) |module, index| {
-            var work: Entries = .{ .source = self, .module = index };
-
-            Declarations.walk(module.source.node, .Arguments, &work) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.InvalidFlow => unreachable,
-            };
-        }
-
-        const entries = self.entries.slice();
-
-        if (entries.len == 0) return;
-
-        self.owners = entries.items(.module);
-        self.expressions = entries.items(.expression);
-        const names = try self.allocator.alloc([]const u8, entries.len);
-        const ends = try self.allocator.alloc(u64, entries.len);
-        var text: std.ArrayList(u8) = .empty;
-
-        for (self.owners, self.expressions, 0..) |owner, expression, index| {
-            const name = try std.fmt.allocPrint(self.allocator, "Rx{s}{d}", .{ if (index % 2 == 0) "Input" else "Output", owner });
-
-            try text.appendSlice(self.allocator, "export type ");
-            try text.appendSlice(self.allocator, name);
-            try text.appendSlice(self.allocator, " = ");
-            try text.appendSlice(self.allocator, expression);
-            try text.append(self.allocator, '\n');
-
-            ends[index] = text.items.len;
-            names[index] = name;
-        }
-
-        self.text = text.items;
-        self.names = names;
-        self.ends = ends;
-    }
     pub fn span(self: Self, source_map: SourceMap, offset: usize) zx.Span {
         const selected = self.locate(offset);
         const index = selected.index;
-        const origin = if (comptime enabled) self.origins[index] else self.entries.slice().get(index);
-        const attribute = if (comptime enabled) Flow.borrow(rx.ast.Attribute, origin.attribute) else origin.attribute;
+        const origin = self.origins[index];
+        const attribute = Flow.borrow(rx.ast.Attribute, origin.attribute);
 
         const location = if (selected.relative) |relative|
             rx.attributeLocation(attribute.*, relative) orelse attribute.value_location
-
-        else if (comptime enabled)
-            Flow.borrow(rx.ast.Location, origin.location).*
         else
-            origin.location;
+            Flow.borrow(rx.ast.Location, origin.location).*;
 
         const start = source_map.base(@intCast(self.owners[index])) + location.offset;
 
@@ -300,18 +168,6 @@ const PortSource = struct {
     const Location = struct { index: usize, relative: ?usize };
 
     fn locate(self: Self, offset: usize) Location {
-        if (!enabled) {
-            for (self.expressions, self.ends, 0..) |expression, end, index| {
-                if (offset >= end) continue;
-
-                const start = end - 1 - expression.len;
-
-                return .{ .index = index, .relative = if (offset >= start) @intCast(offset - start) else null };
-            }
-
-            return .{ .index = self.ends.len - 1, .relative = null };
-        }
-
         var empty = std.heap.FixedBufferAllocator.init(&.{});
 
         const result = @import("generated_rx_args_location").executeValue(empty.allocator(), &.{
@@ -346,50 +202,6 @@ pub const ConstraintPorts = struct {
         storage.len = count;
 
         return storage.slice();
-    }
-    pub fn initializeSeed(graph: *Graph, modules: []const Prepared.Module, source_map: SourceMap) zx.Error!Slice {
-        const rows = try reserve(graph.types.allocator, modules.len);
-        var declarations = zx.Arena.init(graph.scratch);
-
-        defer declarations.deinit();
-
-        const declared = try resolve(declarations.allocator(), graph, modules, source_map);
-
-        try seed(graph, rows, modules, source_map, declared);
-
-        return rows;
-    }
-    fn seed(graph: *Graph, destination: Slice, modules: []const Prepared.Module, source_map: SourceMap, declared: Ports) zx.Error!void {
-        var rows = destination;
-        var next = declared.seedAt(0);
-        var position: usize = 0;
-
-        while (position < modules.len) {
-            const end = if (next) |pair| pair.owner else modules.len;
-
-            if (position < end) {
-                for (position..end) |index| {
-                    const span = origin(modules[index], source_map, index);
-
-                    rows.set(index, .{
-                        .input = try graph.add(.unknown, span),
-                        .output = try graph.add(.unknown, span),
-                        .input_fixed = false,
-                    });
-                }
-
-                position = end;
-
-                continue;
-            }
-
-            const pair = next.?;
-
-            try publishDeclared(graph, &rows, modules, source_map, position, pair.input, pair.output);
-
-            next = declared.seedAt(pair.next);
-            position += 1;
-        }
     }
     fn publishDeclared(graph: *Graph, rows: *Slice, modules: []const Prepared.Module, source_map: SourceMap, index: usize, input: zx.ir.TypeId, output: zx.ir.TypeId) zx.Error!void {
         const span = origin(modules[index], source_map, index);

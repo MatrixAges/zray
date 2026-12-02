@@ -67,54 +67,35 @@ body: union(enum) { types, entry, function: zx.ir.FunctionId },
 own_function: ?zx.ir.FunctionId = null,
 /// Source targets borrow the normalized unit path held by the project arena.
 pub fn copyImport(allocator: std.mem.Allocator, item: anytype, target: Target.Wire, identity: ?[]const u8) std.mem.Allocator.Error!Import {
-    if (comptime @import("parser_options").generated_parser) {
-        const rule = @import("generated_module_record_import");
-        const Input = std.meta.Child(rule.Input);
-        const destination = Target.from(target);
-        var names_storage: @import("binding/input.zig").Storage = undefined;
-        const names = names_storage.importNames(item);
+    const rule = @import("generated_module_record_import");
+    const Input = std.meta.Child(rule.Input);
+    const destination = Target.from(target);
+    var names_storage: @import("binding/input.zig").Storage = undefined;
+    const names = names_storage.importNames(item);
 
-        const input: Input = .{
-            .names = zx.columns.pointer(@FieldType(Input, "names"), &names),
-            .specifier = item.path,
-            .identity = identity,
-            .target = &.{ .path = destination.path, .instance = destination.instance, .member = destination.member },
-            .compiled = destination.kind == .compiled,
-        };
+    const input: Input = .{
+        .names = zx.columns.pointer(@FieldType(Input, "names"), &names),
+        .specifier = item.path,
+        .identity = identity,
+        .target = &.{ .path = destination.path, .instance = destination.instance, .member = destination.member },
+        .compiled = destination.kind == .compiled,
+    };
 
-        const owned = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        return .{
-            .kind = item.kind,
-            .exported = item.exported,
-            .wildcard = item.wildcard,
-            .span = item.span,
-            .specifier = owned.specifier,
-            .identity = owned.identity,
-            .names = owned.locals,
-            .source_names = owned.originals,
-            .target = .{ .kind = destination.kind, .path = owned.path, .instance = owned.instance, .member = owned.member },
-        };
-    }
-
-    const names = try @import("module_record.zig").SeedNames.own(allocator, item, identity);
+    const owned = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
 
     return .{
         .kind = item.kind,
         .exported = item.exported,
         .wildcard = item.wildcard,
-        .source_names = names.originals,
-        .specifier = names.specifier,
-        .identity = names.identity,
-        .names = names.locals,
         .span = item.span,
-        .target = .from(switch (target) {
-            .compiled => |value| .{ .compiled = try @import("compiled.zig").copyTarget(allocator, value) },
-            else => target,
-        }),
+        .specifier = owned.specifier,
+        .identity = owned.identity,
+        .names = owned.locals,
+        .source_names = owned.originals,
+        .target = .{ .kind = destination.kind, .path = owned.path, .instance = owned.instance, .member = owned.member },
     };
 }
 
@@ -193,33 +174,3 @@ pub fn materializedImports(allocator: std.mem.Allocator, rows: anytype) std.mem.
 
     return imports;
 }
-
-pub const SeedNames = struct {
-    const OwnedNames = struct {
-        locals: []const []const u8,
-        originals: []const []const u8 = &.{},
-        specifier: []const u8,
-        identity: ?[]const u8 = null,
-    };
-    pub fn own(allocator: std.mem.Allocator, item: anytype, identity: ?[]const u8) std.mem.Allocator.Error!OwnedNames {
-        const locals = try allocator.alloc([]const u8, item.nameCount());
-
-        for (locals, 0..) |*owned, index| owned.* = try allocator.dupe(u8, item.nameAt(index).text);
-
-        var originals: ?[][]const u8 = null;
-
-        for (locals, 0..) |local, index| {
-            const original = item.sourceAt(index).text;
-
-            if (originals == null and !std.mem.eql(u8, local, original)) {
-                originals = try allocator.alloc([]const u8, locals.len);
-
-                @memcpy(originals.?[0..index], locals[0..index]);
-            }
-
-            if (originals) |values| values[index] = if (std.mem.eql(u8, local, original)) local else try allocator.dupe(u8, original);
-        }
-
-        return .{ .locals = locals, .originals = originals orelse &.{}, .specifier = try allocator.dupe(u8, item.path), .identity = if (identity) |name| try allocator.dupe(u8, name) else null };
-    }
-};

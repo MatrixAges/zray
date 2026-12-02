@@ -147,19 +147,13 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowe
 }
 
 pub const Value = struct {
-    const generated = @import("genz_options").generated_analysis;
     const executeValueCall = value;
-    const seed = @import("../value_call/seed.zig");
     pub const analysis = @import("../value_call/analysis.zig");
     pub const functions = analysis.functions;
-    pub const expression = if (generated) @import("../expressions/evaluate.zig").value else seed.expression;
-    pub const invocation = seed.invocation;
-    pub const borrowInvocation = seed.borrowInvocation;
+    pub const expression = @import("../expressions/evaluate.zig").value;
     pub const containsDescendant = analysis.containsDescendant;
 
     pub fn pointerInvocation(self: *Lower, operation: Operation) Lower.Error!node.ExpressionId {
-        if (!generated) return seed.pointerInvocation(self, operation);
-
         return executeValueCall(self, operation, true);
     }
 };
@@ -171,7 +165,6 @@ pub const BorrowedArgument = struct {
     const Materialization = std.meta.Child(@FieldType(Run, "source"));
     const Resolution = std.meta.Child(@typeInfo(@FieldType(Run, "resolution")).optional.child);
     const Object = std.meta.Child(std.meta.Child(@FieldType(Materialization, "object")));
-    pub const borrow = @import("../value_call/argument_seed.zig").borrow;
 
     fn lowerOperand(allocator: std.mem.Allocator, self: *Lower, request: anytype) Error!?StateConversion {
         if (request.mode == .Local) {

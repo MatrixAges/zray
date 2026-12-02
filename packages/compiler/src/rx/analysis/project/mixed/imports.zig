@@ -6,13 +6,12 @@ const Edge = @import("../source_graph/model.zig").Edge;
 const Binding = std.meta.Child(@FieldType(frontend.ResolvedImports, "imports"));
 const Signature = frontend.project.signature_project.Module;
 const Selection = frontend.project.import_binding;
-const enabled = @import("rx_options").generated_graph and frontend.project.ParseCache.indexed_enabled;
 const Parse = frontend.project.ParseCache.ModuleResult;
-const rule = if (enabled) @import("generated_rx_mixed_import_bindings") else void;
-const Input = if (enabled) std.meta.Child(rule.Input) else void;
-const Rows = if (enabled) std.meta.Child(@FieldType(Input, "rows")) else void;
-const PublishedMembers = if (enabled) std.meta.Child(@FieldType(Rows, "members")) else void;
-const FunctionRow = if (enabled) std.meta.Elem(@FieldType(Input, "functions")) else void;
+const rule = @import("generated_rx_mixed_import_bindings");
+const Input = std.meta.Child(rule.Input);
+const Rows = std.meta.Child(@FieldType(Input, "rows"));
+const PublishedMembers = std.meta.Child(@FieldType(Rows, "members"));
+const FunctionRow = std.meta.Elem(@FieldType(Input, "functions"));
 
 pub const Result = struct { functions: []const Binding, published: []const Binding };
 
@@ -21,7 +20,7 @@ pub fn collect(state: *State, allocator: std.mem.Allocator, parsed: *const Parse
 
     const count = switch (parsed.*) {
         .native => |parsed_source| nativeHeader(parsed_source).importCount(),
-        .indexed => |*indexed| if (comptime enabled) indexed.header().importCount() else unreachable,
+        .indexed => |*indexed| indexed.header().importCount(),
     };
 
     if (edges.len != count) return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "source import declarations do not match the dependency graph");
@@ -34,9 +33,7 @@ pub fn collect(state: *State, allocator: std.mem.Allocator, parsed: *const Parse
         .source_text = source_text,
     };
 
-    if (comptime enabled) return collectSource(&bindings, allocator, signature);
-
-    return collectSeed(&bindings, allocator, signature);
+    return collectSource(&bindings, allocator, signature);
 }
 
 const Bindings = struct {
@@ -46,13 +43,13 @@ const Bindings = struct {
     source_text: []const u8,
     default_member: ?Binding = null,
     members: Selection.Members = undefined,
-    request: if (enabled) Selection.Request.Storage else void = undefined,
+    request: Selection.Request.Storage = undefined,
     rows: Rows = undefined,
-    readable: if (enabled) Binding.Readable else void = undefined,
-    namespaces: if (enabled) std.meta.Child(@FieldType(Rows, "namespaces")) else void = undefined,
-    fallback: if (enabled) std.meta.Child(std.meta.Child(@FieldType(PublishedMembers, "fallback"))) else void = undefined,
+    readable: Binding.Readable = undefined,
+    namespaces: std.meta.Child(@FieldType(Rows, "namespaces")) = undefined,
+    fallback: std.meta.Child(std.meta.Child(@FieldType(PublishedMembers, "fallback"))) = undefined,
     published_members: PublishedMembers = undefined,
-    named: if (enabled) std.meta.Child(@FieldType(PublishedMembers, "named")) else void = undefined,
+    named: std.meta.Child(@FieldType(PublishedMembers, "named")) = undefined,
     fn dependency(self: *Bindings, index: usize) State.Error!?Selection.Symbols {
         const state = self.state;
         const edge = self.edges[index];
@@ -168,37 +165,4 @@ fn retain(allocator: std.mem.Allocator, prefix: []const Binding, rows: anytype) 
 
 fn nativeHeader(parsed: @FieldType(Parse, "native")) zx.syntax.header.Native {
     return .{ .program = parsed.value.parsed.ast };
-}
-
-fn collectSeed(bindings: *Bindings, allocator: std.mem.Allocator, signature: *const Signature) State.Error!Result {
-    const header = nativeHeader(bindings.parsed.native);
-    var functions: std.ArrayList(Binding) = .empty;
-    var published: std.ArrayList(Binding) = .empty;
-
-    for (0..bindings.edges.len) |row| {
-        const item = frontend.project.import_view.get(header, row);
-
-        if (item.kind == .type_only) continue;
-
-        const symbols = try bindings.dependency(row) orelse continue;
-        var reporter: zx.Reporter = .{};
-
-        const selected = Selection.selectSeed(bindings.state.scratch.allocator(), item, &symbols, &reporter) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
-
-            return bindings.reject(row, reporter.diagnostic.?.message);
-        };
-
-        if (selected.functions.names.len == 0) continue;
-
-        const target = if (item.exported) &published else &functions;
-        const prefix = if (target.items.len != 0) &.{} else if (item.exported) signature.reexport_functions else signature.function_imports;
-
-        try Selection.publishSeedFunctions(allocator, selected, bindings.members, target, prefix, true);
-    }
-
-    return .{
-        .functions = if (functions.items.len == 0) signature.function_imports else functions.items,
-        .published = if (published.items.len == 0) signature.reexport_functions else published.items,
-    };
 }

@@ -51,7 +51,7 @@ pub const ListColumn = struct {
 
         const offset: usize = @intCast(index * self.list_stride + self.list_offset);
 
-        return @as(*align(1) const T, @ptrCast(self.bytes.ptr + offset)).*;
+        return std.mem.bytesToValue(T, self.bytes[offset..][0..@sizeOf(T)]);
     }
 };
 
@@ -346,7 +346,7 @@ pub inline fn borrowListBytes(source: *const anyopaque, index: u64) error{IndexO
 
     if (position > column.bytes.len or width > column.bytes.len - position) return error.IndexOutOfBounds;
 
-    const list = @as(*align(1) const []const u8, @ptrCast(column.bytes.ptr + @as(usize, @intCast(position)))).*;
+    const list = std.mem.bytesToValue([]const u8, column.bytes[@intCast(position)..][0..width]);
     const stride = std.math.cast(usize, column.stride) orelse return error.IndexOutOfBounds;
     const size = std.math.mul(usize, list.len, stride) catch return error.IndexOutOfBounds;
 
@@ -397,11 +397,7 @@ inline fn listItems(column: *const ListColumn, list: []const u8) ReadColumn {
 pub inline fn readColumn(comptime T: type, source: *const anyopaque, index: u64) error{IndexOutOfBounds}!T {
     const column: *const ReadColumn = @ptrCast(@alignCast(source));
 
-    return columnValue(T, column, index);
-}
-
-inline fn columnValue(comptime T: type, column: anytype, index: u64) error{IndexOutOfBounds}!T {
-    return (try columnItem(T, column, index)).*;
+    return std.mem.bytesToValue(T, try columnBytes(T, column, index));
 }
 
 pub inline fn readScalarKind(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!u8 {
@@ -419,17 +415,17 @@ pub inline fn readScalarFloat(source: *const anyopaque, index: u64) error{ Index
 
 pub inline fn borrowScalarPayload(source: *const anyopaque, index: u64) error{IndexOutOfBounds}![]const u8 {
     const column: *const ReadColumn = @ptrCast(@alignCast(source));
-    const value = try columnItem(Scalar, column, index);
+    const value = std.mem.bytesAsValue(Scalar, try columnBytes(Scalar, column, index));
 
     return switch (value.*) {
         inline else => |*payload| std.mem.asBytes(payload),
     };
 }
 
-inline fn columnItem(comptime T: type, column: anytype, index: u64) error{IndexOutOfBounds}!*align(1) const T {
+inline fn columnBytes(comptime T: type, column: *const ReadColumn, index: u64) error{IndexOutOfBounds}!*const [@sizeOf(T)]u8 {
     if (index >= column.count) return error.IndexOutOfBounds;
 
-    const item = column.bytes.ptr + @as(usize, @intCast(index * column.stride + column.offset));
+    const offset: usize = @intCast(index * column.stride + column.offset);
 
-    return @ptrCast(item);
+    return column.bytes[offset..][0..@sizeOf(T)];
 }

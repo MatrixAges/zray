@@ -2,8 +2,6 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
-const schedule = @import("scope/schedule_seed.zig");
-const generated = @import("genz_options").generated_analysis;
 
 pub fn lower(self: *Lower, scope: ir.ScopeRow) Lower.Error!node.ExpressionId {
     return lowerMode(self, scope, false);
@@ -14,85 +12,15 @@ pub fn lowerValue(self: *Lower, scope: ir.ScopeRow) Lower.Error!node.ExpressionI
 }
 
 fn lowerMode(self: *Lower, scope: ir.ScopeRow, layout: bool) Lower.Error!node.ExpressionId {
-    const values = @import("invocation/execute.zig").Value;
     const locals = try @import("value_call/locals.zig").scope(self, scope, layout);
 
     defer locals.release(self);
 
-    if (generated) {
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
+    var scratch = std.heap.ArenaAllocator.init(self.workspace);
 
-        defer scratch.deinit();
+    defer scratch.deinit();
 
-        return GeneratedScope.regular(self, scratch.allocator(), scope, layout);
-    }
-
-    const plan = schedule.result(self, scope);
-
-    const consumed = if (plan.candidate) |last|
-        try @import("iteration_consumer.zig").lower(self, last.symbol, last.value, scope.result, layout)
-    else
-        null;
-
-    const result = consumed orelse if (layout) try values.expression(self, scope.result) else try self.expr(scope.result);
-    var inline_spans: [64]u32 = undefined;
-    const count = if (consumed != null) plan.consumed_count else plan.count;
-
-    const spans = if (count <= inline_spans.len / 2)
-        inline_spans[0 .. count * 2]
-
-    else
-        try self.workspace.alloc(u32, std.math.mul(usize, count, 2) catch return error.OutOfMemory);
-
-    defer if (spans.len > inline_spans.len) self.workspace.free(spans);
-
-    const starts = spans[0..count];
-    const counts = spans[count..];
-    var output: std.ArrayList(node.Statement) = .empty;
-
-    defer output.deinit(self.allocator);
-
-    var offset = count;
-
-    while (offset != 0) {
-        output.clearRetainingCapacity();
-
-        offset -= 1;
-        const span = try lowerBinding(self, &output, schedule.seedNext(self, scope, offset), plan.type_id);
-
-        starts[offset] = span.start;
-        counts[offset] = span.len;
-    }
-
-    const body = try @import("../node/blocks.zig").tail(self.allocator, self.builder.nodes, starts, counts);
-
-    return @import("aggregate.zig").finishStored(self, body, result, null);
-}
-
-fn lowerBinding(self: *Lower, output: *std.ArrayList(node.Statement), binding: schedule.Binding, result_type: ir.TypeId) Lower.Error!node.Block {
-    return switch (binding.action) {
-        .Skip => .{},
-        .Task => @import("tasks/root_seed.zig").bindBlock(self, self.names[@backingInt(binding.symbol.?)], binding.value, false),
-        .Discard, .Value, .Ordinary => publishBinding(self, output, binding, result_type),
-    };
-}
-
-fn publishBinding(self: *Lower, output: *std.ArrayList(node.Statement), binding: schedule.Binding, result_type: ir.TypeId) Lower.Error!node.Block {
-    const borrowed = if (binding.symbol) |symbol| try @import("value_call/locals.zig").optionalCall(self, output, symbol, binding.value, result_type) else null;
-
-    const value = borrowed orelse switch (binding.action) {
-        .Discard => try @import("iteration.zig").discard(self, binding.value),
-        .Value => try @import("invocation/execute.zig").Value.expression(self, binding.value),
-        .Ordinary => try self.expr(binding.value),
-        else => unreachable,
-    };
-
-    return @import("binding/seed.zig").publish(self, output, .{
-        .symbol = binding.symbol,
-        .value = value,
-        .by_value = binding.action == .Value,
-        .scope = true,
-    });
+    return GeneratedScope.regular(self, scratch.allocator(), scope, layout);
 }
 
 pub const GeneratedScope = struct {
@@ -201,10 +129,7 @@ pub const GeneratedScope = struct {
 
         return run(lowering, memory.allocator(), scope, layout, null);
     }
-
     pub fn iteration(self: *Iteration, scope: ir.ScopeRow) Error!node.ExpressionId {
-        if (!@import("genz_options").generated_analysis) return @import("iteration_value/scope_seed.zig").lower(self, scope);
-
         const lowering = self.lowering;
         var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
         var buffer: [recursive_scratch_bytes]u8 = undefined;

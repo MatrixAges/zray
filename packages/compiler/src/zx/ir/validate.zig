@@ -6,16 +6,11 @@ const Request = std.meta.Child(generated.Input);
 /// IR produced inside this process is trusted; only debug builds re-check it. Loaded libraries and caches are validated at their boundary.
 pub const internal = @import("builtin").mode == .debug;
 
-pub const TypePrefix = if (@import("parser_options").generated_parser) blk: {
+pub const TypePrefix = blk: {
     const Program = std.meta.Child(@typeInfo(@FieldType(Request, "program")).optional.child);
     const Context = std.meta.Child(@FieldType(Program, "context"));
 
     break :blk std.meta.Child(@typeInfo(@FieldType(Context, "verified_types")).optional.child);
-} else struct {
-    rows: u64,
-    children: u64,
-    fields: u64,
-    names: u64,
 };
 
 pub const Verified = struct {
@@ -29,20 +24,13 @@ pub fn validate(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Al
 }
 
 pub fn validateExtending(allocator: std.mem.Allocator, program: zx.ir.Program, verified: zx.ir.FunctionTable) std.mem.Allocator.Error!?zx.Diagnostic {
-    if (comptime @import("parser_options").generated_parser) {
-        if (try verifyGenerated(allocator, &program, .{}, &verified) != null) return null;
+    if (try verifyGenerated(allocator, &program, .{}, &verified) != null) return null;
 
-        return invalid;
-    }
-
-    const trusted = @import("verified_prefix.zig").count(program.functions, verified);
-
-    return validateProjectPrefix(allocator, program, .{ .functions = trusted });
+    return invalid;
 }
 
 /// Verified rows and bindings must still refer to the unchanged parts of this program.
 pub fn validateProjectPrefix(allocator: std.mem.Allocator, program: zx.ir.Program, verified: Verified) std.mem.Allocator.Error!?zx.Diagnostic {
-    if (comptime !@import("parser_options").generated_parser) return @import("seed_validate.zig").validate(allocator, program, verified.functions);
     if (try verifyGenerated(allocator, &program, verified, null) != null) return null;
 
     return invalid;
@@ -102,8 +90,6 @@ pub fn verifyIn(scratch: std.mem.Allocator, program: *const ir.Program, verified
 }
 
 pub fn validateTypes(types: ir.TypeTable) bool {
-    if (!@import("parser_options").generated_parser) return @import("seed_type_rules.zig").validate(types);
-
     const Value = @typeInfo(@TypeOf(generated.executeValue)).@"fn".param_types[1].?;
     const Input = @typeInfo(@FieldType(Value, "types")).optional.child;
     const Table = std.meta.Child(@FieldType(Input, "table"));
@@ -130,16 +116,6 @@ pub fn programPureWithSuffix(allocator: std.mem.Allocator, program: ir.Program, 
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
-
-    if (comptime !@import("parser_options").generated_parser) {
-        const seed = @import("seed_parallel.zig");
-        const tail = suffix orelse return seed.programPure(allocator, program);
-        const temporary = arena.allocator();
-        var merged = program;
-        merged.functions = try @import("../modules/link/function_table.zig").join(temporary, program.functions, tail.*);
-
-        return seed.programPure(temporary, merged);
-    }
 
     const Input = std.meta.Child(@typeInfo(@FieldType(Request, "purity")).optional.child);
     const Functions = std.meta.Child(@FieldType(Input, "functions"));

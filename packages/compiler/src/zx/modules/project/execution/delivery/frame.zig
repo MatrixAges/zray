@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const owner = @import("../../../project.zig");
-const indexed = @import("../../../parse_cache.zig").indexed_enabled;
 const Loading = @import("../../load/host.zig");
 const Target = @import("../../target/host.zig");
 const External = @import("../../../interface.zig").External;
@@ -15,7 +14,7 @@ const Self = @This();
 
 const Item = union(enum) {
     native: @TypeOf(owner.import_view.get(@as(zx.syntax.header.Native, undefined), 0)),
-    indexed: if (indexed) @TypeOf(owner.import_view.get(@as(*const @import("../../../../frontend/module_result.zig").Indexed, undefined).header(), 0)) else void,
+    indexed: @TypeOf(owner.import_view.get(@as(*const @import("../../../../frontend/module_result.zig").Indexed, undefined).header(), 0)),
 };
 
 walk: *Loading.Walk,
@@ -91,7 +90,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         .active = walk.active(),
         .item = switch (walk.header) {
             .native => |header| .{ .native = owner.import_view.get(header, row) },
-            .indexed => |header| if (indexed) .{ .indexed = owner.import_view.get(header, row) } else unreachable,
+            .indexed => |header| .{ .indexed = owner.import_view.get(header, row) },
         },
     };
 

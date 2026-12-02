@@ -7,15 +7,13 @@ const Inputs = CallInputs;
 const Store = @import("../store.zig");
 const StoreReferences = @import("../store/references.zig");
 const Flow = @import("flow.zig");
-const Action = rx.IndexedFlow.Operation;
 const zx = @import("zx");
 const Graph = @import("source_graph/model.zig");
 const Signatures = @import("signatures.zig").SignatureIndex;
-const generated = @import("rx_options").generated_graph;
 pub const Callee = union(enum) { module: usize, signature: frontend.project.signature_project.Ports };
-const CalleeInput = if (generated) std.meta.Child(@import("generated_rx_mixed_callees").Input) else void;
-const CalleeTargets = if (generated) std.meta.Child(@FieldType(CalleeInput, "calls")) else void;
-pub const CalleeKind = if (generated) std.meta.Child(@FieldType(CalleeTargets, "kinds")) else enum(u8) { Source, AuthorizedSource, NamedSource };
+const CalleeInput = std.meta.Child(@import("generated_rx_mixed_callees").Input);
+const CalleeTargets = std.meta.Child(@FieldType(CalleeInput, "calls"));
+pub const CalleeKind = std.meta.Child(@FieldType(CalleeTargets, "kinds"));
 
 pub const Call = struct {
     setter: ?target.Setter = null,
@@ -110,7 +108,7 @@ pub const Loader = struct {
     fn shortcut(self: *Loader, node: rx.ast.Node) Error!Flow.Plan {
         const shorthand = @import("flow.zig").Shorthand;
         const invocation = shorthand.call(node);
-        const index = try self.call(invocation, 0);
+        const index = try self.call(invocation);
 
         std.debug.assert(index == shorthand.call_index);
 
@@ -137,110 +135,7 @@ pub const Loader = struct {
 
         if (target.optionalAttribute(node, "fn") != null) return self.shortcut(node);
 
-        if (comptime generated) {
-            return InvocationPreparation.prepareBody(self, &source);
-        }
-
-        const root = Flow.Unit{ .first = try self.plan.reserve(self.allocator, node.children.len) };
-        const sequence = try self.steps(node.children, root);
-
-        return self.plan.finish(sequence.unit);
-    }
-    fn unit(self: *Loader, count: usize) Error!Flow.Unit {
-        return .{ .first = try self.plan.reserve(self.allocator, count) };
-    }
-    fn steps(self: *Loader, nodes: []const rx.ast.Node, region: Flow.Unit) Error!Flow.Sequence {
-        var sequence: Flow.Sequence = .{ .unit = region };
-        var cursor = region.first;
-
-        for (nodes) |*node| {
-            const action = seedAction(node.name);
-
-            if (action == .declaration) continue;
-            if (sequence.exits.terminates) return self.fail(node.location, "return_path", "steps after a terminating Return, Switch or If are unreachable");
-
-            var exits: Flow.Exits = .{};
-
-            const value: Flow.Operation = switch (action) {
-                .result => result: {
-                    exits = Flow.Exits.returned;
-
-                    break :result .{ .Result = target.attribute(node.*, "value") };
-                },
-                .call => .{ .Call = try self.call(node.*, if (cursor > region.first) cursor else 0) },
-                .task => task: {
-                    const output = target.borrowAttribute(node.*, "out");
-                    const body = try self.taskBody(node, output);
-
-                    exits = body.exits;
-
-                    break :task .{ .Task = .{ .node = node, .body = body.unit, .output = output } };
-                },
-                .parallel => return self.fail(node.location, "unsupported", "Parallel requires the self-hosted compiler"),
-                .switch_flow, .if_flow => selection: {
-                    const subject = target.borrowAttribute(node.*, "on").?;
-                    var branches: Flow.BranchExits = .{};
-                    const cases = if (action == .switch_flow) try self.switchCases(node.*, &branches) else try self.ifCases(node, subject, &branches);
-
-                    exits = branches.finish();
-
-                    break :selection .{ .Selection = .{ .subject = subject, .cases = cases } };
-                },
-                else => return self.fail(node.location, "unsupported", "RX execution supports Store declarations, Call, Return, Task, Switch, If and pure Parallel branches; events require host linking"),
-            };
-
-            try self.plan.write(self.allocator, cursor, value);
-
-            cursor += 1;
-
-            sequence.exits.advance(exits);
-        }
-
-        sequence.unit.count = cursor - region.first;
-
-        return sequence;
-    }
-    fn switchCases(self: *Loader, node: rx.ast.Node, exits: *Flow.BranchExits) Error![]Flow.Case {
-        const cases = try self.allocator.alloc(Flow.Case, node.children.len);
-
-        for (node.children, cases) |*child, *case| {
-            const default = rx.execution.admit(child.name, .Any) == .Default;
-
-            const label: Flow.Case.Label = if (default) .{ .kind = .Default } else .{
-                .kind = .Case,
-                .source = target.borrowAttribute(child.*, "value").?,
-            };
-
-            case.* = try self.selectionCase(label, child.children, exits);
-        }
-
-        return cases;
-    }
-    fn ifCases(self: *Loader, node: *const rx.ast.Node, subject: *const rx.ast.Attribute, exits: *Flow.BranchExits) Error![]Flow.Case {
-        const last = &node.children[node.children.len - 1];
-        const has_else = rx.execution.admit(last.name, .Any) == .Else;
-        const body = if (has_else) node.children[0 .. node.children.len - 1] else node.children;
-        const cases = try self.allocator.alloc(Flow.Case, if (has_else) 2 else 1);
-
-        cases[0] = try self.selectionCase(.{ .kind = .Affirmative, .source = subject }, body, exits);
-
-        if (has_else) cases[1] = try self.selectionCase(.{ .kind = .Default }, last.children, exits);
-
-        return cases;
-    }
-    fn selectionCase(self: *Loader, label: Flow.Case.Label, nodes: []const rx.ast.Node, exits: *Flow.BranchExits) Error!Flow.Case {
-        const body = try self.steps(nodes, try self.unit(nodes.len));
-
-        exits.add(label.kind == .Default, body.exits);
-
-        return .{ .label = label, .body = body.unit };
-    }
-    fn taskBody(self: *Loader, node: *const rx.ast.Node, output: ?*const rx.ast.Attribute) Error!Flow.Sequence {
-        const body = try self.steps(node.children, try self.unit(node.children.len));
-
-        if (output != null and body.exits.returns) return self.fail(output.?.value_location, "return_path", "Task.out and Return cannot both define the same task output");
-
-        return body;
+        return InvocationPreparation.prepareBody(self, &source);
     }
 
     pub const call = InvocationPreparation.bind;
@@ -269,19 +164,6 @@ pub const Loader = struct {
         return error.InvalidFlow;
     }
 };
-
-fn seedAction(name: []const u8) Action {
-    return switch (rx.execution.admit(name, .Any)) {
-        .Import, .Store, .Type, .Args => .declaration,
-        .Return => .result,
-        .Call, .Loop => .call,
-        .Task => .task,
-        .Parallel => .parallel,
-        .Switch => .switch_flow,
-        .If => .if_flow,
-        else => .unsupported,
-    };
-}
 
 /// Prepared Call arguments are shared by inference and lowering.
 pub const CallInputs = struct {
@@ -386,12 +268,10 @@ const ModulePreparation = struct {
 };
 
 const InvocationPreparation = struct {
-    const availability = @import("../call.zig").SeedAdmission;
-    const result_names = @import("../call.zig").result_name;
     const void_type = @import("zx").ir.Scalar.void;
     const Error = Loader.Error;
     const memory = @import("zx").memory;
-    const entry = if (generated) @import("generated_rx_prepare_flow") else void;
+    const entry = @import("generated_rx_prepare_flow");
 
     const Opt = struct {
         fn child(comptime T: type, comptime field: []const u8) type {
@@ -402,24 +282,24 @@ const InvocationPreparation = struct {
         }
     };
 
-    const FlowRun = if (generated) std.meta.Child(entry.Input) else void;
-    const Start = if (generated) Opt.child(FlowRun, "start") else void;
-    const IndexedFlow = if (generated) Opt.child(Start, "indexed") else void;
-    const FlowInput = if (generated) Opt.ptr(IndexedFlow, "body") else void;
-    const FlowLayout = if (generated) Opt.ptr(Opt.ptr(FlowInput, "tree"), "layout") else void;
-    const Capacity = if (generated) Opt.ptr(IndexedFlow, "capacity") else void;
-    const CheckCall = if (generated) Opt.child(FlowRun, "check_call") else void;
-    const StoreScope = if (generated) Opt.ptr(CheckCall, "store_scope") else void;
-    const StoreExpression = if (generated) Opt.child(CheckCall, "argument") else void;
-    const Admission = if (generated) Opt.ptr(CheckCall, "admission") else availability.Input;
-    const SignatureView = if (generated) Opt.ptr(CheckCall, "signatures") else void;
-    const CompiledView = if (generated) Opt.ptr(Opt.child(FlowRun, "verify_compiled"), "compiled") else void;
-    const CompiledMembers = if (generated) Opt.ptr(CompiledView, "members") else void;
-    const CompiledAdmission = if (generated) Opt.ptr(CompiledView, "admission") else void;
-    const CompiledMember = if (generated) Opt.child(CompiledAdmission, "member") else void;
-    const Publication = if (generated) Opt.child(Opt.child(std.meta.Child(entry.Output), "checked"), "publication") else void;
-    const Route = if (generated) @FieldType(Publication, "route") else availability.Route;
-    const CalleeRoute = if (generated) @FieldType(Publication, "callee") else availability.Callee;
+    const FlowRun = std.meta.Child(entry.Input);
+    const Start = Opt.child(FlowRun, "start");
+    const IndexedFlow = Opt.child(Start, "indexed");
+    const FlowInput = Opt.ptr(IndexedFlow, "body");
+    const FlowLayout = Opt.ptr(Opt.ptr(FlowInput, "tree"), "layout");
+    const Capacity = Opt.ptr(IndexedFlow, "capacity");
+    const CheckCall = Opt.child(FlowRun, "check_call");
+    const StoreScope = Opt.ptr(CheckCall, "store_scope");
+    const StoreExpression = Opt.child(CheckCall, "argument");
+    const Admission = Opt.ptr(CheckCall, "admission");
+    const SignatureView = Opt.ptr(CheckCall, "signatures");
+    const CompiledView = Opt.ptr(Opt.child(FlowRun, "verify_compiled"), "compiled");
+    const CompiledMembers = Opt.ptr(CompiledView, "members");
+    const CompiledAdmission = Opt.ptr(CompiledView, "admission");
+    const CompiledMember = Opt.child(CompiledAdmission, "member");
+    const Publication = Opt.child(Opt.child(std.meta.Child(entry.Output), "checked"), "publication");
+    const Route = @FieldType(Publication, "route");
+    const CalleeRoute = @FieldType(Publication, "callee");
     const Member = std.meta.Elem(@FieldType(@FieldType(frontend.project.signature_project.Module, "signature"), "members"));
     const member_fields = .{ .names = "name", .kinds = "kind", .stores = "has_store" };
 
@@ -433,26 +313,26 @@ const InvocationPreparation = struct {
         setter: ?target.Setter = null,
         setter_input: ?frontend.ExpressionInput.Result = null,
         store_scope: StoreScope = undefined,
-        reference: if (generated) Opt.child(Opt.ptr(Opt.child(FlowRun, "open_call"), "edges"), "references") else void = undefined,
-        edges: if (generated) Opt.ptr(Opt.child(FlowRun, "open_call"), "edges") else void = undefined,
-        edge_locations: if (generated) memory.ReadColumn else void = undefined,
+        reference: Opt.child(Opt.ptr(Opt.child(FlowRun, "open_call"), "edges"), "references") = undefined,
+        edges: Opt.ptr(Opt.child(FlowRun, "open_call"), "edges") = undefined,
+        edge_locations: memory.ReadColumn = undefined,
         admission: Admission = undefined,
         compiled: Libraries.Target = undefined,
         compiled_view: CompiledView = undefined,
-        compiled_resolution: if (generated) Opt.ptr(CheckCall, "resolution") else void = undefined,
-        compiled_catalog: if (generated) Opt.ptr(Opt.ptr(CheckCall, "resolution"), "instances") else void = undefined,
-        catalog_instances: if (generated) memory.TextColumn else void = undefined,
-        catalog_artifacts: if (generated) memory.TextColumn else void = undefined,
+        compiled_resolution: Opt.ptr(CheckCall, "resolution") = undefined,
+        compiled_catalog: Opt.ptr(Opt.ptr(CheckCall, "resolution"), "instances") = undefined,
+        catalog_instances: memory.TextColumn = undefined,
+        catalog_artifacts: memory.TextColumn = undefined,
         compiled_members: CompiledMembers = undefined,
-        compiled_admission: CompiledAdmission = if (generated) .{ .member = null, .setter = false } else {},
+        compiled_admission: CompiledAdmission = .{ .member = null, .setter = false },
         compiled_member: CompiledMember = undefined,
-        compiled_check: if (generated) Opt.ptr(CompiledView, "check") else void = undefined,
-        compiled_names: if (generated) memory.TextColumn else void = undefined,
+        compiled_check: Opt.ptr(CompiledView, "check") = undefined,
+        compiled_names: memory.TextColumn = undefined,
         signature_view: SignatureView = undefined,
-        sources: if (generated) Opt.ptr(SignatureView, "sources") else void = undefined,
-        type_only: if (generated) memory.ReadColumn else void = undefined,
-        members: if (generated) Opt.ptr(SignatureView, "members") else void = undefined,
-        member_columns: if (generated) memory.ListFields(member_fields) else void = undefined,
+        sources: Opt.ptr(SignatureView, "sources") = undefined,
+        type_only: memory.ReadColumn = undefined,
+        members: Opt.ptr(SignatureView, "members") = undefined,
+        member_columns: memory.ListFields(member_fields) = undefined,
         pub fn initViews(self: *Invocation) void {
             self.reference = self.loader.references.view(@TypeOf(self.reference), .call);
             self.edges = .{ .references = &self.reference, .edge = self.loader.references.position };
@@ -481,11 +361,11 @@ const InvocationPreparation = struct {
         fn readStoreExpression(expression: *StoreExpression, parsed: *const frontend.ExpressionInput.Result) ?*const StoreExpression {
             switch (parsed.*) {
                 .native => return null,
-                .indexed => |indexed| if (comptime frontend.ExpressionInput.indexed_enabled) {
+                .indexed => |indexed| {
                     expression.* = .{ .source = indexed.source, .tree = zx.columns.pointer(@FieldType(StoreExpression, "tree"), indexed.output.expressions), .root = indexed.output.result };
 
                     return expression;
-                } else unreachable,
+                },
             }
         }
         fn publishGetters(self: *Invocation, rows: anytype) std.mem.Allocator.Error!void {
@@ -649,58 +529,16 @@ const InvocationPreparation = struct {
 
         return publication.local;
     }
-    pub fn bind(loader: *Loader, source: rx.ast.Node, previous_end: u32) Error!usize {
+    pub fn bind(loader: *Loader, source: rx.ast.Node) Error!usize {
         const index = loader.calls.len;
 
-        if (comptime generated) {
+        {
             var scratch = std.heap.ArenaAllocator.init(loader.backing);
 
             defer scratch.deinit();
 
             const layout = comptime rx.astLayout(FlowLayout);
             loader.local_calls = try prepareCall(loader, scratch.allocator(), &layout, std.mem.asBytes(&source), null);
-        } else {
-            var state: Invocation = .{ .loader = loader };
-
-            defer state.closeSetter();
-
-            const loop = std.mem.eql(u8, source.name, "Loop");
-            const node = if (loop) source.children[0] else source;
-            const predicate = if (loop) target.borrowAttribute(source, "on") else null;
-
-            state.open(node, predicate, Attributes.seed(node.attributes));
-
-            try readArgument(&state);
-
-            if (state.parsed) |parsed| {
-                if (loader.stores.names.len != 0) state.getters = try SeedStoreAccess.reads(loader.allocator, parsed.native.value.parsed.expression, loader.stores);
-            }
-
-            if (state.attributes.setter != null) {
-                try state.parseSetter();
-
-                const parsed = &state.setter_input.?;
-
-                switch (SeedStoreAccess.setter(parsed.native.value.parsed.expression, loader.stores)) {
-                    .setter => |setter| state.setter = setter,
-                    .invalid => |issue| return state.rejectSetter(issue.offset, issue.message),
-                }
-
-                state.closeSetter();
-            }
-
-            const row = loader.references.seedRow(.call);
-            const facts = admission(&state, &loader.references.edges[row]);
-            const route = availability.seed(facts);
-            const name = if (route == .NamedSource) @import("../call.zig").result_name.resolveCall(state.attributes.function.?.*).name else "";
-            const callee = availability.seedCallee(loader.signatures, route, facts, name);
-            const input_type = try publishCall(&state, row, route, callee.callee, callee.module, callee.signature, callee.member, {});
-
-            loader.local_calls = loader.local_calls and (route == .Source or route == .NamedSource);
-
-            if (previous_end != 0 and state.attributes.argument == null and input_type != @backingInt(void_type)) {
-                try seedPrevious(loader, index, previous_end - 1);
-            }
         }
 
         return index;
@@ -791,7 +629,7 @@ const InvocationPreparation = struct {
             .ambient_store = state.loader.project.context.stores.len != 0,
         };
     }
-    fn publishCall(state: *Invocation, row: u64, route: Route, kind: CalleeRoute, module_row: ?u64, signature: ?u64, member: ?u64, ports: if (generated) @FieldType(Publication, "ports") else void) Error!?u32 {
+    fn publishCall(state: *Invocation, row: u64, route: Route, kind: CalleeRoute, module_row: ?u64, signature: ?u64, member: ?u64, ports: @FieldType(Publication, "ports")) Error!?u32 {
         const loader = state.loader;
         const index = loader.calls.len;
         const attributes = state.attributes;
@@ -799,14 +637,14 @@ const InvocationPreparation = struct {
         const edge = selected.edge;
 
         const callee: Callee = switch (route) {
-            .Source, .AuthorizedSource, .NamedSource => try loadSource(state, edge.location, route == .NamedSource, kind, module_row, signature, member),
-            .Compiled => if (comptime generated) .{ .signature = .{
+            .Source, .AuthorizedSource, .NamedSource => try loadSource(state, kind, module_row, signature, member),
+            .Compiled => .{ .signature = .{
                 .input_type = @fromBackingInt(ports.?.input_type),
                 .output_type = @fromBackingInt(ports.?.output_type),
-            } } else unreachable,
-            .NamedSetter => if (comptime generated) unreachable else return loader.fail(attributes.function.?.value_location, "capability", "a named Call cannot grant a Store setter"),
-            .NamedTarget => if (comptime generated) unreachable else return loader.fail(attributes.function.?.value_location, "module", "a qualified Call.fn requires a ZX source module"),
-            .Native => if (comptime generated) unreachable else return loader.fail(edge.location, "module", "native and standard imports must use the interface registry"),
+            } },
+            .NamedSetter => unreachable,
+            .NamedTarget => unreachable,
+            .Native => unreachable,
             .Denied => unreachable,
         };
 
@@ -819,7 +657,7 @@ const InvocationPreparation = struct {
             .name_source = attributes.function orelse attributes.module.?,
             .target_kind = switch (route) {
                 inline .Source, .NamedSource, .AuthorizedSource => |target_kind| @field(CalleeKind, @tagName(target_kind)),
-                .Compiled => if (comptime generated) .Compiled else unreachable,
+                .Compiled => .Compiled,
                 else => unreachable,
             },
             .target = if (edge.target == .source) edge.target.source else selected.row,
@@ -830,57 +668,24 @@ const InvocationPreparation = struct {
 
         return if (callee == .signature) @backingInt(callee.signature.input_type) else null;
     }
-    fn loadSource(state: *const Invocation, edge: rx.ast.Location, named: bool, kind: CalleeRoute, module: ?u64, signature: ?u64, member: ?u64) Error!Callee {
+    fn loadSource(state: *const Invocation, kind: CalleeRoute, module: ?u64, signature: ?u64, member: ?u64) Error!Callee {
         const loader = state.loader;
-        const location = if (named) state.attributes.function.?.value_location else edge;
 
         return switch (kind) {
             .Module => .{ .module = @intCast(module.?) },
             .Function => .{ .signature = loader.signatures.modules[@intCast(signature.?)].signature.ports },
             .NamedFunction => .{ .signature = loader.signatures.modules[@intCast(signature.?)].signature.members[@intCast(member.?)].ports },
-            .MissingModule => if (comptime generated) unreachable else loader.fail(location, "module", "Call.module target is not registered"),
-            .InvalidNamedTarget => if (comptime generated) unreachable else loader.fail(location, "module", "a qualified Call.fn requires a ZX source module"),
-            .NamedStore => if (comptime generated) unreachable else loader.fail(location, "capability", "a named Call cannot invoke a Store transaction"),
-            .MissingNamedFunction => if (comptime generated) unreachable else loader.fail(location, "module", "ZX source does not export the selected callable function"),
-            .MissingSignature => if (comptime generated) unreachable else loader.fail(location, "module", "source function signature is missing from the analyzed input set"),
-            .MissingForward => if (comptime generated) unreachable else loader.fail(location, "module", "default re-export target is missing from the RX module collection"),
-            .SetterOnForward => if (comptime generated) unreachable else loader.fail(location, "capability", "RX module Store authorization belongs inside the module"),
-            .TypeOnly => if (comptime generated) unreachable else loader.fail(location, "module", "Call.fn requires an executable ZX module with a default function"),
-            .MissingStore => if (comptime generated) unreachable else loader.fail(location, "capability", "a Call.setter target must declare its second parameter as { $store }"),
+            .MissingModule => unreachable,
+            .InvalidNamedTarget => unreachable,
+            .NamedStore => unreachable,
+            .MissingNamedFunction => unreachable,
+            .MissingSignature => unreachable,
+            .MissingForward => unreachable,
+            .SetterOnForward => unreachable,
+            .TypeOnly => unreachable,
+            .MissingStore => unreachable,
             .Unused => unreachable,
         };
-    }
-
-    const PreviousResult = struct { name: ?[]const u8, output_type: ?u32 = null };
-
-    fn previousCall(loader: *const Loader, item: u32) PreviousResult {
-        const producer = loader.calls.items(.callee)[item];
-
-        return .{
-            .name = result_names.resolveCall(loader.calls.items(.name_source)[item].*).name,
-            .output_type = if (producer == .signature) @backingInt(producer.signature.output_type) else null,
-        };
-    }
-    fn seedPrevious(loader: *Loader, index: usize, row: u32) std.mem.Allocator.Error!void {
-        const kind = loader.plan.rows.items(.kind)[row];
-        const item = loader.plan.rows.items(.item)[row];
-
-        const prior: PreviousResult = switch (kind) {
-            .Call => previousCall(loader, item),
-            .Task => task: {
-                const task = &loader.plan.tasks.items[item];
-
-                break :task .{ .name = if (task.output != null) result_names.resolve(task.node.*).name else null };
-            },
-            else => return,
-        };
-
-        if (prior.output_type == @backingInt(void_type)) return;
-
-        const name = prior.name orelse return;
-        const value = try std.mem.concat(loader.allocator, u8, &.{ if (kind == .Task) "$ctx.task." else "$ctx.", name });
-
-        try installPrevious(loader, index, value);
     }
     fn installPrevious(loader: *Loader, index: usize, value: []const u8) std.mem.Allocator.Error!void {
         const location = loader.calls.items(.node)[index].location;
@@ -898,23 +703,6 @@ const InvocationPreparation = struct {
         function: ?*const rx.ast.Attribute = null,
         module: ?*const rx.ast.Attribute = null,
         setter: ?*const rx.ast.Attribute = null,
-        pub fn seed(attributes: []const rx.ast.Attribute) Self {
-            var found: Self = .{};
-
-            for (attributes) |*attribute| {
-                if (std.mem.eql(u8, attribute.name, "in")) {
-                    found.argument = found.argument orelse attribute;
-                } else if (std.mem.eql(u8, attribute.name, "fn")) {
-                    found.function = found.function orelse attribute;
-                } else if (std.mem.eql(u8, attribute.name, "module")) {
-                    found.module = found.module orelse attribute;
-                } else if (std.mem.eql(u8, attribute.name, "setter")) {
-                    found.setter = found.setter orelse attribute;
-                }
-            }
-
-            return found;
-        }
     };
     fn prepareBody(loader: *Loader, source: *const rx.ModuleSource) Loader.Error!Flow.Plan {
         if (source.node.children.len == 0) return .{};
@@ -983,79 +771,22 @@ const InvocationPreparation = struct {
             });
         }
     }
-    const SeedStoreAccess = struct {
-        const syntax = zx.syntax.borrow;
-        const paths = @import("frontend").binding_path;
-        const expression_scope = @import("../expression_scope/seed.zig");
-        const Scope = @import("../store/references.zig").Scope;
-
-        fn reads(allocator: std.mem.Allocator, expression: anytype, scope: Scope) std.mem.Allocator.Error![]const Store.Binding {
-            var bindings: std.ArrayList(Store.Binding) = .empty;
-
-            for (scope.names, 0..) |name, index| if (expression_scope.includes(expression, &.{}, name)) {
-                try bindings.append(allocator, scope.at(index));
-            };
-
-            return bindings.items;
-        }
-        fn setter(expression: anytype, scope: Scope) SetterResult {
-            const value = syntax.value(expression);
-
-            if (value != .list or value.list.len != 1) return invalidSetterList();
-
-            const path = syntax.item(value.list, 0);
-
-            for (scope.names, 0..) |name, index| if (paths.matches(path, name)) {
-                return selectedSetter(scope.at(index));
-            };
-
-            return missingSetter(path.span.start);
-        }
-        fn selectedSetter(binding: Store.Binding) SetterResult {
-            return .{ .setter = .{ .name = binding.name, .path = binding.path, .type_id = binding.type_id } };
-        }
-
-        fn invalidSetterList() SetterResult {
-            return .{ .invalid = .{ .offset = 0, .message = "Call.setter must list exactly one complete Store Object" } };
-        }
-        fn missingSetter(offset: usize) SetterResult {
-            return .{ .invalid = .{ .offset = offset, .message = "Call.setter must reference a complete Object declared by this module" } };
-        }
-
-        const SetterResult = union(enum) {
-            setter: target.Setter,
-            invalid: struct { offset: usize, message: []const u8 },
-        };
-    };
 };
 
 pub const Declarations = struct {
-    const enabled = @import("rx_options").generated_graph;
-    const entry = if (enabled) @import("generated_rx_visit_declarations") else void;
-    const Input = if (enabled) std.meta.Child(entry.Input) else void;
-    pub const Kind = if (enabled) @FieldType(Input, "kind") else enum { Arguments, TypeImport, Store, Field };
+    const entry = @import("generated_rx_visit_declarations");
+    const Input = std.meta.Child(entry.Input);
+    pub const Kind = @FieldType(Input, "kind");
     pub const Error = std.mem.Allocator.Error || error{InvalidFlow};
 
     pub const Attributes = struct {
         first: *const rx.ast.Attribute,
         second: ?*const rx.ast.Attribute,
     };
-
     pub fn walk(source: rx.ast.Node, comptime kind: Kind, work: anytype) Error!void {
         if (source.children.len == 0) return;
-        if (comptime enabled) return visit(source, kind, work);
 
-        for (source.children) |*node| {
-            if (!seedMatches(node.*, kind)) continue;
-
-            const attributes = seedAttributes(node, kind);
-
-            if (kind == .Arguments) {
-                try work.append(node, attributes);
-            } else {
-                try work.append(attributes);
-            }
-        }
+        return visit(source, kind, work);
     }
     fn visit(source: rx.ast.Node, comptime kind: Kind, work: anytype) Error!void {
         const Tree = std.meta.Child(@FieldType(Input, "tree"));
@@ -1150,31 +881,6 @@ pub const Declarations = struct {
     pub inline fn attribute(bytes: []const u8) *const rx.ast.Attribute {
         return Flow.borrow(rx.ast.Attribute, bytes);
     }
-    fn seedMatches(node: rx.ast.Node, kind: Kind) bool {
-        return std.mem.eql(u8, node.name, switch (kind) {
-            .Arguments => "Args",
-            .TypeImport => "Type",
-            .Store => "Store",
-            .Field => "Field",
-        });
-    }
-    pub fn seedAttributes(node: *const rx.ast.Node, kind: Kind) Attributes {
-        const names: [2][]const u8 = switch (kind) {
-            .Arguments => .{ "in", "out" },
-            .Field => .{ "name", "value" },
-            else => .{ "from", "as" },
-        };
-
-        var second = target.borrowAttribute(node.*, names[1]);
-
-        if (kind == .Store) {
-            for (node.attributes) |*item| if (std.mem.eql(u8, item.name, names[1])) {
-                second = item;
-            };
-        }
-
-        return .{ .first = target.borrowAttribute(node.*, names[0]).?, .second = second };
-    }
 };
 
 pub const TypeImports = struct {
@@ -1185,19 +891,8 @@ pub const TypeImports = struct {
         types: []const zx.ir.Export = &.{},
         values: expressions.BindingColumns = .{},
     };
-
     pub fn values(allocator: std.mem.Allocator, types: zx.ir.TypeTable, imports: []const zx.ir.Export) std.mem.Allocator.Error!expressions.BindingColumns {
-        if (comptime generated) return generatedValues(allocator, imports, types.kinds);
-
-        var result: expressions.BindingStorage = .empty;
-
-        for (imports) |alias| {
-            if (valueKind(types.kinds[@backingInt(alias.type_id)])) {
-                try result.append(allocator, .{ .name = alias.name, .type_id = alias.type_id });
-            }
-        }
-
-        return expressions.BindingColumns.view(result.slice());
+        return generatedValues(allocator, imports, types.kinds);
     }
     pub fn collect(allocator: std.mem.Allocator, value_allocator: std.mem.Allocator, source: rx.ModuleSource, edges: []const Graph.Edge, signatures: SignatureIndex, kinds: []const u8, issue: *?target.Diagnostic) Declarations.Error!Imports {
         var types: std.ArrayList(zx.ir.Export) = .empty;

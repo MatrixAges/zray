@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const coverage = @import("../../ir/verified_prefix.zig");
-const generated = @import("parser_options").generated_parser;
 
 pub fn join(allocator: std.mem.Allocator, base: ir.FunctionTable, delta: ir.FunctionTable) std.mem.Allocator.Error!ir.FunctionTable {
     if (delta.count() == 0) return base;
@@ -34,32 +33,6 @@ pub const Shared = struct {
 pub const Extension = struct { tail: ir.FunctionTable, total: u64, types: usize };
 
 pub fn extend(backing: std.mem.Allocator, table: ir.FunctionTable, prefix: ir.FunctionTable, separate: ?*const ir.FunctionTable, shared: ?Shared) error{ InvalidModule, OutOfMemory }!Extension {
-    if (comptime !generated) {
-        if (shared) |storage| {
-            if (storage.base_types == null and !sameView(prefix, storage.functions.view())) return error.InvalidModule;
-            if (prefix.count() > storage.functions.count() or !sameView(storage.source_natives, storage.natives.view())) return error.InvalidModule;
-        }
-
-        if (table.count() < prefix.count() or !prefix.validStructure()) return error.InvalidModule;
-        if (!table.validStructure() or !coverage.covers(&table, &prefix)) return error.InvalidModule;
-
-        const tail = if (separate) |suffix| blk: {
-            if (table.count() != prefix.count() or !suffix.validStructure()) return error.InvalidModule;
-
-            break :blk suffix.*;
-        } else table.suffix(prefix.count());
-
-        const total = @as(u64, prefix.count()) + @as(u64, tail.count());
-
-        if (shared != null and total > std.math.maxInt(usize)) return error.OutOfMemory;
-
-        return .{
-            .tail = tail,
-            .total = total,
-            .types = if (shared) |storage| storage.base_types orelse storage.type_count else 0,
-        };
-    }
-
     const rule = @import("generated_source_link_tail");
     const Input = std.meta.Child(rule.Input);
     const Functions = std.meta.Child(@FieldType(Input, "functions"));
@@ -132,22 +105,6 @@ pub const Range = struct {
 };
 
 pub fn range(first: usize, count: usize, prefix: usize, types: usize, native_modules: usize) std.mem.Allocator.Error!Range {
-    if (comptime !generated) {
-        const start = std.math.cast(u32, first) orelse return error.OutOfMemory;
-        const incoming = std.math.cast(u32, count) orelse return error.OutOfMemory;
-
-        if (prefix > @min(first, count)) return error.OutOfMemory;
-
-        return .{
-            .first = start,
-            .count = incoming,
-            .prefix = @intCast(prefix),
-            .root = std.math.add(u32, start, incoming - @as(u32, @intCast(prefix))) catch return error.OutOfMemory,
-            .types = std.math.cast(u32, types) orelse return error.OutOfMemory,
-            .native_modules = std.math.cast(u32, native_modules) orelse return error.OutOfMemory,
-        };
-    }
-
     const rule = @import("generated_function_link_range");
 
     const input: std.meta.Child(rule.Input) = .{

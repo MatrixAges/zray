@@ -1,13 +1,10 @@
 const std = @import("std");
 const zx = @import("zx");
-const NodeId = @import("../node.zig").ExpressionId;
 const Lower = @import("lower.zig");
 pub const modules = @import("modules.zig");
 pub const state = @import("state.zig");
-pub const io = @import("entry_flags/seed.zig").Io;
 pub const value_call = @import("invocation/execute.zig").Value;
 pub const state_value = @import("state_value/root.zig");
-pub const capabilities = @import("entry_flags/seed.zig").Io.Capabilities;
 pub const tasks = @import("tasks/worker.zig").TaskStart;
 pub const references = @import("references.zig");
 pub const names = @import("names.zig");
@@ -20,8 +17,6 @@ pub fn prepare(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.All
 
 /// Unchanged columns borrow the input program. Replacements belong to the output allocator.
 pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!zx.ir.Program {
-    if (!generated) return program;
-
     _ = workspace;
 
     const ir = zx.ir;
@@ -169,7 +164,6 @@ fn initializePreparedWithConcurrency(temporary: std.mem.Allocator, workspace: st
 
 const TypeScratch = @import("types.zig").TypeScratch;
 const Analysis = @import("function_analysis.zig");
-const generated = @import("genz_options").generated_analysis;
 
 pub fn initializeAnalyzed(temporary: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, facts: Analysis, scratch: ?*TypeScratch, body: bool) std.mem.Allocator.Error!Lower {
     const options = @as(u2, @intFromBool(scratch != null)) << 1 | @intFromBool(body);
@@ -181,14 +175,9 @@ pub fn initializeAnalyzed(temporary: std.mem.Allocator, workspace: std.mem.Alloc
 
 fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, facts: Analysis, scratch: ?*TypeScratch, comptime reusable: bool, comptime body: bool) std.mem.Allocator.Error!Lower {
     const count = program.types.count();
-    const borrowed: TypeScratch.Columns = if (generated and reusable) try scratch.?.prepare(count) else .{};
+    const borrowed: TypeScratch.Columns = if (reusable) try scratch.?.prepare(count) else .{};
     const builder = try @import("../builder.zig").init(temporary);
-
-    const columns = if (generated) borrowed else TypeScratch.Columns{
-        .abi_types = try temporary.alloc(NodeId, count),
-        .abi_layouts = try temporary.alloc(NodeId, count),
-    };
-
+    const columns = borrowed;
     const expr_scratch = try temporary.create(zx.Arena);
     expr_scratch.* = .init(temporary);
 
@@ -201,11 +190,14 @@ fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocato
         .builder = builder,
         .types = columns.abi_types,
         .layouts = columns.abi_layouts,
-        .type_scratch = if (generated and reusable) scratch else null,
+        .type_scratch = if (reusable) scratch else null,
         .state_types = columns.state_types,
         .state_layouts = columns.state_layouts,
         .view_types = columns.views,
         .state_plan = facts.value.state,
+        .state_symbols = .{ .allocator = temporary },
+        .stack_symbols = .{ .allocator = temporary },
+        .cache = .{ .allocator = temporary },
         .layout_types = facts.layout_types,
         .slot_counts = facts.basis.slots.counts,
         .growth_functions = facts.grows,
@@ -229,9 +221,6 @@ fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocato
 }
 
 pub const partition = struct {
-    const options = @import("genz_options");
-    pub const available = if (@hasDecl(options, "partition_groups")) options.partition_groups else options.generated_analysis;
-
     pub const Input = struct {
         callees: []const []const u32,
         sizes: []const u64,
@@ -243,8 +232,6 @@ pub const partition = struct {
         members: []const []const u32,
     };
     pub fn plan(allocator: std.mem.Allocator, graph: Input) std.mem.Allocator.Error!Plan {
-        if (!available) unreachable;
-
         const entry = @import("generated_partition_groups");
 
         const output = zx.columns.invoke(entry.executeValue, allocator, &graph) catch |err| switch (err) {

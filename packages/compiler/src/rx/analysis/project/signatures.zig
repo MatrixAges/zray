@@ -50,36 +50,6 @@ pub fn borrow(ports: Ports, requests: Requests) Table {
     };
 }
 
-pub fn resolveSeed(graph: *Graph, ports: Ports, requests: Requests) zx.Error!Table {
-    if (ports.len == 0) return .{};
-
-    const inputs: []u32 = @ptrCast(ports.items(.input));
-    const outputs: []u32 = @ptrCast(ports.items(.output));
-    const binding_ends = ports.items(.binding_end);
-    const task_ends = ports.items(.task_end);
-    const bindings = requests.bindings.slice();
-    const binding_types: []u32 = @ptrCast(bindings.items(.value));
-    const task_types = requests.tasks.items;
-    const resolveNode = @import("../inference/resolve/seed.zig").resolve;
-    var binding_start: usize = 0;
-    var task_start: usize = 0;
-
-    for (inputs, outputs, binding_ends, task_ends) |*input, *output, raw_binding_end, raw_task_end| {
-        const binding_end: usize = @intCast(raw_binding_end);
-        const task_end: usize = @intCast(raw_task_end);
-
-        for (binding_types[binding_start..binding_end]) |*binding| binding.* = @backingInt(try resolveNode(graph, @fromBackingInt(binding.*), 0));
-        for (task_types[task_start..task_end]) |*task| task.* = binding_types[binding_start + task.*];
-
-        input.* = @backingInt(try resolveNode(graph, @fromBackingInt(input.*), 0));
-        output.* = @backingInt(try resolveNode(graph, @fromBackingInt(output.*), 0));
-        binding_start = binding_end;
-        task_start = task_end;
-    }
-
-    return borrow(ports, requests);
-}
-
 const Kind = @import("../inference/nodes.zig").Kind;
 const Input = @import("constraints.zig").Solver.SignaturesInput;
 const Columns = std.meta.Child(@FieldType(Input, "columns"));
@@ -143,8 +113,7 @@ pub const SignatureIndex = struct {
     const SignatureModule = frontend.project.signature_project.Module;
     const Index = frontend.project.source_index.Map;
     const Self = @This();
-    const generated = @import("rx_options").generated_graph;
-    const bulk_index = generated and @bitSizeOf(usize) == 64 and @alignOf(usize) >= @alignOf(u64) and @hasField(Index, "keys");
+    const bulk_index = @bitSizeOf(usize) == 64 and @alignOf(usize) >= @alignOf(u64);
 
     graph: SourceGraph,
     modules: []const SignatureModule,
@@ -163,7 +132,7 @@ pub const SignatureIndex = struct {
 
         @memset(indices, 0);
 
-        const forwards = try publishSeed(allocator, graph.sources, modules, indices, paths);
+        const forwards = try publishByRow(allocator, graph.sources, modules, indices, paths);
 
         return .{ .graph = graph, .modules = modules, .indices = indices, .forwards = forwards };
     }
@@ -226,7 +195,7 @@ pub const SignatureIndex = struct {
             else => unreachable,
         };
     }
-    fn publishSeed(allocator: std.mem.Allocator, sources: Sources, modules: []const SignatureModule, indices: []i64, paths: *const Index) std.mem.Allocator.Error![]const u64 {
+    fn publishByRow(allocator: std.mem.Allocator, sources: Sources, modules: []const SignatureModule, indices: []i64, paths: *const Index) std.mem.Allocator.Error![]const u64 {
         var forwards: []u64 = &.{};
 
         for (modules, 0..) |module, index| {
@@ -245,13 +214,13 @@ pub const SignatureIndex = struct {
                     @memset(forwards, 0);
                 }
 
-                forwards[index] = forwardSeed(paths, module.signature.deferred_source, sources);
+                forwards[index] = forwardByPath(paths, module.signature.deferred_source, sources);
             }
         }
 
         return forwards;
     }
-    fn forwardSeed(paths: *const Index, path: []const u8, sources: Sources) u64 {
+    fn forwardByPath(paths: *const Index, path: []const u8, sources: Sources) u64 {
         const target = sources.at(paths.get(path) orelse return std.math.maxInt(u64));
 
         return if (target == .rx) @as(u64, target.rx) + 1 else std.math.maxInt(u64);

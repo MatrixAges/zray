@@ -8,7 +8,6 @@ const Signature = @import("../signatures.zig").Signature;
 const Compilation = @import("../../module_compile.zig");
 const Source = frontend.project.artifact.source_link;
 const Body = @import("../mixed.zig").Body;
-const generated = @import("rx_options").generated_graph;
 const outside_functions = "resolved function is outside the shared function table";
 
 /// A module ready for lowering: the functions its calls bind, which the shared tables already hold, and the extent of
@@ -95,12 +94,6 @@ const Serial = struct {
 
 /// Binds the calls of `module` to the functions `ids` names, over the shared tables as they stand.
 pub fn prepare(state: *State, index: usize, module: Loading.Module, signature: Signature, ids: []const ir.FunctionId, arguments: Inputs.Module, base: ir.FunctionTable) State.Error!Prepared {
-    if (comptime !generated) {
-        for (ids) |id| {
-            if (@backingInt(id) >= base.count()) return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, outside_functions);
-        }
-    }
-
     return .{ .index = index, .module = module, .signature = signature, .base = base, .ids = ids, .arguments = arguments, .functions = base.count(), .types = state.types.items.count(), .native_modules = state.native_modules.count(), .initializers = state.initializers.items.len };
 }
 
@@ -168,14 +161,6 @@ pub const Callees = struct {
 
     pub fn load(state: *State, allocator: std.mem.Allocator, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, module: Loading.Module) State.Error![]const ir.FunctionId {
         if (module.calls.len == 0) return &.{};
-
-        if (comptime !generated) {
-            const ids = try allocator.alloc(ir.FunctionId, module.calls.len);
-
-            errdefer allocator.free(ids);
-
-            return try loadSeed(state, cache, sources, module.calls, ids);
-        }
 
         const rule = @import("generated_rx_mixed_callees");
         const Input = std.meta.Child(rule.Input);
@@ -274,31 +259,5 @@ pub const Callees = struct {
         try @import("zx.zig").compile(state, cache, sources, index, setter, .{ .value = loaded.destination() });
 
         return loaded.function;
-    }
-    fn loadSeed(state: *State, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, calls: Loading.Calls.Slice, ids: []ir.FunctionId) State.Error![]const ir.FunctionId {
-        const owner = state.owner;
-
-        for (calls.items(.target_kind), calls.items(.target), calls.items(.node), calls.items(.setter), calls.items(.name_source), ids) |kind, target, node, setter, name, *id| {
-            const location = node.location;
-            const is_rx = state.graph.sources.at(target) == .rx;
-
-            if (kind == .AuthorizedSource and !is_rx) {
-                id.* = try compileSetter(state, cache, sources, owner, target, setter.?, location);
-
-                continue;
-            }
-
-            if (!state.finished.present[target]) return state.fail(location, if (is_rx) missing_rx else missing_zx);
-
-            if (kind == .NamedSource) {
-                id.* = state.finished.namedFunction(target, result_name.resolveCall(name.*).name) orelse return state.fail(name.value_location, "selected ZX export was not linked");
-
-                continue;
-            }
-
-            id.* = state.finished.function(target) orelse return state.fail(location, if (is_rx) not_executable_rx else not_executable_zx);
-        }
-
-        return ids;
     }
 };

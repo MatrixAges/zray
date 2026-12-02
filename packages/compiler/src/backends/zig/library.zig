@@ -131,7 +131,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     var support: std.ArrayList(modules.File) = .fromOwnedSlice(initializers.files);
     var state: modules.state.Bindings = .{ .allocator = owned, .temporary = workspace, .initializers = initializers.entries, .cache = cache };
 
-    if (@import("genz").zx.state.generated and file_imports) for (public_modules, entries.roots) |*facade, root| {
+    if (file_imports) for (public_modules, entries.roots) |*facade, root| {
         if (root.stores.count() == 0) continue;
 
         // Internal orchestration can retain values borrowed from its host.
@@ -169,21 +169,6 @@ pub const PublicationPlan = struct {
 
 fn planPublication(workspace: std.mem.Allocator, exports: []const Export, function_count: usize, type_only: bool) std.mem.Allocator.Error!PublicationPlan {
     const ids = memory.borrowListColumn(?u32, "members", "id", exports);
-
-    if (comptime !@import("parser_options").generated_parser) {
-        const sizes = try seedCapacity(exports);
-        const regular = try workspace.alloc(u8, if (sizes.members == 0) 0 else function_count);
-
-        @memset(regular, 0);
-
-        return @import("library_publication_seed.zig").collect(exports, .{
-            .roots = try workspace.alloc(FunctionId, sizes.roots),
-            .member_ids = try workspace.alloc(FunctionId, sizes.members),
-            .members = try workspace.alloc(PublicMember, sizes.members),
-            .ends = try workspace.alloc(u64, exports.len),
-        }, regular);
-    }
-
     const rule = @import("generated_library_publication");
     const Input = std.meta.Child(rule.Input);
     const Source = std.meta.Child(@FieldType(Input, "source"));
@@ -220,28 +205,8 @@ fn planPublication(workspace: std.mem.Allocator, exports: []const Export, functi
     };
 }
 
-const Capacity = struct { roots: usize, members: usize };
-
-fn seedCapacity(exports: []const Export) std.mem.Allocator.Error!Capacity {
-    var members: usize = 0;
-
-    for (exports) |*exported| members = std.math.add(usize, members, exported.members.len) catch return error.OutOfMemory;
-
-    return .{ .roots = std.math.add(usize, members, exports.len) catch return error.OutOfMemory, .members = members };
-}
-
 fn functionFileNames(allocator: std.mem.Allocator, names: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
     if (names.len == 0) return &.{};
-
-    if (comptime !@import("parser_options").generated_parser) {
-        const target = try allocator.alloc([]const u8, names.len);
-
-        errdefer allocator.free(target);
-
-        for (names, target) |name, *path| path.* = try std.fmt.allocPrint(allocator, "{s}.zig", .{name});
-
-        return target;
-    }
 
     const publish = @import("generated_library_function_file_names");
 
@@ -278,7 +243,7 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
         },
     };
 
-    if (comptime @import("parser_options").generated_parser) {
+    {
         const rule = @import("generated_library_publish_entries");
         const Input = std.meta.Child(rule.Input);
         const names = memory.borrowTextColumn("name", library.exports);
@@ -306,18 +271,6 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
             const identity = try InitializerPublication.Identity.pack(owned, entry.name, entry.prefix, entry.digest);
 
             try publishEntry(&frame, index, @intCast(entry.first), @intCast(entry.end), entry.constant_only, identity, view);
-        }
-    } else {
-        var first: usize = 0;
-
-        for (plan.ends, library.exports, 0..) |end, exported, index| {
-            const constant_only = library.program.type_only and exported.function == null and exported.constants.len != 0 and exported.types.len == 0 and exported.members.len == 0;
-            const view = if (file_imports) try @import("library_entry_seed.zig").create(owned, library, index) else try library.module(index);
-            const identity = try InitializerPublication.Identity.create(owned, .Public, exported.name);
-
-            try publishEntry(&frame, index, first, @intCast(end), constant_only, identity, view);
-
-            first = @intCast(end);
         }
     }
 
@@ -354,7 +307,6 @@ fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize, c
 pub const InitializerPublication = struct {
     const ir = zx.ir;
     const Names = @import("genz").zx.modules.Names;
-    const generated_parser = @import("parser_options").generated_parser;
 
     file: modules.File,
     entry: modules.StoreInitializer,
@@ -375,33 +327,23 @@ pub const InitializerPublication = struct {
         };
     }
     pub const Identity = struct {
-        const generated = @import("parser_options").generated_parser;
-        const entry = if (generated) @import("generated_publication_name") else void;
-        const Kind = if (generated) @FieldType(std.meta.Child(entry.Input), "kind") else enum { Public, Store };
+        const entry = @import("generated_publication_name");
+        const Kind = @FieldType(std.meta.Child(entry.Input), "kind");
         const Self = @This();
         identity: []const u8,
         module: []const u8,
         pub fn create(allocator: std.mem.Allocator, comptime kind: Kind, name: []const u8) std.mem.Allocator.Error!Self {
             const width = zx.Sha256.digest_length;
             var bytes: [width + width * 2]u8 = undefined;
+            var scratch = std.heap.FixedBufferAllocator.init(&bytes);
+            const input: std.meta.Child(entry.Input) = .{ .kind = kind, .identity = name };
 
-            if (generated) {
-                var scratch = std.heap.FixedBufferAllocator.init(&bytes);
-                const input: std.meta.Child(entry.Input) = .{ .kind = kind, .identity = name };
+            const parts = zx.columns.invoke(entry.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => unreachable,
+            };
 
-                const parts = zx.columns.invoke(entry.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    else => unreachable,
-                };
-
-                return pack(allocator, name, parts.prefix, parts.digest);
-            }
-
-            zx.Sha256.hash(name, bytes[0..width], .{});
-
-            const hex = std.fmt.bytesToHex(bytes[0..8].*, .lower);
-
-            return pack(allocator, name, if (kind == .Public) "public_" else "zxc_store_initial_", &hex);
+            return pack(allocator, name, parts.prefix, parts.digest);
         }
         pub fn pack(allocator: std.mem.Allocator, name: []const u8, prefix: []const u8, digest: []const u8) std.mem.Allocator.Error!Self {
             const data = try std.mem.concat(allocator, u8, &.{ prefix, digest, name });
@@ -417,7 +359,7 @@ pub const InitializerPublication = struct {
         const files = try allocator.alloc(modules.File, count);
         const entries = try allocator.alloc(modules.StoreInitializer, count);
 
-        if (comptime generated_parser) {
+        {
             const rule = @import("generated_library_initializer_workflow");
             const Input = std.meta.Child(rule.Input);
             const identities = zx.memory.borrowTextColumn("identity", initializers);
@@ -447,13 +389,6 @@ pub const InitializerPublication = struct {
                 file.* = published.file;
                 entry.* = published.entry;
             }
-        } else {
-            for (initializers, files, entries) |row, *file, *entry| {
-                const identity = try Identity.create(allocator, .Store, row.identity);
-                const published = try emitFromBatch(allocator, batch, identity, row.schema_version, row.function);
-                file.* = published.file;
-                entry.* = published.entry;
-            }
         }
 
         return .{ .files = files, .entries = entries };
@@ -467,12 +402,10 @@ pub const InitializerPublication = struct {
         batch.program.file_name = identity.module;
         batch.program.exports = &.{};
 
-        if (comptime generated_parser) {
+        {
             if (body) |view| frontend.applyFunctionBody(&batch.program, view);
 
             batch.program.file_name = identity.module;
-        } else {
-            model.applyEntry(&batch.program, body, true);
         }
 
         try batch.analysis.value.reentry(scratch.allocator(), batch.backing, batch.program);
@@ -678,8 +611,7 @@ pub const Gateway = struct {
         const Objects = std.meta.Child(@FieldType(ViewsType, "objects"));
         var objects = state.ObjectColumns.fromBindings(columns.modules, columns.writable, columns.independent);
         const view = objects.bind(Objects);
-        const fallback = if (comptime state.generated) null else try state.renderStorage(temporary, try modules.state.createObjects(temporary, columns.modules, columns.writable, columns.independent));
-        const views_val: ViewsType = .{ .objects = &view, .state = fallback };
+        const views_val: ViewsType = .{ .objects = &view, .state = null };
         var next_input = input.*;
 
         next_input.views = &views_val;

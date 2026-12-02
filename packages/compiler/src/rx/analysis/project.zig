@@ -120,8 +120,6 @@ const InferencePhase = struct {
     const Frame = @import("project/history.zig").Frame;
     const registry = @import("store/registry.zig");
     const Error = zx.Error;
-    const generated = @import("rx_options").generated_graph;
-
     pub const State = struct {
         allocator: std.mem.Allocator,
         backing: std.mem.Allocator,
@@ -164,14 +162,7 @@ const InferencePhase = struct {
 
             defer derivation.deinit();
 
-            if (comptime generated) {
-                return self.runInference(&derivation, previous, bodies_only, stores);
-            }
-
-            try self.normalize();
-            try derivation.runSeed();
-            try self.compile();
-            try self.publishStores(false);
+            return self.runInference(&derivation, previous, bodies_only, stores);
         }
         fn runInference(self: *State, derivation: *Derivation, previous: bool, bodies_only: bool, stores: usize) Error!void {
             const Solver = @import("project/constraints.zig").Solver;
@@ -269,8 +260,6 @@ const InferencePhase = struct {
 
 pub const Derivation = struct {
     const Error = zx.Error;
-    const generated = @import("rx_options").generated_graph;
-
     allocator: std.mem.Allocator,
     backing: std.mem.Allocator,
     options: *const Options,
@@ -290,42 +279,13 @@ pub const Derivation = struct {
     indexed: ?source_graph.Signatures = null,
     registered: ?@import("store/registry.zig").Data = null,
     prepared: ?@import("project/prepare.zig").Loaded = null,
-    shortcuts: if (generated) zx.memory.ReadColumn else void = undefined,
+    shortcuts: zx.memory.ReadColumn = undefined,
     fn deinit(self: *Derivation) void {
         self.prefetched.deinit(self.backing);
         self.paths.deinit(self.backing);
 
         if (self.entries.len != 0) self.backing.free(self.entries);
     }
-    fn runSeed(self: *Derivation) zx.Error!void {
-        const paths = try self.modules();
-        const is_zx = std.mem.endsWith(u8, self.options.entry, ".zx");
-
-        try self.normalizeEntry(is_zx);
-
-        if (!is_zx) {
-            const selected = for (paths, 0..) |path, row| {
-                if (std.mem.eql(u8, path, self.entry)) break @as(?usize, row);
-            } else null;
-
-            try self.recordEntry(selected);
-        }
-
-        try self.graph();
-        try self.orderSignatures();
-        try self.analyzeSignatures();
-        try self.index();
-        try self.stores();
-        try self.prepare();
-        try @import("project/constraints.zig").Solver.runSeed(self);
-
-        for (self.prepared.?.modules, 0..) |*module, row| {
-            if (module.deferred_shortcut) try self.completeShortcut(row);
-        }
-
-        self.publish();
-    }
-
     fn modules(self: *Derivation) Error![]const []const u8 {
         const options = self.options;
         const allocator = self.allocator;
@@ -400,7 +360,7 @@ pub const Derivation = struct {
             .prefetched = &self.prefetched,
             .scratch_allocator = self.backing,
             .registered_paths = &self.paths,
-            .retain_source_dependencies = generated and options.history != null,
+            .retain_source_dependencies = options.history != null,
         }, options.exports);
 
         if (result.value == .diagnostic) return self.fail(result.value.diagnostic);
@@ -487,8 +447,7 @@ pub const Derivation = struct {
         }
 
         self.prepared = result.loaded;
-
-        if (comptime generated) self.shortcuts = zx.memory.borrowReadColumn(bool, "deferred_shortcut", result.loaded.modules);
+        self.shortcuts = zx.memory.borrowReadColumn(bool, "deferred_shortcut", result.loaded.modules);
     }
     fn completeShortcut(self: *Derivation, row: usize) std.mem.Allocator.Error!void {
         const shorthand = @import("project/flow.zig").Shorthand;

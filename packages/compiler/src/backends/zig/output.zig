@@ -1,33 +1,17 @@
 const std = @import("std");
 const zx = @import("zx");
-const Ledger = @This();
-pub const available = @import("parser_options").generated_parser;
-pub const inventory = assembly.Inventory;
-pub const ManifestEntries = struct { paths: []const []const u8, hashes: []const u64 };
-
-pub const Input = struct {
-    paths: []const []const u8,
-    hashes: []const u64,
-    previous_paths: []const []const u8,
-    previous_hashes: []const u64,
-    present: bool,
-};
-
-pub const Selection = struct { changed: []const u32, aligned: bool };
 
 pub const tree = struct {
     const Bundle = @import("library.zig").Bundle;
 
-    pub fn write(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocator, output: []const u8, bundle: Bundle, partitions: u32) !void {
+    pub fn write(io: std.Io, allocator: std.mem.Allocator, output: []const u8, bundle: Bundle, partitions: u32) !void {
         var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer scratch.deinit();
 
-        const files = if (comptime available)
-            try generated(scratch.allocator(), &bundle, partitions)
-        else
-            try seed(io, allocator, workspace, scratch.allocator(), &bundle, partitions);
-        try Mirror.write(io, allocator, workspace, output, files);
+        const files = try generated(scratch.allocator(), &bundle, partitions);
+
+        try Mirror.write(io, allocator, output, files);
     }
 
     fn generated(scratch: std.mem.Allocator, bundle: *const Bundle, partitions: u32) !Mirror.Sections {
@@ -71,135 +55,17 @@ pub const tree = struct {
             .functions = zx.columns.slice(Mirror.FileRows, published.functions),
         };
     }
-    fn seed(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocator, scratch: std.mem.Allocator, bundle: *const Bundle, partitions: u32) !Mirror.Files {
-        const genz = @import("genz");
-        const printer = @import("partition_seed.zig");
-        const prepared = try assembly.prepareSeed(allocator, bundle, partitions != 0);
-        const slots = prepared.sections;
-
-        for (bundle.public_modules, prepared.files[slots.adapters..slots.support]) |module, *file| {
-            file.source = try genz.host.bootstrapReexports(allocator, workspace, .{
-                .member = module.name,
-                .value_entry = module.value_entry,
-                .state_entry = module.state_entry,
-                .allocator_entry = module.allocator_entry,
-                .pending_entry = module.pending_entry,
-                .constant_only = module.constant_only,
-            });
-        }
-
-        if (partitions != 0) {
-            const modules = try inventory.originals(allocator, scratch, prepared.functions, prepared.files[slots.originals..slots.original_root]);
-            prepared.files[slots.original_root].source = try printer.root(allocator, modules, false);
-        }
-
-        prepared.files[slots.root].source = try printer.root(allocator, prepared.modules, partitions != 0);
-
-        return .{
-            .head = prepared.files,
-            .functions = if (partitions != 0)
-                try @import("partition/build_seed.zig").plan(io, allocator, workspace, prepared.functions, prepared.files[slots.support..slots.signatures], partitions)
-            else
-                prepared.functions,
-        };
-    }
-};
-
-pub const assembly = struct {
-    const File = Partition.File;
-    const Module = Partition.Module;
-    const Bundle = @import("library.zig").Bundle;
-    const seed = @import("output/assembly_seed.zig");
-    pub const hash_batch = seed.hash_batch;
-    pub const Counts = struct { public_count: usize, support_count: usize, function_count: usize, partitioned: bool };
-
-    pub const Sections = struct {
-        adapters: usize,
-        support: usize,
-        public_files: usize,
-        signatures: usize,
-        originals: usize,
-        original_root: usize,
-        root: usize,
-        length: usize,
-    };
-    pub const Assembly = struct {
-        files: []File,
-        modules: []Module,
-        functions: []File,
-        sections: Sections,
-    };
-
-    fn prepareSeed(allocator: std.mem.Allocator, bundle: *const Bundle, partitioned: bool) !Assembly {
-        const public_count = bundle.public_modules.len;
-        const groups = try Inventory.seedGroup(allocator, bundle.modules);
-        const counts: Counts = .{ .public_count = public_count, .support_count = groups.support.len, .function_count = groups.functions.len, .partitioned = partitioned };
-        const sections = seed.positions(counts);
-
-        const prepared: Assembly = .{
-            .files = try allocator.alloc(File, sections.length),
-            .modules = try allocator.alloc(Module, public_count),
-            .functions = groups.functions,
-            .sections = sections,
-        };
-
-        try seed.fill(allocator, bundle, groups.support, prepared, partitioned);
-
-        return prepared;
-    }
-    pub const Inventory = struct {
-        const ModuleFile = @import("modules.zig").File;
-        const Groups = struct { functions: []File, support: []File };
-
-        fn seedGroup(allocator: std.mem.Allocator, modules: []const ModuleFile) !Groups {
-            const files = try allocator.alloc(File, modules.len);
-            const prefix = "zxc_module_";
-            var count: usize = 0;
-
-            for (modules) |module| count += @intFromBool(std.mem.startsWith(u8, module.name, prefix));
-
-            var function: usize = 0;
-            var support = count;
-
-            for (modules) |module| {
-                const file: File = .{ .path = module.name, .source = module.source };
-
-                if (std.mem.startsWith(u8, module.name, prefix)) {
-                    files[function] = file;
-
-                    function += 1;
-                } else {
-                    files[support] = file;
-                    support += 1;
-                }
-            }
-
-            return .{ .functions = files[0..count], .support = files[count..] };
-        }
-        fn originals(allocator: std.mem.Allocator, workspace: std.mem.Allocator, functions: []const File, files: []File) ![]Module {
-            const modules = try workspace.alloc(Module, functions.len);
-
-            for (functions, files, modules) |function, *file, *module| {
-                module.* = .{ .name = std.fs.path.stem(function.path), .file = function.path };
-                file.* = .{ .path = try std.fs.path.join(allocator, &.{ "original", function.path }), .source = function.source };
-            }
-
-            return modules;
-        }
-    };
 };
 
 const Mirror = struct {
     const parallel = Workers;
     const File = Partition.File;
-    const seed = @import("output_seed.zig");
     const manifest_name = ".zxc-files";
-    const stamp_name = @import("../../inputs/generation.zig").stamp_name;
-    const Sections = if (Ledger.available) std.meta.Child(@FieldType(std.meta.Child(@import("generated_bootstrap_mirror").Input), "sections")) else Files;
+    const Sections = std.meta.Child(@FieldType(std.meta.Child(@import("generated_bootstrap_mirror").Input), "sections"));
     const FileRows = @FieldType(Sections, "head");
 
     /// Publishes a generated tree while preserving unchanged files and their timestamps.
-    pub fn write(io: std.Io, allocator: std.mem.Allocator, workspace: std.mem.Allocator, output: []const u8, files: Sections) !void {
+    pub fn write(io: std.Io, allocator: std.mem.Allocator, output: []const u8, files: Sections) !void {
         const cwd = std.Io.Dir.cwd();
 
         try cwd.createDirPath(io, output);
@@ -210,49 +76,20 @@ const Mirror = struct {
 
         const text = try recorded(io, allocator, directory);
 
-        var frame: Frame = .{
+        const frame: Frame = .{
             .io = io,
-            .allocator = allocator,
-            .workspace = workspace,
             .directory = directory,
             .files = files,
         };
 
-        defer frame.deinit();
-
-        if (comptime Ledger.available) return frame.publish(text);
-
-        const previous = if (text) |source| try seed.readManifest(allocator, source) else null;
-
-        try remove(io, directory, manifest_name);
-        try frame.hash();
-
-        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-
-        defer scratch.deinit();
-
-        const selected = try frame.compare(scratch.allocator(), previous);
-        var manifest = std.Io.Writer.Allocating.init(allocator);
-
-        defer manifest.deinit();
-
-        try manifest.writer.ensureUnusedCapacity(frame.hashing.paths.len * 64);
-        try seed.writeManifest(&manifest.writer, frame.hashing.paths, frame.hashing.hashes);
-        if (selected.changed.len != 0) try frame.parentsSeed(selected.changed);
-        try frame.writeChanged(selected.changed);
-        if (!selected.aligned) try frame.trimSeed(previous);
-        try frame.commit(manifest.written());
+        return frame.publish(text);
     }
 
     const Frame = struct {
         io: std.Io,
-        allocator: std.mem.Allocator,
-        workspace: std.mem.Allocator,
         directory: std.Io.Dir,
         files: Sections,
-        arenas: ?parallel.Arenas = null,
-        hashing: Hashing = undefined,
-        fn publish(self: *Frame, previous: ?[]const u8) !void {
+        fn publish(self: *const Frame, previous: ?[]const u8) !void {
             var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
             defer scratch.deinit();
@@ -323,83 +160,7 @@ const Mirror = struct {
 
             return files.items;
         }
-        fn deinit(self: *Frame) void {
-            if (self.arenas) |arenas| arenas.deinit();
-        }
-        fn hash(self: *Frame) !void {
-            const count = self.files.head.len + self.files.functions.len;
-            const arenas = try parallel.Arenas.init(self.io, self.allocator, count);
-
-            self.arenas = arenas;
-
-            self.hashing = .{
-                .files = if (Ledger.available) {} else self.files,
-                .paths = try self.allocator.alloc([]const u8, count),
-                .hashes = try self.allocator.alloc(u64, count),
-            };
-
-            try parallel.each(arenas, blocks(self.files.head) + blocks(self.files.functions), &self.hashing);
-        }
-        fn compare(self: *const Frame, allocator: std.mem.Allocator, previous: ?ManifestEntries) !Selection {
-            return seed.changes(allocator, .{
-                .paths = self.hashing.paths,
-                .hashes = self.hashing.hashes,
-                .previous_paths = if (previous) |known| known.paths else &.{},
-                .previous_hashes = if (previous) |known| known.hashes else &.{},
-                .present = previous != null,
-            });
-        }
-        fn parentsSeed(self: *Frame, changed: []const u32) !void {
-            var temporary = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-
-            defer temporary.deinit();
-
-            const folders = try seed.parents(temporary.allocator(), self.hashing.paths, changed);
-
-            for (folders) |folder| try self.directory.createDirPath(self.io, folder);
-        }
-        fn writeChanged(self: *Frame, changed: []const u32) !void {
-            const output: Writer = .{ .io = self.io, .directory = self.directory };
-
-            return parallel.each(self.arenas.?, changed.len, &SeedWriting{ .output = output, .files = self.files, .changed = changed });
-        }
-        fn trimSeed(self: *Frame, previous: ?ManifestEntries) !void {
-            var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-
-            defer scratch.deinit();
-
-            const temporary = scratch.allocator();
-            const wanted = try @import("output_seed.zig").wanted(temporary, self.hashing.paths);
-
-            if (previous) |known| {
-                var rows: std.ArrayList(u32) = .empty;
-
-                for (known.paths, 0..) |path, row| {
-                    if (!wanted.contains(path)) try rows.append(temporary, @intCast(row));
-                }
-
-                for (rows.items) |row| try remove(self.io, self.directory, known.paths[row]);
-
-                return;
-            }
-
-            var walker = try self.directory.walk(self.allocator);
-            var stale: std.ArrayList([]const u8) = .empty;
-
-            defer walker.deinit();
-
-            while (try walker.next(self.io)) |entry| {
-                if (entry.kind != .file or std.mem.eql(u8, entry.path, stamp_name) or wanted.contains(entry.path)) continue;
-                try stale.append(self.allocator, try self.allocator.dupe(u8, entry.path));
-            }
-
-            for (stale.items) |path| try remove(self.io, self.directory, path);
-        }
-        fn commit(self: *Frame, manifest: []const u8) !void {
-            try self.directory.writeFile(self.io, .{ .sub_path = manifest_name, .data = manifest });
-        }
     };
-
     fn generationFailure(err: anyerror) anyerror {
         return switch (err) {
             error.IntegerOverflow, error.Overflow => error.OutOfMemory,
@@ -415,57 +176,12 @@ const Mirror = struct {
         }
     };
     const Writing = struct {
-        files: if (Ledger.available) @FieldType(std.meta.Child(@import("generated_bootstrap_mirror").Output), "files") else void,
+        files: @FieldType(std.meta.Child(@import("generated_bootstrap_mirror").Output), "files"),
         output: Writer,
         fn step(self: *const Writing, _: std.mem.Allocator, row: usize) !void {
             const file = self.files[row];
 
             try self.output.write(file.path, file.source);
-        }
-    };
-    const SeedWriting = struct {
-        output: Writer,
-        files: Files,
-        changed: []const u32,
-        pub fn step(self: *const SeedWriting, _: std.mem.Allocator, index: usize) !void {
-            const file = self.files.at(self.changed[index]);
-
-            try self.output.write(file.path, file.source);
-        }
-    };
-    pub const Files = struct {
-        head: []const File,
-        functions: []const File,
-        inline fn at(self: Files, index: usize) File {
-            return if (index < self.head.len) self.head[index] else self.functions[index - self.head.len];
-        }
-    };
-    fn blocks(files: []const File) usize {
-        return std.math.divCeil(usize, files.len, Ledger.assembly.hash_batch) catch unreachable;
-    }
-
-    /// Projects the paths and hashes from each section in batches, without merging the sections.
-    const Hashing = struct {
-        files: if (Ledger.available) void else Files,
-        paths: [][]const u8,
-        hashes: []u64,
-        pub fn step(self: *const Hashing, _: std.mem.Allocator, index: usize) !void {
-            const head_blocks = blocks(self.files.head);
-
-            if (index < head_blocks) {
-                self.mark(self.files.head, 0, index);
-            } else {
-                self.mark(self.files.functions, self.files.head.len, index - head_blocks);
-            }
-        }
-        fn mark(self: *const Hashing, files: []const File, output: usize, index: usize) void {
-            const start = index * Ledger.assembly.hash_batch;
-            const end = @min(start + Ledger.assembly.hash_batch, files.len);
-
-            for (files[start..end], self.paths[output + start .. output + end], self.hashes[output + start .. output + end]) |file, *path, *hash| {
-                path.* = file.path;
-                hash.* = zx.bytes.hash(0, file.source);
-            }
         }
     };
     fn recorded(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir) !?[]const u8 {
@@ -545,81 +261,15 @@ pub const Partition = struct {
     const genz = @import("genz");
     pub const groups = genz.zx.partition;
     pub const File = struct { path: []const u8, source: []const u8 };
-    pub const demand = @import("partition/demand_seed.zig");
     pub const Scanning = struct {
-        const generated = @import("parser_options").generated_parser;
-        pub const batch_size = 8;
-        const Index = zx.bytes.Map(u32);
-        const Self = @This();
-        pub const References = struct { callees: []const u32, variants: []const []const u8 };
         pub const Error = std.mem.Allocator.Error || error{ UnterminatedImport, UnsupportedFunctionReference, MissingFunctionFile };
-        pub const Columns = struct {
-            callees: [][]const u32,
-            variants: [][]const []const u8,
-            inline_names: ?[][]const []const u8 = null,
-            pub fn allocate(allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error!Columns {
-                const callees = try allocator.alloc([]const u32, count);
 
-                errdefer allocator.free(callees);
-
-                const variants = try allocator.alloc([]const []const u8, count);
-
-                errdefer allocator.free(variants);
-
-                return .{
-                    .callees = callees,
-                    .variants = variants,
-                    .inline_names = try allocator.alloc([]const []const u8, count),
-                };
-            }
-            pub fn range(self: Columns, first: usize, end: usize) Columns {
-                return .{
-                    .callees = self.callees[first..end],
-                    .variants = self.variants[first..end],
-                    .inline_names = if (self.inline_names) |names| names[first..end] else null,
-                };
-            }
-        };
-        index: Index,
-        pub fn init(allocator: std.mem.Allocator, paths: []const []const u8) Error!Self {
-            if (comptime !generated) {
-                var index: Index = .empty;
-
-                try index.ensureTotalCapacity(allocator, @intCast(paths.len));
-                for (paths, 0..) |path, position| index.putAssumeCapacity(path, @intCast(position));
-
-                return .{ .index = index };
-            }
-
-            @compileError("Native path indexing is only used by the seed compiler");
-        }
-        pub fn scanSeed(self: *const Self, allocator: std.mem.Allocator, files: anytype, output: Columns) Error!void {
-            if (comptime generated) @compileError("Partition scan seed cannot run in a generated compiler");
-
-            const seed = @import("partition/scanning_seed.zig");
-
-            for (files, output.callees, output.variants, 0..) |file, *callees, *variants, row| {
-                const reference = try seed.references(allocator, file.source, &self.index);
-
-                callees.* = reference.callees;
-                variants.* = reference.variants;
-
-                if (output.inline_names) |names| names[row] = try seed.inlineNames(allocator, file.source);
-            }
-        }
         pub fn valid(status: anytype) Error!void {
             return switch (status) {
                 .Valid => {},
                 .UnterminatedImport => error.UnterminatedImport,
                 .UnsupportedFunctionReference => error.UnsupportedFunctionReference,
                 .MissingFunctionFile => error.MissingFunctionFile,
-            };
-        }
-
-        pub fn failure(err: anyerror) Error {
-            return switch (err) {
-                error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-                else => @panic("invalid partition scan input"),
             };
         }
     };

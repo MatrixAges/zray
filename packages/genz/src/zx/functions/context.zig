@@ -1,53 +1,28 @@
 const std = @import("std");
 const Lower = @import("../lower.zig");
 const failure = @import("../construction/publication.zig").failure;
-const generated = @import("genz_options").generated_analysis;
 const allocating = @import("generated_function_context_reserve");
 const ResetForm = enum { Body, Adapter, StateView };
 
 pub inline fn reset(self: *Lower, comptime form: ResetForm) void {
     self.reference_storage = .empty;
 
-    if (generated) {
-        const entry = @import("generated_function_context_reset");
+    const entry = @import("generated_function_context_reset");
 
-        const plan = comptime blk: {
-            var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    const plan = comptime blk: {
+        var fixed = std.heap.FixedBufferAllocator.init(&.{});
 
-            break :blk entry.executeValue(fixed.allocator(), @fromBackingInt(@backingInt(form))) catch unreachable;
-        };
+        break :blk entry.executeValue(fixed.allocator(), @fromBackingInt(@backingInt(form))) catch unreachable;
+    };
 
-        inline for (@typeInfo(std.meta.Child(entry.Output)).@"struct".field_names) |field| {
-            if (comptime @field(plan, field)) @field(self, field) = if (comptime @typeInfo(@FieldType(Lower, field)) == .optional) null else comptime std.mem.eql(u8, field, "allows_allocation");
-        }
-    } else {
-        if (form == .StateView) return;
-
-        if (form == .Body) {
-            self.projected_symbols = null;
-            self.input_aliases = null;
-        }
-
-        self.uses_allocator = false;
-        self.uses_context = false;
-        self.uses_io = false;
-        self.uses_process = false;
-
-        if (form == .Adapter) self.allows_allocation = true;
+    inline for (@typeInfo(std.meta.Child(entry.Output)).@"struct".field_names) |field| {
+        if (comptime @field(plan, field)) @field(self, field) = if (comptime @typeInfo(@FieldType(Lower, field)) == .optional) null else comptime std.mem.eql(u8, field, "allows_allocation");
     }
 }
 
 pub fn reserve(self: *Lower) Lower.Error!void {
     const symbols = self.program.symbols.count();
     const expressions = self.program.expressions.count();
-
-    if (!generated) {
-        self.names = try self.allocator.alloc([]const u8, symbols);
-        self.used = try self.allocator.alloc(bool, symbols);
-        self.cache_reads = try self.allocator.alloc(u64, expressions);
-
-        return;
-    }
 
     return allocate(self, self.allocator, .Own, symbols, expressions);
 }
@@ -93,8 +68,6 @@ pub fn selectPlan(self: *Lower, id: @import("zx").ir.FunctionId) void {
 }
 
 pub fn prepare(self: *Lower, errors: ?[]const []const u8) Lower.Error!void {
-    if (!generated) return seed(self, errors);
-
     const entry = @import("generated_function_context_prepare");
 
     const input: std.meta.Child(entry.Input) = .{
@@ -111,23 +84,4 @@ pub fn prepare(self: *Lower, errors: ?[]const []const u8) Lower.Error!void {
     @memset(self.cache_reads, result.read_fill);
 
     self.allows_allocation = result.allows_allocation;
-}
-
-fn seed(self: *Lower, errors: ?[]const []const u8) Lower.Error!void {
-    self.allows_allocation = allowsAllocation(errors);
-
-    for (self.names, 0..) |*name, index| name.* = if (index == 0) "in" else try std.fmt.allocPrint(self.allocator, "value_{d}", .{index});
-
-    @memset(self.used, false);
-    @memset(self.cache_reads, 0);
-}
-
-pub fn allowsAllocation(errors: ?[]const []const u8) bool {
-    const names = errors orelse return true;
-
-    for (names) |name| {
-        if (std.mem.eql(u8, name, "OutOfMemory")) return true;
-    }
-
-    return false;
 }

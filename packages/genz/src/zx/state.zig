@@ -1,6 +1,5 @@
 const std = @import("std");
 const zx = @import("zx");
-pub const generated = @import("genz_options").generated_analysis;
 pub const Requirements = struct { io: bool = false, process: bool = false };
 pub const Object = struct { independent: bool = false, module_name: []const u8, writable: bool };
 
@@ -23,21 +22,7 @@ pub fn renderStorage(allocator: std.mem.Allocator, objects: []const Object) std.
 }
 
 fn renderConfigured(allocator: std.mem.Allocator, objects: []const Object, requirements: Requirements, execute: bool) std.mem.Allocator.Error![]u8 {
-    if (generated) return renderColumns(allocator, ObjectColumns.fromRows(objects), requirements, execute);
-
-    var arena = std.heap.ArenaAllocator.init(allocator);
-
-    defer arena.deinit();
-
-    const temporary = arena.allocator();
-    const builder = try @import("../builder.zig").init(temporary);
-    var declarations: std.ArrayList(@import("../node.zig").Declaration) = .empty;
-
-    try @import("state/storage_seed.zig").lower(builder, &declarations, objects);
-    try @import("state/lifecycle_seed.zig").lower(builder, &declarations, objects);
-    try @import("state/request_seed.zig").lower(builder, &declarations, objects, requirements, execute);
-
-    return @import("../render.zig").render(allocator, builder.nodes, declarations.items);
+    return renderColumns(allocator, ObjectColumns.fromRows(objects), requirements, execute);
 }
 
 pub fn renderColumns(allocator: std.mem.Allocator, objects: ObjectColumns, requirements: Requirements, execute: bool) std.mem.Allocator.Error![]u8 {

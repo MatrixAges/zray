@@ -5,13 +5,12 @@ const lowering_declarations = "analysis/expressions/evaluate/";
 
 pub const Sources = struct { partition_tool: std.Build.LazyPath, standard_abi: std.Build.LazyPath, main: std.Build.LazyPath, collections: std.Build.LazyPath, growth: std.Build.LazyPath, execution: std.Build.LazyPath, host: std.Build.LazyPath };
 
-pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []const u8, partitions: u32, executable: *std.Build.Step.Compile) Sources {
+pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []const u8, partitions: u32, executable: ?std.Build.LazyPath) Sources {
     const target = b.graph.host;
     // Debug iteration reruns the generator on every source edit, so it runs unchecked there: ReleaseFast cuts a
     // cached run by about a third and compiles as quickly as ReleaseSafe. Other modes keep the requested checks.
     const generator_optimize: std.builtin.OptimizeMode = if (optimize == .debug) .fast else optimize;
     const core_dependency = b.dependency("core", .{ .target = target, .optimize = generator_optimize });
-    const lint_dependency = b.dependency("lint", .{ .target = target, .optimize = generator_optimize, .seed = true });
     const standard = generatorRun(b, executable, stage0);
 
     standard.addArg("--standard-abi");
@@ -21,11 +20,12 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
 
     b.addNamedLazyPath("abi_alias_type", genz_dependency.path("src/analysis/abi/view/alias.zx"));
 
-    const roots = [_]std.Build.LazyPath{ b.path("src"), lint_dependency.path("src"), core_dependency.path("src"), genz_dependency.path("src") };
+    const roots = [_]std.Build.LazyPath{ b.path("src"), b.path("../lint/src"), core_dependency.path("src"), genz_dependency.path("src") };
+    const lint_root = b.root.resolvePosix(b.allocator, "../lint/src") catch @panic("out of memory");
 
     const directories = [_][]const u8{
         b.root.joinString(b.allocator, "src") catch @panic("out of memory"),
-        lint_dependency.builder.root.joinString(b.allocator, "src") catch @panic("out of memory"),
+        lint_root.joinString(b.allocator, "") catch @panic("out of memory"),
         core_dependency.builder.root.joinString(b.allocator, "src") catch @panic("out of memory"),
         genz_dependency.builder.root.joinString(b.allocator, "src") catch @panic("out of memory"),
     };
@@ -82,7 +82,7 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
         .resolve_members = true,
     };
 
-    const main_interfaces = interfaces ++ [_]manifest.Interface{ hardware_graph_interface };
+    const main_interfaces = interfaces ++ [_]manifest.Interface{hardware_graph_interface};
 
     const execution_interfaces = interfaces ++ [_]manifest.Interface{
         .{ .path = b.fmt("{s}lowering.d.zx", .{lowering_prefix}), .module = "lowering_host", .resolve_members = true },
@@ -92,7 +92,7 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
     };
 
     // Each entry set runs as its own step, so builds only generate the entries they need.
-    for ([_]entries.Set{ .main, .constant_seed, .snapshot_seed, .partition_seed, .collections, .growth, .execution, .host }) |set| {
+    for ([_]entries.Set{ .main, .collections, .growth, .execution, .host }) |set| {
         const run = generatorRun(b, executable, stage0);
 
         const project = manifest.Project{
@@ -215,30 +215,16 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
         // paths and contents and Zig reuses their objects; the generator itself skips work when inputs match.
         if (set == .main and partitions != 0) {
             run.addArgs(&.{ "--partitions", b.fmt("{d}", .{partitions}) });
+
             run.has_side_effects = true;
         }
 
-        if (set == .constant_seed) {
-            const install = b.addInstallDirectory(.{ .source_dir = directory, .install_dir = .prefix, .install_subdir = "bootstrap/constants" });
-
-            b.step("bootstrap-constant-seed", "Generate the initial constant evaluator snapshot from RX and ZX").dependOn(&install.step);
-        } else if (set == .snapshot_seed) {
-            const install = b.addInstallDirectory(.{ .source_dir = directory, .install_dir = .prefix, .install_subdir = "bootstrap/input_snapshot" });
-
-            b.step("bootstrap-input-snapshot", "Generate the initial input snapshot predicate from RX and ZX").dependOn(&install.step);
-        } else if (set == .partition_seed) {
-            const install = b.addInstallDirectory(.{ .source_dir = directory, .install_dir = .prefix, .install_subdir = "bootstrap/partition" });
-
-            b.step("bootstrap-partition-seed", "Generate the initial partition planner from RX and ZX").dependOn(&install.step);
-        } else {
-            switch (set) {
-                .main => sources.main = directory,
-                .collections => sources.collections = directory,
-                .growth => sources.growth = directory,
-                .execution => sources.execution = directory,
-                .host => sources.host = directory,
-                .constant_seed, .snapshot_seed, .partition_seed => unreachable,
-            }
+        switch (set) {
+            .main => sources.main = directory,
+            .collections => sources.collections = directory,
+            .growth => sources.growth = directory,
+            .execution => sources.execution = directory,
+            .host => sources.host = directory,
         }
     }
 
@@ -249,8 +235,14 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
     return sources;
 }
 
-fn generatorRun(b: *std.Build, seed: *std.Build.Step.Compile, stage0: []const u8) *std.Build.Step.Run {
-    if (stage0.len == 0) return b.addRunArtifact(seed);
+fn generatorRun(b: *std.Build, seed: ?std.Build.LazyPath, stage0: []const u8) *std.Build.Step.Run {
+    if (stage0.len == 0) {
+        const run = std.Build.Step.Run.create(b, "seed generate");
+
+        run.addFileArg(seed.?);
+
+        return run;
+    }
 
     const run = b.addSystemCommand(&.{stage0});
 
@@ -570,7 +562,6 @@ pub fn modules(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
             .growth => source.growth,
             .execution => source.execution,
             .host => source.host,
-            else => unreachable,
         };
 
         const generated = switch (metadata.set) {
@@ -579,7 +570,6 @@ pub fn modules(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
             .growth => natives.growth,
             .execution => natives.execution,
             .host => host,
-            else => unreachable,
         };
 
         const module = b.createModule(.{

@@ -55,12 +55,6 @@ pub fn statementSequence(self: Self, scratch: std.mem.Allocator) @import("node/b
     return .{ .storage = self.nodes, .scratch = scratch };
 }
 
-pub fn finishStatements(self: Self, output: anytype) std.mem.Allocator.Error!node.Block {
-    if (@TypeOf(output) == *@import("node/blocks.zig").Sequence) return output.finish(self.allocator);
-
-    return self.statements(output.items);
-}
-
 pub fn publishStatements(self: Self, columns: anytype) std.mem.Allocator.Error!node.Block {
     const table = &self.nodes.statements;
     const first: u32 = @intCast(table.tags.items.len);

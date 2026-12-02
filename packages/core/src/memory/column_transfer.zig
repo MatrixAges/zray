@@ -7,14 +7,41 @@ const Destination = struct {
     allocator: *const std.mem.Allocator,
 };
 
+// Expose the existing length slot to callers that checkpoint and restore it.
+// This descriptor covers only a usize, whose address comes from the typed list.
+const LengthSlot = extern struct { items: extern struct { len: usize } };
+
+const StorageOps = struct {
+    grow: *const fn (*anyopaque, std.mem.Allocator, usize) std.mem.Allocator.Error!void,
+    tail: *const fn (*anyopaque) []u8,
+    fn of(comptime Storage: type) *const StorageOps {
+        const Typed = struct {
+            fn grow(context: *anyopaque, allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error!void {
+                const list: *Storage = @ptrCast(@alignCast(context));
+
+                return list.ensureUnusedCapacity(allocator, count);
+            }
+            fn tail(context: *anyopaque) []u8 {
+                const list: *Storage = @ptrCast(@alignCast(context));
+
+                return std.mem.sliceAsBytes(list.unusedCapacitySlice());
+            }
+        };
+
+        return &.{ .grow = Typed.grow, .tail = Typed.tail };
+    }
+};
+
 pub const Column = struct {
-    source: [*]const u8,
+    source: Bytes,
     source_count: usize,
-    storage: *std.ArrayList(u8),
+    storage: *LengthSlot,
+    list: *anyopaque,
+    capacity: *const usize,
+    ops: *const StorageOps,
     width: usize,
     stride: u32 = 0,
     kind: Kind,
-    grow: *const fn (*anyopaque, std.mem.Allocator, usize) bool,
     fn describe(self: *const Column, comptime View: type, destination: *const Destination) View {
         return .{
             .target = std.mem.asBytes(destination),
@@ -25,18 +52,17 @@ pub const Column = struct {
             },
             .stride = self.stride,
             .width = self.width,
-            .text_lists = if (self.kind == .texts) @as([*]const []const Bytes, @ptrCast(@alignCast(self.source)))[0..self.source_count] else null,
-            .optional_text_lists = if (self.kind == .optional_texts) @as([*]const ?[]const Bytes, @ptrCast(@alignCast(self.source)))[0..self.source_count] else null,
+            .text_lists = if (self.kind == .texts) @alignCast(std.mem.bytesAsSlice([]const Bytes, self.source)) else null,
+            .optional_text_lists = if (self.kind == .optional_texts) @alignCast(std.mem.bytesAsSlice(?[]const Bytes, self.source)) else null,
         };
     }
     pub fn reserve(self: Column, allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error!usize {
-        if (count > self.storage.capacity - self.storage.items.len) {
-            if (!self.grow(self.storage, allocator, count)) return error.OutOfMemory;
+        if (count > self.capacity.* - self.storage.items.len) {
+            try self.ops.grow(self.list, allocator, count);
         }
 
         return self.storage.items.len;
     }
-
     pub fn appendBorrowed(self: Column, first: usize, count: usize) void {
         self.copyAt(first * self.width, 0, count);
 
@@ -46,13 +72,16 @@ pub const Column = struct {
     fn copyAt(self: Column, offset: usize, row: usize, count: usize) void {
         if (self.width == 0 or count == 0) return;
 
-        const target = self.storage.items.ptr + (self.storage.items.len + row) * self.width;
+        const target = self.tail()[row * self.width ..];
         const length = count * self.width;
 
         @memcpy(target[0..length], self.source[offset..][0..length]);
     }
     pub fn sourceLength(self: Column) ?u64 {
         return if (self.width != 0 and self.kind != .repeated) self.source_count else null;
+    }
+    fn tail(self: Column) []u8 {
+        return self.ops.tail(self.list);
     }
 };
 
@@ -62,20 +91,14 @@ pub fn bind(target: anytype, source: anytype, comptime copy_payloads: bool, comp
     const Value = std.meta.Elem(@TypeOf(target.items));
 
     return .{
-        .source = @ptrCast(source.ptr),
+        .source = std.mem.sliceAsBytes(source),
         .source_count = source.len,
-        .storage = erase(target),
+        .storage = std.mem.bytesAsValue(LengthSlot, std.mem.asBytes(&target.items.len)),
+        .list = target,
+        .capacity = &target.capacity,
+        .ops = StorageOps.of(std.meta.Child(@TypeOf(target))),
         .width = @sizeOf(Value),
         .kind = comptime kind(Value, copy_payloads, borrow_text),
-        .grow = struct {
-            fn ensure(storage: *anyopaque, allocator: std.mem.Allocator, additional: usize) bool {
-                const column: *std.ArrayList(Value) = @ptrCast(@alignCast(storage));
-
-                column.ensureUnusedCapacity(allocator, additional) catch return false;
-
-                return true;
-            }
-        }.ensure,
     };
 }
 
@@ -87,8 +110,9 @@ pub fn borrowRowField(target: anytype, comptime name: []const u8, rows: anytype)
     comptime std.debug.assert(@sizeOf(Field) == @sizeOf(Value) and @alignOf(Field) == @alignOf(Value));
 
     var column = bind(target, @as([]const Value, &.{}), false, true);
-    const bytes: [*]const u8 = @ptrCast(rows.ptr);
-    column.source = if (rows.len == 0) bytes else bytes + @offsetOf(Row, name);
+    const bytes = std.mem.sliceAsBytes(rows);
+
+    column.source = if (rows.len == 0) bytes else bytes[@offsetOf(Row, name)..];
     column.source_count = rows.len;
     column.stride = @sizeOf(Row);
     column.kind = .strided;
@@ -98,8 +122,10 @@ pub fn borrowRowField(target: anytype, comptime name: []const u8, rows: anytype)
 
 pub fn repeat(target: anytype, value: anytype) Column {
     const Value = std.meta.Elem(@TypeOf(target.items));
-    var column = bind(target, @as(*const [1]Value, @ptrCast(value))[0..], false, false);
+    var column = bind(target, @as([]const Value, &.{}), false, false);
 
+    column.source = std.mem.asBytes(value);
+    column.source_count = 1;
     column.kind = .repeated;
 
     return column;
@@ -200,20 +226,20 @@ pub inline fn copyRange(target: Bytes, offset: u64, row: u64, count: u64) void {
 pub fn retainItem(target: Bytes, from: u64, to: u64, texts: ?[]const Bytes) bool {
     const bound = destinationFrom(target);
     const column = bound.column;
-    const row = column.storage.items.len + @as(usize, @intCast(to));
+    const row: usize = @intCast(to);
     const allocator = bound.allocator.*;
 
     switch (column.kind) {
         .value, .strided, .repeated => unreachable,
         inline else => |format| {
             const payload = Payload(format);
-            const destination: [*]payload.Value = @ptrCast(@alignCast(column.storage.items.ptr));
+            const destination = std.mem.bytesAsSlice(payload.Value, column.tail());
 
             destination[row] = switch (format) {
                 .texts => clone(allocator, texts.?, false) catch return false,
                 .optional_texts => clone(allocator, texts, false) catch return false,
                 else => item: {
-                    const source: [*]const payload.Value = @ptrCast(@alignCast(column.source));
+                    const source = std.mem.bytesAsSlice(payload.Value, column.source);
 
                     break :item clone(allocator, source[@intCast(from)], payload.borrow_text) catch return false;
                 },
@@ -232,9 +258,9 @@ pub fn releaseItem(target: Bytes, row: u64) void {
         .value, .strided, .repeated => unreachable,
         inline else => |format| {
             const payload = Payload(format);
-            const destination: [*]const payload.Value = @ptrCast(@alignCast(column.storage.items.ptr));
+            const destination = std.mem.bytesAsSlice(payload.Value, column.tail());
 
-            release(bound.allocator.*, destination[column.storage.items.len + @as(usize, @intCast(row))], payload.borrow_text);
+            release(bound.allocator.*, destination[@intCast(row)], payload.borrow_text);
         },
     }
 }
@@ -293,9 +319,8 @@ fn discardColumns(allocator: std.mem.Allocator, columns: []const Column, count: 
 }
 
 fn cloneRange(comptime Value: type, comptime borrow_text: bool, allocator: std.mem.Allocator, column: Column, first: usize, count: usize) std.mem.Allocator.Error!void {
-    const source: [*]const Value = @ptrCast(@alignCast(column.source));
-    const target: [*]Value = @ptrCast(@alignCast(column.storage.items.ptr));
-    const tail = target[column.storage.items.len..][0..count];
+    const source = std.mem.bytesAsSlice(Value, column.source);
+    const tail = std.mem.bytesAsSlice(Value, column.tail())[0..count];
     var copied: usize = 0;
 
     errdefer for (tail[0..copied]) |value| release(allocator, value, borrow_text);
@@ -307,9 +332,9 @@ fn cloneRange(comptime Value: type, comptime borrow_text: bool, allocator: std.m
 }
 
 fn releaseRange(comptime Value: type, comptime borrow_text: bool, allocator: std.mem.Allocator, column: Column, count: usize) void {
-    const target: [*]const Value = @ptrCast(@alignCast(column.storage.items.ptr));
+    const tail = std.mem.bytesAsSlice(Value, column.tail());
 
-    for (target[column.storage.items.len..][0..count]) |value| release(allocator, value, borrow_text);
+    for (tail[0..count]) |value| release(allocator, value, borrow_text);
 }
 
 fn clone(allocator: std.mem.Allocator, value: anytype, comptime borrow_text: bool) std.mem.Allocator.Error!@TypeOf(value) {
@@ -354,19 +379,6 @@ fn release(allocator: std.mem.Allocator, value: anytype, comptime borrow_text: b
         },
         else => unreachable,
     }
-}
-
-inline fn erase(target: anytype) *std.ArrayList(u8) {
-    comptime {
-        const Storage = std.meta.Child(@TypeOf(target));
-        const Erased = std.ArrayList(u8);
-
-        std.debug.assert(@sizeOf(Storage) == @sizeOf(Erased) and @alignOf(Storage) == @alignOf(Erased));
-        std.debug.assert(@offsetOf(Storage, "items") == @offsetOf(Erased, "items"));
-        std.debug.assert(@offsetOf(Storage, "capacity") == @offsetOf(Erased, "capacity"));
-    }
-
-    return @ptrCast(target);
 }
 
 pub fn borrowLengths(storage: anytype) [@typeInfo(std.meta.Child(@TypeOf(storage))).@"struct".field_names.len]*usize {

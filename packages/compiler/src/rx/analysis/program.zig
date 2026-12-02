@@ -93,7 +93,7 @@ fn lowerBody(builder: *Builder, contract: Options) Builder.Error!ir.ControlBody 
 
     const start = zx.Span{ .start = 0, .end = 0 };
 
-    if (@import("rx_options").generated_graph and plan.capture != null) {
+    if (plan.capture != null) {
         try publishCapture(builder, &writer, &cursor, plan.capture.?);
     } else {
         const input = try builder.symbol("$in", contract.input_type, start);
@@ -475,19 +475,13 @@ const Linker = struct {
         storage.payloads.items.len += count;
     }
 
-    const generated = @import("rx_options").generated_graph;
-
     /// Borrowed symbol names and string literals must live as long as the destination program.
     fn inlineValue(builder: *Builder, program: ir.Program, borrow_text: bool) Builder.Error!ir.ExprId {
         var buffer: [std.heap.page_size_min / 4]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, builder.linking_scratch.allocator());
         defer _ = builder.linking_scratch.reset(.retain_capacity);
 
-        if (comptime generated) {
-            return run(builder, &program, borrow_text, scratch.allocator());
-        }
-
-        return @import("program/linking/seed.zig").inlineValue(builder, program, borrow_text, scratch.allocator());
+        return run(builder, &program, borrow_text, scratch.allocator());
     }
     fn writeText(allocator: std.mem.Allocator, target: [][]const u8, text: anytype) std.mem.Allocator.Error!void {
         if (text.borrowed) {

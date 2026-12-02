@@ -38,54 +38,8 @@ pub fn bindingFacts(comptime Facts: type, source: @FieldType(Facts, "members"), 
     return .{ .members = source, .stores = zx.columns.slice(@FieldType(Facts, "stores"), stores), .void_type = @backingInt(Types.scalarId(.void)) };
 }
 
-pub fn ports(types: *Types, program: anytype) zx.Error!Ports {
-    const span = if (program.body) |body| body.span else zx.Span{ .start = 0, .end = 0 };
-
-    return .{
-        .input_type = if (program.body != null) try types.named(.{ .text = "Input", .span = span }) else Types.scalarId(.void),
-        .output_type = if (program.body != null) try types.named(.{ .text = "Output", .span = span }) else Types.scalarId(.void),
-    };
-}
-
-pub fn exports(types: *Types, view: anytype) zx.Error![]const ir.Export {
-    const declarations = view.declarations();
-    const result = try types.allocator.alloc(ir.Export, declarations.count());
-    var iterator = declarations.iterator();
-
-    for (result) |*item| {
-        const declaration = iterator.next().?;
-
-        item.* = .{
-            .name = try types.allocator.dupe(u8, declaration.name.text),
-            .type_id = try types.named(declaration.name),
-        };
-    }
-
-    return result;
-}
-
 pub fn resolveParsed(types: *Types, input: anytype, constants: []const ir.Constant) zx.Error!Result {
-    const Parsed = @import("../frontend/parse.zig").Parsed;
-
-    if (comptime @TypeOf(input) != Parsed or @import("parser_options").generated_parser) return Generated.analyze(types, input.source, input.output, constants);
-
-    types.declarations = input.ast.declarations;
-
-    try types.initialize();
-
-    return resolve(types, input.ast, @import("type_views").Native{ .items = input.ast.declarations }, constants);
-}
-
-pub fn resolve(types: *Types, program: anytype, view: anytype, constants: []const ir.Constant) zx.Error!Result {
-    const signature = try ports(types, program);
-
-    return .{
-        .ports = signature,
-        .exports = try exports(types, view),
-        .constant_exports = (try @import("../analysis/constants/declarations/seed.zig").apply(types, program.constants, constants)).exports,
-        .type_only = program.body == null,
-        .has_store = program.has_store,
-    };
+    return Generated.analyze(types, input.source, input.output, constants);
 }
 
 pub fn publish(project: *@import("project.zig").Project, frame: *const @import("project.zig").LoadFrame, signature: *Result) zx.Error!void {

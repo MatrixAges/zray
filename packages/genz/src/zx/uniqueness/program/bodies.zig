@@ -2,9 +2,6 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const Function = @import("../function.zig");
 const Growth = @import("../row_output.zig").Growth;
-const Memo = @import("../memo.zig");
-const Order = @import("../order/seed.zig");
-const Sites = @import("../sites/seed.zig");
 const Slots = @import("../slots.zig");
 const Summaries = @import("../summaries.zig");
 const Digest = @import("../trace.zig").Digest;
@@ -18,61 +15,19 @@ units: []Unit,
 pub fn init(allocator: std.mem.Allocator, program: *const ir.Program, callees: []const []const u32, identities: []const Digest) Error!Self {
     const units = try allocator.alloc(Unit, callees.len);
 
-    @memset(units, Unit.init(allocator));
+    @memset(units, .{});
 
     return .{ .program = program, .callees = callees, .identities = identities, .units = units };
 }
 
-pub fn state(self: *const Self, summaries: *const Summaries, index: usize) Memo.State {
-    const digest = if (self.identities.len != 0) self.identities[index] else @as(Digest, @splat(0));
-
-    return .{ .identity = digest, .index = index, .input = input(summaries, index), .callees = self.callees[index], .growth = &self.units[index].growth };
-}
-
-pub fn analyze(self: *const Self, allocator: std.mem.Allocator, lasting: std.mem.Allocator, slots: Slots, summaries: *Summaries, index: usize) Error!Function {
-    return self.units[index].analyze(allocator, lasting, View.at(self.program, index), slots, summaries);
-}
-
-fn input(summaries: *const Summaries, index: usize) []const @import("../summaries.zig").Level {
-    return if (index < summaries.input.len) summaries.input[index] else &.{};
-}
-
 pub const Unit = struct {
     passes: ?Function.PassesRef = null,
-    growth: Growth.Store,
-    pub fn init(allocator: std.mem.Allocator) Unit {
-        return .{ .growth = Growth.init(allocator) };
-    }
-
-    pub fn analyze(self: *Unit, allocator: std.mem.Allocator, lasting: std.mem.Allocator, view: View, slots: Slots, summaries: *Summaries) Error!Function {
-        const unit: Function.Unit = .{
-            .symbols = view.symbols,
-            .expressions = view.expressions,
-            .function = view.function,
-            .input = if (view.function) |index| input(summaries, index) else &.{},
-            .growth = &self.growth,
-        };
-
-        const passes = try self.facts(lasting, allocator, view, slots, summaries);
-
-        return Function.initialize(allocator, unit, passes, slots, summaries);
-    }
+    growth: Growth.Rows = .{},
     /// The owner outlives all later visits. Only the visiting thread or its claimed worker builds the facts.
     pub fn facts(self: *Unit, owner: std.mem.Allocator, workspace: std.mem.Allocator, view: View, slots: Slots, summaries: *const Summaries) Error!Function.PassesRef {
         if (self.passes) |passes| return passes;
 
-        const passes = if (@import("genz_options").generated_analysis)
-            try Prepared.build(owner, workspace, view, slots, summaries)
-        else seed: {
-            const kept = try owner.create(Function.Passes);
-
-            kept.order = try Order.create(owner, view.symbols.*, view.expressions.*, view.control.block());
-            kept.sites = try Sites.create(owner, &kept.order, slots, view.symbols.*, view.expressions.*, summaries);
-            kept.operations = try Function.collectOperations(owner, &kept.order, view.expressions.*);
-            kept.rows = try Function.readRows(owner, view.expressions.*);
-
-            break :seed kept;
-        };
+        const passes = try Prepared.build(owner, workspace, view, slots, summaries);
 
         self.passes = passes;
 

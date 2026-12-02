@@ -7,7 +7,6 @@ const Plan = @import("control/writer.zig").Plan;
 const Writer = @import("control/writer.zig");
 const Invocation = @import("statements/traversal/call.zig").Invocation;
 const inlineValue = @import("../program.zig").inlineValue;
-const generated = @import("rx_options").generated_graph;
 const Self = @This();
 pub const Error = Builder.Error;
 pub const lower = Traversal.emit;
@@ -64,59 +63,8 @@ pub fn restoreBindings(self: *const Self, count: usize) void {
     self.builder.bindings.shrinkRetainingCapacity(count);
 }
 
-pub fn call(self: *const Self, cursor: *Writer.Cursor, invocation: *const Module.Call) Error!void {
-    try self.publishCall(cursor, invocation, try self.invoke(cursor, invocation));
-}
-
-pub fn publishCall(self: *const Self, cursor: *Writer.Cursor, invocation: *const Module.Call, value: ir.ExprId) Error!void {
-    const builder = self.builder;
-
-    const name = invocation.out orelse {
-        self.writer.evaluate(cursor, value);
-
-        return;
-    };
-
-    const symbol = try builder.symbol(name, invocation.callee.output_type, builder.expressionSpan(value));
-
-    self.writer.constant(cursor, symbol, value);
-
-    try self.publishBinding(symbol);
-}
-
-fn invoke(self: *const Self, cursor: *Writer.Cursor, invocation: *const Module.Call) Error!ir.ExprId {
-    const count = self.builder.bindings.items.len;
-    var work: Invocation = .{ .call = invocation };
-
-    try self.bindGetters(cursor, invocation);
-
-    work.argument = if (invocation.input_omitted)
-        try self.unitArgument(invocation)
-
-    else
-        try self.evaluateArgument(invocation);
-
-    self.restoreBindings(count);
-
-    try work.resolveStores(self.builder);
-    try Invocation.Import.prepare(self.builder, invocation, &work.function);
-    if (work.function.addition != null) try work.function.appendTail(self.builder);
-    if (work.function.needs_initializers) try work.function.linkInitializers(self.builder, invocation);
-    if (work.function.addition != null) try work.function.appendEntry(self.builder, invocation);
-
-    return work.emit(self.builder);
-}
-
 pub fn evaluateArgument(self: *const Self, invocation: *const Module.Call) Error!ir.ExprId {
     return inlineValue(self.builder, invocation.argument, self.retain_metadata);
-}
-
-pub fn unitArgument(self: *const Self, invocation: *const Module.Call) Error!ir.ExprId {
-    return self.builder.seedExpression(.{
-        .type_id = @import("frontend").types.scalarId(.void),
-        .span = invocation.argument.symbols.at(0).span,
-        .value = .unit,
-    });
 }
 
 pub fn bindGetters(self: *const Self, cursor: *Writer.Cursor, invocation: *const Module.Call) Error!void {
@@ -125,35 +73,19 @@ pub fn bindGetters(self: *const Self, cursor: *Writer.Cursor, invocation: *const
     const location = invocation.argument.symbols.at(0).span;
 
     if (getters.len == 0) return;
-    if (comptime generated) return @import("../program.zig").StoreBindings.publishGetters(builder, self.writer, cursor, getters, location);
 
-    for (getters) |getter| {
-        const slot = try builder.seedStore(getter.readSlot());
-        const snapshot = try builder.seedExpression(.{ .type_id = getter.type_id, .span = location, .value = .{ .store_get = slot } });
-        const symbol = try builder.symbol(getter.name, getter.type_id, location);
-
-        self.writer.constant(cursor, symbol, snapshot);
-
-        try builder.bindings.append(builder.allocator, symbol);
-    }
+    return @import("../program.zig").StoreBindings.publishGetters(builder, self.writer, cursor, getters, location);
 }
 
 const Traversal = struct {
     const std = @import("std");
     const Statements = Self;
     const host_api = TraversalHost;
-    const rule = if (generated) @import("generated_rx_execute_statements") else void;
-    pub const Input = if (generated) std.meta.Child(rule.Input) else void;
-    const Output = if (generated) rule.Output else void;
+    const rule = @import("generated_rx_execute_statements");
+    pub const Input = std.meta.Child(rule.Input);
+    const Output = rule.Output;
 
     pub fn emit(self: *const Statements, allocator: std.mem.Allocator, root_writer: *Writer.Cursor) Statements.Error!zx.ir.BlockId {
-        if (comptime !generated) {
-            try @import("statements/traversal/seed.zig").lower(self, allocator, root_writer);
-            if (self.plan.implicit_return) self.writer.result(root_writer, null);
-
-            return self.writer.finishBlock(root_writer, self.plan.rows[self.plan.root()].tag, &self.plan.size);
-        }
-
         const Shape = std.meta.Child(@FieldType(Input, "shape"));
         const Steps = std.meta.Child(@FieldType(Shape, "steps"));
         const flow = self.flow;

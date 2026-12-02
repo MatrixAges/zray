@@ -64,33 +64,6 @@ pub const PartitionedModules = struct {
     }
 };
 
-pub fn partitionSeed(allocator: std.mem.Allocator, all: []const ModuleSource) !PartitionedModules {
-    var store_count: usize = 0;
-
-    for (all) |item| {
-        if (std.mem.endsWith(u8, item.path, ".store.rx")) store_count += 1;
-    }
-
-    if (store_count == 0) return .{ .modules = all, .stores = &.{} };
-
-    const regular = try allocator.alloc(ModuleSource, all.len - store_count);
-    const stores = try allocator.alloc(ModuleSource, store_count);
-    var regular_index: usize = 0;
-    var store_index: usize = 0;
-
-    for (all) |item| {
-        if (std.mem.endsWith(u8, item.path, ".store.rx")) {
-            stores[store_index] = item;
-            store_index += 1;
-        } else {
-            regular[regular_index] = item;
-            regular_index += 1;
-        }
-    }
-
-    return .{ .modules = regular, .stores = stores };
-}
-
 /// Generates the tree for `entries` into `output`, unless it is null, and returns its summary line. Parsed modules,
 /// cached sources and the previous analysis come from `resident`, which keeps them for later requests.
 pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inputs: Inputs) ![]const u8 {
@@ -191,7 +164,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         .store_initializers = contract.store_initializers,
     };
 
-    if (comptime compiler.zig.file_ledger.available) try library.publishInitializers(analyzed.arena.allocator(), analysis_allocator, try analysis.store.collectLibraryInitializers(analyzed.arena.allocator(), allocator, &contract));
+    try library.publishInitializers(analyzed.arena.allocator(), analysis_allocator, try analysis.store.collectLibraryInitializers(analyzed.arena.allocator(), allocator, &contract));
 
     library.arena = analyzed.arena;
 
@@ -237,7 +210,7 @@ fn emit(target: Target, library: *const compiler.library.Result, counts: Counts,
     const generated = cache.generated;
     const reused = cache.reused;
     const workspace = cache.allocator;
-    const bundle = try compiler.zig.emitLibraryFilesCachedConcurrentWith(workspace, resident.emissionAllocator(), library, cache, .{ .signatures = target.partitions != 0 and !compiler.zig.partition.groups.available });
+    const bundle = try compiler.zig.emitLibraryFilesCachedConcurrentWith(workspace, resident.emissionAllocator(), library, cache, .{ .signatures = false });
 
     if (one_shot_analysis) |analysis_arena| {
         released.?.* = true;
@@ -249,7 +222,7 @@ fn emit(target: Target, library: *const compiler.library.Result, counts: Counts,
 
     const emitted = std.Io.Timestamp.now(io, .awake);
 
-    if (target.output) |path| try compiler.zig.file_ledger.tree.write(io, target.allocator, workspace, path, bundle, target.partitions);
+    if (target.output) |path| try compiler.zig.file_ledger.tree.write(io, target.allocator, path, bundle, target.partitions);
 
     const written = std.Io.Timestamp.now(io, .awake);
 

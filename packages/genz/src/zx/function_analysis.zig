@@ -3,14 +3,10 @@ const zx = @import("zx");
 const ir = zx.ir;
 pub const Uniqueness = @import("uniqueness/root.zig");
 const Self = @This();
-const generated_analysis = @import("genz_options").generated_analysis;
-pub const LayoutType = if (generated_analysis) std.meta.Elem(@FieldType(std.meta.Child(@import("generated_execute_loop_layout").Input), "layouts")) else u8;
+pub const LayoutType = std.meta.Elem(@FieldType(std.meta.Child(@import("generated_execute_loop_layout").Input), "layouts"));
 
 pub const Entry = struct {
-    pub const Flags = if (generated_analysis)
-        std.meta.Child(@import("generated_entry_flags").Output)
-    else
-        @import("entry_flags/seed.zig").Flags;
+    pub const Flags = std.meta.Child(@import("generated_entry_flags").Output);
 
     pub const Functions = struct {
         self_function: ?ir.FunctionId = null,
@@ -20,11 +16,8 @@ pub const Entry = struct {
         process: []const bool,
         tasks: []const bool,
     };
-
     pub fn analyze(workspace: std.mem.Allocator, program: ir.Program, functions: Functions) std.mem.Allocator.Error!Flags {
         _ = workspace;
-
-        if (!generated_analysis) return @import("entry_flags/seed.zig").analyze(program, functions);
 
         const generated = @import("generated_analysis_reentry");
         const Input = std.meta.Child(generated.Input);
@@ -86,17 +79,14 @@ pub fn hasValueEntry(self: Self) bool {
 }
 
 pub fn hasStateEntry(self: Self, program: ir.Program) bool {
-    if (!generated_analysis) return !program.type_only and self.entry_flags.value and !self.entry_flags.tasks and
-        (self.value.state.represented(program, program.output_type) or self.value.state.represented(program, program.input_type) or self.value.state.inlineRows(program, program.input_type));
-
     const entry = @import("generated_public_entry_policy");
 
     const input: std.meta.Child(entry.Input) = .{
         .tasks = self.entry_flags.tasks,
         .enabled = self.entry_flags.value,
         .type_only = program.type_only,
-        .represented_input = self.value.state.represented(program, program.input_type) or self.value.state.inlineRows(program, program.input_type),
-        .represented_output = self.value.state.represented(program, program.output_type),
+        .represented_input = self.value.state.represented(program.input_type) or self.value.state.inlineRows(program.input_type),
+        .represented_output = self.value.state.represented(program.output_type),
         .output_kind = @fromBackingInt(@intCast(program.types.kinds[@backingInt(program.output_type)])),
     };
 
@@ -109,8 +99,6 @@ pub fn hasStateEntry(self: Self, program: ir.Program) bool {
 /// Whether the entry of `program` has `executeIn`: a body that starts tasks shares its allocator between threads, so
 /// it runs in the arena `execute` lends alone.
 pub fn hasAllocatorEntry(self: Self) bool {
-    if (!generated_analysis) return !self.entry_flags.tasks;
-
     const entry = @import("generated_public_entry_base");
     const input: std.meta.Child(entry.Input) = .{ .tasks = self.entry_flags.tasks };
     var scratch = std.heap.FixedBufferAllocator.init(&.{});
@@ -188,10 +176,7 @@ fn analyzeFrom(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
 
     if (plan.basis != .Ready and thread == null) building.run();
 
-    const facts = if (generated_analysis)
-        @import("function_analysis/generated.zig").analyze(allocator, workspace, program, exported)
-    else
-        remainingSeed(allocator, program, exported);
+    const facts = @import("function_analysis/generated.zig").analyze(allocator, workspace, program, exported);
 
     if (thread) |worker| worker.join();
 
@@ -204,93 +189,17 @@ fn analyzeFrom(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
     const ownership = if (plan.concurrent_ownership) &Uniqueness.analyzeConcurrent else &Uniqueness.analyze;
     value.uniqueness = try ownership(allocator, workspace, program, exported, value.basis, value.return_allocations, memo);
 
-    if (!generated_analysis) value.entry_flags = try Entry.analyze(workspace, program, .{ .local = value.value.local, .pure = value.value.pure, .io = value.io, .process = value.process, .tasks = value.tasks });
-
     return value;
 }
 
 const schedule_entry = @import("generated_analysis_workflow");
-
-const Schedule = if (generated_analysis) @typeInfo(@typeInfo(@TypeOf(schedule_entry.executeValue)).@"fn".return_type.?).error_union.payload else struct {
-    basis: enum { Ready, Serial, Concurrent },
-    concurrent_ownership: bool,
-};
+const Schedule = @typeInfo(@typeInfo(@TypeOf(schedule_entry.executeValue)).@"fn".return_type.?).error_union.payload;
 
 fn schedule(source: Source, concurrent: bool) Schedule {
-    if (generated_analysis) {
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
-        const input: std.meta.Child(schedule_entry.Input) = .{ .build = source == .build, .concurrent = concurrent };
+    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    const input: std.meta.Child(schedule_entry.Input) = .{ .build = source == .build, .concurrent = concurrent };
 
-        return zx.columns.invoke(schedule_entry.executeValue, fixed.allocator(), &input) catch unreachable;
-    }
-
-    return .{ .basis = if (source == .ready) .Ready else if (concurrent) .Concurrent else .Serial, .concurrent_ownership = concurrent };
-}
-
-/// Each function's output holds no part of its input when the input is no descendant of it; every function walks the
-/// types under its output once, marking them with its own round.
-fn freshOutputs(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error![]const bool {
-    const result = try allocator.alloc(bool, program.functions.count());
-    const seen = try allocator.alloc(u32, program.types.count());
-    var pending: std.ArrayList(ir.TypeId) = .empty;
-
-    defer allocator.free(seen);
-    defer pending.deinit(allocator);
-    @memset(seen, 0);
-
-    for (result, 1..) |*fresh, round| {
-        const function = program.functions.at(round - 1);
-
-        pending.clearRetainingCapacity();
-
-        try children(allocator, program, function.output_type, &pending);
-
-        fresh.* = while (pending.pop()) |id| {
-            if (id == function.input_type) break false;
-            if (seen[@backingInt(id)] == round) continue;
-
-            seen[@backingInt(id)] = @intCast(round);
-
-            try children(allocator, program, id, &pending);
-        } else true;
-    }
-
-    return result;
-}
-
-fn children(allocator: std.mem.Allocator, program: ir.Program, id: ir.TypeId, pending: *std.ArrayList(ir.TypeId)) std.mem.Allocator.Error!void {
-    switch (program.typeOf(id)) {
-        .optional, .list => |child| try pending.append(allocator, child),
-        .tuple => |items| for (0..items.len) |index| try pending.append(allocator, items.at(index)),
-        .object => |fields| for (0..fields.len) |index| try pending.append(allocator, fields.at(index).type_id),
-        else => {},
-    }
-}
-
-/// Every fact but the uniqueness plans.
-fn remainingSeed(allocator: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId) std.mem.Allocator.Error!Self {
-    const value = try @import("value_call/analysis.zig").analyzeExported(allocator, program, exported);
-    const errors = try @import("zx").error_effects.perFunction(allocator, program.types, program.functions);
-    const return_allocations = try allocator.alloc(bool, errors.len);
-
-    for (return_allocations, program.functions.native_modules, errors) |*allowed, native, names| {
-        allowed.* = native == null and @import("functions/context.zig").allowsAllocation(names);
-    }
-
-    return .{
-        .value = value,
-        .io = try @import("entry_flags/seed.zig").Io.functions(allocator, program),
-        .process = try @import("entry_flags/seed.zig").Io.Capabilities.functions(allocator, program, .process),
-        .tasks = try @import("allocator_seed.zig").Tasks.functions(allocator, program),
-        .fresh_outputs = try freshOutputs(allocator, program),
-        .constructed_outputs = try @import("value_call/analysis.zig").Fresh.functions(allocator, program),
-        .identity_free = try @import("iteration_layout/seed.zig").Identity.functions(allocator, program, value.pure),
-        .errors = errors,
-        .return_allocations = return_allocations,
-        .entry_flags = undefined,
-        .uniqueness = undefined,
-        .basis = undefined,
-    };
+    return zx.columns.invoke(schedule_entry.executeValue, fixed.allocator(), &input) catch unreachable;
 }
 
 pub const BasisBuild = struct {

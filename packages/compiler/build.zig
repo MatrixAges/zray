@@ -10,14 +10,14 @@ pub fn build(b: *std.Build) void {
     standard.addImport("bytes_backend", b.dependency("zxc_std", .{ .target = target, .optimize = optimize }).module("bytes_backend"));
 
     const lexer = @import("build/lexer.zig");
-    const generator = @import("build/bootstrap_tool.zig").create(b, optimize);
+    const generator = @import("build/bootstrap_tool.zig").create(b, optimize, stage0);
     const parser = @import("build/parser.zig");
     const generated_partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects; artifacts link them by importing `generated_objects` (0 = one unit)") orelse 0;
     const parser_source = parser.generate(b, optimize, stage0, generated_partitions, generator);
     const generated_debug = b.option(bool, "generated-debug", "Keep debug information in generated bootstrap modules (slower and heavier zxc compiles)") orelse false;
     const generated_strip: ?bool = if (generated_debug) null else true;
 
-    b.addNamedLazyPath("source_generator", if (stage0.len == 0) generator.getEmittedBin() else .{ .cwd_relative = stage0 });
+    b.addNamedLazyPath("source_generator", if (stage0.len == 0) generator.? else .{ .cwd_relative = stage0 });
     b.addNamedLazyPath("generated", parser_source.main);
 
     const lint = b.dependency("lint", .{
@@ -84,15 +84,6 @@ pub fn build(b: *std.Build) void {
         },
     });
 
-    const rx_options = b.addOptions();
-
-    rx_options.addOption(bool, "generated_paths", true);
-    rx_options.addOption(bool, "generated_graph", true);
-    rx_options.addOption(bool, "generated_rules", true);
-
-    const rx_options_module = rx_options.createModule();
-
-    rx.addImport("rx_options", rx_options_module);
     rx.addImport("zxc_standard", parser_modules.standard);
 
     const rx_analysis = b.addModule("rx_analysis", .{
@@ -109,7 +100,6 @@ pub fn build(b: *std.Build) void {
         },
     });
 
-    rx_analysis.addImport("rx_options", rx_options_module);
     rx_analysis.addImport("rx_execution_abi", parser_modules.execution.import_table.get("zxc_abi").?);
     parser_modules.execution.addImport("rx_graph_host", rx_analysis);
     parser_modules.execution.addImport("rx_project_host", rx_analysis);
@@ -165,7 +155,7 @@ pub fn build(b: *std.Build) void {
     b.step("test-rx", "Run RX syntax and dependency graph tests").dependOn(&run_rx_tests.step);
     b.step("bootstrap-lexer", "Install the generated ZX lexer entry").dependOn(&b.addInstallFile(parser_source.main.path(b, "lexer.zig"), "bootstrap/lexer.zig").step);
 
-    const bootstrap_parser = b.step("bootstrap-parser", "Generate RX and ZX syntax parsers with the host seed compiler");
+    const bootstrap_parser = b.step("bootstrap-parser", "Generate RX and ZX syntax parsers with the selected stage0");
 
     bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "program.zig"), "bootstrap/parser.zig").step);
     bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "expression.zig"), "bootstrap/expression.zig").step);

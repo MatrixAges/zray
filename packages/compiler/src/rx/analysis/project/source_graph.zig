@@ -29,7 +29,7 @@ pub fn orderedRows(allocator: std.mem.Allocator, graph: *const Graph, kind: enum
 
     if (first >= end or graph.order.len == 0) return &.{};
 
-    if (comptime @import("rx_options").generated_graph and @bitSizeOf(usize) == 64 and @alignOf(usize) >= @alignOf(u64)) {
+    if (comptime @bitSizeOf(usize) == 64 and @alignOf(usize) >= @alignOf(u64)) {
         const rule = @import("generated_source_graph_ordered_rows");
         var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -89,10 +89,7 @@ const Construction = struct {
         var temporary = Index.empty;
         const paths = opts.registered_paths orelse &temporary;
 
-        paths.* = if (comptime @hasDecl(Index, "borrowKeys"))
-            try Index.borrowKeys(backing, modules.items(.path))
-        else
-            try Index.init(backing, modules.len);
+        paths.* = try Index.borrowKeys(backing, modules.items(.path));
 
         defer temporary.deinit(backing);
 
@@ -142,11 +139,7 @@ const Construction = struct {
 
         defer state.deinit();
 
-        const result = if (comptime @import("rx_options").generated_graph)
-            state.generate(explicit)
-
-        else
-            state.seed(explicit);
+        const result = state.generate(explicit);
 
         return result catch |err| switch (err) {
             error.InvalidGraph => .{ .diagnostic = state.diagnostic orelse collector.issue.? },
@@ -391,83 +384,6 @@ const Construction = struct {
             defer allocator.free(resolved);
 
             return self.paths.get(resolved) orelse self.reject(resolved, root_location, message);
-        }
-        fn seed(self: *Build, explicit: anytype) Error!model.Value {
-            for (0..self.modules.len) |row| {
-                const source_path = self.path(row);
-                const store = self.sources.at(row) == .store;
-
-                if (self.rxSource(row) != null) {
-                    rx.validateSourcePath(self.allocator, source_path, if (store) .store else .module) catch |err| {
-                        if (err == error.OutOfMemory) return error.OutOfMemory;
-
-                        return self.rejectRegistration(row, null, "RX source registration requires a project relative path of the expected module kind");
-                    };
-                }
-
-                if (!try self.claim(row, source_path)) {
-                    return self.rejectRegistration(row, if (store) null else self.modules.items(.path)[row], if (store)
-                        "Store definition path is already registered"
-                    else
-                        "source paths must be unique after normalization across RX, ZX and Store definitions");
-                }
-            }
-
-            const entry = try self.resolve(self.scanner.collector.backing, self.opts.entry, "entry module is missing from the registered source set");
-            const rx_roots = if (self.opts.include_rx_modules) self.opts.modules.len else 0;
-            const additional_count = rx_roots + explicit.len;
-            self.roots = try self.allocator.alloc(u64, 1 + additional_count + self.opts.stores.len);
-            self.roots[0] = entry;
-
-            for (self.roots[1..][0..rx_roots], self.sources.zx_count..) |*row, index| row.* = index;
-            for (self.roots[1 + additional_count ..], self.sources.rx_end..) |*row, index| row.* = index;
-
-            for (explicit, self.roots[1 + rx_roots ..][0..explicit.len]) |item, *root| {
-                const source_path = if (@TypeOf(item) == []const u8) item else item.path;
-
-                root.* = try self.resolve(self.scratch, source_path, "source graph root is missing from the registered input set");
-            }
-
-            const edge_allocator = self.scanner.collector.target_allocator;
-            self.adjacency.starts = try edge_allocator.alloc(u64, self.modules.len + 1);
-            self.adjacency.ends = try edge_allocator.alloc(u64, self.modules.len);
-
-            @memset(self.adjacency.starts, 0);
-            @memset(self.adjacency.ends, 0);
-
-            try @import("source_graph/seed.zig").scan(self.scanner, &self.adjacency, self.roots, self.opts.prefetched != null);
-
-            const schedule = switch (try @import("source_graph/seed.zig").build(self.allocator, self.scanner.collector.backing, self.modules, self.sources, self.roots, self.opts.sources)) {
-                .schedule => |value| value,
-                .diagnostic => |value| {
-                    self.diagnostic = value;
-
-                    return error.InvalidGraph;
-                },
-            };
-
-            const dependencies: ?model.SourceDependencies = if (self.opts.retain_source_dependencies) .{
-                .starts = self.adjacency.starts,
-                .ends = self.adjacency.ends,
-                .targets = self.adjacency.targets,
-            } else null;
-
-            const finished = try self.finish(entry, try self.indices(self.roots[1..][0..additional_count], false), schedule, dependencies, self.opts.prefetched != null);
-
-            if (self.opts.selection) |selection| {
-                const backing = self.scanner.collector.backing;
-                const rows = try orderedRows(backing, &finished.graph, .rx);
-
-                defer backing.free(rows);
-
-                const selected = try selection.allocator.alloc(rx.ModuleSource, rows.len);
-
-                for (rows, selected) |row, *slot| slot.* = self.opts.modules[@intCast(row)];
-
-                selection.output.* = selected;
-            }
-
-            return finished;
         }
     };
 

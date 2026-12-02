@@ -1,20 +1,17 @@
 const std = @import("std");
 const zx = @import("zx");
-const Parser = @import("parser.zig");
-const lex = @import("lexer").lex;
 const diagnostic = @import("parse.zig").Diagnostics;
 const retention = @import("parse.zig").Retention;
-const generated_parser = @import("parser_options").generated_parser;
 
 pub const Parsed = struct {
     source: []const u8,
     file_name: []const u8,
     lexed: zx.syntax.Lexed,
     expression: *const zx.ast.Expression,
-    analysis: if (generated_parser) union(enum) {
+    analysis: union(enum) {
         indexed: @import("generated_expression").Output,
         literal: []const u8,
-    } else void,
+    },
 };
 
 pub const Result = struct {
@@ -35,11 +32,10 @@ pub fn string(allocator: std.mem.Allocator, value: []const u8, file_name: []cons
     const temporary = arena.allocator();
     const node = try temporary.create(zx.ast.Expression);
 
-    const quoted = if (generated_parser)
-        @import("generated_expression_quote").executeValue(temporary, value) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        } else try std.json.Stringify.valueAlloc(temporary, value, .{});
+    const quoted = @import("generated_expression_quote").executeValue(temporary, value) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
 
     node.* = .{ .span = .{ .start = 0, .end = value.len }, .depth = 1, .value = .{ .string = quoted } };
 
@@ -51,7 +47,7 @@ pub fn string(allocator: std.mem.Allocator, value: []const u8, file_name: []cons
         .file_name = owned_name,
         .lexed = .{ .tokens = &.{}, .comments = &.{} },
         .expression = node,
-        .analysis = if (generated_parser) .{ .literal = node.value.string } else {},
+        .analysis = .{ .literal = node.value.string },
     } } };
 }
 
@@ -59,10 +55,9 @@ const NativeResult = Result;
 
 pub const ExpressionInput = struct {
     const program = @import("module_result.zig").IndexedSyntax;
-    pub const indexed_enabled = generated_parser;
-    pub const View = if (indexed_enabled) program.View(@import("generated_expression").Output) else void;
+    pub const View = program.View(@import("generated_expression").Output);
 
-    pub const Indexed = if (indexed_enabled) struct {
+    pub const Indexed = struct {
         arena: std.heap.ArenaAllocator,
         syntax_arena: zx.Arena,
         source: []const u8,
@@ -79,7 +74,7 @@ pub const ExpressionInput = struct {
 
             return View.init(allocator, self.source, self.output);
         }
-    } else void;
+    };
 
     pub const Result = union(enum) {
         native: NativeResult,
@@ -87,10 +82,10 @@ pub const ExpressionInput = struct {
         pub fn deinit(self: *@This()) void {
             switch (self.*) {
                 .native => |*result| result.deinit(),
-                .indexed => |*result| if (indexed_enabled) {
+                .indexed => |*result| {
                     result.syntax_arena.deinit();
                     result.arena.deinit();
-                } else unreachable,
+                },
             }
 
             self.* = undefined;
@@ -126,76 +121,44 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
 
     errdefer arena.deinit();
 
-    var reporter: zx.Reporter = .{};
     const temporary = arena.allocator();
     const owned_source = if (copy_input) try temporary.dupe(u8, source) else source;
     const owned_name = if (copy_input) try temporary.dupe(u8, file_name) else file_name;
+    const generated = @import("generated_expression");
+    const adapter = @import("parse.zig").NativeTree;
+    var scratch = zx.Arena.init(retention.scratch_backing);
 
-    if (generated_parser) {
-        const generated = @import("generated_expression");
-        const adapter = @import("parse.zig").NativeTree;
-        var scratch = zx.Arena.init(retention.scratch_backing);
+    defer scratch.deinit();
 
-        defer scratch.deinit();
+    const output = generated.executeIn(scratch.allocator(), &.{
+        .source = owned_source,
+        .indexed = indexed,
+    }) catch |err| return failed(arena, try diagnostic.generatedFailure(temporary, "expression parser", err));
 
-        const output = generated.executeIn(scratch.allocator(), &.{
-            .source = owned_source,
-            .indexed = indexed,
-        }) catch |err| return failed(arena, try diagnostic.generatedFailure(temporary, "expression parser", err));
+    if (output.diagnostic) |issue| return failed(arena, try diagnostic.publish(temporary, issue));
 
-        if (output.diagnostic) |issue| return failed(arena, try diagnostic.publish(temporary, issue));
+    if (indexed) {
+        const retained = try retention.retain(@import("generated_expression_retention"), allocator, output);
 
-        if (indexed) {
-            const retained = try retention.retain(@import("generated_expression_retention"), allocator, output);
-
-            return .{ .indexed = .{
-                .arena = arena,
-                .syntax_arena = retained.arena,
-                .source = owned_source,
-                .file_name = owned_name,
-                .output = retained.output,
-            } };
-        }
-
-        const expression = try adapter.expression(temporary, scratch.allocator(), owned_source, output);
-        const tokens = try adapter.materialize(.{ .allocator = temporary }, zx.syntax.Lexed, output);
-        const retained = try retention.copyInto(@import("generated_expression_retention"), temporary, output, false);
-
-        return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{
+        return .{ .indexed = .{
+            .arena = arena,
+            .syntax_arena = retained.arena,
             .source = owned_source,
             .file_name = owned_name,
-            .lexed = tokens,
-            .expression = expression,
-            .analysis = .{ .indexed = retained },
-        } } } };
+            .output = retained.output,
+        } };
     }
 
-    const lexed = lex(temporary, owned_source, &reporter) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-
-        return failed(arena, reporter.diagnostic.?);
-    };
-
-    var parser = Parser{ .allocator = temporary, .source = owned_source, .tokens = lexed.tokens, .reporter = &reporter };
-
-    const expression = parser.expression(0) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-
-        return failed(arena, reporter.diagnostic.?);
-    };
-
-    if (parser.current().kind != .eof) return failed(arena, .{
-        .code = .syntax,
-        .span = parser.current().span,
-        .message = "expected the end of the expression",
-    });
+    const expression = try adapter.expression(temporary, scratch.allocator(), owned_source, output);
+    const tokens = try adapter.materialize(.{ .allocator = temporary }, zx.syntax.Lexed, output);
+    const retained = try retention.copyInto(@import("generated_expression_retention"), temporary, output, false);
 
     return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{
         .source = owned_source,
         .file_name = owned_name,
-        .lexed = lexed,
+        .lexed = tokens,
         .expression = expression,
-        .analysis = {},
+        .analysis = .{ .indexed = retained },
     } } } };
 }
 
@@ -203,15 +166,6 @@ fn failed(arena: std.heap.ArenaAllocator, issue: zx.Diagnostic) InputResult {
     return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = issue } } };
 }
 
-pub fn parseInteger(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!?u64 {
-    if (comptime generated_parser) return @import("generated_integer").executeValue(.failing, source) catch unreachable;
-    if (std.mem.indexOfScalar(u8, source, '_') == null) return std.fmt.parseInt(u64, source, 10) catch null;
-
-    var clean: std.ArrayList(u8) = .empty;
-
-    defer clean.deinit(allocator);
-
-    for (source) |byte| if (byte != '_') try clean.append(allocator, byte);
-
-    return std.fmt.parseInt(u64, clean.items, 10) catch null;
+pub fn parseInteger(_: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!?u64 {
+    return @import("generated_integer").executeValue(.failing, source) catch unreachable;
 }

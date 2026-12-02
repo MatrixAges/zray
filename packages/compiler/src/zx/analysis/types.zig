@@ -59,7 +59,6 @@ const Origins = @import("../modules/nominal_origins.zig");
 pub const Shared = struct { origins: *Origins, origin: Origins.Origin };
 const NativeView = @import("type_views").Native;
 const resolution = @import("types/resolve.zig");
-const seed = @import("types/construct_seed.zig");
 
 allocator: std.mem.Allocator,
 scratch: ?std.mem.Allocator = null,
@@ -67,7 +66,7 @@ reporter: *zx.Reporter,
 declarations: []const zx.ast.Declaration,
 items: ir.TypeStorage = .{},
 native_modules: ir.NativeModuleTable = .{},
-resolved: if (@import("parser_options").generated_parser) @import("types/resolve.zig").NameCache else std.StringArrayHashMapUnmanaged(ir.TypeId) = .{},
+resolved: @import("types/resolve.zig").NameCache = .{},
 visiting: std.StringArrayHashMapUnmanaged(void) = .empty,
 aliases: []const ir.Export = &.{},
 shared: ?Shared = null,
@@ -93,26 +92,18 @@ pub fn resolveView(self: *Self, view: anytype, value: @TypeOf(view).Ref) zx.Erro
 }
 
 pub fn wrap(self: *Self, kind: enum { optional, list }, child: ir.TypeId) zx.Error!ir.TypeId {
-    if (!@import("parser_options").generated_parser) return seed.wrap(self, kind, child);
-
     return Construction.create(self, if (kind == .optional) .Optional else .List, &.{@backingInt(child)}, &.{});
 }
 
 pub fn tuple(self: *Self, children: []const ir.TypeId) zx.Error!ir.TypeId {
-    if (!@import("parser_options").generated_parser) return seed.tuple(self, children);
-
     return Construction.create(self, .Tuple, @ptrCast(children), &.{});
 }
 
 pub fn errorSet(self: *Self, members: []const []const u8) zx.Error!ir.TypeId {
-    if (!@import("parser_options").generated_parser) return seed.errorSet(self, members);
-
     return Construction.create(self, .ErrorSet, &.{}, members);
 }
 
 pub fn task(self: *Self, result: ir.TypeId, errors: ir.TypeId) zx.Error!ir.TypeId {
-    if (!@import("parser_options").generated_parser) return seed.task(self, result, errors);
-
     return Construction.create(self, .Task, &.{ @backingInt(result), @backingInt(errors) }, &.{});
 }
 
@@ -121,19 +112,11 @@ pub fn get(self: *const Self, id: ir.TypeId) ir.Type {
 }
 
 pub fn object(self: *Self, fields: Fields) zx.Error!ir.TypeId {
-    if (!@import("parser_options").generated_parser) return seed.object(self, fields);
-
     return Construction.create(self, .Object, fields.types, fields.names);
 }
 
 pub fn objectWithNames(self: *Self, names: []const []const u8, type_ids: []u32) zx.Error!ir.TypeId {
-    if (@import("parser_options").generated_parser) return Construction.create(self, .Object, type_ids, names);
-
-    const copy = try self.allocator.dupe([]const u8, names);
-
-    defer self.allocator.free(copy);
-
-    return seed.object(self, .{ .names = copy, .types = type_ids });
+    return Construction.create(self, .Object, type_ids, names);
 }
 
 pub fn isFloat(id: ir.TypeId) bool {

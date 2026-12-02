@@ -251,9 +251,9 @@ fn locateRetained(backing: []const u32, values: anytype) ?usize {
 }
 
 fn retainedSlice(comptime Id: type, values: []const u32, first: usize, count: usize) []const Id {
-    if (@sizeOf(Id) != @sizeOf(u32) or @alignOf(Id) != @alignOf(u32)) @compileError("Incompatible retained ID representation");
+    if (@typeInfo(Id).@"enum".tag_type != u32) @compileError("Incompatible retained ID representation");
 
-    return @as([*]const Id, @ptrCast(values.ptr))[first..][0..count];
+    return @ptrCast(values[first..][0..count]);
 }
 
 pub const Aggregates = struct {

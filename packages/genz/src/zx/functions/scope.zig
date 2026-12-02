@@ -22,10 +22,12 @@ pub inline fn inherit(parent: *Lower, comptime form: entry.Input) Lower {
         .layouts = parent.layouts,
         .state_plan = parent.state_plan,
         .state_symbols = switch (scope.members) {
-            .Empty => .empty,
+            .Empty => .{ .allocator = parent.allocator },
             .Borrow => parent.state_symbols.inherit(),
             .Keep => parent.state_symbols,
         },
+        .stack_symbols = .{ .allocator = parent.allocator },
+        .cache = .{ .allocator = parent.allocator },
         .task_functions = parent.task_functions,
     };
 

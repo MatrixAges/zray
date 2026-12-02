@@ -53,24 +53,6 @@ const Entry = struct {
     visible_count: usize,
 };
 
-pub const PublishedEntry = struct { visible_count: usize, recursive: ?ir.FunctionId };
-
-pub fn publishSeedEntry(allocator: std.mem.Allocator, program: *ir.Program, own: ?ir.FunctionId, table: ir.FunctionTable) std.mem.Allocator.Error!PublishedEntry {
-    const publication = finalizeSeed(program, own, table);
-
-    if (publication.body) |id| installBody(program, table.at(@backingInt(id)));
-
-    program.functions = table.prefix(publication.visible_count);
-
-    if (publication.forward) |id| {
-        if (publication.native) {
-            try functions.externalEntry(allocator, program, id);
-        } else try functions.entry(allocator, program, id);
-    }
-
-    return .{ .visible_count = publication.visible_count, .recursive = if (publication.native) null else publication.forward };
-}
-
 fn installBody(program: *ir.Program, function: ir.Function) void {
     program.type_only = false;
     program.input_type = function.input_type;
@@ -82,16 +64,4 @@ fn installBody(program: *ir.Program, function: ir.Function) void {
     program.contracts = function.contracts;
     program.stores = function.stores;
     program.store_mode = function.store_mode;
-}
-
-fn finalizeSeed(program: *const ir.Program, own: ?ir.FunctionId, table: ir.FunctionTable) Entry {
-    const member = if (program.type_only) own else null;
-    const row = if (member) |id| @backingInt(id) else null;
-    const native = if (row) |index| table.native_modules[index] != null else false;
-    const expressions = if (row) |index| table.expressions[index] else &program.expressions;
-    const linked = table.count();
-    const recursive = if (own) |id| native or functions.calls(expressions.*, id) else false;
-    const count = linked - @intFromBool(!program.type_only and !recursive);
-
-    return .{ .body = member, .forward = if (recursive) own else null, .native = native, .visible_count = count };
 }

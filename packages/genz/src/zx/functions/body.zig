@@ -193,24 +193,6 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
     return host.run(temporary, &input);
 }
 
-pub fn prototype(self: *Lower, name: []const u8, exported: bool) Error!node.Function {
-    const errors = try zx.error_effects.programWith(self.allocator, self.program, self.function_errors);
-
-    return @import("../signature/seed.zig").build(self, name, exported, errors);
-}
-
-pub const Prelude = struct {
-    pub const Flags = struct { exported: bool, io: bool, process: bool };
-
-    pub fn emit(self: *Lower, flags: Flags) Lower.Error!node.Block {
-        var body: std.ArrayList(node.Statement) = .empty;
-
-        try @import("prelude/seed.zig").append(self, &body, flags);
-
-        return self.builder.statements(body.items);
-    }
-};
-
 pub const Value = struct {
     const state = @import("../state_value/root.zig");
     const argument: zx.ir.SymbolId = @fromBackingInt(0);
@@ -234,13 +216,4 @@ pub const Value = struct {
             if (self.representation) |saved| saved.restore();
         }
     };
-    pub fn lower(self: *Lower, name: []const u8, signature: bool) Error!node.Declaration {
-        var scope: Scope = .{};
-
-        defer scope.close(self);
-
-        try scope.open(self, @import("../value_call/seed.zig").functionMode(self));
-
-        return if (signature) .{ .function = try self.prototype(name, false) } else self.function(name, false);
-    }
 };

@@ -1,16 +1,12 @@
 const std = @import("std");
 const compiler = @import("compiler");
 const analysis = @import("rx_analysis");
-const collection = @import("source_collection.zig");
 const manifest = @import("generation_manifest.zig");
-const interface_inputs = @import("interface_inputs.zig");
 const Resident = @import("resident/state.zig");
 const Files = @import("resident/files.zig");
-const InputSnapshot = @import("input_snapshot.zig");
 const fingerprint = compiler.input_fingerprint;
 const publication = compiler.input_generation;
 const generation = @import("shared_generation.zig");
-const generated = publication.generated;
 
 pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
@@ -54,14 +50,10 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
         .owned = resident.inputAllocator(allocator),
         .resident = resident,
         .request = request,
-        .manifest_source = manifest_source,
         .project = project,
     };
 
     const stamp_path = if (request.write) try std.fs.path.join(allocator, &.{ request.output, publication.stamp_name }) else "";
-
-    if (comptime !generated) return context.seed(io, stamp_path);
-
     const workflow = @import("generated_generation_request");
     const StepInput = std.meta.Child(workflow.Input);
     const Input = std.meta.Child(@FieldType(StepInput, "input"));
@@ -185,6 +177,11 @@ const PreparedInputs = struct {
     packages: []const compiler.project.Package,
 };
 
+const RegisteredInterfaces = struct {
+    bindings: []const compiler.project.NativeInterface,
+    external: usize,
+};
+
 const Digests = struct {
     frame: fingerprint.Frame,
     modules: []const analysis.project.ModuleDigest,
@@ -197,7 +194,6 @@ const GenerationIO = struct {
     owned: std.mem.Allocator,
     resident: *Resident,
     request: Request,
-    manifest_source: []const u8,
     project: manifest.Project,
     fn target(self: *const GenerationIO, io: std.Io) generation.Target {
         return .{
@@ -207,40 +203,6 @@ const GenerationIO = struct {
             .output = if (self.request.write) self.request.output else null,
             .cache_path = self.request.cache,
             .partitions = self.request.partitions,
-        };
-    }
-    fn observe(self: *const GenerationIO, io: std.Io) !InputSnapshot {
-        return InputSnapshot.prepare(io, self.allocator, self.owned, &self.resident.files, self.resident.digest, self.project, self.manifest_source, self.request.partitions, self.request.cache);
-    }
-    fn loadRoot(self: *const GenerationIO, io: std.Io, row: usize, snapshot: ?*const InputSnapshot, documents: *std.ArrayList(collection.Document)) !void {
-        const files = &self.resident.files;
-
-        if (snapshot) |observed| return observed.loadRoot(io, self.allocator, files, row, documents);
-
-        const root = self.project.roots[row];
-
-        try collection.collect(io, self.allocator, self.owned, files, root.path, root.prefix, documents);
-    }
-    fn classify(self: *const GenerationIO, allocator: std.mem.Allocator, documents: []const collection.Document, packages: []const compiler.project.Package) !collection.Catalog {
-        return collection.publish(allocator, self.owned, documents, packages, true);
-    }
-    fn register(self: *const GenerationIO, io: std.Io, allocator: std.mem.Allocator, inputs: collection.Catalog) !interface_inputs.Result {
-        return interface_inputs.load(io, allocator, self.owned, self.resident, self.project.interfaces, inputs.sources);
-    }
-    fn prepareFingerprints(self: *const GenerationIO, inputs: collection.Catalog, bindings: []const compiler.project.NativeInterface) !Digests {
-        const resident = self.resident;
-        const digests = try self.owned.alloc(analysis.project.ModuleDigest, inputs.modules.len);
-
-        for (inputs.modules, digests) |module, *item| {
-            item.* = .{ .path = module.path, .digest = resident.files.digest(module.path, module.source) };
-        }
-
-        const frame = fingerprint.seedFrame(&resident.digest, self.manifest_source, digests, bindings);
-
-        return .{
-            .frame = frame,
-            .modules = digests,
-            .output = fingerprint.seedOutput(&frame.content, self.request.partitions, inputs.sources, inputs.templates, &resident.files),
         };
     }
     fn retainPackages(self: *const GenerationIO, rows: anytype) ![]const compiler.project.Package {
@@ -255,29 +217,12 @@ const GenerationIO = struct {
 
         return packages;
     }
-
-    fn prepareTemplates(self: *const GenerationIO, sources: []const compiler.project.Source) ![]const compiler.project.Source {
-        return switch (try compiler.project.prepareSources(self.owned, sources, .{ .entry = "" })) {
-            .sources => |items| items,
-            .diagnostic => |issue| {
-                std.debug.print("{s}: {s}\n", .{ sources[issue.source_index.?].path, issue.message });
-
-                return error.InvalidTemplateResource;
-            },
-        };
-    }
-
-    fn prepareModules(self: *const GenerationIO, modules: []const @import("rx").TextSource, packages: []const compiler.project.Package) !generation.PartitionedModules {
-        const prepared = try self.resident.modules.prepare(self.owned, modules, try fingerprint.packages(self.allocator, packages));
-
-        return generation.partitionSeed(self.owned, prepared);
-    }
     fn emit(
         self: *const GenerationIO,
         io: std.Io,
         digests: Digests,
         packages: []const compiler.project.Package,
-        interfaces: interface_inputs.Result,
+        interfaces: RegisteredInterfaces,
         sources: []const compiler.project.Source,
         modules: generation.PartitionedModules,
     ) ![]const u8 {
@@ -292,62 +237,6 @@ const GenerationIO = struct {
             .rx_digests = digests.modules,
             .fingerprint = digests.output,
         });
-    }
-
-    fn saveSnapshot(self: *const GenerationIO, io: std.Io, snapshot: *const InputSnapshot, digest: fingerprint.Digest) !void {
-        snapshot.save(io, &self.resident.files, digest) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => {},
-        };
-    }
-    fn seed(self: *const GenerationIO, io: std.Io, stamp_path: []const u8) ![]const u8 {
-        const snapshot = if (self.request.write) try self.observe(io) else null;
-
-        if (snapshot) |observed| {
-            if (observed.fingerprint) |*digest| {
-                if (try seedStampMatches(io, stamp_path, digest)) return "";
-            }
-        }
-
-        var documents: std.ArrayList(collection.Document) = .empty;
-
-        for (self.project.roots, 0..) |_, row| try self.loadRoot(io, row, if (snapshot) |*observed| observed else null, &documents);
-
-        const packages = try self.retainPackages(self.project.packages);
-        const inputs = try self.classify(self.allocator, documents.items, packages);
-        const interfaces = try self.register(io, self.allocator, inputs);
-        const digests = try self.prepareFingerprints(inputs, interfaces.bindings);
-
-        if (snapshot) |*observed| {
-            if (interfaces.failure == null and try seedStampMatches(io, stamp_path, &digests.output)) {
-                try self.saveSnapshot(io, observed, digests.output);
-
-                return "";
-            }
-
-            std.Io.Dir.cwd().deleteFile(io, stamp_path) catch |err| switch (err) {
-                error.FileNotFound => {},
-                else => return err,
-            };
-        }
-
-        const previous = if (interfaces.failure == null) self.resident.exactAnalysis(&digests.output) else null;
-
-        const summary = if (previous) |saved| try generation.restore(self.target(io), saved, self.project.entries.len) else fresh: {
-            const sources = try self.prepareTemplates(inputs.sources);
-            const modules = try self.prepareModules(inputs.modules, packages);
-
-            if (interfaces.failure) |err| return err;
-
-            break :fresh try self.emit(io, digests, packages, interfaces, sources, modules);
-        };
-
-        if (snapshot) |*observed| {
-            try writeGenerationStamp(io, stamp_path, &publication.stamp(&digests.output));
-            try self.saveSnapshot(io, observed, digests.output);
-        }
-
-        return summary;
     }
 };
 
@@ -495,7 +384,7 @@ fn prepareInputs(host: *const GenerationIO, plan: anytype) !PreparedInputs {
     };
 }
 
-fn materializeInterfaces(host: *const GenerationIO, typed: anytype) !interface_inputs.Result {
+fn materializeInterfaces(host: *const GenerationIO, typed: anytype) !RegisteredInterfaces {
     const bindings = try host.owned.alloc(compiler.project.NativeInterface, typed.bindings.len);
 
     for (bindings, typed.bindings, 0..) |*slot, binding, row| {
@@ -508,7 +397,7 @@ fn materializeInterfaces(host: *const GenerationIO, typed: anytype) !interface_i
         };
     }
 
-    return .{ .bindings = bindings, .external = @intCast(typed.external), .failure = null };
+    return .{ .bindings = bindings, .external = @intCast(typed.external) };
 }
 
 fn materializeDigests(allocator: std.mem.Allocator, typed: anytype) !Digests {
@@ -522,22 +411,4 @@ fn materializeDigests(allocator: std.mem.Allocator, typed: anytype) !Digests {
         .modules = modules,
         .output = typed.digest[0..width].*,
     };
-}
-
-fn seedStampMatches(io: std.Io, path: []const u8, digest: *const fingerprint.Digest) !bool {
-    var buffer: [publication.stamp_width + 1]u8 = undefined;
-    const recorded = try readStamp(io, path, &buffer) orelse return false;
-
-    return recorded.len == publication.stamp_width and std.mem.eql(u8, recorded, &publication.stamp(digest));
-}
-
-fn readStamp(io: std.Io, path: []const u8, buffer: []u8) !?[]const u8 {
-    return std.Io.Dir.cwd().readFile(io, path, buffer) catch |err| switch (err) {
-        error.FileNotFound => null,
-        else => err,
-    };
-}
-
-fn writeGenerationStamp(io: std.Io, path: []const u8, stamp: []const u8) !void {
-    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = stamp });
 }

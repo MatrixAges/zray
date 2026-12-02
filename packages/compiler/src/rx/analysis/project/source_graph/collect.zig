@@ -4,7 +4,6 @@ const zx = @import("zx");
 const project = @import("frontend").project;
 const model = @import("model.zig");
 const Diagnostic = @import("../../call/target.zig").Diagnostic;
-const generated = @import("rx_options").generated_graph;
 const Self = @This();
 pub const Error = std.mem.Allocator.Error || error{InvalidGraph};
 
@@ -463,21 +462,16 @@ pub const references = struct {
         return registry;
     }
 
-    pub const collect = if (generated) collectGenerated else @import("seed.zig").collectSeed;
+    pub const collect = collectGenerated;
 
     pub fn collectZx(collector: anytype, parsed: *const project.ParseCache.ModuleResult) @TypeOf(collector.*).Error!void {
         switch (parsed.*) {
             .native => |*native| {
                 const module = &native.value.parsed;
 
-                if (comptime generated) return scanZx(collector, module.source, module.output.imports);
-
-                return @import("seed.zig").collectZxSeed(collector, module.header());
+                return scanZx(collector, module.source, module.output.imports);
             },
-            .indexed => |*indexed| if (project.ParseCache.indexed_enabled)
-                return scanZx(collector, indexed.source, indexed.output.imports)
-            else
-                unreachable,
+            .indexed => |*indexed| return scanZx(collector, indexed.source, indexed.output.imports),
         }
     }
 };

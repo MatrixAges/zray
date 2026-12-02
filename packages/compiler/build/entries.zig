@@ -15,7 +15,7 @@ pub const Entry = struct {
     }
 };
 
-pub const Set = enum { main, constant_seed, snapshot_seed, partition_seed, collections, growth, execution, host };
+pub const Set = enum { main, collections, growth, execution, host };
 const constant_fold = Entry{ .path = "zx/analysis/constants/evaluate.rx", .name = "constant_fold" };
 const input_snapshot = Entry{ .path = "inputs/snapshot/reuse.rx", .name = "input_snapshot", .owner = .compiler };
 const partition_groups = Entry{ .path = "genz/analysis/partition/plan.rx", .name = "partition_groups", .owner = .genz };
@@ -552,9 +552,6 @@ pub fn of(set: Set) []const Entry {
         .growth => &growth,
         .execution => &execution,
         .host => &host,
-        .constant_seed => &.{constant_fold},
-        .snapshot_seed => &.{input_snapshot},
-        .partition_seed => &.{partition_groups},
     };
 }
 

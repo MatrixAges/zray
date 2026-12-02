@@ -189,9 +189,9 @@ pub const Reader = struct {
         return .{ .type_id = @fromBackingInt(table.types[index]), .span = .{ .start = @intCast(table.span_start[index]), .end = @intCast(table.span_end[index]) }, .value = value };
     }
     fn ids(comptime Id: type, values: []const u32, first: u32, count: u32) []const Id {
-        if (@sizeOf(Id) != @sizeOf(u32) or @alignOf(Id) != @alignOf(u32)) @compileError("Incompatible ID representation");
+        if (@typeInfo(Id).@"enum".tag_type != u32) @compileError("Incompatible ID representation");
 
-        return @as([*]const Id, @ptrCast(values.ptr))[first..][0..count];
+        return @ptrCast(values[first..][0..count]);
     }
     fn reverse(comptime Target: type, value: anytype) Target {
         inline for (@typeInfo(Target).@"enum".field_names) |name| {

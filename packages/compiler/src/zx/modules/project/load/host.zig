@@ -4,7 +4,6 @@ const Index = @import("../../source_index.zig").Map;
 const interface = @import("../../interface.zig");
 const Target = @import("../target/host.zig");
 const Claims = ImportIndex;
-const enabled = @import("parser_options").generated_parser;
 pub const State = enum(u8) { Fresh, Visiting, Done };
 pub const Phase = enum { body, signature };
 const Admission = enum { Push, Skip, Cycle, Depth };
@@ -159,7 +158,7 @@ pub const Walk = struct {
 
     const Header = union(enum) {
         native: zx.syntax.header.Native,
-        indexed: if (owner.ParseCache.indexed_enabled) @TypeOf(@as(*const @import("../../../frontend/module_result.zig").Indexed, undefined).header()) else void,
+        indexed: @TypeOf(@as(*const @import("../../../frontend/module_result.zig").Indexed, undefined).header()),
     };
     project: *Project,
     phase: Phase,
@@ -289,13 +288,13 @@ pub const Walk = struct {
 
                 break :count header.importCount();
             },
-            .indexed => |*result| if (owner.ParseCache.indexed_enabled) count: {
+            .indexed => |*result| count: {
                 const header = result.header();
 
                 self.header = .{ .indexed = header };
 
                 break :count header.importCount();
-            } else unreachable,
+            },
         };
 
         self.cursor = .{
@@ -314,7 +313,7 @@ pub const Walk = struct {
 
         switch (frame.parsed.result.*) {
             .native => |result| try self.finishInput(frame, result.value.parsed),
-            .indexed => |*result| if (owner.ParseCache.indexed_enabled) try self.finishInput(frame, result) else unreachable,
+            .indexed => |*result| try self.finishInput(frame, result),
         }
 
         project.load_states[frame.index] = .Done;
@@ -391,12 +390,9 @@ pub const ImportIndex = struct {
     const source_index = @import("../../source_index.zig");
     const Self = @This();
 
-    const Registry = if (enabled) union(enum) {
+    const Registry = union(enum) {
         empty,
         spans: []u64,
-        names: source_index.Map,
-    } else union(enum) {
-        empty,
         names: source_index.Map,
     };
     state: Registry = .empty,
@@ -423,7 +419,7 @@ pub const ImportIndex = struct {
         return self.state.spans;
     }
     pub fn deinit(self: Self, allocator: std.mem.Allocator) void {
-        if (comptime enabled) {
+        {
             if (self.state == .spans) {
                 allocator.free(self.state.spans);
 

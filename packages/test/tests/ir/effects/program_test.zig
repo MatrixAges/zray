@@ -9,7 +9,7 @@ fn expectPure(args: struct { functions: []const f.Function = &.{}, root: f.Effec
     var program = try f.program(arena.allocator(), args.functions, args.root);
     program.stores = try f.stores(arena.allocator(), args.store);
 
-    try std.testing.expectEqual(args.expected, try f.checks.validate.programPure(std.testing.allocator, program));
+    try std.testing.expectEqual(args.expected, try f.programPure(std.testing.allocator, program));
 }
 
 test "generated program purity accepts a literal without functions" {

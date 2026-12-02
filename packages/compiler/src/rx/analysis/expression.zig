@@ -18,7 +18,7 @@ pub const Result = struct {
 pub fn checkValues(allocator: std.mem.Allocator, input: anytype, owner: []const u8) std.mem.Allocator.Error!?Diagnostic {
     const node = rx.ast.view(input);
 
-    if (comptime @import("rx_options").generated_graph and @hasDecl(@TypeOf(node), "schemaChildren")) return @import("expression/check.zig").run(allocator, node, owner);
+    if (comptime @hasDecl(@TypeOf(node), "schemaChildren")) return @import("expression/check.zig").run(allocator, node, owner);
 
     for (0..node.attributeCount()) |index| {
         const attribute = node.schemaAttribute(index);
@@ -84,46 +84,26 @@ pub fn compileParsed(allocator: std.mem.Allocator, parsed: *const frontend.Expre
 }
 
 fn relocate(arena: std.mem.Allocator, attribute: rx.ast.Attribute, program: *zx.ir.Program) std.mem.Allocator.Error!void {
-    if (comptime @import("rx_options").generated_graph) {
-        const rule = @import("generated_rx_relocate_expression_spans");
+    const rule = @import("generated_rx_relocate_expression_spans");
 
-        const result = rule.executeIn(arena, &.{
-            .raw = attribute.raw_value orelse &.{},
-            .decoded = if (attribute.raw_value != null) attribute.value else "",
-            .expression = attribute.kind == .expression,
-            .start = attribute.value_location.offset,
-            .expressions = &.{ .starts = program.expressions.span_start, .ends = program.expressions.span_end },
-            .symbols = &.{ .starts = program.symbols.span_start, .ends = program.symbols.span_end },
-        }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            else => unreachable,
-        };
+    const result = rule.executeIn(arena, &.{
+        .raw = attribute.raw_value orelse &.{},
+        .decoded = if (attribute.raw_value != null) attribute.value else "",
+        .expression = attribute.kind == .expression,
+        .start = attribute.value_location.offset,
+        .expressions = &.{ .starts = program.expressions.span_start, .ends = program.expressions.span_end },
+        .symbols = &.{ .starts = program.symbols.span_start, .ends = program.symbols.span_end },
+    }) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        else => unreachable,
+    };
 
-        program.expressions.span_start = result.expressions.starts;
-        program.expressions.span_end = result.expressions.ends;
-        program.symbols.span_start = result.symbols.starts;
-        program.symbols.span_end = result.symbols.ends;
+    program.expressions.span_start = result.expressions.starts;
+    program.expressions.span_end = result.expressions.ends;
+    program.symbols.span_start = result.symbols.starts;
+    program.symbols.span_end = result.symbols.ends;
 
-        return;
-    }
-
-    try relocateSeed(arena, attribute, &program.expressions.span_start, &program.expressions.span_end);
-    try relocateSeed(arena, attribute, &program.symbols.span_start, &program.symbols.span_end);
-}
-
-fn relocateSeed(arena: std.mem.Allocator, attribute: rx.ast.Attribute, starts: *[]const u64, ends: *[]const u64) std.mem.Allocator.Error!void {
-    const next_starts = try arena.alloc(u64, starts.*.len);
-    const next_ends = try arena.alloc(u64, ends.*.len);
-
-    for (starts.*, ends.*, next_starts, next_ends) |start, end, *target_start, *target_end| {
-        const span = sourceSpan(attribute, .{ .start = @intCast(start), .end = @intCast(end) });
-
-        target_start.* = span.start;
-        target_end.* = span.end;
-    }
-
-    starts.* = next_starts;
-    ends.* = next_ends;
+    return;
 }
 
 fn diagnostic(attribute: rx.ast.Attribute, issue: zx.Diagnostic) Diagnostic {
@@ -156,34 +136,13 @@ pub const Scope = struct {
 
         if (names.len < 2 or parsed.diagnostic() != null) return .{ .bindings = bindings };
 
-        const positions = switch (parsed.*) {
-            .native => |result| native_scope: {
-                const value = result.value.parsed.expression;
-
-                if (comptime frontend.ExpressionInput.indexed_enabled) {
-                    // String attributes carry no expression references, but facts may still retain bindings.
-                    if (value.value == .string) return indexed(allocator, &.{}, &.{}, bindings, facts);
-                }
-
-                break :native_scope try native(allocator, value, names, facts);
+        return switch (parsed.*) {
+            .native => |result| switch (result.value.parsed.analysis) {
+                .literal => indexed(allocator, "", &.{}, bindings, facts),
+                .indexed => |output| indexed(allocator, result.value.parsed.source, output.expressions.nodes, bindings, facts),
             },
-            .indexed => |result| if (frontend.ExpressionInput.indexed_enabled)
-                return indexed(allocator, result.source, result.output.expressions.nodes, bindings, facts)
-            else
-                unreachable,
+            .indexed => |result| indexed(allocator, result.source, result.output.expressions.nodes, bindings, facts),
         };
-
-        if (positions.len == names.len) return .{ .bindings = bindings };
-
-        const selected_names = try allocator.alloc([]const u8, positions.len);
-        const selected_types = try allocator.alloc(zx.ir.TypeId, positions.len);
-
-        for (positions, selected_names, selected_types) |index, *name, *type_id| {
-            name.* = names[index];
-            type_id.* = bindings.types[index];
-        }
-
-        return .{ .bindings = .{ .names = selected_names, .types = selected_types }, .positions = positions };
     }
     fn indexed(allocator: std.mem.Allocator, source: []const u8, nodes: frontend.binding_path.IndexedNodes, bindings: Bindings, facts: []const []const u8) std.mem.Allocator.Error!Selection {
         const rule = @import("generated_rx_expression_scope");
@@ -202,15 +161,6 @@ pub const Scope = struct {
         };
 
         return .{ .bindings = .{ .names = selected.names, .types = @ptrCast(selected.types) }, .positions = selected.positions };
-    }
-    fn native(allocator: std.mem.Allocator, expression: *const zx.ast.Expression, names: []const []const u8, facts: []const []const u8) std.mem.Allocator.Error![]const u32 {
-        var selected: std.ArrayList(u32) = .empty;
-
-        for (names, 0..) |name, index| {
-            if (@import("expression_scope/seed.zig").includes(expression, facts, name)) try selected.append(allocator, @intCast(index));
-        }
-
-        return selected.items;
     }
 };
 
@@ -257,7 +207,7 @@ pub const Attribute = struct {
 
         errdefer result.deinit();
 
-        if (comptime frontend.ExpressionInput.indexed_enabled) {
+        {
             if (result == .indexed) try result.indexed.prepareOrder();
         }
 
@@ -271,7 +221,7 @@ pub const Attribute = struct {
                 break :native ValuePolicy.validateValue(parsed.expression) orelse lint.checkRxExpression(parsed.expression) orelse
                     if (readable) lint.checkReadableExpression(parsed.source, parsed.expression) else null;
             },
-            .indexed => |result| if (frontend.ExpressionInput.indexed_enabled) block: {
+            .indexed => |result| block: {
                 var scratch = std.heap.ArenaAllocator.init(allocator);
 
                 defer scratch.deinit();
@@ -280,7 +230,7 @@ pub const Attribute = struct {
 
                 break :block try ValuePolicy.indexed(scratch.allocator(), &view, result.output.result) orelse
                     if (readable) lint.checkReadableExpression(result.source, view.expression(result.output.result)) else null;
-            } else unreachable,
+            },
         };
     }
     pub const ValuePolicy = struct {
@@ -370,30 +320,19 @@ pub const Attribute = struct {
 
 pub const Condition = struct {
     const syntax = zx.syntax.borrow;
-    const generated = @import("rx_options").generated_graph;
 
     pub const Facts = struct {
         allocator: std.mem.Allocator,
         bindings: []const []const u8,
         implicit_input: bool = false,
         facts: *std.ArrayList([]const u8),
-        fn publish(self: Facts, path: frontend.binding_path.Path) std.mem.Allocator.Error!void {
-            var retained = false;
-
-            defer if (!retained) path.release(self.allocator);
-
-            if (!@import("inference/scope.zig").rooted(self.bindings, path, self.implicit_input)) return;
-            try self.facts.append(self.allocator, path.text);
-
-            retained = true;
-        }
     };
     pub fn boolean(parsed: *const frontend.ExpressionInput.Result) ?bool {
         if (parsed.diagnostic() != null) return null;
 
         return switch (parsed.*) {
             .native => |result| if (result.value.parsed.expression.value == .boolean) result.value.parsed.expression.value.boolean else null,
-            .indexed => |result| if (frontend.ExpressionInput.indexed_enabled) block: {
+            .indexed => |result| block: {
                 const rule = @import("generated_rx_condition_walk");
                 const Input = std.meta.Child(rule.Input);
                 var buffer: [256]u8 = undefined;
@@ -409,22 +348,21 @@ pub const Condition = struct {
                 }) catch unreachable;
 
                 break :block value.boolean;
-            } else unreachable,
+            },
         };
     }
 
     pub fn assumeParsed(allocator: std.mem.Allocator, parsed: *const frontend.ExpressionInput.Result, present: bool, scope: Facts) zx.Error!void {
         switch (parsed.*) {
-            .native => |result| try assumeNative(result.value.parsed.expression, present, scope),
-            .indexed => |result| if (frontend.ExpressionInput.indexed_enabled)
-                try assumeIndexed(allocator, result.source, result.output.expressions.nodes, result.output.result, present, scope)
-            else
-                unreachable,
+            .native => |result| switch (result.value.parsed.analysis) {
+                .literal => {},
+                .indexed => |output| try assumeIndexed(allocator, result.value.parsed.source, output.expressions.nodes, output.result, present, scope),
+            },
+            .indexed => |result| try assumeIndexed(allocator, result.source, result.output.expressions.nodes, result.output.result, present, scope),
         }
     }
-
     pub fn assumeValue(allocator: std.mem.Allocator, expression: anytype, present: bool, scope: Facts) zx.Error!void {
-        if (comptime !generated or @TypeOf(expression) == *const zx.ast.Expression) return assumeNative(expression, present, scope);
+        if (comptime @TypeOf(expression) == *const zx.ast.Expression) return;
 
         const context = expression.context;
 
@@ -456,34 +394,6 @@ pub const Condition = struct {
         scope.facts.appendSliceAssumeCapacity(outcome.borrowed);
 
         for (outcome.rendered) |text| scope.facts.appendAssumeCapacity(try scope.allocator.dupe(u8, text));
-    }
-    fn assumeNative(expression: anytype, present: bool, scope: Facts) zx.Error!void {
-        const value = syntax.value(expression);
-
-        if (value == .unary and value.unary.operator == .not) return assumeNative(value.unary.operand, !present, scope);
-        if (value != .binary) return;
-
-        const binary = value.binary;
-
-        if ((binary.operator == .logical_and and present) or (binary.operator == .logical_or and !present)) {
-            try assumeNative(binary.left, present, scope);
-            try assumeNative(binary.right, present, scope);
-
-            return;
-        }
-
-        if (binary.operator != .equal and binary.operator != .not_equal) return;
-        if ((binary.operator == .not_equal) != present) return;
-
-        const expression_value = if (syntax.value(binary.left) == .null_value)
-            binary.right
-
-        else if (syntax.value(binary.right) == .null_value)
-            binary.left
-        else
-            return;
-
-        if (try frontend.binding_path.view(scope.allocator, expression_value)) |path| try scope.publish(path);
     }
     pub const Cases = struct {
         const Case = @import("project/flow.zig").Case;

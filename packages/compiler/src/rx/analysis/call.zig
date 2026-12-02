@@ -90,74 +90,6 @@ fn linkIn(allocator: std.mem.Allocator, options: Options) std.mem.Allocator.Erro
     return .{ .invocation = .{ .callee = callee, .argument = argument, .nominal_types = loaded.value.function.nominal_types, .store_initializers = loaded.value.function.store_initializers } };
 }
 
-pub const SeedAdmission = struct {
-    const Signatures = @import("project/signatures.zig").SignatureIndex;
-
-    pub const Input = struct {
-        target: enum { Source, Compiled, Native },
-        owner: usize,
-        reference: []const u8,
-        named: bool,
-        declared_setter: bool,
-        setter: bool,
-        ambient_store: bool,
-    };
-    pub const Route = enum { Source, AuthorizedSource, NamedSource, NamedSetter, NamedTarget, Compiled, Native, Denied };
-    pub const Callee = enum { Unused, Module, Function, NamedFunction, MissingModule, InvalidNamedTarget, NamedStore, MissingNamedFunction, MissingSignature, MissingForward, SetterOnForward, TypeOnly, MissingStore };
-    const Plan = struct { callee: Callee, module: ?u64 = null, signature: ?u64 = null, member: ?u64 = null };
-
-    pub fn seed(input: Input) Route {
-        if (input.named) {
-            if (input.target != .Source) return .NamedTarget;
-
-            return if (input.setter) .NamedSetter else .NamedSource;
-        }
-
-        return switch (input.target) {
-            .Source => if (input.setter) .AuthorizedSource else .Source,
-            .Compiled => unreachable,
-            .Native => .Native,
-        };
-    }
-
-    pub fn seedCallee(signatures: Signatures, route: Route, input: Input, name: []const u8) Plan {
-        switch (route) {
-            .Source, .AuthorizedSource, .NamedSource => {},
-            else => return .{ .callee = .Unused },
-        }
-
-        const row = switch (signatures.graph.sources.at(input.owner)) {
-            .rx => |module| return if (input.named) .{ .callee = .InvalidNamedTarget } else .{ .callee = .Module, .module = module },
-            .store => return .{ .callee = if (input.named) .InvalidNamedTarget else .MissingModule },
-            .zx => |source| Signatures.indexAt(signatures.indices, source) orelse return .{ .callee = .MissingSignature },
-        };
-
-        const signature = signatures.modules[row].signature;
-
-        if (input.named) {
-            const selected = named.signatureSeed(signature.members, name);
-
-            if (selected.has_store) return .{ .callee = .NamedStore };
-
-            return .{ .callee = if (selected.row == null) .MissingNamedFunction else .NamedFunction, .signature = row, .member = selected.row };
-        }
-
-        const forward = if (signatures.forwards.len != 0) signatures.forwards[row] else 0;
-
-        if (forward != 0) {
-            if (input.setter) return .{ .callee = .SetterOnForward };
-            if (forward == std.math.maxInt(u64)) return .{ .callee = .MissingForward };
-
-            return .{ .callee = .Module, .module = forward - 1 };
-        }
-
-        if (signature.type_only) return .{ .callee = .TypeOnly };
-        if (input.setter and !signature.has_store) return .{ .callee = .MissingStore };
-
-        return .{ .callee = .Function, .signature = row };
-    }
-};
-
 pub fn unit(allocator: std.mem.Allocator, owner: []const u8, types: zx.ir.TypeTable, location: rx.ast.Location) std.mem.Allocator.Error!zx.ir.Program {
     const void_type: zx.ir.TypeId = @fromBackingInt(@intCast(@backingInt(zx.ir.Scalar.void)));
     const span = zx.Span{ .start = location.offset, .end = location.offset };
@@ -178,27 +110,21 @@ pub const result_name = struct {
     pub const Binding = union(enum) { name: []const u8, invalid, reserved };
 
     pub fn bind(allocator: std.mem.Allocator, name: []const u8, task: bool) std.mem.Allocator.Error!Binding {
-        if (comptime @import("rx_options").generated_graph) {
-            const rule = @import("generated_rx_result_binding");
-            const input: std.meta.Child(rule.Input) = .{ .name = name, .task = task };
+        const rule = @import("generated_rx_result_binding");
+        const input: std.meta.Child(rule.Input) = .{ .name = name, .task = task };
 
-            const output = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
-                error.InvalidUtf8 => return .invalid,
-                error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-                else => unreachable,
-            };
+        const output = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+            error.InvalidUtf8 => return .invalid,
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => unreachable,
+        };
 
-            return if (output.issue) |issue| switch (issue) {
-                .Invalid => .invalid,
-                .Reserved => .reserved,
-            } else .{ .name = output.path };
-        }
-
-        if (!@import("frontend").binding_path.valid(name) or std.mem.indexOfScalar(u8, name, '.') != null) return .invalid;
-        if (!task and std.mem.eql(u8, name, "task")) return .reserved;
-
-        return .{ .name = try std.fmt.allocPrint(allocator, "{s}.{s}", .{ if (task) "$ctx.task" else "$ctx", name }) };
+        return if (output.issue) |issue| switch (issue) {
+            .Invalid => .invalid,
+            .Reserved => .reserved,
+        } else .{ .name = output.path };
     }
+
     pub fn resolve(node: rx.ast.Node) Resolved {
         if (std.mem.eql(u8, node.name, "Task")) {
             const attribute = target.attribute(node, "name");
@@ -211,39 +137,16 @@ pub const result_name = struct {
 
     pub fn resolveCall(attribute: rx.ast.Attribute) Resolved {
         const function_target = std.mem.eql(u8, attribute.name, "fn");
-
-        if (comptime @import("rx_options").generated_graph) {
-            const rule = @import("generated_rx_result_name");
-            var empty = std.heap.FixedBufferAllocator.init(&.{});
-            const input: std.meta.Child(rule.Input) = .{ .reference = attribute.value, .function_target = function_target };
-            const name = zx.columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable;
-
-            return .{ .name = name, .attribute = attribute };
-        }
-
-        const file = seed(attribute.value);
-        const name = if (function_target) @import("frontend").project.module_path.callMember(file) orelse file else file;
+        const rule = @import("generated_rx_result_name");
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        const input: std.meta.Child(rule.Input) = .{ .reference = attribute.value, .function_target = function_target };
+        const name = zx.columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable;
 
         return .{ .name = name, .attribute = attribute };
-    }
-    fn seed(value: []const u8) []const u8 {
-        const separator = std.mem.lastIndexOfAny(u8, value, "/\\");
-        var name = value[if (separator) |index| index + 1 else 0..];
-
-        for ([_][]const u8{ ".zx", ".rx", ".zig" }) |suffix| {
-            if (std.mem.endsWith(u8, name, suffix)) {
-                name = name[0 .. name.len - suffix.len];
-
-                break;
-            }
-        }
-
-        return name;
     }
 };
 
 pub const named = struct {
-    const generated = @import("rx_options").generated_graph;
     const Signature = @FieldType(frontend.project.signature_project.Module, "signature");
     const Members = @FieldType(Signature, "members");
 
@@ -263,36 +166,24 @@ pub const named = struct {
     };
     const Selection = struct { row: ?u64, has_store: bool };
 
-    pub fn signatureSeed(members: Members, name: []const u8) Selection {
-        const row = position("name", members, name) orelse return .{ .row = null, .has_store = false };
-        const member = members[row];
-
-        return .{ .row = if (member.kind == .callable) row else null, .has_store = member.has_store };
-    }
     pub fn linked(modules: @FieldType(frontend.AnalysisResult, "modules"), path: []const u8, name: []const u8) ?zx.ir.FunctionId {
-        if (comptime generated) {
-            const entry = @import("generated_rx_named_record");
-            const Input = std.meta.Child(entry.Input);
-            const paths = zx.memory.borrowTextColumn("path", modules);
-            const members = MemberColumns.borrow(&.{ "reexports", "functions" }, modules);
-            var buffer: [512]u8 = undefined;
-            var empty = std.heap.FixedBufferAllocator.init(&buffer);
+        const entry = @import("generated_rx_named_record");
+        const Input = std.meta.Child(entry.Input);
+        const paths = zx.memory.borrowTextColumn("path", modules);
+        const members = MemberColumns.borrow(&.{ "reexports", "functions" }, modules);
+        var buffer: [512]u8 = undefined;
+        var empty = std.heap.FixedBufferAllocator.init(&buffer);
 
-            const input: std.meta.Child(entry.Input) = .{
-                .paths = @ptrCast(&paths),
-                .path = path,
-                .members = &members.view(std.meta.Child(@FieldType(Input, "members"))),
-                .name = name,
-            };
+        const input: std.meta.Child(entry.Input) = .{
+            .paths = @ptrCast(&paths),
+            .path = path,
+            .members = &members.view(std.meta.Child(@FieldType(Input, "members"))),
+            .name = name,
+        };
 
-            const id = entry.executeIn(empty.allocator(), &input) catch unreachable;
+        const id = entry.executeIn(empty.allocator(), &input) catch unreachable;
 
-            return if (id) |value| @fromBackingInt(value) else null;
-        }
-
-        const row = position("path", modules, path) orelse return null;
-
-        return memberId(modules[row].reexports.functions, name);
+        return if (id) |value| @fromBackingInt(value) else null;
     }
     pub fn memberId(members: []const frontend.project.FunctionImport, name: []const u8) ?zx.ir.FunctionId {
         const row = position("name", members, name) orelse return null;
@@ -329,26 +220,18 @@ pub const named = struct {
         return .{ .default_call = result.default_call, .rejected = result.rejected };
     }
     fn position(comptime field: []const u8, rows: anytype, name: []const u8) ?usize {
-        if (comptime generated) {
-            const entry = @import("generated_rx_named_position");
-            const names = zx.memory.borrowTextColumn(field, rows);
-            var buffer: [512]u8 = undefined;
-            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const entry = @import("generated_rx_named_position");
+        const names = zx.memory.borrowTextColumn(field, rows);
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-            const input: std.meta.Child(entry.Input) = .{
-                .names = &.{ .rows = @ptrCast(&names), .length = rows.len, .default_name = null },
-                .name = name,
-            };
+        const input: std.meta.Child(entry.Input) = .{
+            .names = &.{ .rows = @ptrCast(&names), .length = rows.len, .default_name = null },
+            .name = name,
+        };
 
-            const row = entry.executeIn(scratch.allocator(), &input) catch unreachable;
+        const row = entry.executeIn(scratch.allocator(), &input) catch unreachable;
 
-            return if (row) |index| @intCast(index) else null;
-        }
-
-        for (rows, 0..) |*row, index| {
-            if (std.mem.eql(u8, @field(row, field), name)) return index;
-        }
-
-        return null;
+        return if (row) |index| @intCast(index) else null;
     }
 };

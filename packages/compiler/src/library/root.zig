@@ -133,29 +133,6 @@ pub fn program(types: ir.TypeTable, functions: ir.FunctionTable, native_modules:
 }
 
 pub fn applyEntry(target: *ir.Program, function: ?ir.FunctionId, initializer: bool) void {
-    if (comptime !@import("parser_options").generated_parser) {
-        const id = function orelse return;
-        const body = target.functions.at(@backingInt(id));
-        target.type_only = false;
-        target.input_type = body.input_type;
-        target.output_type = body.output_type;
-        target.output_ownership = body.output_ownership;
-        target.symbols = body.symbols;
-        target.expressions = body.expressions;
-        target.body = body.body;
-        target.contracts = body.contracts;
-
-        if (initializer) {
-            target.stores = .{};
-        } else {
-            target.file_name = body.file_name;
-            target.store_mode = body.store_mode;
-            target.stores = body.stores;
-        }
-
-        return;
-    }
-
     const entry = @import("generated_library_entry_view");
     const columns = zx.columns;
     const EntryInput = std.meta.Child(entry.Input);

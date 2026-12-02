@@ -9,115 +9,6 @@ counts: []const u32,
 offsets: []const []const u32,
 members: []const []const ir.TypeId,
 unwrapped: []const ir.TypeId,
-pub const Built = struct { slots: Self, texts: []const bool };
-
-pub fn initSeed(allocator: std.mem.Allocator, types: ir.TypeTable) std.mem.Allocator.Error!Built {
-    const counts = try allocator.alloc(u32, types.count());
-    const offsets = try allocator.alloc([]const u32, types.count());
-    const members = try allocator.alloc([]const ir.TypeId, types.count());
-    const unwrapped = try allocator.alloc(ir.TypeId, types.count());
-    const known = try allocator.alloc(bool, types.count());
-    const texts = try allocator.alloc(bool, types.count());
-
-    @memset(known, false);
-
-    for (0..types.count()) |index| _ = measure(types, counts, texts, known, @fromBackingInt(@intCast(index)));
-
-    for (offsets, members, unwrapped, 0..) |*target, *member_types, *bare, index| {
-        const len = switch (types.get(@fromBackingInt(@intCast(index)))) {
-            .object => |fields| fields.len,
-            .tuple => |items| items.len,
-            else => 0,
-        };
-
-        const values = try allocator.alloc(u32, len);
-        const member_values = try allocator.alloc(ir.TypeId, len);
-        var total: u32 = 0;
-
-        for (values, member_values, 0..) |*value, *member_type, step| {
-            member_type.* = memberType(types, @fromBackingInt(@intCast(index)), @intCast(step));
-            value.* = total;
-            total += counts[@backingInt(member_type.*)];
-        }
-
-        var current: ir.TypeId = @fromBackingInt(@intCast(index));
-
-        while (types.get(current) == .optional) current = types.get(current).optional;
-
-        target.* = values;
-        member_types.* = member_values;
-        bare.* = current;
-    }
-
-    return .{ .slots = .{ .types = types, .counts = counts, .offsets = offsets, .members = members, .unwrapped = unwrapped }, .texts = texts };
-}
-
-fn measure(types: ir.TypeTable, counts: []u32, texts: []bool, known: []bool, type_id: ir.TypeId) u32 {
-    const index = @backingInt(type_id);
-
-    if (known[index]) return counts[index];
-
-    texts[index] = false;
-
-    const result: u32 = switch (types.get(type_id)) {
-        .scalar => |value| scalar: {
-            texts[index] = value == .string;
-
-            break :scalar 0;
-        },
-        .list, .optional => |child| branch: {
-            const child_count = measure(types, counts, texts, known, child);
-
-            texts[index] = texts[@backingInt(child)];
-
-            break :branch if (types.get(type_id) == .list) 1 else child_count;
-        },
-        .task => |task| future: {
-            _ = measure(types, counts, texts, known, task.result);
-            texts[index] = texts[@backingInt(task.result)];
-
-            break :future 0;
-        },
-        .object => |fields| sum: {
-            var total: u32 = 0;
-
-            for (0..fields.len) |field| {
-                const child = fields.at(field).type_id;
-                total += measure(types, counts, texts, known, child);
-                texts[index] = texts[index] or texts[@backingInt(child)];
-            }
-
-            break :sum total;
-        },
-        .tuple => |items| sum: {
-            var total: u32 = 0;
-
-            for (0..items.len) |item| {
-                const child = items.at(item);
-
-                total += measure(types, counts, texts, known, child);
-                texts[index] = texts[index] or texts[@backingInt(child)];
-            }
-
-            break :sum total;
-        },
-        else => 0,
-    };
-
-    counts[index] = result;
-    known[index] = true;
-
-    return result;
-}
-
-fn memberType(types: ir.TypeTable, type_id: ir.TypeId, step: u32) ir.TypeId {
-    return switch (types.get(type_id)) {
-        .object => |fields| fields.at(step).type_id,
-        .tuple => |items| items.at(step),
-        else => unreachable,
-    };
-}
-
 pub fn count(self: *const Self, type_id: ir.TypeId) u32 {
     return self.counts[@backingInt(type_id)];
 }
@@ -150,19 +41,7 @@ pub fn unwrap(self: *const Self, type_id: ir.TypeId) ir.TypeId {
 
 /// The list type stored at slot `slot` of a value of `type_id`.
 pub fn listType(self: *const Self, type_id: ir.TypeId, slot: u32) ir.TypeId {
-    if (@import("genz_options").generated_analysis) return generatedListType(self, type_id, slot);
-
-    var current = self.unwrap(type_id);
-    var remaining = slot;
-
-    while (self.types.get(current) != .list) {
-        const selected = self.member(current, self.locate(current, remaining));
-
-        remaining -= selected.offset;
-        current = self.unwrap(selected.type_id);
-    }
-
-    return current;
+    return generatedListType(self, type_id, slot);
 }
 
 /// Member indices leading from a value of `type_id` to slot `slot`.

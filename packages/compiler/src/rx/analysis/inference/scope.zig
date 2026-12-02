@@ -3,8 +3,6 @@ const zx = @import("zx");
 const Graph = @import("types.zig");
 const bindings = @import("bindings.zig");
 const paths = @import("frontend").binding_path;
-const generated = @import("rx_options").generated_graph;
-
 pub const Binding = struct { name: []const u8, value: Graph.Id, span: zx.Span = .{ .start = 0, .end = 0 } };
 pub const Storage = std.MultiArrayList(Binding);
 
@@ -17,106 +15,30 @@ pub const Reference = struct {
 pub fn rooted(names: []const []const u8, path: paths.Path, implicit_input: bool) bool {
     if (names.len == 0 and !implicit_input) return false;
 
-    if (comptime generated) {
-        const rule = @import("generated_rx_scope_rooted");
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+    const rule = @import("generated_rx_scope_rooted");
+    var empty = std.heap.FixedBufferAllocator.init(&.{});
 
-        return rule.executeValue(empty.allocator(), .{ .names = names, .path = path.text, .implicit_input = implicit_input }) catch unreachable;
-    }
-
-    if (implicit_input and path.rooted("$in")) return true;
-    for (names) |name| if (path.rooted(name)) return true;
-
-    return false;
+    return rule.executeValue(empty.allocator(), .{ .names = names, .path = path.text, .implicit_input = implicit_input }) catch unreachable;
 }
 
 pub fn read(graph: *Graph, rows: Storage.Slice, facts: []const []const u8, name: []const u8, identifier: bool, span: zx.Span) zx.Error!Reference {
-    if (comptime !generated) return .{
-        .value = try lookupSeed(graph, rows, name, span),
-        .implicit_input = identifier and std.mem.eql(u8, name, "$in"),
-        .refined = for (facts) |fact| {
-            if (std.mem.eql(u8, fact, name)) break true;
-        } else false,
-    };
-
     return readGenerated(graph, rows, facts, name, identifier, span);
 }
 
 pub fn publishResult(graph: *Graph, active: Storage.Slice, output: *Storage, allocator: std.mem.Allocator, binding: Binding) zx.Error!void {
     const message = "flow result paths must not overlap; each visible Call target name must be unique";
 
-    if (comptime generated) {
-        return register(graph, columns(active), .{ .names = &.{binding.name}, .values = &.{@backingInt(binding.value)} }, &.{binding.span}, message, output, allocator, false);
-    }
-
-    if (bindings.isVoidSeed(graph, binding.value)) return;
-    try checkSeed(graph, active, active.len, binding, message);
-    try output.append(allocator, binding);
-}
-
-fn checkSeed(graph: *Graph, rows: Storage.Slice, end: usize, binding: Binding, message: []const u8) zx.Error!void {
-    const names = rows.items(.name)[0..end];
-    const values = rows.items(.value)[0..end];
-
-    for (names, values) |name, value| {
-        if (!paths.overlaps(name, binding.name)) continue;
-        try bindings.distinct(graph, value, binding.value, binding.span, message, bindings.seedPair(graph, value, binding.value, false));
-    }
+    return register(graph, columns(active), .{ .names = &.{binding.name}, .values = &.{@backingInt(binding.value)} }, &.{binding.span}, message, output, allocator, false);
 }
 
 pub fn publishParallel(graph: *Graph, active_scope: *Storage, allocator: std.mem.Allocator, saved: Storage.Slice) zx.Error!void {
     const message = "Parallel result binding paths must not overlap";
-
-    if (!generated) {
-        for (0..saved.len) |index| {
-            const binding = saved.get(index);
-
-            try checkSeed(graph, saved, index, binding, message);
-            try active_scope.append(allocator, binding);
-        }
-
-        return;
-    }
 
     if (saved.len == 0) return;
 
     const incoming = columns(saved);
 
     try register(graph, incoming, incoming, saved.items(.span), message, active_scope, allocator, true);
-}
-
-fn lookupSeed(graph: *Graph, rows: Storage.Slice, name: []const u8, span: zx.Span) zx.Error!?Graph.Id {
-    const allocator = graph.pending.allocator;
-    var selected: ?Graph.Id = null;
-    var candidates: std.ArrayList(Graph.Id) = .empty;
-
-    errdefer candidates.deinit(allocator);
-
-    for (rows.items(.name), rows.items(.value)) |path, value| {
-        if (!std.mem.eql(u8, path, name) or bindings.isVoidSeed(graph, value)) continue;
-
-        if (selected) |previous| {
-            if (candidates.items.len == 0) {
-                try candidates.ensureTotalCapacityPrecise(allocator, 2);
-
-                candidates.appendAssumeCapacity(previous);
-            }
-
-            try candidates.append(allocator, value);
-        }
-
-        selected = value;
-    }
-
-    if (candidates.items.len == 0) return selected;
-
-    const value = try graph.add(.unknown, span);
-
-    errdefer graph.nodes.len -= 1;
-
-    try graph.pending.binding_lookups.append(allocator, .{ .candidates = candidates.items, .value = value, .span = span });
-
-    return value;
 }
 
 const binding_host = @import("bindings.zig");

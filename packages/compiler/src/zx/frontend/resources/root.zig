@@ -1,66 +1,31 @@
 const std = @import("std");
 const zx = @import("zx");
 const project = @import("../../modules/project.zig");
-const literal = @import("../parser.zig").StringLiteral;
 const materialize = @import("../parse.zig").NativeTree.materialize;
-const indexed = @import("parser_options").generated_parser;
 pub const Reference = struct { span: zx.Span, path: []const u8 };
 pub const Origin = struct { expanded: zx.Span, reference: zx.Span, path: []const u8, source: []const u8 };
 pub const Location = struct { path: []const u8, source: []const u8, offset: usize, reference: ?zx.Span = null };
 
 pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *zx.Reporter) zx.Error![]const Reference {
-    if (comptime indexed) {
-        const diagnostics = @import("../parse.zig").Diagnostics;
+    const diagnostics = @import("../parse.zig").Diagnostics;
 
-        const output = @import("generated_resource_references").executeValue(allocator, source) catch |err| {
-            const issue = try diagnostics.generatedFailure(allocator, "resource scanner", err);
+    const output = @import("generated_resource_references").executeValue(allocator, source) catch |err| {
+        const issue = try diagnostics.generatedFailure(allocator, "resource scanner", err);
 
-            return reporter.fail(issue.code, issue.span, issue.message);
-        };
-
-        if (output.diagnostic) |finding| {
-            const issue = diagnostics.borrow(finding);
-
-            return reporter.fail(issue.code, issue.span, issue.message);
-        }
-
-        return materialize(.{ .allocator = allocator }, []const Reference, output.references);
-    }
-
-    if (std.mem.indexOf(u8, source, "templateFile") == null) return &.{};
-
-    const generated = @import("generated_resource_scan");
-    const lexed = try @import("lexer").lex(allocator, source, reporter);
-    const Item = std.meta.Child(std.meta.Child(generated.Input));
-    const tokens = try allocator.alloc(*const Item, lexed.tokens.len);
-    const values = try allocator.alloc(Item, lexed.tokens.len);
-
-    for (lexed.tokens, tokens, values) |token, *item, *value| {
-        value.* = .{ .text = token.text(source), .start = token.span.start, .end = token.span.end, .quoted = token.kind == .string };
-        item.* = value;
-    }
-
-    const output = generated.executeIn(allocator, tokens) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => unreachable,
+        return reporter.fail(issue.code, issue.span, issue.message);
     };
 
-    if (output.invalid) return reporter.fail(.module, .{ .start = @intCast(output.start), .end = @intCast(output.end) }, "templateFile requires one static .tpl path");
+    if (output.diagnostic) |finding| {
+        const issue = diagnostics.borrow(finding);
 
-    const result = try allocator.alloc(Reference, output.references.len);
+        return reporter.fail(issue.code, issue.span, issue.message);
+    }
 
-    for (output.references, result) |reference, *item| item.* = .{
-        .span = .{ .start = @intCast(reference.start), .end = @intCast(reference.end) },
-        .path = try literal.decode(allocator, reference.literal[1 .. reference.literal.len - 1]),
-    };
-
-    return result;
+    return materialize(.{ .allocator = allocator }, []const Reference, output.references);
 }
 
 pub fn resolve(allocator: std.mem.Allocator, owner: []const u8, reference: Reference, options: project.Options, reporter: *zx.Reporter) zx.Error![]const u8 {
-    if (comptime indexed) return Indexed.resolve(allocator, owner, reference, options, reporter);
-
-    return (try selectSeed(allocator, owner, reference, options, null, reporter)).path;
+    return Indexed.resolve(allocator, owner, reference, options, reporter);
 }
 
 const Indexed = struct {
@@ -191,152 +156,38 @@ const Indexed = struct {
     }
 };
 
-const Selection = struct { path: []const u8, content: ?[]const u8 = null };
-
-fn selectSeed(allocator: std.mem.Allocator, owner: []const u8, reference: Reference, options: project.Options, templates: ?[]const project.Resource, reporter: *zx.Reporter) zx.Error!Selection {
-    const path = reference.path;
-    const scope = project.package_scope.owner(options.package_scopes, owner);
-    const root = if (scope) |index| options.package_scopes[index].root else options.root_dir;
-
-    if (options.package_scopes.len != 0 and scope == null) return reporter.fail(.module, reference.span, "template owner does not belong to a declared package");
-    if (!std.mem.endsWith(u8, path, ".tpl") or std.mem.indexOfAny(u8, path, "\\\x00\r\n\t") != null) return reporter.fail(.module, reference.span, "templateFile requires a .tpl resource path");
-
-    const target = if (std.mem.startsWith(u8, path, "@/"))
-        try std.fs.path.resolve(allocator, &.{ root, path[2..] })
-
-    else if (std.mem.startsWith(u8, path, "./") or std.mem.startsWith(u8, path, "../"))
-        try std.fs.path.resolve(allocator, &.{ std.fs.path.dirname(owner) orelse ".", path })
-    else
-        return reporter.fail(.module, reference.span, "template paths require ./, ../ or @/");
-
-    if (scope != null and project.package_scope.owner(options.package_scopes, target) != scope) return reporter.fail(.module, reference.span, "template reference crosses a package boundary");
-
-    const resources = templates orelse return .{ .path = target };
-    var text: ?[]const u8 = null;
-
-    for (resources) |resource| {
-        const resource_path = try std.fs.path.resolve(allocator, &.{ options.root_dir, resource.path });
-
-        if (!std.mem.eql(u8, resource_path, target)) continue;
-        if (text != null) return reporter.fail(.module, reference.span, "template resource paths must be unique after normalization");
-
-        text = resource.source;
-    }
-
-    const content = text orelse return reporter.fail(.module, reference.span, "template resource is missing from the source inputs");
-    const body = try std.mem.concat(allocator, u8, &.{ "`", content, "`" });
-    var boundary: zx.Reporter = .{};
-
-    const end = @import("../parser.zig").Template.end(body, 0, &boundary, 0) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-
-        const issue = boundary.diagnostic.?;
-
-        return templateIssue(allocator, reporter, reference.span, target, content, issue.code, issue.span.start, issue.message);
-    };
-
-    if (end != body.len) return reporter.fail(.syntax, reference.span, "template resource contains an unescaped closing backtick");
-
-    return .{ .path = target, .content = content };
-}
-
-fn templateIssue(allocator: std.mem.Allocator, reporter: *zx.Reporter, reference: zx.Span, path: []const u8, content: []const u8, code: @FieldType(zx.Diagnostic, "code"), start: usize, issue: []const u8) zx.Error {
-    const position = zx.source.locate(content, start -| 1);
-    const message = try std.fmt.allocPrint(allocator, "{s}:{d}:{d}: {s}", .{ path, position.line, position.column, issue });
-
-    return reporter.fail(code, reference, message);
-}
-
 pub fn expand(allocator: std.mem.Allocator, source: project.Source, options: project.Options, reporter: *zx.Reporter) zx.Error!project.Source {
-    if (comptime indexed) return Indexed.expand(allocator, source, null, options, reporter);
-
-    return expandReferences(allocator, source, try references(allocator, source.source, reporter), options, reporter);
+    return Indexed.expand(allocator, source, null, options, reporter);
 }
 
 pub fn expandReferences(allocator: std.mem.Allocator, source: project.Source, refs: []const Reference, options: project.Options, reporter: *zx.Reporter) zx.Error!project.Source {
     if (refs.len == 0) return source;
 
-    return if (comptime indexed) Indexed.expand(allocator, source, refs, options, reporter) else expandSeed(allocator, source, refs, options, reporter);
-}
-
-fn expandSeed(allocator: std.mem.Allocator, source: project.Source, refs: []const Reference, options: project.Options, reporter: *zx.Reporter) zx.Error!project.Source {
-    const owner = try std.fs.path.resolve(allocator, &.{ options.root_dir, source.path });
-    var output: std.Io.Writer.Allocating = .init(allocator);
-    var offset: usize = 0;
-    var origins: std.ArrayList(Origin) = .empty;
-
-    for (refs) |reference| {
-        const selected = try selectSeed(allocator, owner, reference, options, source.templates, reporter);
-        const content = selected.content.?;
-
-        output.writer.writeAll(source.source[offset..reference.span.start]) catch return error.OutOfMemory;
-
-        const start = output.written().len + 1;
-
-        try origins.append(allocator, .{ .expanded = .{ .start = start, .end = start + content.len }, .reference = reference.span, .path = selected.path, .source = content });
-
-        output.writer.writeByte('`') catch return error.OutOfMemory;
-        output.writer.writeAll(content) catch return error.OutOfMemory;
-        output.writer.writeByte('`') catch return error.OutOfMemory;
-
-        offset = reference.span.end;
-    }
-
-    output.writer.writeAll(source.source[offset..]) catch return error.OutOfMemory;
-
-    return .{ .path = source.path, .source = try output.toOwnedSlice(), .original = source.source, .template_origins = try origins.toOwnedSlice(allocator) };
+    return Indexed.expand(allocator, source, refs, options, reporter);
 }
 
 pub fn locate(source: project.Source, offset: usize) Location {
-    if (comptime indexed) {
-        const picked = Indexed.remap(.failing, source, offset, null) catch unreachable;
+    const picked = Indexed.remap(.failing, source, offset, null) catch unreachable;
 
-        return .{
-            .path = picked.path,
-            .source = picked.source,
-            .offset = @intCast(picked.offset),
-            .reference = if (picked.reference_start) |start| .{ .start = @intCast(start), .end = @intCast(picked.reference_end.?) } else null,
-        };
-    }
-
-    var expanded_end: usize = 0;
-    var original_end: usize = 0;
-
-    for (source.template_origins) |origin| {
-        if (offset < origin.expanded.start - 1) break;
-        if (offset <= origin.expanded.end) return .{ .path = origin.path, .source = origin.source, .offset = offset -| origin.expanded.start, .reference = origin.reference };
-
-        expanded_end = origin.expanded.end + 1;
-        original_end = origin.reference.end;
-    }
-
-    return .{ .path = source.path, .source = source.original orelse source.source, .offset = offset - expanded_end + original_end };
+    return .{
+        .path = picked.path,
+        .source = picked.source,
+        .offset = @intCast(picked.offset),
+        .reference = if (picked.reference_start) |start| .{ .start = @intCast(start), .end = @intCast(picked.reference_end.?) } else null,
+    };
 }
 
 pub fn diagnostic(allocator: std.mem.Allocator, source: project.Source, issue: zx.Diagnostic) std.mem.Allocator.Error!zx.Diagnostic {
     var result = issue;
+    var scratch = std.heap.ArenaAllocator.init(allocator);
 
-    if (comptime indexed) {
-        var scratch = std.heap.ArenaAllocator.init(allocator);
+    defer scratch.deinit();
 
-        defer scratch.deinit();
+    const mapped = (try Indexed.remap(scratch.allocator(), source, issue.span.start, issue)).diagnostic.?;
 
-        const mapped = (try Indexed.remap(scratch.allocator(), source, issue.span.start, issue)).diagnostic.?;
+    result.span = zx.syntax.header.span(mapped);
 
-        result.span = zx.syntax.header.span(mapped);
-
-        if (mapped.message) |message| result.message = try allocator.dupe(u8, message);
-
-        return result;
-    }
-
-    const origin = locate(source, issue.span.start);
-
-    if (origin.reference) |reference| {
-        const position = zx.source.locate(origin.source, origin.offset);
-        result.message = try std.fmt.allocPrint(allocator, "{s}:{d}:{d}: {s}", .{ origin.path, position.line, position.column, issue.message });
-        result.span = reference;
-    } else result.span = .{ .start = origin.offset, .end = origin.offset + issue.span.end - issue.span.start };
+    if (mapped.message) |message| result.message = try allocator.dupe(u8, message);
 
     return result;
 }
@@ -344,29 +195,5 @@ pub fn diagnostic(allocator: std.mem.Allocator, source: project.Source, issue: z
 pub const Preparation = union(enum) { sources: []const project.Source, diagnostic: zx.Diagnostic };
 
 pub fn prepareSources(allocator: std.mem.Allocator, inputs: []const project.Source, options: project.Options) std.mem.Allocator.Error!Preparation {
-    if (comptime indexed) return Indexed.prepare(allocator, inputs, options);
-
-    var updated: ?[]project.Source = null;
-
-    for (inputs, 0..) |source, index| {
-        if (std.mem.indexOf(u8, source.source, "templateFile") == null) continue;
-
-        var reporter: zx.Reporter = .{};
-
-        const expanded = expand(allocator, source, options, &reporter) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
-
-            var issue = reporter.diagnostic.?;
-            issue.source_index = index;
-
-            return .{ .diagnostic = issue };
-        };
-
-        if (expanded.source.ptr == source.source.ptr) continue;
-        if (updated == null) updated = try allocator.dupe(project.Source, inputs);
-
-        updated.?[index] = expanded;
-    }
-
-    return .{ .sources = updated orelse inputs };
+    return Indexed.prepare(allocator, inputs, options);
 }

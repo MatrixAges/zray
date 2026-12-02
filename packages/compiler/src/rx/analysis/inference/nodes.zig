@@ -1,18 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("types.zig");
-const enabled = @import("rx_options").generated_graph;
-const generated = if (enabled) @import("generated_rx_object_view") else void;
-
-pub const Kind = if (enabled) @FieldType(std.meta.Child(generated.Input), "kind") else enum {
-    Unknown,
-    Sequence,
-    Known,
-    Object,
-    List,
-    Optional,
-    Tuple,
-};
+const generated = @import("generated_rx_object_view");
+pub const Kind = @FieldType(std.meta.Child(generated.Input), "kind");
 
 const Row = struct {
     parent: u32,
@@ -138,19 +128,6 @@ pub const Container = enum { list, optional };
 
 pub fn appendContainers(graph: *Graph, payload: ?Graph.Id, kind: Container, count: usize, span: zx.Span) zx.Error!Graph.Id {
     if (count == 0) return payload.?;
-
-    if (comptime !@import("rx_options").generated_graph) {
-        var child = payload orelse try graph.add(.unknown, span);
-
-        for (0..count) |_| {
-            child = try graph.add(switch (kind) {
-                .list => .{ .list = child },
-                .optional => .{ .optional = child },
-            }, span);
-        }
-
-        return child;
-    }
 
     const rows_count = std.math.add(usize, count, @intFromBool(payload == null)) catch return error.OutOfMemory;
     const reservation = try reserve(graph, rows_count);

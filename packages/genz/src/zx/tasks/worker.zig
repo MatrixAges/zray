@@ -171,14 +171,10 @@ pub fn lowerComparator(self: *Lower, id: u32, child: u32, errors: ?[]const []con
 
 pub const TaskStart = struct {
     pub fn start(self: *Lower, id: ir.ExprId, concurrent: bool) Lower.Error!node.ExpressionId {
-        if (comptime !@import("genz_options").generated_analysis) return @import("root_seed.zig").start(self, id, concurrent);
-
         return @fromBackingInt((try run(self, id, concurrent, null)).expression);
     }
 
     pub fn bind(self: *Lower, name: []const u8, id: ir.ExprId, concurrent: bool) Lower.Error!node.Block {
-        if (comptime !@import("genz_options").generated_analysis) return @import("root_seed.zig").bindBlock(self, name, id, concurrent);
-
         return rows.unpackSpan((try run(self, id, concurrent, name)).span);
     }
 

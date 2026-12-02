@@ -3,33 +3,6 @@ const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-pub const eligible = @import("ownership/query_seed.zig").eligible;
-
-pub fn clip(self: *Lower, body: anytype, id: ir.ExprId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-    const type_id = self.program.expression(id).type_id;
-
-    return projected(self, body, id, type_id, value, 0);
-}
-
-pub fn needsClip(self: *const Lower, id: ir.ExprId) bool {
-    return needed(self, id, self.program.expression(id).type_id, 0);
-}
-
-pub fn carries(self: *const Lower, type_id: ir.TypeId) bool {
-    return needed(self, @fromBackingInt(std.math.maxInt(u32)), type_id, 0);
-}
-
-pub fn erase(self: *Lower, body: anytype, type_id: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-    return projected(self, body, @fromBackingInt(std.math.maxInt(u32)), type_id, value, 0);
-}
-
-pub const projected = @import("ownership/projected_seed.zig").lower;
-
-pub fn count(self: *const Lower, id: ir.TypeId) u32 {
-    return if (@backingInt(id) < self.slot_counts.len) self.slot_counts[@backingInt(id)] else 0;
-}
-
-pub const needed = @import("ownership/query_seed.zig").needed;
 
 pub const Projection = struct {
     const Ast = @import("execution_abi").layouts.@"zig:ast_rows";

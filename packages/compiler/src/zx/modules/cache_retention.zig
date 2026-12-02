@@ -1,5 +1,4 @@
 const std = @import("std");
-const generated = @import("parser_options").generated_parser;
 
 pub const Retention = struct {
     keep_on_publish: bool,
@@ -16,15 +15,7 @@ pub const Clock = struct {
     pub fn classify(self: Clock, mark: u64) Retention {
         return .{ .keep_on_publish = mark != 0, .keep_on_abort = mark != 0 and mark <= self.published };
     }
-
     pub fn publish(self: *Clock) void {
-        if (comptime !generated) {
-            self.published = self.current;
-            self.current += 1;
-
-            return;
-        }
-
         const rule = @import("generated_cache_retention_publish");
         var empty = std.heap.FixedBufferAllocator.init(&.{});
         const result = rule.executeValue(empty.allocator(), self.current) catch unreachable;

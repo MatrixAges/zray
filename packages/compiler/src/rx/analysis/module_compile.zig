@@ -10,7 +10,6 @@ const Lowering = @import("program.zig");
 pub const Metadata = struct {
     const Self = @This();
     const ir = zx.ir;
-    const generated = @import("rx_options").generated_graph;
 
     calls: []Module.Call,
     result: ?ir.Program,
@@ -27,7 +26,7 @@ pub const Metadata = struct {
         const types = (try flow.takeTypeStorage()).view();
         const functions = options.shared_functions.count();
 
-        if (comptime generated) {
+        {
             const rule = @import("generated_rx_capture_mixed_observations");
             const lists = functionRows(calls);
             var input: std.meta.Child(rule.Input) = .{ .functions = @ptrCast(&lists), .first = 0, .count = calls.len, .shared_functions = functions };
@@ -44,8 +43,6 @@ pub const Metadata = struct {
 
                 input.first = plan.end;
             }
-        } else {
-            for (calls) |*call| detach(call, types, call.callee.functions.count() == functions);
         }
 
         const retained = try flow.allocator.create(Self);
@@ -162,7 +159,7 @@ pub fn compile(allocator: std.mem.Allocator, scratch: std.mem.Allocator, options
         .store_initializers = options.store_initializers,
         .flow = &flow.compiled,
         .retain_metadata = flow.retain_metadata,
-        .split_functions = @import("rx_options").generated_graph and !frontend.checks_internal_ir,
+        .split_functions = !frontend.checks_internal_ir,
     }) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
         if (err == error.UnreachableFlow or err == error.IncompleteFlow) return invalid(allocator, options, .{ .code = .return_path, .span = .{ .start = 0, .end = 0 }, .message = if (err == error.UnreachableFlow) "steps after a terminating Return or Switch are unreachable" else "every RX path must return Output" });

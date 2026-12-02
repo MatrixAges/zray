@@ -48,8 +48,6 @@ pub fn reexports(allocator: std.mem.Allocator, module: []const u8, member: []con
 }
 
 pub fn bootstrapReexports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, entries: BootstrapEntries) std.mem.Allocator.Error![]u8 {
-    if (comptime !@import("genz_options").generated_analysis) return @import("bindings_seed.zig").bootstrapReexports(allocator, workspace, entries);
-
     const Bootstrap = std.meta.Child(@typeInfo(@FieldType(Binding, "bootstrap")).optional.child);
     const bootstrap = zx.columns.view(Bootstrap, entries);
     const input: Binding = .{ .reexports = null, .bootstrap = &bootstrap, .emit = null };
@@ -117,8 +115,6 @@ pub const catalog = struct {
         text: ?[]const u8 = null,
     };
     pub fn render(allocator: std.mem.Allocator, modules: []const Module) std.mem.Allocator.Error![]u8 {
-        if (comptime !@import("genz_options").generated_analysis) return @import("catalog_seed.zig").render(allocator, modules);
-
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();

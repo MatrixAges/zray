@@ -10,24 +10,20 @@ const zx = @import("zx");
 const State = @import("state.zig");
 const history = @import("../history.zig");
 const project = @import("frontend").project;
-const generated = @import("rx_options").generated_graph;
 const Self = @This();
-pub const Prefix = if (generated) HistoryReplay.Borrowed else void;
+pub const Prefix = HistoryReplay.Borrowed;
 
 record: ?*history.History,
 previous: ?*const history.Retained = null,
 derived: history.Frame,
 aligned: bool = false,
-prefix: if (generated) ?*const Prefix else void = if (generated) null else {},
+prefix: ?*const Prefix = null,
 /// Modules whose rows or link differ from the earlier ones, or that depend on such a module.
 redone: []bool = &.{},
 digests: history.SourceDigests = .{},
 boundaries: []history.Checkpoint = &.{},
 pub fn begin(state: *State, cache: *const project.ParseCache, record: ?*history.History, derived: history.Frame, sources: []const project.Source, prefix: *Prefix) std.mem.Allocator.Error!Self {
     const owner = record orelse return .{ .record = null, .derived = derived };
-
-    if (comptime !generated) return .{ .record = owner, .derived = derived };
-
     const count = state.graph.modules.len;
     const previous = if (owner.previous) |*value| value else null;
 

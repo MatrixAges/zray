@@ -1,6 +1,5 @@
 const std = @import("std");
 const IndexError = error{IndexOutOfBounds};
-const Pointers = []const [*]const u8;
 
 pub fn borrowRows(items: anytype) Column {
     const Pointer = @typeInfo(std.meta.Elem(@TypeOf(items))).pointer;
@@ -8,7 +7,7 @@ pub fn borrowRows(items: anytype) Column {
     comptime if (Pointer.size != .one or Pointer.attrs.@"allowzero") @compileError("Expected non-null row pointers");
 
     return .{
-        .items = pointerBytes(items),
+        .items = std.mem.sliceAsBytes(items),
         .count = items.len,
         .offset = 0,
         .pointer_offset = 0,
@@ -28,11 +27,7 @@ pub inline fn sameBorrowedBytes(left: []const u8, right: []const u8) bool {
 inline fn borrowedField(comptime T: type, row: []const u8, offset: u64) IndexError!T {
     if (offset > row.len or row.len - offset < @sizeOf(T)) return error.IndexOutOfBounds;
 
-    return @as(*align(1) const T, @ptrCast(row.ptr + @as(usize, @intCast(offset)))).*;
-}
-
-fn pointerBytes(items: anytype) []const u8 {
-    return std.mem.sliceAsBytes(@as(Pointers, @ptrCast(items)));
+    return std.mem.bytesToValue(T, row[@intCast(offset)..][0..@sizeOf(T)]);
 }
 
 pub const Column = struct {
@@ -68,7 +63,7 @@ pub const Column = struct {
         }
 
         return .{
-            .items = pointerBytes(items),
+            .items = std.mem.sliceAsBytes(items),
             .count = items.len,
             .offset = @offsetOf(Pointer.child, name),
             .pointer_offset = 0,

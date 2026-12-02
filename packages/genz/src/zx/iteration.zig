@@ -7,17 +7,16 @@ const Lower = @import("lower.zig");
 const Consumer = @import("iteration_consumer.zig").Consumer;
 const Frame = @import("iteration/execution/frame.zig");
 const prepare = @import("iteration/execution/frame.zig").Preparation;
-const generated = @import("genz_options").generated_analysis;
-const entry = if (generated) @import("generated_lower_loop") else struct {};
-const Input = if (generated) std.meta.Child(entry.Input) else void;
-const RenewalSource = if (generated) std.meta.Child(std.meta.Child(@FieldType(Input, "renewal_source"))) else void;
-const Receipt = if (generated) std.meta.Child(@typeInfo(@FieldType(Input, "reply")).optional.child) else void;
-const Request = if (generated) std.meta.Child(@typeInfo(@FieldType(std.meta.Child(entry.Output), "next")).optional.child) else void;
-const Cache = if (generated) std.meta.Child(@FieldType(Receipt, "cache")) else void;
-pub const Initial = if (generated) std.meta.Child(@typeInfo(@FieldType(Request, "begin")).optional.child) else void;
-pub const Projection = if (generated) std.meta.Child(@typeInfo(@FieldType(Request, "fields")).optional.child) else Frame.SeedProjection;
+const entry = @import("generated_lower_loop");
+const Input = std.meta.Child(entry.Input);
+const RenewalSource = std.meta.Child(std.meta.Child(@FieldType(Input, "renewal_source")));
+const Receipt = std.meta.Child(@typeInfo(@FieldType(Input, "reply")).optional.child);
+const Request = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(entry.Output), "next")).optional.child);
+const Cache = std.meta.Child(@FieldType(Receipt, "cache"));
+pub const Initial = std.meta.Child(@typeInfo(@FieldType(Request, "begin")).optional.child);
+pub const Projection = std.meta.Child(@typeInfo(@FieldType(Request, "fields")).optional.child);
 
-const Execution = if (generated) struct {
+const Execution = struct {
     const Resources = @import("iteration_value/root.zig").Resources;
     const Snapshot = std.meta.Child(@typeInfo(@FieldType(Receipt, "spans")).optional.child);
 
@@ -33,8 +32,7 @@ const Execution = if (generated) struct {
 
         if (request.begin) |plan| {
             frame.initial = plan.*;
-            frame.type_id = @fromBackingInt(lowering.program.expressions.types[@backingInt(frame.id)]);
-            frame.context = .{ .lowering = lowering, .declarations = &frame.body, .inline_lists = plan.buffered };
+            frame.context = .{ .lowering = lowering, .declarations = &frame.body, .inline_lists = plan.buffered, .symbols = .{ .allocator = lowering.allocator }, .cache = .{ .allocator = lowering.allocator } };
 
             self.resources.push(&frame.context);
 
@@ -117,7 +115,7 @@ const Execution = if (generated) struct {
         names[@backingInt(frame.iteration.condition_parameter)] = name;
         names[@backingInt(frame.iteration.parameter)] = name;
     }
-} else void;
+};
 
 pub const Mode = enum { reference, value, discard, consume };
 
@@ -143,12 +141,6 @@ pub fn consume(self: *Lower, id: ir.ExprId, consumer: Consumer) Lower.Error!?nod
 
 fn lowerMode(self: *Lower, id: ir.ExprId, iteration: ir.Iteration, mode: Mode, consumer: ?Consumer) Lower.Error!?node.ExpressionId {
     var frame = Frame.create(self, id, iteration, mode, consumer);
-
-    if (!generated) {
-        defer frame.restoreSeed();
-
-        return @import("iteration/seed.zig").run(&frame);
-    }
 
     defer frame.release();
 

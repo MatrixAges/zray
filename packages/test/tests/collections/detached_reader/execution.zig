@@ -1,7 +1,7 @@
 const std = @import("std");
 const program = @import("program");
 const model = @import("model.zig");
-const seed_input = @import("seed.zig");
+const seed_input = @import("baseline.zig");
 
 fn inspect(actual: anyerror!program.Output, seed: *const seed_input.Seed, args: model.Case, label: []const u8) !?program.Output {
     if (actual) |result| {

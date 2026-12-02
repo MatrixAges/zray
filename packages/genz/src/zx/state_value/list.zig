@@ -2,25 +2,7 @@ const std = @import("std");
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const representation = @import("list_seed.zig");
-const uses_generated = @import("genz_options").generated_analysis;
-pub const selected = representation.selected;
-pub const tag = representation.tag;
-pub const headered = representation.headered;
-pub const exclusive = representation.exclusive;
-pub const writable = representation.writable;
-pub const weakened = representation.weakened;
-pub const create = representation.create;
-pub const proven = representation.proven;
-pub const owned = representation.owned;
-pub const borrowed = representation.borrowed;
-pub const items = if (uses_generated) Emission.items else representation.items;
-pub const wrap = representation.wrap;
-pub const reserve = representation.reserve;
-
-pub fn expression(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
-    return items(self, self.program.expression(id).type_id, try self.expr(id));
-}
+pub const items = Emission.items;
 
 pub const Emission = struct {
     const view = @import("../../node/view.zig");

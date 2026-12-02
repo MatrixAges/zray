@@ -4,10 +4,6 @@ pub const compiler = @import("compiler");
 pub const checks = @import("checks");
 pub const ir = compiler.ir;
 
-comptime {
-    if (!checks.generated) @compileError("native module checks require the generated parser path");
-}
-
 pub const Case = struct {
     analysis: compiler.AnalysisResult,
     arena: std.heap.ArenaAllocator,

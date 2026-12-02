@@ -403,7 +403,7 @@ pub const Analysis = struct {
         slots: Slots,
         summaries: *Summaries,
         body: usize,
-        growth: ?*Growth.Store,
+        growth: ?*Growth.Rows,
         scratch: std.mem.Allocator,
         lasting: std.mem.Allocator,
         owner: std.mem.Allocator,

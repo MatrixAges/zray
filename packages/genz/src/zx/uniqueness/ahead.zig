@@ -90,7 +90,7 @@ fn Task(comptime kind: Memo.Kind) type {
         fn execute(self: *Self, worker: *Pool.Worker, index: usize) Error!void {
             if (!Schedule.transition(self.states, index, .Claim)) return;
 
-            var growth: Growth.Store = undefined;
+            var growth: Growth.Rows = undefined;
 
             var input: compute.Request = .{
                 .bodies = self.bodies,

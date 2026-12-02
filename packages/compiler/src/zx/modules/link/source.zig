@@ -6,7 +6,6 @@ const Origins = @import("../nominal_origins.zig");
 const Nodes = @import("../artifact/nodes.zig");
 const Initializer = @import("../compiled.zig").StoreInitializer;
 const function_body = @import("../function_body.zig");
-const generated = @import("parser_options").generated_parser;
 const table = @import("function_table.zig");
 const checks = @import("../../ir/validate.zig");
 
@@ -104,40 +103,7 @@ fn appendBody(body: *const Body, replace_prefix: bool, type_prefix: ?usize, valu
         .type_suffix = input.type_suffix,
     });
 
-    try finish(body, &nodes, &tail, extension.types, values);
-}
-
-fn finish(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTable, type_prefix: usize, values: []const Initializer) program_link.Error!void {
-    const input = body.input;
-    const output = body.output;
-    const program = &input.program;
-    const functions = body.destination.functions;
-
-    if (comptime generated) {
-        try publishSurface(body, nodes, tail, type_prefix, values);
-    } else {
-        if (values.len != 0) return error.InvalidModule;
-
-        const own = function_body.ownTail(program.*, tail.*, body.prefix);
-        const entry = try publishSeedEntry(program, functions, nodes, own);
-        const result = output.surface;
-
-        result.exports, result.constant_exports = try publishSeedDeclarations(nodes, program);
-        result.store_initializers = &.{};
-        const surface = try SeedMembers.link(nodes, input.members, entry);
-        result.members = surface.members;
-        output.function.* = if (surface.entry) |id| @backingInt(id) else null;
-
-        if (surface.entry) |id| {
-            const row = @backingInt(id);
-
-            result.input_type = @fromBackingInt(functions.input_types.items[row]);
-            result.output_type = @fromBackingInt(functions.output_types.items[row]);
-        } else {
-            result.input_type = try nodes.types.include(program.input_type);
-            result.output_type = try nodes.types.include(program.output_type);
-        }
-    }
+    try publishSurface(body, &nodes, &tail, extension.types, values);
 }
 
 fn publishSurface(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTable, type_prefix: usize, values: []const Initializer) program_link.Error!void {
@@ -214,65 +180,6 @@ fn acceptInitializers(allocator: std.mem.Allocator, shared: []const Initializer,
 
     return result;
 }
-
-fn publishSeedEntry(program: *const ir.Program, storage: *ir.FunctionStorage, nodes: *Nodes, own: ?ir.FunctionId) program_link.Error!?ir.FunctionId {
-    if (own) |id| return try nodes.functionId(id);
-    if (program.type_only) return null;
-
-    const id: ir.FunctionId = @fromBackingInt(@intCast(storage.count()));
-
-    try storage.append(nodes.allocator, try nodes.function(function_body.value(program.*)));
-
-    return id;
-}
-
-fn publishSeedDeclarations(nodes: *Nodes, program: *const ir.Program) program_link.Error!struct { []const ir.Export, []const ir.Constant } {
-    const allocator = nodes.allocator;
-    const aliases = try allocator.alloc(ir.Export, program.exports.len);
-
-    for (program.exports, aliases) |source, *exported| {
-        exported.* = .{ .name = try allocator.dupe(u8, source.name), .type_id = try nodes.types.include(source.type_id) };
-    }
-
-    return .{ aliases, try nodes.constants(program.constant_exports) };
-}
-
-const SeedMembers = struct {
-    const Binding = @import("../function_import.zig");
-    const Error = @import("program.zig").Error;
-    const Result = struct { members: []const Binding, entry: ?ir.FunctionId };
-    const Member = struct { binding: Binding, entry: bool };
-
-    pub fn link(nodes: *Nodes, source: []const Binding, entry: ?ir.FunctionId) Error!Result {
-        if (source.len == 0) return .{ .members = &.{}, .entry = entry };
-
-        var members: std.ArrayList(Binding) = .empty;
-        var function = entry;
-
-        for (source) |item| {
-            const member = try seed(nodes, item);
-
-            if (member.entry) {
-                if (function != null) return error.InvalidModule;
-
-                function = member.binding.id;
-            } else try members.append(nodes.allocator, member.binding);
-        }
-
-        return .{ .members = members.items, .entry = function };
-    }
-    fn seed(nodes: *Nodes, item: Binding) Error!Member {
-        var member = item;
-
-        member.id = if (item.id) |id| try nodes.functionId(id) else null;
-        member.input_type = if (item.input_type) |id| try nodes.types.include(id) else null;
-        member.output_type = if (item.output_type) |id| try nodes.types.include(id) else null;
-        member.name = try nodes.allocator.dupe(u8, item.name);
-        member.namespace = null;
-
-        return .{ .binding = member, .entry = member.name.len == 0 and member.intrinsic == null };
-    }
-};
 
 pub const Initializers = struct {
     const Types = @import("types.zig");

@@ -3,8 +3,6 @@ const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-pub const Mode = enum { value, value_layout, row_value, pointer, layout, row_layout, borrow, view_value, view_layout };
-
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 
 pub fn convertStateValue(allocator: std.mem.Allocator, frame: *const Ast.AstWriter, type_id: ?u32, value_id: u32, mode: Ast.StateValueMode, bind: bool, ownership: ?*const Ast.OwnershipRequest) Lower.Error!*const Ast.StateConversion {
@@ -39,37 +37,18 @@ pub fn convertStateValue(allocator: std.mem.Allocator, frame: *const Ast.AstWrit
     return result;
 }
 
-pub const convert = @import("conversion_seed.zig").convert;
-
 pub fn convertPointer(self: *Lower, id: ir.TypeId, expr: node.ExpressionId) Lower.Error!node.ExpressionId {
-    if (@import("genz_options").generated) {
-        const conv = try Emission.lower(self, self.allocator, id, expr, .Pointer, true);
+    const conv = try Emission.lower(self, self.allocator, id, expr, .Pointer, true);
 
-        if (conv.parts.len == 0 and conv.last == 0) return @fromBackingInt(conv.root);
+    if (conv.parts.len == 0 and conv.last == 0) return @fromBackingInt(conv.root);
 
-        var seq: @import("../../node/blocks.zig").Sequence = .{ .storage = self.builder.nodes, .scratch = self.allocator, .last = conv.last };
+    var seq: @import("../../node/blocks.zig").Sequence = .{ .storage = self.builder.nodes, .scratch = self.allocator, .last = conv.last };
 
-        try seq.parts.appendSlice(self.allocator, conv.parts);
+    try seq.parts.appendSlice(self.allocator, conv.parts);
 
-        const span = try seq.finish(self.allocator);
+    const span = try seq.finish(self.allocator);
 
-        return @import("../aggregate.zig").finishStored(self, span, @fromBackingInt(conv.root), null);
-    }
-
-    var body: std.ArrayList(node.Statement) = .empty;
-    const bound = try @import("../aggregate.zig").bind(self, &body, expr);
-    const conv = try convert(self, &body, id, bound, .pointer);
-
-    return @import("../aggregate.zig").finish(self, &body, conv);
-}
-
-pub fn read(self: *Lower, id: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-    const aggregate = @import("../aggregate.zig");
-    var body: std.ArrayList(node.Statement) = .empty;
-    const source = try aggregate.bind(self, &body, value);
-    const converted = try convert(self, &body, id, source, .value);
-
-    return aggregate.finish(self, &body, converted);
+    return @import("../aggregate.zig").finishStored(self, span, @fromBackingInt(conv.root));
 }
 
 pub const Emission = struct {
@@ -128,11 +107,7 @@ pub const Emission = struct {
 };
 
 pub const Origin = struct {
-    pub const name = @import("origin_seed.zig").name;
-
     pub fn tuple(self: *Lower, id: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-        if (!@import("genz_options").generated_analysis) return @import("origin_seed.zig").tuple(self, id, value);
-
         const entry = @import("generated_tuple_origin");
         const Input = std.meta.Child(entry.Input);
         const ast = @import("../construction/publication.zig").borrowExpressionColumns(std.meta.Child(@FieldType(Input, "table")), self);

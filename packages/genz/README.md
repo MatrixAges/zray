@@ -1,6 +1,6 @@
 # genz
 
-Zig 代码生成包，包含独立的结构化生成原语与 ZX IR lowering。依赖 Zig 标准库和 zx 数据契约，不依赖 compiler、frontend 或 RX。
+Zig 代码生成包，包含独立的结构化生成原语与 ZX IR lowering。依赖 Zig 标准库和 zx 数据契约。统一打印器和 lowering 使用构建链路提供的 RX/ZX 生成模块。
 
 ## Intent：最终目标
 
@@ -70,5 +70,4 @@ map 按输入长度一次分配。对于同元素类型的 f32/f64 纯算术回�
 合法 IR 的 Call payload 完整性允许直接读取 `call_functions`，包含 Task 内部调用。
 
 任一前向或自调用依赖返回无分层计划，沿用既有摘要收敛路径。分层内仍按函数编号稳定排列，
-宿主继续负责线程执行及逐层 memo 发布；Walker 和其余摘要状态仍是待迁移职责。
-原生分层算法仅由 seed 配置选择，正式路径不会因生成失败而回退。
+宿主继续负责线程执行及逐层 memo 发布。

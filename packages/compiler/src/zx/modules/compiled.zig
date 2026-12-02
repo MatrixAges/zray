@@ -1,6 +1,5 @@
 const zx = @import("zx");
 const ir = zx.ir;
-const generated = @import("parser_options").generated_parser;
 const std = @import("std");
 const Origins = @import("nominal_origins.zig");
 pub const Target = struct { instance: []const u8, artifact: []const u8, name: []const u8 };
@@ -26,7 +25,6 @@ pub const InitializerRegistry = struct {
     }
     pub fn merge(self: *Self, allocator: std.mem.Allocator, values: []const StoreInitializer, range: Range, functions: *const Functions, own: bool) Error!void {
         if (values.len == 0) return;
-        if (comptime !generated) return error.InvalidModule;
 
         const rule = @import("generated_initializer_registry_merge");
         const Input = std.meta.Child(rule.Input);
@@ -98,32 +96,28 @@ pub const resolve = struct {
         return select(scratch.allocator(), libraries, root, target);
     }
     fn select(allocator: std.mem.Allocator, libraries: []const Library, root: ?[]const u8, target: Target) std.mem.Allocator.Error!Result {
-        if (comptime generated) {
-            const rule = @import("generated_compiled_import_resolution");
-            const instances = zx.memory.borrowTextColumn("instance", libraries);
-            const artifacts = zx.memory.borrowTextColumn("artifact", libraries);
+        const rule = @import("generated_compiled_import_resolution");
+        const instances = zx.memory.borrowTextColumn("instance", libraries);
+        const artifacts = zx.memory.borrowTextColumn("artifact", libraries);
 
-            const input: std.meta.Child(rule.Input) = .{
-                .instances = &.{ .items = @ptrCast(&instances), .length = instances.count },
-                .artifacts = @ptrCast(&artifacts),
-                .instance = target.instance,
-                .root = root,
-                .requested = target.artifact,
-            };
+        const input: std.meta.Child(rule.Input) = .{
+            .instances = &.{ .items = @ptrCast(&instances), .length = instances.count },
+            .artifacts = @ptrCast(&artifacts),
+            .instance = target.instance,
+            .root = root,
+            .requested = target.artifact,
+        };
 
-            const result = rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
-                else => unreachable,
-            };
+        const result = rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
+            else => unreachable,
+        };
 
-            if (result.conflict) return .conflict;
+        if (result.conflict) return .conflict;
 
-            const row = result.row orelse return .missing;
+        const row = result.row orelse return .missing;
 
-            return .{ .found = @intCast(row) };
-        }
-
-        return .missing;
+        return .{ .found = @intCast(row) };
     }
 };
 
@@ -139,8 +133,6 @@ pub const CallWorkspace = struct {
     natives: ir.NativeModuleStorage,
     checked: bool = false,
     pub fn init(allocator: std.mem.Allocator, context: *const Context) !CallWorkspace {
-        if (comptime !generated) return error.InvalidLibrary;
-
         const types = try @import("../analysis/semantic/merging/commit.zig").storage(allocator, context.types);
         const origins = try Origins.copy(allocator, context.nominal_types);
 
@@ -149,7 +141,6 @@ pub const CallWorkspace = struct {
     pub fn link(self: *CallWorkspace, allocator: std.mem.Allocator, library: Library, functions: *ir.FunctionStorage, scratch: loader.CallScratch) !void {
         const destination: loader.Destination = .{ .types = &self.types, .origins = &self.origins, .functions = functions, .native_modules = &self.natives };
 
-        if (comptime !generated) return error.InvalidLibrary;
         try @import("compiled/host/root.zig").loadCalls(allocator, library, destination, scratch, !self.checked);
     }
 
@@ -198,13 +189,10 @@ pub const Loading = struct {
         export_buckets: ?[]u64 = null,
     };
     pub fn load(allocator: std.mem.Allocator, options: Options) !model.Loaded {
-        if (comptime !generated) return error.InvalidLibrary;
-
         return @import("compiled/host/root.zig").loadOptions(allocator, options);
     }
-    pub fn loadInto(allocator: std.mem.Allocator, library: model.Library, destination: Destination) !model.Loaded {
-        if (comptime !generated) return error.InvalidLibrary;
 
+    pub fn loadInto(allocator: std.mem.Allocator, library: model.Library, destination: Destination) !model.Loaded {
         return @import("compiled/host/root.zig").load(allocator, library, destination, .{});
     }
 };

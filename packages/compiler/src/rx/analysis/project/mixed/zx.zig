@@ -6,7 +6,6 @@ const Finished = @import("state.zig").Finished;
 const target = @import("../../call/target.zig");
 const Source = frontend.project.artifact.source_link;
 const Body = @import("../mixed.zig").Body;
-const generated = @import("rx_options").generated_graph;
 const Signature = frontend.project.signature_project.Module;
 const Parse = frontend.project.ParseCache.ModuleResult;
 const Binding = std.meta.Child(@FieldType(frontend.ResolvedImports, "imports"));
@@ -61,7 +60,7 @@ pub fn compile(state: *State, cache: *frontend.project.ParseCache, sources: []co
     if (!try work.run()) return work.report();
 
     if (setter != null) {
-        if (comptime generated) {
+        {
             const rule = @import("generated_rx_compile_mixed_zx");
             var empty = std.heap.FixedBufferAllocator.init(&.{});
 
@@ -71,8 +70,6 @@ pub fn compile(state: *State, cache: *frontend.project.ParseCache, sources: []co
             }) catch unreachable;
 
             if (message) |text| return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, text);
-        } else if (!work.preparation.signature.signature.has_store or work.outcome.analyzed.result.value.ir.stores.count() != 1) {
-            return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "Store setter requires its declared authorized slot");
         }
 
         try work.installSetter();

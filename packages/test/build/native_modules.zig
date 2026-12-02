@@ -4,7 +4,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     const step = b.step("test-native-module-checks", "Validate generated native module and export column boundaries");
     const frontend = compiler.module("frontend");
     const files = b.addWriteFiles();
-    const root = files.add("root.zig", "pub const native = @import(\"zx/ir/native_modules.zig\");\npub const generated = @import(\"parser_options\").generated_parser;\n");
+    const root = files.add("root.zig", "pub const native = @import(\"zx/ir/native_modules.zig\");\n");
     _ = files.addCopyDirectory(compiler.path("src/zx"), "zx", .{});
 
     const checks = b.createModule(.{ .root_source_file = root, .target = target, .optimize = optimize });

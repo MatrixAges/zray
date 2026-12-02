@@ -1,6 +1,5 @@
 const std = @import("std");
 const zx = @import("zx");
-const syntax = zx.syntax.borrow;
 const generated = @import("lint_source");
 const Request = std.meta.Child(generated.Input);
 const BorrowedParam = @typeInfo(@TypeOf(generated.executeValue)).@"fn".param_types[1].?;
@@ -86,8 +85,6 @@ pub fn checkHeader(allocator: std.mem.Allocator, source: []const u8, comments: a
 }
 
 pub fn checkView(allocator: std.mem.Allocator, source: []const u8, _: anytype, view: anytype, contracts: anytype, body: anytype) std.mem.Allocator.Error!?zx.Diagnostic {
-    if (comptime @import("lint_options").seed) return @import("root.zig").checkSourceStyle(source, view, contracts, body);
-
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -108,8 +105,6 @@ pub fn format(allocator: std.mem.Allocator, input: Input) std.mem.Allocator.Erro
 }
 
 pub fn formatView(allocator: std.mem.Allocator, source: []const u8, _: anytype, view: anytype, body: anytype) std.mem.Allocator.Error![]u8 {
-    if (comptime @import("lint_options").seed) return allocator.dupe(u8, source);
-
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -181,97 +176,3 @@ fn borrowedTree(allocator: std.mem.Allocator, context: anytype, root: ?u64) std.
 
     return result;
 }
-
-pub const readability = struct {
-    const policy = @import("condition_policy");
-
-    pub fn condition(source: ?[]const u8, expression: anytype) bool {
-        const text = source orelse return false;
-
-        if (!expression.condition_list or expression.span.start >= text.len) return false;
-        if (text[expression.span.start] != '-') return false;
-
-        const start = std.mem.lastIndexOfScalar(u8, text[0..expression.span.start], '\n');
-        const prefix = text[if (start) |offset| offset + 1 else 0..expression.span.start];
-
-        return std.mem.trim(u8, prefix, " \t\r").len == 0;
-    }
-    pub fn item(source: []const u8, expression: anytype, nested: bool) ?zx.Diagnostic {
-        const text = source[expression.span.start..expression.span.end];
-        const message = checkItem(expression.condition_terms, text, nested) orelse return null;
-
-        return .{ .code = .style, .span = expression.span, .message = message };
-    }
-    pub fn pipeline(source: ?[]const u8, expression: anytype) ?zx.Diagnostic {
-        var cursor = expression;
-        var steps: u64 = 0;
-
-        while (syntax.value(cursor) == .pipeline) {
-            steps += 1;
-            cursor = syntax.value(cursor).pipeline.input;
-        }
-
-        if (checkPipeline(steps, "")) |message| return .{ .code = .style, .span = expression.span, .message = message };
-
-        const text = source orelse return null;
-
-        cursor = expression;
-
-        while (syntax.value(cursor) == .pipeline) {
-            if (part(text, syntax.value(cursor).pipeline.stage, steps)) |issue| return issue;
-
-            cursor = syntax.value(cursor).pipeline.input;
-        }
-
-        return part(text, cursor, steps);
-    }
-    fn part(source: []const u8, expression: anytype, steps: u64) ?zx.Diagnostic {
-        const text = source[expression.span.start..expression.span.end];
-        const message = checkPipeline(steps, text) orelse return null;
-
-        return .{ .code = .style, .span = expression.span, .message = message };
-    }
-    pub fn ternary(source: ?[]const u8, expression: anytype) ?zx.Diagnostic {
-        const value = syntax.value(expression).conditional;
-        const text = if (source) |raw| raw[expression.span.start..expression.span.end] else "";
-        const complex = !simple(value.condition, true) or !simple(value.yes, true) or !simple(value.no, true);
-        const message = checkTernary(text, complex) orelse return null;
-
-        return .{ .code = .style, .span = expression.span, .message = message };
-    }
-    fn simple(expression: anytype, allow_call: bool) bool {
-        return switch (syntax.value(expression)) {
-            .identifier, .number, .string, .boolean, .null_value => true,
-            .field => |value| simple(value.target, allow_call),
-            .index => |value| simple(value.target, allow_call) and simple(value.index, allow_call),
-            .unary => |value| simple(value.operand, allow_call),
-            .binary => |value| simple(value.left, allow_call) and simple(value.right, allow_call),
-            .call => |value| result: {
-                if (!allow_call or !simple(value.callee, false)) break :result false;
-
-                for (0..value.arguments.len) |index| {
-                    if (!simple(syntax.item(value.arguments, index), false)) break :result false;
-                }
-
-                break :result true;
-            },
-            else => false,
-        };
-    }
-
-    pub fn conditionMessage(terms: u64, list: bool, branch: bool) ?[]const u8 {
-        return if (!policy.check(terms, list, branch)) null else if (branch) "if conditions with more than two terms must use a separate condition binding" else "boolean expressions with more than three terms must use a condition list";
-    }
-    fn checkPipeline(steps: u64, text: []const u8) ?[]const u8 {
-        return policy.checkPipeline(steps, std.unicode.utf8CountCodepoints(text) catch text.len, hasLineBreak(text));
-    }
-    fn checkItem(terms: u64, text: []const u8, nested: bool) ?[]const u8 {
-        return policy.checkItem(terms, std.unicode.utf8CountCodepoints(text) catch text.len, hasLineBreak(text), nested);
-    }
-    fn checkTernary(text: []const u8, complex: bool) ?[]const u8 {
-        return policy.checkTernary(hasLineBreak(text), complex);
-    }
-    fn hasLineBreak(text: []const u8) bool {
-        return std.mem.indexOfAny(u8, text, "\r\n") != null;
-    }
-};

@@ -185,9 +185,8 @@ fn allocate(self: *Self, allocator: std.mem.Allocator, comptime names: []const [
 pub const Plan = struct {
     const Shape = @import("../../program.zig").Flow;
     const Layout = @This();
-    const enabled = @import("rx_options").generated_graph;
-    const rule = if (enabled) @import("generated_rx_control_layout") else void;
-    const Capture = if (enabled) @FieldType(std.meta.Child(rule.Output), "capture") else ?void;
+    const rule = @import("generated_rx_control_layout");
+    const Capture = @FieldType(std.meta.Child(rule.Output), "capture");
 
     // The packed planning rows use the lane order in const.zx.
     pub const Counts = extern struct {
@@ -225,11 +224,6 @@ pub const Plan = struct {
     pub fn make(allocator: std.mem.Allocator, contract: @import("../../program.zig").Options, blocks: Blocks) Error!Layout {
         const shape = contract.flow;
         const void_output = @backingInt(contract.output_type) == @backingInt(ir.Scalar.void);
-
-        if (comptime !enabled) {
-            return @import("seed.zig").plan(shape, try allocator.alloc(Row, shape.units.len), blocks, void_output);
-        }
-
         const Input = std.meta.Child(rule.Input);
         const Columns = std.meta.Child(@FieldType(Input, "shape"));
         const Steps = std.meta.Child(@FieldType(Columns, "steps"));

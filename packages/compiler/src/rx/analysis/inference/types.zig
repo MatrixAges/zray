@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const Types = @import("frontend").types;
 const Nodes = @import("nodes.zig");
-const generated = @import("rx_options").generated_graph;
 const Self = @This();
 pub const Id = enum(u32) { _ };
 pub const Mask = std.enums.EnumSet(zx.ir.Scalar);
@@ -23,7 +22,7 @@ revision: u64 = 0,
 /// Changes that affect the roots or known types seen by object rules.
 object_revision: u64 = 0,
 const Assignment = struct { value: Id, expected: Id, span: zx.Span, key: u64 = 0 };
-const AssignmentIndex = if (generated) []u32 else std.AutoHashMapUnmanaged([2]Id, void);
+const AssignmentIndex = []u32;
 const Length = struct { target: Id, value: Id, span: zx.Span };
 
 const Constraints = struct {
@@ -34,19 +33,19 @@ const Constraints = struct {
     binding_collisions: std.MultiArrayList(Bindings.Collision) = .empty,
     binding_lookups: std.MultiArrayList(Bindings.Lookup) = .empty,
     assignments: std.MultiArrayList(Assignment) = .empty,
-    assignment_keys: AssignmentIndex = if (generated) &.{} else .empty,
+    assignment_keys: AssignmentIndex = &.{},
     constructions: std.MultiArrayList(@import("objects.zig").Object) = .empty,
     construction_parts: std.MultiArrayList(@import("objects.zig").Part) = .empty,
     selections: std.MultiArrayList(@import("objects.zig").Projection.Selection) = .empty,
     sequences: std.MultiArrayList(@import("sequences.zig").Sequence) = .empty,
     nonnull: std.MultiArrayList(NonNullProjection) = .empty,
-    known_types: if (generated) KnownTable else std.AutoHashMapUnmanaged(zx.ir.TypeId, Id) =
-        if (generated) &.{ .count = 0, .metadata = &.{}, .keys = &.{}, .values = &.{} } else .empty,
-    known_storage: if (generated) KnownStorage else void = if (generated) .{} else {},
+    known_types: KnownTable =
+        &.{ .count = 0, .metadata = &.{}, .keys = &.{}, .values = &.{} },
+    known_storage: KnownStorage = .{},
 };
 
 pub fn releasePending(self: *Self) void {
-    if (comptime generated) self.pending.known_storage.deinit(self.scratch);
+    self.pending.known_storage.deinit(self.scratch);
 }
 
 pub const Memory = struct {
@@ -129,34 +128,21 @@ pub fn knownView(self: *const Self, comptime Table: type) Table {
 }
 
 pub fn known(self: *Self, type_id: zx.ir.TypeId, span: zx.Span) zx.Error!Id {
-    if (comptime generated) {
-        const lookup = @import("generated_rx_known_lookup");
-        const Lookup = std.meta.Child(lookup.Input);
-        const table = self.knownView(std.meta.Child(@FieldType(Lookup, "known")));
-        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+    const lookup = @import("generated_rx_known_lookup");
+    const Lookup = std.meta.Child(lookup.Input);
+    const table = self.knownView(std.meta.Child(@FieldType(Lookup, "known")));
+    var scratch = std.heap.FixedBufferAllocator.init(&.{});
 
-        const existing = zx.columns.invoke(lookup.executeValue, scratch.allocator(), &Lookup{
-            .known = &table,
-            .type_id = @backingInt(type_id),
-            .type_count = self.types.items.count(),
-        }) catch unreachable;
+    const existing = zx.columns.invoke(lookup.executeValue, scratch.allocator(), &Lookup{
+        .known = &table,
+        .type_id = @backingInt(type_id),
+        .type_count = self.types.items.count(),
+    }) catch unreachable;
 
-        if (existing.invalid) return self.invalidType(span);
-        if (existing.value) |id| return @fromBackingInt(id);
+    if (existing.invalid) return self.invalidType(span);
+    if (existing.value) |id| return @fromBackingInt(id);
 
-        return @fromBackingInt((try self.registerKnown(&.{@backingInt(type_id)}, null, span)).value);
-    }
-
-    if (@backingInt(type_id) >= self.types.items.count()) return self.invalidType(span);
-    if (self.pending.known_types.get(type_id)) |id| return id;
-
-    const id = try self.add(.{ .known = type_id }, span);
-
-    errdefer self.nodes.len -= 1;
-
-    try self.pending.known_types.put(self.pending.allocator, type_id, id);
-
-    return id;
+    return @fromBackingInt((try self.registerKnown(&.{@backingInt(type_id)}, null, span)).value);
 }
 
 const Registration = std.meta.Child(known_rule.Output);
@@ -212,7 +198,6 @@ pub fn root(self: *const Self, id: Id) Id {
     const first = links[index];
 
     if (first == index or links[first] == first) return @fromBackingInt(first);
-    if (comptime !@import("rx_options").generated_graph) return @fromBackingInt(@import("unify/seed.zig").compressRoot(links, index, first));
 
     var empty = std.heap.FixedBufferAllocator.init(&.{});
 
@@ -245,14 +230,10 @@ pub fn setShape(self: *Self, index: usize, value: Shape) void {
 }
 
 pub fn unify(self: *Self, left: Id, right: Id, span: zx.Span) zx.Error!void {
-    if (comptime @import("rx_options").generated_graph) return Unification.run(self, left, right, span);
-
-    return @import("unify/seed.zig").merge(self, left, right, span, 0);
+    return Unification.run(self, left, right, span);
 }
 
 pub fn expect(self: *Self, value: Id, expected: Id, span: zx.Span) zx.Error!void {
-    if (comptime !generated) return @import("assignment/seed/base.zig").register(self, value, expected, span);
-
     return self.expectMany(&.{value}, &.{span}, .{ .repeated = expected });
 }
 
@@ -635,15 +616,13 @@ const Unification = struct {
 };
 
 pub const Scalar = struct {
-    const seed = @import("scalar/seed.zig");
-    const enabled = @import("rx_options").generated_graph;
-    const rule = if (enabled) @import("generated_rx_scalar_operator") else void;
-    const Query = if (enabled) std.meta.Child(rule.Input) else void;
-    const Response = if (enabled) valueType(rule.Output) else void;
+    const rule = @import("generated_rx_scalar_operator");
+    const Query = std.meta.Child(rule.Input);
+    const Response = valueType(rule.Output);
     pub const Domain = enum { numeric, signed, floating };
     pub const Shape = enum { open, scalar, concrete, structure };
     pub const Issue = enum { none, empty, operator, structure };
-    pub const Form = if (enabled) @typeInfo(@FieldType(Response, "form")).optional.child else enum { And, Or, Coalesce, Compare, Arithmetic, Not, NegativeLiteral, Negative, Conditional };
+    pub const Form = @typeInfo(@FieldType(Response, "form")).optional.child;
     pub const Number = struct { allowed: Mask, fallback: zx.ir.Scalar };
     pub const Operator = struct { form: Form, allowed: ?Mask = null, use_hint: bool = false };
     pub const Restriction = struct { allowed: Mask, issue: Issue };
@@ -656,8 +635,6 @@ pub const Scalar = struct {
     }
 
     pub fn domain(kind: Domain) Mask {
-        if (comptime !enabled) return seed.domain(kind);
-
         const result = query(.{
             .domain = switch (kind) {
                 .numeric => .Numeric,
@@ -672,8 +649,6 @@ pub const Scalar = struct {
     }
 
     pub fn literal(text: []const u8, negative: bool) Number {
-        if (comptime !enabled) return seed.literal(text, negative);
-
         const result = query(.{
             .domain = null,
             .literal = &.{ .text = text, .negative = negative },
@@ -683,8 +658,6 @@ pub const Scalar = struct {
         return .{ .allowed = fromBits(result.allowed.?), .fallback = @fromBackingInt(@intCast(result.fallback.?)) };
     }
     pub fn operator(value: zx.syntax.Operator) Operator {
-        if (comptime !enabled) return seed.operator(value);
-
         const result = query(.{
             .domain = null,
             .literal = null,
@@ -698,11 +671,10 @@ pub const Scalar = struct {
         };
     }
 
-    pub const default = seed.default;
-
     fn fromBits(value: u64) Mask {
         return .{ .bits = .{ .mask = @intCast(value) } };
     }
+
     fn valueType(comptime Abi: type) type {
         return if (@typeInfo(Abi) == .pointer) std.meta.Child(Abi) else Abi;
     }
@@ -716,10 +688,10 @@ pub const Scalar = struct {
     }
 
     const Graph = Self;
-    const restriction = if (enabled) @import("generated_rx_scalar_restriction") else void;
-    const RestrictionInput = if (enabled) std.meta.Child(restriction.Input) else void;
-    const RestrictionTarget = if (enabled) std.meta.Child(@FieldType(RestrictionInput, "target")) else void;
-    pub const RestrictionView = if (enabled) std.meta.Child(@FieldType(RestrictionTarget, "graph")) else void;
+    const restriction = @import("generated_rx_scalar_restriction");
+    const RestrictionInput = std.meta.Child(restriction.Input);
+    const RestrictionTarget = std.meta.Child(@FieldType(RestrictionInput, "target"));
+    pub const RestrictionView = std.meta.Child(@FieldType(RestrictionTarget, "graph"));
 
     pub fn borrowRestriction(graph: *const Graph, parent_rows: []const u32) RestrictionView {
         const rows = graph.nodes.slice();
@@ -736,8 +708,6 @@ pub const Scalar = struct {
     }
 
     pub fn applyRestriction(graph: *Graph, id: Graph.Id, allowed: Mask, span: zx.Span) zx.Error!void {
-        if (!enabled) return seed.restrictGraph(graph, id, allowed, span);
-
         var scratch = std.heap.FixedBufferAllocator.init(&.{});
 
         const input: RestrictionInput = .{
@@ -849,8 +819,6 @@ pub const FieldAccess = struct {
     }
 
     pub fn at(graph: *Graph, target: Graph.Id, root_id: Graph.Id, name: []const u8, span: zx.Span) zx.Error!Graph.Id {
-        if (comptime !@import("rx_options").generated_graph) return @import("fields/seed.zig").at(graph, target, root_id, name, span);
-
         return read(graph, target, root_id, name, span, false);
     }
 
@@ -1032,18 +1000,17 @@ pub const Resolution = struct {
     }
 };
 
-const optional_seed = @import("optional/seed.zig");
 const NonNullProjection = struct { source: Id, value: Id, span: zx.Span };
 
 pub fn readNonNull(graph: *Self, source: Id, span: zx.Span) zx.Error!Id {
-    const narrowed = if (comptime generated) try queryOptional(graph, source, .Guard, span) else try optional_seed.guarded(graph, source, span);
+    const narrowed = try queryOptional(graph, source, .Guard, span);
 
     if (narrowed) |value| return value;
 
     const value = try graph.add(.unknown, span);
 
     errdefer {
-        if (comptime generated) graph.nodes.len -= 1;
+        graph.nodes.len -= 1;
     }
 
     try graph.pending.nonnull.append(graph.pending.allocator, .{ .source = source, .value = value, .span = span });
@@ -1056,8 +1023,6 @@ const QueryInput = std.meta.Child(query_rule.Input);
 const QueryView = std.meta.Child(@FieldType(QueryInput, "view"));
 
 pub fn hintOptional(graph: *Self, source: Id) zx.Error!?Id {
-    if (comptime !generated) return optional_seed.hint(graph, source);
-
     return queryOptional(graph, source, .Hint, null);
 }
 

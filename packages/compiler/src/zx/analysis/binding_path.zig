@@ -1,10 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
 const syntax = zx.syntax.borrow;
-const enabled = @import("parser_options").generated_parser;
-const seed = @import("binding_path/seed.zig");
-const write_rule = if (enabled) @import("generated_binding_path_write") else void;
-pub const IndexedNodes = if (enabled) @FieldType(std.meta.Child(write_rule.Input), "nodes") else void;
+const write_rule = @import("generated_binding_path_write");
+pub const IndexedNodes = @FieldType(std.meta.Child(write_rule.Input), "nodes");
 
 pub const Path = struct {
     text: []const u8,
@@ -18,8 +16,6 @@ pub const Path = struct {
 };
 
 pub fn valid(name: []const u8) bool {
-    if (!enabled) return seed.valid(name);
-
     var empty = std.heap.FixedBufferAllocator.init(&.{});
 
     return @import("generated_binding_path_valid").executeIn(empty.allocator(), name) catch |err| switch (err) {
@@ -29,18 +25,14 @@ pub fn valid(name: []const u8) bool {
 }
 
 pub fn overlaps(left: []const u8, right: []const u8) bool {
-    if (!enabled) return seed.overlaps(left, right);
-
     var empty = std.heap.FixedBufferAllocator.init(&.{});
 
     return @import("generated_binding_path_overlaps").executeIn(empty.allocator(), &.{ .left = left, .right = right }) catch unreachable;
 }
 
-pub const matches = seed.matches;
-
-/// Identifiers and contiguous indexed paths borrow the parsed expression source.
+/// Identifiers and contiguous field paths borrow or format the parsed expression source.
 pub fn view(allocator: std.mem.Allocator, expression: anytype) std.mem.Allocator.Error!?Path {
-    if (comptime enabled and @TypeOf(expression) != *const zx.ast.Expression) {
+    if (comptime @TypeOf(expression) != *const zx.ast.Expression) {
         const context = expression.context;
 
         return writeIndexed(allocator, context.source, context.storage.expressions.nodes, expression.index, false);
@@ -50,7 +42,41 @@ pub fn view(allocator: std.mem.Allocator, expression: anytype) std.mem.Allocator
 
     if (value == .identifier) return .{ .text = value.identifier.text };
 
-    return .{ .text = try copy(allocator, expression, seed.pathLength(expression) orelse return null), .allocated = true };
+    const len = pathLength(expression) orelse return null;
+    const result = try allocator.alloc(u8, len);
+
+    writePath(expression, result);
+
+    return .{ .text = result, .allocated = true };
+}
+
+fn pathLength(expression: *const zx.ast.Expression) ?usize {
+    const value = syntax.value(expression);
+
+    return switch (value) {
+        .identifier => |name| name.text.len,
+        .field => |field| (pathLength(field.target) orelse return null) + 1 + field.name.text.len,
+        else => null,
+    };
+}
+
+fn writePath(expression: *const zx.ast.Expression, output: []u8) void {
+    const value = syntax.value(expression);
+
+    if (value == .identifier) {
+        @memcpy(output, value.identifier.text);
+
+        return;
+    }
+
+    const name = value.field.name.text;
+    const separator = output.len - name.len - 1;
+
+    writePath(value.field.target, output[0..separator]);
+
+    output[separator] = '.';
+
+    @memcpy(output[separator + 1 ..], name);
 }
 
 pub fn renderIndexed(allocator: std.mem.Allocator, source: []const u8, nodes: IndexedNodes, index: u64, length: u64) std.mem.Allocator.Error!Path {
@@ -82,31 +108,4 @@ fn writeIndexed(allocator: std.mem.Allocator, source: []const u8, nodes: Indexed
     if (rendered.borrowed) return .{ .text = rendered.text };
 
     return .{ .text = try allocator.dupe(u8, rendered.text), .allocated = true };
-}
-
-fn copy(allocator: std.mem.Allocator, expression: anytype, length: usize) std.mem.Allocator.Error![]const u8 {
-    const result = try allocator.alloc(u8, length);
-
-    writePath(expression, result);
-
-    return result;
-}
-
-fn writePath(expression: anytype, output: []u8) void {
-    const value = syntax.value(expression);
-
-    if (value == .identifier) {
-        @memcpy(output, value.identifier.text);
-
-        return;
-    }
-
-    const name = value.field.name.text;
-    const separator = output.len - name.len - 1;
-
-    writePath(value.field.target, output[0..separator]);
-
-    output[separator] = '.';
-
-    @memcpy(output[separator + 1 ..], name);
 }

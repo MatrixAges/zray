@@ -4,18 +4,14 @@ pub fn create(b: *std.Build, source: std.Build.LazyPath) *std.Build.Step.Compile
     const target = b.graph.host;
     const optimize: std.builtin.OptimizeMode = .small;
     const modules = generated(b, source, target, optimize, true, null);
-    const options = b.addOptions();
-
-    options.addOption(bool, "generated", true);
-    options.addOption(bool, "generated_analysis", true);
+    const genz_dependency = b.dependency("genz", .{ .target = target, .optimize = optimize });
 
     const genz = b.createModule(.{
-        .root_source_file = b.dependency("genz", .{}).path("src/root.zig"),
+        .root_source_file = genz_dependency.module("genz").root_source_file,
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "zx", .module = b.dependency("core", .{ .target = target, .optimize = optimize, .seed = true }).module("core") },
-            .{ .name = "genz_options", .module = options.createModule() },
+            .{ .name = "zx", .module = b.dependency("core", .{ .target = target, .optimize = optimize, .standalone = true }).module("core") },
         },
     });
 
@@ -47,7 +43,7 @@ pub fn generated(b: *std.Build, source: std.Build.LazyPath, target: std.Build.Re
     const abi = b.createModule(.{ .root_source_file = source.path(b, "types.zig"), .target = target, .optimize = optimize, .strip = strip });
 
     const core = if (shared == null)
-        b.dependency("core", .{ .target = target, .optimize = optimize, .seed = true })
+        b.dependency("core", .{ .target = target, .optimize = optimize, .standalone = true })
 
     else
         b.dependency("core", .{ .target = target, .optimize = optimize });

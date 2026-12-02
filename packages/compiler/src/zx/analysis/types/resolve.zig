@@ -2,27 +2,20 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const Types = @import("../types.zig");
-const seed = @import("resolve_seed.zig");
 const generated = @import("generated_type_resolution");
 const Origins = @import("../../modules/nominal_origins.zig");
 const TypeTail = @import("../semantic/merging/publication/view.zig");
 const Diagnostics = @import("../../frontend/parse.zig").Diagnostics;
 
 pub fn initialize(self: *Types, view: anytype) zx.Error!void {
-    if (!@import("parser_options").generated_parser) return seed.initialize(self, view);
-
     _ = try execute(self, view, .{ .initialize = true });
 }
 
 pub fn named(self: *Types, view: anytype, name: zx.ast.Name) zx.Error!ir.TypeId {
-    if (!@import("parser_options").generated_parser) return seed.named(self, view, name);
-
     return execute(self, view, .{ .name = name });
 }
 
 pub fn node(self: *Types, view: anytype, value: @TypeOf(view).Ref) zx.Error!ir.TypeId {
-    if (!@import("parser_options").generated_parser) return seed.node(self, view, value);
-
     return execute(self, view, .{ .node = value });
 }
 

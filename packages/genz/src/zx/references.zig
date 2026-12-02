@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const failure = @import("construction/publication.zig").failure;
-const seed = @import("references/seed.zig");
 
 comptime {
     std.debug.assert(@typeInfo(ir.FunctionId).@"enum".tag_type == u32);
@@ -20,19 +19,6 @@ pub const Reachability = struct { needed: []const bool, count: usize };
 
 pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, functions: ir.FunctionTable, roots: []const *const ir.Program, members: []const ir.FunctionId) std.mem.Allocator.Error!Reachability {
     _ = workspace;
-
-    if (!@import("genz_options").generated_analysis) {
-        const needed = try allocator.alloc(bool, functions.count());
-
-        @memset(needed, false);
-
-        for (roots) |program| seed.markRoot(needed, program.*);
-        for (members) |id| needed[@backingInt(id)] = true;
-
-        seed.close(needed, functions);
-
-        return .{ .needed = needed, .count = std.mem.countScalar(bool, needed, true) };
-    }
 
     const generated = @import("generated_reference_graph");
     const Input = std.meta.Child(generated.Input);
@@ -70,8 +56,6 @@ pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, function
 
 pub fn imports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, expressions: ir.ExpressionTable, contracts: ir.ContractTable, names: []const []const u8, members: []const ir.FunctionId) std.mem.Allocator.Error![]const []const u8 {
     _ = workspace;
-
-    if (!@import("genz_options").generated_analysis) return seed.importsWithMembers(allocator, expressions, contracts, names, members);
 
     const generated = @import("generated_reference_imports");
     const Input = std.meta.Child(generated.Input);

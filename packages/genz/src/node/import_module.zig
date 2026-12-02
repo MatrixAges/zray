@@ -3,7 +3,6 @@ const zx = @import("zx");
 const view = @import("view.zig");
 const rows = @import("import_payloads.zig").Dense;
 const payloads = @import("import_payloads.zig");
-const generated = @import("genz_options").generated_analysis;
 const Storage = @import("storage.zig");
 pub const Error = rows.Error;
 pub const Mode = enum { owned, text, borrowed };
@@ -34,7 +33,7 @@ fn appendModule(allocator: std.mem.Allocator, target: *Storage, comptime Module:
     const statements = statementColumns(Module, source);
     const declarations = declarationColumns(Module, source);
 
-    if (generated) return appendColumns(allocator, target, .{
+    return appendColumns(allocator, target, .{
         .expressions = expressions,
         .statements = statements,
         .declarations = declarations,
@@ -45,16 +44,6 @@ fn appendModule(allocator: std.mem.Allocator, target: *Storage, comptime Module:
         .declarations = mode,
         .borrow_field_text = mode != .owned,
     });
-
-    try appendRows(allocator, &target.expressions, &expressions, mode);
-
-    if (@TypeOf(statements) != void) try appendRows(allocator, &target.statements, &statements, mode);
-
-    if (@hasField(Module, "fields")) {
-        _ = try payloads.Plain.appendFields(allocator, &target.field_columns, source.fields, mode != .owned);
-    }
-
-    if (@TypeOf(declarations) != void) try appendRows(allocator, &target.declaration_rows, &declarations, mode);
 }
 
 /// Publishes already bound column views, with each payload borrowing or owning its data.
@@ -197,12 +186,4 @@ fn Descriptor(comptime Value: type) type {
     if (@hasField(Value, "zx_origin")) return std.meta.Child(std.meta.Child(@FieldType(Value, "zx_origin")));
 
     return Value;
-}
-
-fn appendRows(allocator: std.mem.Allocator, target: anytype, source: anytype, comptime mode: Mode) Error!void {
-    return switch (mode) {
-        .owned => rows.append(allocator, target, source),
-        .text => rows.appendBorrowingText(allocator, target, source),
-        .borrowed => rows.appendBorrowed(allocator, target, source),
-    };
 }

@@ -6,9 +6,8 @@ const Store = @import("../store.zig");
 const target = @import("../call/target.zig");
 const Graph = @import("../project/source_graph/model.zig");
 const Declarations = @import("../project/prepare.zig").Declarations;
-const generated = @import("rx_options").generated_graph;
-const scope_rule = if (generated) @import("generated_rx_store_scope_bindings") else void;
-const ScopeInput = if (generated) std.meta.Child(scope_rule.Input) else void;
+const scope_rule = @import("generated_rx_store_scope_bindings");
+const ScopeInput = std.meta.Child(scope_rule.Input);
 
 const Row = struct {
     name: []const u8,
@@ -46,14 +45,9 @@ pub fn resolve(allocator: std.mem.Allocator, temporary: std.mem.Allocator, sourc
         .issue = issue,
     };
 
-    defer if (!generated) work.namespaces.deinit(temporary);
-
     try Declarations.walk(source.node, .Store, &work);
-    if (comptime generated) return work.scope;
 
-    const rows = work.bindings.slice();
-
-    return .{ .names = rows.items(.name), .paths = rows.items(.path), .types = rows.items(.type_id) };
+    return work.scope;
 }
 
 const Work = struct {
@@ -65,26 +59,6 @@ const Work = struct {
     definitions: []const Store.Definition,
     issue: *?target.Diagnostic,
     scope: Scope = .{},
-    bindings: Storage = .empty,
-    namespaces: if (generated) void else std.StringHashMapUnmanaged(void) = if (generated) {} else .empty,
-    pub fn append(self: *Work, attributes: Declarations.Attributes) Declarations.Error!void {
-        const row = self.references.next(.store).row;
-        const item = self.definition(row);
-        const at = attributes.second orelse attributes.first;
-        const name = if (attributes.second) |alias| alias.value else item.name;
-
-        if (!seedIdentifier(name)) return self.fail(at.value_location, "Store namespace must be an identifier; use as for a different display name");
-        if ((try self.namespaces.getOrPut(self.temporary, name)).found_existing) return self.fail(at.value_location, "Store namespace is already registered in this module");
-
-        if (!try publishSeed(self.allocator, self.temporary, name, item.objects, &self.bindings)) {
-            return self.fail(attributes.first.value_location, "Store Object names must be identifiers");
-        }
-    }
-    fn definition(self: *const Work, row: usize) *const Store.Definition {
-        const source = self.references.edges[row].target.source;
-
-        return &self.definitions[self.sources.at(source).store];
-    }
     pub fn publishPlanned(self: *Work, entries: anytype) std.mem.Allocator.Error!void {
         if (entries.len == 0) return;
 
@@ -107,24 +81,6 @@ const Work = struct {
         return error.InvalidFlow;
     }
 };
-
-fn publishSeed(allocator: std.mem.Allocator, storage: std.mem.Allocator, scope: []const u8, objects: []const Store.Object, bindings: *Storage) std.mem.Allocator.Error!bool {
-    for (objects) |*object| {
-        if (!seedIdentifier(object.name)) return false;
-
-        try bindings.append(storage, .{
-            .name = try std.fmt.allocPrint(allocator, "$store.{s}.{s}", .{ scope, object.name }),
-            .path = object.identity,
-            .type_id = @backingInt(object.initial.output_type),
-        });
-    }
-
-    return true;
-}
-
-fn seedIdentifier(name: []const u8) bool {
-    return frontend.binding_path.valid(name) and std.mem.indexOfAny(u8, name, ".$") == null;
-}
 
 pub const Bindings = struct {
     const InferenceGraph = @import("../inference/types.zig");
@@ -150,14 +106,6 @@ pub const Bindings = struct {
     pub fn infer(graph: *InferenceGraph, scope: *InferenceScope.Storage, allocator: std.mem.Allocator, getters: []const Binding, span: zx.Span) zx.Error!void {
         if (getters.len == 0) return;
 
-        if (comptime !generated) {
-            for (getters) |getter| {
-                try scope.append(allocator, .{ .name = getter.name, .value = try graph.known(getter.type_id, span) });
-            }
-
-            return;
-        }
-
         const first = scope.len;
 
         try scope.ensureUnusedCapacity(allocator, getters.len);
@@ -174,12 +122,6 @@ pub const Bindings = struct {
     }
     pub fn typed(scope: *Typed, allocator: std.mem.Allocator, getters: []const Binding) std.mem.Allocator.Error!void {
         if (getters.len == 0) return;
-
-        if (comptime !generated) {
-            for (getters) |getter| try scope.append(allocator, .{ .name = getter.name, .type_id = getter.type_id });
-
-            return;
-        }
 
         const first = scope.len;
 

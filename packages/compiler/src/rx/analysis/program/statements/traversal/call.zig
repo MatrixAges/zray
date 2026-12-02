@@ -165,9 +165,8 @@ pub const Invocation = struct {
             self.addition.?.nodes.appendProgram(&builder.functions, &call.callee, builder.linking_scratch.allocator()) catch |err| return Builder.linkFailure(err);
         }
 
-        const generated_functions = @import("rx_options").generated_graph;
-        const rule = if (generated_functions) @import("generated_rx_program_check_function") else void;
-        const Reuse = if (generated_functions) rule.Output else enum { Invalid, Checked, CheckInitializers };
+        const rule = @import("generated_rx_program_check_function");
+        const Reuse = rule.Output;
 
         fn checkShared(builder: *const Builder, call: *const Module.Call, id: ir.FunctionId) Reuse {
             const actual = &builder.base_functions;
@@ -176,15 +175,6 @@ pub const Invocation = struct {
             const verified = builder.checked_initializers;
             const row = @backingInt(id);
             const same_storage = initializers.ptr == verified.ptr;
-
-            if (comptime !generated_functions) {
-                if (call.callee_suffix != null or row >= actual.count() or !seedShared(&actual.at(row), expected)) return .Invalid;
-
-                const checked = initializers.len == 0 or (same_storage and initializers.len <= verified.len);
-
-                return if (checked) .Checked else .CheckInitializers;
-            }
-
             const Input = std.meta.Child(rule.Input);
             const Headers = std.meta.Child(@FieldType(Input, "actual"));
             const Header = std.meta.Child(@FieldType(Input, "expected"));
@@ -215,27 +205,8 @@ pub const Invocation = struct {
 
             return zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch .Invalid;
         }
-        fn seedShared(actual: *const ir.Function, expected: *const ir.Program) bool {
-            if (actual.input_type != expected.input_type or actual.output_type != expected.output_type or
-                actual.output_ownership != expected.output_ownership or actual.store_mode != expected.store_mode or
-                actual.stores.count() != expected.stores.count()) return false;
-
-            if (!std.mem.eql(u8, actual.file_name, expected.file_name)) return false;
-
-            for (0..actual.stores.count()) |index| {
-                const left = actual.stores.at(index);
-                const right = expected.stores.at(index);
-
-                if (!std.mem.eql(u8, left.path, right.path) or left.type_id != right.type_id or
-                    left.readable != right.readable or left.writable != right.writable) return false;
-            }
-
-            return true;
-        }
     };
 
-    const write_call = Link;
-    const generated = @import("rx_options").generated_graph;
     const Self = @This();
 
     call: *const Module.Call,
@@ -244,39 +215,16 @@ pub const Invocation = struct {
     function: Import = undefined,
     pub fn resolveStores(self: *Self, builder: *Builder) Builder.Error!void {
         const slots = self.call.callee.stores;
+        const storage = &builder.expressions;
+        const count = slots.count();
 
-        if (comptime generated) {
-            const storage = &builder.expressions;
-            const count = slots.count();
+        try storage.reserveHeaders(builder.allocator, 1);
+        try storage.reserveColumns(builder.allocator, &.{ "call_functions", "call_arguments", "call_store_first", "call_store_count" }, 1);
+        try storage.reserveColumns(builder.allocator, &.{"call_stores"}, count);
 
-            try storage.reserveHeaders(builder.allocator, 1);
-            try storage.reserveColumns(builder.allocator, &.{ "call_functions", "call_arguments", "call_store_first", "call_store_count" }, 1);
-            try storage.reserveColumns(builder.allocator, &.{"call_stores"}, count);
+        self.stores = storage.call_stores.unusedCapacitySlice()[0..count];
 
-            self.stores = storage.call_stores.unusedCapacitySlice()[0..count];
-
-            try @import("../../../program.zig").StoreBindings.write(builder, slots, self.stores);
-        } else {
-            self.stores = try builder.allocator.alloc(u32, slots.count());
-
-            for (self.stores, 0..) |*mapped, index| mapped.* = try builder.seedStore(slots.at(index));
-        }
-    }
-
-    pub fn emit(self: *const Self, builder: *Builder) Builder.Error!ir.ExprId {
-        if (self.call.loop) |condition| {
-            const name = if (condition == .field) "$loop_condition" else "$in";
-            var loop = try write_call.Loop.open(builder, self.argument, name);
-
-            switch (condition) {
-                .field => |field| try loop.readField(builder, field),
-                .predicate => |predicate| try loop.readPredicate(builder, predicate),
-            }
-
-            return loop.finish(builder, self.function.id, self.stores);
-        }
-
-        return write_call.invoke(builder, self.function.id, self.argument, self.call.callee.output_type, self.stores);
+        try @import("../../../program.zig").StoreBindings.write(builder, slots, self.stores);
     }
 };
 
@@ -330,7 +278,7 @@ pub const Link = struct {
             .end = @intCast(row.end),
         }));
 
-        if (output.loop_tail) |tail| return state.loop.appendTail(builder, id, tail);
+        if (output.loop_tail) |tail| return state.loop.appendTail(builder, tail);
 
         return id;
     }
@@ -372,22 +320,16 @@ pub const Link = struct {
             self.condition = try inlineCondition(builder, predicate, self.condition_parameter);
         }
 
-        pub fn finish(self: *const Loop, builder: *Builder, function: ir.FunctionId, stores: []const u32) Builder.Error!ir.ExprId {
-            const updated = try invoke(builder, function, self.step_reference, self.state_type, stores);
-
-            return self.appendTail(builder, updated, null);
-        }
-        fn appendTail(self: *const Loop, builder: *Builder, updated: ir.ExprId, plan: anytype) Builder.Error!ir.ExprId {
-            const generated_tail = @TypeOf(plan) != @TypeOf(null);
+        fn appendTail(self: *const Loop, builder: *Builder, plan: anytype) Builder.Error!ir.ExprId {
             const span = self.span;
             const state_type = self.state_type;
             const next = try builder.symbol("$loop_state", state_type, span);
-            const result = try reference(builder, next, state_type, span);
-            const value: ir.ExprId = if (comptime generated_tail) @fromBackingInt(plan.value) else updated;
+            _ = try reference(builder, next, state_type, span);
+            const value: ir.ExprId = @fromBackingInt(plan.value);
 
-            const body = try builder.seedExpression(.{ .type_id = state_type, .span = span, .value = .{ .scope = .{
+            _ = try builder.seedExpression(.{ .type_id = state_type, .span = span, .value = .{ .scope = .{
                 .bindings = &.{.{ .symbol = next, .value = value }},
-                .result = if (comptime generated_tail) @fromBackingInt(plan.result) else result,
+                .result = @fromBackingInt(plan.result),
             } } });
 
             const iteration: ir.Iteration = .{
@@ -395,7 +337,7 @@ pub const Link = struct {
                 .condition_parameter = self.condition_parameter,
                 .parameter = self.step,
                 .condition = self.condition,
-                .body = if (comptime generated_tail) @fromBackingInt(plan.body) else body,
+                .body = @fromBackingInt(plan.body),
                 .postcondition = false,
             };
 

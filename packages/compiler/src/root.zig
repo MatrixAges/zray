@@ -18,8 +18,6 @@ pub const input_snapshot = input_generation.Snapshot;
 pub const input_fingerprint = input_generation.Fingerprint;
 pub const input_generation = @import("inputs/generation.zig");
 pub const file_versions = input_generation.FileVersions;
-/// Source collection for the initial bootstrap tool.
-pub const source_inputs = input_generation.SeedCollection;
 pub const SourceIndex = frontend.SourceIndex;
 pub const cache_retention = frontend.cache_retention;
 pub const resident_modules = input_generation.ModuleVersions;

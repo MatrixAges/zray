@@ -52,8 +52,7 @@ fn decodeStep(tag: Tag, allocator: std.mem.Allocator, input: anytype, reporter: 
     };
 }
 
-const generated = @import("rx_options").generated_rules;
-const rule = if (generated) @import("generated_rx_execution_tag") else void;
+const rule = @import("generated_rx_execution_tag");
 
 pub const Tag = enum {
     Unknown,
@@ -76,7 +75,7 @@ pub const Tag = enum {
     Loop,
 };
 
-const Input = if (generated) std.meta.Child(rule.Input) else void;
+const Input = std.meta.Child(rule.Input);
 pub const Scope = enum { Any, Body, Task, Parallel };
 
 fn classify(name: []const u8, scope: @FieldType(Input, "scope")) rule.Output {
@@ -86,49 +85,27 @@ fn classify(name: []const u8, scope: @FieldType(Input, "scope")) rule.Output {
 }
 
 pub fn admit(name: []const u8, scope: Scope) Tag {
-    if (comptime generated) {
-        const ScopeABI = @FieldType(Input, "scope");
+    const ScopeABI = @FieldType(Input, "scope");
 
-        const selected = switch (scope) {
-            inline else => |value| @field(ScopeABI, @tagName(value)),
-        };
-
-        return @fromBackingInt(@intCast(@backingInt(classify(name, selected))));
-    }
-
-    const tag = std.meta.stringToEnum(Tag, name) orelse return .Unknown;
-
-    return switch (scope) {
-        .Any => tag,
-        .Parallel => switch (tag) {
-            .Call, .Task => tag,
-            else => .Unknown,
-        },
-        .Task, .Body => switch (tag) {
-            .Call, .Parallel, .Switch, .If, .Loop, .Emit, .Return => tag,
-            .Task => if (scope == .Body) tag else .Unknown,
-            else => .Unknown,
-        },
+    const selected = switch (scope) {
+        inline else => |value| @field(ScopeABI, @tagName(value)),
     };
+
+    return @fromBackingInt(@intCast(@backingInt(classify(name, selected))));
 }
 
 fn admitIf(name: []const u8) Tag {
-    if (comptime generated) return @fromBackingInt(@intCast(@backingInt(classify(name, .If))));
-    if (std.mem.eql(u8, name, "Else")) return .Else;
-
-    return admit(name, .Body);
+    return @fromBackingInt(@intCast(@backingInt(classify(name, .If))));
 }
 
 const GatewayChild = enum { Unknown, Route, Group };
 
 pub fn admitGateway(name: []const u8) GatewayChild {
-    if (comptime generated) return switch (classify(name, .Gateway)) {
+    return switch (classify(name, .Gateway)) {
         .Route => .Route,
         .Group => .Group,
         else => .Unknown,
     };
-
-    return std.meta.stringToEnum(GatewayChild, name) orelse .Unknown;
 }
 
 pub const flow = struct {
@@ -179,24 +156,24 @@ pub const flow = struct {
     pub const Switch = dsl.refineAlloc(SwitchBase, checkSwitch);
     pub const Module = dsl.refineAlloc(ModuleBase, checkModule);
 
-    fn checkIf(allocator: std.mem.Allocator, data: IfBase.Data, input: anytype, _: anytype, reporter: *dsl.Reporter) dsl.Error!void {
+    fn checkIf(allocator: std.mem.Allocator, _: IfBase.Data, input: anytype, _: anytype, reporter: *dsl.Reporter) dsl.Error!void {
         const node = dsl.ast.view(input);
 
-        try checks.validate("If", data.attributes, node, reporter);
+        try checks.validate("If", false, node, reporter);
 
         return checks.checkIf(allocator, node, reporter);
     }
-    fn checkSwitch(allocator: std.mem.Allocator, data: SwitchBase.Data, input: anytype, _: anytype, reporter: *dsl.Reporter) dsl.Error!void {
+    fn checkSwitch(allocator: std.mem.Allocator, _: SwitchBase.Data, input: anytype, _: anytype, reporter: *dsl.Reporter) dsl.Error!void {
         const node = dsl.ast.view(input);
 
-        try checks.validate("Switch", data.attributes, node, reporter);
+        try checks.validate("Switch", false, node, reporter);
 
         return checks.checkSwitch(allocator, node, reporter);
     }
     fn checkModule(allocator: std.mem.Allocator, data: ModuleBase.Data, input: anytype, context: anytype, reporter: *dsl.Reporter) dsl.Error!void {
         const node = dsl.ast.view(input);
 
-        try checks.validate("Module", data.attributes, node, reporter);
+        try checks.validate("Module", false, node, reporter);
 
         if (data.attributes.@"fn" != null) return;
         try checks.checkCallSequence(allocator, node, context, reporter);

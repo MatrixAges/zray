@@ -1,6 +1,6 @@
 const std = @import("std");
 const program = @import("program");
-const seed_input = @import("seed.zig");
+const seed_input = @import("baseline.zig");
 const mode = @import("options").mode;
 
 pub const Case = struct {

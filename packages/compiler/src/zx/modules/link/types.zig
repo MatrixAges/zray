@@ -60,17 +60,6 @@ pub fn appendAnalyzed(self: *Self, mapping_allocator: std.mem.Allocator, tempora
 fn appendValues(self: *Self, mapping_allocator: std.mem.Allocator, temporary: std.mem.Allocator, values: ir.TypeTable, nominal_types: Origins.Table, first: usize, comptime analyzed: bool) Error![]const ir.TypeId {
     const checked = !analyzed or @import("../../ir/validate.zig").internal;
 
-    if (comptime !@import("parser_options").generated_parser) {
-        if ((first == 0 or checked) and !@import("../../ir/validate.zig").validateTypes(values)) return error.InvalidModule;
-
-        var prepared = try @import("../../analysis/semantic/seed_preflight.zig").prepare(mapping_allocator, temporary, values, nominal_types, self.items.view(), first, !analyzed);
-
-        defer prepared.deinitScratch();
-        errdefer mapping_allocator.free(prepared.mapping);
-
-        return @import("seed_types.zig").appendPrepared(self, temporary, values, nominal_types, first, prepared.origins, prepared.mapping);
-    }
-
     return @import("../../analysis/semantic/merging/commit.zig").merge(.{
         .allocator = self.allocator,
         .mapping_allocator = mapping_allocator,

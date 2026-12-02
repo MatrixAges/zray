@@ -1,12 +1,9 @@
 const std = @import("std");
 const zx = @import("zx");
-const generated = @import("genz_options").generated_analysis;
 const Digest = @import("../memo.zig").Digest;
 const Error = std.mem.Allocator.Error;
 
 pub fn Table(comptime Value: type) type {
-    if (!generated) return std.AutoHashMapUnmanaged(Digest, Value);
-
     return struct {
         const Self = @This();
         pub const empty: Self = .{};

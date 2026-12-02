@@ -3,7 +3,6 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Self = @This();
 const data = @import("nominal_data");
-const generated = @import("parser_options").generated_parser;
 pub const Origin = data.Origin;
 pub const Item = data.Item;
 pub const Table = data.Table;
@@ -21,15 +20,7 @@ pub fn same(left: Origin, right: Origin) bool {
     };
 }
 
-pub fn seed(self: *Self, types: ir.TypeTable, values: Table) (std.mem.Allocator.Error || error{InvalidNominalTypes})!void {
-    if (!try valid(types, values)) return error.InvalidNominalTypes;
-
-    try self.copyValidated(types, values);
-}
-
 pub fn valid(types: ir.TypeTable, values: Table) std.mem.Allocator.Error!bool {
-    if (!@import("parser_options").generated_parser) return @import("../analysis/semantic/seed_origins.zig").valid(types, values);
-
     const rule = @import("generated_origin_validation");
     const Input = std.meta.Child(rule.Input);
     const TypeColumns = std.meta.Child(@FieldType(Input, "table"));
@@ -50,27 +41,11 @@ pub fn valid(types: ir.TypeTable, values: Table) std.mem.Allocator.Error!bool {
 
 /// Seeds from a trusted shared table that outlives this one, borrowing its origin strings.
 pub fn borrow(self: *Self, types: ir.TypeTable, values: Table) std.mem.Allocator.Error!void {
-    if (comptime generated) return @import("nominal_origins.zig").Materialize.append(self.allocator, &self.items, values, types.labels, false);
-
-    for (0..values.count()) |index| {
-        const item = values.at(index);
-
-        try self.items.append(self.allocator, .{ .type_id = item.type_id, .origin = item.origin, .name = types.at(@backingInt(item.type_id)).nominalName().? });
-    }
+    return @import("nominal_origins.zig").Materialize.append(self.allocator, &self.items, values, types.labels, false);
 }
 
 pub fn copyValidated(self: *Self, types: ir.TypeTable, values: Table) std.mem.Allocator.Error!void {
-    if (comptime generated) return @import("nominal_origins.zig").Materialize.append(self.allocator, &self.items, values, types.labels, true);
-
-    for (0..values.count()) |index| {
-        const item = values.at(index);
-
-        try self.items.append(self.allocator, .{
-            .type_id = item.type_id,
-            .origin = try data.copy(self.allocator, item.origin),
-            .name = types.at(@backingInt(item.type_id)).nominalName().?,
-        });
-    }
+    return @import("nominal_origins.zig").Materialize.append(self.allocator, &self.items, values, types.labels, true);
 }
 
 pub fn copy(allocator: std.mem.Allocator, values: Table) std.mem.Allocator.Error!Self {

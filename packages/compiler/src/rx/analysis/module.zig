@@ -72,7 +72,6 @@ pub fn locate(node: rx.ast.Node, offset: usize) ?rx.ast.Location {
 
 pub const SourceMap = struct {
     const Self = @This();
-    const generated = @import("rx_options").generated_graph;
     pub const Origin = struct { source_index: usize, path: []const u8, location: rx.ast.Location };
     sources: []const rx.ModuleSource,
     ends: []const u64,
@@ -115,30 +114,14 @@ pub const SourceMap = struct {
         };
     }
     fn moduleAt(self: Self, offset: usize) usize {
-        if (generated) {
-            var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var empty = std.heap.FixedBufferAllocator.init(&.{});
 
-            return @intCast(@import("generated_rx_source_module").executeValue(empty.allocator(), &.{
-                .ends = self.ends,
-                .offset = offset,
-            }) catch unreachable);
-        }
-
-        var low: usize = 0;
-        var high = self.ends.len;
-
-        while (low < high) {
-            const index = low + (high - low) / 2;
-
-            if (offset < self.ends[index]) {
-                high = index;
-            } else {
-                low = index + 1;
-            }
-        }
-
-        return low;
+        return @intCast(@import("generated_rx_source_module").executeValue(empty.allocator(), &.{
+            .ends = self.ends,
+            .offset = offset,
+        }) catch unreachable);
     }
+
     pub fn locateSource(source: rx.ModuleSource, offset: usize) rx.ast.Location {
         if (source.indexedPositions()) |positions| {
             if (positions.attributeAt(offset)) |attribute| {

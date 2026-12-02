@@ -1,6 +1,6 @@
 const std = @import("std");
 const mode = @import("options").mode;
-const seed_input = @import("seed.zig");
+const seed_input = @import("baseline.zig");
 const program = @import("program");
 const Cell = seed_input.Cell;
 

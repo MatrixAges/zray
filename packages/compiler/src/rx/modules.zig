@@ -4,7 +4,6 @@ const flow = @import("steps.zig").flow;
 const ModuleSyntax = @This();
 const paths = @import("root.zig").Paths;
 const references = @import("frontend").xml_references;
-const generated_graph = @import("rx_options").generated_graph;
 pub const Selection = DependencyGraph.SelectedModules;
 pub const IndexedFlow = references.Flow;
 pub const ValidatedSchema = opaque {};
@@ -129,7 +128,7 @@ fn validateAs(comptime Item: type, allocator: std.mem.Allocator, sources: []cons
 }
 
 const Decode = struct {
-    const rule = if (generated_graph) @import("generated_rx_register_graph_modules") else void;
+    const rule = @import("generated_rx_register_graph_modules");
 
     allocator: std.mem.Allocator,
     schemas: std.mem.Allocator,
@@ -138,8 +137,6 @@ const Decode = struct {
     row: usize = 0,
     reporter: dsl.Reporter = .{},
     fn run(self: *Decode, backing: std.mem.Allocator, selection: ?*Selection) dsl.Error!struct { []const usize, []const []const u8 } {
-        if (comptime !generated_graph) return .{ &.{}, try self.seed() };
-
         const zx = @import("zx");
         const source_paths = zx.memory.borrowTextColumn("path", self.sources);
         const Registry = @import("frontend").project.source_index.Map;
@@ -176,29 +173,6 @@ const Decode = struct {
         const order = try DependencyGraph.validateGraph(self, backing, registered, selection);
 
         return .{ order, registered.keys };
-    }
-    fn seed(self: *Decode) dsl.Error![]const []const u8 {
-        const normalized = try self.allocator.alloc([]const u8, self.sources.len);
-
-        for (self.sources, normalized, 0..) |source, *slot, row| {
-            self.row = row;
-
-            const path = paths.normalize(self.allocator, source.path) catch |err| {
-                if (err == error.OutOfMemory) return error.OutOfMemory;
-
-                return self.fail("Module registration requires a project relative .rx file path inside the project root");
-            };
-
-            for (normalized[0..row]) |previous| {
-                if (std.mem.eql(u8, previous, path)) return self.fail("Module file path is already registered");
-            }
-
-            slot.* = path;
-
-            try self.module(path);
-        }
-
-        return normalized;
     }
     fn module(self: *Decode, path: []const u8) dsl.Error!void {
         const source = &self.sources[self.row];
@@ -390,14 +364,11 @@ pub const Text = struct {
 
 pub const References = struct {
     const ast = dsl.ast;
-    const generated = @import("rx_options").generated_graph;
     const model = @import("frontend").xml_references;
     pub const Entry = model.Entry;
-    const Seed = @import("dependency_graph/seed.zig").References;
-    pub const Cursor = Seed.Cursor;
     pub const Iterator = struct {
         indexed: ?[]const Entry = null,
-        fallback: if (generated) Tree.Cursor else Seed.Cursor = .{},
+        fallback: Tree.Cursor = .{},
         pub fn reset(self: *Iterator, node: *const ast.Node, indexed: ?*const model.Index) void {
             self.indexed = if (indexed) |index| model.forNode(index, node) else null;
 
@@ -409,10 +380,7 @@ pub const References = struct {
         }
         pub fn next(self: *Iterator, allocator: std.mem.Allocator, comptime graph_only: bool) std.mem.Allocator.Error!?Entry {
             if (self.indexed) |entries| {
-                const selected = if (comptime generated)
-                    try Tree.indexed(allocator, entries, graph_only)
-                else
-                    Seed.indexed(entries, graph_only);
+                const selected = try Tree.indexed(allocator, entries, graph_only);
 
                 if (selected) |row| {
                     self.indexed = entries[0..row];
@@ -425,24 +393,7 @@ pub const References = struct {
                 return null;
             }
 
-            if (comptime generated) return self.fallback.seek(allocator, graph_only, 0);
-
-            while (try self.fallback.next(allocator)) |node| {
-                switch (Seed.findSeed(node, graph_only)) {
-                    .skip => continue,
-                    .missing => return .{ .node = node },
-                    .selected => |selection| return .{
-                        .node = node,
-                        .attribute = selection.attribute,
-                        .target = selection.target,
-                        .role = selection.role,
-                        .package_allowed = selection.package_allowed,
-                        .graph = selection.graph,
-                    },
-                }
-            }
-
-            return null;
+            return self.fallback.seek(allocator, graph_only, 0);
         }
     };
     pub const Tree = struct {

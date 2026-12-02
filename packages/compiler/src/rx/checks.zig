@@ -2,8 +2,7 @@ const std = @import("std");
 const dsl = @import("dsl");
 const tree = @import("schema.zig").Tree;
 const rows = @import("schema.zig").AttributeRows;
-const generated = @import("rx_options").generated_rules;
-const rule = if (generated) @import("generated_rx_attribute_schema") else void;
+const rule = @import("generated_rx_attribute_schema");
 pub const Policy = enum { Common, Module, Call, Import, Type, Field, StoreField, Route };
 
 pub fn fail(input: anytype, key: []const u8, message: []const u8, reporter: *dsl.Reporter) dsl.Error {
@@ -73,29 +72,19 @@ fn find(input: anytype, name: []const u8) ?dsl.ast.Attribute {
     return null;
 }
 
-pub fn validate(comptime name: []const u8, attributes: anytype, input: anytype, reporter: *dsl.Reporter) dsl.Error!void {
+pub fn validate(comptime name: []const u8, comptime store_field: bool, input: anytype, reporter: *dsl.Reporter) dsl.Error!void {
     const node = dsl.ast.view(input);
-    const policy = comptime seedPolicy(name, @TypeOf(attributes));
+    const policy = comptime std.meta.stringToEnum(Policy, name) orelse .Common;
 
     if (node.attributeCount() == 0 and (policy == .Common or policy == .Module)) return;
 
-    if (comptime generated and rows.supports(@TypeOf(node))) {
-        return source(node, policy == .StoreField, reporter);
-    }
-
-    return @import("schema/attribute/seed.zig").validate(policy, attributes, node, reporter);
+    return source(node, store_field, reporter);
 }
 
-fn seedPolicy(comptime name: []const u8, comptime Attributes: type) Policy {
-    if (std.mem.eql(u8, name, "Field") and @hasField(Attributes, "value")) return .StoreField;
-
-    return std.meta.stringToEnum(Policy, name) orelse .Common;
-}
-
-pub fn attributeSchema(comptime Schema: type) type {
+pub fn attributeSchema(comptime Schema: type, comptime store_field: bool) type {
     return dsl.refine(Schema, struct {
-        fn check(data: Schema.Data, node: anytype, _: anytype, reporter: *dsl.Reporter) dsl.Error!void {
-            try validate(Schema.names[0], data.attributes, node, reporter);
+        fn check(_: Schema.Data, node: anytype, _: anytype, reporter: *dsl.Reporter) dsl.Error!void {
+            try validate(Schema.names[0], store_field, node, reporter);
         }
     }.check);
 }
@@ -133,63 +122,11 @@ fn source(node: anytype, store_field: bool, reporter: *dsl.Reporter) dsl.Error!v
 pub fn checkModule(allocator: std.mem.Allocator, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
     if (node.childCount() < 2) return;
 
-    if (comptime @import("rx_options").generated_rules and tree.supports(@TypeOf(node))) {
-        return checkChildren(@import("generated_rx_module_schema"), allocator, node, reporter);
-    }
-
-    return checkModuleSeed(node, reporter);
-}
-
-fn duplicateStore(child: anytype, reporter: *dsl.Reporter) dsl.Error {
-    return fail(child, if (attribute(child, "as") != null) "as" else "from", "Store reference alias is already registered", reporter);
-}
-
-fn checkModuleSeed(node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
-    try uniqueChildren(node, "Type", "as", reporter);
-
-    var has_args = false;
-    var has_steps = false;
-    var children = node.children();
-    var index: usize = 0;
-
-    while (children.next()) |input| : (index += 1) {
-        const child = dsl.ast.view(input);
-
-        if (std.mem.eql(u8, child.name(), "Type")) {
-            if (has_args or has_steps) return fail(child, "from", "Type declarations must precede Args and module steps", reporter);
-
-            continue;
-        }
-
-        if (std.mem.eql(u8, child.name(), "Args")) {
-            if (has_args or has_steps) return fail(child, "in", "Args must appear once after Type declarations and before module steps", reporter);
-
-            has_args = true;
-
-            continue;
-        }
-
-        has_steps = true;
-
-        if (!std.mem.eql(u8, child.name(), "Store")) continue;
-
-        const alias = attribute(child, "as") orelse attribute(child, "from").?;
-        var earlier = node.children();
-
-        for (0..index) |_| {
-            const previous = dsl.ast.view(earlier.next().?);
-
-            if (!std.mem.eql(u8, previous.name(), "Store")) continue;
-
-            const prior = attribute(previous, "as") orelse attribute(previous, "from").?;
-
-            if (std.mem.eql(u8, alias, prior)) return duplicateStore(child, reporter);
-        }
-    }
+    return checkChildren(@import("generated_rx_module_schema"), allocator, node, reporter);
 }
 
 pub fn checkIf(allocator: std.mem.Allocator, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
-    if (comptime generated and tree.supports(@TypeOf(node))) {
+    if (comptime tree.supports(@TypeOf(node))) {
         return checkChildren(@import("generated_rx_if_schema"), allocator, node, reporter);
     }
 
@@ -218,7 +155,7 @@ fn misplacedElse(input: anytype, reporter: *dsl.Reporter) dsl.Error {
 pub fn checkSwitch(allocator: std.mem.Allocator, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
     if (node.childCount() < 2) return;
 
-    if (comptime generated and tree.supports(@TypeOf(node))) {
+    if (comptime tree.supports(@TypeOf(node))) {
         return checkChildren(@import("generated_rx_switch_schema"), allocator, node, reporter);
     }
 
@@ -279,7 +216,7 @@ pub fn checkCallSequence(allocator: std.mem.Allocator, parent: anytype, context:
         }
     }
 
-    if (comptime @import("rx_options").generated_rules and tree.supports(@TypeOf(parent))) {
+    if (comptime tree.supports(@TypeOf(parent))) {
         if (parent.childCount() == 0) return;
 
         const found = try tree.run(@import("generated_rx_call_input_tree"), allocator, parent) orelse return;

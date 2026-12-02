@@ -1,10 +1,39 @@
 const std = @import("std");
-pub const ir = @import("zx").ir;
-pub const checks = @import("checks");
+const zx = @import("zx");
+const analyze = @import("function_effects").analyze_effects;
+const AnalyzeInput = std.meta.Child(analyze.Input);
+pub const ir = zx.ir;
+pub const programPure = @import("frontend").isParallelSafe;
 const scalar: ir.TypeId = @fromBackingInt(@backingInt(ir.Scalar.u64));
 
-comptime {
-    if (!checks.generated) @compileError("function effect tests require the generated parser path");
+fn effects(allocator: std.mem.Allocator, table: ir.FunctionTable, concurrent: bool) ![]const bool {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const columns = zx.columns.view(std.meta.Child(@FieldType(AnalyzeInput, "functions")), table);
+
+    const result = try analyze.executeIn(arena.allocator(), &.{
+        .functions = &columns,
+        .concurrent = concurrent,
+        .prefix = null,
+    });
+
+    return allocator.dupe(bool, result);
+}
+
+pub fn functionEffects(allocator: std.mem.Allocator, value: ir.Program) ![]const bool {
+    return effects(allocator, value.functions, false);
+}
+
+pub fn callSafe(allocator: std.mem.Allocator, table: ir.FunctionTable, id: ir.FunctionId) !bool {
+    const values = try effects(allocator, table, true);
+
+    defer allocator.free(values);
+
+    const index = @backingInt(id);
+
+    return index < values.len and values[index];
 }
 
 pub const Effect = union(enum) {
@@ -80,10 +109,10 @@ pub fn summary(specifications: []const Function, expected: []const bool, task_ex
     defer arena.deinit();
 
     const value = try program(arena.allocator(), specifications, .none);
-    const result = try checks.functions(std.testing.allocator, value);
+    const result = try functionEffects(std.testing.allocator, value);
 
     defer std.testing.allocator.free(result);
 
     try std.testing.expectEqualSlices(bool, expected, result);
-    for (task_expected, 0..) |allowed, index| try std.testing.expectEqual(allowed, try checks.tasks.callSafe(std.testing.allocator, value.functions, @fromBackingInt(@intCast(index))));
+    for (task_expected, 0..) |allowed, index| try std.testing.expectEqual(allowed, try callSafe(std.testing.allocator, value.functions, @fromBackingInt(@intCast(index))));
 }

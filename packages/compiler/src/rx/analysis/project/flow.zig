@@ -1,17 +1,7 @@
 const std = @import("std");
 const rx = @import("rx");
-const generated = @import("rx_options").generated_graph;
-const traversal = if (generated) @import("generated_rx_traverse_flow") else void;
-
-pub const Kind = if (generated) std.meta.Elem(@FieldType(std.meta.Child(traversal.Input), "kinds")) else enum(u8) {
-    Call,
-    Result,
-    Task,
-    Parallel,
-    Selection,
-    ParallelTask,
-};
-
+const traversal = @import("generated_rx_traverse_flow");
+pub const Kind = std.meta.Elem(@FieldType(std.meta.Child(traversal.Input), "kinds"));
 pub const Unit = rx.IndexedFlow.Unit;
 
 pub const Case = struct {
@@ -155,8 +145,7 @@ pub const BranchExits = struct {
     }
 };
 
-const seed = @import("flow/traversal/seed.zig");
-pub const Region = if (generated) @FieldType(TraversalRuntime.View, "region") else seed.Region;
+pub const Region = @FieldType(TraversalRuntime.View, "region");
 
 pub const Cursor = struct {
     first: usize,
@@ -170,9 +159,7 @@ pub const Cursor = struct {
 };
 
 pub fn traverse(state: anytype, plan: *const Plan) @TypeOf(state.closeCase()) {
-    if (comptime generated) return TraversalRuntime.run(state, plan);
-
-    return seed.run(state, plan);
+    return TraversalRuntime.run(state, plan);
 }
 
 pub fn retain(allocator: std.mem.Allocator, plan: anytype) std.mem.Allocator.Error!Plan {
@@ -230,7 +217,7 @@ pub fn borrow(comptime Value: type, bytes: []const u8) *const Value {
 pub const Shorthand = struct {
     const zx = @import("zx");
     const target = @import("../call/target.zig");
-    const rule = if (generated) @import("generated_rx_shortcut_lower") else void;
+    const rule = @import("generated_rx_shortcut_lower");
     pub const call_index = 0;
 
     pub fn call(node: rx.ast.Node) rx.ast.Node {
@@ -267,31 +254,18 @@ pub const Shorthand = struct {
         };
     }
 
-    const Route = if (generated) @typeInfo(@TypeOf(rule.executeValue(undefined, undefined))).error_union.payload else struct {
-        takes_input: bool,
-        kinds: []const Kind,
-        items: []const u32,
-        result: ?[]const u8,
-    };
+    const Route = @typeInfo(@TypeOf(rule.executeValue(undefined, undefined))).error_union.payload;
+
     fn describe(allocator: std.mem.Allocator, node: rx.ast.Node, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId) std.mem.Allocator.Error!Route {
-        if (comptime generated) {
-            return rule.executeValue(allocator, &.{
-                .ports = &.{ .input_type = @backingInt(input_type), .output_type = @backingInt(output_type) },
-                .function_name = @import("../call.zig").result_name.resolve(node).name,
-            }) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
-                else => unreachable,
-            };
-        }
-
-        const void_type = @import("frontend").types.scalarId(.void);
-        const returns_value = output_type != void_type;
-        const value = if (returns_value) try std.fmt.allocPrint(allocator, "$ctx.{s}", .{@import("../call.zig").result_name.resolve(node).name}) else null;
-        const kinds: []const Kind = if (returns_value) &.{ .Call, .Result } else &.{.Call};
-        const items: []const u32 = if (returns_value) &.{ 0, 0 } else &.{0};
-
-        return .{ .takes_input = input_type != void_type, .kinds = kinds, .items = items, .result = value };
+        return rule.executeValue(allocator, &.{
+            .ports = &.{ .input_type = @backingInt(input_type), .output_type = @backingInt(output_type) },
+            .function_name = @import("../call.zig").result_name.resolve(node).name,
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            else => unreachable,
+        };
     }
+
     fn expression(attribute: *const rx.ast.Attribute, name: []const u8, value: []const u8) rx.ast.Attribute {
         return .{
             .name = name,
@@ -433,7 +407,10 @@ const TraversalRuntime = struct {
                 try bindFlowTaskOutput(&state, bt.parallel, bt.value, bt.bindings);
             }
 
-            if (out.pop) switch (state.target) { inline else => |flow_target| flow_target.pop() };
+            if (out.pop) switch (state.target) {
+                inline else => |flow_target| flow_target.pop(),
+            };
+
             if (out.refresh) refreshFlowCursor(&state);
             if (out.reject_loop) return state.call.lowering.rejectLoop(state.target.lowering.compiler);
             if (out.reject_selection) |rej| return state.target.lowering.rejectSelection(rej.row, rej.name_error, rej.message);

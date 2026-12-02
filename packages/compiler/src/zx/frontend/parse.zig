@@ -1,8 +1,5 @@
 const std = @import("std");
 const zx = @import("zx");
-const Parser = @import("parser.zig");
-const lex = @import("lexer").lex;
-const indexed_enabled = @import("parser_options").generated_parser;
 
 pub const Parsed = struct {
     source: []const u8,
@@ -10,7 +7,7 @@ pub const Parsed = struct {
     lexed: zx.syntax.Lexed,
     ast: zx.ast.Program,
     /// The generated analyzer borrows the original syntax for the lifetime of this result.
-    output: if (indexed_enabled) @import("generated_parser").Output else void,
+    output: @import("generated_parser").Output,
     pub fn header(self: Parsed) zx.syntax.header.Native {
         return .{ .program = self.ast };
     }
@@ -54,78 +51,52 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, reused: ?*zx
 
     errdefer arena.deinit();
 
-    var reporter: zx.Reporter = .{};
     const owned_source = try arena.allocator().dupe(u8, source);
     const owned_name = try arena.allocator().dupe(u8, file_name);
+    const generated = @import("generated_parser");
+    var temporary = zx.Arena.init(Retention.scratch_backing);
+    const scratch = reused orelse &temporary;
 
-    if (indexed_enabled) {
-        const generated = @import("generated_parser");
-        var temporary = zx.Arena.init(Retention.scratch_backing);
-        const scratch = reused orelse &temporary;
+    defer if (reused != null) scratch.reset(scratch_limit) else temporary.deinit();
 
-        defer if (reused != null) scratch.reset(scratch_limit) else temporary.deinit();
+    const output = generated.executeIn(scratch.allocator(), &.{
+        .source = owned_source,
+        .omit_tokens = mode == .analysis,
+        .omit_comments = false,
+    }) catch |err| {
+        const issue = try Diagnostics.generatedFailure(arena.allocator(), "parser", err);
 
-        const output = generated.executeIn(scratch.allocator(), &.{
-            .source = owned_source,
-            .omit_tokens = mode == .analysis,
-            .omit_comments = false,
-        }) catch |err| {
-            const issue = try Diagnostics.generatedFailure(arena.allocator(), "parser", err);
+        return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = issue } } };
+    };
 
-            return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = issue } } };
-        };
+    if (output.diagnostic) |issue| {
+        const published = try Diagnostics.publish(arena.allocator(), issue);
 
-        if (output.diagnostic) |issue| {
-            const published = try Diagnostics.publish(arena.allocator(), issue);
-
-            return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = published } } };
-        }
-
-        if (mode != .native) {
-            const retained = try Retention.retain(@import("generated_program_retention"), allocator, output);
-
-            return .{ .indexed = .{
-                .arena = arena,
-                .syntax_arena = retained.arena,
-                .source = owned_source,
-                .file_name = owned_name,
-                .output = retained.output,
-            } };
-        }
-
-        const tree = try NativeTree.convert(arena.allocator(), scratch.allocator(), owned_source, output);
-        const tokens = try NativeTree.materialize(.{ .allocator = arena.allocator() }, zx.syntax.Lexed, output);
-        const retained = try Retention.copyInto(@import("generated_program_retention"), arena.allocator(), output, false);
-
-        return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{
-            .source = owned_source,
-            .file_name = owned_name,
-            .lexed = tokens,
-            .ast = tree,
-            .output = retained,
-        } } } };
+        return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = published } } };
     }
 
-    const lexed = lex(arena.allocator(), owned_source, &reporter) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
+    if (mode != .native) {
+        const retained = try Retention.retain(@import("generated_program_retention"), allocator, output);
 
-        return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = reporter.diagnostic.? } } };
-    };
+        return .{ .indexed = .{
+            .arena = arena,
+            .syntax_arena = retained.arena,
+            .source = owned_source,
+            .file_name = owned_name,
+            .output = retained.output,
+        } };
+    }
 
-    var parser = Parser{ .allocator = arena.allocator(), .source = owned_source, .tokens = lexed.tokens, .reporter = &reporter };
-
-    const tree = parser.program() catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-
-        return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = reporter.diagnostic.? } } };
-    };
+    const tree = try NativeTree.convert(arena.allocator(), scratch.allocator(), owned_source, output);
+    const tokens = try NativeTree.materialize(.{ .allocator = arena.allocator() }, zx.syntax.Lexed, output);
+    const retained = try Retention.copyInto(@import("generated_program_retention"), arena.allocator(), output, false);
 
     return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{
         .source = owned_source,
         .file_name = owned_name,
-        .lexed = lexed,
+        .lexed = tokens,
         .ast = tree,
-        .output = {},
+        .output = retained,
     } } } };
 }
 
@@ -348,7 +319,9 @@ pub const NativeTree = struct {
 
         return switch (@typeInfo(Target)) {
             .optional => |info| if (input) |value| try materialize(context, info.child, value) else null,
-            .@"enum" => switch (input) { inline else => |value| @field(Target, @tagName(value)) },
+            .@"enum" => switch (input) {
+                inline else => |value| @field(Target, @tagName(value)),
+            },
             .@"union" => if (@typeInfo(@TypeOf(input)) == .@"union") switch (input) {
                 inline else => |value, tag| @unionInit(Target, @tagName(tag), try materialize(context, @FieldType(Target, @tagName(tag)), value)),
             } else switch (input.kind) {

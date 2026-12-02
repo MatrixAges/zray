@@ -87,29 +87,11 @@ const File = struct {
 const FileAdmission = struct { expected: ?[]const u8 = null, message: ?[]const u8 = null };
 
 fn fileAdmission(basename: []const u8, element: []const u8) FileAdmission {
-    if (comptime @import("rx_options").generated_rules) {
-        const rule = @import("generated_file_kind");
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-        const result = rule.executeValue(empty.allocator(), &.{ .basename = basename, .element = element }) catch unreachable;
+    const rule = @import("generated_file_kind");
+    var empty = std.heap.FixedBufferAllocator.init(&.{});
+    const result = rule.executeValue(empty.allocator(), &.{ .basename = basename, .element = element }) catch unreachable;
 
-        return .{ .expected = result.expected, .message = result.message };
-    }
-
-    if (std.mem.eql(u8, basename, "app.rx")) return .{ .message = "app.rx schema has not been defined" };
-
-    const expected: []const u8 = if (std.mem.endsWith(u8, basename, ".gateway.rx"))
-        "Gateway"
-
-    else if (std.mem.endsWith(u8, basename, ".store.rx"))
-        "Store"
-    else if (std.mem.endsWith(u8, basename, ".rx"))
-        "Module"
-    else
-        return .{ .message = "RX source file must have the .rx extension" };
-
-    if (std.mem.eql(u8, element, expected)) return .{};
-
-    return .{ .expected = expected, .message = "Root element does not match the RX file kind" };
+    return .{ .expected = result.expected, .message = result.message };
 }
 
 pub fn astLayout(comptime Layout: type) Layout {
@@ -147,35 +129,21 @@ pub fn astLayout(comptime Layout: type) Layout {
 }
 
 const AttributePosition = struct {
-    const generated = @import("rx_options").generated_graph;
-
     pub fn byteOffset(attribute: ast.Attribute, offset: usize, end_bias: bool) ?usize {
-        if (!generated) return dsl.attributeByteOffset(attribute, offset, end_bias);
-
         const location = resolve(attribute, offset, end_bias, false) orelse return null;
 
         return location.offset;
     }
     pub fn locate(attribute: ast.Attribute, offset: usize) ?ast.Location {
-        if (!generated) return dsl.attributeLocation(attribute, offset);
-
         return resolve(attribute, offset, false, true);
     }
     pub fn locateEnd(attribute: ast.Attribute, offset: usize) ?ast.Location {
-        if (!generated) return dsl.attributeEndLocation(attribute, offset);
-
         return resolve(attribute, offset, true, true);
     }
     pub fn locateSource(source: []const u8, offset: usize) ast.Location {
         const start: ast.Location = .{ .offset = 0, .line = 1, .column = 1 };
 
-        if (comptime generated) return locateRaw(source, start, offset, false, true);
-
-        var result = rawSeed(source, start, @min(offset, source.len), false);
-
-        result.offset = offset;
-
-        return result;
+        return locateRaw(source, start, offset, false, true);
     }
     fn resolve(attribute: ast.Attribute, offset: usize, end_bias: bool, locate_position: bool) ?ast.Location {
         const raw = attribute.raw_value orelse return null;
@@ -198,9 +166,8 @@ const AttributePosition = struct {
     }
     pub fn rawLocation(raw: []const u8, start: ast.Location, offset: usize, xml_newlines: bool) ast.Location {
         if (offset == start.offset) return start;
-        if (comptime generated) return locateRaw(raw, start, offset, xml_newlines, false);
 
-        return rawSeed(raw, start, offset, xml_newlines);
+        return locateRaw(raw, start, offset, xml_newlines, false);
     }
     fn locateRaw(raw: []const u8, start: ast.Location, offset: usize, xml_newlines: bool, from_source: bool) ast.Location {
         var empty = std.heap.FixedBufferAllocator.init(&.{});
@@ -216,25 +183,6 @@ const AttributePosition = struct {
         }) catch unreachable;
 
         return .{ .offset = offset, .line = @intCast(coords.line), .column = @intCast(coords.column) };
-    }
-    fn rawSeed(raw: []const u8, start: ast.Location, offset: usize, xml_newlines: bool) ast.Location {
-        var location = start;
-        var previous_cr = false;
-
-        for (raw[0 .. offset - start.offset]) |byte| {
-            const cr = xml_newlines and byte == '\r';
-
-            if (cr or (byte == '\n' and !previous_cr)) {
-                location.line += 1;
-                location.column = 1;
-            } else if (byte != '\n') location.column += 1;
-
-            previous_cr = cr;
-        }
-
-        location.offset = offset;
-
-        return location;
     }
 };
 
@@ -280,18 +228,17 @@ pub const GatewaySchema = struct {
 pub const StoreSchema = struct {
     const tree = @import("schema.zig").Tree;
     const Type = flow.Type;
-    pub const groupSeed = @import("features/store/schema/seed.zig").group;
 
     pub const StoreReference = label("Store", struct {
         from: []const u8,
         as: ?[]const u8 = null,
     }, schema.empty);
 
-    pub const Field = label("Field", struct {
+    pub const Field = checks.attributeSchema(schema.element("Field", struct {
         name: []const u8,
         type: []const u8,
         value: []const u8,
-    }, schema.empty);
+    }, schema.empty), true);
 
     pub const Groups = struct {
         first: usize,
@@ -312,23 +259,12 @@ pub const StoreSchema = struct {
 
     fn checkStore(allocator: std.mem.Allocator, data: StoreBase.Data, input: anytype, context: anytype, reporter: *dsl.Reporter) dsl.Error!void {
         const node = dsl.ast.view(input);
-        const generated = @import("rx_options").generated_rules;
 
-        try checks.validate("Store", data.attributes, node, reporter);
+        try checks.validate("Store", false, node, reporter);
 
-        if (comptime generated and tree.supports(@TypeOf(node))) {
-            const groups = try validateGroups(allocator, data.children, node, reporter);
+        const groups = try validateGroups(allocator, data.children, node, reporter);
 
-            if (comptime @TypeOf(context) == *?Groups) context.* = groups;
-
-            return;
-        }
-
-        const seed = @import("features/store/schema/seed.zig");
-
-        try seed.check(data.children, node, reporter);
-
-        if (comptime generated and @TypeOf(context) == *?Groups) context.* = try seed.group(allocator, node);
+        if (comptime @TypeOf(context) == *?Groups) context.* = groups;
     }
     fn validateGroups(allocator: std.mem.Allocator, children: anytype, node: anytype, reporter: *dsl.Reporter) dsl.Error!Groups {
         if (children.len == 1 and children[0] == .object) return .singleton(0);
@@ -366,12 +302,12 @@ pub const StoreSchema = struct {
     const ObjectBase = schema.element("Object", struct { name: []const u8 }, schema.list(Field, .{ .min = 1 }));
     pub const Object = dsl.refineAlloc(ObjectBase, checkObject);
 
-    fn checkObject(allocator: std.mem.Allocator, data: ObjectBase.Data, node: anytype, _: anytype, reporter: *dsl.Reporter) dsl.Error!void {
+    fn checkObject(allocator: std.mem.Allocator, _: ObjectBase.Data, node: anytype, _: anytype, reporter: *dsl.Reporter) dsl.Error!void {
         const view = dsl.ast.view(node);
 
-        try checks.validate("Object", data.attributes, view, reporter);
-        if (comptime @import("rx_options").generated_rules and tree.supports(@TypeOf(view))) return uniqueFields(allocator, view, reporter);
-        try checks.uniqueChildren(node, "Field", "name", reporter);
+        try checks.validate("Object", false, view, reporter);
+
+        return uniqueFields(allocator, view, reporter);
     }
     fn uniqueFields(allocator: std.mem.Allocator, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
         const count = node.childCount();
@@ -386,14 +322,10 @@ pub const StoreSchema = struct {
 };
 
 pub const Paths = struct {
-    const generated = @import("rx_options").generated_paths;
-    const Native = @import("dependency_graph/seed.zig").Paths;
     pub const Error = error{ InvalidPath, OutOfMemory };
     pub const SourceKind = enum { module, store };
 
-    pub fn validateSource(allocator: std.mem.Allocator, path: []const u8, kind: SourceKind) Error!void {
-        if (comptime !generated) return Native.validateSource(allocator, path, kind);
-
+    pub fn validateSource(_: std.mem.Allocator, path: []const u8, kind: SourceKind) Error!void {
         return switch (kind) {
             .module => validateKind(path, .ModuleFile, ""),
             .store => validateKind(path, .SpecialFile, ".store.rx"),
@@ -401,50 +333,32 @@ pub const Paths = struct {
     }
 
     pub fn isModuleFile(path: []const u8) bool {
-        if (comptime !generated) return Native.isModuleFile(path);
-
         return check(path, "", .ModuleFile);
     }
 
     pub fn isModuleReference(path: []const u8) bool {
-        if (comptime !generated) return Native.isModuleReference(path);
-
         return check(path, "", .ModuleReference);
     }
 
     pub fn isFunctionReference(path: []const u8) bool {
-        if (comptime !generated) return Native.isFunctionReference(path);
-
         return check(path, "", .FunctionReference);
     }
     pub fn normalize(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
-        if (comptime !generated) return Native.normalize(allocator, path);
-
         return resolvePath(allocator, null, path, .ModuleFile, "");
     }
     pub fn normalizeGateway(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
-        if (comptime !generated) return Native.normalizeGateway(allocator, path);
-
         return resolvePath(allocator, null, path, .SpecialFile, ".gateway.rx");
     }
     pub fn normalizeStore(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
-        if (comptime !generated) return Native.normalizeStore(allocator, path);
-
         return resolvePath(allocator, null, path, .SpecialFile, ".store.rx");
     }
     pub fn resolve(allocator: std.mem.Allocator, owner: []const u8, reference: []const u8) Error![]const u8 {
-        if (comptime !generated) return Native.resolve(allocator, owner, reference);
-
         return resolvePath(allocator, owner, reference, .ModuleReference, "");
     }
     pub fn resolveStore(allocator: std.mem.Allocator, owner: []const u8, reference: []const u8) Error![]const u8 {
-        if (comptime !generated) return Native.resolveStore(allocator, owner, reference);
-
         return resolvePath(allocator, owner, reference, .StoreReference, "");
     }
     pub fn resolveFunction(allocator: std.mem.Allocator, owner: []const u8, reference: []const u8) Error![]const u8 {
-        if (comptime !generated) return Native.resolveFunction(allocator, owner, reference);
-
         return resolvePath(allocator, owner, reference, .FunctionReference, "");
     }
 

@@ -141,27 +141,6 @@ fn enumMember(self: *Self, owner: anytype, name: zx.ast.Name, span: zx.Span) zx.
 fn findEnumMember(self: *const Self, owner: paths.Path, name: []const u8) struct { type_id: ?zx.ir.TypeId = null, member: bool = false } {
     const aliases = self.aliases;
     const active = self.bindings.items(.name);
-
-    if (comptime !@import("rx_options").generated_graph) {
-        if (Scope.rooted(active, owner, true)) return .{};
-
-        for (aliases.names, aliases.types) |alias, type_id| {
-            if (!std.mem.eql(u8, owner.text, alias)) continue;
-
-            const target = self.graph.types.get(type_id);
-
-            if (target != .enumeration) return .{};
-
-            for (target.enumeration.members) |candidate| {
-                if (std.mem.eql(u8, candidate, name)) return .{ .type_id = type_id, .member = true };
-            }
-
-            return .{ .type_id = type_id };
-        }
-
-        return .{};
-    }
-
     const types = &self.graph.types.items;
     const generated = @import("generated_rx_enum_member");
 
@@ -201,7 +180,7 @@ fn matching(self: *Self, selection: anytype, expected: ?Graph.Id, span: zx.Span)
 const Hints = struct { subject: Graph.Id, result: Graph.Id };
 
 fn visit(comptime kind: Composition, self: *Self, items: anytype, hints: if (kind == .Match) Hints else @TypeOf(null)) zx.Error!void {
-    if (comptime @import("rx_options").generated_graph and @typeInfo(@TypeOf(items)) == .@"struct") {
+    if (comptime @typeInfo(@TypeOf(items)) == .@"struct") {
         if (items.len == 0) return;
 
         const rule = @import("generated_rx_inference_operands");

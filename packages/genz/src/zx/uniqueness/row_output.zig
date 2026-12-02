@@ -1,6 +1,5 @@
 const std = @import("std");
 const zx = @import("zx");
-const ir = zx.ir;
 const Level = @import("summaries.zig").Level;
 const Memo = @import("memo.zig");
 
@@ -39,11 +38,7 @@ pub const Retain = struct {
 };
 
 pub const Growth = struct {
-    const generated = @import("genz_options").generated_analysis;
-    pub const Normalized = struct { id: ir.ExprId, want: Level };
-    pub const Renewed = struct { key: u64, want: Level };
-
-    pub const Rows = if (generated) struct {
+    pub const Rows = struct {
         normalized: Columns(u32) = .{},
         renewed: Columns(u64) = .{},
         pub fn retain(self: Rows, owner: std.mem.Allocator, previous: Rows) std.mem.Allocator.Error!Rows {
@@ -60,9 +55,6 @@ pub const Growth = struct {
                 .renewed = if (self.renewed.sameStorage(previous.renewed)) self.renewed else try self.renewed.retain(owner),
             };
         }
-    } else struct {
-        normalized: []const Normalized = &.{},
-        renewed: []const Renewed = &.{},
     };
 
     fn Columns(comptime Key: type) type {
@@ -81,58 +73,4 @@ pub const Growth = struct {
             }
         };
     }
-
-    pub const Store = if (generated) Rows else Seed;
-
-    pub fn init(allocator: std.mem.Allocator) Store {
-        return if (generated) .{} else .{ .normalized = .init(allocator), .renewed = .init(allocator) };
-    }
-
-    pub fn clear(store: *Store) void {
-        if (generated) {
-            store.* = .{};
-        } else {
-            store.normalized.clearRetainingCapacity();
-            store.renewed.clearRetainingCapacity();
-        }
-    }
-
-    pub fn restore(store: *Store, rows: Rows) std.mem.Allocator.Error!void {
-        if (generated) {
-            store.* = rows;
-        } else {
-            clear(store);
-
-            for (rows.normalized) |entry| try store.normalized.put(entry.id, entry.want);
-            for (rows.renewed) |entry| try store.renewed.put(entry.key, entry.want);
-        }
-    }
-
-    const Seed = struct {
-        normalized: std.AutoHashMap(ir.ExprId, Level),
-        renewed: std.AutoHashMap(u64, Level),
-        pub fn capture(self: *const Seed, allocator: std.mem.Allocator) std.mem.Allocator.Error!Rows {
-            const normalized = try allocator.alloc(Normalized, self.normalized.count());
-
-            errdefer allocator.free(normalized);
-
-            const renewed = try allocator.alloc(Renewed, self.renewed.count());
-            var copies = self.normalized.iterator();
-            var renewals = self.renewed.iterator();
-
-            for (normalized) |*target| {
-                const entry = copies.next().?;
-
-                target.* = .{ .id = entry.key_ptr.*, .want = entry.value_ptr.* };
-            }
-
-            for (renewed) |*target| {
-                const entry = renewals.next().?;
-
-                target.* = .{ .key = entry.key_ptr.*, .want = entry.value_ptr.* };
-            }
-
-            return .{ .normalized = normalized, .renewed = renewed };
-        }
-    };
 };

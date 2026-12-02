@@ -8,7 +8,6 @@ const Lower = @import("../lower.zig");
 const publication = @import("../construction/publication.zig");
 
 pub fn get(self: *Context, id: ir.TypeId) Lower.Error!node.ExpressionId {
-    if (!@import("genz_options").generated_analysis) return @import("types_seed.zig").get(self, id);
     if (self.types.get(id)) |value| return value;
 
     const lowering = self.lowering;

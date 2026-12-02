@@ -8,7 +8,6 @@ const target = @import("../../call/target.zig");
 const SourceGraph = @import("../source_graph.zig").Graph;
 const Types = frontend.project.artifact.type_link.Table;
 const Self = @This();
-const generated = @import("rx_options").generated_graph;
 pub const Error = std.mem.Allocator.Error || error{InvalidSourceGraph};
 
 allocator: std.mem.Allocator,
@@ -41,7 +40,7 @@ pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: Sou
 
     try self.initializers.appendSlice(allocator, signatures.store_initializers);
 
-    if (comptime generated) {
+    {
         const rule = @import("generated_rx_open_mixed_state");
         const zx = @import("zx");
         const Origins = @TypeOf(self.types.origins);
@@ -63,15 +62,6 @@ pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: Sou
         self.types.items = zx.columns.storage.adopt(ir.TypeStorage, snapshot.types);
         self.native_modules = zx.columns.storage.adopt(ir.NativeModuleStorage, snapshot.modules);
         self.types.origins.items = zx.columns.storage.adopt(Origins.Storage, snapshot.origins);
-    } else {
-        self.types.items = try frontend.type_table.storage(allocator, types);
-        self.native_modules = try frontend.native_context.storage(allocator, options.context.native_modules);
-
-        self.types.origins.seed(self.types.items.view(), options.context.nominal_types) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
-
-            return error.InvalidSourceGraph;
-        };
     }
 
     self.finished = try Finished.init(allocator, graph.modules.len);
@@ -119,23 +109,6 @@ pub const Entry = struct {
     output: *Module.Contract,
     table: ir.FunctionTable,
     loaded: ?*const Source.Surface,
-    pub fn installSeed(frame: *const Entry, exports: bool) Error!void {
-        if (frame.loaded == null) return frame.reject("entry source module was not compiled");
-
-        const table = frame.table;
-        const count = table.count();
-        const id = frame.state.finished.function(frame.state.owner) orelse return frame.installType(count);
-        const row = @backingInt(id);
-
-        if (row >= count) return frame.reject("resolved function is outside the shared function table");
-
-        const source_is_rx = frame.state.graph.sources.at(frame.state.owner) == .rx;
-        const members = frame.loaded.?.members.len != 0;
-        const visible = if (source_is_rx and !exports and !members) row else count;
-        const entry = if (row < visible and table.native_modules[row] == null) id else null;
-
-        try frame.installFunction(id, visible, entry);
-    }
     pub fn installType(self: *const Entry, visible: usize) void {
         const state = self.state;
         const loaded = self.loaded.?;
@@ -215,7 +188,8 @@ pub fn historySurfaces(comptime Target: type, current: *const Finished, previous
         .left = &sides[0],
         .right = &sides[1],
         .layout = &comptime Layout{
-            .input_type = @offsetOf(Surface, "input_type"), .output_type = @offsetOf(Surface, "output_type"),
+            .input_type = @offsetOf(Surface, "input_type"),
+            .output_type = @offsetOf(Surface, "output_type"),
             .exports = &.{ .offset = @offsetOf(Surface, "exports"), .width = @sizeOf(Export), .id = @offsetOf(Export, "type_id"), .name = @offsetOf(Export, "name") },
             .constants = &.{ .offset = @offsetOf(Surface, "constant_exports"), .width = @sizeOf(Constant), .type_id = @offsetOf(Constant, "type_id"), .name = @offsetOf(Constant, "name"), .value = @offsetOf(Constant, "value") },
             .initializers = &.{ .offset = @offsetOf(Surface, "store_initializers"), .width = @sizeOf(Initializer) },

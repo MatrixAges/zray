@@ -4,8 +4,6 @@ const Pool = Ahead.Pool;
 const Error = std.mem.Allocator.Error;
 const ir = @import("zx").ir;
 const Function = @import("function.zig");
-const Identity = @import("identity.zig");
-const generated = @import("genz_options").generated_analysis;
 const Trace = @import("trace.zig");
 pub const Memo = @import("memo.zig");
 const Bodies = @import("program/bodies.zig");
@@ -28,11 +26,6 @@ pub const Calls = struct {
     recursive: []const bool,
 };
 
-pub const TopologyPlan = struct {
-    callers: []const []const u64,
-    known: []const bool,
-};
-
 pub const Context = struct {
     allocator: std.mem.Allocator,
     workspace: std.mem.Allocator,
@@ -43,17 +36,14 @@ pub const Context = struct {
     calls: Calls,
     exported: []const ir.FunctionId,
     memo: *Memo,
-    replay: if (generated) *Trace.Replay else void,
+    replay: *Trace.Replay,
     concurrent: bool,
     round_memory: ?std.heap.ArenaAllocator = null,
     pool: ?Pool = null,
     rounds: ?Rounds = null,
-    const Rounds = if (generated) struct {
+    const Rounds = struct {
         ahead: Ahead,
         queue: Work.Buffers,
-    } else struct {
-        work: Work,
-        reverse: TopologyPlan,
     };
     pub fn roundMemory(self: *Context) std.mem.Allocator {
         if (self.round_memory == null) self.round_memory = .init(std.heap.page_allocator);
@@ -69,18 +59,7 @@ pub const Context = struct {
         return Ahead.init(memory, &self.pool.?, self.slots, self.summaries, self.bodies, self.calls.recursive);
     }
 
-    pub fn openSeed(self: *Context) Error!void {
-        const reverse = try @import("topology/seed.zig").build(self.roundMemory(), self.calls.callees, self.exported);
-        const work = try Work.init(self.workspace, self.calls.active.len);
-
-        self.rounds = .{
-            .work = work,
-            .reverse = reverse,
-        };
-    }
-
     pub fn release(self: *Context) void {
-        if (!generated) if (self.rounds) |*rounds| rounds.work.deinit();
         if (self.pool) |*pool| pool.deinit();
         if (self.round_memory) |*memory| memory.deinit();
 
@@ -120,7 +99,7 @@ fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Alloc
 
     const memo = persistent orelse &local;
     const temporary = scratch.allocator();
-    var replay = if (generated) Trace.Replay{ .allocator = temporary } else {};
+    var replay = Trace.Replay{ .allocator = temporary };
     var summaries: Summaries = undefined;
     var bodies: Bodies = undefined;
 
@@ -134,34 +113,18 @@ fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Alloc
         .calls = undefined,
         .exported = exported,
         .memo = memo,
-        .replay = if (generated) &replay else {},
+        .replay = &replay,
         .concurrent = concurrent,
     };
 
-    defer if (generated) replay.deinit();
+    defer replay.deinit();
     errdefer state.release();
 
-    if (generated) return @import("program/driver.zig").run(&state, .{
+    return @import("program/driver.zig").run(&state, .{
         .program = &program,
         .basis = basis,
         .return_allocations = return_allocations,
     });
-
-    const topology = try @import("topology/seed.zig").collect(temporary, program);
-
-    summaries = try Summaries.createSeed(temporary, &program, basis, topology.active);
-    summaries.return_allocations = return_allocations;
-
-    const identities = if (memo.persistent) hashed: {
-        const shared = Identity.program(program, basis, return_allocations);
-
-        break :hashed try Identity.bodies(temporary, &program, topology.active, &shared, basis.contents);
-    } else &.{};
-
-    bodies = try Bodies.init(temporary, &program, topology.callees, identities);
-    state.calls = topology;
-
-    return @import("program/seed.zig").run(&state);
 }
 
 /// The plan of an entry body analyzed on its own, as a host entry into functions planned for another program: no
@@ -178,38 +141,19 @@ pub fn analyzeEntry(allocator: std.mem.Allocator, workspace: std.mem.Allocator, 
     const temporary = scratch.allocator();
     const slots = basis.slots;
     var summaries = Summaries.independent(basis);
-    var unit = Bodies.Unit.init(temporary);
+    var unit: Bodies.Unit = .{};
     const body = Bodies.View.at(&program, program.functions.count());
 
-    if (generated) return @import("program/visits.zig").Analysis.entry(allocator, temporary, body, &unit, slots, &summaries);
-
-    while (true) {
-        var analysis = try unit.analyze(temporary, temporary, body, slots, &summaries);
-
-        _ = try analysis.demand(temporary);
-
-        if (!analysis.grew) break;
-    }
-
-    var analysis = try unit.analyze(temporary, temporary, body, slots, &summaries);
-
-    return analysis.plan(allocator);
+    return @import("program/visits.zig").Analysis.entry(allocator, temporary, body, &unit, slots, &summaries);
 }
 
-pub const Work = if (generated) @import("work.zig") else @import("work/seed.zig");
+pub const Work = @import("work.zig");
 
 pub const PlanWriter = struct {
     const Self = @This();
     const empty: Plan = .{ .flags = &.{} };
     rows: []Plan,
     entry: Plan = empty,
-    pub fn initSeed(allocator: std.mem.Allocator, count: usize) Error!Self {
-        const rows = try allocator.alloc(Plan, count);
-
-        @memset(rows, empty);
-
-        return .{ .rows = rows };
-    }
     pub fn fromLayout(allocator: std.mem.Allocator, plan: anytype) Error!Self {
         const rows = try allocator.alloc(Plan, @intCast(plan.count));
 
@@ -219,12 +163,8 @@ pub const PlanWriter = struct {
 
         return .{ .rows = rows };
     }
-
     pub fn target(self: *Self) @import("work.zig").Round.PlanTarget {
         return .{ .functions = self.rows, .entry = &self.entry };
-    }
-    pub fn putSeed(self: *Self, index: usize, value: Plan) void {
-        if (index == self.rows.len) self.entry = value else self.rows[index] = value;
     }
 
     pub fn result(self: *const Self) Result {

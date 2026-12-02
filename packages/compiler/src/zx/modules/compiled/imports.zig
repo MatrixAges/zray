@@ -4,7 +4,6 @@ const compiled = @import("../compiled.zig");
 const Index = ExportIndex;
 const Destination = @import("../compiled.zig").Loading.Destination;
 const Project = @import("../project.zig").Options;
-const generated = @import("parser_options").generated_parser;
 const Rule = @import("generated_compiled_import_execute");
 const Input = std.meta.Child(Rule.Input);
 pub const Initializers = std.ArrayList(compiled.StoreInitializer);
@@ -29,8 +28,6 @@ pub const Cache = struct {
 };
 
 pub fn load(allocator: std.mem.Allocator, project: *const Project, target: compiled.Target, destination: Destination, cache: *Cache, initializers: *Initializers) Error!*const compiled.Export {
-    if (comptime !generated) return error.MissingLibrary;
-
     const index = try resolve(allocator, project, target);
     const inherited = cache.inherited.getPtr(index);
     const added = cache.added.getPtr(index);
@@ -144,8 +141,6 @@ pub const ExportIndex = struct {
         return .{ .names = @ptrCast(names), .buckets = @ptrCast(storage), .capacity = storage.len, .count = names.count, .name = name };
     }
     pub fn find(self: *const Self, exports: []const Export, name: []const u8) ?usize {
-        if (comptime !generated) return null;
-
         const rule = @import("generated_compiled_import_find");
         const names = zx.memory.borrowTextColumn("name", exports);
         const input = self.borrow(std.meta.Child(rule.Input), &names, name);

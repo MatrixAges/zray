@@ -3,8 +3,6 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Lower = @import("../lower.zig");
 const Members = @import("../members.zig");
-const seed = @import("locals_seed.zig");
-const generated = @import("genz_options").generated_analysis;
 
 pub const Registered = struct {
     state: Members.Checkpoint,
@@ -15,21 +13,11 @@ pub const Registered = struct {
     }
 };
 
-pub const optionalCall = seed.optionalCall;
-
 pub fn register(self: *Lower, statements: ir.Block) Lower.Error!Registered {
     return registerLocals(self, statements, null, false);
 }
 
 pub fn scope(self: *Lower, value: ir.ScopeRow, layout: bool) Lower.Error!Registered {
-    if (!generated) {
-        const state = try @import("../state_value/locals_seed.zig").scope(self, value);
-
-        errdefer self.state_symbols.removeMany(state);
-
-        return .{ .state = state, .stack = try seed.scope(self, value, layout) };
-    }
-
     return registerLocals(self, null, value, layout);
 }
 

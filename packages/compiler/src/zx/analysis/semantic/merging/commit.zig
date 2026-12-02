@@ -77,8 +77,6 @@ pub fn commitPlan(allocator: std.mem.Allocator, target: *ir.TypeStorage, origins
 }
 
 pub fn snapshot(allocator: std.mem.Allocator, table: ir.TypeTable, comptime own_text: bool) std.mem.Allocator.Error!ir.TypeStorage {
-    if (comptime !@import("parser_options").generated_parser) return snapshotSeed(allocator, table, own_text);
-
     var target: ir.TypeStorage = .{};
 
     if (table.count() == 0) return target;
@@ -112,27 +110,6 @@ pub fn snapshotPlan(allocator: std.mem.Allocator, plan: anytype) std.mem.Allocat
     });
 
     try view.commit(plan);
-
-    return target;
-}
-
-fn snapshotSeed(allocator: std.mem.Allocator, table: ir.TypeTable, comptime own_text: bool) std.mem.Allocator.Error!ir.TypeStorage {
-    var target: ir.TypeStorage = .{};
-
-    inline for (@typeInfo(ir.TypeStorage).@"struct".field_names) |name| {
-        const source = @field(table, name);
-        const is_text = std.meta.Elem(@TypeOf(source)) == []const u8;
-
-        const column = if (comptime own_text and is_text) owned: {
-            const values = try allocator.alloc([]const u8, source.len);
-
-            for (source, values) |value, *slot| slot.* = try allocator.dupe(u8, value);
-
-            break :owned values;
-        } else try allocator.dupe(std.meta.Elem(@TypeOf(source)), source);
-
-        @field(target, name) = @FieldType(ir.TypeStorage, name).fromOwnedSlice(column);
-    }
 
     return target;
 }

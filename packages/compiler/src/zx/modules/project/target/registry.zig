@@ -4,8 +4,6 @@ const interface = @import("../../interface.zig");
 const Native = interface.Native;
 const NativeSelection = union(enum) { missing, duplicate, found: *const Native };
 pub const Registration = struct { valid: bool, existing: bool = false, id: ?zx.ir.NativeModuleId = null };
-const enabled = @import("parser_options").generated_parser;
-
 pub const Match = struct { first: ?usize = null, duplicate: bool = false };
 
 pub fn package(rows: []const @import("../../package_scope.zig").Package, name: []const u8, check_duplicates: bool) Match {
@@ -13,21 +11,6 @@ pub fn package(rows: []const @import("../../package_scope.zig").Package, name: [
 }
 
 pub fn select(rows: anytype, comptime field: []const u8, name: []const u8, check_duplicates: bool) Match {
-    var result: Match = .{};
-
-    if (comptime !enabled) {
-        for (rows, 0..) |*row, index| {
-            if (!zx.bytes.equal(@field(row, field), name)) continue;
-            if (result.first != null) return .{ .first = result.first, .duplicate = true };
-
-            result.first = index;
-
-            if (!check_duplicates) break;
-        }
-
-        return result;
-    }
-
     const names = @import("zx").memory.borrowTextColumn(field, rows);
     const rule = @import("generated_project_package_select");
     var buffer: [512]u8 = undefined;

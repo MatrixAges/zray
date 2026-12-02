@@ -1,6 +1,6 @@
 const std = @import("std");
 const program = @import("program");
-const seed_input = @import("seed.zig");
+const seed_input = @import("baseline.zig");
 const model = @import("model.zig");
 const allocation_testing = @import("allocation_testing");
 const mode = @import("options").mode;

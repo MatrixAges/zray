@@ -13,7 +13,6 @@ const NominalOrigins = @import("nominal_origins.zig");
 const ModuleRecord = @import("module_record.zig");
 const CachePublication = SemanticCache.Publication;
 const Loading = @import("project/load/host.zig");
-const generated_parser = @import("parser_options").generated_parser;
 const Target = @import("project/target/host.zig");
 const target_registry = @import("project/target/registry.zig");
 pub const signature_project = @import("source_signature.zig").Project;
@@ -196,9 +195,7 @@ pub const Project = struct {
     }
 
     pub fn loadFrames(self: *Project, index: usize, comptime phase: Loading.Phase) zx.Error!void {
-        if (comptime generated_parser) return Loading.Walk.run(self, index, phase);
-
-        return @import("project/load/seed.zig").run(self, index, phase);
+        return Loading.Walk.run(self, index, phase);
     }
     fn deinitScratch(self: *Project) void {
         const allocator = self.arena.child_allocator;
@@ -254,45 +251,17 @@ pub const Project = struct {
 
         self.types = .{};
         defer self.types = types.items;
+
         unit.signature = try Signature.resolveParsed(&types, input, frame.constant_imports.items);
 
-        if (comptime generated_parser) {
+        {
             try Signature.publish(self, frame, &unit.signature.?);
-        } else {
-            try self.publishSeedSignature(frame, &unit.signature.?);
         }
 
         unit.signature_aliases = frame.aliases.items;
         unit.signature_imports = frame.imports.items;
         unit.signature_reexports = frame.export_functions.items;
         unit.signature_constant_imports = frame.constant_imports.items;
-    }
-
-    pub fn importIntrinsic(self: *Project, frame: *LoadFrame, item: anytype) zx.Error!void {
-        const aliases = if (item.exported) &frame.export_aliases else &frame.aliases;
-        const imports = if (item.exported) &frame.export_functions else &frame.imports;
-        const constants = if (item.exported) &frame.export_constants else &frame.constant_imports;
-
-        try import_binding.applySeed(self.allocator, self.bindingAllocator(), item, .{
-            .target = .native,
-            .types = self.types.view(),
-            .exports = &.{},
-            .members = &@import("function_import.zig").Intrinsic.exports,
-        }, self.reporter, aliases, imports, constants);
-    }
-
-    pub fn bindBody(self: *Project, frame: *LoadFrame, item: anytype, imported: Imported) zx.Error!void {
-        const aliases = if (item.exported) &frame.export_aliases else &frame.aliases;
-        const imports = if (item.exported) &frame.export_functions else &frame.imports;
-        const constants = if (item.exported) &frame.export_constants else &frame.constant_imports;
-
-        try import_binding.applySeed(self.allocator, self.bindingAllocator(), item, .{
-            .target = .source,
-            .types = self.types.view(),
-            .exports = imported.exports,
-            .constant_exports = imported.constant_exports,
-            .members = imported.members,
-        }, self.reporter, aliases, imports, constants);
     }
 
     pub fn importedSource(unit: *const Unit, phase: Loading.Phase) Imported {
@@ -308,64 +277,6 @@ pub const Project = struct {
         const dependency = try ModuleRecord.copyImport(self.allocator, item, target, identity);
 
         try frame.dependencies.append(self.allocator, dependency);
-    }
-    pub fn bindSignature(self: *Project, frame: *LoadFrame, item: anytype, imported: Imported) zx.Error!void {
-        const temporary = self.bindingAllocator();
-        const members: import_binding.Members = .{ .named = imported.members };
-
-        const names: import_binding.Members.Names = if (item.kind == .type_only)
-            .{}
-
-        else if (imported.signatures.len == 0)
-            members.names()
-        else
-            .{ .named = .{ .signatures = imported.signatures } };
-
-        const symbols = import_binding.Symbols{ .target = .source, .types = self.types.view(), .exports = imported.exports, .constants = imported.constant_exports, .functions = names };
-        const selected = try import_binding.selectSeed(temporary, item, &symbols, self.reporter);
-        const aliases = if (item.exported) &frame.export_aliases else &frame.aliases;
-        const constants = if (item.exported) &frame.export_constants else &frame.constant_imports;
-
-        try import_binding.publishTypes(self.allocator, selected, imported.exports, imported.constant_exports, aliases, constants);
-        if (!item.exported) return;
-
-        for (selected.functions.names, selected.functions.indices) |name, index| {
-            const row: usize = @intCast(index);
-            var member = if (imported.signatures.len == 0) self.memberSignature(members.at(row)) else imported.signatures[row];
-
-            member.name = try self.allocator.dupe(u8, name);
-
-            try frame.signature_members.append(self.arena.child_allocator, member);
-        }
-    }
-    fn memberSignature(self: *const Project, member: *const FunctionImport) Signature.Member {
-        if (member.intrinsic != null) return .{ .name = member.name, .kind = .intrinsic };
-
-        return .{
-            .name = member.name,
-            .kind = .callable,
-            .ports = .{ .input_type = member.input_type.?, .output_type = member.output_type.? },
-            .has_store = self.functions.stores.items[@backingInt(member.id.?)].count() != 0,
-        };
-    }
-    fn publishSeedSignature(self: *Project, frame: *LoadFrame, signature: *Signature.Result) zx.Error!void {
-        const own: usize = @intFromBool(!signature.type_only);
-        const forwarded = frame.signature_members.items;
-        const native = frame.export_functions.items;
-        const members = try self.allocator.alloc(Signature.Member, own + forwarded.len + native.len);
-
-        if (own != 0) members[0] = .{ .name = "", .kind = .callable, .ports = signature.ports, .has_store = signature.has_store };
-
-        @memcpy(members[own..][0..forwarded.len], forwarded);
-
-        for (native, members[own + forwarded.len ..]) |*member, *binding| binding.* = self.memberSignature(member);
-
-        signature.exports = try public_exports.merge(ir.Export, self.allocator, signature.exports, frame.export_aliases.items);
-        signature.constant_exports = try public_exports.merge(ir.Constant, self.allocator, signature.constant_exports, frame.export_constants.items);
-        signature.members = members;
-
-        if (frame.export_aliases.items.len + frame.export_constants.items.len + forwarded.len + native.len == 0) return;
-        try public_exports.signatureEntry(self.allocator, self.arena.child_allocator, signature, self.reporter);
     }
     pub fn finishInput(self: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         return @import("project/execution/body.zig").run(self, frame, input);
@@ -402,18 +313,10 @@ pub const Project = struct {
     fn indexUnits(self: *Project) std.mem.Allocator.Error!bool {
         self.unit_indices = try source_index.Map.init(self.arena.child_allocator, self.units.len);
 
-        if (comptime generated_parser) {
-            const paths = zx.memory.borrowTextColumn("path", self.units);
-            const duplicate = try self.unit_indices.registerPaths(self.arena.child_allocator, &paths);
+        const paths = zx.memory.borrowTextColumn("path", self.units);
+        const duplicate = try self.unit_indices.registerPaths(self.arena.child_allocator, &paths);
 
-            return duplicate == null;
-        }
-
-        for (self.units, 0..) |unit, index| {
-            if (!self.unit_indices.claim(index, unit.path)) return false;
-        }
-
-        return true;
+        return duplicate == null;
     }
     pub fn loadCachedNative(self: *Project, entry: *const NativeInterface, module: ir.NativeModuleId, span: zx.Span) zx.Error!@import("native.zig").Result {
         const current: @import("semantic_cache/native.zig").Current = .{
@@ -423,73 +326,6 @@ pub const Project = struct {
         };
 
         return self.semantic_cache.?.native.load(self.allocator, entry.*, current, self.reporter, span);
-    }
-    fn invalidateNativeSeed(self: *Project) void {
-        self.verified.functions = 0;
-        self.verified.native = false;
-    }
-    fn nativeModuleSeed(self: *Project, source: []const u8, identity: ?[]const u8, name: []const u8, span: zx.Span) zx.Error!ir.NativeModuleId {
-        const selected = target_registry.registration(self.native_modules.view(), identity orelse source, name);
-
-        if (!selected.valid) return self.reporter.fail(.module, span, "native import names must be nonempty UTF-8 strings");
-
-        const id = selected.id orelse return error.OutOfMemory;
-
-        if (selected.existing) return id;
-        try self.native_modules.append(self.allocator, .{ .specifier = try self.allocator.dupe(u8, source), .identity = if (identity) |key| try self.allocator.dupe(u8, key) else null, .import_name = try self.allocator.dupe(u8, name) });
-
-        self.invalidateNativeSeed();
-
-        return id;
-    }
-    pub fn importNativeSeed(self: *Project, frame: *LoadFrame, entry: NativeInterface, item: anytype) zx.Error!void {
-        const aliases = if (item.exported) &frame.export_aliases else &frame.aliases;
-        const imports = if (item.exported) &frame.export_functions else &frame.imports;
-        const constants = if (item.exported) &frame.export_constants else &frame.constant_imports;
-
-        const unit = self.native_units.get(entry.key()) orelse blk: {
-            const module_id = try self.nativeModuleSeed(entry.specifier, entry.identity, entry.module, item.span);
-            const loaded = try @import("native.zig").loadSeed(self.arena, entry, module_id, .{ .types = &self.types, .origins = &self.nominal_origins }, self.reporter, item.span);
-            const native_index = @backingInt(module_id);
-
-            const members = seed: {
-                const namespace = try @import("native.zig").Publication.copyStrings(self.allocator, entry.namespace);
-                const bindings = try ir.NativeBindings.fromValues(self.allocator, loaded.exports);
-
-                self.invalidateNativeSeed();
-
-                self.native_modules.type_namespaces.items[native_index] = namespace;
-                self.native_modules.type_names.items[native_index] = bindings.names;
-                self.native_modules.type_ids.items[native_index] = bindings.type_ids;
-
-                const rows = try self.allocator.alloc(FunctionImport, loaded.members.len);
-                const first = self.functions.count();
-
-                try self.functions.reserve(self.allocator, rows.len);
-
-                for (loaded.members, rows, first..) |*member, *binding, index| {
-                    self.functions.appendSignatureAssumeCapacity(member.signature);
-
-                    binding.* = .{ .name = member.name, .id = @fromBackingInt(@as(u32, @intCast(index))), .input_type = member.signature.input_type, .output_type = member.signature.output_type };
-                }
-
-                break :seed rows;
-            };
-
-            const result = NativeUnit{ .exports = loaded.exports, .members = members };
-            const key = self.native_modules.view().at(native_index).key();
-
-            try self.native_units.put(self.allocator, key, result);
-
-            break :blk result;
-        };
-
-        try import_binding.applySeed(self.allocator, self.bindingAllocator(), item, .{
-            .target = .native,
-            .types = self.types.view(),
-            .exports = unit.exports,
-            .members = unit.members,
-        }, self.reporter, aliases, imports, constants);
     }
 };
 
@@ -505,49 +341,35 @@ const OpenState = union(enum) {
 };
 
 fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) std.mem.Allocator.Error!OpenState {
-    if (comptime generated_parser) {
-        const generated = @import("generated_project_state_open");
-        const Input = std.meta.Child(generated.Input);
-        const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), context.types);
-        const modules = zx.columns.pointer(@FieldType(Input, "modules"), &context.native_modules);
-        const origins = NominalOrigins.Table.borrow(std.meta.Child(@FieldType(Input, "origins")), context.nominal_types);
+    const generated = @import("generated_project_state_open");
+    const Input = std.meta.Child(generated.Input);
+    const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), context.types);
+    const modules = zx.columns.pointer(@FieldType(Input, "modules"), &context.native_modules);
+    const origins = NominalOrigins.Table.borrow(std.meta.Child(@FieldType(Input, "origins")), context.nominal_types);
 
-        const input: Input = .{
-            .table = &table,
-            .modules = modules,
-            .origins = &origins,
-            .names = context.nominal_types.names,
-            .scalar_count = std.enums.values(ir.Scalar).len,
-            .maximum_count = std.math.maxInt(u32),
-        };
+    const input: Input = .{
+        .table = &table,
+        .modules = modules,
+        .origins = &origins,
+        .names = context.nominal_types.names,
+        .scalar_count = std.enums.values(ir.Scalar).len,
+        .maximum_count = std.math.maxInt(u32),
+    };
 
-        const opened = zx.columns.invoke(generated.executeValue, allocator, &input) catch |err| return switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
-            else => unreachable,
-        };
+    const opened = zx.columns.invoke(generated.executeValue, allocator, &input) catch |err| return switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        else => unreachable,
+    };
 
-        if (opened.message) |message| return sharedFailure(message);
+    if (opened.message) |message| return sharedFailure(message);
 
-        const snapshot = opened.snapshot.?;
+    const snapshot = opened.snapshot.?;
 
-        return .{ .state = .{
-            .types = zx.columns.storage.adopt(ir.TypeStorage, snapshot.types),
-            .native_modules = zx.columns.storage.adopt(ir.NativeModuleStorage, snapshot.modules),
-            .origins = .{ .allocator = allocator, .items = zx.columns.storage.adopt(NominalOrigins.Storage, snapshot.origins) },
-        } };
-    }
-
-    if (context.types.count() != 0 and !Validate.validateTypes(context.types)) return sharedFailure("invalid shared type table");
-    if (!@import("native.zig").Context.valid(context.types, context.native_modules)) return sharedFailure("invalid shared native module table");
-    if (!try NominalOrigins.valid(context.types, context.nominal_types)) return sharedFailure("invalid shared nominal type table");
-
-    const types = try @import("../analysis/semantic/merging/commit.zig").storage(allocator, context.types);
-    const native_modules = try @import("native.zig").Context.storage(allocator, context.native_modules);
-    var origins: NominalOrigins = .{ .allocator = allocator };
-
-    try origins.copyValidated(types.view(), context.nominal_types);
-
-    return .{ .state = .{ .types = types, .native_modules = native_modules, .origins = origins } };
+    return .{ .state = .{
+        .types = zx.columns.storage.adopt(ir.TypeStorage, snapshot.types),
+        .native_modules = zx.columns.storage.adopt(ir.NativeModuleStorage, snapshot.modules),
+        .origins = .{ .allocator = allocator, .items = zx.columns.storage.adopt(NominalOrigins.Storage, snapshot.origins) },
+    } };
 }
 
 fn sharedFailure(message: []const u8) OpenState {
@@ -567,7 +389,7 @@ pub fn analyzeWithCache(allocator: std.mem.Allocator, sources: []const Source, o
 }
 
 pub fn analyzeIncremental(allocator: std.mem.Allocator, sources: []const Source, options: Options, cache: *SemanticCache) std.mem.Allocator.Error!Analysis.Result {
-    return analyzeWithCaches(allocator, sources, options, &cache.parse_cache, if (generated_parser) cache else null);
+    return analyzeWithCaches(allocator, sources, options, &cache.parse_cache, cache);
 }
 
 pub fn analyzeSignatures(allocator: std.mem.Allocator, sources: []const Source, entries: []const []const u8, options: Options) std.mem.Allocator.Error!signature_project.Result {
@@ -581,9 +403,7 @@ pub fn analyzeSignaturesWithCache(allocator: std.mem.Allocator, sources: []const
 
 /// The batch and registry come from the same graph scan. Their cache is unchanged until analysis finishes.
 pub fn analyzePrefetchedSignatures(allocator: std.mem.Allocator, prefetched: ParseCache.Prefetched, entries: []const u64, options: Options, registered: *const source_index.Map) std.mem.Allocator.Error!signature_project.Result {
-    if (comptime @hasField(source_index.Map, "keys")) {
-        std.debug.assert(prefetched.paths.len == 0 or prefetched.paths.ptr == registered.keys.ptr);
-    }
+    std.debug.assert(prefetched.paths.len == 0 or prefetched.paths.ptr == registered.keys.ptr);
 
     return analyzeSignatureEntries(allocator, prefetched.sources, .{ .rows = entries }, options, prefetched.cache.?, registered, prefetched);
 }
@@ -614,12 +434,7 @@ fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source
 
     defer allocator.free(load_states);
 
-    const indexed_paths = if (comptime @hasField(source_index.Map, "keys"))
-        if (registered) |index| index.keys[0..sources.len] else null
-
-    else
-        null;
-
+    const indexed_paths = if (registered) |index| index.keys[0..sources.len] else null;
     const paths = if (prefetched) |batch| batch.paths else indexed_paths;
 
     if (paths) |canonical| {
@@ -642,31 +457,9 @@ fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source
 
     const modules = try owned.alloc(signature_project.Module, count);
 
-    if (comptime generated_parser) {
+    {
         if (try signature_project.runGenerated(&project, entries, registered != null, modules)) |issue| {
             return .{ .arena = arena, .value = .{ .diagnostic = issue } };
-        }
-    } else {
-        for (modules, 0..) |*module, position| {
-            const selected: ?usize = switch (entries) {
-                .rows => |rows| if (rows[position] < units.len) @intCast(rows[position]) else null,
-                .paths => |names| lookup: {
-                    const entry = names[position];
-                    const path = if (registered != null) entry else try std.fs.path.resolve(owned, &.{ options.root_dir, entry });
-
-                    break :lookup project.find(path);
-                },
-            };
-
-            const index = selected orelse return .{ .arena = arena, .value = .{ .diagnostic = signature_project.missing_entry } };
-
-            project.loadFrames(index, .signature) catch |err| {
-                if (err == error.OutOfMemory) return error.OutOfMemory;
-
-                return .{ .arena = arena, .value = .{ .diagnostic = signature_project.diagnostic(&project) } };
-            };
-
-            module.* = signature_project.Module.fromUnit(&units[index], index);
         }
     }
 

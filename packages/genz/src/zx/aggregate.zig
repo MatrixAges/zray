@@ -4,7 +4,6 @@ const AstWriterStorage = publication.Writer;
 const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
-const operands = Operands;
 const Object = @FieldType(@FieldType(ir.ExpressionRow, "value"), "object");
 
 pub fn object(self: *Lower, id: ir.ExprId, value: Object) Lower.Error!node.ExpressionId {
@@ -25,69 +24,7 @@ fn objectMode(self: *Lower, id: ir.ExprId, value: Object, layout: bool) Lower.Er
 
     defer self.cache.restore(self.allocator, value.evaluation, saved);
 
-    if (operands.generated) return lowerGeneratedObject(self, temporary, id, value, layout);
-
-    var body: std.ArrayList(node.Statement) = .empty;
-    const length = value.evaluation.len;
-    const counts = try temporary.alloc(u64, length);
-    const references = try temporary.alloc(node.ExpressionId, length);
-
-    for (value.evaluation, counts, references) |item, *count, *reference| {
-        const name = try self.fresh("operand");
-        const expression = try self.expr(item);
-
-        try body.append(self.allocator, .{ .constant = .{ .name = name, .value = expression } });
-
-        reference.* = try self.builder.identifier(name);
-        count.* = self.cache_reads[@backingInt(item)];
-
-        try self.cache.put(self.allocator, item, reference.*);
-    }
-
-    const observation: operands.Observation = .{
-        .evaluation = value.evaluation,
-        .prior = counts,
-        .references = references,
-    };
-
-    const update = @import("object_update/seed.zig");
-    const updated = if (update.matchEvaluated(self, id)) |change| try update.lower(self, change, &body) else null;
-    const type_id = self.program.expression(id).type_id;
-    const selected = self.state_plan.selected[@backingInt(type_id)];
-
-    if (updated) |result| {
-        try operands.retire(self, &body, observation);
-
-        return finish(self, &body, if (!layout and !selected) try self.construct(type_id, result) else result);
-    }
-
-    const projection = if (self.loop_fields) |context| (if (context.states[@backingInt(id)]) context else null) else null;
-    const convert = self.state_active and !selected;
-    const field_names = self.program.typeOf(type_id).object.names;
-    const fields = try self.allocator.alloc(node.Field, value.fields.len);
-
-    for (0..value.fields.len) |index| {
-        const field = value.fields.at(index);
-        const expression = try self.expr(field.value);
-        const seed = if (projection) |context| (if (context.borrowed[field.index]) context.seed else null) else null;
-
-        const represented = if (seed) |borrowed|
-            try borrowedField(self, expression, borrowed, field_names[field.index])
-
-        else if (convert)
-            try @import("state_value/conversion.zig").convert(self, &body, self.program.expression(field.value).type_id, try bind(self, &body, expression), .pointer)
-        else
-            expression;
-
-        fields[index] = .{ .name = field_names[field.index], .value = represented };
-    }
-
-    try operands.retire(self, &body, observation);
-
-    const object_type = if (projection) |context| context.layout else try self.layoutExpr(type_id);
-    const result = try self.builder.expression(.{ .object = .{ .type_expr = object_type, .fields = fields } });
-
-    return finish(self, &body, if (!layout and projection == null) try self.construct(type_id, result) else result);
+    return lowerGeneratedObject(self, temporary, id, value, layout);
 }
 
 fn lowerGeneratedObject(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprId, source: Object, layout_only: bool) Lower.Error!node.ExpressionId {
@@ -128,64 +65,23 @@ fn lowerGeneratedObject(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprI
     return @fromBackingInt(emitted.expression.?);
 }
 
-pub const bind = @import("aggregate/binding_seed.zig").bind;
-
-pub fn finish(self: *Lower, body: anytype, result: node.ExpressionId) Lower.Error!node.ExpressionId {
-    const span = try self.builder.finishStatements(body);
-
-    return finishStored(self, span, result, null);
-}
-
 pub fn discard(self: *Lower, name: []const u8, result: node.ExpressionId) Lower.Error!node.ExpressionId {
     var body: std.ArrayList(node.Statement) = .empty;
 
     try body.append(self.allocator, .{ .discard = try self.builder.identifier(name) });
 
-    return finish(self, &body, result);
+    return finishStored(self, try self.builder.statements(body.items), result);
 }
-
-pub fn finishGuarded(self: *Lower, body: anytype, condition: node.ExpressionId, value: node.ExpressionId, fallback: node.ExpressionId) Lower.Error!node.ExpressionId {
-    const span = try self.builder.finishStatements(body);
-
-    return finishStored(self, span, value, .{ .condition = condition, .fallback = fallback });
-}
-
-pub const Guard = struct { condition: node.ExpressionId, fallback: node.ExpressionId };
 
 /// The block ends at the current statement tail.
-pub fn finishStored(self: *Lower, body: node.Block, value: node.ExpressionId, guard: ?Guard) Lower.Error!node.ExpressionId {
+pub fn finishStored(self: *Lower, body: node.Block, result: node.ExpressionId) Lower.Error!node.ExpressionId {
     std.debug.assert(@as(usize, body.start) + body.len == self.builder.nodes.statements.tags.items.len);
 
-    const result = if (guard) |check| try self.builder.expression(.{ .conditional = .{
-        .condition = check.condition,
-        .yes = value,
-        .no = check.fallback,
-    } }) else value;
+    const label = try self.fresh("block");
+    const tail = try self.builder.statements(&.{.{ .break_value = .{ .label = label, .value = result } }});
 
-    return @import("aggregate/binding_seed.zig").finish(self, body, result);
-}
-
-pub const Operands = struct {
-    pub const generated = @import("genz_options").generated_analysis;
-
-    pub const Observation = struct {
-        evaluation: []const ir.ExprId,
-        prior: []const u64,
-        references: []const node.ExpressionId,
-    };
-    pub fn retire(self: *Lower, body: anytype, observation: Observation) Lower.Error!void {
-        for (observation.evaluation, observation.prior, observation.references) |item, prior, reference| {
-            if (self.cache_reads[@backingInt(item)] == prior) try body.append(self.allocator, .{ .discard = reference });
-        }
-    }
-};
-
-fn borrowedField(self: *Lower, value: node.ExpressionId, seed: node.ExpressionId, name: []const u8) Lower.Error!node.ExpressionId {
-    var body: std.ArrayList(node.Statement) = .empty;
-
-    try body.append(self.allocator, .{ .discard = value });
-
-    const pointer = try self.builder.expression(.{ .address_of = try self.field(seed, name) });
-
-    return finish(self, &body, pointer);
+    return self.builder.expression(.{ .block = .{
+        .label = label,
+        .statements = .{ .start = body.start, .len = body.len + tail.len },
+    } });
 }

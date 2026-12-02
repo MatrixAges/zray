@@ -3,14 +3,12 @@ const zx = @import("zx");
 const Project = @import("../../project.zig").Project;
 const Analysis = @import("../../../analysis/analyze.zig");
 const Validate = @import("../../../ir/validate.zig");
-const publication = @import("../publication/host.zig");
 const cache_publication = @import("../../semantic_cache.zig").Publication;
-const generated = @import("parser_options").generated_parser;
 const cache_entries = @import("../../semantic_cache/entries.zig");
 const Artifact = @import("../../artifact.zig");
-const Rule = if (generated) @import("generated_project_execute_entry") else void;
-const Input = if (generated) std.meta.Child(Rule.Input) else void;
-const CacheRule = if (generated) @import("generated_project_publish_entry_cache") else void;
+const Rule = @import("generated_project_execute_entry");
+const Input = std.meta.Child(Rule.Input);
+const CacheRule = @import("generated_project_publish_entry_cache");
 const ExtractStatus = enum { Ready, MissingOrigin, Invalid };
 
 const Entry = struct {
@@ -33,7 +31,7 @@ pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Resu
 
     prepare(&state);
 
-    if (comptime generated) {
+    {
         const unit = &project.units[root];
         const program = &state.result.value.ir;
         program.functions = project.functions.view();
@@ -74,8 +72,6 @@ pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Resu
         project.verified.functions = @intCast(published.verified_count);
 
         if (try validate(&state) and project.cache_records.items.len != 0) try publishCache(&state);
-    } else {
-        try seed(&state);
     }
 
     return state.result;
@@ -124,15 +120,6 @@ fn publishCache(state: *Entry) std.mem.Allocator.Error!void {
 
         pending.commit(plan.replacement);
     }
-}
-
-fn seed(state: *Entry) std.mem.Allocator.Error!void {
-    const project = state.project;
-    const unit = &project.units[state.root];
-    const published = try publication.publishSeedEntry(project.allocator, &state.result.value.ir, unit.function, project.functions.view());
-    state.result.entry_function = published.recursive;
-    project.verified.functions = @min(published.visible_count, project.verified.functions);
-    _ = try validate(state);
 }
 
 fn prepare(entry: *Entry) void {

@@ -1,13 +1,13 @@
 const std = @import("std");
-const ir = @import("zx").ir;
 const node = @import("../../node.zig");
+const ir = @import("zx").ir;
 const Lower = @import("../lower.zig");
 const scope = @import("../state_value/root.zig").Scope;
 const body = @import("body.zig");
 const Errors = ?[]const []const u8;
 
 pub fn lower(self: *Lower, temporary: std.mem.Allocator, id: ir.FunctionId, argument: ir.ExprId) Lower.Error!body.Result {
-    const saved = scope.activate(self, .Adapter, .{ .cache = .empty, .plan = .{ .flags = &.{} } });
+    const saved = scope.activate(self, .Adapter, .{ .cache = .{ .allocator = self.allocator }, .plan = .{ .flags = &.{} } });
 
     defer saved.restore();
 
@@ -21,42 +21,12 @@ pub fn lower(self: *Lower, temporary: std.mem.Allocator, id: ir.FunctionId, argu
     });
 }
 
-pub fn build(self: *Lower, id: ir.FunctionId) Lower.Error!?node.Declaration {
-    if (!seedEligible(self, id)) return null;
-
-    const errors = try @import("zx").error_effects.programWith(self.allocator, self.program, self.function_errors);
-    const argument = seedArgument(self, errors orelse &.{}) orelse return null;
-    const saved = scope.activate(self, .Adapter, .{ .cache = .empty, .plan = .{ .flags = &.{} } });
-
-    defer saved.restore();
-
-    const result = try invoke(self, id, argument);
-    const prelude = try @import("body.zig").Prelude.emit(self, .{ .exported = false, .io = false, .process = false });
-    const references = try self.referenceBlock();
-    const returned = try self.builder.statements(&.{.{ .result = result }});
-    var function = try self.prototype("call", false);
-
-    function.body = try @import("../../node/blocks.zig").join(
-        self.allocator,
-        self.builder.nodes,
-        &.{ prelude.start, references.start, returned.start },
-        &.{ prelude.len, references.len, returned.len },
-    );
-
-    return .{ .function = function };
-}
-
 fn invoke(self: *Lower, id: ir.FunctionId, argument: ir.ExprId) Lower.Error!node.ExpressionId {
     const context = @import("context.zig");
 
     context.reset(self, .Adapter);
 
-    if (@import("genz_options").generated_analysis) {
-        try context.clear(self);
-    } else {
-        @memset(self.used, false);
-        @memset(self.cache_reads, 0);
-    }
+    try context.clear(self);
 
     self.used[0] = true;
 
@@ -97,31 +67,4 @@ pub fn facts(self: *const Lower, id: ir.FunctionId, selection: anytype, eligibil
 
 fn knownErrors(self: *const Lower, id: ir.FunctionId) Errors {
     return if (self.function_errors) |known| known[@backingInt(id)] else null;
-}
-
-fn seedEligible(self: *const Lower, id: ir.FunctionId) bool {
-    const program = self.program;
-
-    if (!self.value_functions[@backingInt(id)] or self.entry_flags.tasks or self.entry_flags.io or self.entry_flags.process) return false;
-    if (program.stores.count() != 0 or program.contracts.count() != 0) return false;
-
-    return self.state_plan.represented(program, program.output_type) or
-        self.state_plan.represented(program, program.input_type) or
-        self.state_plan.inlineRows(program, program.input_type);
-}
-
-fn seedArgument(self: *const Lower, errors: []const []const u8) ?ir.ExprId {
-    const table = self.program.expressions;
-
-    for (errors) |name| {
-        if (std.mem.eql(u8, name, "OutOfMemory")) break;
-    } else return null;
-
-    for (0..table.count()) |row| {
-        const expression = table.at(@intCast(row));
-
-        if (expression.value == .reference and @backingInt(expression.value.reference) == 0) return @fromBackingInt(@as(u32, @intCast(row)));
-    }
-
-    return null;
 }

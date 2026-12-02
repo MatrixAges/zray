@@ -1,6 +1,6 @@
 const std = @import("std");
 const program = @import("program");
-const seed_input = @import("seed.zig");
+const seed_input = @import("baseline.zig");
 const allocation_testing = @import("allocation_testing");
 const Case = struct { count: u64, columns: usize, selected: u64 = 0, frames: usize = 17, label: []const u8 = "leaf\x00🌱" };
 const initial_optional = [_]?u64{ 10, null, 30 };

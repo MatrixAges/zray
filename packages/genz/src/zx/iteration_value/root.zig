@@ -3,15 +3,8 @@ const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
-const layouts = @import("../iteration_layout/types_seed.zig");
-const generated = @import("genz_options").generated_analysis;
 const Self = @This();
-
-pub const Statements = if (generated)
-    @import("../../node/blocks.zig").Sequence
-
-else
-    std.ArrayList(node.Statement);
+pub const Statements = @import("../../node/blocks.zig").Sequence;
 
 pub const Resources = struct {
     context: *Self,
@@ -37,27 +30,6 @@ cache: @import("../expression_map.zig").Map(ir.ExprId) = .empty,
 reads: @import("../expression_map.zig").ReadCounter = .empty,
 argument: ?struct { id: ir.ExprId, value: node.ExpressionId } = null,
 argument_binding: ?@import("../expression_map.zig").Map(ir.ExprId).Binding = null,
-pub fn represented(self: *const Self, id: ir.TypeId) bool {
-    return layouts.represented(self.lowering.program, id) or self.buffered(id);
-}
-
-pub fn buffered(self: *const Self, id: ir.TypeId) bool {
-    return self.inline_lists and self.lowering.program.typeOf(id) == .list;
-}
-
-pub const Evaluation = struct {
-    const aggregate = @import("../aggregate.zig");
-
-    pub fn unpack(self: *Self, id: ir.ExprId, input: node.ExpressionId) Lower.Error!node.ExpressionId {
-        const lowering = self.lowering;
-        var body: std.ArrayList(node.Statement) = .empty;
-        const value = try aggregate.bind(lowering, &body, input);
-        const type_id: ir.TypeId = @fromBackingInt(lowering.program.expressions.types[@backingInt(id)]);
-
-        return aggregate.finish(lowering, &body, try @import("conversion_seed.zig").convert(self, type_id, value, false));
-    }
-};
-
 pub const Literals = struct {
     const zx = @import("zx");
     const entry = @import("generated_iteration_literals");

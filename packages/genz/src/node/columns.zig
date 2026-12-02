@@ -3,7 +3,7 @@ const view = @import("view.zig");
 
 pub fn Columns(comptime Value: type, comptime Layout: type, comptime path: []const u8) type {
     if (@typeInfo(Value) != .@"struct") {
-        const Element = if (Layout == void or Value == void) Value else Schema.element(Layout, path);
+        const Element = if (Value == void) void else Schema.element(Layout, path);
 
         return Scalar(Value, Element);
     }
@@ -82,9 +82,8 @@ fn Scalar(comptime Value: type, comptime Element: type) type {
 }
 
 pub const Schema = struct {
-    const generated = @import("genz_options").generated;
-    const printer = if (generated) @import("generated_printer_selection") else void;
-    pub const Ast = if (generated) std.meta.Child(std.meta.Elem(@FieldType(std.meta.Child(printer.Input), "ast"))) else void;
+    const printer = @import("generated_printer_selection");
+    pub const Ast = std.meta.Child(std.meta.Elem(@FieldType(std.meta.Child(printer.Input), "ast")));
     pub const Expressions = table("expressions");
     pub const Statements = table("statements");
     pub const Declarations = table("declarations");
@@ -92,7 +91,7 @@ pub const Schema = struct {
     pub const Arms = table("arms");
 
     fn table(comptime name: []const u8) type {
-        return if (generated) std.meta.Child(@FieldType(Ast, name)) else void;
+        return std.meta.Child(@FieldType(Ast, name));
     }
     pub fn element(comptime Layout: type, comptime name: []const u8) type {
         return std.meta.Elem(@FieldType(Layout, name));
@@ -124,8 +123,8 @@ pub fn Rows(comptime Row: type, comptime Layout: type) type {
     return struct {
         const Self = @This();
         const NativeTag = std.meta.Tag(Row);
-        const Tag = if (Layout == void) NativeTag else Schema.element(Layout, "tags");
-        const names = if (Layout == void) @typeInfo(Row).@"union".field_names else &Schema.payloadNames(NativeTag, Tag);
+        const Tag = Schema.element(Layout, "tags");
+        const names = &Schema.payloadNames(NativeTag, Tag);
         const Header = struct { tag: Tag, offset: u32 };
 
         const Payloads = blk: {
@@ -162,7 +161,7 @@ pub fn Rows(comptime Row: type, comptime Layout: type) type {
             return switch (value) {
                 inline else => |payload, selected| stored: {
                     const name = @tagName(selected);
-                    const tag = if (Layout == void) selected else @field(Tag, view.pascal(name));
+                    const tag = @field(Tag, view.pascal(name));
                     const items = &@field(self.payloads, name);
                     const index: u32 = @intCast(items.count());
 

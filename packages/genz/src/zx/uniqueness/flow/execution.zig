@@ -126,7 +126,7 @@ pub fn solve(options: Request) Error!Flow {
         }
     }
 
-    return .{ .held = held, .text_held = text_held, .written = written, .mutable = {} };
+    return .{ .held = held, .text_held = text_held, .written = written };
 }
 
 fn dupeFlags(allocator: std.mem.Allocator, row: []const bool) Error![]const bool {

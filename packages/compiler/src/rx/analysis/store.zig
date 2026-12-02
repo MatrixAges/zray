@@ -77,7 +77,7 @@ pub fn analyzeWithValues(allocator: std.mem.Allocator, backing: std.mem.Allocato
         .path = path,
         .name = attributes.name,
         .version = attributes.version,
-        .groups = groups,
+        .groups = groups.?,
         .value_imports = value_imports,
     };
 
@@ -91,8 +91,7 @@ pub fn failure(allocator: std.mem.Allocator, path: []const u8, location: rx.ast.
 }
 
 const Initializer = frontend.project.SourceStoreInitializer.Borrowed;
-const generated = @import("rx_options").generated_graph;
-const rule = if (generated) @import("generated_rx_store_initializer_selection") else void;
+const rule = @import("generated_rx_store_initializer_selection");
 const SelectionError = std.mem.Allocator.Error || error{InvalidAnalysis};
 
 pub fn collectLibraryInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, contract: *const @import("module.zig").Contract) SelectionError![]const Initializer {
@@ -111,9 +110,7 @@ pub fn collectInitializers(allocator: std.mem.Allocator, definitions: []const De
 
     const temp = local.allocator();
 
-    if (comptime generated) return selectInitializers(allocator, temp, definitions, program, exported, &.{});
-
-    return @import("store/initializer/seed.zig").collectInitializers(allocator, temp, definitions, program, exported);
+    return selectInitializers(allocator, temp, definitions, program, exported, &.{});
 }
 
 fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, definitions: []const Definition, program: *const zx.ir.Program, exports: []const frontend.project.FunctionImport, facades: []const frontend.project.compiled.Export) SelectionError![]Initializer {
@@ -171,7 +168,7 @@ const Preparation = struct {
     path: []const u8,
     name: []const u8,
     version: u32,
-    groups: ?rx.store.Groups,
+    groups: rx.store.Groups,
     value_imports: ?frontend.expressions.BindingColumns,
     types: zx.ir.TypeStorage = undefined,
     field_types: []const zx.ir.TypeId = undefined,
@@ -188,7 +185,7 @@ const Preparation = struct {
     fn run(frame: *Preparation) std.mem.Allocator.Error!Value {
         const grouped = try Layout.group(frame.temporary, frame.options.node, frame.groups);
 
-        if (comptime generated) {
+        {
             const definition_rule = @import("generated_rx_prepare_store_definition");
             const Input = std.meta.Child(definition_rule.Input);
             const Shared = std.meta.Child(@FieldType(Input, "shared"));
@@ -208,7 +205,6 @@ const Preparation = struct {
                 .offsets = grouped.offsets,
                 .layout = &comptime rx.astLayout(NodeLayout),
             };
-
             const plan = definition_rule.executeIn(arena.allocator(), &.{
                 .shared = &.{
                     .table = &table,
@@ -232,10 +228,7 @@ const Preparation = struct {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.InvalidSource => return frame.result,
             };
-        } else seed(frame, grouped) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.InvalidSource => return frame.result,
-        };
+        }
 
         return frame.result;
     }
@@ -296,34 +289,5 @@ const Preparation = struct {
             .types = frame.complete,
             .objects = frame.objects,
         } };
-    }
-    fn seed(frame: *Preparation, grouped: Layout.Grouped) Error!void {
-        const options = frame.options;
-        const types = options.types;
-        const columns = try @import("store/layout/seed.zig").plan(frame.temporary, grouped.fragments, grouped.offsets);
-        const layout = Layout.fromColumns(grouped, columns);
-
-        if (types.count() != 0 and !frontend.validateTypes(types)) return rejectContext(frame, layout, "invalid shared Store type table");
-        if (!frontend.native_context.valid(types, options.native_modules)) return rejectContext(frame, layout, "invalid shared native module table");
-        if (!try frontend.validateNominalTypes(types, options.nominal_types)) return rejectContext(frame, layout, "invalid shared nominal type table");
-
-        for (options.aliases) |alias| {
-            if (@backingInt(alias.type_id) >= types.count()) return rejectContext(frame, layout, "Store type alias is missing from the shared type table");
-        }
-
-        try resolveTypes(frame, layout);
-        try reserveObjects(frame, layout.starts.len);
-
-        for (layout.starts, 0..) |first, row| {
-            const name = target.attribute(layout.fragments[first], "name").value;
-            const identity = try std.fmt.allocPrint(frame.temporary, "$store.{s}:{s}", .{ frame.path, name });
-
-            try compileObject(frame, layout, row, first, name, identity);
-        }
-
-        frame.complete = frame.types.view();
-
-        for (frame.objects) |*object| object.initial.types = frame.complete;
-        try publish(frame);
     }
 };

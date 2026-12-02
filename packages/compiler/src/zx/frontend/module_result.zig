@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const lint = @import("lint");
 const parser = @import("parse.zig");
-pub const indexed_enabled = @import("parser_options").generated_parser;
 const Header = zx.syntax.header;
 const inspection = @import("generated_program_inspection");
 const InspectionInput = std.meta.Child(inspection.Input);
@@ -62,7 +61,7 @@ pub fn HeaderView(comptime Storage: type) type {
     };
 }
 
-pub const Indexed = if (indexed_enabled) struct {
+pub const Indexed = struct {
     arena: std.heap.ArenaAllocator,
     syntax_arena: zx.Arena,
     source: []const u8,
@@ -71,7 +70,7 @@ pub const Indexed = if (indexed_enabled) struct {
     pub fn header(self: *const @This()) HeaderView(@import("generated_parser").Output) {
         return .{ .source = self.source, .storage = self.output };
     }
-} else void;
+};
 
 pub const Result = union(enum) {
     const Self = @This();
@@ -81,17 +80,17 @@ pub const Result = union(enum) {
     pub fn queryCapacity(self: *const Self) usize {
         return switch (self.*) {
             .native => |*result| result.arena.queryCapacity(),
-            .indexed => |*result| if (indexed_enabled) result.arena.queryCapacity() + result.syntax_arena.queryCapacity() else unreachable,
+            .indexed => |*result| result.arena.queryCapacity() + result.syntax_arena.queryCapacity(),
         };
     }
 
     pub fn deinit(self: *Self) void {
         switch (self.*) {
             .native => |*result| result.deinit(),
-            .indexed => |*result| if (indexed_enabled) {
+            .indexed => |*result| {
                 result.syntax_arena.deinit();
                 result.arena.deinit();
-            } else unreachable,
+            },
         }
 
         self.* = undefined;
@@ -99,10 +98,9 @@ pub const Result = union(enum) {
 
     pub fn releaseSyntax(self: *Self) void {
         if (self.* == .indexed) {
-            if (comptime indexed_enabled) {
-                self.indexed.syntax_arena.deinit();
-                self.indexed.syntax_arena = zx.Arena.init(std.heap.page_allocator);
-            }
+            self.indexed.syntax_arena.deinit();
+
+            self.indexed.syntax_arena = zx.Arena.init(std.heap.page_allocator);
         }
     }
 
@@ -117,56 +115,34 @@ pub const Result = union(enum) {
     pub fn text(self: *const Self) ?[]const u8 {
         return switch (self.*) {
             .native => |result| if (result.value == .diagnostic) null else result.value.parsed.source,
-            .indexed => |result| if (indexed_enabled) result.source else unreachable,
+            .indexed => |result| result.source,
         };
     }
     /// Where the default function's body block opens, when the module parsed and has one.
     pub fn bodyStart(self: *const Self) ?usize {
         if (self.diagnostic() != null) return null;
 
-        if (comptime indexed_enabled) {
-            const body = inspect(self.text().?, self.syntax(), .Outline, 0, 0).body_start;
+        const body = inspect(self.text().?, self.syntax(), .Outline, 0, 0).body_start;
 
-            return if (body) |start| @intCast(start) else null;
-        }
-
-        return if (self.native.value.parsed.ast.body) |body| body.span.start else null;
+        return if (body) |start| @intCast(start) else null;
     }
     pub fn metadata(self: *const Self) struct { has_store: bool, function_start: usize } {
-        if (comptime indexed_enabled) {
-            const outline = inspect(self.text().?, self.syntax(), .Outline, 0, 0);
+        const outline = inspect(self.text().?, self.syntax(), .Outline, 0, 0);
 
-            return .{ .has_store = outline.has_store.?, .function_start = @intCast(outline.function_start.?) };
-        }
-
-        const ast = self.native.value.parsed.ast;
-
-        return .{ .has_store = ast.has_store, .function_start = ast.function_start };
+        return .{ .has_store = outline.has_store.?, .function_start = @intCast(outline.function_start.?) };
     }
     pub fn checkBarrel(self: *const Self) ?zx.Diagnostic {
-        if (comptime indexed_enabled) {
-            const outline = inspect(self.text().?, self.syntax(), .Outline, 0, 0);
-            const message = outline.text orelse return null;
+        const outline = inspect(self.text().?, self.syntax(), .Outline, 0, 0);
+        const message = outline.text orelse return null;
 
-            return .{
-                .code = .style,
-                .span = Header.span(outline.span.?),
-                .message = message,
-            };
-        }
-
-        const program = self.native.value.parsed.ast;
-
-        return lint.source.checkBarrel(zx.syntax.header.Native{ .program = program }, program.has_store);
+        return .{
+            .code = .style,
+            .span = Header.span(outline.span.?),
+            .message = message,
+        };
     }
     pub fn check(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!?zx.Diagnostic {
         if (self.diagnostic()) |issue| return issue;
-
-        if (comptime !indexed_enabled) {
-            const native = self.native.value.parsed;
-
-            return lint.source.check(allocator, .{ .source = native.source, .comments = native.lexed.comments, .program = native.ast });
-        }
 
         var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -177,12 +153,6 @@ pub const Result = union(enum) {
         return parser.Diagnostics.borrow(finding);
     }
     pub fn format(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
-        if (comptime !indexed_enabled) {
-            const parsed = self.native.value.parsed;
-
-            return lint.source.format(allocator, .{ .source = parsed.source, .comments = parsed.lexed.comments, .program = parsed.ast });
-        }
-
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();

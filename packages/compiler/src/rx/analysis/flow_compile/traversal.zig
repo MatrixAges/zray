@@ -114,8 +114,6 @@ pub const Host = struct {
         const plan = compiler.plan;
 
         if (parallel_task) {
-            if (comptime !@import("rx_options").generated_graph) unreachable;
-
             _ = try Compiler.ParallelTask.compile(compiler, &plan.tasks[item], &current.payload.Parallel);
 
             return;
@@ -251,21 +249,6 @@ pub const Host = struct {
         const compiler = self.compiler;
 
         try zx.columns.appendRows(&compiler.bindings, compiler.binding_allocator, self.frame().payload.Parallel.slice(), 0);
-    }
-
-    pub fn closeSelection(self: *Host) Compiler.Error!void {
-        const compiler = self.compiler;
-        const current = self.frame();
-        const selected = &current.payload.Selection;
-        const exhaustive = try @import("../project/flow/traversal/seed.zig").checkSelection(self);
-
-        compiler.compiled.steps.set(current.destination, .{
-            .kind = .Selection,
-            .first = current.body.first,
-            .count = current.body.count,
-            .value = selected.subject,
-            .exhaustive = exhaustive,
-        });
     }
 
     pub fn selectionData(self: *Host) SelectionData {

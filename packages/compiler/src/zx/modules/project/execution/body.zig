@@ -6,15 +6,12 @@ const ModuleRecord = @import("../../module_record.zig");
 const Project = project_api.Project;
 const LoadFrame = project_api.LoadFrame;
 const Unit = project_api.Unit;
-const indexed = @import("../../parse_cache.zig").indexed_enabled;
-const publication = @import("../publication/host.zig");
 const exports = @import("../../public_exports.zig");
 const restore = @import("../../semantic_cache/restoring/run.zig");
 const CacheEntry = @import("../../semantic_cache/entries.zig").Entry;
 const SemanticCache = @import("../../semantic_cache.zig");
 const errorSet = project_api.executionError;
-const generated = @import("parser_options").generated_parser;
-const entry = if (generated) @import("generated_project_execute_body") else void;
+const entry = @import("generated_project_execute_body");
 
 const Body = struct {
     project: *Project,
@@ -23,11 +20,10 @@ const Body = struct {
     entry: bool,
     first_type: usize,
     declared: bool,
-    check_ownership: bool,
     restored: ?restore.Result = null,
     program: ir.Program = undefined,
-    installation: if (generated) @import("body.zig").Installation else void = undefined,
-    exports: if (generated) @import("body.zig").ExportView else void = undefined,
+    installation: @import("body.zig").Installation = undefined,
+    exports: @import("body.zig").ExportView = undefined,
 };
 
 pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
@@ -40,178 +36,152 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         .entry = std.mem.eql(u8, unit.path, project.options.entry),
         .first_type = project.types.count(),
         .declared = input.header().functionName() != null,
-        .check_ownership = !indexed,
     };
 
-    if (comptime generated) {
-        var arena = std.heap.ArenaAllocator.init(project.arena.child_allocator);
+    var arena = std.heap.ArenaAllocator.init(project.arena.child_allocator);
 
-        defer arena.deinit();
+    defer arena.deinit();
 
-        var buffer: [512]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-        body.installation.bind(project);
+    body.installation.bind(project);
 
-        const cache = project.semantic_cache;
-        const Input = std.meta.Child(entry.Input);
-        const Cache = std.meta.Child(std.meta.Child(@FieldType(Input, "cache")));
-        const Entries = std.meta.Child(@FieldType(Cache, "entries"));
-        const Column = std.meta.Child(@FieldType(Entries, "contexts"));
-        var context: SemanticCache.ContextView(std.meta.Child(@FieldType(Cache, "context"))) = undefined;
-        var contexts: Column = undefined;
-        var sources: Column = undefined;
-        var entries: Entries = undefined;
-        var buckets: std.meta.Child(@FieldType(Entries, "buckets")) = undefined;
+    const cache = project.semantic_cache;
+    const Input = std.meta.Child(entry.Input);
+    const Cache = std.meta.Child(std.meta.Child(@FieldType(Input, "cache")));
+    const Entries = std.meta.Child(@FieldType(Cache, "entries"));
+    const Column = std.meta.Child(@FieldType(Entries, "contexts"));
+    var context: SemanticCache.ContextView(std.meta.Child(@FieldType(Cache, "context"))) = undefined;
+    var contexts: Column = undefined;
+    var sources: Column = undefined;
+    var entries: Entries = undefined;
+    var buckets: std.meta.Child(@FieldType(Entries, "buckets")) = undefined;
 
-        if (cache) |store| {
-            const index = &store.entries;
+    if (cache) |store| {
+        const index = &store.entries;
 
-            contexts = zx.memory.borrowReferenceColumnAs(Column, "context_digest", index.values.items);
-            sources = contexts;
+        contexts = zx.memory.borrowReferenceColumnAs(Column, "context_digest", index.values.items);
+        sources = contexts;
 
-            sources.offset = @offsetOf(CacheEntry, "result") + @offsetOf(@FieldType(CacheEntry, "result"), "value") +
-                @offsetOf(@FieldType(@FieldType(CacheEntry, "result"), "value"), "source_digest");
+        sources.offset = @offsetOf(CacheEntry, "result") + @offsetOf(@FieldType(CacheEntry, "result"), "value") +
+            @offsetOf(@FieldType(@FieldType(CacheEntry, "result"), "value"), "source_digest");
 
-            buckets = .{ .values = index.buckets };
+        buckets = .{ .values = index.buckets };
 
-            entries = .{
-                .keys = index.keys.items,
-                .buckets = &buckets,
-                .capacity = index.buckets.len,
-                .contexts = &contexts,
-                .sources = &sources,
-            };
-
-            context.bind(if (body.entry) project.options.context else .{});
-
-            const probe_request: Input = .{
-                .cache = &.{
-                    .root = body.entry,
-                    .context = &context.input,
-                    .dependency = if (project.cache_context.dependency_ready) &project.cache_context.dependency else null,
-                    .entries = &entries,
-                    .path = unit.path,
-                    .source = &frame.parsed.digest,
-                },
-                .facts = null,
-                .options = null,
-                .exports = null,
-                .installation = null,
-            };
-
-            const probe = entry.executeIn(scratch.allocator(), &probe_request) catch |err| return switch (@as(anyerror, err)) {
-                error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-                else => errorSet(err),
-            };
-
-            if (probe.fingerprint) |fingerprint| {
-                const digests = &project.cache_context;
-                const target = if (fingerprint.root) &digests.root else &digests.dependency;
-
-                target.* = fingerprint.bytes[0..target.len].*;
-
-                if (!fingerprint.root) digests.dependency_ready = true;
-            }
-
-            if (probe.cache_row) |row| {
-                const candidate = store.entries.values.items[@intCast(row)];
-
-                body.restored = try restore.run(candidate, project, frame);
-            }
-
-            if (body.restored) |value| {
-                body.program = value.program;
-                store.reused += 1;
-            } else {
-                store.analyzed += 1;
-
-                try analyzeParsed(&body);
-            }
-        } else {
-            try analyzeParsed(&body);
-        }
-
-        body.exports.bind(&body.program, body.frame);
-
-        const restored_function = if (body.restored) |value| value.recursive else null;
-        const Facts = std.meta.Child(@typeInfo(@FieldType(Input, "facts")).optional.child);
-        const Options = std.meta.Child(@typeInfo(@FieldType(Input, "options")).optional.child);
-
-        const facts: Facts = .{
-            .type_only = body.program.type_only,
-            .restored = body.restored != null,
-            .restored_function = if (restored_function) |id| @backingInt(id) else null,
-            .linked_count = project.functions.count(),
-            .calls = body.program.expressions.call_functions,
+        entries = .{
+            .keys = index.keys.items,
+            .buckets = &buckets,
+            .capacity = index.buckets.len,
+            .contexts = &contexts,
+            .sources = &sources,
         };
 
-        const options: Options = .{
-            .entry = body.entry,
-            .declared = body.declared,
-            .cache = cache != null,
+        context.bind(if (body.entry) project.options.context else .{});
+
+        const probe_request: Input = .{
+            .cache = &.{
+                .root = body.entry,
+                .context = &context.input,
+                .dependency = if (project.cache_context.dependency_ready) &project.cache_context.dependency else null,
+                .entries = &entries,
+                .path = unit.path,
+                .source = &frame.parsed.digest,
+            },
+            .facts = null,
+            .options = null,
+            .exports = null,
+            .installation = null,
         };
 
-        const finalize_request: Input = .{
-            .cache = null,
-            .facts = &facts,
-            .options = &options,
-            .exports = &body.exports.input,
-            .installation = &body.installation.input,
-        };
-
-        const outcome = entry.executeIn(scratch.allocator(), &finalize_request) catch |err| return switch (@as(anyerror, err)) {
+        const probe = entry.executeIn(scratch.allocator(), &probe_request) catch |err| return switch (@as(anyerror, err)) {
             error.IntegerOverflow, error.Overflow => error.OutOfMemory,
             else => errorSet(err),
         };
 
-        if (outcome.append) try project.functions.append(project.allocator, @import("../../function_body.zig").value(body.program));
+        if (probe.fingerprint) |fingerprint| {
+            const digests = &project.cache_context;
+            const target = if (fingerprint.root) &digests.root else &digests.dependency;
 
-        if (outcome.reservation) |reserve| {
-            if (reserve.cache) |count| try project.cache_records.ensureTotalCapacityPrecise(project.arena.child_allocator, @intCast(count));
-            if (reserve.records) |count| try project.modules.ensureTotalCapacityPrecise(project.allocator, @intCast(count));
+            target.* = fingerprint.bytes[0..target.len].*;
+
+            if (!fingerprint.root) digests.dependency_ready = true;
         }
 
-        if (outcome.record) |pending| {
-            try publishRecord(&body, pending);
-            if (pending.retain_entry) retainEntry(&body);
+        if (probe.cache_row) |row| {
+            const candidate = store.entries.values.items[@intCast(row)];
+
+            body.restored = try restore.run(candidate, project, frame);
         }
 
-        if (outcome.cache_record) |index| project.cache_records.appendAssumeCapacity(@intCast(index));
-        if (outcome.duplicate) |name| return exports.reportDuplicate(project.allocator, project.reporter, name);
-        if (outcome.cache_root) |root| project.cache_root = @intCast(root);
+        if (body.restored) |value| {
+            body.program = value.program;
+            store.reused += 1;
+        } else {
+            store.analyzed += 1;
 
-        return;
+            try analyzeParsed(&body);
+        }
+    } else {
+        try analyzeParsed(&body);
     }
 
-    return seed(&body, input);
-}
+    body.exports.bind(&body.program, body.frame);
 
-fn seed(body: *Body, input: anytype) zx.Error!void {
-    const project = body.project;
+    const restored_function = if (body.restored) |value| value.recursive else null;
+    const Facts = std.meta.Child(@typeInfo(@FieldType(Input, "facts")).optional.child);
+    const Options = std.meta.Child(@typeInfo(@FieldType(Input, "options")).optional.child);
 
-    try analyze(body, input);
+    const facts: Facts = .{
+        .type_only = body.program.type_only,
+        .restored = body.restored != null,
+        .restored_function = if (restored_function) |id| @backingInt(id) else null,
+        .linked_count = project.functions.count(),
+        .calls = body.program.expressions.call_functions,
+    };
 
-    const plan = try publication.module(&body.program, .{
+    const options: Options = .{
         .entry = body.entry,
         .declared = body.declared,
-        .linked = project.functions.count(),
-        .check_ownership = body.check_ownership,
-    });
+        .cache = cache != null,
+    };
 
-    body.unit.function = plan.id;
+    const finalize_request: Input = .{
+        .cache = null,
+        .facts = &facts,
+        .options = &options,
+        .exports = &body.exports.input,
+        .installation = &body.installation.input,
+    };
 
-    if (plan.append) try project.functions.append(project.allocator, @import("../../function_body.zig").value(body.program));
-    if (plan.ownership_count) |count| try checkOwnership(body, count, if (plan.id) |id| @backingInt(id) else null);
-    try publishSeedExports(body);
-    try project.modules.append(project.allocator, record(body, plan.body, plan.own_function));
-    if (body.entry) retainEntry(body);
+    const outcome = entry.executeIn(scratch.allocator(), &finalize_request) catch |err| return switch (@as(anyerror, err)) {
+        error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+        else => errorSet(err),
+    };
+
+    if (outcome.append) try project.functions.append(project.allocator, @import("../../function_body.zig").value(body.program));
+
+    if (outcome.reservation) |reserve| {
+        if (reserve.cache) |count| try project.cache_records.ensureTotalCapacityPrecise(project.arena.child_allocator, @intCast(count));
+        if (reserve.records) |count| try project.modules.ensureTotalCapacityPrecise(project.allocator, @intCast(count));
+    }
+
+    if (outcome.record) |pending| {
+        try publishRecord(&body, pending);
+        if (pending.retain_entry) retainEntry(&body);
+    }
+
+    if (outcome.cache_record) |index| project.cache_records.appendAssumeCapacity(@intCast(index));
+    if (outcome.duplicate) |name| return exports.reportDuplicate(project.allocator, project.reporter, name);
+    if (outcome.cache_root) |root| project.cache_root = @intCast(root);
+
+    return;
 }
 
 fn analyzeParsed(body: *Body) zx.Error!void {
     try switch (body.frame.parsed.result.*) {
         .native => |result| analyze(body, result.value.parsed),
-        .indexed => |*result| if (indexed) analyze(body, result) else unreachable,
+        .indexed => |*result| analyze(body, result),
     };
 }
 
@@ -242,19 +212,6 @@ fn analyze(body: *Body, input: anytype) zx.Error!void {
     body.program = try @import("../../../analysis/analyze.zig").analyzeBody(input, &analyzer, path);
 }
 
-fn checkOwnership(body: *Body, count: u64, id: ?u32) zx.Error!void {
-    const project = body.project;
-    const program = &body.program;
-    program.functions = project.functions.view().prefix(@intCast(count));
-    program.output_ownership = try @import("../../../ownership/check.zig").analyze(project.allocator, program.*, project.reporter);
-
-    if (id) |index| project.functions.ownership.items[index] = switch (program.output_ownership) {
-        .copy => .Copy,
-        .borrowed => .Borrowed,
-        .owned => .Owned,
-    };
-}
-
 fn installExports(body: *Body, function: ?ir.FunctionId) std.mem.Allocator.Error!void {
     const project = body.project;
     const frame = body.frame;
@@ -264,18 +221,6 @@ fn installExports(body: *Body, function: ?ir.FunctionId) std.mem.Allocator.Error
     unit.exports = try exports.merge(ir.Export, project.allocator, program.exports, frame.export_aliases.items);
     unit.constants = try exports.merge(ir.Constant, project.allocator, program.constant_exports, frame.export_constants.items);
     unit.members = try exports.prepend(project_api.FunctionImport, project.allocator, own, frame.export_functions.items);
-}
-
-fn publishSeedExports(body: *Body) zx.Error!void {
-    const project = body.project;
-    const frame = body.frame;
-    const unit = body.unit;
-
-    try installExports(body, unit.function);
-
-    if (frame.export_aliases.items.len + frame.export_constants.items.len + frame.export_functions.items.len != 0) {
-        unit.function = try exports.bodyEntry(project.allocator, project.arena.child_allocator, unit.function, unit.exports, unit.constants, unit.members, project.reporter);
-    }
 }
 
 fn publishRecord(body: *Body, pending: anytype) zx.Error!void {

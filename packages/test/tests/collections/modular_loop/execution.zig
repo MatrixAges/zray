@@ -1,7 +1,7 @@
 const std = @import("std");
 const program = @import("program");
 const model = @import("model.zig");
-const seed_input = @import("seed.zig");
+const seed_input = @import("baseline.zig");
 const probe = @import("probe");
 
 fn trace(args: model.Case, offset: usize) !void {

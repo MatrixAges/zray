@@ -1,58 +1,57 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const generated = @import("genz_options").generated_analysis;
 const adding = @import("generated_members_add");
-const State = if (generated) @typeInfo(@typeInfo(@TypeOf(adding.executeState)).@"fn".return_type.?).error_union.payload else std.AutoHashMapUnmanaged(ir.SymbolId, void);
+const State = @typeInfo(@typeInfo(@TypeOf(adding.executeState)).@"fn".return_type.?).error_union.payload;
 const Self = @This();
 
-state: State = if (generated) .{
+state: State = .{
     .count = 0,
     .keys = .{ .items = &.{}, .storage = .plain },
     .buckets = .{ .items = &.{}, .storage = .plain },
-} else .empty,
+},
 
-borrowed: ?*State = null,
+borrowed: ?*Self = null,
+allocator: ?std.mem.Allocator = null,
 pub const empty: Self = .{};
-pub const Checkpoint = if (generated) u64 else []const ir.SymbolId;
+pub const Checkpoint = u64;
 
 pub fn checkpoint(self: *Self) Checkpoint {
     return self.current().count;
 }
 
 pub fn restore(self: *Self, before: Checkpoint) void {
-    if (!generated) return self.removeMany(before);
-
-    const state = self.current();
+    const target = self.owner();
+    const state = &target.state;
 
     std.debug.assert(before <= state.count);
 
+    if (before == state.count) return;
+
     var fixed = std.heap.FixedBufferAllocator.init(&.{});
-    const next = execute(@import("generated_members_trim").executeState, fixed.allocator(), state.*, .{ .first = before }) catch unreachable;
+    const next = execute(@import("generated_members_trim").executeState, target.allocator orelse fixed.allocator(), state.*, .{ .first = before }) catch unreachable;
 
     state.* = zx.columns.view(State, next);
 }
 
 pub fn inherit(self: *Self) Self {
-    if (!generated) return self.*;
-
-    return .{ .borrowed = self.current() };
+    return .{ .borrowed = self.owner() };
 }
 
-pub fn put(self: *Self, allocator: std.mem.Allocator, key: ir.SymbolId, value: void) std.mem.Allocator.Error!void {
-    if (!generated) return self.state.put(allocator, key, value);
-
-    const state = self.current();
-
-    state.* = try change(adding.executeState, allocator, state.*, .{ .key = @backingInt(key) });
+pub fn put(self: *Self, allocator: std.mem.Allocator, key: ir.SymbolId, _: void) std.mem.Allocator.Error!void {
+    const target = self.owner();
+    target.allocator = allocator;
+    target.state = try change(adding.executeState, allocator, target.state, .{ .key = @backingInt(key) });
 }
 
 pub fn remove(self: *Self, key: ir.SymbolId) bool {
-    if (!generated) return self.state.remove(key);
+    const target = self.owner();
+    const state = &target.state;
 
-    const state = self.current();
+    if (state.count == 0) return false;
+
     var fixed = std.heap.FixedBufferAllocator.init(&.{});
-    const result = execute(@import("generated_members_remove").executeState, fixed.allocator(), state.*, .{ .key = @backingInt(key) }) catch unreachable;
+    const result = execute(@import("generated_members_remove").executeState, target.allocator orelse fixed.allocator(), state.*, .{ .key = @backingInt(key) }) catch unreachable;
 
     state.* = zx.columns.view(State, result.index);
 
@@ -61,32 +60,12 @@ pub fn remove(self: *Self, key: ir.SymbolId) bool {
 
 /// Reserve the complete batch before writing live keys and buckets.
 pub fn addMany(self: *Self, allocator: std.mem.Allocator, keys: []const ir.SymbolId) std.mem.Allocator.Error!void {
-    if (!generated) {
-        var added: usize = 0;
-
-        errdefer self.removeMany(keys[0..added]);
-
-        for (keys) |key| {
-            try self.put(allocator, key, {});
-
-            added += 1;
-        }
-
-        return;
-    }
-
-    const state = self.current();
-
-    state.* = try change(@import("generated_members_add_many").executeState, allocator, state.*, .{ .keys = @import("../node/view.zig").slice([]const u32, keys) });
-}
-
-pub fn removeMany(self: *Self, keys: []const ir.SymbolId) void {
-    for (keys) |key| _ = self.remove(key);
+    const target = self.owner();
+    target.allocator = allocator;
+    target.state = try change(@import("generated_members_add_many").executeState, allocator, target.state, .{ .keys = @import("../node/view.zig").slice([]const u32, keys) });
 }
 
 pub fn contains(self: *const Self, key: ir.SymbolId) bool {
-    if (!generated) return self.state.contains(key);
-
     const entry = @import("generated_members_get");
     const Input = std.meta.Child(entry.Input);
     const index = self.view(std.meta.Child(@FieldType(Input, "index")));
@@ -97,13 +76,17 @@ pub fn contains(self: *const Self, key: ir.SymbolId) bool {
 }
 
 pub fn view(self: *const Self, comptime Target: type) Target {
-    const state = self.borrowed orelse &self.state;
+    const state = if (self.borrowed) |parent| &parent.state else &self.state;
 
     return zx.columns.view(Target, .{ .count = state.count, .keys = state.keys.items, .buckets = state.buckets.items });
 }
 
+fn owner(self: *Self) *Self {
+    return self.borrowed orelse self;
+}
+
 pub fn current(self: *Self) *State {
-    return self.borrowed orelse &self.state;
+    return &self.owner().state;
 }
 
 fn change(comptime entry: anytype, allocator: std.mem.Allocator, state: State, fields: anytype) std.mem.Allocator.Error!State {
