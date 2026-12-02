@@ -354,9 +354,17 @@ const GrammarExpressions = struct {
                     try fields.append(parser.allocator, .{ .name = .{ .text = "", .span = value.span }, .value = value, .spread = true });
                 } else {
                     const keyword = parser.current().kind == .keyword;
-                    const identifier = try parser.property();
+                    var identifier = try parser.property();
+                    var dotted = false;
 
-                    if (keyword and !parser.at(":")) return parser.reporter.fail(.syntax, parser.current().span, "expected :");
+                    while (parser.take(".")) {
+                        dotted = true;
+                        const segment = try parser.property();
+                        identifier.span.end = segment.span.end;
+                    }
+
+                    if (dotted) identifier.text = parser.source[identifier.span.start..identifier.span.end];
+                    if ((keyword or dotted) and !parser.at(":")) return parser.reporter.fail(.syntax, parser.current().span, "expected :");
 
                     const value = if (parser.take(":")) try parse(parser, 0) else try parser.make(identifier.span.start, .{ .identifier = identifier });
 

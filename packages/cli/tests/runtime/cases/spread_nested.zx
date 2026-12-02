@@ -1,0 +1,29 @@
+export type Inner = {
+    x: u64,
+    y: u64,
+    opt?: u64
+}
+
+export type Deep = {
+    b: {
+        c: u64,
+        d: bool
+    }
+}
+
+export type Input = {
+    inner: Inner,
+    a: Deep,
+    tag: u64
+}
+
+export type Output = Input
+
+export default function (in: Input): Output {
+    return {
+        ...in,
+        inner.x: in.inner.x + 10,
+        inner.opt: 42,
+        a.b.c: 99
+    }
+}

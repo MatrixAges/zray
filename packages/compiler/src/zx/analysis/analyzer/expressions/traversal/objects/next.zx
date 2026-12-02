@@ -1,9 +1,12 @@
+import bytes from "std:bytes"
 import integers from "std:integer"
+import { ascii_dot } from "core/ascii/const"
 import row from "core/type_table/row"
 
 import { NameKind } from "../../../source/model"
 import readName from "../../../source/name"
 import finish from "../../objects/finish"
+import nestedExpected from "../../objects/nested_expected"
 import { Phase, Action } from "../model"
 
 import type { Work } from "../model"
@@ -51,7 +54,7 @@ export default function (in: Input): Output {
 
     const hint = frame.hint
 
-    if (field.spread || hint == null) {
+    if (field.spread) {
         return work
     }
 
@@ -60,6 +63,34 @@ export default function (in: Input): Output {
         kind: NameKind.Field,
         index: frame.fields[frame.index]
     })
+
+    if (bytes.indexOfScalar(bytes.fromText(name.text), 0, ascii_dot) != null) {
+        const nested = nestedExpected({
+            state: in.state,
+            entries: frame.entries,
+            hint,
+            name
+        })
+
+        if (nested.diagnostic.message != "") {
+            return {
+                ...work,
+                state: {
+                    ...work.state,
+                    diagnostic: nested.diagnostic
+                }
+            }
+        }
+
+        return {
+            ...work,
+            expected: nested.expected
+        }
+    }
+
+    if (hint == null) {
+        return work
+    }
 
     const tables = {
         base: in.state.types.context.base,

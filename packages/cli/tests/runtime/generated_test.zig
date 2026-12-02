@@ -69,6 +69,29 @@ test "runtime: later explicit field replaces spread field" {
     try std.testing.expectEqual(@as(u64, 5), input.left);
 }
 
+test "runtime: dotted nested object spread preserves siblings and coerces optional leaf" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+
+    defer arena.deinit();
+
+    const spread_nested = @import("spread_nested");
+
+    const input: spread_nested.Input = &.{
+        .inner = &.{ .x = 5, .y = 17, .opt = null },
+        .a = &.{ .b = &.{ .c = 1, .d = true } },
+        .tag = 77,
+    };
+
+    const result = try spread_nested.execute(&arena, input);
+
+    try std.testing.expectEqual(@as(u64, 15), result.inner.x);
+    try std.testing.expectEqual(@as(u64, 17), result.inner.y);
+    try std.testing.expectEqual(@as(?u64, 42), result.inner.opt);
+    try std.testing.expectEqual(@as(u64, 99), result.a.b.c);
+    try std.testing.expect(result.a.b.d);
+    try std.testing.expectEqual(@as(u64, 77), result.tag);
+}
+
 test "runtime: list bounds fail consistently" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
 

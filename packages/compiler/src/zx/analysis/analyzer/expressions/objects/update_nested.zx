@@ -1,0 +1,213 @@
+import integers from "std:integer"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import coerce from "../coerce"
+import findField from "./find_field"
+import nestedField from "./nested_field"
+import rebuildLevel from "./rebuild_level"
+import splitPath from "./split_path"
+
+import type { Span } from "../../../../frontend/lexer/token_model"
+import type { Name } from "../../../semantic/resolving/source/model"
+import type { Prepared } from "../../model"
+import type { Entries } from "./model"
+
+export type Input = {
+    state: Prepared,
+    entries: Entries,
+    hint?: u32,
+    name: Name,
+    value: u32,
+    span: Span
+}
+
+export type Output = {
+    state: Prepared,
+    entries: Entries
+}
+
+export default function (in: Input): Output {
+    const segments = splitPath(in.name.text)
+
+    const tables = {
+        base: in.state.types.context.base,
+        delta: in.state.types.delta
+    }
+
+    const root = loop({
+        names: in.entries.names,
+        target: segments[0],
+        index: 0
+    }, {
+        while: cur =>
+            cur.index < cur.names.length && cur.names[cur.index] != cur.target,
+        next: cur => { cur.index += 1 }
+    })
+
+    const root_expr = in.entries.values[root.index]
+    const root_type = in.state.local.expressions.types[integers.widen(root_expr)]
+
+    const start_hint: u32? = match {
+        in.hint != null => findField({
+            types: in.state.types,
+            type_id: in.hint,
+            name: segments[0]
+        }).type_id,
+        _ => null
+    }
+
+    const empty_u32: u32[] = []
+
+    const walked = loop({
+        expressions: in.state.local.expressions,
+        types: in.state.types,
+        tables,
+        segments,
+        span: in.span,
+        cur_expr: root_expr,
+        cur_type: root_type,
+        hint_cur: start_hint,
+        level_exprs: empty_u32,
+        level_types: empty_u32,
+        level_indices: empty_u32,
+        pos: 1
+    }, {
+        while: cur => cur.pos < cur.segments.length,
+        next: cur => {
+            const seg = cur.segments[cur.pos]
+            const found = findField({
+                types: cur.types,
+                type_id: cur.cur_type,
+                name: seg
+            })
+
+            cur.level_exprs = cur.level_exprs.push(cur.cur_expr)[0]
+            cur.level_types = cur.level_types.push(cur.cur_type)[0]
+            cur.level_indices = cur.level_indices.push(found.index)[0]
+            cur.cur_type = found.type_id
+
+            const prev_hint = cur.hint_cur
+
+            if (prev_hint != null) {
+                const unwrapped = loop({
+                    tables: cur.tables,
+                    id: prev_hint
+                }, {
+                    while: u => row({
+                        tables: u.tables,
+                        id: u.id
+                    }).kind == Kind.Optional,
+                    next: u => { u.id = row({
+                        tables: u.tables,
+                        id: u.id
+                    }).first }
+                })
+
+                if (row({
+                    tables: cur.tables,
+                    id: unwrapped.id
+                }).kind == Kind.Object) {
+                    const hf = findField({
+                        types: cur.types,
+                        type_id: unwrapped.id,
+                        name: seg
+                    })
+
+                    cur.hint_cur = hf.found ? hf.type_id : null
+                } else {
+                    cur.hint_cur = null
+                }
+            }
+
+            if (cur.pos + 1 < cur.segments.length) {
+                const proj = nestedField({
+                    table: cur.expressions,
+                    expr: cur.cur_expr,
+                    index: found.index,
+                    field_type: cur.cur_type,
+                    span: cur.span
+                })
+
+                cur.expressions = proj.table
+                cur.cur_expr = proj.id
+            }
+
+            cur.pos += 1
+        }
+    })
+
+    const base_state: Prepared = {
+        ...in.state,
+        local: {
+            ...in.state.local,
+            expressions: walked.expressions
+        }
+    }
+
+    const leaf_expected = walked.hint_cur
+
+    const coerced = match {
+        leaf_expected != null => coerce({
+            state: base_state,
+            value: in.value,
+            expected: leaf_expected,
+            span: in.span
+        }),
+        row({
+            tables,
+            id: walked.cur_type
+        }).kind == Kind.Optional => coerce({
+            state: base_state,
+            value: in.value,
+            expected: walked.cur_type,
+            span: in.span
+        }),
+        _ => {
+            state: base_state,
+            value: in.value
+        }
+    }
+
+    if (coerced.state.diagnostic.message != "") {
+        return {
+            state: coerced.state,
+            entries: in.entries
+        }
+    }
+
+    const rebuilt = loop({
+        state: coerced.state,
+        updated: coerced.value,
+        level_exprs: walked.level_exprs,
+        level_types: walked.level_types,
+        level_indices: walked.level_indices,
+        depth: walked.level_types.length,
+        span: in.span
+    }, {
+        while: cur => cur.depth > 0 && cur.state.diagnostic.message == "",
+        next: cur => {
+            const d = cur.depth - 1
+            const res = rebuildLevel({
+                state: cur.state,
+                lvl_expr: cur.level_exprs[d],
+                lvl_type: cur.level_types[d],
+                lvl_index: cur.level_indices[d],
+                updated: cur.updated,
+                span: cur.span
+            })
+
+            cur.state = res.state
+            cur.updated = res.value
+            cur.depth = d
+        }
+    })
+
+    return {
+        state: rebuilt.state,
+        entries: {
+            names: in.entries.names,
+            values: in.entries.values.splice(root.index, 1, [rebuilt.updated])[0]
+        }
+    }
+}

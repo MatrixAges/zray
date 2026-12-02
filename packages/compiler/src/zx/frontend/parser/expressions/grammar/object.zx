@@ -18,6 +18,39 @@ export type Output = ExprState
 export default function (in: Input): Output {
     const taken = takeFrame(in)
 
+    if (taken.state.control.phase == Phase.ObjectDot) {
+        const is_ident = taken.state.control.token.kind == Kind.Identifier
+        const is_keyword = taken.state.control.token.kind == Kind.Keyword
+
+        if (!is_ident && !is_keyword) {
+            return fail({
+                state: taken.state,
+                code: "syntax",
+                message: "expected an identifier"
+            })
+        }
+
+        const dotted_frames = taken.state.frames.push({
+            ...taken.frame,
+            name: {
+                start: taken.frame.name.start,
+                end: taken.state.control.token.span.end
+            },
+            condition: true
+        })[0]
+
+        return consume({
+            state: {
+                prepared: taken.state.prepared,
+                tree: taken.state.tree,
+                types: taken.state.types,
+                frames: dotted_frames,
+                control: taken.state.control
+            },
+            phase: Phase.ObjectColon
+        })
+    }
+
     if (taken.state.control.phase == Phase.ObjectColon) {
         if (taken.state.control.token.symbol == Symbol.Colon) {
             const phase = taken.frame.callback ? Phase.Callback : Phase.BeginBinary
@@ -39,6 +72,27 @@ export default function (in: Input): Output {
                     control
                 },
                 phase
+            })
+        }
+
+        const is_dot = taken.state.control.token.symbol == Symbol.Dot
+        const allow_dot = taken.frame.kind != FrameKind.OptionsValue
+
+        if (is_dot && allow_dot) {
+            const dot_frames = taken.state.frames.push({
+                ...taken.frame,
+                condition: true
+            })[0]
+
+            return consume({
+                state: {
+                    prepared: taken.state.prepared,
+                    tree: taken.state.tree,
+                    types: taken.state.types,
+                    frames: dot_frames,
+                    control: taken.state.control
+                },
+                phase: Phase.ObjectDot
             })
         }
 

@@ -123,3 +123,15 @@ test "negative analyze: splice argument arity" {
 test "negative analyze: switch label type" {
     try h.analyzeCase("export type Input = u64\n export type Output = u64\n export default function (in: Input): Output { switch (in) { case true: return 1\n default: return 0 } }", .type_mismatch);
 }
+
+test "negative analyze: dotted object update missing base field" {
+    try h.analyzeCase("export type Input = { control: { phase: u64 } }\n export type Output = Input\n export default function (in: Input): Output { return { control.phase: 1 } }", .name);
+}
+
+test "negative analyze: dotted object update non-object intermediate" {
+    try h.analyzeCase("export type Input = { count: u64 }\n export type Output = Input\n export default function (in: Input): Output { return { ...in, count.sub: 1 } }", .type_mismatch);
+}
+
+test "negative analyze: dotted object update unknown nested field" {
+    try h.analyzeCase("export type Input = { inner: { x: u64 } }\n export type Output = Input\n export default function (in: Input): Output { return { ...in, inner.missing: 1 } }", .name);
+}

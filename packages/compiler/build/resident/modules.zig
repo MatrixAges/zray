@@ -207,7 +207,7 @@ fn releaseVersion(self: *Self, version: *Version) void {
 }
 
 fn parse(self: *Self, source: rx.TextSource) !*Version {
-    var parsed = try rx.parseIndexedXml(self.gpa, source.source);
+    var parsed = try rx.parseBorrowedIndexedXml(self.gpa, source.source);
 
     errdefer parsed.xml.deinit();
 

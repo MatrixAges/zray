@@ -283,6 +283,94 @@ pub const Aggregates = struct {
 
         return self.append(.{ .span = span, .type_id = type_id, .value = .{ .list = values } });
     }
+
+    const Entry = struct { name: []const u8, value: ir.ExprId };
+
+    fn setEntry(self: *Analyzer, entries: *std.ArrayList(Entry), name: []const u8, value: ir.ExprId) zx.Error!void {
+        for (entries.items) |*entry| if (std.mem.eql(u8, entry.name, name)) {
+            entry.value = value;
+
+            return;
+        };
+
+        try entries.append(self.allocator, .{ .name = name, .value = value });
+    }
+    fn findField(self: *const Analyzer, type_id: ir.TypeId, name: []const u8) ?struct { index: u32, type_id: ir.TypeId } {
+        const obj = self.types.get(type_id).object;
+
+        for (0..obj.len) |i| if (std.mem.eql(u8, obj.at(i).name, name)) return .{ .index = @intCast(i), .type_id = obj.at(i).type_id };
+
+        return null;
+    }
+    fn nestedField(self: *Analyzer, expr: ir.ExprId, index: u32, span: zx.Span, field_type: ir.TypeId) zx.Error!ir.ExprId {
+        if (self.node(expr).value == .object) {
+            const inner = self.node(expr).value.object;
+
+            if (inner.evaluation.len == 0) for (0..inner.fields.len) |i| {
+                const f = inner.fields.at(i);
+
+                if (f.index == index) return f.value;
+            };
+        }
+
+        return self.append(.{ .span = span, .type_id = field_type, .value = .{ .field = .{ .target = expr, .index = index } } });
+    }
+    fn updateNested(self: *Analyzer, entries: []Entry, evaluation: *std.ArrayList(ir.ExprId), field: anytype, hint: ?ir.TypeId, span: zx.Span) zx.Error!void {
+        const ws = " \t\r\n";
+        var iter = std.mem.splitScalar(u8, field.name.text, '.');
+        const root_name = std.mem.trim(u8, iter.first(), ws);
+
+        const root_entry = for (entries) |*e| {
+            if (std.mem.eql(u8, e.name, root_name)) break e;
+        } else return self.reporter.fail(.name, field.name.span, "nested object field update requires an existing base object");
+
+        var cur_expr = root_entry.value;
+        var cur_type = self.node(cur_expr).type_id;
+        var hint_cur: ?ir.TypeId = if (hint) |id| (findField(self, id, root_name) orelse return self.reporter.fail(.name, field.name.span, "unexpected object field")).type_id else null;
+        var levels: std.ArrayList(struct { expr: ir.ExprId, type_id: ir.TypeId, index: u32 }) = .empty;
+
+        while (iter.next()) |raw| {
+            const seg = std.mem.trim(u8, raw, ws);
+
+            if (self.types.get(cur_type) != .object) return self.reporter.fail(.type_mismatch, field.name.span, "nested object update requires an object field");
+
+            const found = findField(self, cur_type, seg) orelse return self.reporter.fail(.name, field.name.span, "unexpected object field");
+
+            try levels.append(self.allocator, .{ .expr = cur_expr, .type_id = cur_type, .index = found.index });
+
+            cur_type = found.type_id;
+            hint_cur = if (payload(self, hint_cur)) |hid| (if (self.types.get(hid) == .object) (findField(self, hid, seg) orelse return self.reporter.fail(.name, field.name.span, "unexpected object field")).type_id else null) else null;
+
+            if (iter.peek() != null) cur_expr = try nestedField(self, cur_expr, found.index, span, cur_type);
+        }
+
+        var updated = try self.expression(field.value, hint_cur orelse cur_type);
+
+        if (hint_cur != null) updated = try self.coerce(updated, hint_cur.?, span) else if (self.types.get(cur_type) == .optional) updated = try self.coerce(updated, cur_type, span);
+        try evaluation.append(self.allocator, updated);
+
+        while (levels.pop()) |lvl| {
+            const obj = self.types.get(lvl.type_id).object;
+            const out_fields = try self.allocator.alloc(ir.ObjectField, obj.len);
+
+            for (out_fields, 0..) |*slot, i| slot.* = .{
+                .index = @intCast(i),
+                .value = if (i == lvl.index) updated else try nestedField(self, lvl.expr, @intCast(i), span, obj.at(i).type_id),
+            };
+
+            const out_type = if (self.node(updated).type_id == obj.at(lvl.index).type_id) lvl.type_id else blk: {
+                const tf = try @import("types.zig").Fields.init(self.allocator, obj.len);
+
+                for (0..obj.len) |i| tf.set(i, try self.types.allocator.dupe(u8, obj.at(i).name), self.node(out_fields[i].value).type_id);
+
+                break :blk try self.types.object(tf);
+            };
+
+            updated = try self.append(.{ .span = span, .type_id = out_type, .value = .{ .object = .{ .fields = out_fields, .evaluation = &.{} } } });
+        }
+
+        root_entry.value = updated;
+    }
     pub fn object(self: *Analyzer, fields: anytype, span: zx.Span, expected: ?ir.TypeId) zx.Error!ir.ExprId {
         const hint = payload(self, expected);
 
@@ -292,7 +380,6 @@ pub const Aggregates = struct {
             if (target != .object) return self.reporter.fail(.type_mismatch, span, "an object literal requires an object type");
         }
 
-        const Entry = struct { name: []const u8, value: ir.ExprId };
         var entries: std.ArrayList(Entry) = .empty;
         var evaluation: std.ArrayList(ir.ExprId) = .empty;
 
@@ -309,53 +396,24 @@ pub const Aggregates = struct {
                 for (0..base_type.object.len) |index| {
                     const base_field = base_type.object.at(index);
                     const value = try self.append(.{ .span = field.value.span, .type_id = base_field.type_id, .value = .{ .field = .{ .target = base, .index = @intCast(index) } } });
-                    var replaced = false;
 
-                    for (entries.items) |*entry| {
-                        if (std.mem.eql(u8, entry.name, base_field.name)) {
-                            entry.value = value;
-                            replaced = true;
-
-                            break;
-                        }
-                    }
-
-                    if (!replaced) try entries.append(self.allocator, .{ .name = base_field.name, .value = value });
+                    try setEntry(self, &entries, base_field.name, value);
                 }
 
                 continue;
             }
 
-            var field_type: ?ir.TypeId = null;
+            if (std.mem.indexOfScalar(u8, field.name.text, '.') != null) {
+                try updateNested(self, entries.items, &evaluation, field, hint, span);
 
-            if (hint) |expected_id| {
-                const required_count = self.types.get(expected_id).object.len;
-
-                for (0..required_count) |index| {
-                    const item = self.types.get(expected_id).object.at(index);
-
-                    if (std.mem.eql(u8, item.name, field.name.text)) field_type = item.type_id;
-                }
-
-                if (field_type == null) return self.reporter.fail(.name, field.name.span, "unexpected object field");
+                continue;
             }
 
+            const field_type = if (hint) |expected_id| (findField(self, expected_id, field.name.text) orelse return self.reporter.fail(.name, field.name.span, "unexpected object field")).type_id else null;
             const value = try self.expression(field.value, field_type);
 
             try evaluation.append(self.allocator, value);
-
-            var replaced = false;
-
-            for (entries.items) |*entry| {
-                if (std.mem.eql(u8, entry.name, field.name.text)) {
-                    entry.value = value;
-                    replaced = true;
-
-                    break;
-                }
-            }
-
-            if (!replaced) try entries.append(self.allocator, .{ .name = field.name.text, .value = value });
+            try setEntry(self, &entries, field.name.text, value);
         }
 
         if (hint) |expected_id| {

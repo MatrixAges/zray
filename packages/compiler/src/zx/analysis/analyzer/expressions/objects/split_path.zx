@@ -1,0 +1,79 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import {
+    ascii_tab,
+    ascii_line_feed,
+    ascii_carriage_return,
+    ascii_space,
+    ascii_dot
+} from "core/ascii/const"
+
+export type Input = string
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const raw = bytes.fromText(in)
+    const initial: string[] = []
+
+    return loop({
+        text: in,
+        raw,
+        pos: 0,
+        segments: initial,
+        done: false
+    }, {
+        while: state => !state.done,
+        next: state => {
+            const dot = bytes.indexOfScalar(state.raw, state.pos, ascii_dot)
+            const stop = dot ?? state.raw.length
+
+            const left = loop({
+                raw: state.raw,
+                index: state.pos,
+                limit: stop
+            }, {
+                while: cur => match {
+                    cur.index >= cur.limit => false,
+                    cur.raw[cur.index] == ascii_space => true,
+                    cur.raw[cur.index] == ascii_tab => true,
+                    cur.raw[cur.index] == ascii_line_feed => true,
+                    cur.raw[cur.index] == ascii_carriage_return => true,
+                    _ => false
+                },
+                next: cur => { cur.index += 1 }
+            })
+
+            const right = loop({
+                raw: state.raw,
+                index: stop,
+                floor: left.index
+            }, {
+                while: cur => match {
+                    cur.index <= cur.floor => false,
+                    cur.raw[cur.index - 1] == ascii_space => true,
+                    cur.raw[cur.index - 1] == ascii_tab => true,
+                    cur.raw[cur.index - 1] == ascii_line_feed => true,
+                    cur.raw[cur.index - 1] == ascii_carriage_return => true,
+                    _ => false
+                },
+                next: cur => { cur.index -= 1 }
+            })
+
+            const slice = bytes.fromText(state.text).splice(
+                left.index,
+                right.index - left.index,
+                []
+            )[1]
+
+            state.segments = state.segments.push(encoding.decodeUtf8(slice))[0]
+
+            if (dot == null) {
+                state.done = true
+            } else {
+                state.pos = dot + 1
+            }
+        },
+        return: state => state.segments
+    })
+}

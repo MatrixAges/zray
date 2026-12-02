@@ -67,9 +67,9 @@ pub fn deinit(self: *Self) void {
     self.release();
     self.epochs.deinit(self.gpa);
     self.emission.deinit();
+    self.modules.deinit();
     self.parse_cache.deinit();
     self.files.deinit();
-    self.modules.deinit();
 }
 
 /// The generation cache persisted under `path`, kept across requests that name the same directory.

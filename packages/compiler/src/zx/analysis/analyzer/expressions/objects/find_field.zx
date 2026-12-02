@@ -1,0 +1,67 @@
+import integers from "std:integer"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import type { Types } from "../../types/model"
+
+export type Input = {
+    types: Types,
+    type_id: u32,
+    name: string
+}
+
+export type Output = {
+    found: bool,
+    index: u32,
+    type_id: u32
+}
+
+export default function (in: Input): Output {
+    const tables = {
+        base: in.types.context.base,
+        delta: in.types.delta
+    }
+
+    const target = row({
+        tables,
+        id: in.type_id
+    })
+
+    if (target.kind != Kind.Object) {
+        return {
+            found: false,
+            index: 0,
+            type_id: 0
+        }
+    }
+
+    const table = target.delta ? tables.delta : tables.base
+    const first = integers.widen(target.first)
+    const count = integers.widen(target.second)
+
+    const match_field = loop({
+        names: table.field_names,
+        first,
+        count,
+        name: in.name,
+        index: 0
+    }, {
+        while: cur =>
+            cur.index < cur.count && cur.names[cur.first + cur.index] != cur.name,
+        next: cur => { cur.index += 1 }
+    })
+
+    if (match_field.index == count) {
+        return {
+            found: false,
+            index: 0,
+            type_id: 0
+        }
+    }
+
+    return {
+        found: true,
+        index: integers.narrow(match_field.index),
+        type_id: table.field_types[first + match_field.index]
+    }
+}

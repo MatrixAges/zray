@@ -195,6 +195,8 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
 
     library.arena = analyzed.arena;
 
+    if (resident.request == null) resident.parse_cache.releaseSyntax();
+
     const summary = try emit(target, &library, .{
         .entries = entries.len,
         .analyzed = history.analyzed,
@@ -202,9 +204,11 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         .bodies_only = history.bodies_only,
     }, started);
 
-    kept = true;
+    if (resident.request != null) {
+        kept = true;
 
-    try resident.keepAnalysis(library, inputs.fingerprint, history.reused + history.analyzed);
+        try resident.keepAnalysis(library, inputs.fingerprint, history.reused + history.analyzed);
+    }
 
     return summary;
 }

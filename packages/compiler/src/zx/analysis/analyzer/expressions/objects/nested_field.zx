@@ -1,0 +1,64 @@
+import integers from "std:integer"
+import project from "core/expression_table/append/projection"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Span } from "../../../../frontend/lexer/token_model"
+
+export type Input = {
+    table: Expressions,
+    expr: u32,
+    index: u32,
+    field_type: u32,
+    span: Span
+}
+
+export type Output = {
+    table: Expressions,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const expr_idx = integers.widen(in.expr)
+
+    if (in.table.kinds[expr_idx] == ExpressionKind.Object) {
+        const payload = integers.widen(in.table.payloads[expr_idx])
+
+        if (in.table.object_evaluation_count[payload] == 0) {
+            const first = integers.widen(in.table.object_first[payload])
+            const count = integers.widen(in.table.object_count[payload])
+
+            const found = loop({
+                indices: in.table.object_field_indices,
+                first,
+                count,
+                target: in.index,
+                pos: 0
+            }, {
+                while: cur =>
+                    cur.pos < cur.count &&
+                    cur.indices[cur.first + cur.pos] != cur.target,
+                next: cur => { cur.pos += 1 }
+            })
+
+            if (found.pos < count) {
+                return {
+                    table: in.table,
+                    id: in.table.object_field_values[first + found.pos]
+                }
+            }
+        }
+    }
+
+    return project({
+        table: in.table,
+        metadata: {
+            type_id: in.field_type,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        target: in.expr,
+        index: in.index,
+        tuple: false
+    })
+}

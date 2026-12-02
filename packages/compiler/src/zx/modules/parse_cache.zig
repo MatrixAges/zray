@@ -65,6 +65,13 @@ pub fn release(self: *Self) void {
     self.clock.published = 0;
 }
 
+/// Drops retained AST syntax arenas once semantic IR has finished consuming them (one-shot builds).
+pub fn releaseSyntax(self: *Self) void {
+    for (self.entries.values.items) |entry| entry.result.releaseSyntax();
+
+    self.release();
+}
+
 /// Drops parses outside the latest input set. The caller must have released all outstanding views.
 pub fn retainPaths(self: *Self, paths: anytype) void {
     var kept: usize = 0;

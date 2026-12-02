@@ -75,3 +75,7 @@ test "negative parse: ordinary field mutation" {
 test "negative parse: trailing executable tokens" {
     try h.parseInvalid("export type Input = u64\n export type Output = u64\n export default function (in: Input): Output { return in } const extra = 1\n", .contract);
 }
+
+test "negative parse: dotted object field requires colon" {
+    try h.parseInvalid("export type Input = { inner: { x: u64 } }\n export type Output = Input\n export default function (in: Input): Output { return { ...in, inner.x } }", .syntax);
+}

@@ -1,0 +1,175 @@
+import integers from "std:integer"
+import appendObject from "core/expression_table/append/object"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import construct from "../../types/construct"
+import nestedField from "./nested_field"
+
+import type { Span } from "../../../../frontend/lexer/token_model"
+import type { Prepared } from "../../model"
+import type { Result } from "../model"
+
+export type Input = {
+    state: Prepared,
+    lvl_expr: u32,
+    lvl_type: u32,
+    lvl_index: u32,
+    updated: u32,
+    span: Span
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const tables = {
+        base: in.state.types.context.base,
+        delta: in.state.types.delta
+    }
+
+    const target = row({
+        tables,
+        id: in.lvl_type
+    })
+
+    const tbl = target.delta ? tables.delta : tables.base
+    const first = integers.widen(target.first)
+    const count = integers.widen(target.second)
+    const lvl_index = integers.widen(in.lvl_index)
+    const empty_indices: u32[] = []
+    const empty_names: string[] = []
+
+    const gathered = loop({
+        expressions: in.state.local.expressions,
+        names: tbl.field_names,
+        types: tbl.field_types,
+        first,
+        count,
+        lvl_expr: in.lvl_expr,
+        lvl_index,
+        updated: in.updated,
+        span: in.span,
+        indices: empty_indices,
+        values: empty_indices,
+        field_names: empty_names,
+        field_types: empty_indices,
+        i: 0
+    }, {
+        while: f => f.i < f.count,
+        next: f => {
+            const pos = f.first + f.i
+            const orig_type = f.types[pos]
+
+            f.indices = f.indices.push(integers.narrow(f.i))[0]
+            f.field_names = f.field_names.push(f.names[pos])[0]
+
+            if (f.i == f.lvl_index) {
+                f.values = f.values.push(f.updated)[0]
+                f.field_types = f.field_types.push(
+                    f.expressions.types[integers.widen(
+                        f.updated
+                    )]
+                )[0]
+            } else {
+                const child = nestedField({
+                    table: f.expressions,
+                    expr: f.lvl_expr,
+                    index: integers.narrow(f.i),
+                    field_type: orig_type,
+                    span: f.span
+                })
+
+                f.expressions = child.table
+                f.values = f.values.push(child.id)[0]
+                f.field_types = f.field_types.push(orig_type)[0]
+            }
+
+            f.i += 1
+        }
+    })
+
+    const updated_type = gathered.expressions.types[integers.widen(in.updated)]
+    const orig_field_type = tbl.field_types[first + lvl_index]
+
+    const with_fields: Prepared = {
+        ...in.state,
+        local: {
+            ...in.state.local,
+            expressions: gathered.expressions
+        }
+    }
+
+    if (updated_type == orig_field_type) {
+        const app = appendObject({
+            table: with_fields.local.expressions,
+            metadata: {
+                type_id: in.lvl_type,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            indices: gathered.indices,
+            values: gathered.values,
+            evaluation: []
+        })
+
+        return {
+            state: {
+                ...with_fields,
+                local: {
+                    ...with_fields.local,
+                    expressions: app.table
+                }
+            },
+            value: app.id
+        }
+    }
+
+    const empty_strings: string[] = []
+
+    const constructed = construct({
+        state: with_fields,
+        candidate: {
+            kind: Kind.Object,
+            first: 0,
+            second: 0,
+            label: "",
+            children: [],
+            fields: {
+                names: gathered.field_names,
+                types: gathered.field_types
+            },
+            names: empty_strings
+        },
+        span: in.span
+    })
+
+    if (constructed.state.diagnostic.message != "") {
+        return {
+            state: constructed.state,
+            value: 0
+        }
+    }
+
+    const app = appendObject({
+        table: constructed.state.local.expressions,
+        metadata: {
+            type_id: constructed.id,
+            span_start: in.span.start,
+            span_end: in.span.end
+        },
+        indices: gathered.indices,
+        values: gathered.values,
+        evaluation: []
+    })
+
+    return {
+        state: {
+            ...constructed.state,
+            local: {
+                ...constructed.state.local,
+                expressions: app.table
+            }
+        },
+        value: app.id
+    }
+}

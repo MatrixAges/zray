@@ -47,3 +47,24 @@ test "positive analyze: string length" {
 test "positive analyze: block lambda" {
     try h.analyzeCase("export type Input = u64[]\n export type Output = u64[]\n export default function (in: Input): Output { return in.map(item => { return item })[0] }", null);
 }
+
+test "positive analyze: dotted object spread two and three levels" {
+    try h.analyzeCase(
+        \\export type Input = { control: { phase: u64, depth: u64 }, a: { b: { c: u64, d: bool } } }
+        \\export type Output = Input
+        \\export default function (in: Input): Output {
+        \\  const inferred = { ...in, control.phase: 2 }
+        \\  return { ...inferred, a.b.c: 99 }
+        \\}
+    , null);
+}
+
+test "positive analyze: multiple sibling dotted updates and optional coercion" {
+    try h.analyzeCase(
+        \\export type Input = { control: { phase: u64, depth: u64, opt?: u64 }, count: u64 }
+        \\export type Output = Input
+        \\export default function (in: Input): Output {
+        \\  return { ...in, control.phase: 2, control.depth: 7, control.opt: 5 }
+        \\}
+    , null);
+}

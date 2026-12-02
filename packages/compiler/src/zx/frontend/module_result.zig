@@ -97,6 +97,15 @@ pub const Result = union(enum) {
         self.* = undefined;
     }
 
+    pub fn releaseSyntax(self: *Self) void {
+        if (self.* == .indexed) {
+            if (comptime indexed_enabled) {
+                self.indexed.syntax_arena.deinit();
+                self.indexed.syntax_arena = zx.Arena.init(std.heap.page_allocator);
+            }
+        }
+    }
+
     pub fn diagnostic(self: *const Self) ?zx.Diagnostic {
         return switch (self.*) {
             .native => |result| if (result.value == .diagnostic) result.value.diagnostic else null,

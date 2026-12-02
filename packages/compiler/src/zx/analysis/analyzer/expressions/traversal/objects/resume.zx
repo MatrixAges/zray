@@ -1,7 +1,11 @@
+import bytes from "std:bytes"
+import { ascii_dot } from "core/ascii/const"
+
 import { NameKind } from "../../../source/model"
 import readName from "../../../source/name"
 import replace from "../../objects/replace"
 import spread from "../../objects/spread"
+import updateNested from "../../objects/update_nested"
 import next from "./next"
 
 import type { Work } from "../model"
@@ -15,22 +19,64 @@ export default function (in: Input): Output {
     const frame = in.frames.objects[position]
     const field = in.source.tree.fields[frame.fields[frame.index]]
 
-    const result = match {
-        field.spread => spread({
+    if (field.spread) {
+        const spreaded = spread({
             state: in.state,
             entries: frame.entries,
             value: in.value,
             span: in.source.tree.nodes[field.value].span
+        })
+
+        if (spreaded.state.diagnostic.message != "") {
+            return {
+                ...in,
+                state: spreaded.state
+            }
+        }
+
+        const spread_objects = in.frames.objects.splice(position, 1, [{
+            ...frame,
+            index: frame.index + 1,
+            entries: spreaded.entries,
+            evaluation: frame.evaluation.push(in.value)[0]
+        }])[0]
+
+        return next({
+            ...in,
+            state: spreaded.state,
+            frames: {
+                ...in.frames,
+                objects: spread_objects
+            }
+        })
+    }
+
+    const name = readName({
+        source: in.source,
+        kind: NameKind.Field,
+        index: frame.fields[frame.index]
+    })
+
+    const is_dotted = bytes.indexOfScalar(
+        bytes.fromText(name.text),
+        0,
+        ascii_dot
+    ) != null
+
+    const result = match {
+        is_dotted => updateNested({
+            state: in.state,
+            entries: frame.entries,
+            hint: frame.hint,
+            name,
+            value: in.value,
+            span: in.source.tree.nodes[frame.node].span
         }),
         _ => {
             state: in.state,
             entries: replace({
                 entries: frame.entries,
-                name: readName({
-                    source: in.source,
-                    kind: NameKind.Field,
-                    index: frame.fields[frame.index]
-                }).text,
+                name: name.text,
                 value: in.value
             })
         }

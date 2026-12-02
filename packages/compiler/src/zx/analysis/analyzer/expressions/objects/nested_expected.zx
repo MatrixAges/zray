@@ -1,0 +1,188 @@
+import integers from "std:integer"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import findField from "./find_field"
+import splitPath from "./split_path"
+
+import type { Diagnostic } from "../../../semantic/resolving/model"
+import type { Name } from "../../../semantic/resolving/source/model"
+import type { Prepared } from "../../model"
+import type { Entries } from "./model"
+
+export type Input = {
+    state: Prepared,
+    entries: Entries,
+    hint?: u32,
+    name: Name
+}
+
+export type Output = {
+    expected?: u32,
+    diagnostic: Diagnostic
+}
+
+export default function (in: Input): Output {
+    const segments = splitPath(in.name.text)
+
+    const tables = {
+        base: in.state.types.context.base,
+        delta: in.state.types.delta
+    }
+
+    const root = loop({
+        names: in.entries.names,
+        target: segments[0],
+        index: 0
+    }, {
+        while: cur =>
+            cur.index < cur.names.length && cur.names[cur.index] != cur.target,
+        next: cur => { cur.index += 1 }
+    })
+
+    if (root.index == in.entries.names.length) {
+        return {
+            expected: null,
+            diagnostic: {
+                code: "name",
+                message: "nested object field update requires an existing base object",
+                start: in.name.start,
+                end: in.name.end
+            }
+        }
+    }
+
+    const root_expr = integers.widen(in.entries.values[root.index])
+    const root_type = in.state.local.expressions.types[root_expr]
+
+    const first_hint = match {
+        in.hint != null => findField({
+            types: in.state.types,
+            type_id: in.hint,
+            name: segments[0]
+        }),
+        _ => {
+            found: true,
+            index: 0,
+            type_id: 0
+        }
+    }
+
+    if (!first_hint.found) {
+        return {
+            expected: null,
+            diagnostic: {
+                code: "name",
+                message: "unexpected object field",
+                start: in.name.start,
+                end: in.name.end
+            }
+        }
+    }
+
+    const start_hint: u32? = in.hint != null ? first_hint.type_id : null
+
+    const walked = loop({
+        types: in.state.types,
+        tables,
+        segments,
+        span: in.name,
+        cur_type: root_type,
+        hint_cur: start_hint,
+        pos: 1,
+        diagnostic: in.state.diagnostic
+    }, {
+        while: cur => cur.pos < cur.segments.length && cur.diagnostic.message == "",
+        next: cur => {
+            const target = row({
+                tables: cur.tables,
+                id: cur.cur_type
+            })
+
+            if (target.kind != Kind.Object) {
+                cur.diagnostic = {
+                    code: "type_mismatch",
+                    message: "nested object update requires an object field",
+                    start: cur.span.start,
+                    end: cur.span.end
+                }
+            } else {
+                const seg = cur.segments[cur.pos]
+                const found = findField({
+                    types: cur.types,
+                    type_id: cur.cur_type,
+                    name: seg
+                })
+
+                if (!found.found) {
+                    cur.diagnostic = {
+                        code: "name",
+                        message: "unexpected object field",
+                        start: cur.span.start,
+                        end: cur.span.end
+                    }
+                } else {
+                    cur.cur_type = found.type_id
+
+                    const prev_hint = cur.hint_cur
+
+                    if (prev_hint != null) {
+                        const unwrapped = loop({
+                            tables: cur.tables,
+                            id: prev_hint
+                        }, {
+                            while: u => row({
+                                tables: u.tables,
+                                id: u.id
+                            }).kind == Kind.Optional,
+                            next: u => {
+                                u.id = row({
+                                    tables: u.tables,
+                                    id: u.id
+                                }).first
+                            }
+                        })
+
+                        if (row({
+                            tables: cur.tables,
+                            id: unwrapped.id
+                        }).kind == Kind.Object) {
+                            const hf = findField({
+                                types: cur.types,
+                                type_id: unwrapped.id,
+                                name: seg
+                            })
+
+                            if (!hf.found) {
+                                cur.diagnostic = {
+                                    code: "name",
+                                    message: "unexpected object field",
+                                    start: cur.span.start,
+                                    end: cur.span.end
+                                }
+                            } else {
+                                cur.hint_cur = hf.type_id
+                            }
+                        } else {
+                            cur.hint_cur = null
+                        }
+                    }
+
+                    cur.pos += 1
+                }
+            }
+        }
+    })
+
+    if (walked.diagnostic.message != "") {
+        return {
+            expected: null,
+            diagnostic: walked.diagnostic
+        }
+    }
+
+    return {
+        expected: walked.hint_cur ?? walked.cur_type,
+        diagnostic: walked.diagnostic
+    }
+}

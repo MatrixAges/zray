@@ -162,3 +162,23 @@ test "zx-template: lexical interpolation errors retain absolute source positions
     try std.testing.expect(result.value == .diagnostic);
     try std.testing.expectEqual(std.mem.indexOfScalar(u8, source, '^').?, result.value.diagnostic.span.start);
 }
+
+test "zx-object-spread: dotted nested field updates retain path names" {
+    var result = try h.parseValid(
+        \\export type Input = { control: { phase: u64, depth: u64 }, a: { b: { c: u64 } } }
+        \\export type Output = Input
+        \\export default function (in: Input): Output {
+        \\  return { ...in, control.phase: 2, a.b.c: 99 }
+        \\}
+    );
+
+    defer result.deinit();
+
+    const fields = result.value.parsed.ast.body.?.statements[0].value.result.?.value.object;
+
+    try std.testing.expectEqual(@as(usize, 3), fields.len);
+    try std.testing.expect(fields[0].spread);
+    try std.testing.expect(!fields[1].spread);
+    try std.testing.expectEqualStrings("control.phase", fields[1].name.text);
+    try std.testing.expectEqualStrings("a.b.c", fields[2].name.text);
+}
