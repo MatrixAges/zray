@@ -195,7 +195,7 @@ const Mirror = struct {
     const seed = @import("output_seed.zig");
     const manifest_name = ".zxc-files";
     const stamp_name = @import("../../inputs/generation.zig").stamp_name;
-    const Sections = if (Ledger.available) std.meta.Child(@FieldType(std.meta.Child(Frame.Publication.entry.Input), "sections")) else Files;
+    const Sections = if (Ledger.available) std.meta.Child(@FieldType(std.meta.Child(@import("generated_bootstrap_mirror").Input), "sections")) else Files;
     const FileRows = @FieldType(Sections, "head");
 
     /// Publishes a generated tree while preserving unchanged files and their timestamps.
@@ -258,58 +258,53 @@ const Mirror = struct {
             defer scratch.deinit();
 
             const allocator = scratch.allocator();
-            const entry = Publication.entry;
-            const input: std.meta.Child(entry.Input) = .{ .sections = &self.files, .previous = previous, .manifest_path = manifest_name };
+            const entry = @import("generated_bootstrap_mirror");
 
-            var operation: Publication.Store = &.{
-                .step = .Write,
-                .folders = null,
-                .files = null,
-                .paths = &.{},
+            const input: std.meta.Child(entry.Input) = .{
+                .sections = &self.files,
+                .previous = previous,
+                .manifest_path = manifest_name,
+                .scanned_files = null,
             };
 
-            var effects: Publication = .{ .frame = self, .allocator = allocator, .store_0 = &operation };
+            const plan = entry.executeIn(allocator, &input) catch |err| return generationFailure(err);
 
-            entry.executeIn(allocator, &input, &effects) catch |err| return generationFailure(err);
-        }
-        const Publication = struct {
-            const entry = @import("generated_bootstrap_mirror");
-            const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
-            const Operation = std.meta.Child(Store);
-            frame: *Frame,
-            allocator: std.mem.Allocator,
-            store_0: *Store,
-            reply: Operation = undefined,
-            pub fn commit(self: *Publication, pending: entry.zx_pending) anyerror!void {
-                const operation = pending.store_0 orelse return;
-                const frame = self.frame;
+            try remove(self.io, self.directory, manifest_name);
 
-                self.store_0.* = operation;
+            const output: Writer = .{ .io = self.io, .directory = self.directory };
 
-                switch (operation.step) {
-                    .Write => {
-                        for (operation.folders orelse &.{}) |folder| try frame.directory.createDirPath(frame.io, folder);
+            if (plan.files.len != 0) {
+                for (plan.folders) |folder| try self.directory.createDirPath(self.io, folder);
 
-                        const files = operation.files.?;
-                        const output: Writer = .{ .io = frame.io, .directory = frame.directory };
+                if (plan.files.len == 1) {
+                    try output.write(plan.files[0].path, plan.files[0].source);
+                } else {
+                    const arenas = try parallel.Arenas.init(self.io, allocator, plan.files.len);
 
-                        if (files.len == 1) return output.write(files[0].path, files[0].source);
+                    defer arenas.deinit();
 
-                        const arenas = try parallel.Arenas.init(frame.io, self.allocator, files.len);
-
-                        defer arenas.deinit();
-
-                        try parallel.each(arenas, files.len, &Writing{ .files = files, .output = output });
-                    },
-                    .List => {
-                        self.reply = operation.*;
-                        self.reply.paths = try frame.listFiles(self.allocator);
-                        self.store_0.* = &self.reply;
-                    },
-                    .Remove => for (operation.paths) |path| try remove(frame.io, frame.directory, path),
+                    try parallel.each(arenas, plan.files.len, &Writing{ .files = plan.files, .output = output });
                 }
             }
-        };
+
+            const remove_paths = if (plan.needs_scan) blk: {
+                const listed = try self.listFiles(allocator);
+
+                const scan_input: std.meta.Child(entry.Input) = .{
+                    .sections = &self.files,
+                    .previous = previous,
+                    .manifest_path = manifest_name,
+                    .scanned_files = listed,
+                };
+
+                const trimmed = entry.executeIn(allocator, &scan_input) catch |err| return generationFailure(err);
+
+                break :blk trimmed.remove_paths;
+            } else plan.remove_paths;
+
+            for (remove_paths) |path| try remove(self.io, self.directory, path);
+            try output.write(plan.manifest.path, plan.manifest.source);
+        }
         fn listFiles(self: *const Frame, allocator: std.mem.Allocator) ![]const []const u8 {
             var walker = try self.directory.walk(allocator);
 
@@ -404,6 +399,7 @@ const Mirror = struct {
             try self.directory.writeFile(self.io, .{ .sub_path = manifest_name, .data = manifest });
         }
     };
+
     fn generationFailure(err: anyerror) anyerror {
         return switch (err) {
             error.IntegerOverflow, error.Overflow => error.OutOfMemory,
@@ -419,7 +415,7 @@ const Mirror = struct {
         }
     };
     const Writing = struct {
-        files: if (Ledger.available) @typeInfo(@FieldType(Frame.Publication.Operation, "files")).optional.child else void,
+        files: if (Ledger.available) @FieldType(std.meta.Child(@import("generated_bootstrap_mirror").Output), "files") else void,
         output: Writer,
         fn step(self: *const Writing, _: std.mem.Allocator, row: usize) !void {
             const file = self.files[row];

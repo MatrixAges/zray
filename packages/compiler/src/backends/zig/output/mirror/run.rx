@@ -1,26 +1,39 @@
 <Module>
     <Type from="model" as="Mirror" />
 
-    <Args in={Mirror.Input} out={void} />
+    <Args in={Mirror.Input} out={Mirror.Plan} />
 
-    <Store from="operation" as="mirror" />
+    <If on={$in.scanned_files != null}>
+        <Call fn="hash" in={$in.sections} />
+
+        <Call
+            module="trim"
+            in={{
+                prune: Mirror.Prune.Directory,
+                files: $in.scanned_files,
+                paths: $ctx.hash.paths
+            }}
+        />
+
+        <Return
+            value={{
+                needs_scan: false,
+                folders: [],
+                files: [],
+                remove_paths: $ctx.trim,
+                manifest: {
+                    path: $in.manifest_path,
+                    source: ""
+                }
+            }}
+        />
+    </If>
 
     <Call module="recorded" in={$in.previous} />
 
-    <Call
-        fn="submit"
-        in={{
-            step: Mirror.Step.Remove,
-            paths: [$in.manifest_path]
-        }}
-        setter={[$store.mirror.operation]}
-    />
-
     <Call fn="hash" in={$in.sections} />
 
-    <Call
-        fn="../../../../genz/analysis/host/manifest/write"
-    />
+    <Call fn="../../../../genz/analysis/host/manifest/write" />
 
     <Call
         fn="compare"
@@ -32,25 +45,13 @@
 
     <Call module="../plan" />
 
-    <If on={$ctx.plan.changed.length != 0}>
-        <Call
-            fn="write_work"
-            in={[
-                $in.sections,
-                $ctx.plan.changed
-            ]}
-        />
-
-        <Call
-            fn="submit"
-            in={{
-                step: Mirror.Step.Write,
-                folders: $ctx.write_work.folders,
-                files: $ctx.write_work.files
-            }}
-            setter={[$store.mirror.operation]}
-        />
-    </If>
+    <Call
+        fn="write_work"
+        in={[
+            $in.sections,
+            $ctx.plan.changed
+        ]}
+    />
 
     <Call
         fn="prune"
@@ -60,42 +61,55 @@
         }}
     />
 
-    <If on={$ctx.prune != Mirror.Prune.None}>
-        <Call
-            module="inventory"
-            in={{
-                prune: $ctx.prune,
-                files: $ctx.compare.previous_paths
+    <If on={$ctx.prune == Mirror.Prune.Directory}>
+        <Return
+            value={{
+                needs_scan: true,
+                folders: $ctx.write_work.folders,
+                files: $ctx.write_work.files,
+                remove_paths: [],
+                manifest: {
+                    path: $in.manifest_path,
+                    source: $ctx.write
+                }
             }}
         />
+    </If>
 
+    <If on={$ctx.prune == Mirror.Prune.Manifest}>
         <Call
             module="trim"
             in={{
-                ...$ctx.inventory,
+                prune: $ctx.prune,
+                files: $ctx.compare.previous_paths,
                 paths: $ctx.hash.paths
             }}
         />
 
-        <Call
-            fn="submit"
-            in={{
-                step: Mirror.Step.Remove,
-                paths: $ctx.trim
+        <Return
+            value={{
+                needs_scan: false,
+                folders: $ctx.write_work.folders,
+                files: $ctx.write_work.files,
+                remove_paths: $ctx.trim,
+                manifest: {
+                    path: $in.manifest_path,
+                    source: $ctx.write
+                }
             }}
-            setter={[$store.mirror.operation]}
         />
     </If>
 
-    <Call
-        fn="submit"
-        in={{
-            step: Mirror.Step.Write,
-            files: [{
+    <Return
+        value={{
+            needs_scan: false,
+            folders: $ctx.write_work.folders,
+            files: $ctx.write_work.files,
+            remove_paths: [],
+            manifest: {
                 path: $in.manifest_path,
                 source: $ctx.write
-            }]
+            }
         }}
-        setter={[$store.mirror.operation]}
     />
 </Module>

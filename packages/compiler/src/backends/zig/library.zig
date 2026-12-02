@@ -574,6 +574,7 @@ pub const Gateway = struct {
             .listen = options.listen,
             .max_header_bytes = options.max_header_bytes,
             .max_body_bytes = options.max_body_bytes,
+            .views = null,
         };
 
         const emitted = if (library) |value|
@@ -664,48 +665,39 @@ pub const Gateway = struct {
 
         return render(temporary, input);
     }
-    fn render(temporary: std.mem.Allocator, input: *const Request) std.mem.Allocator.Error!rule.Output {
-        var exchange: Views.Store = &.{ .requested = null, .views = null };
-        var views: Views = .{ .temporary = temporary, .store_0 = &exchange };
 
-        return rule.executeIn(temporary, input, &views) catch |err| switch (@as(anyerror, err)) {
+    fn render(temporary: std.mem.Allocator, input: *const Request) std.mem.Allocator.Error!rule.Output {
+        const first = rule.executeIn(temporary, input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => @panic("invalid Gateway entry AST"),
+        };
+
+        const columns = first.requested orelse return first;
+        const state = generating.zx.state;
+        const ViewsType = std.meta.Child(@typeInfo(@FieldType(Request, "views")).optional.child);
+        const Objects = std.meta.Child(@FieldType(ViewsType, "objects"));
+        var objects = state.ObjectColumns.fromBindings(columns.modules, columns.writable, columns.independent);
+        const view = objects.bind(Objects);
+        const fallback = if (comptime state.generated) null else try state.renderStorage(temporary, try modules.state.createObjects(temporary, columns.modules, columns.writable, columns.independent));
+        const views_val: ViewsType = .{ .objects = &view, .state = fallback };
+        var next_input = input.*;
+
+        next_input.views = &views_val;
+
+        return rule.executeIn(temporary, &next_input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
             else => @panic("invalid Gateway entry AST"),
         };
     }
-    const Views = struct {
-        const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-        const Exchange = std.meta.Child(Store);
-        const Reply = std.meta.Child(@typeInfo(@FieldType(Exchange, "views")).optional.child);
-        const Objects = std.meta.Child(@FieldType(Reply, "objects"));
-        const state = generating.zx.state;
-        temporary: std.mem.Allocator,
-        store_0: *Store,
-        exchange: Exchange = undefined,
-        reply: Reply = undefined,
-        objects: state.ObjectColumns = undefined,
-        view: Objects = undefined,
-        pub fn commit(self: *Views, pending: rule.zx_pending) std.mem.Allocator.Error!void {
-            const columns = (pending.store_0 orelse return).requested.?;
-
-            self.objects = state.ObjectColumns.fromBindings(columns.modules, columns.writable, columns.independent);
-            self.view = self.objects.bind(Objects);
-            const fallback = if (comptime state.generated) null else try state.renderStorage(self.temporary, try modules.state.createObjects(self.temporary, columns.modules, columns.writable, columns.independent));
-            self.reply = .{ .objects = &self.view, .state = fallback };
-            self.exchange = .{ .requested = null, .views = &self.reply };
-            self.store_0.* = &self.exchange;
-        }
-    };
 };
 
 pub const store_initializers = struct {
     const names = @import("genz").zx.names;
     const workflow = @import("generated_application_initializer_workflow");
-    const Input = std.meta.Child(workflow.Input);
+    const StepInput = std.meta.Child(workflow.Input);
+    const Input = std.meta.Child(@FieldType(StepInput, "input"));
     const Plan = std.meta.Child(@FieldType(Input, "plan"));
-    const Store = std.meta.Child(@FieldType(workflow.zx_pending, "store_0"));
-    const Publication = std.meta.Child(Store);
-    const Candidate = std.meta.Child(@typeInfo(@FieldType(Publication, "candidate")).optional.child);
+    const Candidate = std.meta.Child(@typeInfo(@FieldType(StepInput, "candidate")).optional.child);
     pub const Initializer = frontend.project.SourceStoreInitializer;
     pub const Options = struct {
         analysis: *const frontend.AnalysisResult,
@@ -745,11 +737,26 @@ pub const store_initializers = struct {
             .types = application.stores.types,
         };
 
-        var publication: Store = &.{ .request = null, .row = null, .candidate = null };
+        var cursor: @FieldType(StepInput, "cursor") = null;
 
-        frame.store_0 = &publication;
+        while (true) {
+            const step_input: StepInput = .{
+                .input = &input,
+                .cursor = cursor,
+                .candidate = if (frame.candidate) |*value| value else null,
+            };
 
-        try check(workflow.executeIn(buffered.allocator(), &input, &frame) catch |err| return failure(err));
+            const step = workflow.executeIn(buffered.allocator(), &step_input) catch |err| return failure(err);
+
+            if (step.emit_row) |row| try frame.emit(@intCast(row), frame.current);
+            try check(step.status);
+
+            const request = step.request orelse break;
+
+            frame.current = frame.source(request, &frame.linked_source);
+            frame.candidate = try frame.describe(frame.current);
+            cursor = step.cursor;
+        }
 
         bundle.modules = frame.files;
         bundle.store_initializers = frame.entries;
@@ -766,25 +773,9 @@ pub const store_initializers = struct {
         entries: []modules.StoreInitializer = undefined,
         keys: zx.memory.TextColumn = undefined,
         plan: Plan = undefined,
-        store_0: *Store = undefined,
-        reply: Publication = undefined,
         candidate: ?Candidate = null,
         linked_source: Initializer = undefined,
         current: Initializer.Borrowed = undefined,
-        pub fn commit(self: *Application, pending: workflow.zx_pending) store_initializers.Error!void {
-            const publication = pending.store_0 orelse return;
-
-            if (publication.request) |request| {
-                self.current = self.source(request, &self.linked_source);
-                self.candidate = try self.describe(self.current);
-                self.reply = .{ .request = null, .row = null, .candidate = if (self.candidate) |*value| value else null };
-                self.store_0.* = &self.reply;
-            } else {
-                try self.emit(publication.row.?, self.current);
-
-                self.store_0.* = publication;
-            }
-        }
         fn prepare(self: *@This()) (names.Error || error{InvalidInitializer})!void {
             const options = self.options;
             const backing = self.name_workspace.child_allocator;
@@ -808,7 +799,6 @@ pub const store_initializers = struct {
                 .keys = @ptrCast(&self.keys),
             };
         }
-
         fn source(self: *const Application, request: anytype, linked_source: *Initializer) Initializer.Borrowed {
             const index: usize = @intCast(request.index);
 

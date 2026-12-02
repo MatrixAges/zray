@@ -5,23 +5,24 @@
 
     <Args in={Rendering.Input} out={Gateway.Output} />
 
-    <Store from="operation" as="operation" />
-
     <Call fn="render_inputs" in={$in} />
 
-    <Call
-        fn="submit"
-        in={$ctx.render_inputs.columns}
-        setter={[$store.operation.current]}
-    />
+    <If on={$in[0].views == null}>
+        <Return
+            value={{
+                status: Bindings.Status.Valid,
+                invalid_route: false,
+                requested: $ctx.render_inputs.columns
+            }}
+        />
+    </If>
 
     <Call
         fn="open"
         in={[
             $in[0],
             $in[1],
-            $ctx.render_inputs,
-            $store.operation.current
+            $ctx.render_inputs
         ]}
     />
 
@@ -33,12 +34,12 @@
     />
 
     <If on={$ctx.build != null}>
-        <Call module="state" in={$ctx.open.views.views} />
+        <Call module="state" in={$in[0].views} />
 
         <If on={$ctx.state != null}>
             <Call
                 module="../../../../genz/analysis/gateway/output/render"
-                in={$ctx.open.entry}
+                in={$ctx.open}
             />
 
             <If on={$ctx.render.batch != null}>

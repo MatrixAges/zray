@@ -1,19 +1,75 @@
 <Module>
     <Type from="model" as="Application" />
 
-    <Args in={Application.Input} out={Application.Status} />
+    <Args in={Application.StepInput} out={Application.StepOutput} />
 
-    <Call fn="start_application" in={$in} />
+    <If on={$in.cursor != null}>
+        <Call
+            fn="admit"
+            in={[
+                $in.cursor,
+                $in.candidate
+            ]}
+        />
 
-    <Loop on={$in.row < $in.plan.count && $in.status == Application.Status.Ready}>
-        <Call module="application_next" />
-    </Loop>
+        <If on={$ctx.admit.status != Application.Status.Ready}>
+            <Return
+                value={{
+                    status: $ctx.admit.status
+                }}
+            />
+        </If>
 
-    <If on={$ctx.application_next.status != Application.Status.Ready}>
-        <Return value={$ctx.application_next.status} />
+        <Call
+            fn="advance_application"
+            in={[
+                $in.cursor,
+                $ctx.admit
+            ]}
+        />
+
+        <If on={$ctx.advance_application.row < $ctx.advance_application.plan.count}>
+            <Call fn="select" in={$ctx.advance_application} />
+
+            <Return
+                value={{
+                    cursor: $ctx.advance_application,
+                    emit_row: $ctx.advance_application.row - 1,
+                    request: $ctx.select,
+                    status: Application.Status.Ready
+                }}
+            />
+        </If>
+
+        <Call fn="coverage" in={$ctx.advance_application} />
+
+        <Return
+            value={{
+                emit_row: $ctx.advance_application.row - 1,
+                status: $ctx.coverage
+            }}
+        />
     </If>
 
-    <Call fn="coverage" in={$ctx.application_next} />
+    <Call fn="start_application" in={$in.input} />
 
-    <Return value={$ctx.coverage} />
+    <If on={$ctx.start_application.row < $ctx.start_application.plan.count}>
+        <Call fn="select" in={$ctx.start_application} />
+
+        <Return
+            value={{
+                cursor: $ctx.start_application,
+                request: $ctx.select,
+                status: Application.Status.Ready
+            }}
+        />
+    </If>
+
+    <Call fn="coverage" in={$ctx.start_application} />
+
+    <Return
+        value={{
+            status: $ctx.coverage
+        }}
+    />
 </Module>

@@ -10,7 +10,8 @@ export enum Prune {
 export type Input = {
     sections: Sections,
     previous?: string,
-    manifest_path: string
+    manifest_path: string,
+    scanned_files?: string[]
 }
 
 export type Manifest = {
@@ -31,15 +32,10 @@ export type Trimming = Inventory & {
     paths: string[]
 }
 
-export enum Step {
-    Write,
-    List,
-    Remove
-}
-
-export type Operation = {
-    step: Step,
-    folders?: u8[][],
-    files?: File[],
-    paths: string[],
+export type Plan = {
+    needs_scan: bool,
+    folders: u8[][],
+    files: File[],
+    remove_paths: string[],
+    manifest: File
 }

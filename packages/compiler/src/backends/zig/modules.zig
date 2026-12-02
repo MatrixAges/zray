@@ -499,6 +499,8 @@ pub const Sources = struct {
         defer for (arenas) |*arena| arena.deinit();
 
         if (comptime generated) {
+            if (count == 0) return sources;
+
             var frame: Frame = .{
                 .owned = owned,
                 .temporary = temporary,
@@ -509,22 +511,69 @@ pub const Sources = struct {
 
             errdefer frame.release();
 
-            const input: std.meta.Child(Workflow.entry.Input) = .{ .count = count, .cached = jobs.batch.cache != null };
-
-            var operation: Workflow.Store = &.{
-                .step = .Fetch,
-                .record = null,
-                .lookup = null,
-                .generation = null,
-                .publication = null,
-                .packing = null,
-            };
-
-            var workflow: Workflow = .{ .frame = &frame, .store_0 = &operation };
             var buffer: [1024]u8 = undefined;
             var buffered = std.heap.BufferFirstAllocator.init(&buffer, temporary);
+            var pending: ?[]const u64 = null;
 
-            Workflow.entry.executeIn(buffered.allocator(), &input, &workflow) catch |err| return generationError(err);
+            if (jobs.batch.cache != null) {
+                try frame.fetch();
+
+                const cached = &frame.cached.?;
+                const cache_sources = zx.memory.borrowReadColumn(?[]u8, "source", cached.fetched);
+                const kinds = zx.memory.borrowReadColumn(Cache.Fetched.Kind, "kind", cached.fetched);
+
+                const disk: Workflow.Disk = .{
+                    .kinds = zx.columns.pointer(@FieldType(Workflow.Disk, "kinds"), @as(*const @TypeOf(kinds), &kinds)),
+                    .stored = @backingInt(Cache.Fetched.Kind.stored),
+                    .invalid = @backingInt(Cache.Fetched.Kind.invalid),
+                    .failed = @backingInt(Cache.Fetched.Kind.failed),
+                    .writer_active = cached.cache.writer != null,
+                };
+
+                const lookup: Workflow.Lookup = .{
+                    .count = cached.fetched.len,
+                    .limit = std.math.maxInt(usize),
+                    .sources = zx.columns.pointer(@FieldType(Workflow.Lookup, "sources"), @as(*const @TypeOf(cache_sources), &cache_sources)),
+                    .disk = if (cached.cache.storage != null) &disk else null,
+                };
+
+                const res = Workflow.entry.executeIn(buffered.allocator(), &.{
+                    .lookup = &lookup,
+                    .publication = null,
+                }) catch |err| return generationError(err);
+
+                const hit = res.cached.?;
+
+                if (hit.reused.sources.len != 0) try frame.copy(hit.reused.*);
+                try frame.record(hit.record);
+
+                pending = hit.pending;
+            }
+
+            if (pending == null or pending.?.len != 0) {
+                const gen_count = if (pending) |positions| positions.len else count;
+
+                try frame.generate(gen_count, pending);
+
+                const pub_sources = zx.memory.borrowReadColumn(?[]const u8, "source", frame.results);
+
+                const publication: Workflow.Published = .{
+                    .items = zx.columns.pointer(@FieldType(Workflow.Published, "items"), @as(*const zx.memory.ReadColumn, &pub_sources)),
+                    .count = frame.results.len,
+                    .limit = std.math.maxInt(usize),
+                    .positions = pending,
+                    .reused = null,
+                };
+
+                const res = Workflow.entry.executeIn(buffered.allocator(), &.{
+                    .lookup = null,
+                    .publication = &publication,
+                }) catch |err| return generationError(err);
+
+                try frame.copy(res.packing.?.*);
+
+                if (pending) |positions| try frame.commit(positions);
+            }
 
             return sources;
         }
@@ -667,81 +716,12 @@ pub const Sources = struct {
     };
     const Workflow = struct {
         const entry = @import("generated_run_function_sources");
-        const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
-        const Operation = std.meta.Child(Store);
-        const Packed = @typeInfo(@FieldType(Operation, "packing")).optional.child;
-        const Published = std.meta.Child(@typeInfo(@FieldType(Operation, "publication")).optional.child);
-        const Lookup = std.meta.Child(@typeInfo(@FieldType(Operation, "lookup")).optional.child);
+        const Input = std.meta.Child(entry.Input);
+        const Output = std.meta.Child(entry.Output);
+        const Packed = std.meta.Child(@typeInfo(@FieldType(Output, "packing")).optional.child);
+        const Published = std.meta.Child(@typeInfo(@FieldType(Input, "publication")).optional.child);
+        const Lookup = std.meta.Child(@typeInfo(@FieldType(Input, "lookup")).optional.child);
         const Disk = std.meta.Child(@typeInfo(@FieldType(Lookup, "disk")).optional.child);
-        frame: *Frame,
-        store_0: *Store,
-        sources: zx.memory.ReadColumn = undefined,
-        kinds: zx.memory.ReadColumn = undefined,
-        disk: Disk = undefined,
-        lookup: Lookup = undefined,
-        publication: Published = undefined,
-        reply: Operation = undefined,
-        pub fn commit(self: *Workflow, pending: entry.zx_pending) generating.Error!void {
-            const operation = pending.store_0 orelse return;
-            const frame = self.frame;
-
-            self.store_0.* = operation;
-
-            switch (operation.step) {
-                .Fetch => {
-                    try frame.fetch();
-
-                    self.bindLookup();
-
-                    self.reply = operation.*;
-                    self.reply.lookup = &self.lookup;
-                    self.store_0.* = &self.reply;
-                },
-                .Copy => try frame.copy(operation.packing.?),
-                .Record => try frame.record(operation.record.?),
-                .Generate => {
-                    const generation = operation.generation.?;
-
-                    try frame.generate(@intCast(generation.count), generation.positions);
-
-                    self.sources = zx.memory.borrowReadColumn(?[]const u8, "source", frame.results);
-
-                    self.publication = .{
-                        .items = zx.columns.pointer(@FieldType(Published, "items"), @as(*const zx.memory.ReadColumn, &self.sources)),
-                        .count = frame.results.len,
-                        .limit = std.math.maxInt(usize),
-                        .positions = generation.positions,
-                        .reused = null,
-                    };
-
-                    self.reply = operation.*;
-                    self.reply.publication = &self.publication;
-                    self.store_0.* = &self.reply;
-                },
-                .Commit => try frame.commit(operation.generation.?.positions.?),
-            }
-        }
-        fn bindLookup(self: *Workflow) void {
-            const cached = &self.frame.cached.?;
-
-            self.sources = zx.memory.borrowReadColumn(?[]u8, "source", cached.fetched);
-            self.kinds = zx.memory.borrowReadColumn(Cache.Fetched.Kind, "kind", cached.fetched);
-
-            self.disk = .{
-                .kinds = zx.columns.pointer(@FieldType(Disk, "kinds"), @as(*const @TypeOf(self.kinds), &self.kinds)),
-                .stored = @backingInt(Cache.Fetched.Kind.stored),
-                .invalid = @backingInt(Cache.Fetched.Kind.invalid),
-                .failed = @backingInt(Cache.Fetched.Kind.failed),
-                .writer_active = cached.cache.writer != null,
-            };
-
-            self.lookup = .{
-                .count = cached.fetched.len,
-                .limit = std.math.maxInt(usize),
-                .sources = zx.columns.pointer(@FieldType(Lookup, "sources"), @as(*const @TypeOf(self.sources), &self.sources)),
-                .disk = if (cached.cache.storage != null) &self.disk else null,
-            };
-        }
     };
 
     fn generationError(err: anyerror) generating.Error {

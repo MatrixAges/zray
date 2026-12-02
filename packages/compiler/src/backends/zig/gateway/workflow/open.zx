@@ -2,47 +2,41 @@ import memory from "memory"
 
 import type { Input as Entry } from "../../../../genz/analysis/gateway/entry/model"
 import type { Output as Binding, ServiceColumns as Bound } from "../bindings/model"
-import type { Exchange, Input as Gateway } from "./model"
+import type { Input as Gateway } from "./model"
 import type { Output as Rendering } from "./render_inputs"
 
-export type Input = [Gateway, Binding?, Rendering, Exchange]
+export type Input = [Gateway, Binding?, Rendering]
 
-export type Output = {
-    entry: Entry,
-    views: Exchange
-}
+export type Output = Entry
 
 export default function (in: Input): Output {
-    const [input, binding, rendering, views] = in
+    const [input, binding, rendering] = in
 
     const bound: Bound? = binding == null ? null : binding.bound
 
     return {
-        views,
-        entry: {
-            ...input.pick([
-                "routes",
-                "listen",
-                "max_header_bytes",
-                "max_body_bytes"
-            ]),
-            services: [],
-            service_modules: memory.borrowStringRange(
-                rendering.application_imports,
-                1,
-                rendering.application_imports.length - 1
-            ),
-            bound: match {
-                bound == null => null,
-                _ => {
-                    ...bound.omit([
-                        "indices",
-                        "writable"
-                    ]),
-                    slots: {
-                        indices: bound.indices,
-                        writable: bound.writable
-                    }
+        ...input.pick([
+            "routes",
+            "listen",
+            "max_header_bytes",
+            "max_body_bytes"
+        ]),
+        services: [],
+        service_modules: memory.borrowStringRange(
+            rendering.application_imports,
+            1,
+            rendering.application_imports.length - 1
+        ),
+        bound: match {
+            bound == null => null,
+            _ => {
+                ...bound.omit([
+                    "indices",
+                    "writable"
+                ]),
+                slots: {
+                    indices: bound.indices,
+                    writable: bound.writable
                 }
             }
         }

@@ -2,14 +2,13 @@ import probe from "../index_slots/probe"
 import compatible from "../validation/names"
 import { Status } from "./model"
 
-import type { Admission as Output, Cursor, Publication } from "./model"
+import type { Admission as Output, Candidate, Cursor } from "./model"
 
-export type Input = [Cursor, Publication]
+export type Input = [Cursor, Candidate?]
 
 export default function (in: Input): Output {
-    const [cursor, publication] = in
+    const [cursor, candidate] = in
     const { plan, buckets } = cursor
-    const { candidate } = publication
 
     if (candidate == null || !compatible({
         actual: candidate.names,

@@ -8,7 +8,8 @@ export type Input = {
     routes: Route[],
     listen: string,
     max_header_bytes: u32,
-    max_body_bytes: u32
+    max_body_bytes: u32,
+    views?: Views
 }
 
 export type Columns = {
@@ -20,11 +21,6 @@ export type Columns = {
 export type Views = {
     objects: Objects,
     state?: u8[]
-}
-
-export type Exchange = {
-    requested?: Columns,
-    views?: Views
 }
 
 export type File = {
@@ -42,5 +38,6 @@ export type Files = {
 export type Output = {
     status: Status,
     invalid_route: bool,
+    requested?: Columns,
     files?: Files
 }
