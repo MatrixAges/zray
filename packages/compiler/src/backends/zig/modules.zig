@@ -53,7 +53,11 @@ pub fn createCached(allocator: std.mem.Allocator, analysis: *const Analysis, cac
     errdefer arena.deinit();
 
     const owned = arena.allocator();
-    const program = try @import("genz").zx.prepareWithWorkspace(owned, allocator, analysis.value.ir);
+    var prepared_arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer prepared_arena.deinit();
+
+    const program = try @import("genz").zx.prepareWithWorkspace(prepared_arena.allocator(), allocator, analysis.value.ir);
 
     var batch = batch: {
         var facts = try generating.Analysis.create(allocator, program);

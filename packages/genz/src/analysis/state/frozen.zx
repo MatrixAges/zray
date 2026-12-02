@@ -6,7 +6,8 @@ import type { Table } from "core/type_table/model"
 export type Input = {
     types: Table,
     boxed: bool[],
-    built: bool[]
+    built: bool[],
+    small: bool[]
 }
 
 export type Output = bool[]
@@ -16,19 +17,18 @@ export default function (in: Input): Output {
         types: in.types,
         boxed: in.boxed,
         built: in.built,
+        small: in.small,
         index: 0
     }, {
         while: current => current.index < current.types.kinds.length,
         next: current => {
             const target = kind(current.types.kinds[current.index])
+            const unboxed_object =
+                target == Kind.Object && !current.boxed[current.index]
+            const keep_inline =
+                current.built[current.index] || current.small[current.index]
 
-            const condition = (
-                - target == Kind.Object
-                - and !current.boxed[current.index]
-                - and !current.built[current.index]
-            )
-
-            if (condition) {
+            if (unboxed_object && !keep_inline) {
                 current.boxed = current.boxed.with(current.index, true)
             }
 

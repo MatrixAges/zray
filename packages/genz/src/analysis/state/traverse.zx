@@ -10,6 +10,7 @@ import type { Table } from "core/type_table/model"
 export type Input = {
     types: Table,
     boxed: bool[],
+    small: bool[],
     seen: u64[],
     generation: u64,
     root: u32
@@ -34,6 +35,7 @@ export default function (in: Input): Output {
 
     const condition = (
         - in.boxed[root]
+        - or in.small[root]
         - or (
             valid_target
         )
@@ -51,6 +53,7 @@ export default function (in: Input): Output {
     const result = loop({
         types: in.types,
         boxed: in.boxed,
+        small: in.small,
         seen: in.seen,
         generation: in.generation,
         stack
@@ -63,7 +66,7 @@ export default function (in: Input): Output {
 
             current.stack = current.stack.pop()[0]
 
-            if (!current.boxed[index]) {
+            if (!current.boxed[index] && !current.small[index]) {
                 const aggregate = target == Kind.Object || target == Kind.Tuple
 
                 if (aggregate && current.seen[index] == current.generation) {

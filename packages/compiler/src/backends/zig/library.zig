@@ -82,7 +82,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
     const owned = arena.allocator();
     const workspace = publication_arena.allocator();
-    const program = try @import("genz").zx.prepareWithWorkspace(owned, allocator, library.program);
+    const program = try @import("genz").zx.prepareWithWorkspace(workspace, allocator, library.program);
     const publication = try planPublication(workspace, library.exports, program.functions.count(), program.type_only);
     const keeps_memo = if (cache) |store| store.keeps_memo else false;
     var loaded = if (keeps_memo) null else try Cache.loadMemo(cache, allocator);

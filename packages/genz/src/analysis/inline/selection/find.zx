@@ -54,8 +54,11 @@ export default function (in: Input): Output {
                         const single_use =
                             in.call_counts[callee] == 1 &&
                             callee_cost <= single_use_inline_budget
+                        const small_caller =
+                            callee_cost <= small_inline_budget &&
+                            table.kinds.length <= 256
 
-                        if (callee_cost <= small_inline_budget || single_use) {
+                        if (small_caller || single_use) {
                             current.calls = current.calls.push(call_id)[0]
                         }
                     }

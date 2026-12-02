@@ -1,0 +1,172 @@
+import integers from "std:integer"
+import { scalar_string, scalar_void } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import closure from "../types/closure"
+
+import type { Boundaries, Program } from "../model"
+
+export type Input = {
+    program: Program,
+    boundaries: Boundaries,
+    local: bool[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const types = in.program.types
+    const empty_small: bool[] = []
+    const empty_words: u64[] = []
+
+    const sized = loop({
+        types,
+        small: empty_small,
+        words: empty_words,
+        index: 0
+    }, {
+        while: current => current.index < current.types.kinds.length,
+        next: current => {
+            const target = kind(current.types.kinds[current.index])
+            const first_raw = current.types.first[current.index]
+            const first = integers.widen(first_raw)
+            const count = integers.widen(current.types.second[current.index])
+
+            if (target == Kind.Scalar) {
+                const width: u64 = match {
+                    first_raw == scalar_void => 0,
+                    first_raw == scalar_string => 2,
+                    _ => 1
+                }
+
+                current.small = current.small.push(true)[0]
+                current.words = current.words.push(width)[0]
+            } else if (
+                target == Kind.Enumeration || target == Kind.ErrorSet
+            ) {
+                current.small = current.small.push(true)[0]
+                current.words = current.words.push(1)[0]
+            } else if (target == Kind.Optional) {
+                const ok =
+                    current.small[first] && current.words[first] <= 3
+                const width = ok ? current.words[first] + 1 : 0
+
+                current.small = current.small.push(ok)[0]
+                current.words = current.words.push(width)[0]
+            } else if (target == Kind.Object || target == Kind.Tuple) {
+                const fields = loop({
+                    types: current.types,
+                    small: current.small,
+                    words: current.words,
+                    object: target == Kind.Object,
+                    pos: first,
+                    end: first + count,
+                    sum: 0,
+                    ok: true
+                }, {
+                    while: state => state.ok && state.pos < state.end,
+                    next: state => {
+                        const child_id = match {
+                            state.object => state.types.field_types[state.pos],
+                            _ => state.types.children[state.pos]
+                        }
+                        const child = integers.widen(child_id)
+
+                        if (!state.small[child]) {
+                            state.ok = false
+                        } else {
+                            const next_sum = state.sum + state.words[child]
+
+                            if (next_sum > 4) {
+                                state.ok = false
+                            } else {
+                                state.sum = next_sum
+                            }
+                        }
+
+                        state.pos += 1
+                    }
+                })
+
+                current.small = current.small.push(fields.ok)[0]
+                current.words =
+                    current.words.push(fields.ok ? fields.sum : 0)[0]
+            } else {
+                current.small = current.small.push(false)[0]
+                current.words = current.words.push(0)[0]
+            }
+
+            current.index += 1
+        },
+        return: state => state.small
+    })
+
+    const initial_roots: u32[] = [
+        in.boundaries.input_type,
+        in.boundaries.output_type
+    ]
+
+    const exported_roots = loop({
+        functions: in.program.functions,
+        exported: in.boundaries.exported,
+        roots: initial_roots,
+        pos: 0
+    }, {
+        while: state => state.pos < state.exported.length,
+        next: state => {
+            const fn_idx = integers.widen(state.exported[state.pos])
+
+            state.roots = state.roots.concat([
+                state.functions.input_types[fn_idx],
+                state.functions.output_types[fn_idx]
+            ])[0]
+            state.pos += 1
+        },
+        return: state => state.roots
+    })
+
+    const roots = loop({
+        functions: in.program.functions,
+        local: in.local,
+        roots: exported_roots,
+        index: 0
+    }, {
+        while: state => state.index < state.functions.output_types.length,
+        next: state => {
+            const idx = state.index
+            const native_modules = state.functions.native_modules
+
+            if (!state.local[idx] || native_modules[idx] != null) {
+                state.roots = state.roots.concat([
+                    state.functions.input_types[idx],
+                    state.functions.output_types[idx]
+                ])[0]
+            }
+
+            state.index += 1
+        },
+        return: state => state.roots
+    })
+
+    const boundary = closure({
+        types,
+        boxed: types.kinds.map(value => false)[0],
+        roots
+    })
+
+    return loop({
+        small: sized,
+        boundary,
+        index: 0
+    }, {
+        while: state => state.index < state.small.length,
+        next: state => {
+            if (state.boundary[state.index] && state.small[state.index]) {
+                state.small = state.small.with(state.index, false)
+            }
+            state.index += 1
+        },
+        return: state => state.small
+    })
+}

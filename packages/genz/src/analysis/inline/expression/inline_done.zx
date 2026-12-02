@@ -4,6 +4,7 @@ import bind from "../bind"
 import bodyExpressions from "../body/expressions"
 import fail from "../fail"
 import memo from "../memo"
+import applySroa from "../sroa/apply"
 
 import type { Inline, Step } from "../model"
 
@@ -30,14 +31,42 @@ export default function (in: Input): Output {
         stack: state.stack.pop()[0].pop()[0]
     }
 
+    const symbol = integers.narrow(state.mappings.offsets[in.frame.a])
+    const type_id = table.types[in.frame.id]
+    const span_start = table.span_start[in.frame.id]
+    const span_end = table.span_end[in.frame.id]
+
+    const sroa = applySroa({
+        state: popped,
+        start: in.frame.b,
+        symbol,
+        argument,
+        returned,
+        type_id,
+        span_start,
+        span_end
+    })
+
+    if (sroa.applied) {
+        return memo({
+            state: {
+                ...sroa.state,
+                depth: sroa.state.depth - 1
+            },
+            mapping: in.frame.mapping,
+            id: in.frame.id,
+            value: integers.widen(sroa.id)
+        })
+    }
+
     const bound = bind({
         state: popped,
-        symbol: integers.narrow(state.mappings.offsets[in.frame.a]),
+        symbol,
         value: integers.narrow(argument),
         result: integers.narrow(returned),
-        type_id: table.types[in.frame.id],
-        span_start: table.span_start[in.frame.id],
-        span_end: table.span_end[in.frame.id]
+        type_id,
+        span_start,
+        span_end
     })
 
     return memo({

@@ -1,0 +1,237 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import children from "../../ir/children"
+
+import type { Inline } from "../model"
+
+export type Input = {
+    state: Inline,
+    start: u64,
+    argument: u64,
+    returned: u64,
+    symbol: u32
+}
+
+export type Output = {
+    eligible: bool,
+    matches: u64[],
+    slots: u64[],
+    used: bool[]
+}
+
+export default function (in: Input): Output {
+    const tables = in.state.tables
+    const exprs = tables.expressions
+    const empty_u64: u64[] = []
+    const empty_bool: bool[] = []
+
+    const fail: Output = {
+        eligible: false,
+        matches: empty_u64,
+        slots: empty_u64,
+        used: empty_bool
+    }
+
+    if (exprs.kinds[in.argument] != ExpressionKind.Object) {
+        return fail
+    }
+
+    const arg_payload = integers.widen(exprs.payloads[in.argument])
+
+    if (exprs.object_evaluation_count[arg_payload] != 0) {
+        return fail
+    }
+
+    const sym_idx = integers.widen(in.symbol)
+
+    if (sym_idx >= tables.symbols.types.length) {
+        return fail
+    }
+
+    if (tables.symbols.types[sym_idx] != exprs.types[in.argument]) {
+        return fail
+    }
+
+    const ret_ref = exprs.kinds[in.returned] == ExpressionKind.Reference
+
+    if (in.returned >= in.start && ret_ref) {
+        const ret_payload = integers.widen(exprs.payloads[in.returned])
+
+        if (exprs.references[ret_payload] == in.symbol) {
+            return fail
+        }
+    }
+
+    const arg_first = integers.widen(exprs.object_first[arg_payload])
+    const arg_count = integers.widen(exprs.object_count[arg_payload])
+
+    const initial_used = loop({
+        remaining: arg_count,
+        items: empty_bool
+    }, {
+        while: state => state.remaining != 0,
+        next: state => {
+            state.items = state.items.push(false)[0]
+            state.remaining -= 1
+        },
+        return: state => state.items
+    })
+
+    const scanned = loop({
+        exprs,
+        start: in.start,
+        symbol: in.symbol,
+        arg_first,
+        arg_count,
+        idx: in.start,
+        eligible: true,
+        matches: empty_u64,
+        slots: empty_u64,
+        used: initial_used
+    }, {
+        while: current =>
+            current.eligible && current.idx < current.exprs.kinds.length,
+        next: current => {
+            const id = current.idx
+            const kind = current.exprs.kinds[id]
+            const payload = integers.widen(current.exprs.payloads[id])
+
+            if (kind == ExpressionKind.Task) {
+                const cap_first =
+                    integers.widen(
+                        current.exprs.task_capture_first[payload]
+                    )
+                const cap_end =
+                    cap_first +
+                    integers.widen(
+                        current.exprs.task_capture_count[payload]
+                    )
+
+                current.eligible = loop({
+                    exprs: current.exprs,
+                    symbol: current.symbol,
+                    pos: cap_first,
+                    end: cap_end,
+                    ok: true
+                }, {
+                    while: cap => cap.ok && cap.pos < cap.end,
+                    next: cap => {
+                        if (cap.exprs.task_captures[cap.pos] == cap.symbol) {
+                            cap.ok = false
+                        }
+                        cap.pos += 1
+                    },
+                    return: state => state.ok
+                })
+            }
+
+            if (current.eligible && kind == ExpressionKind.Field) {
+                const target =
+                    integers.widen(
+                        current.exprs.projection_targets[payload]
+                    )
+                const target_ref =
+                    target >= current.start &&
+                    current.exprs.kinds[target] == ExpressionKind.Reference
+                const ref_match =
+                    target_ref &&
+                    current.exprs
+                    .references[integers.widen(
+                        current.exprs.payloads[target]
+                    )] == current.symbol
+
+                if (ref_match) {
+                    const field_index =
+                        current.exprs.projection_indices[payload]
+
+                    const slot = loop({
+                        exprs: current.exprs,
+                        arg_first: current.arg_first,
+                        arg_count: current.arg_count,
+                        field_index,
+                        pos: 0,
+                        found: current.arg_count
+                    }, {
+                        while: search =>
+                            search.found == search.arg_count &&
+                            search.pos < search.arg_count,
+                        next: search => {
+                            const idx =
+                                search.exprs
+                                .object_field_indices[
+                                    search.arg_first + search.pos
+                                ]
+
+                            if (idx == search.field_index) {
+                                search.found = search.pos
+                            }
+                            search.pos += 1
+                        },
+                        return: state => state.found
+                    })
+
+                    if (slot < current.arg_count) {
+                        current.matches = current.matches.push(id)[0]
+                        current.slots = current.slots.push(slot)[0]
+                        current.used = current.used.with(slot, true)
+                    } else {
+                        current.eligible = false
+                    }
+                }
+            } else if (current.eligible) {
+                const nested = children({
+                    table: current.exprs,
+                    id
+                })
+
+                current.eligible = loop({
+                    exprs: current.exprs,
+                    start: current.start,
+                    symbol: current.symbol,
+                    nested,
+                    pos: 0,
+                    ok: true
+                }, {
+                    while: scan => scan.ok && scan.pos < scan.nested.length,
+                    next: scan => {
+                        const child = integers.widen(scan.nested[scan.pos])
+
+                        if (child >= scan.start) {
+                            const ck = scan.exprs.kinds[child]
+
+                            if (ck == ExpressionKind.Reference) {
+                                const cp =
+                                    integers.widen(
+                                        scan.exprs.payloads[child]
+                                    )
+
+                                if (
+                                    scan.exprs.references[cp] == scan.symbol
+                                ) {
+                                    scan.ok = false
+                                }
+                            }
+                        }
+
+                        scan.pos += 1
+                    },
+                    return: state => state.ok
+                })
+            }
+
+            current.idx += 1
+        }
+    })
+
+    if (!scanned.eligible) {
+        return fail
+    }
+
+    return {
+        eligible: true,
+        matches: scanned.matches,
+        slots: scanned.slots,
+        used: scanned.used
+    }
+}

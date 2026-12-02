@@ -1,0 +1,177 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+import append from "core/symbol_table/append"
+import { Ownership } from "core/symbol_table/model"
+
+import bind from "../bind"
+import check from "./check"
+
+import type { Inline } from "../model"
+
+export type Input = {
+    state: Inline,
+    start: u64,
+    symbol: u32,
+    argument: u64,
+    returned: u64,
+    type_id: u32,
+    span_start: u64,
+    span_end: u64
+}
+
+export type Output = {
+    applied: bool,
+    state: Inline,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const analyzed = check({
+        state: in.state,
+        start: in.start,
+        argument: in.argument,
+        returned: in.returned,
+        symbol: in.symbol
+    })
+
+    if (!analyzed.eligible) {
+        return {
+            applied: false,
+            state: in.state,
+            id: 0
+        }
+    }
+
+    const exprs = in.state.tables.expressions
+    const arg_payload = integers.widen(exprs.payloads[in.argument])
+    const arg_first = integers.widen(exprs.object_first[arg_payload])
+    const arg_count = integers.widen(exprs.object_count[arg_payload])
+    const empty_symbols: u32?[] = []
+
+    const created = loop({
+        exprs,
+        symbols: in.state.tables.symbols,
+        used: analyzed.used,
+        arg_first,
+        arg_count,
+        span_start: in.span_start,
+        span_end: in.span_end,
+        field_symbols: empty_symbols,
+        pos: 0
+    }, {
+        while: state => state.pos < state.arg_count,
+        next: state => {
+            if (state.used[state.pos]) {
+                const val =
+                    integers.widen(
+                        state.exprs.object_field_values[
+                            state.arg_first + state.pos
+                        ]
+                    )
+
+                const made = append({
+                    table: state.symbols,
+                    name: "inline_field",
+                    type_id: state.exprs.types[val],
+                    span_start: state.span_start,
+                    span_end: state.span_end,
+                    ownership: Ownership.Copy
+                })
+
+                state.symbols = made.table
+                state.field_symbols = state.field_symbols.push(made.id)[0]
+            } else {
+                state.field_symbols = state.field_symbols.push(null)[0]
+            }
+
+            state.pos += 1
+        }
+    })
+
+    const rewritten = loop({
+        expressions: exprs,
+        costs: in.state.costs,
+        matches: analyzed.matches,
+        slots: analyzed.slots,
+        field_symbols: created.field_symbols,
+        pos: 0
+    }, {
+        while: state => state.pos < state.matches.length,
+        next: state => {
+            const sym = state.field_symbols[state.slots[state.pos]]
+
+            if (sym != null) {
+                const id = state.matches[state.pos]
+                const ref_payload =
+                    integers.narrow(state.expressions.references.length)
+
+                state.expressions = {
+                    ...state.expressions,
+                    kinds: state.expressions.kinds.with(
+                        id,
+                        ExpressionKind.Reference
+                    ),
+                    payloads: state.expressions.payloads.with(
+                        id,
+                        ref_payload
+                    ),
+                    references: state.expressions.references.push(sym)[0]
+                }
+                state.costs = state.costs.with(id, 1)
+            }
+
+            state.pos += 1
+        }
+    })
+
+    const updated_state = {
+        ...in.state,
+        costs: rewritten.costs,
+        tables: {
+            ...in.state.tables,
+            expressions: rewritten.expressions,
+            symbols: created.symbols
+        }
+    }
+
+    const bound = loop({
+        state: updated_state,
+        exprs,
+        arg_first,
+        field_symbols: created.field_symbols,
+        type_id: in.type_id,
+        span_start: in.span_start,
+        span_end: in.span_end,
+        result: integers.narrow(in.returned),
+        pos: arg_count
+    }, {
+        while: current => current.pos != 0,
+        next: current => {
+            current.pos -= 1
+
+            const val =
+                current.exprs.object_field_values[
+                    current.arg_first + current.pos
+                ]
+
+            const step = bind({
+                state: current.state,
+                symbol: current.field_symbols[current.pos],
+                value: val,
+                result: current.result,
+                type_id: current.type_id,
+                span_start: current.span_start,
+                span_end: current.span_end
+            })
+
+            current.state = step.state
+            current.result = step.id
+        }
+    })
+
+    return {
+        applied: true,
+        state: bound.state,
+        id: bound.result
+    }
+}

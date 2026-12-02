@@ -25,7 +25,7 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
     const ir = zx.ir;
     const plan = @import("generated_inline_prepare");
     const publish = @import("generated_inline_publish");
-    var scratch = std.heap.ArenaAllocator.init(workspace);
+    var scratch = zx.Arena.init(workspace);
 
     defer scratch.deinit();
 

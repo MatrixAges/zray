@@ -44,10 +44,20 @@
     />
 
     <Call
+        fn="small_value"
+        in={{
+            program: $in.program,
+            boundaries: $in.boundaries,
+            local: $in.local
+        }}
+    />
+
+    <Call
         fn="duplicates"
         in={{
             program: $in.program,
-            boxed: $ctx.closure
+            boxed: $ctx.closure,
+            small: $ctx.small_value
         }}
     />
 
@@ -67,7 +77,8 @@
         in={{
             types: $in.program.types,
             boxed: $ctx.duplicates,
-            built: $ctx.row_storage
+            built: $ctx.row_storage,
+            small: $ctx.small_value
         }}
     />
 
