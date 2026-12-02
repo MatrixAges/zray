@@ -19,22 +19,38 @@
         <Return value={$ctx.overlay} />
     </If>
 
-    <Call
-        fn="variable"
-        in={{
-            state: $ctx.initialize,
-            layout: $in.layout,
-            initial: $in.initial
-        }}
-    />
+    <If on={!$in.source.in_place}>
+        <Call
+            fn="variable"
+            in={{
+                state: $ctx.initialize,
+                layout: $in.layout,
+                initial: $in.initial
+            }}
+        />
 
-    <Call module="updates" />
+        <Call module="updates" />
+
+        <Call
+            fn="finish"
+            in={{
+                state: $ctx.updates,
+                label: $in.label,
+                in_place: false
+            }}
+        />
+
+        <Return value={$ctx.finish} />
+    </If>
+
+    <Call module="updates" in={$ctx.initialize} />
 
     <Call
         fn="finish"
         in={{
             state: $ctx.updates,
-            label: $in.label
+            label: $in.label,
+            in_place: true
         }}
     />
 

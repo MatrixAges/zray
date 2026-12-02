@@ -1,0 +1,53 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import { max_u32 } from "../const"
+
+import type { ProbeInput as Input } from "./model"
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const capacity = in.buckets.length
+
+    if (capacity == 0) {
+        return 0
+    }
+
+    const hash = bytes.hash(in.key)
+
+    return loop({
+        slot: hash % capacity,
+        remaining: capacity,
+        done: false
+    }, {
+        while: state => !state.done,
+        next: state => {
+            const entry = in.buckets[state.slot]
+
+            if (entry == max_u32) {
+                state.done = true
+            } else {
+                const id = integers.widen(entry)
+                const start = in.offsets[id]
+                const end = in.offsets[id + 1]
+
+                if (
+                    end - start == in.key.length &&
+                        bytes.startsWith(in.arena, start, in.key)
+                ) {
+                    state.done = true
+                } else {
+                    state.remaining -= 1
+
+                    if (state.remaining == 0) {
+                        state.done = true
+                    } else {
+                        state.slot = (state.slot + 1) % capacity
+                    }
+                }
+            }
+        },
+        return: state => state.slot
+    })
+}

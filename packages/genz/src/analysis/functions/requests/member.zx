@@ -1,4 +1,4 @@
-import { regular_member, value_member } from "./const"
+import { regular_member, thread_member, value_member } from "./const"
 import { Variant } from "./model"
 
 export type Input = Variant
@@ -6,5 +6,9 @@ export type Input = Variant
 export type Output = string
 
 export default function (in: Input): Output {
-    return in == Variant.Regular ? regular_member : value_member
+    return match {
+        in == Variant.Regular => regular_member,
+        in == Variant.Value => value_member,
+        _ => thread_member
+    }
 }

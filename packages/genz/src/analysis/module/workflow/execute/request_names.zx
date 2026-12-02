@@ -15,12 +15,24 @@ export type Output = {
     first: bool,
     pending: u8[],
     body: u8[],
-    aggregate: bool
+    aggregate: bool,
+    thread: bool
 }
 
 export default function (in: Input): Output {
-    const first = in.request == Request.FirstRegular || in.request == Request.FirstValue
+    const first =
+        in.request == Request.FirstRegular ||
+        in.request == Request.FirstValue ||
+        in.request == Request.FirstThread
+
     const value = in.request == Request.Value || in.request == Request.FirstValue
+    const thread = in.request == Request.Thread || in.request == Request.FirstThread
+
+    const variant = match {
+        thread => Variant.Thread,
+        value => Variant.Value,
+        _ => Variant.Regular
+    }
 
     return {
         first,
@@ -30,8 +42,9 @@ export default function (in: Input): Output {
         }),
         body: name({
             id: in.id,
-            variant: value ? Variant.Value : Variant.Regular
+            variant
         }),
-        aggregate: value
+        aggregate: value || thread,
+        thread
     }
 }

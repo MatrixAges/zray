@@ -1,0 +1,59 @@
+import {
+    slot_free,
+    initial_capacity,
+    growth_factor,
+    load_numerator,
+    load_denominator
+} from "./const"
+
+import type { Map as Output } from "./model"
+
+export type Input = u64
+
+export default function (in: Input): Output {
+    if (in == 0) {
+        return {
+            count: 0,
+            tombstones: 0,
+            states: [],
+            keys: [],
+            values: []
+        }
+    }
+
+    const capacity = loop({
+        value: initial_capacity
+    }, {
+        while: state => state.value * load_numerator / load_denominator < in,
+        next: state => {
+            state.value *= growth_factor
+        },
+        return: state => state.value
+    })
+
+    const empty_states: u8[] = []
+    const empty_keys: u64[] = []
+    const empty_values: u32[] = []
+    const zero_key: u64 = 0
+    const zero_value: u32 = 0
+
+    return loop({
+        states: empty_states,
+        keys: empty_keys,
+        values: empty_values
+    }, {
+        while: state => state.states.length < capacity,
+        next: state => {
+            state.states = state.states.push(slot_free)[0]
+            state.keys = state.keys.push(zero_key)[0]
+            state.values = state.values.push(zero_value)[0]
+        },
+        return: state => ({
+            count: 0,
+            tombstones: 0,
+            states: state.states,
+            keys: state.keys,
+            values: state.values
+        })
+    })
+}

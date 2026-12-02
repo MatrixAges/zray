@@ -1,0 +1,87 @@
+import {
+    slot_occupied,
+    slot_tombstone,
+    initial_capacity,
+    growth_factor,
+    load_numerator,
+    load_denominator
+} from "./const"
+import grow from "./grow"
+import probe from "./probe"
+
+import type { Put as Input, PutResult as Output } from "./model"
+
+export default function (in: Input): Output {
+    const capacity = in.map.states.length
+
+    const initial_probe = match {
+        capacity == 0 => {
+            slot: 0,
+            found: false
+        },
+        _ => probe({
+            states: in.map.states,
+            keys: in.map.keys,
+            key: in.key
+        })
+    }
+
+    if (initial_probe.found) {
+        const previous = in.map.values[initial_probe.slot]
+
+        return {
+            map: {
+                count: in.map.count,
+                tombstones: in.map.tombstones,
+                states: in.map.states,
+                keys: in.map.keys,
+                values: in.map.values.with(initial_probe.slot, in.value)
+            },
+            previous,
+            inserted: false
+        }
+    }
+
+    const active = in.map.count + in.map.tombstones + 1
+    const needs_rehash = active * load_denominator > capacity * load_numerator
+
+    const prepared = match {
+        needs_rehash => grow({
+            map: in.map,
+            capacity: match {
+                capacity == 0 => initial_capacity,
+                in.map.count * growth_factor < capacity => capacity,
+                _ => capacity * growth_factor
+            }
+        }),
+        _ => in.map
+    }
+
+    const slot = match {
+        needs_rehash => probe({
+            states: prepared.states,
+            keys: prepared.keys,
+            key: in.key
+        }).slot,
+        _ => initial_probe.slot
+    }
+
+    const reused_tombstone = prepared.states[slot] == slot_tombstone
+
+    const tombstones = match {
+        reused_tombstone => prepared.tombstones - 1,
+        _ => prepared.tombstones
+    }
+
+    return {
+        map: {
+            count: prepared.count + 1,
+            tombstones,
+            states: prepared.states.with(slot, slot_occupied),
+            keys: prepared.keys.with(slot, in.key),
+            values: prepared.values.with(slot, in.value)
+        },
+        previous: null,
+        inserted: true
+    }
+}

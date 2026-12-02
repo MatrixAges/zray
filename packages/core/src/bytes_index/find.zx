@@ -1,0 +1,23 @@
+import { max_u32 } from "../const"
+import probe from "./probe"
+
+import type { Lookup as Input } from "./model"
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    if (in.index.buckets.length == 0 || in.index.offsets.length <= 1) {
+        return null
+    }
+
+    const slot = probe({
+        arena: in.index.arena,
+        offsets: in.index.offsets,
+        buckets: in.index.buckets,
+        key: in.key
+    })
+
+    const entry = in.index.buckets[slot]
+
+    return entry == max_u32 ? null : entry
+}

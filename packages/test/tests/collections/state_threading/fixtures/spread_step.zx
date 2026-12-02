@@ -1,0 +1,24 @@
+import { Phase } from "./model"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const slot = in.step % in.rows.length
+    const updated_rows = in.rows.with(slot, in.rows[slot] + in.step + 1)
+    const next_step = in.step + 1
+    const active_phase = next_step >= 4 ? Phase.Done : Phase.Active
+
+    const next_phase = match in.phase {
+        Phase.Idle => Phase.Active,
+        Phase.Active => active_phase,
+        _ => Phase.Done
+    }
+
+    return {
+        ...in,
+        phase: next_phase,
+        step: next_step,
+        acc: in.acc + updated_rows[slot],
+        rows: updated_rows
+    }
+}

@@ -142,6 +142,14 @@ const StoreHost = if (generated) struct {
                 frame.restoreUpdate();
             }
         }
+
+        inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |slot| {
+            if (comptime @hasField(std.meta.Child(std.meta.Child(@FieldType(@TypeOf(pending), slot))), "variant")) {
+                if (@field(pending, slot)) |request| {
+                    try frame.lowering.function_requests.add(frame.lowering.allocator, @fromBackingInt(request.id), @enumFromInt(request.variant));
+                }
+            }
+        }
     }
     fn rename(self: @This(), name: []const u8) void {
         const frame = self.frame;
@@ -276,6 +284,11 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
         .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), @as(*const ir.ExpressionTable, &self.program.expressions)),
         .symbol_types = self.program.symbols.types,
         .flags = std.mem.sliceAsBytes(self.plan.flags),
+        .environment = &.{
+            .modules = self.function_modules,
+            .self_function = if (self.self_function) |id| @backingInt(id) else null,
+            .local_regular = self.local_regular_function,
+        },
         .layout_source = &.{
             .state_queries = zx.columns.slice(@FieldType(std.meta.Child(@FieldType(Input, "layout_source")), "state_queries"), self.state_plan.queries),
             .function_inputs = self.program.functions.input_types,

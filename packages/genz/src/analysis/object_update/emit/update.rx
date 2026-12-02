@@ -22,15 +22,11 @@
     />
 
     <Call
-        fn="update_model.lowerExpression"
-        in={[
-            $in.frame,
-            $in.change.reference,
-            false,
-            null,
-            null,
-            null
-        ]}
+        fn="boxed_values"
+        in={$in.omit([
+            "types",
+            "in_place"
+        ])}
     />
 
     <Call
@@ -39,7 +35,8 @@
             frame: $in.frame,
             writer: $in.writer,
             selected: $in.selected,
-            value: $ctx.lowerExpression
+            reference: $in.change.reference,
+            in_place: $in.in_place && $ctx.boxed_values.boxed == null
         }}
     />
 
@@ -68,7 +65,6 @@
         ])}
     />
 
-    <Call fn="boxed_values" in={$in.omit(["types"])} />
     <Call fn="../../../ast/rows/origin" in={$in.writer} />
 
     <Call
@@ -84,6 +80,7 @@
                 expression_base: $ctx.origin.expression_base,
                 statement_base: $ctx.origin.statement_base,
                 clear_origin: $in.selected,
+                in_place: $in.in_place && $ctx.boxed_values.boxed == null,
                 changes: $ctx.selected_values
             },
             layout: $ctx.materializeType,
@@ -99,7 +96,8 @@
             $in.writer,
             $ctx.fragment,
             $ctx.initial,
-            $ctx.boxed_values.spans
+            $ctx.boxed_values.spans,
+            $in.in_place && $ctx.boxed_values.boxed == null
         ]}
     />
 

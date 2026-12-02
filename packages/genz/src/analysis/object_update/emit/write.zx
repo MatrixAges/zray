@@ -12,7 +12,7 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const target = identifier({
         state: in.context,
-        name: in.source.target_name
+        name: in.source.in_place ? bytes.fromText("in") : in.source.target_name
     })
 
     const bound = binding({

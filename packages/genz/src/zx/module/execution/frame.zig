@@ -110,9 +110,9 @@ fn Delivery(comptime State: type) type {
             const frame = host.frame;
 
             inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |slot| {
-                if (comptime @hasField(std.meta.Child(std.meta.Child(@FieldType(@TypeOf(pending), slot))), "regular")) {
+                if (comptime @hasField(std.meta.Child(std.meta.Child(@FieldType(@TypeOf(pending), slot))), "variant")) {
                     if (@field(pending, slot)) |request| {
-                        try frame.lowering.function_requests.add(frame.lowering.allocator, @fromBackingInt(request.id), if (request.regular) .regular else .value);
+                        try frame.lowering.function_requests.add(frame.lowering.allocator, @fromBackingInt(request.id), @enumFromInt(request.variant));
                     }
                 }
             }
@@ -145,8 +145,14 @@ fn Delivery(comptime State: type) type {
                     const lowering = if (request.requested) &frame.requests.?.selected else frame.lowering;
                     const temporary = host.body_scratch.allocator();
                     const prior = lowering.public_value_output;
+                    const prior_thread = lowering.thread_state;
                     lowering.public_value_output = request.public_value_output;
-                    defer lowering.public_value_output = prior;
+                    lowering.thread_state = request.thread;
+
+                    defer {
+                        lowering.public_value_output = prior;
+                        lowering.thread_state = prior_thread;
+                    }
 
                     const body = if (request.adapter_id) |id|
                         try Adapter.lower(lowering, temporary, frame.function.?, @fromBackingInt(id))
@@ -320,6 +326,7 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error
         return frame.execute(entry, &.{
             .value_function = value,
             .pointer_variant = regular,
+            .thread_variant = threadEligible(self, id),
             .writer = @ptrCast(&writer),
             .frame = @ptrCast(self),
             .native_modules = self.program.native_modules.import_names,
@@ -357,6 +364,10 @@ pub fn openNativeFunctionModule(frame: *Frame) void {
     @import("../../functions/scope.zig").installFunction(&frame.lowering.program, @backingInt(frame.function.?), .Native);
 }
 
+fn threadEligible(self: *const Lower, id: ir.FunctionId) bool {
+    return Requests.threadEligible(self, id);
+}
+
 fn seedFunction(frame: *Frame, form: Form) Lower.Error!void {
     const emission = @import("emission.zig");
 
@@ -369,7 +380,17 @@ fn seedFunction(frame: *Frame, form: Form) Lower.Error!void {
         try emitFunctionModuleBody(frame, .Native);
     } else {
         if (form != .Value) try emitFunctionModuleBody(frame, .Regular);
-        if (form != .Regular) try emitFunctionModuleBody(frame, .Value);
+
+        if (form != .Regular) {
+            try emitFunctionModuleBody(frame, .Value);
+
+            if (threadEligible(frame.lowering, frame.function.?)) {
+                frame.lowering.thread_state = true;
+                defer frame.lowering.thread_state = false;
+
+                try emitFunctionModuleBody(frame, .Thread);
+            }
+        }
     }
 
     try emission.suffixSeed(frame);
@@ -388,10 +409,11 @@ fn emitFunctionModuleBody(frame: *Frame, form: Form) Lower.Error!void {
         },
         .Regular => if (try Adapter.build(self, id)) |adapter| adapter else try self.function("call", false),
         .Value => try self.functionValue("callValue"),
+        .Thread => try self.functionValue("callThread"),
         .RegularAndValue => unreachable,
     };
 
-    if (form != .Value) declaration.function.name = "call";
+    if (form != .Value and form != .Thread) declaration.function.name = "call";
 
     declaration.function.exported = true;
 
@@ -440,6 +462,7 @@ pub const RequestDelivery = struct {
             helper.state_active = false;
             helper.value_output = false;
             helper.public_value_output = false;
+            helper.thread_state = false;
             helper.iteration_value = null;
             helper.loop_fields = null;
             helper.capture = null;
@@ -450,9 +473,12 @@ pub const RequestDelivery = struct {
     pub fn emitRequestedStore(frame: *Frame) Error!void {
         return @import("emission.zig").emitPendingStore(&frame.requests.?.selected, &frame.output);
     }
-    fn emitRequestedBody(frame: *Frame, name: []const u8, value: bool) Error!void {
+    fn emitRequestedBody(frame: *Frame, name: []const u8, variant: Requests.Variant) Error!void {
         const helper = &frame.requests.?.selected;
-        const declaration = if (value) try helper.functionValue(name) else try helper.function(name, false);
+        helper.thread_state = variant == .thread;
+        defer helper.thread_state = false;
+
+        const declaration = if (variant == .regular) try helper.function(name, false) else try helper.functionValue(name);
 
         try frame.output.append(helper.allocator, declaration);
     }
@@ -473,18 +499,23 @@ pub const RequestDelivery = struct {
             switch (form) {
                 .Done => return,
                 .Native => try emitRequestedNative(frame),
-                .FirstRegular, .Regular, .FirstValue, .Value => {
+                .FirstRegular, .Regular, .FirstValue, .Value, .FirstThread, .Thread => {
                     const id = frame.requests.?.current.id;
                     const owner = frame.lowering.allocator;
                     const pending_name = try std.fmt.allocPrint(owner, "zx_pending_{d}", .{@backingInt(id)});
 
                     try openRequestedFunction(frame, id, pending_name);
-                    if (form == .FirstRegular or form == .FirstValue) try emitRequestedStore(frame);
 
-                    const value = form == .Value or form == .FirstValue;
-                    const variant: Requests.Variant = if (value) .value else .regular;
+                    if (form == .FirstRegular or form == .FirstValue or form == .FirstThread) try emitRequestedStore(frame);
 
-                    try emitRequestedBody(frame, try variant.name(owner, id), value);
+                    const variant: Requests.Variant = switch (form) {
+                        .FirstRegular, .Regular => .regular,
+                        .FirstValue, .Value => .value,
+                        .FirstThread, .Thread => .thread,
+                        else => unreachable,
+                    };
+
+                    try emitRequestedBody(frame, try variant.name(owner, id), variant);
 
                     publishRequestedFunction(frame);
                 },

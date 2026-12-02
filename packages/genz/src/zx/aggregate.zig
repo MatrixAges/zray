@@ -102,12 +102,17 @@ fn lowerGeneratedObject(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprI
 
     const ast_writer = AstWriterStorage.init(self);
     const writer = ast_writer.bind();
+    const allow_thread_return = self.thread_return;
+
+    self.thread_return = false;
+    defer self.thread_return = allow_thread_return;
 
     const input: std.meta.Child(entry.Input) = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(&writer),
         .id = @backingInt(id),
         .layout_only = layout_only,
+        .thread_return = allow_thread_return,
         .loop_states = if (self.loop_fields) |context| context.states else null,
         .borrowed = if (self.loop_fields) |context| context.borrowed else null,
         .projection_seed = if (self.loop_fields) |context| context.seed else null,

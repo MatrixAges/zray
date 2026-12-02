@@ -14,6 +14,7 @@ export type Input = {
     active: bool,
     iteration: bool,
     public_value_output: bool,
+    thread: bool,
     expression_base: u32
 }
 
@@ -21,7 +22,8 @@ export type Nodes = {
     tags: ExpressionsKind[],
     offsets: u32[],
     identifier: u8[][],
-    address_of: u32[]
+    address_of: u32[],
+    dereference: u32[]
 }
 
 export type Output = {
@@ -38,7 +40,43 @@ export default function (in: Input): Output {
         tags: [ExpressionsKind.Identifier],
         offsets: [0],
         identifier: [in.name],
-        address_of: []
+        address_of: [],
+        dereference: []
+    }
+
+    const thread_input = (
+        - in.thread
+        - and in.symbol == 0
+        - and !in.iteration
+    )
+
+    if (thread_input) {
+        if (base > max_u32 - 2) {
+            return {
+                nodes,
+                root: base,
+                result: Result.Direct,
+                valid: false
+            }
+        }
+
+        return {
+            nodes: {
+                ...nodes,
+                tags: [
+                    ExpressionsKind.Identifier,
+                    ExpressionsKind.Dereference
+                ],
+                offsets: [
+                    0,
+                    0
+                ],
+                dereference: [base]
+            },
+            root: base + 1,
+            result: Result.Direct,
+            valid: true
+        }
     }
 
     if (in.iteration) {

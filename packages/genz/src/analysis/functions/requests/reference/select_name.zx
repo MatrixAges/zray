@@ -20,7 +20,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const local = in.recursive && (variant == Variant.Value || in.local_regular)
+    const local_variant = variant != Variant.Regular || in.local_regular
+    const local = in.recursive && local_variant
 
     return {
         text: bytes.fromText(member(variant)),

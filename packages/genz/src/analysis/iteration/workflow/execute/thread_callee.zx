@@ -1,0 +1,38 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Variant } from "../../../functions/requests/model"
+
+import type { Expressions } from "core/expression_table/model"
+import type {
+    Environment,
+    Source
+} from "../../../functions/requests/reference/model"
+
+export type Input = {
+    expressions: Expressions,
+    environment: Environment,
+    step: u32
+}
+
+export type Output = Source
+
+export default function (in: Input): Output {
+    const row = integers.widen(in.step)
+
+    if (in.expressions.kinds[row] != ExpressionKind.Call) {
+        return {
+            ...in.environment,
+            id: 0,
+            variant: Variant.Thread
+        }
+    }
+
+    const payload = integers.widen(in.expressions.payloads[row])
+
+    return {
+        ...in.environment,
+        id: in.expressions.call_functions[payload],
+        variant: Variant.Thread
+    }
+}

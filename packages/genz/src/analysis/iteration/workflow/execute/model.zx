@@ -7,6 +7,9 @@ import type {
     LoopProjection,
     Lowering
 } from "lowering_host"
+import type {
+    Environment
+} from "../../../functions/requests/reference/model"
 import type { Source as StateConversion } from "../../../state/conversion/prepare/model"
 import type { Facts as OwnershipFacts } from "../../../state/ownership/model"
 import type { Query } from "../../../state/queries/model"
@@ -59,7 +62,8 @@ export type Input = {
     growth_facts: GrowthFacts,
     expressions: Expressions,
     symbol_types: u32[],
-    flags: u8[]
+    flags: u8[],
+    environment: Environment
 }
 
 export type PlanInput = Input.Omit("forwarded", "initial_plan") & {

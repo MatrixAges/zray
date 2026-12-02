@@ -4,6 +4,60 @@
 
     <Args in={Loop.Assignment} out={Loop.Assigned} />
 
+    <If on={$in.schedule.thread}>
+        <Call
+            fn="thread_callee"
+            in={{
+                expressions: $in.expressions,
+                environment: $in.environment,
+                step: $in.schedule.step
+            }}
+        />
+
+        <Call
+            module="../../../functions/requests/reference/apply"
+            in={{
+                writer: $in.writer,
+                target: $ctx.thread_callee
+            }}
+        />
+
+        <Call module="snapshot" in={Statements.Target.Update} />
+
+        <Call
+            fn="index.collectAstSpans"
+            in={[
+                $in.writer,
+                [],
+                [],
+                $ctx.snapshot.parts,
+                $ctx.snapshot.last,
+                true,
+                false
+            ]}
+        />
+
+        <Call
+            fn="thread_emit"
+            in={{
+                writer: $in.writer,
+                callee: $ctx.apply,
+                state: $in.state,
+                mark: $in.update.mark
+            }}
+        />
+
+        <Call
+            fn="assigned"
+            in={[
+                $ctx.collectAstSpans,
+                $ctx.thread_emit
+            ]}
+        />
+
+        <Return value={$ctx.assigned} />
+    </If>
+
     <Call
         module="assignment_value"
         in={{

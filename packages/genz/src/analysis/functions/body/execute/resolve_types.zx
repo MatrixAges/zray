@@ -1,6 +1,15 @@
+import { AstPayloadOwnership } from "ast_rows"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 
+import emptyExpressions from "../../../../ast/expressions/empty"
+import emptyForms from "../../../../ast/expressions/forms/empty"
+import { astExpressionCount } from "../../../../ast/rows/counts"
+import publishAstRows from "../../../../ast/rows/publish"
+import {
+    ExpressionsKind,
+    ExpressionsPrimitive
+} from "../../../../printer/model/expressions"
 import lowerType from "../../../types/type_expression"
 import plan from "../../signature/mode"
 import { Representation } from "../../signature/mode"
@@ -9,10 +18,12 @@ import type { Input as Function } from "./model"
 
 export type Input = Function.Pick(
     "frame",
+    "writer",
     "input_id",
     "output_id",
     "value",
-    "public_value"
+    "public_value",
+    "thread"
 )
 
 export type Output = {
@@ -21,6 +32,41 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    if (in.thread) {
+        const layout = host.materializeType(in.frame, in.input_id, StoredType.Layout)
+        const base = astExpressionCount(in.writer)
+
+        const published = publishAstRows([
+            in.writer,
+            {
+                expression: {
+                    source: {
+                        ...emptyExpressions({}),
+                        tags: [
+                            ExpressionsKind.Pointer,
+                            ExpressionsKind.Primitive
+                        ],
+                        offsets: [
+                            0,
+                            0
+                        ]
+                    },
+                    forms: {
+                        ...emptyForms({}),
+                        pointer: [layout],
+                        primitive: [ExpressionsPrimitive.Void]
+                    },
+                    ownership: AstPayloadOwnership.Borrowed
+                }
+            }
+        ])
+
+        return {
+            input_type: base,
+            output_type: base + 1
+        }
+    }
+
     const mode = plan({
         value: in.value,
         public_value: in.public_value

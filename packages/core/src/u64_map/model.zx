@@ -1,0 +1,41 @@
+export type Map = {
+    count: u64,
+    tombstones: u64,
+    states: u8[],
+    keys: u64[],
+    values: u32[]
+}
+
+export type Lookup = {
+    map: Map,
+    key: u64
+}
+
+export type Put = {
+    map: Map,
+    key: u64,
+    value: u32
+}
+
+export type PutResult = {
+    map: Map,
+    previous: u32?,
+    inserted: bool
+}
+
+export type RemoveResult = {
+    map: Map,
+    previous: u32?,
+    removed: bool
+}
+
+export type Probe = {
+    slot: u64,
+    found: bool
+}
+
+export type ProbeInput = {
+    states: u8[],
+    keys: u64[],
+    key: u64
+}

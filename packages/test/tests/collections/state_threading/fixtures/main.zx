@@ -1,0 +1,81 @@
+import literalStep from "./literal_step"
+import { Phase } from "./model"
+import spreadStep from "./spread_step"
+
+import type { State } from "./model"
+
+export type Input = {
+    limit: u64,
+    rows: u64[]
+}
+
+export type Output = {
+    direct: State,
+    aliased: State,
+    literal: State,
+    pre_acc: u64
+}
+
+export default function (in: Input): Output {
+    const pre = literalStep({
+        tag: 77,
+        phase: Phase.Idle,
+        step: 0,
+        acc: 0,
+        rows: in.rows
+    })
+
+    const direct = loop({
+        tag: 77,
+        phase: Phase.Idle,
+        step: 0,
+        acc: 0,
+        rows: in.rows
+    }, {
+        while: state => state.step < in.limit,
+        next: state => {
+            state = spreadStep(state)
+        },
+        return: state => state
+    })
+
+    const aliased = loop({
+        tag: 77,
+        phase: Phase.Idle,
+        step: 0,
+        acc: 0,
+        rows: in.rows
+    }, {
+        while: state => state.step < in.limit,
+        next: state => {
+            const first = spreadStep(state)
+            const second = first
+
+            state = second
+        },
+        return: state => state
+    })
+
+    const literal = loop({
+        tag: 77,
+        phase: Phase.Idle,
+        step: 0,
+        acc: 0,
+        rows: in.rows
+    }, {
+        while: state => state.step < in.limit,
+        next: state => {
+            const next_state = literalStep(state)
+
+            state = next_state
+        },
+        return: state => state
+    })
+
+    return {
+        direct,
+        aliased,
+        literal,
+        pre_acc: pre.acc
+    }
+}

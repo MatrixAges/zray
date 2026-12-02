@@ -1,0 +1,95 @@
+import integers from "std:integer"
+
+import { max_u32 } from "../const"
+import {
+    initial_capacity,
+    growth_factor,
+    load_numerator,
+    load_denominator
+} from "./const"
+import grow from "./grow"
+import probe from "./probe"
+
+import type { Lookup as Input, Interned as Output } from "./model"
+
+export default function (in: Input): Output {
+    const capacity = in.index.buckets.length
+
+    const existing_slot = match {
+        capacity == 0 => 0,
+        _ => probe({
+            arena: in.index.arena,
+            offsets: in.index.offsets,
+            buckets: in.index.buckets,
+            key: in.key
+        })
+    }
+
+    if (capacity != 0) {
+        const existing = in.index.buckets[existing_slot]
+
+        if (existing != max_u32) {
+            return {
+                index: in.index,
+                id: existing,
+                inserted: false
+            }
+        }
+    }
+
+    const empty_offsets: u64[] = [0]
+
+    const base_offsets = match {
+        in.index.offsets.length == 0 => empty_offsets,
+        _ => in.index.offsets
+    }
+
+    const entry_count = base_offsets.length - 1
+    const next_count = entry_count + 1
+    const limit = capacity * load_numerator / load_denominator
+    const needs_growth = next_count > limit
+
+    const prepared = match {
+        needs_growth => grow({
+            index: {
+                arena: in.index.arena,
+                offsets: base_offsets,
+                buckets: in.index.buckets
+            },
+            capacity: match {
+                capacity == 0 => initial_capacity,
+                _ => capacity * growth_factor
+            }
+        }),
+        _ => {
+            arena: in.index.arena,
+            offsets: base_offsets,
+            buckets: in.index.buckets
+        }
+    }
+
+    const slot = match {
+        needs_growth => probe({
+            arena: prepared.arena,
+            offsets: prepared.offsets,
+            buckets: prepared.buckets,
+            key: in.key
+        }),
+        _ => existing_slot
+    }
+
+    const id = integers.narrow(entry_count)
+    const arena = prepared.arena.concat(in.key)[0]
+    const offsets = prepared.offsets.push(arena.length)[0]
+    const buckets = prepared.buckets.with(slot, id)
+
+    return {
+        index: {
+            arena,
+            offsets,
+            buckets
+        },
+        id,
+        inserted: true
+    }
+}

@@ -121,6 +121,12 @@ pub fn startsWith(haystack: []const u8, start: u64, prefix: []const u8) bool {
     return start <= haystack.len and std.mem.startsWith(u8, haystack[@intCast(start)..], prefix);
 }
 
+pub fn slice(in: []const u8, start: u64, end: u64) error{IndexOutOfBounds}![]const u8 {
+    if (start > end or end > in.len) return error.IndexOutOfBounds;
+
+    return in[@intCast(start)..@intCast(end)];
+}
+
 pub fn startsWithText(haystack: []const u8, start: u64, prefix: []const u8) bool {
     return startsWith(haystack, start, prefix);
 }

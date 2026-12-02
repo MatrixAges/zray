@@ -80,7 +80,17 @@ fn signatureSeed(lower: *Lower, output: *publication.Output, names: Names, units
             try variants.append(temporary, try signatureType(&selected, "call", prototype));
         }
 
-        if (value) try variants.append(temporary, try signatureType(&selected, "callValue", try selected.valuePrototype("signature")));
+        if (value) {
+            try variants.append(temporary, try signatureType(&selected, "callValue", try selected.valuePrototype("signature")));
+
+            if (@import("functions/requests.zig").threadEligible(&selected, id)) {
+                selected.thread_state = true;
+                defer selected.thread_state = false;
+
+                try variants.append(temporary, try signatureType(&selected, "callThread", try selected.valuePrototype("signature")));
+            }
+        }
+
         try output.append(temporary, .{ .constant = .{ .name = name, .exported = true, .value = try lower.builder.expression(.{ .namespace_type = variants.items }) } });
     }
 }

@@ -1,6 +1,8 @@
+import { Variant } from "./model"
+
 export type Input = {
     id: u32,
-    regular: bool
+    variant: Variant
 }
 
 export type Output = void
@@ -8,5 +10,14 @@ export type Output = void
 export default function (in: Input, {
     $store
 }): Output {
-    $store.pending.request = in
+    const code: u8 = match {
+        in.variant == Variant.Regular => 0,
+        in.variant == Variant.Value => 1,
+        _ => 2
+    }
+
+    $store.pending.request = {
+        id: in.id,
+        variant: code
+    }
 }

@@ -1,0 +1,42 @@
+import { slot_tombstone } from "./const"
+import probe from "./probe"
+
+import type { Lookup as Input, RemoveResult as Output } from "./model"
+
+export default function (in: Input): Output {
+    if (in.map.states.length == 0 || in.map.count == 0) {
+        return {
+            map: in.map,
+            previous: null,
+            removed: false
+        }
+    }
+
+    const result = probe({
+        states: in.map.states,
+        keys: in.map.keys,
+        key: in.key
+    })
+
+    if (!result.found) {
+        return {
+            map: in.map,
+            previous: null,
+            removed: false
+        }
+    }
+
+    const previous = in.map.values[result.slot]
+
+    return {
+        map: {
+            count: in.map.count - 1,
+            tombstones: in.map.tombstones + 1,
+            states: in.map.states.with(result.slot, slot_tombstone),
+            keys: in.map.keys,
+            values: in.map.values
+        },
+        previous,
+        removed: true
+    }
+}

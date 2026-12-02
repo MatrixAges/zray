@@ -1,17 +1,28 @@
 import bytes from "std:bytes"
 
-import { regular_member, value_member } from "../../../functions/requests/const"
+import {
+    regular_member,
+    thread_member,
+    value_member
+} from "../../../functions/requests/const"
 
 import type { BodyRequest as Output } from "./operation"
 
-export type Input = [bool, u32?]
+export type Input = [bool, bool, u32?]
 
 export default function (in: Input): Output {
-    const [aggregate, adapter_id] = in
+    const [aggregate, thread, adapter_id] = in
+
+    const text = match {
+        thread => thread_member,
+        aggregate => value_member,
+        _ => regular_member
+    }
 
     return {
-        name: bytes.fromText(aggregate ? value_member : regular_member),
-        aggregate,
+        name: bytes.fromText(text),
+        aggregate: aggregate || thread,
+        thread,
         exported: false,
         public_value_output: false,
         requested: false,

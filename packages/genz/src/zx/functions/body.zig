@@ -178,6 +178,7 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!e
         .value = self.value_output,
         .value_mode = value_mode,
         .public_value = self.public_value_output,
+        .thread = self.thread_state,
         .placement = &.{
             .expressions = zx.columns.pointer(@FieldType(Placement, "expressions"), @as(*const zx.ir.ExpressionTable, &self.program.expressions)),
             .symbols = self.program.symbols.count(),

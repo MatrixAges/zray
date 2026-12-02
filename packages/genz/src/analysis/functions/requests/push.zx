@@ -1,12 +1,16 @@
 import integers from "std:integer"
 
-import { regular_mask, value_mask } from "./const"
+import { regular_mask, thread_mask, value_mask } from "./const"
 import { Form, Variant } from "./model"
 
 import type { Push as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const mask = in.variant == Variant.Regular ? regular_mask : value_mask
+    const mask = match {
+        in.variant == Variant.Regular => regular_mask,
+        in.variant == Variant.Value => value_mask,
+        _ => thread_mask
+    }
 
     const index = integers.widen(in.id)
     const previous = integers.widenByte(in.state.seen[index])
@@ -17,13 +21,11 @@ export default function (in: Input): Output {
     }
 
     const first = previous == 0
-    const regular = in.variant == Variant.Regular
 
     const form = match {
-        first && regular => Form.FirstRegular,
-        regular => Form.Regular,
-        first => Form.FirstValue,
-        _ => Form.Value
+        in.variant == Variant.Regular => first ? Form.FirstRegular : Form.Regular,
+        in.variant == Variant.Value => first ? Form.FirstValue : Form.Value,
+        _ => first ? Form.FirstThread : Form.Thread
     }
 
     const ids = in.state.ids.push(in.id)[0]

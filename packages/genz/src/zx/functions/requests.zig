@@ -11,10 +11,12 @@ const Self = @This();
 pub const Variant = enum {
     regular,
     value,
+    thread,
     pub fn member(self: Variant) []const u8 {
         return switch (self) {
             .regular => "call",
             .value => "callValue",
+            .thread => "callThread",
         };
     }
     pub fn name(self: Variant, allocator: std.mem.Allocator, id: ir.FunctionId) std.mem.Allocator.Error![]const u8 {
@@ -26,7 +28,7 @@ pub const Variant = enum {
 };
 
 pub const Item = struct { id: ir.FunctionId, variant: Variant, first: bool };
-pub const Form = enum { Done, Native, FirstRegular, Regular, FirstValue, Value };
+pub const Form = enum { Done, Native, FirstRegular, Regular, FirstValue, Value, FirstThread, Thread };
 pub const Request = struct { id: ir.FunctionId, form: Form };
 
 pub const Publisher = struct {
@@ -43,8 +45,8 @@ pub const Publisher = struct {
             if (@field(pending, slot)) |change| {
                 const Record = std.meta.Child(@TypeOf(change));
 
-                if (comptime @hasField(Record, "regular")) {
-                    const variant: Variant = if (change.regular) .regular else .value;
+                if (comptime @hasField(Record, "variant")) {
+                    const variant: Variant = @enumFromInt(change.variant);
 
                     try self.lowering.function_requests.add(self.lowering.allocator, @fromBackingInt(change.id), variant);
                 } else if (comptime std.mem.eql(u8, slot, Operand.slot)) {
@@ -73,6 +75,7 @@ pub fn add(self: *Self, allocator: std.mem.Allocator, id: ir.FunctionId, variant
         .variant = switch (variant) {
             .regular => .Regular,
             .value => .Value,
+            .thread => .Thread,
         },
     }) catch |err| return failure(err);
 }
@@ -89,9 +92,20 @@ pub fn next(self: *Self, native_modules: []const ?u32) ?Request {
     const form: Form = if (native_modules[@backingInt(item.id)] != null) .Native else switch (item.variant) {
         .regular => if (item.first) .FirstRegular else .Regular,
         .value => if (item.first) .FirstValue else .Value,
+        .thread => if (item.first) .FirstThread else .Thread,
     };
 
     return .{ .id = item.id, .form = form };
+}
+
+pub fn threadEligible(self: *const @import("../lower.zig"), id: ir.FunctionId) bool {
+    const index = @backingInt(id);
+
+    if (index >= self.value_functions.len or !self.value_functions[index]) return false;
+
+    const signature = self.program.functions.at(index);
+
+    return signature.input_type == signature.output_type and self.program.typeOf(signature.output_type) == .object;
 }
 
 fn failure(err: anyerror) std.mem.Allocator.Error {

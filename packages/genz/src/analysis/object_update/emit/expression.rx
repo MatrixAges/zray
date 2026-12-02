@@ -47,6 +47,15 @@
 
         <If on={$ctx.candidate != null}>
             <Call
+                fn="in_place_candidate"
+                in={{
+                    enabled: $in.thread_return,
+                    expressions: $ctx.match_input.expressions,
+                    reference: $ctx.candidate.reference
+                }}
+            />
+
+            <Call
                 module="update"
                 in={{
                     ...$ctx.object_input.pick([
@@ -59,7 +68,8 @@
                         "expression_types"
                     ]),
                     change: $ctx.candidate,
-                    types: $ctx.match_input.types
+                    types: $ctx.match_input.types,
+                    in_place: $ctx.in_place_candidate
                 }}
             />
 
@@ -69,10 +79,23 @@
                     in={{
                         ...$ctx.object_input,
                         observed: $ctx.operands,
-                        updated: $ctx.update
+                        updated: $ctx.update.conversion
                     }}
                 />
             </Task>
+
+            <If on={$in.thread_return && !$ctx.update.in_place}>
+                <Call
+                    fn="assign_thread_return"
+                    in={{
+                        frame: $in.frame,
+                        writer: $in.writer,
+                        value: $ctx.task.updated_object
+                    }}
+                />
+
+                <Return value={$ctx.assign_thread_return} />
+            </If>
 
             <Return value={$ctx.task.updated_object} />
         </If>
@@ -85,6 +108,19 @@
                 updated: null
             }}
         />
+
+        <If on={$in.thread_return}>
+            <Call
+                fn="assign_thread_return"
+                in={{
+                    frame: $in.frame,
+                    writer: $in.writer,
+                    value: $ctx.object
+                }}
+            />
+
+            <Return value={$ctx.assign_thread_return} />
+        </If>
 
         <Return value={$ctx.object} />
     </If>

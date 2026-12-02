@@ -1,6 +1,5 @@
 <Module>
     <Type from="execute_model" as="Reference" />
-    <Type from="../model" as="Requests" />
 
     <Args in={Reference.Execute} out={u32} />
 
@@ -21,7 +20,7 @@
             fn="../enqueue"
             in={{
                 id: $in.target.id,
-                regular: $in.target.variant == Requests.Variant.Regular
+                variant: $in.target.variant
             }}
             setter={[$store.pending.request]}
         />

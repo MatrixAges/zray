@@ -1,0 +1,212 @@
+import integers from "std:integer"
+import { max_u64 } from "core/const"
+import { find, init, put, remove } from "core/u64_map"
+
+export type Input = {
+    insert_count: u64,
+    churn_count: u64
+}
+
+export type Output = {
+    pre_sized_capacity: u64,
+    zero_val?: u32,
+    max_val?: u32,
+    upsert_inserted: bool,
+    upsert_prev?: u32,
+    zero_after_upsert?: u32,
+    removed_hit: bool,
+    removed_prev?: u32,
+    missing_removed: bool,
+    zero_after_remove?: u32,
+    max_after_zero_remove?: u32,
+    final_count: u64,
+    final_capacity: u64,
+    rehash_cleared_tombstones: bool,
+    all_churn_valid: bool,
+    deterministic_equal: bool
+}
+
+export default function (in: Input): Output {
+    const sized = init(64)
+
+    const p0 = put({
+        map: init(0),
+        key: 0,
+        value: 10
+    })
+
+    const p1 = put({
+        map: p0.map,
+        key: max_u64,
+        value: 20
+    })
+
+    const p2 = put({
+        map: p1.map,
+        key: 0,
+        value: 99
+    })
+
+    const r_hit = remove({
+        map: p2.map,
+        key: 0
+    })
+
+    const r_miss = remove({
+        map: r_hit.map,
+        key: 123456789
+    })
+
+    const zero_after_remove = find({
+        map: r_miss.map,
+        key: 0
+    })
+
+    const max_after_zero_remove = find({
+        map: r_miss.map,
+        key: max_u64
+    })
+
+    const filled = loop({
+        map: r_miss.map,
+        step: 0
+    }, {
+        while: state => state.step < in.insert_count,
+        next: state => {
+            const key = (state.step + 1) * 16
+            const val = integers.narrow(state.step * 3 + 1)
+            const res = put({
+                map: state.map,
+                key,
+                value: val
+            })
+
+            state.map = res.map
+            state.step += 1
+        },
+        return: state => state.map
+    })
+
+    const deleted = loop({
+        map: filled,
+        step: 0
+    }, {
+        while: state => state.step < in.churn_count,
+        next: state => {
+            const key = (state.step + 1) * 16
+            const res = remove({
+                map: state.map,
+                key
+            })
+
+            state.map = res.map
+            state.step += 1
+        },
+        return: state => state.map
+    })
+
+    const reinserted = loop({
+        map: deleted,
+        step: 0
+    }, {
+        while: state => state.step < in.churn_count,
+        next: state => {
+            const key = (state.step + 1) * 64 + 1
+            const res = put({
+                map: state.map,
+                key,
+                value: integers.narrow(state.step + 500)
+            })
+
+            state.map = res.map
+            state.step += 1
+        },
+        return: state => state.map
+    })
+
+    const check_loop = loop({
+        map: reinserted,
+        step: 0,
+        ok: true
+    }, {
+        while: state => state.step < in.churn_count && state.ok,
+        next: state => {
+            const deleted_key = (state.step + 1) * 16
+            const new_key = (state.step + 1) * 64 + 1
+            const old_hit = find({
+                map: state.map,
+                key: deleted_key
+            })
+            const new_hit = find({
+                map: state.map,
+                key: new_key
+            })
+
+            if (old_hit != null || new_hit == null) {
+                state.ok = false
+            }
+
+            state.step += 1
+        },
+        return: state => state.ok
+    })
+
+    const replay = loop({
+        map: init(0),
+        step: 0
+    }, {
+        while: state => state.step < in.insert_count,
+        next: state => {
+            const key = (state.step + 1) * 16
+            const res = put({
+                map: state.map,
+                key,
+                value: integers.narrow(state.step * 3 + 1)
+            })
+
+            state.map = res.map
+            state.step += 1
+        },
+        return: state => state.map
+    })
+
+    const probe_key = (in.insert_count / 2 + 1) * 16
+
+    const replay_val = find({
+        map: replay,
+        key: probe_key
+    })
+
+    const orig_val = find({
+        map: filled,
+        key: probe_key
+    })
+
+    return {
+        pre_sized_capacity: sized.states.length,
+        zero_val: find({
+            map: p1.map,
+            key: 0
+        }),
+        max_val: find({
+            map: p1.map,
+            key: max_u64
+        }),
+        upsert_inserted: p2.inserted,
+        upsert_prev: p2.previous,
+        zero_after_upsert: find({
+            map: p2.map,
+            key: 0
+        }),
+        removed_hit: r_hit.removed,
+        removed_prev: r_hit.previous,
+        missing_removed: r_miss.removed,
+        zero_after_remove,
+        max_after_zero_remove,
+        final_count: reinserted.count,
+        final_capacity: reinserted.states.length,
+        rehash_cleared_tombstones: reinserted.tombstones < in.churn_count,
+        all_churn_valid: check_loop,
+        deterministic_equal: replay_val == orig_val && replay_val != null
+    }
+}

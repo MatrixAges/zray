@@ -37,6 +37,22 @@
         ]}
     />
 
+    <If on={$in.schedule.thread}>
+        <Call
+            fn="clear_update_scope"
+            in={{}}
+            setter={[$store.loop_state.update_scope]}
+        />
+
+        <Return
+            value={{
+                condition: $ctx.lowerExpression,
+                value: 0,
+                first: $ctx.first_condition
+            }}
+        />
+    </If>
+
     <Call
         fn="evaluate_value"
         in={{

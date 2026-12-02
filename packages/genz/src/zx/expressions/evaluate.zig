@@ -78,6 +78,7 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         .state = &self.state_symbols.view(Member),
         .active = self.state_active,
         .public_value_output = self.public_value_output,
+        .thread = self.thread_state,
     };
 
     const splice: Splice = .{
@@ -266,6 +267,14 @@ pub const Native = struct {
         if (access) |mode| return @backingInt(switch (mode) {
             .Regular => try self.regularWithCache(expression, probe),
             .Value => try value(self, expression),
+            .ThreadReturn => blk: {
+                const prior = self.thread_return;
+
+                self.thread_return = true;
+                defer self.thread_return = prior;
+
+                break :blk try value(self, expression);
+            },
         });
 
         const previous = self.capture;

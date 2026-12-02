@@ -24,7 +24,7 @@ const locals_slot = storeSlot("open");
 const selection_slot = storeSlot("reference");
 const continuation_slot = storeSlot("attempt");
 const launch_slot = storeSlot("task");
-const requests_slot = storeSlot("regular");
+const requests_slot = storeSlot("variant");
 const Operand = @import("../../invocation/execute.zig").BorrowedArgument.Receipt(execute);
 const Launch = @import("../../tasks/worker.zig").Launch(Store(launch_slot));
 const Continuation = @import("../../iteration_consumer.zig").Continuation(Store(continuation_slot));
@@ -81,7 +81,7 @@ const StoreHost = struct {
         }
 
         if (@field(pending, requests_slot)) |next| {
-            try self.lowering.function_requests.add(self.lowering.allocator, @fromBackingInt(next.id), if (next.regular) .regular else .value);
+            try self.lowering.function_requests.add(self.lowering.allocator, @fromBackingInt(next.id), @enumFromInt(next.variant));
         }
     }
     fn openScope(self: *StoreHost, next: Store(locals_slot)) Lower.Error!void {
@@ -183,6 +183,7 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
         .value_output = self.value_output,
         .state_active = self.state_active,
         .public_value_output = self.public_value_output,
+        .thread = self.thread_state,
     };
 
     const request: Execution = .{

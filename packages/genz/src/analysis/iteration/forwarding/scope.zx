@@ -19,19 +19,35 @@ export default function (in: Input): Output {
         return result
     }
 
-    if (count != 1) {
-        return null
-    }
-
     const first = integers.widen(table.scope_first[in.payload])
-    const symbol = table.scope_symbols[first]
-    const index = integers.widen(result)
 
-    if (symbol == null || table.kinds[index] != ExpressionKind.Reference) {
-        return null
-    }
+    const resolved = loop({
+        value: result,
+        index: count,
+        valid: true
+    }, {
+        while: state => state.valid && state.index > 0,
+        next: state => {
+            const row = first + integers.widen(state.index - 1)
+            const symbol = table.scope_symbols[row]
+            const expr = integers.widen(state.value)
 
-    const payload = integers.widen(table.payloads[index])
+            if (
+                symbol == null || table.kinds[expr] != ExpressionKind.Reference
+            ) {
+                state.valid = false
+            } else {
+                const payload = integers.widen(table.payloads[expr])
 
-    return table.references[payload] == symbol ? table.scope_values[first] : null
+                if (table.references[payload] == symbol) {
+                    state.value = table.scope_values[row]
+                    state.index -= 1
+                } else {
+                    state.valid = false
+                }
+            }
+        }
+    })
+
+    return resolved.valid ? resolved.value : null
 }

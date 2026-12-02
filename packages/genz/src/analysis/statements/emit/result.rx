@@ -4,6 +4,19 @@
     <Args in={Emit.Input} out={Emit.Body} />
 
     <Call fn="result_source" in={$in} />
+
+    <If on={$in.context.thread}>
+        <Call
+            fn="thread_return"
+            in={{
+                context: $in.context,
+                source: $ctx.result_source.source
+            }}
+        />
+
+        <Return value={$ctx.thread_return} />
+    </If>
+
     <Call fn="sparse_source" in={$in} />
 
     <If on={$ctx.sparse_source != null}>

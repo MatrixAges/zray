@@ -1,5 +1,6 @@
 <Module>
     <Type from="execute_model" as="Emission" />
+    <Type from="../../../functions/requests/model" as="Requests" />
 
     <Args in={Emission.Execute} out={u32} />
 
@@ -18,7 +19,7 @@
             fn="../../../functions/requests/enqueue"
             in={{
                 id: $in.target.id,
-                regular: true
+                variant: Requests.Variant.Regular
             }}
             setter={[$store.pending.request]}
         />

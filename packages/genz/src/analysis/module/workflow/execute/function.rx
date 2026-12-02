@@ -84,6 +84,7 @@
                     fn="local_body"
                     in={[
                         false,
+                        false,
                         $ctx.argument
                     ]}
                 />
@@ -102,6 +103,27 @@
                 <Call
                     fn="local_body"
                     in={[
+                        true,
+                        false,
+                        null
+                    ]}
+                />
+
+                <Call
+                    module="publish_body"
+                    in={{
+                        writer: $in.writer,
+                        request: $ctx.local_body,
+                        publish_exported: true
+                    }}
+                />
+            </If>
+
+            <If on={$ctx.select != Workflow.FunctionForm.Regular && $in.thread_variant}>
+                <Call
+                    fn="local_body"
+                    in={[
+                        true,
                         true,
                         null
                     ]}

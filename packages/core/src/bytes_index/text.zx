@@ -1,0 +1,19 @@
+import encoding from "std:encoding"
+
+import slice from "./slice"
+
+import type { Entry as Input } from "./model"
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    const raw = slice(in)
+
+    if (raw == null) {
+        return null
+    }
+
+    const [failure, decoded] = try encoding.decodeUtf8(raw)
+
+    return failure == null ? decoded : null
+}

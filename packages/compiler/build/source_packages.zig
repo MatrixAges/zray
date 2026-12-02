@@ -95,6 +95,8 @@ pub const entries: []const Package = &.{
     .{ .specifier = "core/column_lengths", .entry = "core/column_lengths/index.zx" },
     .{ .specifier = "core/column_set", .entry = "core/column_set/index.zx" },
     .{ .specifier = "core/row_buffer", .entry = "core/row_buffer/index.zx" },
+    .{ .specifier = "core/bytes_index", .entry = "core/bytes_index/index.zx" },
+    .{ .specifier = "core/u64_map", .entry = "core/u64_map/index.zx" },
     .{ .specifier = "core/constant/lookup", .entry = "core/constant/lookup.zx" },
     .{ .specifier = "core/contract_table/append", .entry = "core/contract_table/append.zx" },
     .{ .specifier = "core/contract_table/model", .entry = "core/contract_table/model.zx" },

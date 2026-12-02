@@ -3,16 +3,17 @@ import { requireAllocation } from "memory"
 
 import publishAstRows from "../../../ast/rows/publish"
 
-import type { AstWriter, StateConversion } from "ast_rows"
+import type { AstWriter } from "ast_rows"
 import type { Output as Initial } from "./initial"
 import type { Output as Fragment } from "./model"
+import type { Output as UpdateOutput } from "./update_model"
 
-export type Input = [AstWriter, Fragment, Initial, u64[]]
+export type Input = [AstWriter, Fragment, Initial, u64[], bool]
 
-export type Output = StateConversion
+export type Output = UpdateOutput
 
 export default function (in: Input): Output {
-    const [writer, output, initial, spans] = in
+    const [writer, output, initial, spans, in_place] = in
 
     requireAllocation(output.valid)
 
@@ -52,11 +53,17 @@ export default function (in: Input): Output {
         ])
     }
 
-    const prefix: u64[] = [initial.span]
+    const prefix: u64[] = match {
+        initial.span != 0 => [initial.span],
+        _ => []
+    }
 
     return {
-        root: output.root,
-        parts: prefix.concat(spans)[0],
-        last: 0
+        conversion: {
+            root: output.root,
+            parts: prefix.concat(spans)[0],
+            last: 0
+        },
+        in_place
     }
 }

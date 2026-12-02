@@ -1,16 +1,37 @@
 import block from "../../../ast/context/block"
+import unit from "../../../ast/context/unit"
 import publish from "./publish"
 
 import type { State, Output } from "./model"
 
 export type Input = {
     state: State,
-    label: u8[]
+    label: u8[],
+    in_place: bool
 }
 
 export default function (in: Input): Output {
+    const context = in.state.context
+
+    if (in.in_place) {
+        const done = unit(context)
+
+        const result = block({
+            state: done.state,
+            label: in.label,
+            first: 0,
+            value: done.id
+        })
+
+        return publish({
+            ...in.state,
+            context: result.state,
+            target: result.id
+        })
+    }
+
     const result = block({
-        state: in.state.context,
+        state: context,
         label: in.label,
         first: 0,
         value: in.state.target

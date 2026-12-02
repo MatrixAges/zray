@@ -69,6 +69,10 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(@import("build/nested_buffer.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/product_transfer.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/modular_loop.zig").add(b, compiler, target, optimize));
+    test_step.dependOn(@import("build/bytes_index.zig").add(b, compiler, target, optimize));
+    test_step.dependOn(@import("build/u64_map.zig").add(b, compiler, target, optimize));
+    test_step.dependOn(@import("build/deep_state_updates.zig").add(b, compiler, target, optimize));
+    test_step.dependOn(@import("build/state_threading.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/detached_reader.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/native_value_boundary.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/native_borrowed_runtime.zig").add(b, compiler, target, optimize));

@@ -1,0 +1,49 @@
+import { max_u32 } from "../const"
+import {
+    initial_capacity,
+    growth_factor,
+    load_numerator,
+    load_denominator
+} from "./const"
+
+import type { Index as Output } from "./model"
+
+export type Input = u64
+
+export default function (in: Input): Output {
+    if (in == 0) {
+        return {
+            arena: [],
+            offsets: [0],
+            buckets: []
+        }
+    }
+
+    const capacity = loop({
+        value: initial_capacity
+    }, {
+        while: state => state.value * load_numerator / load_denominator < in,
+        next: state => {
+            state.value *= growth_factor
+        },
+        return: state => state.value
+    })
+
+    const empty_buckets: u32[] = []
+
+    const buckets = loop({
+        values: empty_buckets
+    }, {
+        while: state => state.values.length < capacity,
+        next: state => {
+            state.values = state.values.push(max_u32)[0]
+        },
+        return: state => state.values
+    })
+
+    return {
+        arena: [],
+        offsets: [0],
+        buckets
+    }
+}

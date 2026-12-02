@@ -1,0 +1,19 @@
+import probe from "./probe"
+
+import type { Lookup as Input } from "./model"
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    if (in.map.states.length == 0 || in.map.count == 0) {
+        return null
+    }
+
+    const result = probe({
+        states: in.map.states,
+        keys: in.map.keys,
+        key: in.key
+    })
+
+    return result.found ? in.map.values[result.slot] : null
+}

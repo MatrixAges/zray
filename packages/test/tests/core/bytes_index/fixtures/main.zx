@@ -1,0 +1,197 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import { count, find, init, intern, slice, text } from "core/bytes_index"
+
+export type Input = {
+    seed_keys: string[],
+    lookup_missing: string,
+    binary_key: u8[],
+    insert_count: u64
+}
+
+export type Output = {
+    pre_sized_count: u64,
+    empty_id: u32,
+    dup_inserted: bool,
+    dup_id: u32,
+    seed_count: u64,
+    found_second?: u32,
+    missing_id?: u32,
+    second_text?: string,
+    out_of_range_text?: string,
+    out_of_range_slice?: u8[],
+    binary_id: u32,
+    binary_roundtrip?: u8[],
+    binary_text?: string,
+    total_count: u64,
+    deterministic_equal: bool,
+    last_id: u32,
+    last_text?: string
+}
+
+export default function (in: Input): Output {
+    const sized = init(64)
+
+    const first_loop = loop({
+        index: init(0),
+        pos: 0,
+        empty_id: integers.narrow(0),
+        dup_id: integers.narrow(0),
+        dup_inserted: true
+    }, {
+        while: state => state.pos < in.seed_keys.length,
+        next: state => {
+            const key = bytes.fromText(in.seed_keys[state.pos])
+            const res = intern({
+                index: state.index,
+                key
+            })
+
+            state.index = res.index
+
+            if (state.pos == 0) {
+                state.empty_id = res.id
+            }
+
+            if (state.pos + 1 == in.seed_keys.length) {
+                const dup = intern({
+                    index: state.index,
+                    key: bytes.fromText(in.seed_keys[0])
+                })
+
+                state.index = dup.index
+                state.dup_inserted = dup.inserted
+                state.dup_id = dup.id
+            }
+
+            state.pos += 1
+        },
+        return: state => state
+    })
+
+    const found_second = find({
+        index: first_loop.index,
+        key: bytes.fromText(in.seed_keys[1])
+    })
+
+    const missing_id = find({
+        index: first_loop.index,
+        key: bytes.fromText(in.lookup_missing)
+    })
+
+    const second_text = text({
+        index: first_loop.index,
+        id: found_second ?? 9999
+    })
+
+    const bin_res = intern({
+        index: first_loop.index,
+        key: in.binary_key
+    })
+
+    const grown = loop({
+        index: bin_res.index,
+        step: 0,
+        last_id: integers.narrow(0)
+    }, {
+        while: state => state.step < in.insert_count,
+        next: state => {
+            const tag = state.step % 4
+            const prefix = match tag {
+                0 => "k_zero_",
+                1 => "k_one__",
+                2 => "k_two__",
+                _ => "k_three"
+            }
+            const suffix = state.step / 4
+            const key_a =
+                bytes.fromText(prefix).push(integers.narrowByte(suffix % 251))[0]
+            const key = key_a.push(integers.narrowByte((suffix / 251) % 251))[0]
+            const res = intern({
+                index: state.index,
+                key
+            })
+
+            state.index = res.index
+            state.last_id = res.id
+            state.step += 1
+        },
+        return: state => state
+    })
+
+    const replay = loop({
+        index: init(0),
+        pos: 0
+    }, {
+        while: state => state.pos < in.seed_keys.length,
+        next: state => {
+            const res = intern({
+                index: state.index,
+                key: bytes.fromText(in.seed_keys[state.pos])
+            })
+
+            state.index = res.index
+            state.pos += 1
+        },
+        return: state => state.index
+    })
+
+    const same_first = find({
+        index: replay,
+        key: bytes.fromText(in.seed_keys[0])
+    })
+
+    const same_last = find({
+        index: replay,
+        key: bytes.fromText(in.seed_keys[in.seed_keys.length - 1])
+    })
+
+    const orig_last = find({
+        index: first_loop.index,
+        key: bytes.fromText(in.seed_keys[in.seed_keys.length - 1])
+    })
+
+    const first_match = same_first == first_loop.empty_id
+    const last_match = same_last == orig_last
+    const deterministic_equal = first_match && last_match
+
+    const last_key_lookup = find({
+        index: grown.index,
+        key: bytes.fromText(in.seed_keys[1])
+    })
+
+    return {
+        pre_sized_count: count(sized),
+        empty_id: first_loop.empty_id,
+        dup_inserted: first_loop.dup_inserted,
+        dup_id: first_loop.dup_id,
+        seed_count: count(first_loop.index),
+        found_second,
+        missing_id,
+        second_text,
+        out_of_range_text: text({
+            index: grown.index,
+            id: 999999
+        }),
+        out_of_range_slice: slice({
+            index: grown.index,
+            id: 999999
+        }),
+        binary_id: bin_res.id,
+        binary_roundtrip: slice({
+            index: grown.index,
+            id: bin_res.id
+        }),
+        binary_text: text({
+            index: grown.index,
+            id: bin_res.id
+        }),
+        total_count: count(grown.index),
+        deterministic_equal,
+        last_id: grown.last_id,
+        last_text: text({
+            index: grown.index,
+            id: last_key_lookup ?? 9999
+        })
+    }
+}

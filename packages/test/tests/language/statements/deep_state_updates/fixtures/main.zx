@@ -1,0 +1,106 @@
+export enum Phase {
+    Idle,
+    Running,
+    Done
+}
+
+export type NestedSlot = {
+    slot: u64,
+    total: u64
+}
+
+export type Control = {
+    phase: Phase,
+    nested: NestedSlot
+}
+
+export type Row = {
+    tag: u64,
+    cells: u64[]
+}
+
+export type NestedRows = {
+    rows: Row[]
+}
+
+export type Input = {
+    limit: u64,
+    delta: u64,
+    rows: u64[],
+    nested: NestedRows,
+    matrix: u64[][]
+}
+
+export type Output = {
+    phase: Phase,
+    slot: u64,
+    total: u64,
+    rows: u64[],
+    nested: NestedRows,
+    matrix: u64[][],
+    post_sum: u64
+}
+
+export default function (in: Input): Output {
+    const updated = loop({
+        step: 0,
+        control: {
+            phase: Phase.Idle,
+            nested: {
+                slot: 0,
+                total: 0
+            }
+        },
+        rows: in.rows,
+        nested: in.nested,
+        matrix: in.matrix
+    }, {
+        while: state => state.step < in.limit,
+        next: state => {
+            const slot = state.step % state.rows.length
+
+            state.control.phase = Phase.Running
+            state.control.nested.slot = slot
+            state.control.nested.total += in.delta
+            state.rows[slot] = state.rows[slot] + in.delta + 1
+            state.nested.rows[slot].tag += 5
+            state.nested.rows[slot].cells[1] = state.control.nested.slot + 100
+            state.matrix[slot][0] += 10
+            state.step += 1
+
+            if (state.step >= in.limit) {
+                state.control.phase = Phase.Done
+            }
+        },
+        return: state => state
+    })
+
+    const post_sum = loop({
+        control: {
+            phase: Phase.Running,
+            nested: {
+                slot: 0,
+                total: 0
+            }
+        },
+        count: 0
+    }, {
+        while: state => state.count < 3,
+        do: state => {
+            state.control.nested.slot = state.count
+            state.control.nested.total += state.count + 1
+            state.count += 1
+        },
+        return: state => state.control.nested.total + state.control.nested.slot
+    })
+
+    return {
+        phase: updated.control.phase,
+        slot: updated.control.nested.slot,
+        total: updated.control.nested.total,
+        rows: updated.rows,
+        nested: updated.nested,
+        matrix: updated.matrix,
+        post_sum
+    }
+}
