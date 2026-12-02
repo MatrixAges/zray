@@ -2,7 +2,6 @@ import scan from "./bytes"
 import { invalid_utf8, lexical_code } from "./const"
 import failure from "./failure"
 import finish from "./finish"
-import flush from "./flush"
 import initial from "./initial"
 import publish from "./publish"
 import validate from "./utf8/validate"
@@ -31,7 +30,7 @@ export default function (in: Input): Output {
         state
     })
 
-    const finished = finish(flush(scanned))
+    const finished = finish(scanned)
 
     if (finished.diagnostic.message != "") {
         return failure(finished.diagnostic)

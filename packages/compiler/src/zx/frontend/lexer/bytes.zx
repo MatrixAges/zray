@@ -1,4 +1,13 @@
-import tick from "./tick"
+import {
+    ascii_backslash,
+    ascii_backtick,
+    ascii_carriage_return,
+    ascii_dollar,
+    ascii_line_feed
+} from "core/ascii/const"
+
+import advance from "./advance"
+import skip from "./skip"
 
 import type { LexerState } from "./model"
 
@@ -10,8 +19,63 @@ export type Input = {
 export type Output = LexerState
 
 export default function (in: Input): Output {
-    return in.source.reduce((state, byte) => tick({
-        byte,
-        state
-    }), in.state)[1]
+    const source = in.source
+    const length = source.length
+
+    const line_breaks: u8[] = [
+        ascii_line_feed,
+        ascii_carriage_return
+    ]
+
+    const template_breaks: u8[] = [
+        ascii_backtick,
+        ascii_backslash,
+        ascii_dollar
+    ]
+
+    return loop(in.state, {
+        while: current => current.diagnostic.message == "" && current.offset < length,
+        next: current => {
+            const jumped = skip({
+                source,
+                state: current,
+                line_breaks,
+                template_breaks
+            })
+
+            if (jumped != null) {
+                current.offset = jumped.offset
+                current.line_break = jumped.line_break
+            } else {
+                const offset = current.offset
+                const has_next = offset + 1 < length
+                const has_after = offset + 2 < length
+
+                const stepped = advance({
+                    byte: source[offset],
+                    next: has_next ? source[offset + 1] : 0,
+                    after: has_after ? source[offset + 2] : 0,
+                    has_next,
+                    has_after,
+                    state: current
+                })
+
+                current.keyword_state = stepped.keyword_state
+                current.symbol = stepped.symbol
+                current.line_break = stepped.line_break
+                current.dollar = stepped.dollar
+                current.offset = stepped.offset + 1
+                current.skip_until = stepped.skip_until
+                current.mode = stepped.mode
+                current.start = stepped.start
+                current.braces = stepped.braces
+                current.depth = stepped.depth
+                current.frames = stepped.frames
+                current.number = stepped.number
+                current.tokens = stepped.tokens
+                current.comments = stepped.comments
+                current.diagnostic = stepped.diagnostic
+            }
+        }
+    })
 }

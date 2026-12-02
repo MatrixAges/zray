@@ -1,0 +1,116 @@
+import bytes from "std:bytes"
+import {
+    ascii_asterisk,
+    ascii_carriage_return,
+    ascii_space,
+    ascii_tab
+} from "core/ascii/const"
+
+import { Mode } from "./model"
+
+import type { LexerState } from "./model"
+
+export type Input = {
+    source: u8[],
+    state: LexerState,
+    line_breaks: u8[],
+    template_breaks: u8[]
+}
+
+export type Jump = {
+    offset: u64,
+    line_break: bool
+}
+
+export type Output = Jump?
+
+export default function (in: Input): Output {
+    const offset = in.state.offset
+    const length = in.source.length
+    const mode = in.state.mode
+    const line_break = in.state.line_break
+
+    if (offset < in.state.skip_until) {
+        return {
+            offset: in.state.skip_until < length ? in.state.skip_until : length,
+            line_break
+        }
+    }
+
+    if (mode == Mode.Idle) {
+        const byte = in.source[offset]
+
+        const whitespace =
+            byte == ascii_space ||
+            (byte >= ascii_tab && byte <= ascii_carriage_return)
+
+        if (whitespace) {
+            const ws_end = bytes.spanAsciiWhitespace(in.source, offset)
+
+            if (line_break) {
+                return {
+                    offset: ws_end,
+                    line_break: true
+                }
+            }
+
+            const nl = bytes.indexOfAny(in.source, offset, in.line_breaks)
+
+            return {
+                offset: ws_end,
+                line_break: nl != null && nl < ws_end
+            }
+        }
+    }
+
+    if (mode == Mode.LineComment || mode == Mode.InterpolationLineComment) {
+        const nl = bytes.indexOfAny(in.source, offset, in.line_breaks)
+        const jump = nl ?? length
+
+        if (jump > offset) {
+            return {
+                offset: jump,
+                line_break
+            }
+        }
+
+        return null
+    }
+
+    if (mode == Mode.BlockComment || mode == Mode.InterpolationBlockComment) {
+        const star = bytes.indexOfScalar(in.source, offset, ascii_asterisk)
+        const jump = star ?? length
+
+        if (jump > offset) {
+            if (mode == Mode.BlockComment && !line_break) {
+                const nl = bytes.indexOfAny(in.source, offset, in.line_breaks)
+
+                return {
+                    offset: jump,
+                    line_break: nl != null && nl < jump
+                }
+            }
+
+            return {
+                offset: jump,
+                line_break
+            }
+        }
+
+        return null
+    }
+
+    if (mode == Mode.Template) {
+        const target = bytes.indexOfAny(in.source, offset, in.template_breaks)
+        const jump = target ?? length
+
+        if (jump > offset) {
+            return {
+                offset: jump,
+                line_break
+            }
+        }
+    }
+
+    return null
+}
