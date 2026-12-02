@@ -24,7 +24,8 @@ export type Rebuilt = {
 
 export type Input = {
     program: Program,
-    plan: u64[]
+    plan: u64[],
+    call_counts: u64[]
 }
 
 export type Output = {
@@ -56,6 +57,7 @@ export default function (in: Input): Output {
         program,
         count,
         plan: in.plan,
+        call_counts: in.call_counts,
         void_type,
         bool_type,
         functions,
@@ -83,6 +85,7 @@ export default function (in: Input): Output {
                     control: bodyControl(address),
                     root: bodyRoot(address),
                     costs: current.plan,
+                    call_counts: current.call_counts,
                     limit: inline_budget
                 })
 

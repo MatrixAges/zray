@@ -13,6 +13,7 @@ export type Input = {
     control: Control,
     root?: u32,
     costs: u64[],
+    call_counts: u64[],
     limit: u64
 }
 
@@ -34,12 +35,15 @@ export default function (in: Input): Output {
     const found = find({
         types: in.types,
         table,
+        costs: in.costs,
+        call_counts: in.call_counts,
         ...walked
     })
 
     const marked = mark({
         table,
-        marks: found
+        marks: found.marks,
+        calls: found.calls
     })
 
     const total = cost({

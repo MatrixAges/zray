@@ -18,6 +18,11 @@ export declare function join(
     values: u8[][]
 ): u8[] throws { OutOfMemory } concurrent
 
+export declare function concatAll(
+    allocator,
+    chunks: u8[][]
+): u8[] throws { OutOfMemory } concurrent
+
 export declare function encodeU32Le(
     allocator,
     in: u32
@@ -41,6 +46,10 @@ export declare function encodeU64sLe(
 export declare function count(haystack: u8[], needle: u8): u64 concurrent
 
 export declare function indexOfScalar(haystack: u8[], start: u64, needle: u8): u64? concurrent
+
+export declare function indexOfAny(haystack: u8[], start: u64, needles: u8[]): u64? concurrent
+
+export declare function spanAsciiWhitespace(haystack: u8[], start: u64): u64 concurrent
 
 export declare function lastIndexOfScalar(haystack: u8[], needle: u8): u64? concurrent
 
@@ -67,6 +76,16 @@ export declare function readU32(
     offset: u64,
     little_endian: bool
 ): u32 throws { IndexOutOfBounds } concurrent
+
+export declare function readU32Le(
+    in: u8[],
+    offset: u64
+): u32 throws { IndexOutOfBounds } concurrent
+
+export declare function readU64Le(
+    in: u8[],
+    offset: u64
+): u64 throws { IndexOutOfBounds } concurrent
 
 export declare function readU8s(
     allocator,

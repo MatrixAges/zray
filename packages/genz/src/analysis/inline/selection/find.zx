@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import { single_use_inline_budget, small_inline_budget } from "../../../const"
 import children from "../../ir/children"
 import consume from "../consume"
 import iteration from "../iteration"
@@ -11,30 +12,54 @@ import type { Table } from "core/type_table/model"
 export type Input = {
     types: Table,
     table: Expressions,
+    costs: u64[],
+    call_counts: u64[],
     finds: u32[],
     marks: u32[]
 }
 
-export type Output = u32[]
+export type Output = {
+    marks: u32[],
+    calls: u32[]
+}
 
 export default function (in: Input): Output {
     const table = in.table
     const types = in.types
+    const empty_calls: u32[] = []
 
     return loop({
         finds: in.finds,
         marks: in.marks,
+        calls: empty_calls,
         seen: table.kinds.map(kind => false)[0]
     }, {
         while: current => current.finds.length != 0,
         next: current => {
-            const id = integers.widen(current.finds[current.finds.length - 1])
+            const call_id = current.finds[current.finds.length - 1]
+            const id = integers.widen(call_id)
             const kind = table.kinds[id]
 
             current.finds = current.finds.pop()[0]
 
             if (!current.seen[id]) {
                 current.seen[id] = true
+
+                if (kind == ExpressionKind.Call) {
+                    const payload = integers.widen(table.payloads[id])
+                    const callee = integers.widen(table.call_functions[payload])
+                    const callee_cost = in.costs[callee]
+
+                    if (callee_cost != 0) {
+                        const single_use =
+                            in.call_counts[callee] == 1 &&
+                            callee_cost <= single_use_inline_budget
+
+                        if (callee_cost <= small_inline_budget || single_use) {
+                            current.calls = current.calls.push(call_id)[0]
+                        }
+                    }
+                }
 
                 if (kind == ExpressionKind.Scope) {
                     const payload = integers.widen(table.payloads[id])
@@ -110,6 +135,9 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => state.marks
+        return: state => state.pick([
+            "marks",
+            "calls"
+        ])
     })
 }

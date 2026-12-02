@@ -1,7 +1,7 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import { inline_budget } from "../../const"
+import { inline_budget, small_inline_budget } from "../../const"
 import simple from "../control/simple"
 import primitive from "../types/primitive"
 
@@ -56,9 +56,10 @@ export default function (in: Input): Output {
 
             const candidate = (
                 - eligible
-                - and !primitives
                 - and !empty
             )
+
+            const max_cost = primitives ? small_inline_budget : inline_budget
 
             if (candidate && simple({
                 control: functions.control[index],
@@ -70,12 +71,13 @@ export default function (in: Input): Output {
                     table,
                     costs: current.costs,
                     index: current.index,
+                    limit: max_cost,
                     cost:
                         table.kinds.length + functions.symbols[index].names.length + 1,
                     position: 0
                 }, {
                     while: items =>
-                        items.cost <= inline_budget &&
+                        items.cost <= items.limit &&
                         items.position < items.table.kinds.length,
                     next: items => {
                         if (
@@ -91,7 +93,7 @@ export default function (in: Input): Output {
                                 )
 
                             items.cost = match {
-                                child >= items.index => inline_budget + 1,
+                                child >= items.index => items.limit + 1,
                                 _ => items.cost + items.costs[child]
                             }
                         }
@@ -101,7 +103,7 @@ export default function (in: Input): Output {
                     return: state => state.cost
                 })
 
-                if (counted <= inline_budget) {
+                if (counted <= max_cost) {
                     current.costs[current.index] = counted
                     current.available = true
                 }

@@ -1,0 +1,59 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Program } from "../model"
+
+export type Input = {
+    program: Program
+}
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const empty: u64[] = in.program.functions.roots.map(root => 0)[0]
+    const total = in.program.functions.expressions.length
+
+    return loop({
+        counts: empty,
+        program: in.program,
+        total,
+        unit: 0
+    }, {
+        while: current => current.unit <= current.total,
+        next: current => {
+            const table = match {
+                current.unit == current.total => current.program.expressions,
+                _ => current.program.functions.expressions[current.unit]
+            }
+
+            current.counts = loop({
+                counts: current.counts,
+                table,
+                position: 0
+            }, {
+                while: items => items.position < items.table.kinds.length,
+                next: items => {
+                    if (
+                        items.table.kinds[items.position] == ExpressionKind.Call
+                    ) {
+                        const callee =
+                            integers.widen(
+                                items.table
+                                    .call_functions[integers.widen(
+                                        items.table.payloads[items.position]
+                                    )]
+                            )
+
+                        items.counts[callee] = items.counts[callee] + 1
+                    }
+
+                    items.position += 1
+                },
+                return: state => state.counts
+            })
+
+            current.unit += 1
+        },
+        return: state => state.counts
+    })
+}

@@ -5,10 +5,16 @@ pub fn join(allocator: std.mem.Allocator, separator: []const u8, values: []const
     return std.mem.join(allocator, separator, values);
 }
 
+pub fn concatAll(allocator: std.mem.Allocator, chunks: []const []const u8) std.mem.Allocator.Error![]const u8 {
+    return std.mem.concat(allocator, u8, chunks);
+}
+
 const reader = @import("bytes/reader.zig");
 pub const readU8s = reader.readU8s;
 pub const readU32sLe = reader.readU32sLe;
 pub const readU64sLe = reader.readU64sLe;
+pub const readU32Le = reader.readU32Le;
+pub const readU64Le = reader.readU64Le;
 
 pub fn repeat(allocator: std.mem.Allocator, count_value: u64, value: u8) std.mem.Allocator.Error![]const u8 {
     const length = std.math.cast(usize, count_value) orelse return error.OutOfMemory;
@@ -83,6 +89,18 @@ pub fn indexOfScalar(haystack: []const u8, start: u64, needle: u8) ?u64 {
     if (start >= haystack.len) return null;
 
     return if (std.mem.indexOfScalarPos(u8, haystack, @intCast(start), needle)) |index| @intCast(index) else null;
+}
+
+pub fn indexOfAny(haystack: []const u8, start: u64, needles: []const u8) ?u64 {
+    if (start >= haystack.len) return null;
+
+    return if (@import("bytes/find.zig").findAny(haystack, @intCast(start), needles)) |index| @intCast(index) else null;
+}
+
+pub fn spanAsciiWhitespace(haystack: []const u8, start: u64) u64 {
+    if (start >= haystack.len) return haystack.len;
+
+    return @intCast(@import("bytes/find.zig").spanAsciiWhitespace(haystack, @intCast(start)));
 }
 
 pub fn lastIndexOfScalar(haystack: []const u8, needle: u8) ?u64 {

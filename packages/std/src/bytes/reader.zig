@@ -13,6 +13,22 @@ pub fn readU64sLe(allocator: std.mem.Allocator, source: []const u8, start: u64, 
     return read(u64, allocator, source, start, end);
 }
 
+pub fn readU32Le(source: []const u8, offset: u64) error{IndexOutOfBounds}!u32 {
+    return readLeScalar(u32, source, offset);
+}
+
+pub fn readU64Le(source: []const u8, offset: u64) error{IndexOutOfBounds}!u64 {
+    return readLeScalar(u64, source, offset);
+}
+
+fn readLeScalar(comptime T: type, source: []const u8, offset: u64) error{IndexOutOfBounds}!T {
+    const width = @sizeOf(T);
+
+    if (offset > source.len or source.len - offset < width) return error.IndexOutOfBounds;
+
+    return std.mem.readInt(T, source[@intCast(offset)..][0..width], .little);
+}
+
 fn read(comptime T: type, allocator: std.mem.Allocator, source: []const u8, start: u64, end: u64) Error![]const T {
     if (start > end or end > source.len or (end - start) % @sizeOf(T) != 0) return error.IndexOutOfBounds;
 
