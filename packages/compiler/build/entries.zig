@@ -419,7 +419,6 @@ pub const execution = [_]Entry{
     .{ .path = "backends/zig/gateway/workflow/publication/publish.rx", .name = "publish_gateway_files", .owner = .compiler },
     .{ .path = "backends/hardware/graph/publication/publish.rx", .name = "publish_hardware_graph", .owner = .compiler },
     .{ .path = "backends/zig/state/publication/build.rx", .name = "publish_state", .owner = .compiler },
-    .{ .path = "backends/zig/function_sources/worker.zx", .name = "function_source_worker", .owner = .compiler },
     .{ .path = "backends/zig/function_sources/workflow/run.rx", .name = "run_function_sources", .owner = .compiler },
     .{ .path = "verification/execution/merge/run.rx", .name = "merge_symbolic_returns", .owner = .compiler },
     .{ .path = "verification/execution/block/walk.rx", .name = "walk_symbolic_block", .owner = .compiler },

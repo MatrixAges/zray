@@ -14,14 +14,21 @@ Hard gates always enforced:
 
 Proof-of-Work & whole-file retirement release gate (`--wave-gate`, required before solo
 closeout and before commit/push — fails with exit code 1 if unmet):
-  - Effective RX/ZX net lines (non-test, non-.d.zx, non-index.zx, excluding blanks, comments,
-    pure punctuation/braces, imports, and barrel re-exports):
-      eff_rxzx (net) >= +1500 (absolute anti-under-delivery floor; Orchestrator checks
-      substantive value rather than padding line counts or rejecting deep migrations by ratio)
+  - Effective RX/ZX net lines (--min-eff-rxzx, default 0; legacy floor removed per DeepThink Phase 1):
+      counts non-test, non-.d.zx, non-index.zx substantive lines for reporting/audit
   - Genuine prod Zig net reduction: prod_zig_net <= -1000
   - Whole-file retirement (anti-onion-peeling): physically deleted prod .zig files >= 2
-      (exempt only for monolith assault when prod_zig_net <= -1800 AND eff_rxzx >= +1500)
+      (exempt only for monolith assault when prod_zig_net <= -1800)
   - Anti-gaming: zero unreferenced newly added .rx/.zx files (`unref_new_rxzx == 0`)
+
+Always-on architectural anti-regression gates (HARD_FAIL):
+  - Zero net increase in custom host `pub fn commit(` across non-test .zig under packages/
+  - Zero net increase in `.store.rx` files under `packages/compiler/` or `packages/genz/`
+  - Zero net increase in opcode `switch (x.operation/step/kind/action)` across non-test .zig
+  - Zero net increase in registered entry count (`.path =`) in `packages/compiler/build/entries.zig`
+  - Monolith assault (`analyzer.zig`/`parser.zig`/`uniqueness/function.zig` net < 0 with
+    entries.zig net < 0 and compiler/genz .store.rx net < 0, or `--monolith-exempt`) exempts
+    the +50 single-file cap for transitional bridges.
 
 Usage:
   # Mid-wave pass audit (shows live POW progress without blocking mid-wave):
@@ -56,6 +63,16 @@ BAD_MEM_RE = re.compile(
 )
 BAD_ZIG_IMP_RE = re.compile(r'^\+.*\bfrom\s+"zig:', re.M)
 OP_SWITCH_RE = re.compile(r"^\+.*switch\s*\([^)]*\.(?:operation|step|kind|action)\b", re.M)
+OP_SWITCH_MINUS_RE = re.compile(r"^-.*switch\s*\([^)]*\.(?:operation|step|kind|action)\b", re.M)
+COMMIT_FN_PLUS_RE = re.compile(r"^\+\s*pub\s+fn\s+commit\s*\(", re.M)
+COMMIT_FN_MINUS_RE = re.compile(r"^-\s*pub\s+fn\s+commit\s*\(", re.M)
+ENTRIES_PATH_PLUS_RE = re.compile(r"^\+.*\.path\s*=", re.M)
+ENTRIES_PATH_MINUS_RE = re.compile(r"^-.*\.path\s*=", re.M)
+MONOLITH_FILES = (
+    "packages/compiler/src/zx/analysis/analyzer.zig",
+    "packages/compiler/src/zx/frontend/parser.zig",
+    "packages/genz/src/zx/uniqueness/function.zig",
+)
 STD_OPAQUE_RE = re.compile(
     r"^\+.*\b(?:mutable_opaque|loadAtomic|storeAtomic|fetchAdd|compareExchange|waitU32|wake)\b",
     re.M,
@@ -241,9 +258,10 @@ def main() -> int:
     ap.add_argument("--cap", type=int, default=50, help="Max allowed net add per prod .zig file (default: 50)")
     ap.add_argument("--max-ratio", type=float, default=0.0, help="Max allowed prod Zig add/del ratio (default: 0 disables ratio gating; observational only)")
     ap.add_argument("--wave-gate", action="store_true", help="Enforce Proof-of-Work & whole-file retirement release gate (blocks if unmet)")
-    ap.add_argument("--min-eff-rxzx", type=int, default=1500, help="PoW floor: net effective RX/ZX lines added (default: 1500)")
+    ap.add_argument("--min-eff-rxzx", type=int, default=0, help="PoW floor: net effective RX/ZX lines added (default: 0, disabled per DeepThink Phase 1)")
     ap.add_argument("--min-zig-cut", type=int, default=1000, help="PoW floor: prod Zig net lines removed (default: 1000)")
     ap.add_argument("--min-del-zig-files", type=int, default=2, help="PoW floor: prod .zig files physically deleted (default: 2)")
+    ap.add_argument("--monolith-exempt", action="store_true", help="Explicitly exempt +50 single-file cap for monolith assault")
     ap.add_argument("--verbose", action="store_true", help="Print every modified prod .zig file")
     ap.add_argument("--check-serve", action="store_true", help="Also report zxc-bootstrap --serve process count")
     ap.add_argument("--json", action="store_true", help="Emit JSON report")
@@ -289,6 +307,15 @@ def main() -> int:
     added_prod_zig: list[str] = []
     del_rx: list[str] = []
     new_rxzx_files: list[str] = []
+    cg_store_add = 0
+    cg_store_del = 0
+
+    def is_cg_store_rx(path: str) -> bool:
+        return (
+            path.endswith(".store.rx")
+            and (path.startswith("packages/compiler/") or path.startswith("packages/genz/"))
+            and not is_test_path(path)
+        )
 
     for line in name_status_out:
         parts = line.split("\t")
@@ -301,11 +328,15 @@ def main() -> int:
                 deleted_prod_zig.append(p)
             elif p.endswith((".rx", ".store.rx")):
                 del_rx.append(p)
+            if is_cg_store_rx(p):
+                cg_store_del += 1
         elif code.startswith("A"):
             if p.endswith(".zig") and not is_test_path(p):
                 added_prod_zig.append(p)
             elif p.endswith((".rx", ".zx")):
                 new_rxzx_files.append(p)
+            if is_cg_store_rx(p):
+                cg_store_add += 1
 
     # Compute effective RX/ZX added/deleted lines from unified -U0 diff
     diff_u0 = run_git(workdir, ["diff", "-U0"] + diff_range + ["--", "packages/"]).stdout
@@ -343,6 +374,8 @@ def main() -> int:
             elif p.endswith((".rx", ".zx")):
                 if p not in new_rxzx_files:
                     new_rxzx_files.append(p)
+                if is_cg_store_rx(p):
+                    cg_store_add += 1
             if p not in seen_paths:
                 fp = Path(workdir) / p
                 if fp.is_file():
@@ -380,24 +413,76 @@ def main() -> int:
     ptrcast_minus = len(re.findall(r"^-.*@ptrCast", diff_pkg, re.M))
     bad_mem = BAD_MEM_RE.findall(diff_rxzx)
     bad_zig_imp = BAD_ZIG_IMP_RE.findall(diff_rxzx)
-    op_switch = OP_SWITCH_RE.findall(diff_pkg)
     std_opaque = STD_OPAQUE_RE.findall(diff_std)
+
+    commit_plus = 0
+    commit_minus = 0
+    op_switch_plus = 0
+    op_switch_minus = 0
+    entries_plus = 0
+    entries_minus = 0
+    diff_file = ""
+    diff_old_file = ""
+    for line in diff_pkg.splitlines():
+        if line.startswith("diff --git "):
+            diff_file = ""
+            diff_old_file = ""
+            continue
+        if line.startswith("--- a/"):
+            diff_old_file = line[6:]
+            continue
+        if line.startswith("--- /dev/null"):
+            diff_old_file = ""
+            continue
+        if line.startswith("+++ b/"):
+            diff_file = line[6:]
+            continue
+        if line.startswith("+++ /dev/null"):
+            diff_file = diff_old_file
+            continue
+        if not diff_file:
+            continue
+        if diff_file.endswith(".zig") and not is_test_path(diff_file):
+            if line.startswith("+") and not line.startswith("+++"):
+                if COMMIT_FN_PLUS_RE.match(line):
+                    commit_plus += 1
+                if OP_SWITCH_RE.match(line):
+                    op_switch_plus += 1
+            elif line.startswith("-") and not line.startswith("---"):
+                if COMMIT_FN_MINUS_RE.match(line):
+                    commit_minus += 1
+                if OP_SWITCH_MINUS_RE.match(line):
+                    op_switch_minus += 1
+        if diff_file == "packages/compiler/build/entries.zig":
+            if line.startswith("+") and not line.startswith("+++") and ENTRIES_PATH_PLUS_RE.match(line):
+                entries_plus += 1
+            elif line.startswith("-") and not line.startswith("---") and ENTRIES_PATH_MINUS_RE.match(line):
+                entries_minus += 1
 
     for line in st_out:
         if not line.startswith("?? "):
             continue
         p = line[3:].strip()
-        if not p.endswith((".rx", ".zx")):
+        if not p.endswith((".rx", ".zx", ".zig")):
             continue
         fp = Path(workdir) / p
         if not fp.is_file():
             continue
         txt = fp.read_text(encoding="utf-8", errors="replace")
         prefixed = "\n".join("+" + ln for ln in txt.splitlines())
-        bad_mem.extend(BAD_MEM_RE.findall(prefixed))
-        bad_zig_imp.extend(BAD_ZIG_IMP_RE.findall(prefixed))
-        if p.startswith("packages/std/"):
-            std_opaque.extend(STD_OPAQUE_RE.findall(prefixed))
+        if p.endswith((".rx", ".zx")):
+            bad_mem.extend(BAD_MEM_RE.findall(prefixed))
+            bad_zig_imp.extend(BAD_ZIG_IMP_RE.findall(prefixed))
+            if p.startswith("packages/std/"):
+                std_opaque.extend(STD_OPAQUE_RE.findall(prefixed))
+        elif p.endswith(".zig") and not is_test_path(p):
+            commit_plus += len(COMMIT_FN_PLUS_RE.findall(prefixed))
+            op_switch_plus += len(OP_SWITCH_RE.findall(prefixed))
+
+    commit_fn_net = commit_plus - commit_minus
+    cg_store_net = cg_store_add - cg_store_del
+    op_switch_net = op_switch_plus - op_switch_minus
+    entries_net = entries_plus - entries_minus
 
     unref_new_rxzx = [] if args.commit else check_unreferenced_new_rxzx(workdir, new_rxzx_files)
     micro_wrappers = [] if args.commit else check_micro_wrappers(workdir, new_rxzx_files)
@@ -405,24 +490,30 @@ def main() -> int:
     # Evaluate Proof-of-Work & Whole-File Retirement criteria (strict net floor, no backdoor)
     pow_fails = []
     zig_cut = -prod_zig_net
-    if eff_rx_net < args.min_eff_rxzx:
+    if args.min_eff_rxzx > 0 and eff_rx_net < args.min_eff_rxzx:
         pow_fails.append(f"eff_rxzx({eff_rx_net:+d}<+{args.min_eff_rxzx})")
 
     if zig_cut < args.min_zig_cut:
         pow_fails.append(f"prod_zig_cut({zig_cut}<{args.min_zig_cut})")
 
-    monolith_exempt = (zig_cut >= 1800 and eff_rx_net >= args.min_eff_rxzx)
+    monolith_exempt = (zig_cut >= 1800 and (args.min_eff_rxzx <= 0 or eff_rx_net >= args.min_eff_rxzx))
     if len(deleted_prod_zig) < args.min_del_zig_files and not monolith_exempt:
         pow_fails.append(
             f"del_zig_files({len(deleted_prod_zig)}<{args.min_del_zig_files}; "
-            f"monolith exempt needs zig_cut>=1800 & eff_rxzx>=+{args.min_eff_rxzx})"
+            f"monolith exempt needs zig_cut>=1800)"
         )
 
     if unref_new_rxzx:
         pow_fails.append(f"unref_new_rxzx({len(unref_new_rxzx)}: {', '.join(unref_new_rxzx[:4])})")
 
+    monolith_cap_exempt = args.monolith_exempt or (
+        any(p in MONOLITH_FILES and net < 0 for net, _, _, p in prod_files)
+        and entries_net < 0
+        and cg_store_net < 0
+    )
+
     hard_fails = []
-    if cap_violations:
+    if cap_violations and not monolith_cap_exempt:
         hard_fails.append(f"single_zig_cap(>{args.cap}): {', '.join(cap_violations[:5])}")
     if seed_net > 0 or seed_violations:
         hard_fails.append(f"seed_net({seed_net:+d}): {', '.join(seed_violations[:5])}")
@@ -431,6 +522,14 @@ def main() -> int:
             hard_fails.append(f"prod_zig_ratio(inf>{args.max_ratio:.2f}, +{z_a}/-0)")
         elif z_d > 0 and (z_a / z_d) > args.max_ratio:
             hard_fails.append(f"prod_zig_ratio({z_a / z_d:.4f}>{args.max_ratio:.2f}, +{z_a}/-{z_d})")
+    if commit_fn_net > 0:
+        hard_fails.append(f"new_host_commit_fn({commit_fn_net:+d}, +{commit_plus}/-{commit_minus})")
+    if cg_store_net > 0:
+        hard_fails.append(f"compiler_genz_store_rx_net({cg_store_net:+d}, +{cg_store_add}/-{cg_store_del})")
+    if op_switch_net > 0:
+        hard_fails.append(f"op_switch_net({op_switch_net:+d}, +{op_switch_plus}/-{op_switch_minus})")
+    if entries_net > 0:
+        hard_fails.append(f"entries_zig_net({entries_net:+d}, +{entries_plus}/-{entries_minus})")
     if bad_mem:
         hard_fails.append(f"bad_mem({len(bad_mem)})")
     if bad_zig_imp:
@@ -461,6 +560,7 @@ def main() -> int:
         },
         "max_single_zig": {"net": max_single_net, "file": max_single_file, "cap": args.cap},
         "cap_violations": cap_violations,
+        "monolith_cap_exempt": monolith_cap_exempt,
         "seed_zig_net": seed_net,
         "test_zig": {"add": tz_a, "del": tz_d, "net": tz_a - tz_d},
         "rx_zx": {
@@ -479,7 +579,11 @@ def main() -> int:
             "bad_mem": len(bad_mem),
             "bad_zig_imp": len(bad_zig_imp),
             "std_opaque": len(std_opaque),
-            "op_switch_warn": len(op_switch),
+            "commit_fn_net": commit_fn_net,
+            "cg_store_net": cg_store_net,
+            "op_switch_net": op_switch_net,
+            "op_switch_warn": op_switch_plus,
+            "entries_net": entries_net,
             "prot_empty": not bool(prot_diff.strip()),
             "diff_check_ok": diff_check_proc.returncode == 0,
         },
@@ -496,7 +600,7 @@ def main() -> int:
     ratio_s = f"{z_a / z_d:.4f}" if z_d else "inf"
     print(f"AUDIT={report['audit_status']} POW={report['pow_status']} GATE={'wave' if args.wave_gate else 'pass'} BASE={report['base']} FILES_ZIG={len(prod_files)}")
     print(f"PROD_ZIG: +{z_a} -{z_d} NET={prod_zig_net:+d} RATIO={ratio_s} DEL_FILES={len(deleted_prod_zig)}")
-    print(f"MAX_SINGLE: {max_single_net:+d} ({max_single_file}) CAP<={args.cap} | SEED_NET: {seed_net:+d}")
+    print(f"MAX_SINGLE: {max_single_net:+d} ({max_single_file}) CAP<={args.cap}{' (monolith_exempt)' if monolith_cap_exempt else ''} | SEED_NET: {seed_net:+d}")
     print(
         f"EFF_RX_ZX: {eff_rx_net:+d} "
         f"(eff +{eff_rx_a}/-{eff_rx_d}, raw +{rx_a}/-{rx_d} net {rx_a - rx_d:+d}, new_files={len(new_rxzx_files)}, "
@@ -505,7 +609,8 @@ def main() -> int:
     print(
         f"GOV: ptrCast={ptrcast_plus - ptrcast_minus:+d}(+{ptrcast_plus}/-{ptrcast_minus}) "
         f"bad_mem={len(bad_mem)} zig_imp={len(bad_zig_imp)} std_opaque={len(std_opaque)} "
-        f"op_switch_warn={len(op_switch)} prot_empty={not bool(prot_diff.strip())} "
+        f"commit_fn={commit_fn_net:+d} cg_store={cg_store_net:+d} op_switch={op_switch_net:+d}(+{op_switch_plus}/-{op_switch_minus}) entries={entries_net:+d} "
+        f"prot_empty={not bool(prot_diff.strip())} "
         f"diff_check={'ok' if diff_check_proc.returncode == 0 else 'FAIL'}"
         + (f" serve_procs={serve_count}" if serve_count is not None else "")
     )

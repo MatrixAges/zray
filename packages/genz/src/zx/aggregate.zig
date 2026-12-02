@@ -16,13 +16,11 @@ pub fn objectValue(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
 }
 
 fn objectMode(self: *Lower, id: ir.ExprId, value: Object, layout: bool) Lower.Error!node.ExpressionId {
-    var scratch = std.heap.ArenaAllocator.init(self.workspace);
-    var buffer: @TypeOf(self.cache).SnapshotBuffer = undefined;
-    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+    const mark = self.expr_scratch.checkpoint();
 
-    defer scratch.deinit();
+    defer self.expr_scratch.rewindRetainingCapacity(mark);
 
-    const temporary = memory.allocator();
+    const temporary = self.expr_scratch.allocator();
     const saved = try self.cache.snapshot(temporary, value.evaluation);
 
     defer self.cache.restore(self.allocator, value.evaluation, saved);

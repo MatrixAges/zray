@@ -14,6 +14,7 @@ pub inline fn inherit(parent: *Lower, comptime form: entry.Input) Lower {
     var child: Lower = .{
         .allocator = parent.allocator,
         .workspace = parent.workspace,
+        .expr_scratch = parent.expr_scratch,
         .program = parent.program,
         .entry_flags = parent.entry_flags,
         .builder = parent.builder,

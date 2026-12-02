@@ -139,9 +139,13 @@ fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocato
         .abi_layouts = try temporary.alloc(NodeId, count),
     };
 
+    const expr_scratch = try temporary.create(zx.Arena);
+    expr_scratch.* = .init(temporary);
+
     var lowering: Lower = .{
         .allocator = temporary,
         .workspace = workspace,
+        .expr_scratch = expr_scratch,
         .program = program,
         .entry_flags = facts.entry_flags,
         .builder = builder,

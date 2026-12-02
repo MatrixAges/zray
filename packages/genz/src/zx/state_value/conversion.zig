@@ -60,12 +60,8 @@ pub const Emission = struct {
     pub const Tables = std.meta.Child(@FieldType(Source, "tables"));
 
     fn lower(self: *Lower, allocator: std.mem.Allocator, id: ir.TypeId, value: node.ExpressionId, mode: Ast.StateValueMode, bind: bool) Lower.Error!Ast.StateConversion {
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
         var buffer: [std.heap.page_size_min]u8 = undefined;
-        var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-        defer scratch.deinit();
-
+        var buffered = std.heap.BufferFirstAllocator.init(&buffer, allocator);
         var types: Types = undefined;
         var tables: Tables = undefined;
         const ast_writer = AstWriterStorage.init(self);

@@ -13,6 +13,7 @@ const File = @This();
 
 allocator: std.mem.Allocator,
 workspace: std.mem.Allocator,
+expr_scratch: *zx.Arena,
 program: ir.Program,
 entry_flags: @import("function_analysis.zig").Entry.Flags,
 self_function: ?ir.FunctionId = null,

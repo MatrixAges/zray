@@ -15,13 +15,11 @@ const StoreSource = std.meta.Child(@FieldType(Input, "store"));
 const requests = @import("../functions/requests.zig");
 
 pub fn value(lowering: *Lower, operation: anytype, pointer: ?bool) Error!node.ExpressionId {
-    var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
-    var buffer: [512]u8 = undefined;
-    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+    const mark = lowering.expr_scratch.checkpoint();
 
-    defer scratch.deinit();
+    defer lowering.expr_scratch.rewindRetainingCapacity(mark);
 
-    const output = (try execute(lowering, memory.allocator(), operation, false, pointer)).?;
+    const output = (try execute(lowering, lowering.expr_scratch.allocator(), operation, false, pointer)).?;
 
     return @fromBackingInt(output.root);
 }
@@ -238,12 +236,8 @@ pub const BorrowedArgument = struct {
     }
     fn materializeBorrowedObject(allocator: std.mem.Allocator, self: *Lower, id: u32) Error!StateConversion {
         const evaluation = self.program.expression(@fromBackingInt(id)).value.object.evaluation;
-        var scratch = std.heap.ArenaAllocator.init(self.workspace);
         var buffer: @TypeOf(self.cache).SnapshotBuffer = undefined;
-        var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-        defer scratch.deinit();
-
+        var memory = std.heap.BufferFirstAllocator.init(&buffer, allocator);
         const saved = try self.cache.snapshot(memory.allocator(), evaluation);
 
         defer self.cache.restore(self.allocator, evaluation, saved);

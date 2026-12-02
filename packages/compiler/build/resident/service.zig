@@ -2,7 +2,7 @@
 //! it serving requests on a Unix socket in the cache directory; later builds hand their request to that copy, which
 //! keeps the parsed modules and cached sources in memory instead of reading and parsing them again. The copy analyzes
 //! the first build's request again as it starts, so the next build, which usually changes little, already reuses it. A copy built from
-//! another executable, or idle for 15 minutes, exits. A request the resident copy cannot finish is run again here,
+//! another executable, idle for 180 seconds, or whose parent control pipe closes, exits. A request the resident copy cannot finish is run again here,
 //! so its diagnostics reach the build. `ZXC_RESIDENT_GENERATOR=0` turns this off.
 const std = @import("std");
 const Resident = @import("state.zig");
@@ -47,11 +47,14 @@ pub fn serve(init: std.process.Init, cache: []const u8, warm: ?Request) !void {
 
     defer server.deinit(io);
 
+    const socket_inode = if (std.Io.Dir.cwd().statFile(io, path, .{})) |stat| stat.inode else |_| null;
     var resident = try Resident.init(io, init.gpa);
     resident.profile_memory = if (init.environ_map.get(settings.memory_name)) |value| std.mem.eql(u8, value, settings.memory_value) else false;
     const identity = try ownIdentity(io, init.arena.allocator());
-    var watch = Watch{ .io = io, .path = path, .resident = &resident };
+    var watch = Watch{ .io = io, .path = path, .resident = &resident, .socket_inode = socket_inode };
     const thread = try std.Thread.spawn(.{}, Watch.run, .{&watch});
+
+    watch.startParentWatch();
 
     if (warm) |request| {
         _ = generator.generate(io, resident.requestAllocator(), &resident, request) catch {};

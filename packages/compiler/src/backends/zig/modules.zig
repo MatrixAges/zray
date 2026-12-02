@@ -354,7 +354,7 @@ pub const Batch = struct {
         return .{ .name = name, .key = key, .source = null };
     }
     /// Pure generation of one unit; threads may share a batch when each passes its own `owned` and a thread-safe `backing`.
-    pub fn generate(self: *const Batch, owned: std.mem.Allocator, backing: std.mem.Allocator, unit: generating.Unit, scratch: ?*generating.TypeScratch) generating.Error![]const u8 {
+    pub fn generate(self: *const Batch, owned: std.mem.Allocator, backing: std.mem.Allocator, unit: generating.Unit, scratch: ?*generating.TypeScratch) generating.Error![]u8 {
         if (unit == .entry and self.public_members.len != 0) return generating.publicEntry(owned, backing, self.program, self.names, self.analysis.value, self.public_members);
 
         return generating.analyzedWithScratch(owned, backing, self.program, self.names, unit, self.analysis.value, scratch);
@@ -387,7 +387,7 @@ pub const Sources = struct {
 
             return self.entries.len + @intFromBool(self.types) + functions;
         }
-        fn seedAt(self: Jobs, position: usize) Job {
+        fn at(self: Jobs, position: usize) Job {
             if (position < self.entries.len) return .{ .batch = &self.entries[position], .unit = .entry };
 
             const offset = position - self.entries.len;
@@ -401,54 +401,13 @@ pub const Sources = struct {
             return .{ .batch = self.batch, .unit = if (self.force_regular) .{ .regular = function.id } else function.unit() };
         }
     };
-    fn locate(jobs: *const Jobs, route: anytype) Job {
-        const index: usize = @intCast(route.index);
-
-        return switch (route.kind) {
-            .Entry => .{ .batch = &jobs.entries[index], .unit = .entry },
-            .Types => .{ .batch = jobs.batch, .unit = .types },
-            .Function => .{ .batch = jobs.batch, .unit = .{ .function = @fromBackingInt(@intCast(index)) } },
-            .Regular => .{ .batch = jobs.batch, .unit = .{ .regular = @fromBackingInt(@intCast(index)) } },
-        };
-    }
     fn runWorker(task: anytype, context: anytype, count: usize, pending: ?[]const u64) void {
-        const worker = if (generated) @import("generated_function_source_worker") else void;
-        const Input = if (generated) std.meta.Child(worker.Input) else void;
-        const View = if (generated) std.meta.Child(@FieldType(Input, "jobs")) else void;
-        const Functions = if (generated) std.meta.Child(@FieldType(View, "functions")) else void;
-        const jobs = task.jobs;
-        const ids = zx.memory.borrowReadColumn(zx.ir.FunctionId, "id", jobs.functions);
-        const regular = zx.memory.borrowReadColumn(bool, "regular", jobs.functions);
-
-        const functions: Functions = if (comptime generated) .{
-            .ids = @ptrCast(&ids),
-            .regular = @ptrCast(&regular),
-            .count = jobs.functions.len,
-        } else {};
-
-        const view: View = if (comptime generated) .{
-            .entries = jobs.entries.len,
-            .types = jobs.types,
-            .functions = &functions,
-            .selected = jobs.positions,
-            .force_regular = jobs.force_regular,
-        } else {};
-
-        var route_buffer: [if (generated) 128 else 0]u8 = undefined;
-        var route_scratch = std.heap.FixedBufferAllocator.init(&route_buffer);
-
         while (task.failure.load(.monotonic) == 0) {
             const row = task.next.fetchAdd(1, .monotonic);
 
             if (row >= count) return;
 
-            const job = if (comptime generated) bind: {
-                route_scratch.reset();
-
-                const route = worker.executeIn(route_scratch.allocator(), &.{ .jobs = &view, .position = row, .pending = pending }) catch unreachable;
-
-                break :bind locate(jobs, route);
-            } else jobs.seedAt(if (pending) |positions| positions[row] else row);
+            const job = task.jobs.at(if (pending) |positions| positions[row] else row);
 
             context.step(row, job) catch |err| {
                 _ = task.failure.cmpxchgStrong(0, @intFromError(err), .monotonic, .monotonic);
@@ -506,21 +465,17 @@ pub const Sources = struct {
     const RenderWorker = struct {
         task: *Work,
         output: std.mem.Allocator,
-        scratch: std.heap.ArenaAllocator,
+        scratch: zx.Arena,
         types: generating.TypeScratch,
         fn step(self: *RenderWorker, row: usize, job: Job) generating.Error!void {
             const scratch = self.scratch.allocator();
             const backing = if (generated and job.unit == .types) job.batch.backing else scratch;
             const cache_owned = generated and job.batch.cache != null;
-            const source = try job.batch.generate(if (cache_owned) scratch else self.output, backing, job.unit, &self.types);
+            const source = try job.batch.generate(if (cache_owned) std.heap.smp_allocator else self.output, backing, job.unit, &self.types);
 
-            self.task.results[row] = if (cache_owned) blk: {
-                const copy = try std.heap.smp_allocator.dupe(u8, source);
+            self.task.results[row] = if (cache_owned) .{ .source = source, .owned = source } else .{ .source = source };
 
-                break :blk .{ .source = copy, .owned = copy };
-            } else .{ .source = source };
-
-            _ = self.scratch.reset(.{ .retain_with_limit = 32 << 20 });
+            self.scratch.reset(32 << 20);
         }
     };
     /// Sources of `jobs` in order: cached units are copied into one buffer, the rest are generated; the search, the copies

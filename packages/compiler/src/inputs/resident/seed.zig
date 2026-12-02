@@ -7,8 +7,8 @@ pub const enabled_name = "ZXC_RESIDENT_GENERATOR";
 pub const memory_name = "ZXC_RESIDENT_MEMORY";
 pub const disabled_value = "0";
 pub const memory_value = "1";
-pub const idle_nanoseconds: u64 = 15 * std.time.ns_per_min;
-pub const check_interval_seconds: u64 = 30;
+pub const idle_nanoseconds: u64 = 180 * std.time.ns_per_s;
+pub const check_interval_seconds: u64 = 10;
 pub const reply_timeout_seconds: u64 = 120;
 
 pub fn command(args: []const [:0]const u8) protocol.Command {

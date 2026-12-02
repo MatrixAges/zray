@@ -94,13 +94,12 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
     input.types = &types;
     input.id = @backingInt(id);
     input.expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions));
-    var scratch = std.heap.ArenaAllocator.init(self.workspace);
-    var buffer: [512]u8 = undefined;
-    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
-    defer scratch.deinit();
+    const mark = self.expr_scratch.checkpoint();
 
-    const allocator = memory.allocator();
+    defer self.expr_scratch.rewindRetainingCapacity(mark);
+
+    const allocator = self.expr_scratch.allocator();
 
     if (comptime entry == buffered_entry) {
         const context = active.?;
@@ -212,13 +211,13 @@ pub fn invokeBuffered(self: *Lower, comptime entry: type, input: entry.Input, co
 }
 
 fn executeBuffered(self: *Lower, comptime entry: type, input: entry.Input, comptime capacity: usize, arguments: anytype) Lower.Error!node.ExpressionId {
-    var scratch = std.heap.ArenaAllocator.init(self.workspace);
-    var buffer: [capacity]u8 = undefined;
-    var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+    _ = capacity;
 
-    defer scratch.deinit();
+    const mark = self.expr_scratch.checkpoint();
 
-    return @fromBackingInt(@call(.auto, entry.executeIn, .{ memory.allocator(), input } ++ arguments) catch |err| return publication.failure(err));
+    defer self.expr_scratch.rewindRetainingCapacity(mark);
+
+    return @fromBackingInt(@call(.auto, entry.executeIn, .{ self.expr_scratch.allocator(), input } ++ arguments) catch |err| return publication.failure(err));
 }
 
 fn lowerMatch(self: *Lower, id: ir.ExprId, layout: bool) Lower.Error!node.ExpressionId {
