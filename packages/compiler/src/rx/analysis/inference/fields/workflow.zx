@@ -33,3 +33,21 @@ export type Read = Write & {
 export type Target = Write & {
     choice: Field
 }
+
+export enum OutcomeAction {
+    Return,
+    AppendMember,
+    DeferLength,
+    RequireList,
+    RegisterType,
+    Reject
+}
+
+export type Outcome = {
+    action: OutcomeAction,
+    value: u32,
+    name?: string,
+    capacity?: u64,
+    revise: bool,
+    message?: string
+}

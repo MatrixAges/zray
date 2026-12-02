@@ -1,11 +1,8 @@
 <Module>
     <Type from="publication" as="Control" />
     <Type from="case_member" as="Member" />
-    <Type from="../../statements/traversal/publication" as="Body" />
 
-    <Args in={Control.Case} out={Member.Row} />
-
-    <Store from="../../statements/traversal/publication" as="publication" />
+    <Args in={Control.Case} out={Member.Row?} />
 
     <Call
         fn="block_id"
@@ -33,13 +30,7 @@
     />
 
     <If on={!$ctx.finish_block}>
-        <Call
-            fn="../../statements/traversal/stage"
-            in={{
-                step: Body.Step.RejectBlock
-            }}
-            setter={[$store.publication.effect]}
-        />
+        <Return value={null} />
     </If>
 
     <Return

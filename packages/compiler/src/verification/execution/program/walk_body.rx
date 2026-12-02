@@ -1,0 +1,184 @@
+<Module>
+    <Type from="../../contracts/apply" as="Contracts" />
+    <Type from="model" as="Program" />
+
+    <Args in={Program.BodyWalkInput} out={Program.BodyOutcome} />
+
+    <Call
+        module="../block/walk"
+        in={{
+            block: {
+                ...$in.entry.body,
+                path: $in.flow.path,
+                violations: $in.flow.violations
+            },
+            bindings: $in.bindings,
+            returns: $in.returns,
+            table: $in.table,
+            state: $in.state,
+            reply: $in.reply
+        }}
+    />
+
+    <If
+        on={$ctx.walk.evaluate != null ||
+            $ctx.walk.clause != null ||
+            $ctx.walk.child != null}
+    >
+        <Return
+            value={{
+                phase: Program.Phase.WalkBlock,
+                flow: $in.flow,
+                precondition: $in.precondition,
+                precondition_count: $in.precondition_count,
+                unsupported: false,
+                bindings: $ctx.walk.bindings,
+                returns: $ctx.walk.returns,
+                table: $ctx.walk.table,
+                state: {
+                    phase: Program.Phase.WalkBlock,
+                    entry_mode: $in.entry_mode,
+                    block: $ctx.walk.state,
+                    flow: $in.flow,
+                    precondition: $in.precondition,
+                    precondition_count: $in.precondition_count,
+                    unsupported: false
+                },
+                evaluate: $ctx.walk.evaluate,
+                clause: $ctx.walk.clause,
+                child: $ctx.walk.child
+            }}
+        />
+    </If>
+
+    <If on={$ctx.walk.failure != null}>
+        <Return
+            value={{
+                phase: Program.Phase.Done,
+                flow: $in.flow,
+                precondition: $in.precondition,
+                precondition_count: $in.precondition_count,
+                unsupported: false,
+                bindings: $ctx.walk.bindings,
+                returns: $ctx.walk.returns,
+                table: $ctx.walk.table,
+                failure: $ctx.walk.failure
+            }}
+        />
+    </If>
+
+    <If on={$ctx.walk.path != null}>
+        <Call
+            fn="returns_unit"
+            in={{
+                kinds: $in.entry.types.kinds,
+                first: $in.entry.types.first,
+                type_id: $in.entry.output
+            }}
+        />
+
+        <If on={$ctx.returns_unit}>
+            <Call
+                module="../../contracts/run"
+                in={{
+                    input: {
+                        path: $ctx.walk.path.path,
+                        violations: $ctx.walk.path.violations,
+                        input: $in.entry.argument,
+                        output: {
+                            fields: [],
+                            safe: "true"
+                        },
+                        kinds: $in.entry.body.scope.contract_kinds,
+                        mode: Contracts.Mode.Returned,
+                        file: $in.entry.file,
+                        table: $ctx.walk.table
+                    }
+                }}
+            />
+
+            <If on={$ctx.run.failure != null}>
+                <Return
+                    value={{
+                        phase: Program.Phase.Done,
+                        flow: $ctx.walk.path,
+                        precondition: $in.precondition,
+                        precondition_count: $in.precondition_count,
+                        unsupported: false,
+                        bindings: $ctx.walk.bindings,
+                        returns: $ctx.walk.returns,
+                        table: $ctx.run.table,
+                        failure: $ctx.run.failure
+                    }}
+                />
+            </If>
+
+            <If on={$ctx.run.clause != null}>
+                <Return
+                    value={{
+                        phase: Program.Phase.ReturnContracts,
+                        flow: $ctx.walk.path,
+                        precondition: $in.precondition,
+                        precondition_count: $in.precondition_count,
+                        unsupported: false,
+                        bindings: $ctx.walk.bindings,
+                        returns: $ctx.walk.returns,
+                        table: $ctx.run.table,
+                        state: {
+                            phase: Program.Phase.ReturnContracts,
+                            entry_mode: $in.entry_mode,
+                            contracts: $ctx.run.state,
+                            flow: $ctx.walk.path,
+                            precondition: $in.precondition,
+                            precondition_count: $in.precondition_count,
+                            unsupported: false
+                        },
+                        clause: $ctx.run.clause
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    phase: Program.Phase.Done,
+                    flow: {
+                        path: $ctx.run.path,
+                        violations: $ctx.run.violations
+                    },
+                    precondition: $in.precondition,
+                    precondition_count: $in.precondition_count,
+                    unsupported: false,
+                    bindings: $ctx.walk.bindings,
+                    returns: $ctx.walk.returns,
+                    table: $ctx.run.table
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                phase: Program.Phase.Done,
+                flow: $ctx.walk.path,
+                precondition: $in.precondition,
+                precondition_count: $in.precondition_count,
+                unsupported: false,
+                bindings: $ctx.walk.bindings,
+                returns: $ctx.walk.returns,
+                table: $ctx.walk.table
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            phase: Program.Phase.Done,
+            flow: $in.flow,
+            precondition: $in.precondition,
+            precondition_count: $in.precondition_count,
+            unsupported: true,
+            bindings: $ctx.walk.bindings,
+            returns: $ctx.walk.returns,
+            table: $ctx.walk.table
+        }}
+    />
+</Module>

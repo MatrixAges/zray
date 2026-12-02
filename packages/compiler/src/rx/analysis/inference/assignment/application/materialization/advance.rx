@@ -1,37 +1,55 @@
 <Module>
+    <Type from="../round" as="Assignments" />
     <Type from="model" as="Materialization" />
-    <Type from="../../../solve/replay_effect" as="Effect" />
 
-    <Args in={Materialization.Iteration} out={Materialization.Iteration} />
+    <Args
+        in={Assignments.Execution & {
+            state: Materialization.State
+        }}
+        out={Materialization.StepOutcome}
+    />
 
-    <Store from="../../../solve/replay" as="replay" />
-
-    <Call fn="../materialize" in={$in} />
+    <Call
+        fn="../materialize"
+        in={{
+            request: {
+                view: $in.view,
+                views: {
+                    nodes: $in.nodes,
+                    depths: $in.state.depths,
+                    deferred: $in.state.deferred,
+                    classes: $in.classes
+                }
+            },
+            next: $in.state.next
+        }}
+    />
 
     <If on={$ctx.materialize.payload != null}>
-        <Call
-            fn="../../../solve/stage_replay"
-            in={{
-                step: Effect.Step.ReserveAssignmentOptional,
-                left: $ctx.materialize.node,
-                right: $ctx.materialize.payload,
-                budget: $ctx.materialize.layers
+        <Return
+            value={{
+                done: false,
+                state: {
+                    ...$in.state,
+                    next: $ctx.materialize.cursor.next
+                },
+                optional: {
+                    node: $ctx.materialize.node,
+                    payload: $ctx.materialize.payload ?? 0,
+                    layers: $ctx.materialize.layers,
+                    row: $ctx.materialize.cursor.next - 1
+                }
             }}
-            setter={[$store.replay.effect]}
-        />
-
-        <Call fn="../../../solve/read_replay_id" in={$store.replay.effect} />
-
-        <Call
-            fn="../../../solve/stage_replay"
-            in={{
-                step: Effect.Step.MergeAssignmentClass,
-                row: $ctx.materialize.cursor.next - 1,
-                right: $ctx.read_replay_id
-            }}
-            setter={[$store.replay.effect]}
         />
     </If>
 
-    <Return value={$ctx.materialize.cursor} />
+    <Return
+        value={{
+            done: true,
+            state: {
+                ...$in.state,
+                next: $ctx.materialize.cursor.next
+            }
+        }}
+    />
 </Module>

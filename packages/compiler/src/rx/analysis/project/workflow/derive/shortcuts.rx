@@ -1,0 +1,24 @@
+<Module>
+    <Type from="model" as="Shortcut" />
+
+    <Args in={Shortcut.Shortcuts} out={u64[]} />
+
+    <If on={$in.count == 0}>
+        <Return value={[]} />
+    </If>
+
+    <Call
+        fn="deferred_cursor"
+        in={[
+            $in,
+            0,
+            []
+        ]}
+    />
+
+    <Loop on={$in.row < $in.count}>
+        <Call module="complete" />
+    </Loop>
+
+    <Return value={$ctx.complete.rows} />
+</Module>

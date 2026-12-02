@@ -1,36 +1,39 @@
 <Module>
     <Type from="model" as="Sequences" />
     <Type from="workflow" as="Replay" />
-    <Type from="../solve/replay_effect" as="Effect" />
-    <Type from="../projections/effect" as="ProjectionEffect" />
+    <Type from="../projections/site" as="Projection" />
 
-    <Args in={Replay.Cursor} out={Replay.Cursor} />
+    <Args in={Replay.StepInput} out={Replay.StepOutcome} />
 
-    <Store from="../projections/publication" as="projection" />
-    <Store from="../solve/replay" as="replay" />
-
-    <Call fn="replay" in={$in} />
+    <Call
+        fn="replay"
+        in={{
+            request: $in.request,
+            row: $in.row,
+            diagnostic: null
+        }}
+    />
 
     <Switch on={$ctx.replay.plan.route}>
         <Case value={Sequences.SequenceRoute.Wait}>
-            <Call
-                fn="cursor"
-                in={[
-                    $in.request,
-                    $in.request.values.length,
-                    $in.diagnostic
-                ]}
+            <Return
+                value={{
+                    done: true,
+                    next_row: $in.request.values.length,
+                    row: 0,
+                    site: {
+                        spans: Projection.SpanSource.Sequence,
+                        row: 0
+                    },
+                    repeated: false,
+                    declared: false,
+                    argument: 0,
+                    members: []
+                }}
             />
-
-            <Return value={$ctx.cursor} />
         </Case>
 
         <Case value={Sequences.SequenceRoute.List}>
-            <Call
-                module="list"
-                in={$ctx.replay}
-            />
-
             <Call
                 fn="../projections/site"
                 in={[
@@ -39,14 +42,17 @@
                 ]}
             />
 
-            <Call
-                fn="../projections/stage"
-                in={{
-                    projection_step: ProjectionEffect.Step.ExpectRepeated,
+            <Return
+                value={{
+                    done: false,
+                    next_row: $ctx.replay.row + 1,
+                    row: $ctx.replay.row,
                     site: $ctx.site,
-                    repeated: $ctx.list
+                    repeated: true,
+                    declared: $ctx.replay.plan.declared,
+                    argument: $ctx.replay.plan.argument,
+                    members: []
                 }}
-                setter={[$store.projection.effect]}
             />
         </Case>
 
@@ -59,16 +65,17 @@
                 ]}
             />
 
-            <Call fn="tuple_registration" in={$ctx.replay.plan.declared} />
-
-            <Call
-                fn="../projections/stage"
-                in={{
-                    projection_step: $ctx.tuple_registration,
+            <Return
+                value={{
+                    done: false,
+                    next_row: $ctx.replay.row + 1,
+                    row: $ctx.replay.row,
                     site: $ctx.site,
+                    repeated: false,
+                    declared: $ctx.replay.plan.declared,
+                    argument: 0,
                     members: $ctx.replay.targets
                 }}
-                setter={[$store.projection.effect]}
             />
         </Case>
 
@@ -82,35 +89,22 @@
                 ]}
             />
 
-            <Call
-                fn="cursor"
-                in={[
-                    $in.request,
-                    $in.row,
-                    $ctx.reject
-                ]}
+            <Return
+                value={{
+                    done: true,
+                    next_row: $in.row,
+                    row: $ctx.replay.row,
+                    site: {
+                        spans: Projection.SpanSource.Sequence,
+                        row: $ctx.replay.row
+                    },
+                    repeated: false,
+                    declared: false,
+                    argument: 0,
+                    members: [],
+                    diagnostic: $ctx.reject
+                }}
             />
-
-            <Return value={$ctx.cursor} />
         </Default>
     </Switch>
-
-    <Call
-        fn="../solve/stage_replay"
-        in={{
-            step: Effect.Step.RefreshSequences
-        }}
-        setter={[$store.replay.effect]}
-    />
-
-    <Call
-        fn="cursor"
-        in={[
-            $in.request,
-            $ctx.replay.row + 1,
-            $in.diagnostic
-        ]}
-    />
-
-    <Return value={$ctx.cursor} />
 </Module>

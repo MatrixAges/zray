@@ -5,7 +5,13 @@
 
     <Call fn="leaf" in={$in} />
 
-    <Call module="../../graph/workflow/run" />
+    <Call
+        module="../../graph/workflow/run"
+        in={{
+            ...$ctx.leaf,
+            table: $in.definitions
+        }}
+    />
 
     <Call
         fn="settle_leaf"

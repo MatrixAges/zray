@@ -1,0 +1,26 @@
+import { Phase, Stage } from "./model"
+
+import type { Phase as SolvePhase } from "./model"
+
+export type Input = SolvePhase
+
+export type Output = Stage
+
+export default function (in: Input): Output {
+    return match in {
+        Phase.PropagateBindingsValidate => Stage.Propagate,
+        Phase.PropagateBindings => Stage.Propagate,
+        Phase.PropagateNonNull => Stage.Propagate,
+        Phase.PropagateSequences => Stage.Propagate,
+        Phase.PropagateConstruction => Stage.Propagate,
+        Phase.PropagateSelection => Stage.Propagate,
+        Phase.PropagateLengths => Stage.Propagate,
+        Phase.PropagateIndexes => Stage.Propagate,
+        Phase.InferDefaultsCreate => Stage.Defaults,
+        Phase.InferDefaultsPropagate => Stage.Defaults,
+        Phase.InferDefaultsSequences => Stage.Defaults,
+        Phase.InferDefaultsMaterialize => Stage.Defaults,
+        Phase.InferDefaultsIndexes => Stage.Defaults,
+        _ => Stage.Finalize
+    }
+}

@@ -1,0 +1,167 @@
+<Module>
+    <Type from="model" as="Solve" />
+
+    <Args in={Solve.LoopState} out={Solve.StepOutcome} />
+
+    <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateConstruction}>
+        <Call
+            module="../construction/construct"
+            in={{
+                view: $in.request.objects,
+                final: false,
+                state: $in.outcome.cursor.construction,
+                reply: $in.reply != null ? $in.reply.objects : null
+            }}
+        />
+
+        <If on={!$ctx.construct.done}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.Objects,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        construction: $ctx.construct.state
+                    },
+                    objects: $ctx.construct.outcome
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.PropagateSelection,
+                    selection: null
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateSelection}>
+        <Call
+            module="../selection/select"
+            in={{
+                view: $in.request.objects,
+                final: false,
+                state: $in.outcome.cursor.selection,
+                reply: $in.reply != null ? $in.reply.objects : null
+            }}
+        />
+
+        <If on={!$ctx.select.done}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.Objects,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        selection: $ctx.select.state
+                    },
+                    objects: $ctx.select.outcome
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.PropagateLengths,
+                    next: 0
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateLengths}>
+        <Call
+            module="../projections/advance"
+            in={{
+                request: $in.request.lengths,
+                row: $in.outcome.cursor.next
+            }}
+        />
+
+        <If on={!$ctx.advance.done}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.ApplyLength,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        next: $ctx.advance.next_row
+                    },
+                    length: $ctx.advance.application
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.PropagateIndexes,
+                    next: 0
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        module="../index/advance"
+        in={{
+            request: $in.request.indexes,
+            row: $in.outcome.cursor.next
+        }}
+    />
+
+    <If on={!$ctx.advance.done}>
+        <Return
+            value={{
+                running: false,
+                action: Solve.Action.Index,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    next: $ctx.advance.next_row
+                },
+                index: $ctx.advance
+            }}
+        />
+    </If>
+
+    <If on={$in.request.revision != $in.outcome.cursor.revision}>
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.PropagateBindingsValidate,
+                    revision: $in.request.revision,
+                    next: 0
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            running: true,
+            action: Solve.Action.Step,
+            cursor: {
+                ...$in.outcome.cursor,
+                phase: Solve.Phase.InferDefaultsCreate,
+                revision: $in.request.revision,
+                classes_state: null
+            }
+        }}
+    />
+</Module>

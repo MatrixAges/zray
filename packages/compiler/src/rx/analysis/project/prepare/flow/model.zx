@@ -1,7 +1,21 @@
+import type {
+    Input as ExportLookup
+} from "../../../../../zx/modules/compiled/imports/find"
 import type { Kind } from "../../flow/traversal/model"
-import type { Run as Invocation } from "../invocation/model"
+import type {
+    Check,
+    Checked,
+    FlowIssue,
+    Open,
+    Opened,
+    Previous,
+    PreviousCall,
+    SelectedCompiled,
+    Verified,
+    VerifyCompiled
+} from "../invocation/model"
 import type { Case } from "../selection/rows"
-import type { Header, Task, Unit } from "./payload/shape"
+import type { Header, Payload, Task, Unit } from "./payload/shape"
 import type { Counts, Input as RawTree } from "./raw/model"
 import type { Tree } from "./tree"
 
@@ -62,25 +76,14 @@ export type Body = {
 
 export type Next = [Body, u32[], u64]
 
-export type Run = {
-    invocation: Invocation,
-    indexed?: Indexed,
-    source: RawTree,
-    shorthand: bool
-}
-
-export type Prepared = {
-    plan?: Plan,
-    local: bool
-}
-
 export type Indexed = {
     body: Body,
     capacity: Counts
 }
 
-export type Visit = Indexed & {
-    invocation: Invocation
+export type Start = {
+    indexed?: Indexed,
+    source: RawTree
 }
 
 export type Selection = {
@@ -103,13 +106,57 @@ export type Plan = {
 }
 
 export type Cursor = {
-    invocation: Invocation,
     body: Body,
     remaining: u64,
     cursors: u32[],
     plan: Plan
 }
 
+export type PendingCall = {
+    cursor: Cursor,
+    payload: Payload,
+    event: Output,
+    node: u8[],
+    previous?: Previous
+}
+
+export type VisitState = {
+    cursor: Cursor,
+    pending_call?: PendingCall,
+    issue?: FlowIssue
+}
+
+export type Resume = {
+    cursor: Cursor,
+    payload: Payload,
+    event: Output,
+    local: bool
+}
+
 export type Apply = Body & {
     event: Output
+}
+
+export type Request = {
+    start?: Start,
+    step?: Cursor,
+    resume_call?: Resume,
+    open_call?: Open,
+    check_call?: Check,
+    select_compiled?: ExportLookup,
+    verify_compiled?: VerifyCompiled,
+    previous_call?: PreviousCall
+}
+
+export type Outcome = {
+    capacity_calls?: u64,
+    cursor?: Cursor,
+    plan?: Plan,
+    pending_call?: PendingCall,
+    issue?: FlowIssue,
+    opened?: Opened,
+    checked?: Checked,
+    selected_compiled?: SelectedCompiled,
+    verified?: Verified,
+    previous_name?: string
 }

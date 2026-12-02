@@ -1,13 +1,13 @@
 import emptyFrame from "./empty_frame"
 
+import type { Walk } from "./workflow"
+
 export type Input = u64
 
-export type Output = void
+export type Output = Walk
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.operations.walk = {
+export default function (in: Input): Output {
+    return {
         frames: [emptyFrame(in)]
     }
 }

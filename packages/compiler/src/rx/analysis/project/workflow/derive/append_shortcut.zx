@@ -1,0 +1,15 @@
+import type { Deferred } from "./model"
+
+export type Input = [Deferred, bool]
+
+export type Output = Deferred
+
+export default function (in: Input): Output {
+    const [cursor, include] = in
+
+    return {
+        ...cursor,
+        row: cursor.row + 1,
+        rows: include ? cursor.rows.push(cursor.row)[0] : cursor.rows
+    }
+}

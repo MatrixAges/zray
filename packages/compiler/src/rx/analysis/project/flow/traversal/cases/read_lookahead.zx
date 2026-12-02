@@ -1,0 +1,22 @@
+import type { Lookahead } from "../effect"
+import type { Pending } from "../operation"
+
+export type Input = Pending?
+
+export type State = {
+    lookahead: Lookahead,
+    case_truth?: bool
+}
+
+export type Output = State?
+
+export default function (in: Input): Output {
+    if (in == null || in.lookahead == null) {
+        return null
+    }
+
+    return {
+        lookahead: in.lookahead,
+        case_truth: in.case_truth
+    }
+}

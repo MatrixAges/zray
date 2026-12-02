@@ -1,30 +1,67 @@
 <Module>
-    <Type from="model" as="Block" />
+    <Type from="step_model" as="Step" />
 
-    <Args in={Block.Payload} out={Block.Outcome} />
+    <Args in={Step.StepIO} out={Step.StepIO} />
 
-    <Call module="evaluate" in={$in.scope.control.destructure_values[$in.payload]} />
+    <If on={$in.reply != null && $in.reply.value != null}>
+        <Call
+            module="guard"
+            in={{
+                path: $in.state.path,
+                violations: $in.state.violations,
+                safe: $in.reply.value.safe,
+                file: $in.state.scope.file,
+                table: $in.state.table
+            }}
+        />
 
-    <Call
-        module="guard"
-        in={{
-            path: $in.path,
-            violations: $in.violations,
-            safe: $ctx.evaluate.safe
+        <If on={$ctx.guard.failure != null}>
+            <Return
+                value={{
+                    state: {
+                        ...$in.state,
+                        table: $ctx.guard.table,
+                        failure: $ctx.guard.failure
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            fn="destructure"
+            in={[
+                $in.state.scope,
+                $in.state.payload,
+                $in.reply.value,
+                $in.state.bindings
+            ]}
+        />
+
+        <Loop on={$in.field < $in.count}>
+            <Call fn="destructure_step" />
+        </Loop>
+
+        <Call
+            fn="advance"
+            in={[
+                $in.state,
+                $ctx.guard.path,
+                $ctx.guard.violations,
+                $ctx.guard.table,
+                $ctx.destructure_step.bindings,
+                $in.state.returns
+            ]}
+        />
+
+        <Return value={$ctx.advance} />
+    </If>
+
+    <Return
+        value={{
+            state: {
+                ...$in.state,
+                unsupported: true
+            }
         }}
     />
-
-    <Call
-        fn="destructure"
-        in={[
-            $in,
-            $ctx.evaluate
-        ]}
-    />
-
-    <Loop on={$in.field < $in.count}>
-        <Call module="destructure_next" />
-    </Loop>
-
-    <Return value={$ctx.guard} />
 </Module>

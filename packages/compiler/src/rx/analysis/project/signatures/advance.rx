@@ -1,19 +1,47 @@
 <Module>
     <Type from="model" as="Signatures" />
+    <Type from="../../inference/resolve/model" as="Resolve" />
 
-    <Args in={Signatures.Iteration} out={Signatures.Iteration} />
+    <Args in={Signatures.Iteration} out={Signatures.StepOutcome} />
 
     <Call fn="publish" in={$in} />
 
-    <If on={$ctx.publish.unresolved != null}>
-        <Call
-            module="../../inference/resolve/run"
-            in={{
-                resolver: $in.request.resolver,
-                node: $ctx.publish.unresolved ?? 0
+    <If on={$ctx.publish.unresolved == null}>
+        <Return
+            value={{
+                done: true,
+                state: {
+                    ...$ctx.publish.omit(["request"]),
+                    prepared: false
+                },
+                table: $ctx.publish.pick([
+                    "bindings",
+                    "tasks",
+                    "inputs",
+                    "outputs"
+                ])
             }}
         />
     </If>
 
-    <Return value={$ctx.publish} />
+    <Call
+        module="../../inference/resolve/run"
+        in={{
+            resolver: $in.request.resolver,
+            node: $ctx.publish.unresolved,
+            prepared: false
+        }}
+    />
+
+    <Return
+        value={{
+            done: false,
+            state: {
+                ...$ctx.publish.omit(["request"]),
+                resolve: $ctx.run.state,
+                prepared: $ctx.run.kind == Resolve.StepKind.Prepare
+            },
+            resolve: $ctx.run
+        }}
+    />
 </Module>

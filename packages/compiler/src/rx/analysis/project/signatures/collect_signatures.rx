@@ -1,20 +1,52 @@
 <Module>
     <Type from="model" as="Signatures" />
+    <Type from="../../inference/resolve/model" as="Resolve" />
 
-    <Args in={Signatures.Request} out={Signatures.Result} />
+    <Args in={Signatures.StepRequest} out={Signatures.StepOutcome} />
 
-    <Call fn="open_cursor" in={$in} />
+    <If on={$in.state != null}>
+        <If on={$in.state.unresolved != null}>
+            <Call
+                module="../../inference/resolve/run"
+                in={{
+                    resolver: $in.request.resolver,
+                    state: $in.state.resolve,
+                    prepared: $in.state.prepared
+                }}
+            />
 
-    <Loop on={$in.module < $in.request.columns.ports.inputs.length}>
-        <Call module="advance" />
-    </Loop>
+            <If on={$ctx.run.kind != Resolve.StepKind.Complete}>
+                <Return
+                    value={{
+                        done: false,
+                        state: {
+                            ...$in.state,
+                            resolve: $ctx.run.state,
+                            prepared: $ctx.run.kind == Resolve.StepKind.Prepare
+                        },
+                        resolve: $ctx.run
+                    }}
+                />
+            </If>
+        </If>
 
-    <Return
-        value={$ctx.advance.pick([
-            "bindings",
-            "tasks",
-            "inputs",
-            "outputs"
-        ])}
-    />
+        <Call
+            module="advance"
+            in={{
+                ...$in.state.omit([
+                    "resolve",
+                    "prepared"
+                ]),
+                request: $in.request
+            }}
+        />
+
+        <Return value={$ctx.advance} />
+    </If>
+
+    <Call fn="open_cursor" in={$in.request} />
+
+    <Call module="advance" />
+
+    <Return value={$ctx.advance} />
 </Module>

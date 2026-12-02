@@ -1,63 +1,73 @@
 <Module>
-    <Type from="model" as="Program" />
     <Type from="../../contracts/apply" as="Contracts" />
+    <Type from="model" as="Program" />
 
-    <Args in={Program.Entry} out={Program.Verification} />
-
-    <Store from="../../graph/workflow/definitions" as="graph" />
-
-    <Call
-        module="../../contracts/run"
-        in={{
-            input: $in.argument,
-            kinds: $in.body.scope.contract_kinds,
-            mode: Contracts.Mode.Entry,
-            path: $in.body.path,
-            violations: $in.body.violations
-        }}
-    />
-
-    <Task name="preconditions" out={$ctx.progress}>
-        <Call
-            fn="progress"
-            in={{
-                flow: $ctx.run,
-                table: $store.graph.table
-            }}
-        />
-    </Task>
+    <Args in={Program.Request} out={Program.Verification} />
 
     <Call
         module="body"
         in={{
-            entry: $in,
-            flow: $ctx.run
+            ...$in,
+            entry_mode: Contracts.Mode.Entry
         }}
     />
 
-    <If on={$ctx.body != null}>
-        <Call
-            fn="progress"
-            in={{
-                flow: $ctx.body,
-                table: $store.graph.table,
-                prior: $ctx.task.preconditions
-            }}
-        />
-
+    <If on={$ctx.body.phase != Program.Phase.Done}>
         <Return
             value={{
-                proof: $ctx.progress
+                bindings: $ctx.body.bindings,
+                returns: $ctx.body.returns,
+                table: $ctx.body.table,
+                state: $ctx.body.state,
+                evaluate: $ctx.body.evaluate,
+                clause: $ctx.body.clause,
+                child: $ctx.body.child,
+                failure: $ctx.body.failure
             }}
         />
     </If>
 
+    <If on={$ctx.body.failure != null}>
+        <Return
+            value={{
+                bindings: $ctx.body.bindings,
+                returns: $ctx.body.returns,
+                table: $ctx.body.table,
+                failure: $ctx.body.failure
+            }}
+        />
+    </If>
+
+    <If on={$ctx.body.unsupported}>
+        <Return
+            value={{
+                diagnostic: {
+                    message: "verification does not yet model this statement",
+                    unsupported: true
+                },
+                bindings: $ctx.body.bindings,
+                returns: $ctx.body.returns,
+                table: $ctx.body.table
+            }}
+        />
+    </If>
+
+    <Call
+        fn="progress"
+        in={{
+            flow: $ctx.body.flow,
+            table: $ctx.body.table,
+            precondition: $ctx.body.precondition,
+            precondition_count: $ctx.body.precondition_count
+        }}
+    />
+
     <Return
         value={{
-            diagnostic: {
-                message: "verification does not yet model this statement",
-                unsupported: true
-            }
+            proof: $ctx.progress,
+            bindings: $ctx.body.bindings,
+            returns: $ctx.body.returns,
+            table: $ctx.body.table
         }}
     />
 </Module>

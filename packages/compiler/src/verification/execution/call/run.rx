@@ -1,49 +1,95 @@
 <Module>
-    <Type from="model" as="Call" />
-    <Type from="../expression/model" as="Expression" />
+    <Type from="../expression/step_model" as="Step" />
 
-    <Args in={Call.Input} out={Expression.Outcome} />
+    <Args in={Step.ResumeInput} out={Step.ComputeResult} />
 
-    <Call
-        fn="admit"
-        in={{
-            functions: $in.functions,
-            target: $in.target,
-            call_depth: $in.call_depth
-        }}
-    />
+    <If on={$in.state.phase == Step.Phase.CallArg}>
+        <Call
+            module="solve"
+            in={{
+                target: $in.state.prepared.first,
+                argument: $in.reply,
+                layout: $in.input.layout,
+                calls: $in.calls
+            }}
+        />
 
-    <If on={$ctx.admit != null}>
+        <If on={$ctx.solve.value != null}>
+            <Call
+                fn="../../scalar/conjunction"
+                in={{
+                    left: $in.reply.safe,
+                    right: $ctx.solve.value.safe
+                }}
+            />
+
+            <Return
+                value={{
+                    outcome: {
+                        value: $ctx.solve.value,
+                        safe: $ctx.conjunction
+                    },
+                    calls: $ctx.solve.calls,
+                    definitions: $in.definitions
+                }}
+            />
+        </If>
+
         <Return
             value={{
-                diagnostic: $ctx.admit
+                execute_call: $ctx.solve.execute_call,
+                state: {
+                    ...$in.state,
+                    phase: Step.Phase.CallExec,
+                    first_value: $in.reply,
+                    call_key: $ctx.solve.key
+                },
+                calls: $ctx.solve.calls,
+                definitions: $in.definitions
             }}
         />
     </If>
 
-    <Call module="../expression/evaluate" in={$in.argument} />
-
     <Call
         module="solve"
         in={{
-            target: $in.target,
-            argument: $ctx.evaluate,
-            layout: $in.layout
+            target: $in.state.prepared.first,
+            argument: $in.state.first_value,
+            layout: $in.input.layout,
+            calls: $in.calls,
+            key: $in.state.call_key,
+            reply: $in.reply
         }}
     />
 
-    <Call
-        fn="../../scalar/conjunction"
-        in={{
-            left: $ctx.evaluate.safe,
-            right: $ctx.solve.safe
-        }}
-    />
+    <If on={$ctx.solve.value != null}>
+        <Call
+            fn="../../scalar/conjunction"
+            in={{
+                left: $in.state.first_value.safe,
+                right: $ctx.solve.value.safe
+            }}
+        />
+
+        <Return
+            value={{
+                outcome: {
+                    value: $ctx.solve.value,
+                    safe: $ctx.conjunction
+                },
+                calls: $ctx.solve.calls,
+                definitions: $in.definitions
+            }}
+        />
+    </If>
 
     <Return
         value={{
-            value: $ctx.solve,
-            safe: $ctx.conjunction
+            outcome: {
+                diagnostic: "formal verification does not yet model this expression"
+            },
+            calls: $ctx.solve.calls,
+            definitions: $in.definitions
         }}
     />
 </Module>

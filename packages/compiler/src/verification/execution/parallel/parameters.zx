@@ -3,13 +3,14 @@ import integers from "std:integer"
 import type { Input, Parameters as Output } from "./model"
 
 export default function (in: Input): Output {
-    const { scope, payload, path, violations } = in
+    const { scope, payload, path, violations, table } = in
 
     const first = integers.widen(scope.control.parallel_first[payload])
     const count = integers.widen(scope.control.parallel_count[payload])
 
     return {
         scope,
+        table,
         row: first,
         end: first + count,
         path,

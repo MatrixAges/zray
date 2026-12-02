@@ -1,14 +1,17 @@
-import type { Path } from "../block/effect/model"
+import type { GuardResult } from "../block/model"
 import type { Parameters as Output } from "./model"
 
-export type Input = [Output, Path]
+export type Input = [Output, GuardResult]
 
 export default function (in: Input): Output {
-    const [cursor, path] = in
+    const [cursor, guard] = in
 
     return {
         ...cursor,
-        ...path,
+        path: guard.path,
+        violations: guard.violations,
+        table: guard.table,
+        failure: guard.failure,
         row: cursor.row + 1
     }
 }

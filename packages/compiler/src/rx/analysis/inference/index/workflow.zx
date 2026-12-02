@@ -22,3 +22,33 @@ export type Application = EffectInput & {
 export type Immediate = IndexInput & {
     value: u32
 }
+
+export type ApplicationOutcome = {
+    site: Site,
+    declared: bool,
+    left: u32,
+    right: u32,
+    message?: string
+}
+
+export type Outcome = ApplicationOutcome & {
+    append: bool
+}
+
+export type StepInput = {
+    request: Replay,
+    row: u64
+}
+
+export type StepOutcome = {
+    done: bool,
+    next_row: u64,
+    mark_row?: u64,
+    application?: ApplicationOutcome
+}
+
+export type DefaultCandidate = {
+    site: Site,
+    target: u32,
+    value: u32
+}

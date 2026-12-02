@@ -1,33 +1,31 @@
+import integers from "std:integer"
+
 import field from "../expression/field"
 
-import type { Output as Input } from "./destructure"
-import type { Binding } from "./effect/model"
+import type { Output as Cursor } from "./destructure"
 
-export type Output = {
-    cursor: Input,
-    binding?: Binding
-}
+export type Input = Cursor
+
+export type Output = Cursor
 
 export default function (in: Input): Output {
     const symbol = in.symbols[in.first + in.field]
 
-    const binding: Binding? = match {
-        symbol == null => null,
-        _ => {
-            row: symbol,
-            value: field([
+    const bindings = match {
+        symbol == null => in.bindings,
+        _ => in.bindings.with(integers.widen(symbol), {
+            ...field([
                 in.value,
                 in.layout,
                 in.field
-            ])
-        }
+            ]),
+            safe: "true"
+        })
     }
 
     return {
-        cursor: {
-            ...in,
-            field: in.field + 1
-        },
-        binding
+        ...in,
+        bindings,
+        field: in.field + 1
     }
 }

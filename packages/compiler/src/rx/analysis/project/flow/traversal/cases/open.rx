@@ -1,84 +1,170 @@
 <Module>
     <Type from="../effect" as="Effect" />
+    <Type from="../model" as="Model" />
     <Type from="../operation" as="Operation" />
+    <Type from="../workflow" as="Workflow" />
 
-    <Args in={Effect.Input} out={void} />
-
-    <Store from="../operations" as="operations" />
-
-    <Task name="saved_bindings" out={$ctx.scope_length}>
-        <Call
-            fn="../scope_length"
-            in={{
-                lengths: $in.lengths,
-                facts: false
-            }}
-        />
-    </Task>
-
-    <Task name="evaluate_flow_case_label" out={$ctx.read_truth}>
-        <Call
-            fn="../stage"
-            in={{
-                step: Operation.Step.EvaluateLabel,
-                row: $in.position
-            }}
-            setter={[$store.operations.effect]}
-        />
-
-        <Call fn="../read_truth" in={$store.operations.effect} />
-    </Task>
-
-    <Call
-        fn="coverage_input"
+    <Args
         in={[
-            $in,
-            $ctx.task.evaluate_flow_case_label,
-            $store.operations.walk
+            Effect.Input,
+            Workflow.Walk,
+            Model.Batch,
+            Operation.Pending?,
+            Operation.Reply?
         ]}
+        out={Workflow.Outcome}
     />
 
-    <Call module="coverage" />
+    <Call fn="read_label" in={$in[4]} />
 
-    <If on={$ctx.coverage != null}>
+    <If on={$in[3] != null && $ctx.read_label.present}>
+        <Call fn="read_lookahead" in={$in[3]} />
+
+        <If on={$ctx.read_lookahead != null}>
+            <Call
+                fn="advance_lookahead"
+                in={[
+                    $ctx.read_lookahead.lookahead,
+                    false,
+                    $ctx.read_label.truth
+                ]}
+            />
+
+            <Call module="lookahead" />
+
+            <If on={$ctx.lookahead.needs_label != null}>
+                <Call fn="../base" in={$in[1]} />
+
+                <Return
+                    value={{
+                        ...$ctx.base,
+                        pending: {
+                            kind: Operation.PendingKind.Lookahead,
+                            batch: $in[2],
+                            call_row: 0,
+                            case_truth: $ctx.read_lookahead.case_truth,
+                            lookahead: $ctx.lookahead
+                        },
+                        read_label: $ctx.lookahead.needs_label
+                    }}
+                />
+            </If>
+
+            <Call
+                module="finish_open"
+                in={[
+                    $in[0],
+                    $in[1],
+                    $in[2],
+                    $ctx.lookahead,
+                    $ctx.read_lookahead.case_truth
+                ]}
+            />
+
+            <Return value={$ctx.finish_open} />
+        </If>
+
+        <If on={!$in[0].inference}>
+            <Call fn="../base" in={$in[1]} />
+
+            <Return
+                value={{
+                    ...$ctx.base,
+                    refresh: true,
+                    pending: {
+                        kind: Operation.PendingKind.PushFrame,
+                        batch: $in[2],
+                        call_row: 0
+                    },
+                    push_case: {
+                        row: $in[2].position,
+                        bindings: $in[0].lengths.bindings,
+                        facts: $in[0].lengths.facts
+                    }
+                }}
+            />
+        </If>
+
         <Call
-            fn="save_coverage"
+            fn="is_default"
             in={[
-                $store.operations.walk,
-                $ctx.coverage
+                $in[0].labels,
+                $in[0].position,
+                $in[0].fallback
             ]}
-            setter={[$store.operations.walk]}
         />
+
+        <If on={$ctx.is_default}>
+            <Call
+                fn="coverage_input"
+                in={[
+                    $in[0],
+                    $ctx.read_label.truth,
+                    $in[1]
+                ]}
+            />
+
+            <Call fn="open_lookahead" />
+
+            <Call module="lookahead" />
+
+            <If on={$ctx.lookahead.needs_label != null}>
+                <Call fn="../base" in={$in[1]} />
+
+                <Return
+                    value={{
+                        ...$ctx.base,
+                        pending: {
+                            kind: Operation.PendingKind.Lookahead,
+                            batch: $in[2],
+                            call_row: 0,
+                            case_truth: $ctx.read_label.truth,
+                            lookahead: $ctx.lookahead
+                        },
+                        read_label: $ctx.lookahead.needs_label
+                    }}
+                />
+            </If>
+
+            <Call
+                module="finish_open"
+                in={[
+                    $in[0],
+                    $in[1],
+                    $in[2],
+                    $ctx.lookahead,
+                    $ctx.read_label.truth
+                ]}
+            />
+
+            <Return value={$ctx.finish_open} />
+        </If>
+
+        <Call
+            module="finish_open"
+            in={[
+                $in[0],
+                $in[1],
+                $in[2],
+                null,
+                $ctx.read_label.truth
+            ]}
+        />
+
+        <Return value={$ctx.finish_open} />
     </If>
 
-    <Task name="saved_facts" out={$ctx.scope_length}>
-        <Call
-            fn="../scope_length"
-            in={{
-                lengths: $in.lengths,
-                facts: true
-            }}
-        />
-    </Task>
+    <Call fn="../base" in={$in[1]} />
 
-    <Call
-        fn="../stage"
-        in={{
-            step: Operation.Step.RefineCase,
-            row: $in.position,
-            coverage: $ctx.coverage
+    <Return
+        value={{
+            ...$ctx.base,
+            pending: {
+                kind: Operation.PendingKind.OpenCase,
+                batch: $in[2],
+                call_row: 0
+            },
+            evaluate_label: $in[2].position
         }}
-        setter={[$store.operations.effect]}
-    />
-
-    <Call
-        fn="../stage"
-        in={{
-            step: Operation.Step.PushCase,
-            row: $in.position,
-            bindings: $ctx.task.saved_bindings,
-            facts: $ctx.task.saved_facts
-        }}
-        setter={[$store.operations.effect]}
     />
 </Module>

@@ -1,11 +1,8 @@
 <Module>
     <Type from="existing" as="Fields" />
     <Type from="workflow" as="Replay" />
-    <Type from="../object_closure/effect" as="ObjectEffect" />
 
-    <Args in={Replay.Target} out={u32} />
-
-    <Store from="../object_closure/object" as="object" />
+    <Args in={Replay.Target} out={Replay.Outcome} />
 
     <Switch on={$in.choice.action}>
         <Case value={Fields.Action.Field}>
@@ -34,22 +31,23 @@
         </Case>
 
         <Case value={Fields.Action.Register}>
-            <Call
-                fn="../object_closure/stage"
-                in={{
-                    object_step: ObjectEffect.Step.RegisterType,
-                    type_id: $in.choice.value
+            <Return
+                value={{
+                    action: Replay.OutcomeAction.RegisterType,
+                    value: $in.choice.value,
+                    revise: false
                 }}
-                setter={[$store.object.effect]}
             />
-
-            <Call fn="../object_closure/read_id" in={$store.object.effect} />
-
-            <Return value={$ctx.read_id} />
         </Case>
 
         <Default>
-            <Return value={$in.choice.value} />
+            <Return
+                value={{
+                    action: Replay.OutcomeAction.Return,
+                    value: $in.choice.value,
+                    revise: false
+                }}
+            />
         </Default>
     </Switch>
 </Module>

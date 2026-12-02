@@ -1,0 +1,44 @@
+import type { Outcome as AccessOutcome } from "../fields/workflow"
+import type { Diagnostic } from "../projections/site"
+import type { UpdateRequest } from "./workflow"
+
+export enum ObjectAction {
+    Done,
+    UpdateReadiness,
+    OpenConstruction,
+    OpenSelection,
+    FinishRow,
+    BindSpread,
+    RegisterSource,
+    DescribeTarget,
+    ExpectField,
+    InferField,
+    RegisterFields,
+    UnifyFields,
+    ApplyFieldAccess,
+    RejectConstruction,
+    RejectField,
+    RejectSelection
+}
+
+export type StepReply = {
+    ready?: bool,
+    id?: u32
+}
+
+export type ObjectOutcome = {
+    action: ObjectAction,
+    row?: u64,
+    root: u32,
+    final: bool,
+    update?: UpdateRequest,
+    source: u32,
+    target: u32,
+    type_id: u32,
+    members: u32[],
+    name: string,
+    field_access?: AccessOutcome,
+    name_error: bool,
+    message: string,
+    diagnostic?: Diagnostic
+}

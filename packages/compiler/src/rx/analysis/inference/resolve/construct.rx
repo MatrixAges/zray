@@ -1,40 +1,12 @@
 <Module>
     <Type from="model" as="Resolve" />
-    <Type from="effect" as="Resolution" />
 
     <Type
         from="../../../../zx/analysis/semantic/merging/publication/model"
         as="Publication"
     />
 
-    <Args in={Resolve.Request} out={u32} />
-
-    <Store from="resolution" as="resolution" />
-
-    <Call fn="diagnostic" in={$in.route} />
-
-    <If on={$ctx.diagnostic != null}>
-        <Call
-            fn="stage"
-            in={{
-                resolve_step: Resolution.Step.Reject,
-                node: $in.node,
-                code: $ctx.diagnostic.code,
-                message: $ctx.diagnostic.message
-            }}
-            setter={[$store.resolution.effect]}
-        />
-    </If>
-
-    <Call
-        fn="stage"
-        in={{
-            resolve_step: Resolution.Step.Prepare,
-            node: $in.node,
-            object: $in.route == Resolve.Route.Object
-        }}
-        setter={[$store.resolution.effect]}
-    />
+    <Args in={Resolve.Request} out={Resolve.Outcome} />
 
     <Call fn="candidate" in={$in} />
 
@@ -47,16 +19,25 @@
     />
 
     <If on={$ctx.construct_type.diagnostic.message != ""}>
-        <Call
-            fn="stage"
-            in={{
-                resolve_step: Resolution.Step.RejectType,
+        <Return
+            value={{
+                kind: Resolve.StepKind.RejectType,
+                state: $in.omit(["resolver"]),
+                node: $in.node,
+                object: false,
                 code: $ctx.construct_type.diagnostic.code,
                 message: $ctx.construct_type.diagnostic.message
             }}
-            setter={[$store.resolution.effect]}
         />
     </If>
+
+    <Call
+        fn="resume"
+        in={[
+            $in,
+            $ctx.construct_type.id
+        ]}
+    />
 
     <If on={$ctx.construct_type.row != null}>
         <Call
@@ -83,23 +64,25 @@
             }}
         />
 
-        <Call
-            fn="stage"
-            in={{
-                resolve_step: Resolution.Step.Publish,
+        <Return
+            value={{
+                kind: Resolve.StepKind.Record,
+                state: $ctx.resume.omit(["resolver"]),
+                node: $in.node,
+                type_id: $ctx.construct_type.id,
+                object: false,
                 publication: $ctx.write
             }}
-            setter={[$store.resolution.effect]}
         />
     </If>
 
-    <Call
-        fn="stage"
-        in={{
-            resolve_step: Resolution.Step.Finish
+    <Return
+        value={{
+            kind: Resolve.StepKind.Record,
+            state: $ctx.resume.omit(["resolver"]),
+            node: $in.node,
+            type_id: $ctx.construct_type.id,
+            object: false
         }}
-        setter={[$store.resolution.effect]}
     />
-
-    <Return value={$ctx.construct_type.id} />
 </Module>

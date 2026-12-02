@@ -1,6 +1,6 @@
 import type { State as Known } from "core/integer/map/model"
 import type { Graph } from "../../optional/model"
-import type { ClassLookup } from "../model"
+import type { ClassLookup, RegisterRequest, Registered } from "../model"
 
 export type View = {
     graph: Graph,
@@ -23,4 +23,23 @@ export type Request = {
 
 export type Iteration = Cursor & {
     request: Request
+}
+
+export type MergeRequest = {
+    row: u64,
+    right: u32
+}
+
+export type MergeStepInput = {
+    request: Request,
+    cursor: Cursor,
+    registered?: Registered
+}
+
+export type MergeStepOutcome = {
+    done: bool,
+    cursor: Cursor,
+    depth_node?: u32,
+    register?: RegisterRequest,
+    merge?: MergeRequest
 }

@@ -215,9 +215,6 @@ fn literalIndex(self: *Expression, source: anytype) zx.Error!?u64 {
 
 const rule = @import("generated_rx_resolve_index");
 const Input = std.meta.Child(rule.Input);
-const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-const Effect = std.meta.Child(Store);
-const Execution = @import("../project.zig").execution;
 
 fn register(graph: *Graph, pending: Index) zx.Error!void {
     const view = Target.borrow(std.meta.Child(@FieldType(Input, "graph")), graph);
@@ -229,57 +226,91 @@ fn register(graph: *Graph, pending: Index) zx.Error!void {
         .position = pending.position,
     };
 
-    const Host = struct {
-        graph: *Graph,
-        index: *const Index,
-        reply: *Effect,
-        store_0: *Store,
-        pub fn commit(host: *@This(), changes: rule.zx_pending) zx.Error!void {
-            const effect = changes.store_0 orelse return;
-
-            try Projection.commit(host.graph, host.index, effect, host.reply);
-        }
-    };
-
-    var reply = Execution.snapshot(Effect, .{ .projection_step = .Merge, .id = 0 });
-    var store: Store = &reply;
-    var host: Host = .{ .graph = graph, .index = &pending, .reply = &reply, .store_0 = &store };
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, graph.scratch);
-    _ = rule.executeIn(scratch.allocator(), &input, &host) catch |err| return @import("frontend").project.executionError(err);
+    const outcome = rule.executeIn(scratch.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
+
+    if (outcome.append) {
+        try graph.pending.indexes.append(graph.pending.allocator, pending);
+
+        return;
+    }
+
+    try Projection.applyIndex(graph, &pending, outcome);
 }
 
 pub const Projection = struct {
     const Access = Graph.FieldAccess;
 
-    pub fn commit(graph: *Graph, immediate: ?*const Index, effect: anytype, reply: anytype) zx.Error!void {
-        switch (effect.projection_step) {
-            .AppendIndex => try graph.pending.indexes.append(graph.pending.allocator, immediate.?.*),
-            .ExpectRepeated => try registerSequence(graph, effect.site.?.row, .{ .repeated = @fromBackingInt(effect.repeated.?) }),
-            .ExpectDeclared => try registerSequence(graph, effect.site.?.row, .{ .declared = effect.members.? }),
-            .ExpectInferred => try registerSequence(graph, effect.site.?.row, .{ .inferred = effect.members.? }),
-            .RegisterType => {
-                const id = try graph.known(@fromBackingInt(effect.left.?), span(graph, immediate, effect.site.?));
+    pub fn applyIndex(graph: *Graph, immediate: ?*const Index, outcome: anytype) zx.Error!void {
+        const origin = span(graph, immediate, outcome.site);
 
-                reply.id = @backingInt(id);
-            },
-            .Merge => try graph.unify(@fromBackingInt(effect.left.?), @fromBackingInt(effect.right.?), span(graph, immediate, effect.site.?)),
-            .RequireList => {
-                const id = try graph.payload(@fromBackingInt(effect.left.?), .list, span(graph, immediate, effect.site.?));
+        if (outcome.message) |message| return graph.reporter.fail(.type_mismatch, origin, message);
 
-                reply.id = @backingInt(id);
-            },
-            .ReadLength => {
-                const id = try Access.open(graph, @fromBackingInt(effect.left.?), Access.length_name, span(graph, immediate, effect.site.?));
+        const left: Graph.Id = if (outcome.declared)
+            try graph.known(@fromBackingInt(outcome.left), origin)
+        else
+            @fromBackingInt(outcome.left);
 
-                reply.id = @backingInt(id);
+        try graph.unify(left, @fromBackingInt(outcome.right), origin);
+    }
+    pub fn applyLength(graph: *Graph, outcome: anytype) zx.Error!void {
+        const origin = span(graph, null, outcome.site);
+
+        if (outcome.message) |message| return graph.reporter.fail(.type_mismatch, origin, message);
+
+        const target: Graph.Id = @fromBackingInt(outcome.target);
+        const value: Graph.Id = @fromBackingInt(outcome.value);
+
+        if (outcome.node) |node| return graph.unify(@fromBackingInt(node), value, origin);
+
+        switch (outcome.route) {
+            .Open => {
+                const id = try Access.open(graph, @fromBackingInt(outcome.root), Access.length_name, origin);
+
+                return graph.unify(id, value, origin);
             },
-            .Reject => return graph.reporter.fail(
-                if (effect.unsupported.?) .unsupported else .type_mismatch,
-                span(graph, immediate, effect.site.?),
-                effect.message.?,
-            ),
+            .RequireList => _ = try graph.payload(target, .list, origin),
+            else => {},
         }
+
+        const id = try graph.known(@fromBackingInt(outcome.plan_value), origin);
+
+        try graph.unify(id, value, origin);
+    }
+    pub fn applySequence(graph: *Graph, outcome: anytype) zx.Error!void {
+        if (outcome.diagnostic) |issue| return rejectDiagnostic(graph, issue);
+
+        if (outcome.repeated) {
+            const element_origin = graph.pending.sequences.items(.spans)[@intCast(outcome.row)][0];
+
+            const repeated: Graph.Id = if (outcome.declared)
+                try graph.known(@fromBackingInt(outcome.argument), element_origin)
+            else
+                @fromBackingInt(outcome.argument);
+
+            return registerSequence(graph, outcome.row, .{ .repeated = repeated });
+        }
+
+        if (outcome.declared) return registerSequence(graph, outcome.row, .{ .declared = outcome.members });
+
+        return registerSequence(graph, outcome.row, .{ .inferred = outcome.members });
+    }
+    pub fn defaultList(graph: *Graph, site_value: anytype) zx.Error!void {
+        const origin = span(graph, null, site_value.site);
+
+        _ = try graph.payload(@fromBackingInt(site_value.value), .list, origin);
+    }
+    pub fn defaultIndex(graph: *Graph, candidate: anytype) zx.Error!void {
+        const origin = span(graph, null, candidate.site);
+        const id = try graph.payload(@fromBackingInt(candidate.target), .list, origin);
+
+        try graph.unify(id, @fromBackingInt(candidate.value), origin);
+    }
+    pub fn rejectDiagnostic(graph: *Graph, issue: anytype) zx.Error {
+        const origin = span(graph, null, .{ .spans = issue.spans, .row = issue.row });
+
+        return graph.reporter.fail(if (issue.unsupported) .unsupported else .type_mismatch, origin, issue.message);
     }
     fn registerSequence(graph: *Graph, row: u64, targets: Graph.AssignmentTargets) zx.Error!void {
         const sequence = graph.pending.sequences.get(@intCast(row));

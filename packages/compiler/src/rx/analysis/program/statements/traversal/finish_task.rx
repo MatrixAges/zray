@@ -1,73 +1,64 @@
 <Module>
     <Type from="model" as="Plan" />
     <Type from="workflow" as="Traversal" />
-    <Type from="publication" as="Publication" />
 
-    <Args in={Traversal.Task} out={Traversal.Effect} />
+    <Args in={Traversal.Task} out={Traversal.Step} />
 
-    <Store from="publication" as="publication" />
+    <Call fn="read_value" in={$in.reply} />
 
-    <Task name="evaluate_body_value" out={$ctx.read_id}>
-        <Call
-            fn="stage"
-            in={{
-                step: Publication.Step.EvaluateValue,
-                row: $in.event.first,
-                borrowed: false
-            }}
-            setter={[$store.publication.effect]}
-        />
+    <If on={$ctx.read_value != null}>
+        <Call fn="scope_restore" in={$in.saved} />
 
-        <Call fn="read_id" in={$store.publication.effect} />
-    </Task>
-
-    <Call fn="scope_restore" in={$in.saved} />
-
-    <If on={$in.event.action == Plan.Action.BindTask}>
-        <Task name="define_body_task_binding" out={$ctx.read_id}>
+        <If on={$in.event.action == Plan.Action.BindTask}>
             <Call
-                fn="stage"
+                fn="../../control/write/binding"
                 in={{
-                    step: Publication.Step.DefineTask,
-                    row: $in.event.first,
-                    value: $ctx.task.evaluate_body_value
+                    writer: $in.control.writer,
+                    symbol: $ctx.read_value.symbol,
+                    value: $ctx.read_value.id
                 }}
-                setter={[$store.publication.effect]}
             />
 
-            <Call fn="read_id" in={$store.publication.effect} />
-        </Task>
+            <Return
+                value={{
+                    effect: {
+                        statement: $ctx.binding,
+                        restore: $ctx.scope_restore.bindings,
+                        binding: $ctx.read_value.symbol
+                    },
+                    reject: false
+                }}
+            />
+        </If>
 
         <Call
             fn="../../control/write/binding"
             in={{
                 writer: $in.control.writer,
-                symbol: $ctx.task.define_body_task_binding,
-                value: $ctx.task.evaluate_body_value
+                value: $ctx.read_value.id
             }}
         />
 
         <Return
             value={{
-                statement: $ctx.binding,
-                restore: $ctx.scope_restore.bindings,
-                binding: $ctx.task.define_body_task_binding
+                effect: {
+                    statement: $ctx.binding,
+                    restore: $ctx.scope_restore.bindings
+                },
+                reject: false
             }}
         />
     </If>
 
-    <Call
-        fn="../../control/write/binding"
-        in={{
-            writer: $in.control.writer,
-            value: $ctx.task.evaluate_body_value
-        }}
-    />
-
     <Return
         value={{
-            statement: $ctx.binding,
-            restore: $ctx.scope_restore.bindings
+            effect: {},
+            reject: false,
+            evaluate_value: {
+                row: $in.event.first,
+                borrowed: false,
+                define_task: $in.event.action == Plan.Action.BindTask
+            }
         }}
     />
 </Module>

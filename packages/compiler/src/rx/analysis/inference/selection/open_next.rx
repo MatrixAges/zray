@@ -1,0 +1,152 @@
+<Module>
+    <Type from="workflow" as="Selection" />
+    <Type from="../object_closure/action" as="Objects" />
+    <Type from="../object_closure/replay" as="Replay" />
+    <Type from="../object_closure/query" as="Query" />
+
+    <Args
+        in={{
+            view: Replay.View,
+            final: bool,
+            start: u64
+        }}
+        out={Selection.StepOutcome}
+    />
+
+    <Call
+        fn="../object_closure/selection"
+        in={[
+            $in.view.selections,
+            $in.view.readiness.cache,
+            $in.start,
+            $in.final
+        ]}
+    />
+
+    <Call fn="open_state" in={$ctx.selection.row} />
+
+    <If on={$ctx.selection.row == $in.view.selections.sources.length}>
+        <Return
+            value={{
+                done: true,
+                state: $ctx.open_state
+            }}
+        />
+    </If>
+
+    <If on={$ctx.selection.plan.action == Query.Action.Reject}>
+        <Call
+            fn="incomplete_diagnostic"
+            in={[
+                $in.view.selections.spans,
+                $ctx.selection.row
+            ]}
+        />
+
+        <Return
+            value={{
+                done: false,
+                state: $ctx.open_state,
+                outcome: {
+                    action: Objects.ObjectAction.RejectSelection,
+                    root: 0,
+                    final: false,
+                    source: 0,
+                    target: 0,
+                    type_id: 0,
+                    members: [],
+                    name: "",
+                    name_error: false,
+                    message: "",
+                    diagnostic: $ctx.incomplete_diagnostic
+                }
+            }}
+        />
+    </If>
+
+    <If on={$ctx.selection.plan.action == Query.Action.Rebuild}>
+        <Return
+            value={{
+                done: false,
+                state: {
+                    ...$ctx.open_state,
+                    phase: Selection.Phase.Rebuild,
+                    root: $ctx.selection.root
+                },
+                outcome: {
+                    action: Objects.ObjectAction.UpdateReadiness,
+                    root: 0,
+                    final: false,
+                    update: {
+                        rebuild: true,
+                        position: $ctx.selection.plan.position,
+                        spread: false,
+                        shared: $ctx.selection.plan.shared
+                    },
+                    source: 0,
+                    target: 0,
+                    type_id: 0,
+                    members: [],
+                    name: "",
+                    name_error: false,
+                    message: ""
+                }
+            }}
+        />
+    </If>
+
+    <If on={$ctx.selection.plan.action == Query.Action.Propagate}>
+        <Return
+            value={{
+                done: false,
+                state: {
+                    ...$ctx.open_state,
+                    phase: Selection.Phase.Readiness,
+                    root: $ctx.selection.root
+                },
+                outcome: {
+                    action: Objects.ObjectAction.UpdateReadiness,
+                    root: 0,
+                    final: false,
+                    update: {
+                        rebuild: false,
+                        position: $ctx.selection.plan.position,
+                        spread: false,
+                        shared: $ctx.selection.plan.shared
+                    },
+                    source: 0,
+                    target: 0,
+                    type_id: 0,
+                    members: [],
+                    name: "",
+                    name_error: false,
+                    message: ""
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            done: false,
+            state: {
+                ...$ctx.open_state,
+                phase: Selection.Phase.Opened,
+                root: $ctx.selection.root
+            },
+            outcome: {
+                action: Objects.ObjectAction.OpenSelection,
+                row: $ctx.selection.row,
+                root: $ctx.selection.root,
+                final: false,
+                source: 0,
+                target: 0,
+                type_id: 0,
+                members: [],
+                name: "",
+                name_error: false,
+                message: ""
+            }
+        }}
+    />
+</Module>

@@ -1,13 +1,53 @@
 <Module>
     <Type from="model" as="Resolve" />
 
-    <Args in={Resolve.Input} out={u32?} />
+    <Args in={Resolve.StepInput} out={Resolve.Outcome} />
 
-    <Call fn="start" in={$in} />
+    <If on={$in.state != null}>
+        <If on={$in.prepared}>
+            <Call
+                module="construct"
+                in={{
+                    resolver: $in.resolver,
+                    ...$in.state
+                }}
+            />
 
-    <Loop on={$in.route != Resolve.Route.Complete}>
-        <Call module="advance" />
-    </Loop>
+            <Return value={$ctx.construct} />
+        </If>
 
-    <Return value={$ctx.advance.completed} />
+        <Call
+            module="advance"
+            in={{
+                resolver: $in.resolver,
+                ...$in.state
+            }}
+        />
+
+        <Return value={$ctx.advance} />
+    </If>
+
+    <Call
+        fn="start"
+        in={{
+            resolver: $in.resolver,
+            node: $in.node ?? 0
+        }}
+    />
+
+    <If on={$ctx.start.route == Resolve.Route.Complete}>
+        <Return
+            value={{
+                kind: Resolve.StepKind.Complete,
+                state: $ctx.start.omit(["resolver"]),
+                node: 0,
+                type_id: $ctx.start.completed,
+                object: false
+            }}
+        />
+    </If>
+
+    <Call module="advance" in={$ctx.start} />
+
+    <Return value={$ctx.advance} />
 </Module>

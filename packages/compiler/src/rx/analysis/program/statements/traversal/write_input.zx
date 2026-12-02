@@ -1,14 +1,19 @@
-import type { Scan as Input, Write as Output } from "./workflow"
+import type { Reply, Scan, Write as Output } from "./workflow"
+
+export type Input = [Scan, Reply?]
 
 export default function (in: Input): Output {
+    const [scan, reply] = in
+
     return {
-        ...in.pick([
+        ...scan.pick([
             "control",
             "active",
             "saved",
             "call_ids",
             "offset"
         ]),
-        event: in.events[in.row]
+        event: scan.events[scan.row],
+        reply
     }
 }

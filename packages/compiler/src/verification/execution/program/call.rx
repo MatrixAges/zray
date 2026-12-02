@@ -1,66 +1,88 @@
 <Module>
-    <Type from="model" as="Program" />
     <Type from="../../contracts/apply" as="Contracts" />
+    <Type from="model" as="Program" />
 
-    <Args in={Program.Entry} out={Program.Called} />
-
-    <Store from="../../returns/ledger" as="returns" />
-    <Store from="../../graph/workflow/definitions" as="graph" />
-
-    <Task name="preconditions" out={$ctx.run}>
-        <Call
-            module="../../contracts/run"
-            in={{
-                input: $in.argument,
-                kinds: $in.body.scope.contract_kinds,
-                mode: Contracts.Mode.Called,
-                path: $in.body.path,
-                violations: $in.body.violations
-            }}
-        />
-    </Task>
+    <Args in={Program.Request} out={Program.Called} />
 
     <Call
         module="body"
         in={{
-            entry: $in,
-            flow: $ctx.task.preconditions
+            ...$in,
+            entry_mode: Contracts.Mode.Called
         }}
     />
 
-    <If on={$ctx.body != null}>
-        <Call
-            fn="returns_unit"
-            in={{
-                kinds: $in.types.kinds,
-                first: $in.types.first,
-                type_id: $in.output
+    <If on={$ctx.body.phase != Program.Phase.Done}>
+        <Return
+            value={{
+                bindings: $ctx.body.bindings,
+                returns: $ctx.body.returns,
+                table: $ctx.body.table,
+                state: $ctx.body.state,
+                evaluate: $ctx.body.evaluate,
+                clause: $ctx.body.clause,
+                child: $ctx.body.child,
+                failure: $ctx.body.failure
             }}
         />
+    </If>
 
-        <If on={$ctx.returns_unit}>
-            <Call
-                fn="../../returns/append"
-                in={{
-                    items: $store.returns.entries.items,
-                    returned: {
-                        path: $ctx.body.path,
-                        value: {
-                            fields: [],
-                            safe: "true"
-                        }
+    <If on={$ctx.body.failure != null}>
+        <Return
+            value={{
+                bindings: $ctx.body.bindings,
+                returns: $ctx.body.returns,
+                table: $ctx.body.table,
+                failure: $ctx.body.failure
+            }}
+        />
+    </If>
+
+    <If on={$ctx.body.unsupported}>
+        <Return
+            value={{
+                diagnostic: {
+                    message: "verification does not yet model this statement",
+                    unsupported: true
+                },
+                bindings: $ctx.body.bindings,
+                returns: $ctx.body.returns,
+                table: $ctx.body.table
+            }}
+        />
+    </If>
+
+    <Call
+        fn="returns_unit"
+        in={{
+            kinds: $in.entry.types.kinds,
+            first: $in.entry.types.first,
+            type_id: $in.entry.output
+        }}
+    />
+
+    <If on={$ctx.returns_unit}>
+        <Call
+            fn="../../returns/append"
+            in={{
+                items: $ctx.body.returns,
+                returned: {
+                    path: $ctx.body.flow.path,
+                    value: {
+                        fields: [],
+                        safe: "true"
                     }
-                }}
-                setter={[$store.returns.entries]}
-            />
-        </If>
+                }
+            }}
+        />
 
         <Call
             fn="merge_request"
             in={{
-                entry: $in,
-                violations: $ctx.body.violations,
-                returns: $store.returns.entries.items
+                entry: $in.entry,
+                violations: $ctx.body.flow.violations,
+                returns: $ctx.append,
+                definitions: $ctx.body.table
             }}
         />
 
@@ -71,7 +93,9 @@
                 fn="finish_call"
                 in={[
                     $ctx.run,
-                    $store.graph.table
+                    $ctx.run.definitions,
+                    $ctx.body.bindings,
+                    $ctx.append
                 ]}
             />
 
@@ -83,17 +107,49 @@
                 diagnostic: {
                     message: "verified call has no return value",
                     unsupported: false
-                }
+                },
+                bindings: $ctx.body.bindings,
+                returns: $ctx.append,
+                table: $ctx.body.table
             }}
         />
+    </If>
+
+    <Call
+        fn="merge_request"
+        in={{
+            entry: $in.entry,
+            violations: $ctx.body.flow.violations,
+            returns: $ctx.body.returns,
+            definitions: $ctx.body.table
+        }}
+    />
+
+    <If on={$ctx.merge_request != null}>
+        <Call module="../merge/run" in={$ctx.merge_request} />
+
+        <Call
+            fn="finish_call"
+            in={[
+                $ctx.run,
+                $ctx.run.definitions,
+                $ctx.body.bindings,
+                $ctx.body.returns
+            ]}
+        />
+
+        <Return value={$ctx.finish_call} />
     </If>
 
     <Return
         value={{
             diagnostic: {
-                message: "verification does not yet model this statement",
-                unsupported: true
-            }
+                message: "verified call has no return value",
+                unsupported: false
+            },
+            bindings: $ctx.body.bindings,
+            returns: $ctx.body.returns,
+            table: $ctx.body.table
         }}
     />
 </Module>

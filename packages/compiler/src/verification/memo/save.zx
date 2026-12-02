@@ -1,13 +1,9 @@
 import integers from "std:integer"
 import insert from "core/integer/index/insert"
 
-import type { Entry, Save as Input } from "./model"
+import type { Entry, Memo as Output, Save as Input } from "./model"
 
-export type Output = void
-
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
     const { memo, result } = in
 
     const resolved = insert({
@@ -26,7 +22,7 @@ export default function (in: Input, {
         _ => memo.values.push(row)[0]
     }
 
-    $store.memo.memo = {
+    return {
         index: resolved.index,
         values
     }

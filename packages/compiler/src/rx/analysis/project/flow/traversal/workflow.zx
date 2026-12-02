@@ -1,12 +1,23 @@
 import type { ReadColumn } from "memory"
-import type { Coverage } from "../../../condition/coverage"
-import type { Cursor, Plan, SavedReturn } from "./model"
+import type { Cursor, Frame, Lengths, Plan, SavedReturn, Walk } from "./model"
+import type {
+    BindTaskOutput,
+    CommitCall,
+    EvaluateReturn,
+    FinishCase,
+    FinishTask,
+    OpenRegion,
+    Pending,
+    PushCase,
+    RejectSelection,
+    Reply,
+    TaskOutputRequest,
+    WriteStep
+} from "./operation"
 import type { Rows as ResultRows } from "./select_result"
 
-export type Lengths = {
-    bindings: u64,
-    facts: u64
-}
+export type { Frame, Lengths, Walk } from "./model"
+export type { PendingKind } from "./operation"
 
 export type Request = Plan & {
     cursor: Cursor,
@@ -14,19 +25,34 @@ export type Request = Plan & {
     labels: ReadColumn,
     fallback: u8,
     returns?: SavedReturn,
-    results?: ResultRows
+    results?: ResultRows,
+    walk: Walk,
+    pending?: Pending,
+    reply?: Reply
 }
 
-export type Iteration = {
-    request: Request,
-    running: bool
-}
-
-export type Frame = {
-    position: u64,
-    coverage: Coverage
-}
-
-export type Walk = {
-    frames: Frame[]
+export type Outcome = {
+    walk: Walk,
+    running: bool,
+    refresh: bool,
+    pop: bool,
+    write?: WriteStep,
+    evaluate_return?: EvaluateReturn,
+    open?: OpenRegion,
+    push_case?: PushCase,
+    merge_bindings: bool,
+    finish_case?: FinishCase,
+    bind_task_output?: BindTaskOutput,
+    reject_loop: bool,
+    reject_selection?: RejectSelection,
+    pending?: Pending,
+    prepare_call?: u32,
+    commit_call?: CommitCall,
+    evaluate_label?: u64,
+    read_label?: u64,
+    infer_task_output?: TaskOutputRequest,
+    prepare_task_output: bool,
+    finish_task?: FinishTask,
+    check_selection: bool,
+    read_selection_label?: u64
 }

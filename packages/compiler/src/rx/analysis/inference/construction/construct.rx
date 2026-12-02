@@ -1,17 +1,123 @@
 <Module>
-    <Type from="../object_closure/replay" as="Objects" />
+    <Type from="workflow" as="Construction" />
+    <Type from="../object_closure/action" as="Objects" />
+    <Type from="../object_closure/replay" as="Replay" />
 
-    <Args in={Objects.Input} out={void} />
+    <Args
+        in={{
+            view: Replay.View,
+            final: bool,
+            state?: Construction.State,
+            reply?: Objects.StepReply
+        }}
+        out={Construction.StepOutcome}
+    />
+
+    <If on={$in.state != null}>
+        <If on={$in.state.phase == Construction.Phase.Projection}>
+            <Call
+                module="project"
+                in={{
+                    view: $in.view,
+                    final: $in.final,
+                    state: $in.state,
+                    reply: $in.reply
+                }}
+            />
+
+            <Return value={$ctx.project} />
+        </If>
+
+        <If on={$in.state.phase != Construction.Phase.Queue}>
+            <If on={$in.state.resolved != null}>
+                <Call
+                    module="application/run"
+                    in={{
+                        request: {
+                            field_view: $in.view.construction.field_view,
+                            shape: $in.view.construction.shape,
+                            ...$in.state.resolved
+                        },
+                        state: $in.state,
+                        reply: $in.reply
+                    }}
+                />
+
+                <If on={$ctx.run.done}>
+                    <Call fn="open_state" in={$in.state.first + 1} />
+
+                    <Return
+                        value={{
+                            done: false,
+                            state: $ctx.open_state,
+                            outcome: {
+                                action: Objects.ObjectAction.FinishRow,
+                                root: 0,
+                                final: false,
+                                source: 0,
+                                target: 0,
+                                type_id: 0,
+                                members: [],
+                                name: "",
+                                name_error: false,
+                                message: ""
+                            }
+                        }}
+                    />
+                </If>
+
+                <Return
+                    value={{
+                        done: false,
+                        state: $ctx.run.state,
+                        outcome: $ctx.run.outcome
+                    }}
+                />
+            </If>
+        </If>
+    </If>
 
     <Call
-        fn="advance_cursor"
+        fn="queue"
         in={[
-            $in,
-            0
+            $in.view.constructions,
+            $in.state != null ? $in.state.first : 0
         ]}
     />
 
-    <Loop on={$in.first < $in.request.view.constructions.results.length}>
-        <Call module="advance" />
-    </Loop>
+    <If on={$ctx.queue.position == $in.view.constructions.results.length}>
+        <Call fn="open_state" in={0} />
+
+        <Return
+            value={{
+                done: true,
+                state: $in.state ?? $ctx.open_state
+            }}
+        />
+    </If>
+
+    <Call fn="open_state" in={$ctx.queue.position} />
+
+    <Return
+        value={{
+            done: false,
+            state: {
+                ...$ctx.open_state,
+                phase: Construction.Phase.Projection
+            },
+            outcome: {
+                action: Objects.ObjectAction.OpenConstruction,
+                row: $ctx.queue.position,
+                root: $ctx.queue.root,
+                final: $in.final,
+                source: 0,
+                target: 0,
+                type_id: 0,
+                members: [],
+                name: "",
+                name_error: false,
+                message: ""
+            }
+        }}
+    />
 </Module>

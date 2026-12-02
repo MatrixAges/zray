@@ -1,45 +1,153 @@
 <Module>
-    <Type from="application/model" as="Selection" />
+    <Type from="workflow" as="Workflow" />
     <Type from="model" as="Projection" />
     <Type from="diagnostic" as="Diagnostic" />
     <Type from="../fields/view" as="Fields" />
-    <Type from="../object_closure/effect" as="ObjectEffect" />
+    <Type from="../object_closure/action" as="Objects" />
 
-    <Args in={Selection.Input} out={void} />
+    <Args in={Workflow.ApplyInput} out={Workflow.StepOutcome} />
 
-    <Store from="../object_closure/object" as="object" />
+    <If
+        on={$in.state.phase == Workflow.Phase.Application ||
+            $in.state.phase == Workflow.Phase.ApplicationUnify}
+    >
+        <If on={$in.state.projected != null}>
+            <Call
+                fn="application/request"
+                in={[
+                    {
+                        ...$in.selection,
+                        final: $in.final
+                    },
+                    $in.state.projected
+                ]}
+            />
 
-    <If on={$in.mode != Fields.Mode.Inferred && $in.mode != Fields.Mode.Declared}>
-        <Call
-            module="report"
-            in={{
+            <Call
+                module="application/advance"
+                in={{
+                    request: $ctx.request,
+                    state: $in.state,
+                    reply: $in.reply
+                }}
+            />
 
-                issue: Diagnostic.Issue.Source
+            <If on={$ctx.advance.done}>
+                <Call fn="open_state" in={$in.state.row + 1} />
+
+                <Return
+                    value={{
+                        done: false,
+                        state: $ctx.open_state,
+                        outcome: {
+                            action: Objects.ObjectAction.FinishRow,
+                            root: 0,
+                            final: false,
+                            source: 0,
+                            target: 0,
+                            type_id: 0,
+                            members: [],
+                            name: "",
+                            name_error: false,
+                            message: ""
+                        }
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    done: false,
+                    state: $ctx.advance.state,
+                    outcome: $ctx.advance.outcome
+                }}
+            />
+        </If>
+    </If>
+
+    <If
+        on={$in.selection.mode != Fields.Mode.Inferred &&
+            $in.selection.mode != Fields.Mode.Declared}
+    >
+        <Call fn="diagnostic" in={Diagnostic.Issue.Source} />
+
+        <Return
+            value={{
+                done: false,
+                state: $in.state,
+                outcome: {
+                    action: Objects.ObjectAction.RejectField,
+                    root: 0,
+                    final: false,
+                    source: 0,
+                    target: 0,
+                    type_id: 0,
+                    members: [],
+                    name: "",
+                    name_error: $ctx.diagnostic.name_error,
+                    message: $ctx.diagnostic.message
+                }
             }}
         />
     </If>
 
-    <If on={$in.mode == Fields.Mode.Declared}>
-        <Call
-            fn="../object_closure/stage"
-            in={{
-                object_step: ObjectEffect.Step.RegisterFields,
-                members: $in.source.values
+    <If
+        on={$in.selection.mode == Fields.Mode.Declared &&
+            !$in.state.registered &&
+            $in.selection.source.values.length != 0}
+    >
+        <Return
+            value={{
+                done: false,
+                state: {
+                    ...$in.state,
+                    registered: true
+                },
+                outcome: {
+                    action: Objects.ObjectAction.RegisterFields,
+                    root: 0,
+                    final: false,
+                    source: 0,
+                    target: 0,
+                    type_id: 0,
+                    members: $in.selection.source.values,
+                    name: "",
+                    name_error: false,
+                    message: ""
+                }
             }}
-            setter={[$store.object.effect]}
         />
     </If>
 
-    <Call fn="project_input" in={$in} />
+    <Call
+        fn="project_input"
+        in={{
+            ...$in.selection,
+            final: $in.final
+        }}
+    />
 
     <Call module="project" />
 
     <If on={$ctx.project.status == Projection.Status.Missing}>
-        <Call
-            module="report"
-            in={{
+        <Call fn="diagnostic" in={Diagnostic.Issue.Missing} />
 
-                issue: Diagnostic.Issue.Missing
+        <Return
+            value={{
+                done: false,
+                state: $in.state,
+                outcome: {
+                    action: Objects.ObjectAction.RejectField,
+                    root: 0,
+                    final: false,
+                    source: 0,
+                    target: 0,
+                    type_id: 0,
+                    members: [],
+                    name: "",
+                    name_error: $ctx.diagnostic.name_error,
+                    message: $ctx.diagnostic.message
+                }
             }}
         />
     </If>
@@ -49,21 +157,79 @@
             ($ctx.project.count != 0 || $in.final)}
     >
         <Call
-            fn="../object_closure/stage"
-            in={{
-                object_step: ObjectEffect.Step.RefreshFields
-            }}
-            setter={[$store.object.effect]}
-        />
-
-        <Call
             fn="application/request"
             in={[
-                $in,
+                {
+                    ...$in.selection,
+                    final: $in.final
+                },
                 $ctx.project
             ]}
         />
 
-        <Call module="application/run" />
+        <Call
+            module="application/advance"
+            in={{
+                request: $ctx.request,
+                state: {
+                    ...$in.state,
+                    phase: Workflow.Phase.Application,
+                    projected: $ctx.project,
+                    pos: 0
+                }
+            }}
+        />
+
+        <If on={$ctx.advance.done}>
+            <Call fn="open_state" in={$in.state.row + 1} />
+
+            <Return
+                value={{
+                    done: false,
+                    state: $ctx.open_state,
+                    outcome: {
+                        action: Objects.ObjectAction.FinishRow,
+                        root: 0,
+                        final: false,
+                        source: 0,
+                        target: 0,
+                        type_id: 0,
+                        members: [],
+                        name: "",
+                        name_error: false,
+                        message: ""
+                    }
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                done: false,
+                state: $ctx.advance.state,
+                outcome: $ctx.advance.outcome
+            }}
+        />
     </If>
+
+    <Call fn="open_state" in={$in.state.row + 1} />
+
+    <Return
+        value={{
+            done: false,
+            state: $ctx.open_state,
+            outcome: {
+                action: Objects.ObjectAction.FinishRow,
+                root: 0,
+                final: false,
+                source: 0,
+                target: 0,
+                type_id: 0,
+                members: [],
+                name: "",
+                name_error: false,
+                message: ""
+            }
+        }}
+    />
 </Module>

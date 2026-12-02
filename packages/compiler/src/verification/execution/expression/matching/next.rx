@@ -1,89 +1,34 @@
 <Module>
-    <Type from="model" as="Match" />
+    <Type from="../step_model" as="Step" />
 
-    <Args in={Match.Walk} out={Match.Walk} />
+    <Args in={Step.MatchStepInput} out={Step.ComputeResult} />
 
-    <Task name="test" out={$ctx.evaluate}>
-        <Call
-            module="../evaluate"
-            in={$in.columns.match_conditions[$in.row - 1]}
-        />
-    </Task>
-
-    <Task name="yes" out={$ctx.evaluate}>
-        <Call
-            module="../evaluate"
-            in={$in.columns.match_results[$in.row - 1]}
-        />
-    </Task>
-
-    <If on={$ctx.task.test.text != null}>
-        <Call
-            fn="condition"
-            in={[
-                $in.subject,
-                $ctx.task.test.text
-            ]}
-        />
-
-        <Call
-            module="../select"
-            in={{
-                merge: $in.merge,
-                condition: $ctx.condition,
-                yes: $ctx.task.yes,
-                no: $in.value
+    <If
+        on={$in.walk.row > $in.walk.first &&
+            $in.walk.unsupported != true &&
+            $in.walk.failure == null}
+    >
+        <Return
+            value={{
+                evaluate: $in.walk.columns.match_conditions[$in.walk.row - 1],
+                state: {
+                    ...$in.state,
+                    phase: Step.Phase.MatchCond,
+                    matching: $in.walk
+                },
+                calls: $in.calls,
+                definitions: $in.definitions
             }}
         />
-
-        <Call
-            fn="../guarded"
-            in={{
-                condition: $ctx.condition,
-                test: $ctx.task.test,
-                yes: $ctx.task.yes,
-                no: $in.value
-            }}
-        />
-
-        <Call
-            module="../retain"
-            in={{
-                definition: $in.definition,
-                value: {
-                    ...$ctx.select,
-                    safe: $ctx.guarded
-                }
-            }}
-        />
-
-        <If on={$ctx.retain.failure != null}>
-            <Return
-                value={{
-                    ...$in,
-                    failure: $ctx.retain.failure
-                }}
-            />
-        </If>
-
-        <Call
-            fn="advance"
-            in={[
-                $in,
-                $ctx.retain.value
-            ]}
-        />
-
-        <Return value={$ctx.advance} />
     </If>
 
-    <Call
-        fn="advance"
-        in={[
-            $in,
-            null
-        ]}
-    />
+    <Call fn="finish" in={$in.walk} />
 
-    <Return value={$ctx.advance} />
+    <Return
+        value={{
+            outcome: $ctx.finish,
+            calls: $in.calls,
+            definitions: $in.definitions
+        }}
+    />
 </Module>

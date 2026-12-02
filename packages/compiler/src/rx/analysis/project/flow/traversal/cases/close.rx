@@ -1,19 +1,31 @@
 <Module>
     <Type from="../effect" as="Effect" />
-    <Type from="../operation" as="Operation" />
+    <Type from="../model" as="Model" />
+    <Type from="../workflow" as="Workflow" />
 
-    <Args in={Effect.Input} out={void} />
-
-    <Store from="../operations" as="operations" />
+    <Args in={[Effect.Input, Workflow.Walk, Model.Batch]} out={Workflow.Outcome} />
 
     <Call
-        fn="../stage"
-        in={{
-            step: Operation.Step.FinishCase,
-            row: $in.returns == null ? $in.cursor.destination : null,
-            facts: $in.saved_facts,
-            bindings: $in.saved_bindings
+        fn="../move"
+        in={[
+            $in[1],
+            $in[2],
+            $in[0].cursor.first
+        ]}
+    />
+
+    <Call fn="../base" />
+
+    <Return
+        value={{
+            ...$ctx.base,
+            refresh: true,
+            pop: true,
+            finish_case: {
+                row: $in[0].returns == null ? $in[0].cursor.destination : null,
+                facts: $in[0].saved_facts,
+                bindings: $in[0].saved_bindings
+            }
         }}
-        setter={[$store.operations.effect]}
     />
 </Module>

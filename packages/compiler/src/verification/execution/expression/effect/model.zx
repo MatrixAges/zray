@@ -1,35 +1,19 @@
 import type { Value } from "../../../terms/layout"
-import type { Output as Merge } from "../../merge/model"
 
 export type { Value } from "../../../terms/layout"
-
-export enum Step {
-    Evaluate,
-    Merged,
-    ExecuteCall,
-    Materialize
-}
-
-export type Effect = {
-    step: Step,
-    row?: u32,
-    text?: string,
-    merged?: Merge,
-    value?: Value,
-    fields?: AggregateField[]
-}
-
-export type Result = {
-    value: Value
-}
-
-export type Exchange = {
-    request?: Effect,
-    result: Result
-}
 
 export type AggregateField = {
     index: u32,
     text?: string,
     fields: u8[]
+}
+
+export type CallRequest = {
+    target: u32,
+    argument: Value
+}
+
+export type MaterializeRequest = {
+    fields: AggregateField[],
+    safe: string
 }

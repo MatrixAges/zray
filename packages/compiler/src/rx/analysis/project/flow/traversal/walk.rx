@@ -1,0 +1,28 @@
+<Module>
+    <Type from="workflow" as="Traversal" />
+
+    <Args in={Traversal.Request} out={Traversal.Walk} />
+
+    <If on={$in.walk.frames.length == 0}>
+        <Call fn="start" in={$in.cursor.first} />
+
+        <Return value={$ctx.start} />
+    </If>
+
+    <If on={$in.pending != null}>
+        <If on={$in.pending.kind == Traversal.PendingKind.PushFrame}>
+            <Call
+                fn="move"
+                in={[
+                    $in.walk,
+                    $in.pending.batch,
+                    $in.cursor.first
+                ]}
+            />
+
+            <Return value={$ctx.move} />
+        </If>
+    </If>
+
+    <Return value={$in.walk} />
+</Module>

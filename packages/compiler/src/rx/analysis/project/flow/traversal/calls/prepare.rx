@@ -1,0 +1,76 @@
+<Module>
+    <Type from="../model" as="Model" />
+    <Type from="../operation" as="Operation" />
+    <Type from="../workflow" as="Workflow" />
+
+    <Args
+        in={[Workflow.Request, Model.Batch, u64, Operation.CallPrepared]}
+        out={Workflow.Outcome}
+    />
+
+    <Call fn="../select_result" in={$in[0].results} />
+    <Call fn="read_loop" in={$in[3]} />
+
+    <If on={$ctx.read_loop != null}>
+        <Call fn="loop_predicate" in={$ctx.read_loop} />
+
+        <If on={$ctx.loop_predicate.invalid}>
+            <Call fn="../base" in={$in[0].walk} />
+
+            <Return
+                value={{
+                    ...$ctx.base,
+                    running: false,
+                    reject_loop: true
+                }}
+            />
+        </If>
+
+        <Call fn="../base" in={$in[0].walk} />
+
+        <Return
+            value={{
+                ...$ctx.base,
+                pending: {
+                    kind: Operation.PendingKind.Calls,
+                    batch: $in[1],
+                    call_row: $in[2]
+                },
+                commit_call: {
+                    item: $in[0].items[$in[2]],
+                    parallel: $in[0].cursor.region == Model.Region.Parallel,
+                    has_input: $in[3].flag,
+                    has_loop: true,
+                    loop_field: $ctx.loop_predicate.field,
+                    row: $ctx.select_result.row,
+                    visible: $ctx.select_result.visible,
+                    next: $ctx.select_result.next,
+                    bindings: $in[0].lengths.bindings
+                }
+            }}
+        />
+    </If>
+
+    <Call fn="../base" in={$in[0].walk} />
+
+    <Return
+        value={{
+            ...$ctx.base,
+            pending: {
+                kind: Operation.PendingKind.Calls,
+                batch: $in[1],
+                call_row: $in[2]
+            },
+            commit_call: {
+                item: $in[0].items[$in[2]],
+                parallel: $in[0].cursor.region == Model.Region.Parallel,
+                has_input: $in[3].flag,
+                has_loop: false,
+                row: $ctx.select_result.row,
+                visible: $ctx.select_result.visible,
+                next: $ctx.select_result.next,
+                bindings: $in[0].lengths.bindings
+            }
+        }}
+    />
+</Module>

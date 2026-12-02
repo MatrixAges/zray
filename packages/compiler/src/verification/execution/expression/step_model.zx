@@ -1,0 +1,132 @@
+import type { Digest } from "../../call_cache/model"
+import type { Table as CallTable } from "../../call_cache/table"
+import type {
+    Input as Definition,
+    Table as Definitions
+} from "../../graph/workflow/model"
+import type { Memo } from "../../memo/model"
+import type { Output as MergeOutput } from "../merge/model"
+import type { Walk as AggregateWalk } from "./aggregate/model"
+import type {
+    AggregateField,
+    CallRequest,
+    MaterializeRequest,
+    Value
+} from "./effect/model"
+import type { Walk as MatchWalk } from "./matching/model"
+import type { Input, Outcome, Payload, Prepared } from "./model"
+
+export enum Phase {
+    Field,
+    Unary,
+    BinaryLeft,
+    BinaryRight,
+    CallArg,
+    CallExec,
+    CondTest,
+    CondYes,
+    CondNo,
+    CondMerge,
+    AggregateItem,
+    MatchSubject,
+    MatchFallback,
+    MatchCond,
+    MatchYes,
+    MatchMerge,
+    Materialize
+}
+
+export type State = {
+    phase: Phase,
+    definition: Definition.Omit("expression"),
+    prepared: Prepared,
+    payload?: Payload,
+    project_index: u64,
+    first_value: Value,
+    second_value: Value,
+    has_subject: bool,
+    guarded: string,
+    call_key?: Digest,
+    aggregate?: AggregateWalk,
+    matching?: MatchWalk
+}
+
+export type ComputeInput = {
+    input: Input,
+    definition: Definition.Omit("expression"),
+    calls: CallTable,
+    definitions: Definitions,
+    state?: State,
+    reply?: Value
+}
+
+export type ResumeInput = {
+    input: Input,
+    definition: Definition.Omit("expression"),
+    calls: CallTable,
+    definitions: Definitions,
+    state: State,
+    reply: Value
+}
+
+export type ComputeResult = {
+    outcome?: Outcome,
+    evaluate?: u32,
+    execute_call?: CallRequest,
+    merged?: MergeOutput,
+    state?: State,
+    calls: CallTable,
+    definitions: Definitions
+}
+
+export type WalkRequest = Input & {
+    calls: CallTable,
+    definitions: Definitions,
+    state?: State,
+    reply?: Value
+}
+
+export type Issue = {
+    contract: bool,
+    message?: string
+}
+
+export type WalkResult = {
+    value?: Value,
+    issue?: Issue,
+    fields?: AggregateField[],
+    evaluate?: u32,
+    execute_call?: CallRequest,
+    merged?: MergeOutput,
+    state?: State,
+    calls: CallTable,
+    definitions: Definitions
+}
+
+export type DeliveryRequest = Input & {
+    memo: Memo,
+    calls: CallTable,
+    definitions: Definitions,
+    state?: State,
+    reply?: Value
+}
+
+export type DeliveryResult = {
+    value?: Value,
+    issue?: Issue,
+    evaluate?: u32,
+    execute_call?: CallRequest,
+    merged?: MergeOutput,
+    materialize?: MaterializeRequest,
+    state?: State,
+    memo: Memo,
+    calls: CallTable,
+    definitions: Definitions
+}
+
+export type MatchStepInput = {
+    walk: MatchWalk,
+    calls: CallTable,
+    definitions: Definitions,
+    state: State
+}

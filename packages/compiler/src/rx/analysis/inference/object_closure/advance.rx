@@ -1,19 +1,14 @@
 <Module>
     <Type from="workflow" as="Readiness" />
     <Type from="query" as="Query" />
-    <Type from="effect" as="ObjectEffect" />
 
-    <Args in={Readiness.Cursor} out={Readiness.Cursor} />
-
-    <Store from="object" as="object" />
-
-    <Call fn="read_cache" in={$store.object.effect} />
+    <Args in={Readiness.Request} out={Readiness.ReadinessOutcome} />
 
     <Call
         fn="query"
         in={[
-            $in.request.query,
-            $ctx.read_cache
+            $in.query,
+            $in.context.cache
         ]}
     />
 
@@ -21,33 +16,23 @@
         on={$ctx.query.action == Query.Action.Rebuild ||
             $ctx.query.action == Query.Action.Propagate}
     >
-        <Call
-            fn="stage"
-            in={{
-                object_step: ObjectEffect.Step.UpdateReadiness,
-                rebuild: $ctx.query.action == Query.Action.Rebuild,
-                position: $ctx.query.position,
-                spread: $in.request.query.spread,
-                shared: $ctx.query.shared
-            }}
-            setter={[$store.object.effect]}
-        />
-
-        <Call fn="read_ready" in={$store.object.effect} />
-
         <Return
             value={{
-                request: $in.request,
-                running: $ctx.query.action == Query.Action.Rebuild,
-                ready: $ctx.read_ready
+                done: false,
+                ready: false,
+                update: {
+                    rebuild: $ctx.query.action == Query.Action.Rebuild,
+                    position: $ctx.query.position,
+                    spread: $in.query.spread,
+                    shared: $ctx.query.shared
+                }
             }}
         />
     </If>
 
     <Return
         value={{
-            request: $in.request,
-            running: false,
+            done: true,
             ready: $ctx.query.action == Query.Action.Accept
         }}
     />

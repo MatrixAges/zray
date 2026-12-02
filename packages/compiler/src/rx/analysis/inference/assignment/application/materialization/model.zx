@@ -1,3 +1,4 @@
+import type { Diagnostic } from "../../../projections/site"
 import type { Materialization } from "../model"
 import type { View } from "../workflow"
 
@@ -9,4 +10,24 @@ export type Request = {
 export type Iteration = {
     request: Request,
     next: u64
+}
+
+export type State = {
+    depths: u64[],
+    deferred: u64[],
+    next: u64
+}
+
+export type OptionalRequest = {
+    node: u32,
+    payload: u32,
+    layers: u64,
+    row: u64
+}
+
+export type StepOutcome = {
+    done: bool,
+    state?: State,
+    optional?: OptionalRequest,
+    diagnostic?: Diagnostic
 }

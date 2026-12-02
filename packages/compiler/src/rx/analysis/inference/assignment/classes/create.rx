@@ -1,22 +1,167 @@
 <Module>
     <Type from="request" as="Classes" />
-    <Type from="model" as="AssignmentClasses" />
 
-    <Args in={Classes.Input} out={AssignmentClasses.Created} />
+    <Args in={Classes.StepInput} out={Classes.StepOutcome} />
 
-    <Call fn="payload_request" in={$in} />
+    <Call fn="payload_request" in={$in.input} />
 
-    <Call module="payload/run" />
+    <If on={$in.state != null && $in.state.registered}>
+        <Call
+            fn="payload/bounds"
+            in={[
+                $ctx.payload_request,
+                true
+            ]}
+        />
+
+        <Call
+            module="payload/advance"
+            in={{
+                range: $ctx.bounds.range,
+                cursor: $in.state.cursor,
+                registered: $in.registered
+            }}
+        />
+
+        <If on={!$ctx.advance.done}>
+            <Return
+                value={{
+                    done: false,
+                    state: {
+                        registered: true,
+                        initial_values: $in.state.initial_values,
+                        cursor: $ctx.advance.cursor
+                    },
+                    depth_origin: $ctx.advance.depth_origin,
+                    register: $ctx.advance.register
+                }}
+            />
+        </If>
+
+        <Call
+            fn="build_input"
+            in={[
+                $in.input,
+                {
+                    initial: $in.state.initial_values,
+                    registered: $ctx.advance.cursor.values
+                }
+            ]}
+        />
+
+        <Call module="build" />
+
+        <Return
+            value={{
+                done: true,
+                state: {
+                    registered: true,
+                    initial_values: $in.state.initial_values,
+                    cursor: $ctx.advance.cursor
+                },
+                created: $ctx.build
+            }}
+        />
+    </If>
+
+    <Task name="initial" out={$ctx.advance}>
+        <Call
+            fn="payload/bounds"
+            in={[
+                $ctx.payload_request,
+                false
+            ]}
+        />
+
+        <Call
+            fn="payload/start_cursor"
+            in={[
+                $ctx.bounds,
+                $in.state
+            ]}
+        />
+
+        <Call
+            module="payload/advance"
+            in={{
+                range: $ctx.bounds.range,
+                cursor: $ctx.start_cursor,
+                registered: $in.registered
+            }}
+        />
+    </Task>
+
+    <If on={!$ctx.task.initial.done}>
+        <Return
+            value={{
+                done: false,
+                state: {
+                    registered: false,
+                    initial_values: [],
+                    cursor: $ctx.task.initial.cursor
+                },
+                depth_origin: $ctx.task.initial.depth_origin,
+                register: $ctx.task.initial.register
+            }}
+        />
+    </If>
+
+    <Call
+        fn="payload/bounds"
+        in={[
+            $ctx.payload_request,
+            true
+        ]}
+    />
+
+    <Call
+        module="payload/advance"
+        in={{
+            range: $ctx.bounds.range,
+            cursor: {
+                next: $ctx.bounds.next,
+                values: $ctx.bounds.values
+            }
+        }}
+    />
+
+    <If on={!$ctx.advance.done}>
+        <Return
+            value={{
+                done: false,
+                state: {
+                    registered: true,
+                    initial_values: $ctx.task.initial.cursor.values,
+                    cursor: $ctx.advance.cursor
+                },
+                depth_origin: $ctx.advance.depth_origin,
+                register: $ctx.advance.register
+            }}
+        />
+    </If>
 
     <Call
         fn="build_input"
         in={[
-            $in,
-            $ctx.run
+            $in.input,
+            {
+                initial: $ctx.task.initial.cursor.values,
+                registered: $ctx.advance.cursor.values
+            }
         ]}
     />
 
     <Call module="build" />
 
-    <Return value={$ctx.build} />
+    <Return
+        value={{
+            done: true,
+            state: {
+                registered: true,
+                initial_values: $ctx.task.initial.cursor.values,
+                cursor: $ctx.advance.cursor
+            },
+            created: $ctx.build
+        }}
+    />
 </Module>

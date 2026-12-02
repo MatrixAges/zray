@@ -1,22 +1,37 @@
 <Module>
     <Type from="model" as="Block" />
 
-    <Args in={Block.Guard} out={Block.Outcome} />
+    <Args in={Block.Guard} out={Block.GuardResult} />
 
     <Call module="violation" in={$in} />
+
+    <If on={$ctx.violation.failure != null}>
+        <Return
+            value={{
+                path: $in.path,
+                violations: $ctx.violation.violations,
+                table: $ctx.violation.table,
+                failure: $ctx.violation.failure
+            }}
+        />
+    </If>
 
     <Call
         module="conjoin"
         in={{
             left: $in.path,
-            right: $in.safe
+            right: $in.safe,
+            file: $in.file,
+            table: $ctx.violation.table
         }}
     />
 
     <Return
         value={{
-            path: $ctx.conjoin,
-            violations: $ctx.violation
+            path: $ctx.conjoin.path,
+            violations: $ctx.violation.violations,
+            table: $ctx.conjoin.table,
+            failure: $ctx.conjoin.failure
         }}
     />
 </Module>

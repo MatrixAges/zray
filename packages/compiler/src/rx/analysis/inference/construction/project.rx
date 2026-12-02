@@ -1,0 +1,239 @@
+<Module>
+    <Type from="workflow" as="Construction" />
+    <Type from="../object_closure/action" as="Objects" />
+    <Type from="../object_closure/replay" as="Replay" />
+    <Type from="../fields/view" as="Fields" />
+    <Type from="diagnostic" as="Diagnostic" />
+
+    <Args
+        in={{
+            view: Replay.View,
+            final: bool,
+            state: Construction.State,
+            reply?: Objects.StepReply
+        }}
+        out={Construction.StepOutcome}
+    />
+
+    <If on={$in.state.proj_row == 0 && !$in.state.proj_bound}>
+        <If on={$in.view.construction.mode == Fields.Mode.Invalid}>
+            <Call fn="diagnostic" in={Diagnostic.Issue.InvalidSpread} />
+
+            <Return
+                value={{
+                    done: false,
+                    state: $in.state,
+                    outcome: {
+                        action: Objects.ObjectAction.RejectConstruction,
+                        root: 0,
+                        final: false,
+                        source: 0,
+                        target: 0,
+                        type_id: 0,
+                        members: [],
+                        name: "",
+                        name_error: false,
+                        message: $ctx.diagnostic
+                    }
+                }}
+            />
+        </If>
+
+        <If on={$in.view.construction.mode == Fields.Mode.InvalidDeclared}>
+            <Call fn="diagnostic" in={Diagnostic.Issue.InvalidDeclared} />
+
+            <Return
+                value={{
+                    done: false,
+                    state: $in.state,
+                    outcome: {
+                        action: Objects.ObjectAction.RejectConstruction,
+                        root: 0,
+                        final: false,
+                        source: 0,
+                        target: 0,
+                        type_id: 0,
+                        members: [],
+                        name: "",
+                        name_error: false,
+                        message: $ctx.diagnostic
+                    }
+                }}
+            />
+        </If>
+    </If>
+
+    <Call
+        module="projection/step"
+        in={{
+            request: $in.view.construction.projection,
+            state: {
+                row: $in.state.proj_row,
+                bound: $in.state.proj_bound,
+                keys: $in.state.proj_keys,
+                spreads: $in.state.proj_spreads
+            },
+            reply_ready: $in.reply != null ? $in.reply.ready : null
+        }}
+    />
+
+    <If on={$ctx.step.bind_spread != null}>
+        <Return
+            value={{
+                done: false,
+                state: {
+                    ...$in.state,
+                    proj_row: $ctx.step.state.row,
+                    proj_bound: $ctx.step.state.bound,
+                    proj_keys: $ctx.step.state.keys,
+                    proj_spreads: $ctx.step.state.spreads
+                },
+                outcome: {
+                    action: Objects.ObjectAction.BindSpread,
+                    root: $ctx.step.bind_spread ?? 0,
+                    final: false,
+                    source: 0,
+                    target: 0,
+                    type_id: 0,
+                    members: [],
+                    name: "",
+                    name_error: false,
+                    message: ""
+                }
+            }}
+        />
+    </If>
+
+    <If on={$ctx.step.update != null}>
+        <Return
+            value={{
+                done: false,
+                state: {
+                    ...$in.state,
+                    proj_row: $ctx.step.state.row,
+                    proj_bound: $ctx.step.state.bound,
+                    proj_keys: $ctx.step.state.keys,
+                    proj_spreads: $ctx.step.state.spreads
+                },
+                outcome: {
+                    action: Objects.ObjectAction.UpdateReadiness,
+                    root: 0,
+                    final: false,
+                    update: $ctx.step.update,
+                    source: 0,
+                    target: 0,
+                    type_id: 0,
+                    members: [],
+                    name: "",
+                    name_error: false,
+                    message: ""
+                }
+            }}
+        />
+    </If>
+
+    <If on={$ctx.step.reject_message != null}>
+        <Return
+            value={{
+                done: false,
+                state: $in.state,
+                outcome: {
+                    action: Objects.ObjectAction.RejectConstruction,
+                    row: $ctx.step.reject_row,
+                    root: 0,
+                    final: false,
+                    source: 0,
+                    target: 0,
+                    type_id: 0,
+                    members: [],
+                    name: "",
+                    name_error: false,
+                    message: $ctx.step.reject_message ?? ""
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        module="resolve"
+        in={{
+            parts: {
+                ...$in.view.construction.parts,
+                spreads: $ctx.step.result.spreads
+            },
+            keys: $ctx.step.result.keys,
+            final: $in.view.construction.projection.scan.final
+        }}
+    />
+
+    <If on={$ctx.resolve.names.length == 0}>
+        <Call fn="open_state" in={$in.state.first + 1} />
+
+        <Return
+            value={{
+                done: false,
+                state: $ctx.open_state,
+                outcome: {
+                    action: Objects.ObjectAction.FinishRow,
+                    root: 0,
+                    final: false,
+                    source: 0,
+                    target: 0,
+                    type_id: 0,
+                    members: [],
+                    name: "",
+                    name_error: false,
+                    message: ""
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        module="application/run"
+        in={{
+            request: {
+                field_view: $in.view.construction.field_view,
+                shape: $in.view.construction.shape,
+                ...$ctx.resolve
+            },
+            state: {
+                ...$in.state,
+                phase: Construction.Phase.Application,
+                resolved: $ctx.resolve,
+                app_row: 0
+            }
+        }}
+    />
+
+    <If on={$ctx.run.done}>
+        <Call fn="open_state" in={$in.state.first + 1} />
+
+        <Return
+            value={{
+                done: false,
+                state: $ctx.open_state,
+                outcome: {
+                    action: Objects.ObjectAction.FinishRow,
+                    root: 0,
+                    final: false,
+                    source: 0,
+                    target: 0,
+                    type_id: 0,
+                    members: [],
+                    name: "",
+                    name_error: false,
+                    message: ""
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            done: false,
+            state: $ctx.run.state,
+            outcome: $ctx.run.outcome
+        }}
+    />
+</Module>

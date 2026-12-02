@@ -1,11 +1,24 @@
 import type { Control } from "../../../control/write/publication"
+import type { CallPublished, Reply } from "../workflow"
 
 export type Step = {
     control: Control,
     item: u32,
-    parallel_position?: u32
+    parallel_position?: u32,
+    reply?: Reply
 }
 
 export type Invocation = {
-    item: u32
+    parallel: bool,
+    reply: Reply
+}
+
+export type PublishCall = {
+    control: Control,
+    published: CallPublished
+}
+
+export type ParallelMember = {
+    position: u32,
+    published: CallPublished
 }

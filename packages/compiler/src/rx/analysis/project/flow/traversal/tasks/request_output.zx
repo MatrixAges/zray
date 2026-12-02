@@ -1,11 +1,9 @@
-import { Step } from "../operation"
-
 import type { SavedReturn } from "../model"
-import type { Command } from "../operation"
+import type { RequestTaskOutput } from "../operation"
 
 export type Input = [SavedReturn?, bool]
 
-export type Output = Command?
+export type Output = RequestTaskOutput?
 
 export default function (in: Input): Output {
     const [saved, parallel] = in
@@ -15,7 +13,6 @@ export default function (in: Input): Output {
     }
 
     return {
-        step: Step.RequestTaskOutput,
         value: saved.output,
         returned: saved.returned
     }

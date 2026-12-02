@@ -1,150 +1,72 @@
 <Module>
     <Type from="model" as="Calls" />
-    <Type from="../publication" as="Publication" />
+    <Type from="../workflow" as="Traversal" />
 
-    <Args in={Calls.Invocation} out={u32} />
+    <Args in={Calls.Invocation} out={Traversal.Step} />
 
-    <Store from="../publication" as="publication" />
+    <Call fn="read_prepared" in={$in.reply} />
 
-    <Task name="prepare_body_call" out={$ctx.read_call}>
-        <Call
-            fn="../stage"
-            in={{
-                step: Publication.Step.PrepareCall,
-                item: $in.item
-            }}
-            setter={[$store.publication.effect]}
-        />
+    <If on={$ctx.read_prepared != null}>
+        <Call fn="loop_name" in={$ctx.read_prepared} />
 
-        <Call fn="../read_call" in={$store.publication.effect} />
-    </Task>
-
-    <Call
-        fn="../stage"
-        in={{
-            step: Publication.Step.BindGetters
-        }}
-        setter={[$store.publication.effect]}
-    />
-
-    <If on={$ctx.task.prepare_body_call.explicit_input}>
-        <Call
-            fn="../stage"
-            in={{
-                step: Publication.Step.EvaluateArgument
-            }}
-            setter={[$store.publication.effect]}
-        />
-
-        <Else>
-            <Call
-                fn="../../../linking/unit"
-                in={[
-                    $ctx.task.prepare_body_call.argument_start,
-                    $ctx.task.prepare_body_call.argument_end
-                ]}
-            />
-
-            <Call
-                fn="../stage"
-                in={{
-                    step: Publication.Step.CreateUnit,
-                    unit: $ctx.unit
+        <If on={$ctx.read_prepared.explicit_input}>
+            <Return
+                value={{
+                    effect: {},
+                    reject: false,
+                    link_call: {
+                        looped: $ctx.read_prepared.loop_call,
+                        loop_name: $ctx.loop_name
+                    }
                 }}
-                setter={[$store.publication.effect]}
             />
-        </Else>
-    </If>
-
-    <Task name="prepare_body_import" out={$ctx.read_import}>
-        <Call
-            fn="../stage"
-            in={{
-                step: Publication.Step.PrepareImport
-            }}
-            setter={[$store.publication.effect]}
-        />
-
-        <Call fn="../read_import" in={$store.publication.effect} />
-    </Task>
-
-    <If on={$ctx.task.prepare_body_import.addition}>
-        <Call
-            fn="../stage"
-            in={{
-                step: Publication.Step.AppendTail
-            }}
-            setter={[$store.publication.effect]}
-        />
-    </If>
-
-    <If on={$ctx.task.prepare_body_import.needs_initializers}>
-        <Call
-            fn="../stage"
-            in={{
-                step: Publication.Step.LinkInitializers
-            }}
-            setter={[$store.publication.effect]}
-        />
-    </If>
-
-    <If on={$ctx.task.prepare_body_import.addition}>
-        <Call
-            fn="../stage"
-            in={{
-                step: Publication.Step.AppendEntry
-            }}
-            setter={[$store.publication.effect]}
-        />
-    </If>
-
-    <If on={$ctx.task.prepare_body_call.loop_call}>
-        <Call
-            module="prepare_loop"
-            in={$ctx.task.prepare_body_call.field_condition}
-        />
-    </If>
-
-    <Task name="emit_body_call" out={$ctx.read_id}>
-        <Call
-            fn="../stage"
-            in={{
-                step: Publication.Step.ResolveStores,
-                looped: $ctx.task.prepare_body_call.loop_call
-            }}
-            setter={[$store.publication.effect]}
-        />
-
-        <Call fn="../read_call" in={$store.publication.effect} />
-
-        <If on={$ctx.read_call.call_request != null}>
-            <Call
-                module="../../../linking/call/publish"
-                in={$ctx.read_call.call_request}
-            />
-
-            <Call
-                fn="../stage"
-                in={{
-                    step: Publication.Step.EmitCall,
-                    linked_call: $ctx.publish
-                }}
-                setter={[$store.publication.effect]}
-            />
-
-            <Else>
-                <Call
-                    fn="../stage"
-                    in={{
-                        step: Publication.Step.RejectBlock
-                    }}
-                    setter={[$store.publication.effect]}
-                />
-            </Else>
         </If>
 
-        <Call fn="../read_id" in={$store.publication.effect} />
-    </Task>
+        <Call
+            fn="../../../linking/unit"
+            in={[
+                $ctx.read_prepared.argument_start,
+                $ctx.read_prepared.argument_end
+            ]}
+        />
 
-    <Return value={$ctx.task.emit_body_call} />
+        <Return
+            value={{
+                effect: {},
+                reject: false,
+                link_call: {
+                    unit: $ctx.unit,
+                    looped: $ctx.read_prepared.loop_call,
+                    loop_name: $ctx.loop_name
+                }
+            }}
+        />
+    </If>
+
+    <Call fn="read_request" in={$in.reply} />
+
+    <If on={$ctx.read_request != null}>
+        <Call
+            module="../../../linking/call/publish"
+            in={$ctx.read_request}
+        />
+
+        <Return
+            value={{
+                effect: {},
+                reject: false,
+                emit_call: {
+                    linked_call: $ctx.publish,
+                    parallel: $in.parallel
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            effect: {},
+            reject: true
+        }}
+    />
 </Module>

@@ -1,6 +1,9 @@
 import type { Table } from "core/type_table/model"
 import type { Node, Output as Plan } from "../../graph/selection/model"
-import type { DefinitionFailure } from "../../graph/workflow/model"
+import type {
+    DefinitionFailure,
+    Table as Definitions
+} from "../../graph/workflow/model"
 import type { Layout, Value } from "../../terms/layout"
 
 export type Returned = {
@@ -18,13 +21,15 @@ export type Input = {
     violations: string[],
     file: string,
     start: u64,
-    end: u64
+    end: u64,
+    definitions: Definitions
 }
 
 export type Returns = {
     row: u64,
     request: Input,
     reached: string,
+    definitions: Definitions,
     nodes?: Node[],
     failure?: DefinitionFailure
 }
@@ -33,6 +38,7 @@ export type Retention = {
     leaf: u64,
     plan: Plan,
     request: Input,
+    definitions: Definitions,
     failure?: DefinitionFailure
 }
 
@@ -41,11 +47,13 @@ export type Safety = {
     violations: string[],
     safe: string,
     file: string,
+    definitions: Definitions,
     failure?: DefinitionFailure
 }
 
 export type Output = {
     nodes?: Node[],
     name?: string,
+    definitions: Definitions,
     failure?: DefinitionFailure
 }

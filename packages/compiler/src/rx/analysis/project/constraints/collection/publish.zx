@@ -1,19 +1,18 @@
 import { scalar_void } from "core/type_table/const"
 
-import type { Body } from "./effect"
-import type { Cursor, Port as Output } from "./model"
+import type { Request, RowPublish, Port as Output } from "./model"
 
-export type Input = [Cursor, bool, Body]
+export type Input = [Request, RowPublish]
 
 export default function (in: Input): Output {
-    const [cursor, shortcut, body] = in
+    const [request, row] = in
 
-    const already_fixed = cursor.request.fixed[cursor.row]
+    const already_fixed = request.fixed[row.row]
 
     return {
-        fixed: already_fixed || shortcut || body.used,
-        binding_end: body.binding_end,
-        task_end: body.task_end,
-        default_type: !shortcut && !body.returned ? scalar_void : null
+        fixed: already_fixed || row.shortcut || row.body.used,
+        binding_end: row.body.binding_end,
+        task_end: row.body.task_end,
+        default_type: !row.shortcut && !row.body.returned ? scalar_void : null
     }
 }

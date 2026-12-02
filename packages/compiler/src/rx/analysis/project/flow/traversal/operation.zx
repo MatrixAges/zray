@@ -1,5 +1,9 @@
-import type { LabelView, Subject } from "../../../selection/model"
+import type { Coverage as BooleanCoverage } from "../../../condition/coverage"
+import type { Output as DomainCoverage } from "../../../selection/domain"
+import type { LabelView, Scan as SelectionScan, Subject } from "../../../selection/model"
 import type { Input as LoopPredicate } from "./calls/loop_predicate"
+import type { Lookahead } from "./effect"
+import type { Action, Batch } from "./model"
 
 export enum FlowKind {
     Call,
@@ -21,67 +25,133 @@ export type Coverage = {
     remaining?: bool
 }
 
-export enum Step {
-    Refresh,
-    PrepareCall,
-    RejectLoop,
-    LowerLoop,
-    BindGetters,
-    EvaluateArgument,
-    CreateUnit,
-    RegisterCall,
-    CheckCall,
-    EvaluateReturn,
-    Publish,
-    OpenTask,
-    OpenParallel,
-    OpenSelection,
-    EvaluateLabel,
-    ReadLabel,
-    RefineCase,
-    PushCase,
-    PrepareTaskOutput,
-    EvaluateTaskOutput,
-    InferTaskOutput,
-    RequestTaskOutput,
-    BindTaskOutput,
-    FinishTask,
-    MergeBindings,
-    CheckSelection,
-    ReadSelectionLabel,
-    FinishCase,
-    Pop,
-    RejectSelection
+export type WriteStep = {
+    index: u64,
+    kind: FlowKind,
+    first: u32,
+    count: u32,
+    exhaustive: bool,
+    output: FlowPublish
 }
 
-export type Command = {
-    step: Step,
-    next?: u64,
-    item?: u32,
+export type RejectSelection = {
     row?: u64,
-    visible?: bool,
-    bindings?: u64,
-    id?: u32,
-    default_type?: u32,
-    returned?: bool,
-    kind?: FlowKind,
-    first?: u32,
-    count?: u32,
-    exhaustive?: bool,
-    output?: FlowPublish,
-    parallel?: bool,
-    coverage?: Coverage,
-    facts?: u64,
-    value?: u32,
-    message?: string,
-    name_error?: bool
+    name_error: bool,
+    message: string
 }
 
-export type Operation = Command & {
+export type OpenRegion = {
+    action: Action,
+    row: u64,
+    item: u32
+}
+
+export type EvaluateReturn = {
+    item: u32,
+    returned: bool
+}
+
+export type PushCase = {
+    row: u64,
+    coverage?: Coverage,
+    bindings: u64,
+    facts: u64
+}
+
+export type FinishCase = {
+    row?: u64,
+    facts: u64,
+    bindings: u64
+}
+
+export type TaskOutputRequest = {
+    parallel: bool,
+    default_type?: u32
+}
+
+export type RequestTaskOutput = {
+    value: u32,
+    returned: bool
+}
+
+export type BindTaskOutput = {
+    parallel: bool,
+    value?: u32,
+    bindings: u64,
+    request?: RequestTaskOutput
+}
+
+export type CommitCall = {
+    item: u32,
+    parallel: bool,
+    has_input: bool,
+    has_loop: bool,
+    loop_field?: u32,
+    row: u64,
+    visible: bool,
+    next?: u64,
+    bindings: u64
+}
+
+export type FinishTask = {
+    bindings: u64,
+    evaluate?: {
+        row: u64,
+        visible: bool,
+        next?: u64
+    }
+}
+
+export type CallPrepared = {
     flag: bool,
-    result_id?: u32,
+    loop_predicate?: LoopPredicate
+}
+
+export type OptionalId = {
+    id?: u32
+}
+
+export type OptionalTruth = {
+    truth?: bool
+}
+
+export type TaskFinished = {
     truth?: bool,
-    loop_predicate?: LoopPredicate,
-    selection?: Subject,
+    body: u32
+}
+
+export type LabelReply = {
     label?: LabelView
+}
+
+export type Reply = {
+    call_prepared?: CallPrepared,
+    call_committed?: OptionalId,
+    label?: OptionalTruth,
+    task_output?: OptionalId,
+    task_prepared?: bool,
+    task_finished?: TaskFinished,
+    selection?: Subject,
+    selection_label?: LabelReply
+}
+
+export enum PendingKind {
+    Calls,
+    ApplyAction,
+    PushFrame,
+    OpenCase,
+    Lookahead,
+    InferTask,
+    LowerTask,
+    CloseSelection
+}
+
+export type Pending = {
+    kind: PendingKind,
+    batch: Batch,
+    call_row: u64,
+    case_truth?: bool,
+    lookahead?: Lookahead,
+    selection_domain?: DomainCoverage,
+    selection_scan?: SelectionScan
 }

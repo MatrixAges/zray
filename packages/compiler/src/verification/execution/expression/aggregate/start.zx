@@ -5,7 +5,7 @@ import { smt_true } from "../../../scalar/const"
 import type { Input, Walk as Output } from "./model"
 
 export default function (in: Input): Output {
-    const [request, object] = in
+    const [request, object, definitions] = in
     const { columns, payload } = request
 
     const count = match object {
@@ -31,6 +31,7 @@ export default function (in: Input): Output {
         end: integers.widen(count) + integers.widen(watched),
         watch_end: integers.widen(watched),
         safe: smt_true,
-        fields: []
+        fields: [],
+        definitions
     }
 }

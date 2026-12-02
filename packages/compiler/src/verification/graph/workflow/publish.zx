@@ -2,13 +2,9 @@ import bytes from "std:bytes"
 
 import reserve from "./reserve"
 
-import type { Publication as Input } from "./model"
+import type { Publication as Input, Table as Output } from "./model"
 
-export type Output = void
-
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
     const { table, definition, expression, start, end } = in
 
     const ready = match {
@@ -26,7 +22,7 @@ export default function (in: Input, {
         _ => ready.buckets.with(definition.slot, definition.value)
     }
 
-    $store.graph.table = {
+    return {
         count: index + 1,
         names: ready.names.with(index, definition.name),
         expressions: ready.expressions.with(index, bytes.fromText(expression)),

@@ -1,7 +1,16 @@
-export type { Diagnostic } from "../solve/replay_effect"
-
 import type { Input, Pairs } from "./model"
-import type { Diagnostic } from "../solve/replay_effect"
+
+export enum DiagnosticSource {
+    Collision,
+    Lookup,
+    Use
+}
+
+export type Diagnostic = {
+    source: DiagnosticSource,
+    row: u64,
+    message: string
+}
 
 export type View = Input.Omit("start", "collisions") & {
     collisions: CollisionRows,
@@ -17,9 +26,20 @@ export type Replay = {
     final: bool
 }
 
-export type Cursor = {
-    request: Replay,
-    start: u64,
-    running: bool,
+export type StepInput = {
+    view: View,
+    final: bool,
+    start: u64
+}
+
+export type Unify = {
+    row: u64,
+    right: u32
+}
+
+export type StepOutcome = {
+    done: bool,
+    next_start: u64,
+    unify?: Unify,
     diagnostic?: Diagnostic
 }

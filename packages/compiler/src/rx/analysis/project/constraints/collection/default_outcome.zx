@@ -1,0 +1,23 @@
+import { scalar_void } from "core/type_table/const"
+
+import type { Cursor as DefaultsCursor } from "../../input_defaults/model"
+import type { Output as Next } from "../../input_defaults/next"
+import type { StepOutcome } from "./model"
+
+export type Input = [DefaultsCursor, Next]
+
+export type Output = StepOutcome
+
+export default function (in: Input): Output {
+    const [cursor, next] = in
+
+    return {
+        shortcut: false,
+        defaults: {
+            ...cursor,
+            next: next.next
+        },
+        default_input: next.input,
+        default_type: scalar_void
+    }
+}

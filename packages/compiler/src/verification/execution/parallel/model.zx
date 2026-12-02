@@ -1,28 +1,47 @@
+import type { DefinitionFailure, Table } from "../../graph/workflow/model"
 import type { Path } from "../block/effect/model"
 import type { Payload, Scope } from "../block/model"
 import type { Value } from "../expression/effect/model"
 
-export type Input = Payload
+export type Input = Payload & {
+    table: Table
+}
 
 export type Output = Path
 
 export type Parameters = Path & {
     scope: Scope,
+    table: Table,
     row: u64,
-    end: u64
+    end: u64,
+    failure?: DefinitionFailure
 }
 
 export type Calls = Path & {
     rows: u32[],
+    file: string,
+    table: Table,
     next: u64,
     end: u64,
     launch: string,
-    values: Value[]
+    values: Value[],
+    failure?: DefinitionFailure
 }
 
 export type Bindings = {
     symbols: u32?[],
     first: u64,
     values: Value[],
+    bindings: Value?[],
     index: u64
+}
+
+export type ParamStepInput = {
+    parameters: Parameters,
+    reply: Value
+}
+
+export type CallStepInput = {
+    calls: Calls,
+    reply: Value
 }

@@ -1,10 +1,7 @@
 <Module>
     <Type from="workflow" as="Indexes" />
-    <Type from="../projections/effect" as="ProjectionEffect" />
 
-    <Args in={Indexes.Replay} out={bool} />
-
-    <Store from="../projections/publication" as="projection" />
+    <Args in={Indexes.Replay} out={Indexes.DefaultCandidate?} />
 
     <Call
         fn="../projections/scan"
@@ -23,32 +20,5 @@
         ]}
     />
 
-    <If on={$ctx.default_index != null}>
-        <Call
-            fn="../projections/stage"
-            in={{
-                projection_step: ProjectionEffect.Step.RequireList,
-                site: $ctx.default_index.site,
-                left: $ctx.default_index.target
-            }}
-            setter={[$store.projection.effect]}
-        />
-
-        <Call fn="../projections/read_id" in={$store.projection.effect} />
-
-        <Call
-            fn="../projections/stage"
-            in={{
-                projection_step: ProjectionEffect.Step.Merge,
-                site: $ctx.default_index.site,
-                left: $ctx.read_id,
-                right: $ctx.default_index.value
-            }}
-            setter={[$store.projection.effect]}
-        />
-
-        <Return value={true} />
-    </If>
-
-    <Return value={false} />
+    <Return value={$ctx.default_index} />
 </Module>

@@ -1,0 +1,135 @@
+<Module>
+    <Type from="model" as="Construction" />
+    <Type from="../application" as="Application" />
+    <Type from="../diagnostic" as="Diagnostic" />
+    <Type from="../workflow" as="Workflow" />
+    <Type from="../../object_closure/action" as="Objects" />
+
+    <Args in={Construction.StepInput} out={Construction.StepOutcome} />
+
+    <If on={$in.state.replay_register != null}>
+        <Return
+            value={{
+                done: false,
+                running: false,
+                state: {
+                    ...$in.state,
+                    replay_register: null
+                },
+                outcome: {
+                    action: Objects.ObjectAction.RegisterSource,
+                    row: $in.state.replay_part,
+                    root: 0,
+                    final: false,
+                    source: 0,
+                    target: 0,
+                    type_id: $in.state.replay_register ?? 0,
+                    members: [],
+                    name: "",
+                    name_error: false,
+                    message: ""
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="source"
+        in={[
+            $in.reply != null ? $in.reply.id : null,
+            $in.state.replay_source,
+            $in.state.target
+        ]}
+    />
+
+    <Switch on={$in.state.replay_effect}>
+        <Case value={Application.Effect.Bind}>
+            <Return
+                value={{
+                    done: false,
+                    running: false,
+                    state: {
+                        ...$in.state,
+                        phase: Workflow.Phase.Application,
+                        app_row: $in.state.app_row + 1
+                    },
+                    outcome: {
+                        action: Objects.ObjectAction.ExpectField,
+                        root: 0,
+                        final: false,
+                        source: $ctx.source,
+                        target: $in.state.target,
+                        type_id: 0,
+                        members: [],
+                        name: "",
+                        name_error: false,
+                        message: ""
+                    }
+                }}
+            />
+        </Case>
+
+        <Case value={Application.Effect.Ambiguous}>
+            <Call fn="../diagnostic" in={Diagnostic.Issue.AmbiguousField} />
+
+            <Return
+                value={{
+                    done: false,
+                    running: false,
+                    state: $in.state,
+                    outcome: {
+                        action: Objects.ObjectAction.RejectConstruction,
+                        root: 0,
+                        final: false,
+                        source: 0,
+                        target: 0,
+                        type_id: 0,
+                        members: [],
+                        name: "",
+                        name_error: false,
+                        message: $ctx.diagnostic
+                    }
+                }}
+            />
+        </Case>
+
+        <Case value={Application.Effect.Require}>
+            <Return
+                value={{
+                    done: false,
+                    running: false,
+                    state: {
+                        ...$in.state,
+                        phase: Workflow.Phase.ApplicationRequire
+                    },
+                    outcome: {
+                        action: Objects.ObjectAction.DescribeTarget,
+                        root: 0,
+                        final: false,
+                        source: 0,
+                        target: $in.state.target,
+                        type_id: 0,
+                        members: [],
+                        name: "",
+                        name_error: false,
+                        message: ""
+                    }
+                }}
+            />
+        </Case>
+
+        <Default>
+            <Return
+                value={{
+                    done: false,
+                    running: true,
+                    state: {
+                        ...$in.state,
+                        phase: Workflow.Phase.Application,
+                        app_row: $in.state.app_row + 1
+                    }
+                }}
+            />
+        </Default>
+    </Switch>
+</Module>

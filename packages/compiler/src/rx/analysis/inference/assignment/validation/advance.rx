@@ -1,10 +1,8 @@
 <Module>
     <Type from="model" as="Validation" />
-    <Type from="../../solve/replay_effect" as="Effect" />
+    <Type from="../../resolve/model" as="Resolve" />
 
-    <Args in={Validation.Iteration} out={Validation.Iteration} />
-
-    <Store from="../../solve/replay" as="replay" />
+    <Args in={Validation.Iteration} out={Validation.StepOutcome} />
 
     <Call fn="scan" in={$in} />
 
@@ -17,7 +15,17 @@
             ]}
         />
 
-        <Return value={$ctx.reject} />
+        <Return
+            value={{
+                done: true,
+                state: {
+                    index: $ctx.scan.index,
+                    resolving: false,
+                    prepared: false
+                },
+                diagnostic: $ctx.reject.diagnostic
+            }}
+        />
     </If>
 
     <If on={$ctx.scan.action == Validation.Action.Resolve}>
@@ -25,38 +33,34 @@
             module="../../resolve/run"
             in={{
                 resolver: $in.request.resolver,
-                node: $ctx.scan.node
+                node: $ctx.scan.node,
+                prepared: false
             }}
         />
 
-        <Call
-            fn="../../solve/stage_replay"
-            in={{
-                step: Effect.Step.RefreshAssignmentTypes
+        <Return
+            value={{
+                done: false,
+                state: {
+                    index: $ctx.scan.index,
+                    source_type: $ctx.scan.source_type,
+                    resolving: true,
+                    resolve_state: $ctx.run.state,
+                    prepared: $ctx.run.kind == Resolve.StepKind.Prepare
+                },
+                resolve: $ctx.run
             }}
-            setter={[$store.replay.effect]}
         />
-
-        <Call
-            fn="advance_cursor"
-            in={[
-                $in.request,
-                $ctx.scan,
-                $ctx.run
-            ]}
-        />
-
-        <Return value={$ctx.advance_cursor} />
     </If>
 
-    <Call
-        fn="advance_cursor"
-        in={[
-            $in.request,
-            $ctx.scan,
-            null
-        ]}
+    <Return
+        value={{
+            done: true,
+            state: {
+                index: $ctx.scan.index,
+                resolving: false,
+                prepared: false
+            }
+        }}
     />
-
-    <Return value={$ctx.advance_cursor} />
 </Module>

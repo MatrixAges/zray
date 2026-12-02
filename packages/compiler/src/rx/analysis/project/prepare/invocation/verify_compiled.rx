@@ -1,0 +1,60 @@
+<Module>
+    <Type from="model" as="Invocation" />
+
+    <Args in={Invocation.VerifyCompiled} out={Invocation.Verified} />
+
+    <Call fn="../../../call/compiled_admission" in={$in.compiled.admission} />
+
+    <If on={$ctx.compiled_admission.message != null}>
+        <Return
+            value={{
+                library_issue: {
+                    code: $ctx.compiled_admission.code,
+                    message: $ctx.compiled_admission.message
+                }
+            }}
+        />
+    </If>
+
+    <Call module="verification/plan" in={$in.compiled.check} />
+
+    <Call
+        fn="publish"
+        in={{
+            edge: $in.edge,
+            route: $in.route,
+            admission: $in.admission,
+            signatures: $in.signatures,
+            compiled: $in.compiled.admission.member
+        }}
+    />
+
+    <Call fn="../../../call/issue" />
+
+    <If on={$ctx.issue != null}>
+        <Call
+            fn="call_diagnostic"
+            in={{
+                issue: $ctx.issue,
+                source: $in.source,
+                layout: $in.layout,
+                locations: $in.edge_locations,
+                edge: $in.edge
+            }}
+        />
+
+        <Return
+            value={{
+                verification: $ctx.plan,
+                flow_issue: $ctx.call_diagnostic
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            verification: $ctx.plan,
+            publication: $ctx.publish
+        }}
+    />
+</Module>

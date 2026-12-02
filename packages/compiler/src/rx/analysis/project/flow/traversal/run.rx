@@ -1,28 +1,101 @@
 <Module>
-    <Type from="workflow" as="Traversal" />
     <Type from="operation" as="Operation" />
+    <Type from="workflow" as="Traversal" />
 
-    <Args in={Traversal.Request} out={void} />
+    <Args in={Traversal.Request} out={Traversal.Outcome} />
 
-    <Store from="operations" as="operations" />
+    <Call module="walk" in={$in} />
+
+    <If on={$in.pending != null}>
+        <If on={$in.pending.kind == Operation.PendingKind.PushFrame}>
+            <Call
+                module="step_batch"
+                in={[
+                    $in,
+                    $ctx.walk
+                ]}
+            />
+
+            <Return value={$ctx.step_batch} />
+        </If>
+
+        <If on={$in.pending.kind == Operation.PendingKind.Calls}>
+            <Call
+                fn="frame"
+                in={[
+                    $in,
+                    $ctx.walk
+                ]}
+            />
+
+            <Call
+                module="calls/step"
+                in={[
+                    {
+                        ...$ctx.frame,
+                        walk: $ctx.walk
+                    },
+                    $in.pending.batch,
+                    $in.pending.call_row,
+                    $in.reply
+                ]}
+            />
+
+            <Return value={$ctx.step} />
+        </If>
+
+        <Call
+            fn="frame"
+            in={[
+                $in,
+                $ctx.walk
+            ]}
+        />
+
+        <Call
+            fn="apply_input"
+            in={[
+                $ctx.frame,
+                $in.pending.batch
+            ]}
+        />
+
+        <If on={$in.pending.kind == Operation.PendingKind.ApplyAction}>
+            <Call
+                module="apply"
+                in={[
+                    $ctx.apply_input,
+                    $ctx.walk,
+                    $in.pending.batch,
+                    null,
+                    null
+                ]}
+            />
+
+            <Return value={$ctx.apply} />
+        </If>
+
+        <Call
+            module="apply"
+            in={[
+                $ctx.apply_input,
+                $ctx.walk,
+                $in.pending.batch,
+                $in.pending,
+                $in.reply
+            ]}
+        />
+
+        <Return value={$ctx.apply} />
+    </If>
 
     <Call
-        fn="stage"
-        in={{
-            step: Operation.Step.Refresh
-        }}
-        setter={[$store.operations.effect]}
+        module="step_batch"
+        in={[
+            $in,
+            $ctx.walk
+        ]}
     />
 
-    <Call
-        fn="start"
-        in={$in.cursor.first}
-        setter={[$store.operations.walk]}
-    />
-
-    <Call fn="iteration" in={$in} />
-
-    <Loop on={$in.running}>
-        <Call module="step" />
-    </Loop>
+    <Return value={$ctx.step_batch} />
 </Module>

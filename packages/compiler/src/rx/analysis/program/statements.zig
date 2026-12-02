@@ -141,7 +141,6 @@ pub fn bindGetters(self: *const Self, cursor: *Writer.Cursor, invocation: *const
 const Traversal = struct {
     const std = @import("std");
     const Statements = Self;
-    const execution = @import("../project.zig").execution;
     const host_api = TraversalHost;
     const rule = if (generated) @import("generated_rx_execute_statements") else void;
     pub const Input = if (generated) std.meta.Child(rule.Input) else void;
@@ -169,74 +168,65 @@ const Traversal = struct {
             .allocator = allocator,
             .root = root,
             .root_writer = root_writer,
+            .writers = try allocator.alloc(Writer.Cursor, self.plan.rows[root].tag),
         };
 
         state.initControl(layout);
-
-        const input: Input = .{
-            .control = &state.control,
-            .active = self.builder.bindings.items.len,
-            .root = root,
-            .expected = std.mem.bytesAsSlice(u32, std.mem.asBytes(&self.plan.size)),
-            .implicit_return = self.plan.implicit_return,
-            .shape = &.{
-                .steps = &.{
-                    .kinds = zx.columns.slice(@FieldType(Steps, "kinds"), @as([]const Flow.Kind, steps.items(.kind))),
-                    .outputs = zx.columns.slice(@FieldType(Steps, "outputs"), @as([]const Flow.Publish, steps.items(.output))),
-                    .firsts = steps.items(.first),
-                    .counts = steps.items(.count),
-                    .exhaustive = steps.items(.exhaustive),
-                },
-                .units = &.{
-                    .firsts = units.items(.first),
-                    .counts = units.items(.count),
-                    .blocks = units.items(.block),
-                },
-                .cases = cases.items(.body),
-            },
-            .layout = layout,
-            .borrow_root = self.retain_metadata,
-        };
 
         const bindings = self.builder.bindings.items.len;
 
         errdefer self.restoreBindings(bindings);
 
-        const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+        var scan: @FieldType(Input, "scan") = null;
+        var reply_ptr: @FieldType(Input, "reply") = null;
+        var reply_val: std.meta.Child(@typeInfo(@FieldType(Input, "reply")).optional.child) = undefined;
+        var value_reply: std.meta.Child(@typeInfo(@FieldType(@TypeOf(reply_val), "value")).optional.child) = undefined;
+        var label_reply: std.meta.Child(@typeInfo(@FieldType(@TypeOf(reply_val), "label")).optional.child) = undefined;
+        var call_prepared: std.meta.Child(@typeInfo(@FieldType(@TypeOf(reply_val), "call_prepared")).optional.child) = undefined;
+        var call_published: std.meta.Child(@typeInfo(@FieldType(@TypeOf(reply_val), "call_published")).optional.child) = undefined;
 
-        const Host = struct {
-            state: *host_api.State,
-            reply: *std.meta.Child(Store),
-            store_0: *Store,
-            pub fn zxScratchBacking(_: @This()) ?std.mem.Allocator {
-                return @import("../program.zig").scratch_backing;
-            }
-            pub fn commit(host: *@This(), pending: rule.zx_pending) Statements.Error!void {
-                const effect = pending.store_0 orelse return;
+        while (true) {
+            const input: Input = .{
+                .control = &state.control,
+                .active = self.builder.bindings.items.len,
+                .root = root,
+                .expected = std.mem.bytesAsSlice(u32, std.mem.asBytes(&self.plan.size)),
+                .implicit_return = self.plan.implicit_return,
+                .shape = &.{
+                    .steps = &.{
+                        .kinds = zx.columns.slice(@FieldType(Steps, "kinds"), @as([]const Flow.Kind, steps.items(.kind))),
+                        .outputs = zx.columns.slice(@FieldType(Steps, "outputs"), @as([]const Flow.Publish, steps.items(.output))),
+                        .firsts = steps.items(.first),
+                        .counts = steps.items(.count),
+                        .exhaustive = steps.items(.exhaustive),
+                    },
+                    .units = &.{
+                        .firsts = units.items(.first),
+                        .counts = units.items(.count),
+                        .blocks = units.items(.block),
+                    },
+                    .cases = cases.items(.body),
+                },
+                .layout = layout,
+                .borrow_root = self.retain_metadata,
+                .scan = scan,
+                .reply = reply_ptr,
+            };
 
-                try host_api.apply(host.state, effect, host.reply);
-            }
-        };
+            const out = try execute(allocator, &input);
 
-        var reply = execution.snapshot(std.meta.Child(Store), .{
-            .step = .Reserve,
-            .id = 0,
-            .explicit_input = false,
-            .loop_call = false,
-            .field_condition = false,
-            .argument_start = 0,
-            .argument_end = 0,
-            .addition = false,
-            .needs_initializers = false,
-        });
+            if (out.select_block) |block| host_api.selectWriter(&state, block);
+            if (out.write) |write| try state.applyWrite(write);
+            if (out.reject) return error.InvalidModule;
+            if (out.done) return @fromBackingInt(out.block);
 
-        var store: Store = &reply;
-        var host: Host = .{ .state = &state, .reply = &reply, .store_0 = &store };
-
-        return @fromBackingInt(try execute(allocator, &input, &host));
+            reply_ptr = try host_api.fulfill(&state, out, &reply_val, &value_reply, &label_reply, &call_prepared, &call_published);
+            scan = out.scan;
+        }
     }
-    fn execute(allocator: std.mem.Allocator, input: *const Input, host: anytype) Statements.Error!Output {
-        return rule.executeIn(allocator, input, host) catch |err| switch (@as(anyerror, err)) {
+
+    fn execute(allocator: std.mem.Allocator, input: *const Input) Statements.Error!Output {
+        return rule.executeIn(allocator, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
             error.UnreachableFlow => error.UnreachableFlow,
             error.IncompleteFlow => error.IncompleteFlow,
@@ -248,11 +238,12 @@ const Traversal = struct {
 pub const TraversalHost = struct {
     const std = @import("std");
     const Statements = Self;
+    const call_host = @import("statements/traversal/call.zig");
     const request = Traversal.Input;
     const Control = std.meta.Child(@FieldType(request, "control"));
     const Cursor = std.meta.Child(@FieldType(Control, "writer"));
-    const Effect = std.meta.Child(std.meta.Child(@FieldType(Traversal.rule.zx_pending, "store_0")));
-    const CallRequest = std.meta.Child(@typeInfo(@FieldType(Effect, "call_request")).optional.child);
+    const Reply = std.meta.Child(@typeInfo(@FieldType(request, "reply")).optional.child);
+    const CallRequest = std.meta.Child(@typeInfo(@FieldType(Reply, "call_request")).optional.child);
 
     pub const State = struct {
         statements: *const Statements,
@@ -263,7 +254,7 @@ pub const TraversalHost = struct {
         row: *const Plan.Row = undefined,
         writer: *Writer.Cursor = undefined,
         call: Invocation = undefined,
-        loop: @import("statements/traversal/call.zig").Link.Loop = undefined,
+        loop: call_host.Link.Loop = undefined,
         call_binding_count: usize = undefined,
         call_request: CallRequest = undefined,
         control: Control = undefined,
@@ -280,7 +271,7 @@ pub const TraversalHost = struct {
                 .lengths = table.block_count.items,
             };
         }
-        pub fn commit(self: *State, effect: anytype) Error!void {
+        pub fn applyWrite(self: *State, effect: anytype) Error!void {
             const statements = self.statements;
             const writer = statements.writer;
 
@@ -304,20 +295,38 @@ pub const TraversalHost = struct {
             if (effect.binding) |symbol| try statements.publishBinding(@fromBackingInt(symbol));
         }
     };
-    pub fn apply(state: *State, effect: anytype, reply: anytype) Error!void {
-        switch (effect.step) {
-            .RejectBlock => return error.InvalidModule,
-            .Reserve => state.writers = try state.allocator.alloc(Writer.Cursor, state.statements.plan.rows[state.root].tag),
-            .Publish => try state.commit(effect.write.?),
-            .SelectWriter => selectWriter(state, effect.block.?),
-            .EvaluateValue => reply.id = @backingInt(try state.statements.evaluateValue(effect.row.?, effect.borrowed.?)),
-            .DefineTask => reply.id = @backingInt(try state.statements.taskSymbol(effect.row.?, @fromBackingInt(effect.value.?))),
-            .EvaluateLabel => reply.optional_id = try evaluateCaseLabel(state, effect.row.?),
-            .InitializeCase => state.writer.* = Writer.Cursor.init(state.row.first),
-            else => try @import("statements/traversal/call.zig").apply(state, effect, reply),
-        }
-    }
+    fn fulfill(state: *State, out: Traversal.Output, reply_val: *Reply, value_reply: anytype, label_reply: anytype, call_prepared: anytype, call_published: anytype) Error!?*const Reply {
+        inline for (@typeInfo(Reply).@"struct".field_names) |name| @field(reply_val, name) = null;
 
+        if (out.evaluate_value) |ev| {
+            const value = try state.statements.evaluateValue(ev.row, ev.borrowed);
+
+            value_reply.* = .{
+                .id = @backingInt(value),
+                .symbol = if (ev.define_task) @backingInt(try state.statements.taskSymbol(ev.row, value)) else null,
+            };
+
+            reply_val.value = value_reply;
+        } else if (out.open_case) |row| {
+            state.writer.* = Writer.Cursor.init(state.row.first);
+            label_reply.* = .{ .id = try evaluateCaseLabel(state, row) };
+            reply_val.label = label_reply;
+        } else if (out.prepare_call) |item| {
+            call_host.prepareCall(state, item, call_prepared);
+
+            reply_val.call_prepared = call_prepared;
+        } else if (out.link_call) |link| {
+            try call_host.linkCall(state, link);
+
+            reply_val.call_request = &state.call_request;
+        } else if (out.emit_call) |emit_req| {
+            try call_host.emitCall(state, emit_req, call_published);
+
+            reply_val.call_published = call_published;
+        } else return null;
+
+        return reply_val;
+    }
     fn selectWriter(state: *State, block: u32) void {
         state.row = &state.statements.plan.rows[block];
         state.writer = if (block == state.root) state.root_writer else &state.writers[state.row.tag];

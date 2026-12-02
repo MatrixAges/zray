@@ -792,38 +792,30 @@ pub const FieldAccess = struct {
         _ = frame.prepare(null);
 
         const input: Input = .{ .site = &frame.site, .name = name, .open = allow_open };
-        const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+        const outcome = rule.executeIn(graph.scratch, &input) catch |err| return @import("frontend").project.executionError(err);
 
-        const Host = struct {
-            frame: *Frame,
-            reply: *std.meta.Child(Store),
-            store_0: *Store,
-            pub fn commit(host: *@This(), pending: rule.zx_pending) zx.Error!void {
-                const effect = pending.store_0 orelse return;
+        return applyOutcome(&frame, outcome);
+    }
+    pub fn applyOutcome(frame: *Frame, outcome: anytype) zx.Error!Graph.Id {
+        return switch (outcome.action) {
+            .Return => @fromBackingInt(outcome.value),
+            .AppendMember => @fromBackingInt(try appendFieldMember(frame, outcome.name.?, outcome.capacity, outcome.revise)),
+            .DeferLength => {
+                const id = try frame.graph.add(.unknown, frame.span);
 
-                try apply(host.frame, effect, host.reply);
-            }
+                try appendLengthProjection(frame, @backingInt(id));
+
+                return id;
+            },
+            .RequireList => {
+                _ = try frame.graph.payload(frame.target, .list, frame.span);
+
+                return frame.graph.known(@fromBackingInt(outcome.value), frame.span);
+            },
+            .RegisterType => frame.graph.known(@fromBackingInt(outcome.value), frame.span),
+            .Reject => frame.graph.reporter.fail(.type_mismatch, frame.span, outcome.message.?),
         };
-
-        var reply = execution.snapshot(std.meta.Child(Store), .{ .object_step = .AddNode, .id = 0, .ready = false });
-        var store: Store = &reply;
-        var host: Host = .{ .frame = &frame, .reply = &reply, .store_0 = &store };
-        const outcome = try execution.run(rule, graph.scratch, &input, &host, @import("frontend").project.executionError);
-
-        return @fromBackingInt(outcome);
     }
-    pub fn apply(frame: *Frame, effect: anytype, reply: anytype) zx.Error!void {
-        switch (effect.object_step) {
-            .AddNode => reply.id = @backingInt(try frame.graph.add(.unknown, frame.span)),
-            .AppendMember => reply.id = try appendFieldMember(frame, effect.name.?, effect.capacity, effect.revise.?),
-            .RegisterType => reply.id = @backingInt(try frame.graph.known(@fromBackingInt(effect.type_id.?), frame.span)),
-            .RequireList => _ = try frame.graph.payload(frame.target, .list, frame.span),
-            .AppendLength => try appendLengthProjection(frame, effect.source.?),
-            .RejectAccess => return frame.graph.reporter.fail(.type_mismatch, frame.span, effect.message.?),
-            else => unreachable,
-        }
-    }
-
     fn appendFieldMember(frame: *Frame, name: []const u8, capacity: ?u64, revise: bool) zx.Error!u32 {
         const graph = frame.graph;
         const value = try graph.add(.unknown, frame.span);
@@ -916,7 +908,7 @@ pub const FieldAccess = struct {
         object: ReplayObject = undefined,
         known: ReplayKnown = undefined,
         bound: bool = false,
-        fn refresh(self: *Replay) void {
+        pub fn refresh(self: *Replay) void {
             const previous: View.Extent = if (self.bound) .{
                 .kind = zx.columns.view(@FieldType(View.Extent, "kind"), self.access.receiver.kind),
                 .count = self.access.members.values.len,
@@ -945,54 +937,12 @@ pub const FieldAccess = struct {
             if (classification.revised) self.graph.revision += 1;
         }
     };
-
-    pub fn applyReplay(frame: *Replay, effect: anytype, reply: anytype) zx.Error!void {
-        switch (effect.object_step) {
-            .RefreshFields => frame.refresh(),
-            .ExpectField => try frame.graph.expect(@fromBackingInt(effect.source.?), @fromBackingInt(effect.target.?), frame.span),
-            .RegisterFields => if (effect.members.?.len != 0) {
-                _ = try frame.graph.registerKnown(effect.members.?, null, frame.span);
-            },
-            .UnifyFields => try frame.graph.unify(@fromBackingInt(effect.target.?), @fromBackingInt(effect.source.?), frame.span),
-            .RejectField => return frame.graph.reporter.fail(if (effect.name_error.?) .name else .type_mismatch, frame.span, effect.message.?),
-            else => try apply(&frame.access, effect, reply),
-        }
-    }
 };
-
-pub fn ScopedBuffer(comptime size: usize) type {
-    return struct {
-        const Buffer = @This();
-
-        bytes: [size]u8 = undefined,
-        arena: std.heap.ArenaAllocator = undefined,
-        front: std.heap.BufferFirstAllocator = undefined,
-        previous: ?std.mem.Allocator = null,
-        pub fn open(self: *Buffer, scope: *zx.memory.ArenaScope, allocator: std.mem.Allocator) std.mem.Allocator {
-            self.arena = .init(allocator);
-            self.front = .init(&self.bytes, self.arena.allocator());
-            self.previous = scope.active;
-            scope.active = self.front.allocator();
-
-            return scope.active;
-        }
-
-        pub fn close(self: *Buffer, scope: *zx.memory.ArenaScope) void {
-            const previous = self.previous orelse return;
-
-            scope.active = previous;
-            self.previous = null;
-
-            self.arena.deinit();
-        }
-    };
-}
 
 pub const Resolution = struct {
     const Graph = Self;
     const frontend = @import("frontend");
     const Writer = frontend.type_publication_view;
-    const Scratch = ScopedBuffer(512);
     const Validation = std.meta.Child(@FieldType(@import("../project/constraints.zig").Solver.Solve, "validation"));
     const Session = std.meta.Child(@FieldType(Validation, "resolver"));
     const View = std.meta.Child(@FieldType(Session, "graph"));
@@ -1003,19 +953,16 @@ pub const Resolution = struct {
     pub const Cursor = struct {
         graph: *Graph = undefined,
         rows: Nodes.Storage.Slice = undefined,
-        scope: *zx.memory.ArenaScope = undefined,
-        scratch: Scratch = .{},
         graph_view: View = undefined,
         view: Session = undefined,
         tables: Tables = undefined,
         base: Table = undefined,
         payload: std.meta.Child(@FieldType(Session, "payload")) = undefined,
-        pub fn bind(self: *Cursor, graph: *Graph, scope: *zx.memory.ArenaScope) void {
+        pub fn bind(self: *Cursor, graph: *Graph, _: *zx.memory.ArenaScope) void {
             const rows = graph.nodes.slice();
             const kinds: []const Nodes.Kind = rows.items(.kind);
             self.graph = graph;
             self.rows = rows;
-            self.scope = scope;
 
             comptime std.debug.assert(@sizeOf(Nodes.Kind) == @sizeOf(u8));
 
@@ -1036,21 +983,21 @@ pub const Resolution = struct {
                 .payload = &self.payload,
             };
         }
-        pub fn close(self: *Cursor) void {
-            if (self.scratch.previous != null) self.scratch.close(self.scope);
-        }
     };
-    pub fn commit(frame: *Cursor, effect: anytype) zx.Error!void {
-        switch (effect.resolve_step) {
-            .Record => recordType(frame, effect.node.?, effect.type_id.?),
-            .Reject => return reportFailure(frame, effect.node.?, effect.code.?, effect.message.?),
-            .Prepare => prepareConstruction(frame, effect.node.?, effect.object.?),
-            .RejectType => return frontend.reportTypeConstruction(&frame.graph.types, .{ .start = 0, .end = 0 }, effect.code.?, effect.message.?),
-            .Publish => try publishType(frame.graph, effect.publication.?),
-            .Finish => frame.close(),
+
+    pub fn apply(frame: *Cursor, outcome: anytype) zx.Error!void {
+        switch (outcome.kind) {
+            .Complete => {},
+            .Prepare => prepareConstruction(frame, outcome.node, outcome.object),
+            .Record => {
+                if (outcome.publication) |plan| try publishType(frame.graph, plan);
+
+                recordType(frame, outcome.node, outcome.type_id.?);
+            },
+            .Reject => return reportFailure(frame, outcome.node, outcome.code.?, outcome.message.?),
+            .RejectType => return frontend.reportTypeConstruction(&frame.graph.types, .{ .start = 0, .end = 0 }, outcome.code.?, outcome.message.?),
         }
     }
-
     fn recordType(frame: *Cursor, node: u32, type_id: u32) void {
         const graph = frame.graph;
 
@@ -1069,7 +1016,6 @@ pub const Resolution = struct {
 
         frame.base = zx.ir.TypeTable.borrow(Table, frame.graph.types.items.view());
         frame.payload = .{ .names = names };
-        _ = frame.scratch.open(frame.scope, frame.graph.scratch);
     }
     fn publishType(graph: *Graph, plan: anytype) std.mem.Allocator.Error!void {
         var writer: Writer = undefined;

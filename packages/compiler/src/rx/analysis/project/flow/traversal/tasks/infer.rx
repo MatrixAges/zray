@@ -1,52 +1,70 @@
 <Module>
     <Type from="../effect" as="Effect" />
+    <Type from="../model" as="Model" />
     <Type from="../operation" as="Operation" />
+    <Type from="../workflow" as="Workflow" />
 
-    <Args in={Effect.TaskClose} out={void} />
-
-    <Store from="../operations" as="operations" />
-
-    <Task name="infer_flow_task_output" out={$ctx.read_id}>
-        <Call
-            fn="output_request"
-            in={{
-                parent: $in[0].returns,
-                parallel: $in[1]
-            }}
-        />
-
-        <Call
-            fn="../stage"
-            setter={[$store.operations.effect]}
-        />
-
-        <Call fn="../read_id" in={$store.operations.effect} />
-    </Task>
-
-    <Call
-        fn="request_output"
-        in={[
-            $in[0].returns,
-            $in[1]
-        ]}
+    <Args
+        in={[Effect.Input, bool, Workflow.Walk, Model.Batch, Operation.Reply?]}
+        out={Workflow.Outcome}
     />
 
-    <If on={$ctx.request_output != null}>
+    <Call fn="read_output" in={$in[4]} />
+
+    <If on={$ctx.read_output != null}>
         <Call
-            fn="../stage"
-            in={$ctx.request_output}
-            setter={[$store.operations.effect]}
+            fn="request_output"
+            in={[
+                $in[0].returns,
+                $in[1]
+            ]}
+        />
+
+        <Call
+            fn="../move"
+            in={[
+                $in[2],
+                $in[3],
+                $in[0].cursor.first
+            ]}
+        />
+
+        <Call fn="../base" />
+
+        <Return
+            value={{
+                ...$ctx.base,
+                refresh: true,
+                pop: true,
+                bind_task_output: {
+                    parallel: $in[1],
+                    value: $ctx.read_output.id,
+                    bindings: $in[0].saved_bindings,
+                    request: $ctx.request_output
+                }
+            }}
         />
     </If>
 
     <Call
-        fn="../stage"
+        fn="output_request"
         in={{
-            step: Operation.Step.BindTaskOutput,
-            parallel: $in[1],
-            value: $ctx.task.infer_flow_task_output,
-            bindings: $in[0].saved_bindings
+            parent: $in[0].returns,
+            parallel: $in[1]
         }}
-        setter={[$store.operations.effect]}
+    />
+
+    <Call fn="../base" in={$in[2]} />
+
+    <Return
+        value={{
+            ...$ctx.base,
+            pending: {
+                kind: Operation.PendingKind.InferTask,
+                batch: $in[3],
+                call_row: 0
+            },
+            infer_task_output: $ctx.output_request
+        }}
     />
 </Module>

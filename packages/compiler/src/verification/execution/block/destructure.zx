@@ -2,22 +2,22 @@ import integers from "std:integer"
 
 import type { Layout } from "../../terms/layout"
 import type { Value } from "../expression/effect/model"
-import type { Payload } from "./model"
+import type { Scope } from "./model"
 
-export type Input = [Payload, Value]
+export type Input = [Scope, u64, Value, Value?[]]
 
 export type Output = {
     symbols: u32?[],
     value: Value,
     layout: Layout,
+    bindings: Value?[],
     first: u64,
     field: u64,
     count: u64
 }
 
 export default function (in: Input): Output {
-    const [request, value] = in
-    const { scope, payload } = request
+    const [scope, payload, value, bindings] = in
 
     const control = scope.control
 
@@ -25,6 +25,7 @@ export default function (in: Input): Output {
         symbols: control.destructure_symbols,
         value,
         layout: scope.layout,
+        bindings,
         first: integers.widen(control.destructure_first[payload]),
         field: 0,
         count: integers.widen(control.destructure_count[payload])

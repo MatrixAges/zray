@@ -1,24 +1,124 @@
 <Module>
-    <Type from="../object_closure/replay" as="Objects" />
-    <Type from="../projections/site" as="Projection" />
+    <Type from="workflow" as="Selection" />
+    <Type from="../object_closure/action" as="Objects" />
+    <Type from="../object_closure/replay" as="Replay" />
 
-    <Args in={Objects.Input} out={Projection.Diagnostic?} />
-
-    <Call
-        fn="advance_cursor"
-        in={[
-            $in,
-            0,
-            null
-        ]}
+    <Args
+        in={{
+            view: Replay.View,
+            final: bool,
+            state?: Selection.State,
+            reply?: Objects.StepReply
+        }}
+        out={Selection.StepOutcome}
     />
 
-    <Loop
-        on={$in.diagnostic == null &&
-            $in.start < $in.request.view.selections.sources.length}
-    >
-        <Call module="advance" />
-    </Loop>
+    <If on={$in.state != null}>
+        <If on={$in.state.phase == Selection.Phase.Rebuild}>
+            <Call
+                module="open_next"
+                in={{
+                    view: $in.view,
+                    final: $in.final,
+                    start: $in.state.row
+                }}
+            />
 
-    <Return value={$ctx.advance.diagnostic} />
+            <Return value={$ctx.open_next} />
+        </If>
+
+        <If on={$in.state.phase == Selection.Phase.Readiness}>
+            <If on={!($in.reply != null ? $in.reply.ready ?? false : false)}>
+                <If on={$in.final}>
+                    <Call
+                        fn="incomplete_diagnostic"
+                        in={[
+                            $in.view.selections.spans,
+                            $in.state.row
+                        ]}
+                    />
+
+                    <Return
+                        value={{
+                            done: false,
+                            state: $in.state,
+                            outcome: {
+                                action: Objects.ObjectAction.RejectSelection,
+                                root: 0,
+                                final: false,
+                                source: 0,
+                                target: 0,
+                                type_id: 0,
+                                members: [],
+                                name: "",
+                                name_error: false,
+                                message: "",
+                                diagnostic: $ctx.incomplete_diagnostic
+                            }
+                        }}
+                    />
+                </If>
+
+                <Call
+                    module="open_next"
+                    in={{
+                        view: $in.view,
+                        final: $in.final,
+                        start: $in.state.row + 1
+                    }}
+                />
+
+                <Return value={$ctx.open_next} />
+            </If>
+
+            <Return
+                value={{
+                    done: false,
+                    state: {
+                        ...$in.state,
+                        phase: Selection.Phase.Opened,
+                        registered: false
+                    },
+                    outcome: {
+                        action: Objects.ObjectAction.OpenSelection,
+                        row: $in.state.row,
+                        root: $in.state.root,
+                        final: false,
+                        source: 0,
+                        target: 0,
+                        type_id: 0,
+                        members: [],
+                        name: "",
+                        name_error: false,
+                        message: ""
+                    }
+                }}
+            />
+        </If>
+
+        <If on={$in.state.phase != Selection.Phase.Queue}>
+            <Call
+                module="apply"
+                in={{
+                    selection: $in.view.selection,
+                    final: $in.final,
+                    state: $in.state,
+                    reply: $in.reply
+                }}
+            />
+
+            <Return value={$ctx.apply} />
+        </If>
+    </If>
+
+    <Call
+        module="open_next"
+        in={{
+            view: $in.view,
+            final: $in.final,
+            start: $in.state != null ? $in.state.start : 0
+        }}
+    />
+
+    <Return value={$ctx.open_next} />
 </Module>

@@ -25,6 +25,7 @@
                 request: $in.request,
                 plan: $ctx.select,
                 leaf: 0,
+                definitions: $in.definitions,
                 failure: null
             }}
         />
@@ -35,6 +36,7 @@
             value={{
                 ...$in,
                 row: $in.row + 1,
+                definitions: $ctx.next_leaf.definitions,
                 nodes: $ctx.next_leaf.plan.nodes,
                 failure: $ctx.next_leaf.failure
             }}
@@ -55,7 +57,8 @@
             expression: $ctx.disjunction,
             file: $in.request.file,
             start: $in.request.start,
-            end: $in.request.end
+            end: $in.request.end,
+            table: $ctx.next_leaf.definitions
         }}
     />
 
@@ -63,6 +66,7 @@
         value={{
             ...$in,
             row: $in.row + 1,
+            definitions: $ctx.run.table,
             nodes: $ctx.next_leaf.plan.nodes,
             reached: $ctx.run.name ?? $in.reached,
             failure: $ctx.run.failure

@@ -1,5 +1,5 @@
 import type { Members } from "../../fields/model"
-import type { Context } from "../../object_closure/workflow"
+import type { Context, UpdateRequest } from "../../object_closure/workflow"
 import type { Spread } from "../model"
 import type { Request as Sources, Step } from "../sources"
 
@@ -17,4 +17,45 @@ export type Cursor = Step & {
 export type Result = {
     keys: string[],
     spreads: Spread[]
+}
+
+export type ReadinessInput = {
+    cursor: Cursor,
+    reply_ready?: bool
+}
+
+export type ReadinessResult = {
+    done: bool,
+    ready: bool,
+    update?: UpdateRequest,
+    reject_message?: string
+}
+
+export type StepState = {
+    row: u64,
+    bound: bool,
+    keys: string[],
+    spreads: Spread[]
+}
+
+export type StepInput = {
+    request: Request,
+    state: StepState,
+    reply_ready?: bool
+}
+
+export type StepOutcome = {
+    done: bool,
+    running: bool,
+    state: StepState,
+    bind_spread?: u32,
+    update?: UpdateRequest,
+    reject_row?: u64,
+    reject_message?: string,
+    result: Result
+}
+
+export type LoopState = StepOutcome & {
+    request: Request,
+    reply_ready?: bool
 }

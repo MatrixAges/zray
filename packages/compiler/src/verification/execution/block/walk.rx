@@ -1,32 +1,62 @@
 <Module>
-    <Type from="model" as="Block" />
+    <Type from="step_model" as="Step" />
 
-    <Args in={Block.Request} out={Block.Outcome?} />
+    <Args in={Step.WalkRequest} out={Step.WalkResult} />
 
-    <If on={$in.contracts != null}>
-        <Call module="../../contracts/run" in={$in.contracts} />
+    <Call fn="initialize" in={$in} />
 
-        <Return value={$ctx.run} />
-    </If>
+    <Loop on={$in.continuing == true}>
+        <Call module="step" />
+    </Loop>
 
-    <If on={$in.block != null}>
-        <Call fn="initialize" in={$in.block} />
-
-        <Loop on={$in.running}>
-            <Call module="next" />
-        </Loop>
-
-        <If on={$ctx.next.unsupported == true}>
-            <Return value={null} />
-        </If>
-
+    <If
+        on={$ctx.step.evaluate != null ||
+            $ctx.step.clause != null ||
+            $ctx.step.child != null}
+    >
         <Return
-            value={$ctx.next.pick([
-                "path",
-                "violations"
-            ])}
+            value={{
+                bindings: $ctx.step.state.bindings,
+                returns: $ctx.step.state.returns,
+                table: $ctx.step.state.table,
+                state: $ctx.step.state,
+                evaluate: $ctx.step.evaluate,
+                clause: $ctx.step.clause,
+                child: $ctx.step.child
+            }}
         />
     </If>
 
-    <Return value={null} />
+    <If on={$ctx.step.state.failure != null}>
+        <Return
+            value={{
+                bindings: $ctx.step.state.bindings,
+                returns: $ctx.step.state.returns,
+                table: $ctx.step.state.table,
+                failure: $ctx.step.state.failure
+            }}
+        />
+    </If>
+
+    <If on={$ctx.step.state.unsupported}>
+        <Return
+            value={{
+                bindings: $ctx.step.state.bindings,
+                returns: $ctx.step.state.returns,
+                table: $ctx.step.state.table
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            path: {
+                path: $ctx.step.state.path,
+                violations: $ctx.step.state.violations
+            },
+            bindings: $ctx.step.state.bindings,
+            returns: $ctx.step.state.returns,
+            table: $ctx.step.state.table
+        }}
+    />
 </Module>

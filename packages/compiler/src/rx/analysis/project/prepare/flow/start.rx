@@ -1,0 +1,35 @@
+<Module>
+    <Type from="model" as="Flow" />
+
+    <Args in={Flow.Start} out={Flow.Outcome} />
+
+    <If on={$in.indexed != null}>
+        <Call fn="open" in={$in.indexed} />
+
+        <Return
+            value={{
+                capacity_calls: $in.indexed.capacity.calls,
+                cursor: $ctx.open
+            }}
+        />
+    </If>
+
+    <Call module="raw/run" in={$in.source} />
+
+    <Call
+        fn="raw_visit"
+        in={[
+            $in.source,
+            $ctx.run
+        ]}
+    />
+
+    <Call fn="open" />
+
+    <Return
+        value={{
+            capacity_calls: $ctx.raw_visit.capacity.calls,
+            cursor: $ctx.open
+        }}
+    />
+</Module>

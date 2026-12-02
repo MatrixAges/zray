@@ -1,0 +1,164 @@
+<Module>
+    <Type from="model" as="Solve" />
+
+    <Args in={Solve.LoopState} out={Solve.StepOutcome} />
+
+    <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateBindingsValidate}>
+        <Call module="../bindings/validate" in={$in.request.bindings} />
+
+        <If on={$ctx.validate != null}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.RejectBinding,
+                    cursor: $in.outcome.cursor,
+                    binding_diagnostic: $ctx.validate
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.PropagateBindings,
+                    revision: $in.request.revision,
+                    next: 0
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateBindings}>
+        <Call
+            module="../bindings/run"
+            in={{
+                view: $in.request.bindings,
+                final: false,
+                start: $in.outcome.cursor.next
+            }}
+        />
+
+        <If on={$ctx.run.diagnostic != null}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.RejectBinding,
+                    cursor: $in.outcome.cursor,
+                    binding_diagnostic: $ctx.run.diagnostic
+                }}
+            />
+        </If>
+
+        <If on={!$ctx.run.done}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.UnifyBinding,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        next: $ctx.run.next_start
+                    },
+                    unify: $ctx.run.unify
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.PropagateNonNull,
+                    next: 0
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateNonNull}>
+        <Call
+            module="../non_null/replay"
+            in={{
+                view: $in.request.non_null,
+                infer_source: false,
+                next: $in.outcome.cursor.next
+            }}
+        />
+
+        <If on={!$ctx.replay.done}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.NonNull,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        next: $ctx.replay.next
+                    },
+                    non_null: $ctx.replay.pick([
+                        "infer",
+                        "register",
+                        "row",
+                        "left",
+                        "right"
+                    ])
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.PropagateSequences,
+                    next: 0
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateSequences}>
+        <Call
+            module="../sequences/advance"
+            in={{
+                request: $in.request.sequences,
+                row: $in.outcome.cursor.next
+            }}
+        />
+
+        <If on={$ctx.advance.diagnostic != null || !$ctx.advance.done}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.ExpectSequence,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        next: $ctx.advance.next_row
+                    },
+                    sequence: $ctx.advance
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.PropagateConstruction,
+                    construction: null
+                }
+            }}
+        />
+    </If>
+
+    <Call module="step_propagate_tail" in={$in} />
+
+    <Return value={$ctx.step_propagate_tail} />
+</Module>

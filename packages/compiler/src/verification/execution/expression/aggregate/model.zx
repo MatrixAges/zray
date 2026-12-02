@@ -1,7 +1,8 @@
-import type { DefinitionFailure } from "../../../graph/workflow/model"
+import type { DefinitionFailure, Table } from "../../../graph/workflow/model"
+import type { Value } from "../effect/model"
 import type { AggregateField, Payload } from "../model"
 
-export type Input = [Payload, bool]
+export type Input = [Payload, bool, Table]
 
 export type Walk = Payload & {
     object: bool,
@@ -11,7 +12,13 @@ export type Walk = Payload & {
     watch_end: u64,
     safe: string,
     fields: AggregateField[],
+    definitions: Table,
     failure?: DefinitionFailure
+}
+
+export type StepInput = {
+    walk: Walk,
+    reply: Value
 }
 
 export type Item = {

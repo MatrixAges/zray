@@ -1,44 +1,69 @@
 <Module>
     <Type from="model" as="Parallel" />
 
-    <Args in={Parallel.Calls} out={Parallel.Calls} />
-
-    <Call module="../block/evaluate" in={$in.rows[$in.next]} />
+    <Args in={Parallel.CallStepInput} out={Parallel.Calls} />
 
     <Call
         fn="collect"
         in={{
-            values: $in.values,
-            value: $ctx.evaluate
+            values: $in.calls.values,
+            value: $in.reply
         }}
     />
 
     <Call
         module="../block/violation"
         in={{
-            path: $in.launch,
-            violations: $in.violations,
-            safe: $ctx.evaluate.safe
+            path: $in.calls.launch,
+            violations: $in.calls.violations,
+            safe: $in.reply.safe,
+            file: $in.calls.file,
+            table: $in.calls.table
         }}
     />
+
+    <If on={$ctx.violation.failure != null}>
+        <Call
+            fn="advance_call"
+            in={[
+                $in.calls,
+                $in.calls.path,
+                $ctx.violation.violations,
+                $ctx.collect,
+                $ctx.violation.table,
+                $ctx.violation.failure
+            ]}
+        />
+
+        <Return value={$ctx.advance_call} />
+    </If>
 
     <Call
         fn="../../scalar/conjunction"
         in={{
-            left: $in.path,
-            right: $ctx.evaluate.safe
+            left: $in.calls.path,
+            right: $in.reply.safe
         }}
     />
 
-    <Call module="../block/boolean" />
+    <Call
+        module="../block/boolean"
+        in={{
+            expression: $ctx.conjunction,
+            file: $in.calls.file,
+            table: $ctx.violation.table
+        }}
+    />
 
     <Call
         fn="advance_call"
         in={[
-            $in,
-            $ctx.boolean,
-            $ctx.violation,
-            $ctx.collect
+            $in.calls,
+            $ctx.boolean.name ?? $in.calls.path,
+            $ctx.violation.violations,
+            $ctx.collect,
+            $ctx.boolean.table,
+            $ctx.boolean.failure
         ]}
     />
 

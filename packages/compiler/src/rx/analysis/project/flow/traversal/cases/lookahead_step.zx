@@ -1,0 +1,27 @@
+import advanceLookahead from "./advance_lookahead"
+import isDefault from "./is_default"
+
+import type { Lookahead as State } from "../effect"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    if (isDefault([
+        in.labels,
+        in.position,
+        in.fallback
+    ])) {
+        return advanceLookahead([
+            in,
+            true,
+            null
+        ])
+    }
+
+    return {
+        ...in,
+        needs_label: in.position
+    }
+}

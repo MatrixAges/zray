@@ -1,11 +1,13 @@
 import type { Kind } from "../unification/model"
+import type { Cache } from "./cache"
 import type { Request as Query } from "./query"
 
 export type Context = {
     kinds: Kind[],
     revision: u64,
     constructions: u64,
-    selections: u64
+    selections: u64,
+    cache: Cache
 }
 
 export type Spread = {
@@ -18,8 +20,15 @@ export type Request = {
     query: Query
 }
 
-export type Cursor = {
-    request: Request,
-    running: bool,
-    ready: bool
+export type UpdateRequest = {
+    rebuild: bool,
+    position: u64,
+    spread: bool,
+    shared: bool
+}
+
+export type ReadinessOutcome = {
+    done: bool,
+    ready: bool,
+    update?: UpdateRequest
 }

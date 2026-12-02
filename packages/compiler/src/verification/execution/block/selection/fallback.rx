@@ -1,29 +1,109 @@
 <Module>
-    <Type from="model" as="Selection" />
-    <Type from="../effect/model" as="Operation" />
+    <Type from="../step_model" as="Step" />
 
-    <Args in={Selection.Cases} out={Operation.Path} />
+    <Args in={Step.SwitchInput} out={Step.StepIO} />
 
-    <Call
-        fn="../../../scalar/conjunction"
-        in={{
-            left: $in.path,
-            right: $in.unmatched
+    <Task name="entry" out={$ctx.boolean}>
+        <Call
+            fn="../../../scalar/conjunction"
+            in={{
+                left: $in.cases.path,
+                right: $in.cases.unmatched
+            }}
+        />
+
+        <Call
+            module="../boolean"
+            in={{
+                expression: $ctx.conjunction,
+                file: $in.state.scope.file,
+                table: $in.cases.table
+            }}
+        />
+    </Task>
+
+    <If on={$ctx.task.entry.name != null}>
+        <Call
+            fn="case_child"
+            in={[
+                $in.cases,
+                $ctx.task.entry.name,
+                true
+            ]}
+        />
+
+        <Call module="../child" />
+
+        <If on={$ctx.child != null}>
+            <Return
+                value={{
+                    state: {
+                        ...$in.state,
+                        phase: Step.Phase.SwitchFallback,
+                        table: $ctx.task.entry.table,
+                        selection: {
+                            ...$in.cases,
+                            table: $ctx.task.entry.table
+                        }
+                    },
+                    child: $ctx.child
+                }}
+            />
+        </If>
+
+        <Task name="done" out={$ctx.boolean}>
+            <Call
+                fn="../../../scalar/disjunction"
+                in={{
+                    left: $in.cases.continuation,
+                    right: $ctx.task.entry.name
+                }}
+            />
+
+            <Call
+                module="../boolean"
+                in={{
+                    expression: $ctx.disjunction,
+                    file: $in.state.scope.file,
+                    table: $ctx.task.entry.table
+                }}
+            />
+        </Task>
+
+        <If on={$ctx.task.done.name != null}>
+            <Call
+                fn="../advance"
+                in={[
+                    $in.state,
+                    $ctx.task.done.name,
+                    $in.cases.violations,
+                    $ctx.task.done.table,
+                    $in.state.bindings,
+                    $in.state.returns
+                ]}
+            />
+
+            <Return value={$ctx.advance} />
+        </If>
+
+        <Return
+            value={{
+                state: {
+                    ...$in.state,
+                    table: $ctx.task.done.table,
+                    failure: $ctx.task.done.failure
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            state: {
+                ...$in.state,
+                table: $ctx.task.entry.table,
+                failure: $ctx.task.entry.failure
+            }
         }}
     />
-
-    <Call module="../boolean" />
-
-    <Call
-        fn="case_child"
-        in={[
-            $in,
-            $ctx.boolean,
-            true
-        ]}
-    />
-
-    <Call module="../child" />
-
-    <Return value={$ctx.child} />
 </Module>

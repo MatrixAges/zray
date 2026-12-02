@@ -2,26 +2,37 @@ import integers from "std:integer"
 
 import { smt_false, smt_true } from "../../../scalar/const"
 
-import type { Outcome as Guard, Payload } from "../model"
+import type { Table } from "../../../graph/workflow/model"
+import type { Scope } from "../model"
 import type { Cases as Output } from "./model"
 
-export type Input = [Payload, Guard, string?]
+export type Input = [Scope, u64, string, string[], Table, string?]
 
 export default function (in: Input): Output {
-    const [request, guard, subject] = in
-    const { scope, payload } = request
+    const [scope, payload, path, violations, table, subject] = in
 
     const first = integers.widen(scope.control.selection_first[payload])
     const count = integers.widen(scope.control.selection_count[payload])
 
-    return {
+    const initial: Output = {
         scope,
         row: first,
         end: first + count,
         subject: subject ?? "",
-        path: guard.path,
+        path,
         unmatched: smt_true,
         continuation: smt_false,
-        violations: guard.violations
+        violations,
+        table
     }
+
+    return loop(initial, {
+        while: state => state.row < state.end &&
+            state.scope.control.case_values[state.row] == null,
+        next: state => {
+            state.fallback = state.scope.control.case_bodies[state.row]
+            state.row += 1
+        },
+        return: state => state
+    })
 }

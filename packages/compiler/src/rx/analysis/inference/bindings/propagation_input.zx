@@ -1,8 +1,8 @@
 import type { Input as Output } from "./model"
-import type { Cursor as Input } from "./workflow"
+import type { StepInput as Input } from "./workflow"
 
 export default function (in: Input): Output {
-    const { view, final } = in.request
+    const { view, final, start } = in
 
     return {
         ...view.pick([
@@ -17,6 +17,6 @@ export default function (in: Input): Output {
             ]),
             final
         },
-        start: in.start
+        start
     }
 }

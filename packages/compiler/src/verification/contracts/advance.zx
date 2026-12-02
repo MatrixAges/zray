@@ -1,14 +1,16 @@
+import type { Table } from "../graph/workflow/model"
 import type { Output } from "./apply"
 
-export type Input = [Output, string, string[]]
+export type Input = [Output, string, string[], Table]
 
 export default function (in: Input): Output {
-    const [cursor, path, violations] = in
+    const [cursor, path, violations, table] = in
 
     return {
         ...cursor,
         path,
         violations,
+        table,
         row: cursor.row + 1
     }
 }

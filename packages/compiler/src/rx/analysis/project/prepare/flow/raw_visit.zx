@@ -1,15 +1,14 @@
-import type { Run, Visit } from "./model"
-import type { Output as Raw } from "./raw/model"
+import type { Indexed } from "./model"
+import type { Input as RawTree, Output as Raw } from "./raw/model"
 
-export type Input = [Run, Raw]
+export type Input = [RawTree, Raw]
 
-export type Output = Visit
+export type Output = Indexed
 
 export default function (in: Input): Output {
     const [source, raw] = in
 
     return {
-        invocation: source.invocation,
         capacity: raw.capacity,
         body: {
             index: raw.omit([
@@ -19,7 +18,7 @@ export default function (in: Input): Output {
             tree: {
                 nodes: [],
                 borrowed: raw.nodes,
-                layout: source.source.layout
+                layout: source.layout
             }
         }
     }

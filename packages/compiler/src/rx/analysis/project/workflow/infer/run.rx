@@ -1,57 +1,122 @@
 <Module>
     <Type from="../model" as="Model" />
-    <Type from="effect" as="Inference" />
 
-    <Args in={Model.Request} out={void} />
+    <Args in={Model.Request} out={Model.Outcome} />
 
-    <Store from="inference" as="inference" />
+    <If on={$in.history != null}>
+        <Call fn="../history" in={$in.history} />
 
-    <Call fn="../history" in={$in.history} />
-
-    <Call
-        fn="stage"
-        in={{
-            step: Inference.Step.Normalize
-        }}
-        setter={[$store.inference.effect]}
-    />
-
-    <If on={$ctx.history == Model.Reuse.Frame}>
-        <Call
-            fn="stage"
-            in={{
-                step: Inference.Step.Restore
+        <Return
+            value={{
+                reuse: $ctx.history,
+                zx_entry: false,
+                shortcuts: [],
+                batches: []
             }}
-            setter={[$store.inference.effect]}
         />
-
-        <Else>
-            <Call
-                module="../derive/run"
-                in={{
-                    retained: $ctx.history == Model.Reuse.Signatures,
-                    entry: $in.entry,
-                    shortcuts: $in.shortcuts,
-                    constraints: $in.constraints
-                }}
-            />
-        </Else>
     </If>
 
-    <Call
-        fn="stage"
-        in={{
-            step: Inference.Step.Compile
-        }}
-        setter={[$store.inference.effect]}
-    />
+    <If on={$in.entry != null}>
+        <Call fn="../../entry/kind" in={$in.entry} />
 
-    <Call
-        fn="stage"
-        in={{
-            step: Inference.Step.Publish,
-            retained: $ctx.history == Model.Reuse.Frame
+        <Return
+            value={{
+                reuse: Model.Reuse.Fresh,
+                zx_entry: $ctx.kind,
+                shortcuts: [],
+                batches: []
+            }}
+        />
+    </If>
+
+    <If on={$in.lookup != null}>
+        <Call fn="../../entry/lookup" in={$in.lookup} />
+
+        <Return
+            value={{
+                reuse: Model.Reuse.Fresh,
+                zx_entry: false,
+                entry_row: $ctx.lookup,
+                shortcuts: [],
+                batches: []
+            }}
+        />
+    </If>
+
+    <If on={$in.shortcuts != null}>
+        <Call module="../derive/shortcuts" in={$in.shortcuts} />
+
+        <Return
+            value={{
+                reuse: Model.Reuse.Fresh,
+                zx_entry: false,
+                shortcuts: $ctx.shortcuts,
+                batches: []
+            }}
+        />
+    </If>
+
+    <If on={$in.ports != null}>
+        <Call module="../../constraints/ports/run" in={$in.ports} />
+
+        <Return
+            value={{
+                reuse: Model.Reuse.Fresh,
+                zx_entry: false,
+                shortcuts: [],
+                batches: $ctx.run
+            }}
+        />
+    </If>
+
+    <If on={$in.collection != null}>
+        <Call module="../../constraints/collection/run" in={$in.collection} />
+
+        <Return
+            value={{
+                reuse: Model.Reuse.Fresh,
+                zx_entry: false,
+                shortcuts: [],
+                batches: [],
+                collection: $ctx.run
+            }}
+        />
+    </If>
+
+    <If on={$in.solve != null}>
+        <Call module="../../../inference/solve/run" in={$in.solve} />
+
+        <Return
+            value={{
+                reuse: Model.Reuse.Fresh,
+                zx_entry: false,
+                shortcuts: [],
+                batches: [],
+                solve: $ctx.run
+            }}
+        />
+    </If>
+
+    <If on={$in.signatures != null}>
+        <Call module="../../signatures/collect_signatures" in={$in.signatures} />
+
+        <Return
+            value={{
+                reuse: Model.Reuse.Fresh,
+                zx_entry: false,
+                shortcuts: [],
+                batches: [],
+                signatures: $ctx.collect_signatures
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            reuse: Model.Reuse.Fresh,
+            zx_entry: false,
+            shortcuts: [],
+            batches: []
         }}
-        setter={[$store.inference.effect]}
     />
 </Module>

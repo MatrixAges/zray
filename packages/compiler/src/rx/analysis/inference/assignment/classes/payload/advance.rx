@@ -1,59 +1,69 @@
 <Module>
     <Type from="model" as="Payload" />
     <Type from="../payloads" as="Scan" />
-    <Type from="../../../solve/replay_effect" as="Effect" />
 
-    <Args in={Payload.Iteration} out={Payload.Iteration} />
+    <Args in={Payload.StepInput} out={Payload.StepOutcome} />
 
-    <Store from="../../../solve/replay" as="replay" />
+    <Call
+        fn="continue_scan"
+        in={[
+            $in.cursor,
+            $in.registered
+        ]}
+    />
 
-    <Call fn="../payloads" in={$in} />
+    <Call
+        fn="../payloads"
+        in={{
+            range: $in.range,
+            next: $in.cursor.next,
+            source: $ctx.continue_scan.source,
+            remaining: $ctx.continue_scan.remaining,
+            values: $in.cursor.values
+        }}
+    />
 
     <If on={$ctx.payloads.action == Scan.Action.Depth}>
-        <Call
-            fn="../../../solve/stage_replay"
-            in={{
-                step: Effect.Step.RejectAssignmentDepth,
-                left: $ctx.payloads.origin
+        <Return
+            value={{
+                done: false,
+                cursor: {
+                    next: $ctx.payloads.next,
+                    remaining: $ctx.payloads.remaining,
+                    values: $ctx.payloads.values
+                },
+                depth_origin: $ctx.payloads.origin
             }}
-            setter={[$store.replay.effect]}
         />
     </If>
 
     <If on={$ctx.payloads.action == Scan.Action.Register}>
-        <Call
-            fn="../../../solve/stage_replay"
-            in={{
-                step: Effect.Step.RegisterAssignmentPayload,
-                left: $ctx.payloads.origin,
-                right: $ctx.payloads.source,
-                budget: $ctx.payloads.remaining
+        <Return
+            value={{
+                done: false,
+                cursor: {
+                    next: $ctx.payloads.next,
+                    source: $ctx.payloads.source,
+                    remaining: $ctx.payloads.remaining,
+                    values: $ctx.payloads.values
+                },
+                register: {
+                    left: $ctx.payloads.origin,
+                    right: $ctx.payloads.source,
+                    budget: $ctx.payloads.remaining ?? 0
+                }
             }}
-            setter={[$store.replay.effect]}
         />
-
-        <Call fn="../../../solve/read_assignment_payload" in={$store.replay.effect} />
-
-        <Call
-            fn="resume"
-            in={[
-                $in.range,
-                $ctx.payloads,
-                $ctx.read_assignment_payload
-            ]}
-        />
-
-        <Return value={$ctx.resume} />
     </If>
 
-    <Call
-        fn="resume"
-        in={[
-            $in.range,
-            $ctx.payloads,
-            null
-        ]}
+    <Return
+        value={{
+            done: true,
+            cursor: {
+                next: $ctx.payloads.next,
+                remaining: $ctx.payloads.remaining,
+                values: $ctx.payloads.values
+            }
+        }}
     />
-
-    <Return value={$ctx.resume} />
 </Module>

@@ -15,6 +15,7 @@
     <If on={$ctx.next_return.failure != null}>
         <Return
             value={{
+                definitions: $ctx.next_return.definitions,
                 failure: $ctx.next_return.failure
             }}
         />
@@ -24,6 +25,7 @@
         <Return
             value={{
                 nodes: $ctx.next_return.nodes,
+                definitions: $ctx.next_return.definitions,
                 name: "true"
             }}
         />
@@ -33,7 +35,8 @@
         fn="safety"
         in={[
             $in.violations,
-            $in.file
+            $in.file,
+            $ctx.next_return.definitions
         ]}
     />
 
@@ -44,6 +47,7 @@
     <If on={$ctx.next_violation.failure != null}>
         <Return
             value={{
+                definitions: $ctx.next_violation.definitions,
                 failure: $ctx.next_violation.failure
             }}
         />
@@ -63,13 +67,16 @@
             expression: $ctx.conjunction,
             file: $in.file,
             start: 0,
-            end: 0
+            end: 0,
+            table: $ctx.next_violation.definitions
         }}
     />
 
     <Return
         value={{
-            ...$ctx.run,
+            name: $ctx.run.name,
+            failure: $ctx.run.failure,
+            definitions: $ctx.run.table,
             nodes: $ctx.next_return.nodes
         }}
     />

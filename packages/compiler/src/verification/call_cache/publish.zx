@@ -4,12 +4,9 @@ import reserve from "./reserve"
 import slot from "./slot"
 
 import type { Input } from "./reserve"
+import type { Table as Output } from "./table"
 
-export type Output = void
-
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
     const { table, key, result } = in
 
     const limit = table.buckets.length * load_numerator / load_denominator
@@ -23,15 +20,13 @@ export default function (in: Input, {
     })
 
     if (location.entry != 0) {
-        $store.calls.table = {
+        return {
             ...ready,
             results: ready.results.with(location.entry - 1, result)
         }
-
-        return
     }
 
-    $store.calls.table = {
+    return {
         ...ready,
         count,
         keys: ready.keys.with(ready.count, key),

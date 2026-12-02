@@ -1,75 +1,109 @@
 <Module>
     <Type from="../effect" as="Effect" />
+    <Type from="../model" as="Model" />
     <Type from="../operation" as="Operation" />
+    <Type from="../workflow" as="Workflow" />
 
-    <Args in={Effect.TaskClose} out={void} />
-
-    <Store from="../operations" as="operations" />
+    <Args
+        in={[Effect.Input, bool, Workflow.Walk, Model.Batch, Operation.Reply?]}
+        out={Workflow.Outcome}
+    />
 
     <If on={$in[0].returns != null}>
         <Call module="infer" in={$in} />
 
-        <Else>
-            <Task name="prepare_flow_task_output" out={$ctx.read_flag}>
-                <Call
-                    fn="../stage"
-                    in={{
-                        step: Operation.Step.PrepareTaskOutput
-                    }}
-                    setter={[$store.operations.effect]}
-                />
-
-                <Call fn="../read_flag" in={$store.operations.effect} />
-            </Task>
-
-            <If on={$ctx.task.prepare_flow_task_output}>
-                <Call fn="../select_result" in={$in[0].results} />
-
-                <Call
-                    fn="../stage"
-                    in={{
-                        step: Operation.Step.EvaluateTaskOutput,
-                        row: $ctx.select_result.row,
-                        visible: $ctx.select_result.visible,
-                        next: $ctx.select_result.next
-                    }}
-                    setter={[$store.operations.effect]}
-                />
-            </If>
-
-            <Task
-                name="finish_lowered_flow_task"
-                out={{
-                    visible: $ctx.read_truth,
-                    body: $ctx.read_id
-                }}
-            >
-                <Call
-                    fn="../stage"
-                    in={{
-                        step: Operation.Step.FinishTask,
-                        bindings: $in[0].saved_bindings
-                    }}
-                    setter={[$store.operations.effect]}
-                />
-
-                <Call fn="../read_truth" in={$store.operations.effect} />
-                <Call fn="../read_id" in={$store.operations.effect} />
-            </Task>
-
-            <Call fn="publish" in={$ctx.task.finish_lowered_flow_task.visible} />
-
-            <Call
-                module="../write_step"
-                in={[
-                    $in[0].cursor.destination,
-                    Operation.FlowKind.Task,
-                    $ctx.task.finish_lowered_flow_task.body,
-                    null,
-                    $ctx.publish,
-                    null
-                ]}
-            />
-        </Else>
+        <Return value={$ctx.infer} />
     </If>
+
+    <Call fn="read_prepared" in={$in[4]} />
+
+    <If on={$ctx.read_prepared != null}>
+        <If on={$ctx.read_prepared}>
+            <Call fn="../select_result" in={$in[0].results} />
+            <Call fn="../base" in={$in[2]} />
+
+            <Return
+                value={{
+                    ...$ctx.base,
+                    pending: {
+                        kind: Operation.PendingKind.LowerTask,
+                        batch: $in[3],
+                        call_row: 0
+                    },
+                    finish_task: {
+                        bindings: $in[0].saved_bindings,
+                        evaluate: $ctx.select_result
+                    }
+                }}
+            />
+        </If>
+
+        <Call fn="../base" in={$in[2]} />
+
+        <Return
+            value={{
+                ...$ctx.base,
+                pending: {
+                    kind: Operation.PendingKind.LowerTask,
+                    batch: $in[3],
+                    call_row: 0
+                },
+                finish_task: {
+                    bindings: $in[0].saved_bindings
+                }
+            }}
+        />
+    </If>
+
+    <Call fn="read_finished" in={$in[4]} />
+
+    <If on={$ctx.read_finished != null}>
+        <Call fn="publish" in={$ctx.read_finished.truth} />
+
+        <Call
+            fn="../publish_step"
+            in={[
+                $in[0].cursor.destination,
+                Operation.FlowKind.Task,
+                $ctx.read_finished.body,
+                null,
+                $ctx.publish,
+                null
+            ]}
+        />
+
+        <Call
+            fn="../move"
+            in={[
+                $in[2],
+                $in[3],
+                $in[0].cursor.first
+            ]}
+        />
+
+        <Call fn="../base" />
+
+        <Return
+            value={{
+                ...$ctx.base,
+                refresh: true,
+                pop: true,
+                write: $ctx.publish_step
+            }}
+        />
+    </If>
+
+    <Call fn="../base" in={$in[2]} />
+
+    <Return
+        value={{
+            ...$ctx.base,
+            pending: {
+                kind: Operation.PendingKind.LowerTask,
+                batch: $in[3],
+                call_row: 0
+            },
+            prepare_task_output: true
+        }}
+    />
 </Module>

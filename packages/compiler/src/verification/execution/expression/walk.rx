@@ -1,42 +1,93 @@
 <Module>
-    <Type from="model" as="Expression" />
+    <Type from="step_model" as="Step" />
 
-    <Args in={Expression.Input} out={Expression.Evaluation} />
+    <Args in={Step.WalkRequest} out={Step.WalkResult} />
 
-    <Call fn="definition" in={$in} />
+    <Call
+        fn="definition"
+        in={$in.omit([
+            "calls",
+            "definitions",
+            "state",
+            "reply"
+        ])}
+    />
 
     <Call
         module="compute"
-        in={[
-            $in,
-            $ctx.definition
-        ]}
-    />
-
-    <Call fn="outcome" />
-
-    <If
-        on={$ctx.outcome.diagnostic != null ||
-            $ctx.outcome.contract != null ||
-            $ctx.outcome.failure != null}
-    >
-        <Return value={$ctx.outcome} />
-    </If>
-
-    <Call
-        module="retain"
         in={{
+            input: $in.omit([
+                "calls",
+                "definitions",
+                "state",
+                "reply"
+            ]),
             definition: $ctx.definition,
-            value: $ctx.outcome.value
+            calls: $in.calls,
+            definitions: $in.definitions,
+            state: $in.state,
+            reply: $in.reply
         }}
     />
 
+    <If on={$ctx.compute.outcome != null}>
+        <Call fn="outcome" in={$ctx.compute.outcome} />
+
+        <If
+            on={$ctx.outcome.diagnostic != null ||
+                $ctx.outcome.contract != null ||
+                $ctx.outcome.failure != null}
+        >
+            <Call fn="../delivery/expression" in={$ctx.outcome} />
+
+            <Return
+                value={{
+                    issue: $ctx.expression.issue,
+                    value: $ctx.expression.value,
+                    calls: $ctx.compute.calls,
+                    definitions: $ctx.compute.definitions
+                }}
+            />
+        </If>
+
+        <Call
+            module="retain"
+            in={{
+                definition: $ctx.definition,
+                value: $ctx.outcome.value,
+                definitions: $ctx.compute.definitions
+            }}
+        />
+
+        <Call
+            fn="../delivery/expression"
+            in={{
+                ...$ctx.outcome,
+                value: $ctx.retain.value,
+                safe: $ctx.retain.value.safe,
+                failure: $ctx.retain.failure
+            }}
+        />
+
+        <Return
+            value={{
+                issue: $ctx.expression.issue,
+                value: $ctx.expression.value,
+                fields: $ctx.expression.fields,
+                calls: $ctx.compute.calls,
+                definitions: $ctx.retain.definitions
+            }}
+        />
+    </If>
+
     <Return
         value={{
-            ...$ctx.outcome,
-            value: $ctx.retain.value,
-            safe: $ctx.retain.value.safe,
-            failure: $ctx.retain.failure
+            evaluate: $ctx.compute.evaluate,
+            execute_call: $ctx.compute.execute_call,
+            merged: $ctx.compute.merged,
+            state: $ctx.compute.state,
+            calls: $ctx.compute.calls,
+            definitions: $ctx.compute.definitions
         }}
     />
 </Module>

@@ -2,66 +2,67 @@ const State = @import("../../statements.zig").TraversalHost.State;
 const Error = @import("../../statements.zig").Error;
 const ExprId = @import("zx").ir.ExprId;
 
-pub fn apply(state: *State, effect: anytype, reply: anytype) Error!void {
+pub fn prepareCall(state: *State, item: u32, out: anytype) void {
+    const call = prepare(state, item);
+    const span: @import("zx").Span = if (call.input_omitted) call.argument.symbols.at(0).span else .{ .start = 0, .end = 0 };
+
+    out.* = .{
+        .explicit_input = !call.input_omitted,
+        .loop_call = call.loop != null,
+        .field_condition = if (call.loop) |condition| condition == .field else false,
+        .argument_start = span.start,
+        .argument_end = span.end,
+    };
+}
+
+pub fn linkCall(state: *State, link: anytype) Error!void {
     const statements = state.statements;
     const builder = statements.builder;
 
-    switch (effect.step) {
-        .PrepareCall => {
-            const call = prepare(state, effect.item.?);
+    try statements.bindGetters(state.writer, state.call.call);
 
-            if (call.input_omitted) {
-                const span = call.argument.symbols.at(0).span;
-                reply.argument_start = span.start;
-                reply.argument_end = span.end;
-            }
+    if (link.unit) |unit| {
+        const storage = &builder.expressions;
 
-            reply.explicit_input = !call.input_omitted;
-            reply.loop_call = call.loop != null;
-            reply.field_condition = if (call.loop) |condition| condition == .field else false;
-        },
-        .BindGetters => try statements.bindGetters(state.writer, state.call.call),
-        .EvaluateArgument => state.call.argument = try statements.evaluateArgument(state.call.call),
-        .CreateUnit => {
-            const unit = effect.unit.?;
-            const storage = &builder.expressions;
+        try storage.reserveHeaders(builder.allocator, 1);
 
-            try storage.reserveHeaders(builder.allocator, 1);
-
-            state.call.argument = @fromBackingInt(storage.appendHeader(
-                @fromBackingInt(@backingInt(unit.kind)),
-                unit.payload,
-                @fromBackingInt(unit.type_id),
-                .{ .start = @intCast(unit.start), .end = @intCast(unit.end) },
-            ));
-        },
-        .ResolveStores => {
-            statements.restoreBindings(state.call_binding_count);
-
-            try state.call.resolveStores(builder);
-
-            Link.describe(state, effect.looped.?);
-
-            reply.call_request = &state.call_request;
-        },
-        .PrepareImport => {
-            const function = &state.call.function;
-
-            try Invocation.Import.prepare(builder, state.call.call, function);
-
-            reply.addition = function.addition != null;
-            reply.needs_initializers = function.needs_initializers;
-        },
-        .AppendTail => try state.call.function.appendTail(builder),
-        .LinkInitializers => try state.call.function.linkInitializers(builder, state.call.call),
-        .AppendEntry => try state.call.function.appendEntry(builder, state.call.call),
-        .EmitCall => reply.id = @backingInt(try Link.publish(state, effect.linked_call.?)),
-        .OpenLoop => state.loop = try Link.Loop.open(builder, state.call.argument, effect.name.?),
-        .FieldCondition => try state.loop.readField(builder, state.call.call.loop.?.field),
-        .PredicateCondition => try state.loop.readPredicate(builder, state.call.call.loop.?.predicate),
-        .RegisterResult => reply.optional_id = try registerResult(state, effect.value.?, effect.parallel.?),
-        else => unreachable,
+        state.call.argument = @fromBackingInt(storage.appendHeader(
+            @fromBackingInt(@backingInt(unit.kind)),
+            unit.payload,
+            @fromBackingInt(unit.type_id),
+            .{ .start = @intCast(unit.start), .end = @intCast(unit.end) },
+        ));
+    } else {
+        state.call.argument = try statements.evaluateArgument(state.call.call);
     }
+
+    const function = &state.call.function;
+
+    try Invocation.Import.prepare(builder, state.call.call, function);
+
+    if (function.addition != null) try function.appendTail(builder);
+    if (function.needs_initializers) try function.linkInitializers(builder, state.call.call);
+    if (function.addition != null) try function.appendEntry(builder, state.call.call);
+
+    if (link.loop_name) |name| {
+        state.loop = try Link.Loop.open(builder, state.call.argument, name);
+
+        switch (state.call.call.loop.?) {
+            .field => |field| try state.loop.readField(builder, field),
+            .predicate => |predicate| try state.loop.readPredicate(builder, predicate),
+        }
+    }
+
+    statements.restoreBindings(state.call_binding_count);
+
+    try state.call.resolveStores(builder);
+
+    Link.describe(state, link.looped);
+}
+
+pub fn emitCall(state: *State, emit_req: anytype, out: anytype) Error!void {
+    const value = @backingInt(try Link.publish(state, emit_req.linked_call));
+    out.* = .{ .value = value, .symbol = try registerResult(state, value, emit_req.parallel) };
 }
 
 fn prepare(state: *State, item: u32) *const @import("../../../module.zig").Call {

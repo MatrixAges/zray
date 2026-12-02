@@ -1,10 +1,7 @@
 <Module>
     <Type from="model" as="Shortcut" />
-    <Type from="effect" as="Effect" />
 
     <Args in={Shortcut.Deferred} out={Shortcut.Deferred} />
-
-    <Store from="derivation" as="derivation" />
 
     <Call
         fn="columns"
@@ -14,24 +11,13 @@
         ]}
     />
 
-    <If on={$ctx.columns}>
-        <Call
-            fn="stage"
-            in={{
-                step: Effect.Step.CompleteShortcut,
-                row: $in.row
-            }}
-            setter={[$store.derivation.effect]}
-        />
-    </If>
-
     <Call
-        fn="deferred_cursor"
+        fn="append_shortcut"
         in={[
-            $in.shortcuts,
-            $in.row + 1
+            $in,
+            $ctx.columns
         ]}
     />
 
-    <Return value={$ctx.deferred_cursor} />
+    <Return value={$ctx.append_shortcut} />
 </Module>

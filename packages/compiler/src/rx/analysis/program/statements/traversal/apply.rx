@@ -1,11 +1,8 @@
 <Module>
     <Type from="model" as="Plan" />
     <Type from="workflow" as="Traversal" />
-    <Type from="publication" as="Publication" />
 
     <Args in={Traversal.Write} out={Traversal.Step} />
-
-    <Store from="publication" as="publication" />
 
     <Switch on={$in.event.action}>
         <Case value={Plan.Action.Calls}>
@@ -21,13 +18,14 @@
                 module="calls/step"
                 in={{
                     control: $in.control,
-                    item: $ctx.target
+                    item: $ctx.target,
+                    reply: $in.reply
                 }}
             />
 
             <Return
                 value={{
-                    effect: $ctx.step,
+                    ...$ctx.step,
                     offset: $in.offset + 1 < $in.event.count ? $in.offset + 1 : null
                 }}
             />
@@ -42,13 +40,14 @@
                     in={{
                         control: $in.control,
                         item: $in.event.first + $in.offset,
-                        parallel_position: $ctx.parallel_start + $in.offset
+                        parallel_position: $ctx.parallel_start + $in.offset,
+                        reply: $in.reply
                     }}
                 />
 
                 <Return
                     value={{
-                        effect: $ctx.step,
+                        ...$ctx.step,
                         offset: $in.offset + 1
                     }}
                 />
@@ -68,70 +67,77 @@
                     effect: {
                         statement: $ctx.publish_parallel.statement,
                         bindings: $ctx.publish_parallel.bindings
-                    }
+                    },
+                    reject: false
                 }}
             />
         </Case>
 
         <Case value={Plan.Action.Return}>
-            <Task name="evaluate_body_value" out={$ctx.read_id}>
+            <Call fn="read_value" in={$in.reply} />
+
+            <If on={$ctx.read_value != null}>
                 <Call
-                    fn="stage"
+                    fn="../../control/write/result"
                     in={{
-                        step: Publication.Step.EvaluateValue,
-                        row: $in.event.first,
-                        borrowed: false
+                        writer: $in.control.writer,
+                        value: $ctx.read_value.id
                     }}
-                    setter={[$store.publication.effect]}
                 />
 
-                <Call fn="read_id" in={$store.publication.effect} />
-            </Task>
-
-            <Call
-                fn="../../control/write/result"
-                in={{
-                    writer: $in.control.writer,
-                    value: $ctx.task.evaluate_body_value
-                }}
-            />
+                <Return
+                    value={{
+                        effect: {
+                            statement: $ctx.result
+                        },
+                        reject: false
+                    }}
+                />
+            </If>
 
             <Return
                 value={{
-                    effect: {
-                        statement: $ctx.result
+                    effect: {},
+                    reject: false,
+                    evaluate_value: {
+                        row: $in.event.first,
+                        borrowed: false,
+                        define_task: false
                     }
                 }}
             />
         </Case>
 
         <Case value={Plan.Action.ReturnBorrowed}>
-            <Task name="evaluate_body_value" out={$ctx.read_id}>
+            <Call fn="read_value" in={$in.reply} />
+
+            <If on={$ctx.read_value != null}>
                 <Call
-                    fn="stage"
+                    fn="../../control/write/result"
                     in={{
-                        step: Publication.Step.EvaluateValue,
-                        row: $in.event.first,
-                        borrowed: true
+                        writer: $in.control.writer,
+                        value: $ctx.read_value.id
                     }}
-                    setter={[$store.publication.effect]}
                 />
 
-                <Call fn="read_id" in={$store.publication.effect} />
-            </Task>
-
-            <Call
-                fn="../../control/write/result"
-                in={{
-                    writer: $in.control.writer,
-                    value: $ctx.task.evaluate_body_value
-                }}
-            />
+                <Return
+                    value={{
+                        effect: {
+                            statement: $ctx.result
+                        },
+                        reject: false
+                    }}
+                />
+            </If>
 
             <Return
                 value={{
-                    effect: {
-                        statement: $ctx.result
+                    effect: {},
+                    reject: false,
+                    evaluate_value: {
+                        row: $in.event.first,
+                        borrowed: true,
+                        define_task: false
                     }
                 }}
             />
@@ -150,62 +156,55 @@
         </Case>
 
         <Case value={Plan.Action.OpenSelection}>
-            <Task name="evaluate_body_value" out={$ctx.read_id}>
+            <Call fn="read_value" in={$in.reply} />
+
+            <If on={$ctx.read_value != null}>
                 <Call
-                    fn="stage"
-                    in={{
-                        step: Publication.Step.EvaluateValue,
-                        row: $in.event.first,
-                        borrowed: false
-                    }}
-                    setter={[$store.publication.effect]}
+                    fn="scope_effect"
+                    in={[
+                        $in.active,
+                        $ctx.read_value.id
+                    ]}
                 />
 
-                <Call fn="read_id" in={$store.publication.effect} />
-            </Task>
+                <Return value={$ctx.scope_effect} />
+            </If>
 
-            <Call
-                fn="scope_effect"
-                in={[
-                    $in.active,
-                    $ctx.task.evaluate_body_value
-                ]}
+            <Return
+                value={{
+                    effect: {},
+                    reject: false,
+                    evaluate_value: {
+                        row: $in.event.first,
+                        borrowed: false,
+                        define_task: false
+                    }
+                }}
             />
-
-            <Return value={$ctx.scope_effect} />
         </Case>
 
         <Case value={Plan.Action.OpenCase}>
-            <Task name="evaluate_body_case_label" out={$ctx.read_optional_id}>
+            <Call fn="read_label" in={$in.reply} />
+
+            <If on={$ctx.read_label != null}>
                 <Call
-                    fn="stage"
-                    in={{
-                        step: Publication.Step.EvaluateLabel,
-                        row: $in.event.first
-                    }}
-                    setter={[$store.publication.effect]}
+                    fn="scope_effect"
+                    in={[
+                        $in.active,
+                        $ctx.read_label.id
+                    ]}
                 />
 
-                <Call fn="read_optional_id" in={$store.publication.effect} />
-            </Task>
+                <Return value={$ctx.scope_effect} />
+            </If>
 
-            <Call
-                fn="stage"
-                in={{
-                    step: Publication.Step.InitializeCase
+            <Return
+                value={{
+                    effect: {},
+                    reject: false,
+                    open_case: $in.event.first
                 }}
-                setter={[$store.publication.effect]}
             />
-
-            <Call
-                fn="scope_effect"
-                in={[
-                    $in.active,
-                    $ctx.task.evaluate_body_case_label
-                ]}
-            />
-
-            <Return value={$ctx.scope_effect} />
         </Case>
 
         <Case value={Plan.Action.CloseTask}>
@@ -215,7 +214,8 @@
                 value={{
                     effect: {
                         restore: $ctx.scope_restore.bindings
-                    }
+                    },
+                    reject: false
                 }}
             />
         </Case>
@@ -226,15 +226,12 @@
                 in={$in.pick([
                     "control",
                     "saved",
-                    "event"
+                    "event",
+                    "reply"
                 ])}
             />
 
-            <Return
-                value={{
-                    effect: $ctx.finish_task
-                }}
-            />
+            <Return value={$ctx.finish_task} />
         </Case>
 
         <Case value={Plan.Action.BindTask}>
@@ -243,15 +240,12 @@
                 in={$in.pick([
                     "control",
                     "saved",
-                    "event"
+                    "event",
+                    "reply"
                 ])}
             />
 
-            <Return
-                value={{
-                    effect: $ctx.finish_task
-                }}
-            />
+            <Return value={$ctx.finish_task} />
         </Case>
 
         <Case value={Plan.Action.CloseSelection}>
@@ -272,24 +266,16 @@
                     value={{
                         effect: {
                             statement: $ctx.selection
-                        }
+                        },
+                        reject: false
                     }}
                 />
-
-                <Else>
-                    <Call
-                        fn="stage"
-                        in={{
-                            step: Publication.Step.RejectBlock
-                        }}
-                        setter={[$store.publication.effect]}
-                    />
-                </Else>
             </If>
 
             <Return
                 value={{
-                    effect: {}
+                    effect: {},
+                    reject: true
                 }}
             />
         </Case>
@@ -308,12 +294,22 @@
                 }}
             />
 
+            <If on={$ctx.publish_case == null}>
+                <Return
+                    value={{
+                        effect: {},
+                        reject: true
+                    }}
+                />
+            </If>
+
             <Return
                 value={{
                     effect: {
                         case_member: $ctx.publish_case,
                         restore: $ctx.scope_restore.bindings
-                    }
+                    },
+                    reject: false
                 }}
             />
         </Case>
@@ -321,7 +317,8 @@
 
     <Return
         value={{
-            effect: {}
+            effect: {},
+            reject: false
         }}
     />
 </Module>

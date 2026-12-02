@@ -175,96 +175,56 @@ const InferencePhase = struct {
         }
         fn runInference(self: *State, derivation: *Derivation, previous: bool, bodies_only: bool, stores: usize) Error!void {
             const Solver = @import("project/constraints.zig").Solver;
-            const entry = Solver.rule;
-            const phase = comptime Solver.slot("retained");
-            const derive = comptime Solver.slot("zx_entry");
-            const Phase = Solver.Store(phase);
-            const Derived = Solver.Store(derive);
             var arena = std.heap.ArenaAllocator.init(self.backing);
 
             defer arena.deinit();
 
-            var stages: Solver.Stages = undefined;
-            var solve: Solver.State = .{ .derivation = derivation, .workspace = .init(self.backing), .pending = .init(self.backing) };
-            const constraints = Solver.prepare(&solve, &stages, arena.allocator());
+            var reuse_req = Solver.empty(Solver.RuleInput);
+            reuse_req.history = &.{ .previous = previous, .bodies_only = bodies_only, .stores = stores };
 
-            defer stages.deinit();
-            defer solve.workspace.deinit();
-            defer solve.pending.deinit();
-            defer solve.close();
+            const reuse = (try Solver.call(arena.allocator(), reuse_req)).reuse;
 
-            const Native = struct {
-                state: *State,
-                derivation: *Derivation,
-                solver: *Solver.State,
-                solver_replies: *Solver.Replies,
-                reply: *std.meta.Child(Derived),
-                store_0: *Solver.Store("store_0") = undefined,
-                store_1: *Solver.Store("store_1") = undefined,
-                store_2: *Solver.Store("store_2") = undefined,
-                store_3: *Solver.Store("store_3") = undefined,
-                store_4: *Solver.Store("store_4") = undefined,
-                store_5: *Solver.Store("store_5") = undefined,
-                store_6: *Solver.Store("store_6") = undefined,
-                store_7: *Solver.Store("store_7") = undefined,
-                pub fn commit(native: *@This(), pending: entry.zx_pending) Error!void {
-                    const state = native.state;
+            try self.normalize();
 
-                    if (@field(pending, phase)) |effect| switch (effect.step) {
-                        .Normalize => try state.normalize(),
-                        .Restore => state.restore(),
-                        .Compile => try state.compile(),
-                        .Publish => try state.publishStores(effect.retained),
-                    };
+            if (reuse == .Frame) {
+                self.restore();
+            } else {
+                const retained = reuse == .Signatures;
+                const paths = try derivation.modules();
+                var entry_req = Solver.empty(Solver.RuleInput);
+                entry_req.entry = self.options.entry;
+                const is_zx = (try Solver.call(arena.allocator(), entry_req)).zx_entry;
 
-                    if (@field(pending, derive)) |effect| {
-                        switch (effect.step) {
-                            .OpenConstraints => try native.solver.open(),
-                            .CloseConstraints => native.solver.close(),
-                            else => try native.derivation.commit(effect, native.reply),
-                        }
-                    }
+                try derivation.normalizeEntry(is_zx);
 
-                    try native.solver.commit(pending, native.solver_replies);
+                if (!is_zx) {
+                    var lookup_req = Solver.empty(Solver.RuleInput);
+                    lookup_req.lookup = &.{ .path = derivation.entry, .modules = paths };
+                    const lookup = (try Solver.call(arena.allocator(), lookup_req)).entry_row;
+
+                    try derivation.recordEntry(if (lookup) |row| @intCast(row) else null);
                 }
-            };
 
-            const first: std.meta.Child(Phase) = .{ .step = .Normalize, .retained = false };
+                try derivation.graph();
+                try derivation.orderSignatures();
+                if (!retained or !derivation.restoreSignatures()) try derivation.analyzeSignatures();
+                try derivation.index();
+                try derivation.stores();
+                try derivation.prepare();
+                try Solver.run(derivation, self.backing);
 
-            var reply: std.meta.Child(Derived) = .{
-                .step = .Modules,
-                .row = null,
-                .zx_entry = null,
-                .restored = false,
-                .entry = "",
-                .module_paths = &.{},
-            };
+                const shortcuts = derivation.shortcuts;
+                var shortcut_req = Solver.empty(Solver.RuleInput);
+                shortcut_req.shortcuts = zx.columns.pointer(@typeInfo(@FieldType(Solver.RuleInput, "shortcuts")).optional.child, &shortcuts);
+                const rows = (try Solver.call(arena.allocator(), shortcut_req)).shortcuts;
 
-            var solver_replies: Solver.Replies = .{};
-            var phase_store: Phase = &first;
-            var derive_store: Derived = &reply;
-            var host: Native = .{ .state = self, .derivation = derivation, .solver = &solve, .solver_replies = &solver_replies, .reply = &reply };
-            var slots: Solver.StorePointers = undefined;
+                for (rows) |row| try derivation.completeShortcut(@intCast(row));
 
-            @field(host, phase) = &phase_store;
-            @field(host, derive) = &derive_store;
-            solver_replies.bind(&host, &slots);
+                derivation.publish();
+            }
 
-            return entry.executeIn(stages.scope.allocator(), &.{
-                .history = &.{ .previous = previous, .bodies_only = bodies_only, .stores = stores },
-                .entry = self.options.entry,
-                .shortcuts = @ptrCast(&derivation.shortcuts),
-                .constraints = &constraints,
-            }, &host) catch |err| {
-                const issue: Error = switch (@as(anyerror, err)) {
-                    error.Overflow, error.IntegerOverflow => error.OutOfMemory,
-                    else => frontend.project.executionError(err),
-                };
-
-                if (solve.started) return solve.report(issue);
-
-                return issue;
-            };
+            try self.compile();
+            try self.publishStores(reuse == .Frame);
         }
         fn restore(self: *State) void {
             self.frame = self.options.history.?.previous.?.derived;
@@ -364,28 +324,6 @@ pub const Derivation = struct {
         }
 
         self.publish();
-    }
-
-    fn commit(self: *Derivation, effect: anytype, reply: anytype) zx.Error!void {
-        switch (effect.step) {
-            .Modules => reply.module_paths = try self.modules(),
-            .NormalizeEntry => {
-                try self.normalizeEntry(effect.zx_entry.?);
-
-                reply.entry = self.entry;
-            },
-            .RecordEntry => try self.recordEntry(if (effect.row) |row| @intCast(row) else null),
-            .Graph => try self.graph(),
-            .OrderSignatures => try self.orderSignatures(),
-            .RestoreSignatures => reply.restored = self.restoreSignatures(),
-            .AnalyzeSignatures => try self.analyzeSignatures(),
-            .IndexSignatures => try self.index(),
-            .LoadStores => try self.stores(),
-            .PrepareFlow => try self.prepare(),
-            .OpenConstraints, .CloseConstraints => unreachable,
-            .CompleteShortcut => try self.completeShortcut(@intCast(effect.row.?)),
-            .Publish => self.publish(),
-        }
     }
 
     fn modules(self: *Derivation) Error![]const []const u8 {

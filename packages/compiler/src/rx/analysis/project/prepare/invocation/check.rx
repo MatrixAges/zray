@@ -1,0 +1,123 @@
+<Module>
+    <Type from="model" as="Invocation" />
+    <Type from="../../../call/admission_model" as="Admission" />
+
+    <Args in={Invocation.Check} out={Invocation.Checked} />
+
+    <Call module="getters" in={$in} />
+    <Call module="setter" in={$in} />
+
+    <If on={$ctx.setter != null}>
+        <If on={$ctx.setter.binding == null}>
+            <Return
+                value={{
+                    getters: $ctx.getters,
+                    setter: $ctx.setter,
+                    route: Admission.CallRoute.Source
+                }}
+            />
+        </If>
+    </If>
+
+    <Call
+        fn="../../../call/availability"
+        in={{
+            ...$in.admission,
+            setter: $ctx.setter != null
+        }}
+    />
+
+    <If on={$ctx.availability == Admission.CallRoute.Compiled}>
+        <Call
+            module="../../../../../zx/modules/compiled/resolution/resolve"
+            in={$in.resolution}
+        />
+
+        <If on={$ctx.resolve.conflict}>
+            <Call
+                fn="../../../call/compiled_issue"
+                in={Admission.CompiledCallStatus.Conflict}
+            />
+
+            <Return
+                value={{
+                    getters: $ctx.getters,
+                    setter: $ctx.setter,
+                    route: $ctx.availability,
+                    library_issue: $ctx.compiled_issue
+                }}
+            />
+        </If>
+
+        <If on={$ctx.resolve.row == null}>
+            <Call
+                fn="../../../call/compiled_issue"
+                in={Admission.CompiledCallStatus.Missing}
+            />
+
+            <Return
+                value={{
+                    getters: $ctx.getters,
+                    setter: $ctx.setter,
+                    route: $ctx.availability,
+                    library_issue: $ctx.compiled_issue
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                getters: $ctx.getters,
+                setter: $ctx.setter,
+                route: $ctx.availability,
+                compiled_row: $ctx.resolve.row
+            }}
+        />
+    </If>
+
+    <Call
+        fn="publish"
+        in={{
+            edge: $in.edge,
+            route: $ctx.availability,
+            admission: {
+                ...$in.admission,
+                setter: $ctx.setter != null
+            },
+            signatures: $in.signatures
+        }}
+    />
+
+    <Call fn="../../../call/issue" />
+
+    <If on={$ctx.issue != null}>
+        <Call
+            fn="call_diagnostic"
+            in={{
+                issue: $ctx.issue,
+                source: $in.source,
+                layout: $in.layout,
+                locations: $in.edge_locations,
+                edge: $in.edge
+            }}
+        />
+
+        <Return
+            value={{
+                getters: $ctx.getters,
+                setter: $ctx.setter,
+                route: $ctx.availability,
+                flow_issue: $ctx.call_diagnostic
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            getters: $ctx.getters,
+            setter: $ctx.setter,
+            route: $ctx.availability,
+            publication: $ctx.publish
+        }}
+    />
+</Module>

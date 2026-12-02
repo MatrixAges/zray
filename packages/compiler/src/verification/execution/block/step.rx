@@ -1,130 +1,278 @@
 <Module>
     <Type from="model" as="Block" />
+    <Type from="step_model" as="Step" />
 
-    <Args in={Block.Traversal} out={Block.Step} />
+    <Args in={Step.StepIO} out={Step.StepIO} />
 
-    <Call fn="prepare" in={$in} />
-
-    <Switch on={$ctx.prepare.kind}>
-        <Case value={Block.StatementKind.Evaluate}>
+    <Switch on={$in.state.phase}>
+        <Case value={Step.Phase.Dispatch}>
             <Call
-                module="bind"
+                fn="prepare"
                 in={{
-                    path: $in.path,
-                    violations: $in.violations,
-                    expression: $ctx.prepare.expression,
-                    symbol: null
+                    scope: $in.state.scope,
+                    path: $in.state.path,
+                    violations: $in.state.violations,
+                    row: $in.state.row
                 }}
             />
 
-            <Return
-                value={{
-                    path: $ctx.bind.path,
-                    violations: $ctx.bind.violations
-                }}
-            />
+            <Switch on={$ctx.prepare.kind}>
+                <Case value={Block.StatementKind.Evaluate}>
+                    <If on={$ctx.prepare.expression != null}>
+                        <Return
+                            value={{
+                                state: {
+                                    ...$in.state,
+                                    phase: Step.Phase.Bind,
+                                    symbol: null
+                                },
+                                evaluate: {
+                                    row: $ctx.prepare.expression,
+                                    environment: $in.state.bindings
+                                }
+                            }}
+                        />
+                    </If>
+
+                    <Call
+                        fn="advance"
+                        in={[
+                            $in.state,
+                            $in.state.path,
+                            $in.state.violations,
+                            $in.state.table,
+                            $in.state.bindings,
+                            $in.state.returns
+                        ]}
+                    />
+
+                    <Return value={$ctx.advance} />
+                </Case>
+
+                <Case value={Block.StatementKind.Constant}>
+                    <If on={$ctx.prepare.expression != null}>
+                        <Return
+                            value={{
+                                state: {
+                                    ...$in.state,
+                                    phase: Step.Phase.Bind,
+                                    symbol: $ctx.prepare.symbol
+                                },
+                                evaluate: {
+                                    row: $ctx.prepare.expression,
+                                    environment: $in.state.bindings
+                                }
+                            }}
+                        />
+                    </If>
+
+                    <Call
+                        fn="advance"
+                        in={[
+                            $in.state,
+                            $in.state.path,
+                            $in.state.violations,
+                            $in.state.table,
+                            $in.state.bindings,
+                            $in.state.returns
+                        ]}
+                    />
+
+                    <Return value={$ctx.advance} />
+                </Case>
+
+                <Case value={Block.StatementKind.Destructure}>
+                    <Return
+                        value={{
+                            state: {
+                                ...$in.state,
+                                phase: Step.Phase.Destructure,
+                                payload: $ctx.prepare.request.payload
+                            },
+                            evaluate: {
+                                row:
+                                    $in.state.scope.control
+                                    .destructure_values[
+                                        $ctx.prepare.request.payload
+                                    ],
+                                environment: $in.state.bindings
+                            }
+                        }}
+                    />
+                </Case>
+
+                <Case value={Block.StatementKind.Result}>
+                    <If on={$ctx.prepare.expression != null}>
+                        <Return
+                            value={{
+                                state: {
+                                    ...$in.state,
+                                    phase: Step.Phase.ResultEval
+                                },
+                                evaluate: {
+                                    row: $ctx.prepare.expression,
+                                    environment: $in.state.bindings
+                                }
+                            }}
+                        />
+                    </If>
+
+                    <Call
+                        module="result"
+                        in={{
+                            state: {
+                                ...$in.state,
+                                phase: Step.Phase.ResultEval
+                            },
+                            reply: {
+                                value: {
+                                    fields: [],
+                                    safe: "true"
+                                }
+                            }
+                        }}
+                    />
+
+                    <Return value={$ctx.result} />
+                </Case>
+
+                <Case value={Block.StatementKind.Branch}>
+                    <Return
+                        value={{
+                            state: {
+                                ...$in.state,
+                                phase: Step.Phase.BranchEval,
+                                payload: $ctx.prepare.request.payload
+                            },
+                            evaluate: {
+                                row:
+                                    $in.state.scope.control
+                                    .branch_conditions[
+                                        $ctx.prepare.request.payload
+                                    ],
+                                environment: $in.state.bindings
+                            }
+                        }}
+                    />
+                </Case>
+
+                <Case value={Block.StatementKind.Switch}>
+                    <Return
+                        value={{
+                            state: {
+                                ...$in.state,
+                                phase: Step.Phase.SwitchEval,
+                                payload: $ctx.prepare.request.payload
+                            },
+                            evaluate: {
+                                row:
+                                    $in.state.scope.control
+                                    .selection_subjects[
+                                        $ctx.prepare.request.payload
+                                    ],
+                                environment: $in.state.bindings
+                            }
+                        }}
+                    />
+                </Case>
+
+                <Case value={Block.StatementKind.Parallel}>
+                    <Call
+                        module="../parallel/run"
+                        in={{
+                            state: {
+                                ...$in.state,
+                                payload: $ctx.prepare.request.payload
+                            }
+                        }}
+                    />
+
+                    <Return value={$ctx.run} />
+                </Case>
+
+                <Default>
+                    <Return
+                        value={{
+                            state: {
+                                ...$in.state,
+                                unsupported: true
+                            }
+                        }}
+                    />
+                </Default>
+            </Switch>
         </Case>
 
-        <Case value={Block.StatementKind.Constant}>
-            <Call
-                module="bind"
-                in={{
-                    path: $in.path,
-                    violations: $in.violations,
-                    expression: $ctx.prepare.expression,
-                    symbol: $ctx.prepare.symbol
-                }}
-            />
+        <Case value={Step.Phase.Bind}>
+            <Call module="bind" in={$in} />
 
-            <Return
-                value={{
-                    path: $ctx.bind.path,
-                    violations: $ctx.bind.violations
-                }}
-            />
+            <Return value={$ctx.bind} />
         </Case>
 
-        <Case value={Block.StatementKind.Destructure}>
-            <Call
-                module="destructure"
-                in={$ctx.prepare.request}
-            />
+        <Case value={Step.Phase.Destructure}>
+            <Call module="destructure" in={$in} />
 
-            <Return
-                value={{
-                    path: $ctx.destructure.path,
-                    violations: $ctx.destructure.violations
-                }}
-            />
+            <Return value={$ctx.destructure} />
         </Case>
 
-        <Case value={Block.StatementKind.Result}>
-            <Call
-                module="result"
-                in={{
-                    path: $in.path,
-                    violations: $in.violations,
-                    kinds: $in.scope.contract_kinds,
-                    expression: $ctx.prepare.expression
-                }}
-            />
+        <Case value={Step.Phase.ResultEval}>
+            <Call module="result" in={$in} />
 
-            <Return
-                value={{
-                    violations: $ctx.result
-                }}
-            />
+            <Return value={$ctx.result} />
         </Case>
 
-        <Case value={Block.StatementKind.Branch}>
-            <Call
-                module="branch"
-                in={$ctx.prepare.request}
-            />
+        <Case value={Step.Phase.ResultContracts}>
+            <Call module="result" in={$in} />
 
-            <Return
-                value={{
-                    path: $ctx.branch.path,
-                    violations: $ctx.branch.violations
-                }}
-            />
+            <Return value={$ctx.result} />
         </Case>
 
-        <Case value={Block.StatementKind.Switch}>
-            <Call
-                module="select"
-                in={$ctx.prepare.request}
-            />
+        <Case value={Step.Phase.BranchEval}>
+            <Call module="branch" in={$in} />
 
-            <Return
-                value={{
-                    path: $ctx.select.path,
-                    violations: $ctx.select.violations
-                }}
-            />
+            <Return value={$ctx.branch} />
         </Case>
 
-        <Case value={Block.StatementKind.Parallel}>
-            <Call
-                module="../parallel/run"
-                in={$ctx.prepare.request}
-            />
+        <Case value={Step.Phase.BranchYes}>
+            <Call module="branch" in={$in} />
 
-            <Return
-                value={{
-                    path: $ctx.run.path,
-                    violations: $ctx.run.violations
-                }}
-            />
+            <Return value={$ctx.branch} />
+        </Case>
+
+        <Case value={Step.Phase.BranchNo}>
+            <Call module="branch" in={$in} />
+
+            <Return value={$ctx.branch} />
+        </Case>
+
+        <Case value={Step.Phase.SwitchEval}>
+            <Call module="select" in={$in} />
+
+            <Return value={$ctx.select} />
+        </Case>
+
+        <Case value={Step.Phase.SwitchLabel}>
+            <Call module="select" in={$in} />
+
+            <Return value={$ctx.select} />
+        </Case>
+
+        <Case value={Step.Phase.SwitchCase}>
+            <Call module="select" in={$in} />
+
+            <Return value={$ctx.select} />
+        </Case>
+
+        <Case value={Step.Phase.SwitchFallback}>
+            <Call module="select" in={$in} />
+
+            <Return value={$ctx.select} />
         </Case>
 
         <Default>
-            <Return
-                value={{
-                    unsupported: true,
-                    violations: $in.violations
-                }}
-            />
+            <Call module="../parallel/run" in={$in} />
+
+            <Return value={$ctx.run} />
         </Default>
     </Switch>
 </Module>

@@ -1,52 +1,119 @@
 <Module>
-    <Type from="model" as="Expression" />
+    <Type from="step_model" as="Step" />
 
-    <Args in={Expression.Payload} out={Expression.Outcome} />
+    <Args in={Step.ResumeInput} out={Step.ComputeResult} />
 
-    <Task name="test" out={$ctx.evaluate}>
-        <Call module="evaluate" in={$in.columns.conditional_conditions[$in.payload]} />
-    </Task>
+    <Switch on={$in.state.phase}>
+        <Case value={Step.Phase.CondTest}>
+            <If on={$in.reply.text != null}>
+                <Return
+                    value={{
+                        evaluate:
+                            $in.input.columns
+                            .conditional_yes[$in.state.prepared.payload],
+                        state: {
+                            ...$in.state,
+                            phase: Step.Phase.CondYes,
+                            first_value: $in.reply
+                        },
+                        calls: $in.calls,
+                        definitions: $in.definitions
+                    }}
+                />
+            </If>
 
-    <Task name="yes" out={$ctx.evaluate}>
-        <Call module="evaluate" in={$in.columns.conditional_yes[$in.payload]} />
-    </Task>
+            <Return
+                value={{
+                    outcome: {
+                        diagnostic:
+                            "formal verification does not yet model this expression"
+                    },
+                    calls: $in.calls,
+                    definitions: $in.definitions
+                }}
+            />
+        </Case>
 
-    <Task name="no" out={$ctx.evaluate}>
-        <Call module="evaluate" in={$in.columns.conditional_no[$in.payload]} />
-    </Task>
+        <Case value={Step.Phase.CondYes}>
+            <Return
+                value={{
+                    evaluate:
+                        $in.input.columns.conditional_no[$in.state.prepared.payload],
+                    state: {
+                        ...$in.state,
+                        phase: Step.Phase.CondNo,
+                        second_value: $in.reply
+                    },
+                    calls: $in.calls,
+                    definitions: $in.definitions
+                }}
+            />
+        </Case>
 
-    <If on={$ctx.task.test.text != null}>
-        <Call
-            module="select"
-            in={{
-                merge: $in.merge,
-                condition: $ctx.task.test.text,
-                yes: $ctx.task.yes,
-                no: $ctx.task.no
-            }}
-        />
+        <Case value={Step.Phase.CondNo}>
+            <If on={$in.state.payload != null}>
+                <Call
+                    fn="selection_request"
+                    in={{
+                        merge: $in.state.payload.merge,
+                        condition: $in.state.first_value.text ?? "",
+                        yes: $in.state.second_value,
+                        no: $in.reply,
+                        definitions: $in.definitions
+                    }}
+                />
 
-        <Call
-            fn="guarded"
-            in={{
-                condition: $ctx.task.test.text,
-                test: $ctx.task.test,
-                yes: $ctx.task.yes,
-                no: $ctx.task.no
-            }}
-        />
+                <Call
+                    module="../merge/run"
+                />
 
-        <Return
-            value={{
-                value: $ctx.select,
-                safe: $ctx.guarded
-            }}
-        />
-    </If>
+                <Call
+                    fn="guarded"
+                    in={{
+                        condition: $in.state.first_value.text ?? "",
+                        test: $in.state.first_value,
+                        yes: $in.state.second_value,
+                        no: $in.reply
+                    }}
+                />
 
-    <Return
-        value={{
-            diagnostic: "formal verification does not yet model this expression"
-        }}
-    />
+                <Return
+                    value={{
+                        merged: $ctx.run,
+                        state: {
+                            ...$in.state,
+                            phase: Step.Phase.CondMerge,
+                            guarded: $ctx.guarded
+                        },
+                        calls: $in.calls,
+                        definitions: $ctx.run.definitions
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    outcome: {
+                        diagnostic:
+                            "formal verification does not yet model this expression"
+                    },
+                    calls: $in.calls,
+                    definitions: $in.definitions
+                }}
+            />
+        </Case>
+
+        <Default>
+            <Return
+                value={{
+                    outcome: {
+                        value: $in.reply,
+                        safe: $in.state.guarded
+                    },
+                    calls: $in.calls,
+                    definitions: $in.definitions
+                }}
+            />
+        </Default>
+    </Switch>
 </Module>

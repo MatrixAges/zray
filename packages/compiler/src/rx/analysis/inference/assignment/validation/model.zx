@@ -1,6 +1,10 @@
 import type { Graph } from "../../optional/model"
 import type { Diagnostic, SpanSource } from "../../projections/site"
-import type { Session as Resolver } from "../../resolve/model"
+import type {
+    Outcome as ResolveOutcome,
+    Session as Resolver,
+    State as ResolveState
+} from "../../resolve/model"
 import type { Edges } from "../model"
 
 export enum Action {
@@ -33,5 +37,25 @@ export type Request = {
 
 export type Iteration = Cursor & {
     request: Request,
+    diagnostic?: Diagnostic
+}
+
+export type State = {
+    index: u64,
+    source_type?: u32,
+    resolving: bool,
+    resolve_state?: ResolveState,
+    prepared: bool
+}
+
+export type StepInput = {
+    request: Request,
+    state?: State
+}
+
+export type StepOutcome = {
+    done: bool,
+    state: State,
+    resolve?: ResolveOutcome,
     diagnostic?: Diagnostic
 }

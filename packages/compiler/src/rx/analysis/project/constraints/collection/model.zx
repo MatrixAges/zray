@@ -1,12 +1,9 @@
 import type { State as KnownTypes } from "core/integer/map/model"
 import type { ReadColumn } from "memory"
-import type { Edges } from "../../../inference/assignment/model"
-
-export type DefaultColumns = {
-    inputs: u32[],
-    fixed: bool[],
-    edges: Edges
-}
+import type {
+    Cursor as DefaultsCursor,
+    DefaultColumns
+} from "../../input_defaults/model"
 
 export type Request = {
     modules: u64,
@@ -26,5 +23,39 @@ export type Port = {
     fixed: bool,
     binding_end: u64,
     task_end: u64,
+    default_type?: u32
+}
+
+export type Body = {
+    returned: bool,
+    used: bool,
+    binding_end: u64,
+    task_end: u64
+}
+
+export type RowPublish = {
+    row: u64,
+    shortcut: bool,
+    body: Body
+}
+
+export type DefaultsOpen = {
+    unused: u64,
+    parents: u32[]
+}
+
+export type StepRequest = {
+    request: Request,
+    row?: u64,
+    publish?: RowPublish,
+    defaults_open?: DefaultsOpen,
+    defaults_next?: DefaultsCursor
+}
+
+export type StepOutcome = {
+    shortcut: bool,
+    port?: Port,
+    defaults?: DefaultsCursor,
+    default_input?: u32,
     default_type?: u32
 }

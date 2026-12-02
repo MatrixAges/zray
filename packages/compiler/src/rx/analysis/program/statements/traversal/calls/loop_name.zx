@@ -1,0 +1,11 @@
+import type { CallPrepared as Input } from "../workflow"
+
+export type Output = string?
+
+export default function (in: Input): Output {
+    if (!in.loop_call) {
+        return null
+    }
+
+    return in.field_condition ? "$loop_condition" : "$in"
+}

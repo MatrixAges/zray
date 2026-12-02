@@ -1,50 +1,33 @@
 <Module>
     <Type from="workflow" as="Traversal" />
-    <Type from="publication" as="Publication" />
 
-    <Args in={Traversal.Request} out={u32} />
+    <Args in={Traversal.Request} out={Traversal.Outcome} />
 
-    <Store from="publication" as="publication" />
+    <Call module="enter_loop" in={$in} />
 
-    <Call
-        fn="walk"
-        in={$in.pick([
-            "shape",
-            "layout",
-            "borrow_root"
-        ])}
-    />
+    <If
+        on={$ctx.enter_loop.paused ||
+            $ctx.enter_loop.scan.row < $ctx.enter_loop.scan.events.length}
+    >
+        <Return value={$ctx.enter_loop.outcome} />
+    </If>
 
-    <Call
-        fn="stage"
-        in={{
-            step: Publication.Step.Reserve
-        }}
-        setter={[$store.publication.effect]}
-    />
+    <If on={$ctx.enter_loop.scan.selected != $in.root}>
+        <Return
+            value={{
+                scan: {
+                    ...$ctx.enter_loop.scan,
+                    selected: $in.root
+                },
+                done: false,
+                block: 0,
+                reject: false,
+                select_block: $in.root
+            }}
+        />
+    </If>
 
-    <Call
-        fn="start_scan"
-        in={[
-            $in,
-            $ctx.walk
-        ]}
-    />
-
-    <Loop on={$in.row < $in.events.length}>
-        <Call module="step" />
-    </Loop>
-
-    <Call
-        fn="stage"
-        in={{
-            step: Publication.Step.SelectWriter,
-            block: $in.root
-        }}
-        setter={[$store.publication.effect]}
-    />
-
-    <If on={$in.implicit_return}>
+    <If on={$in.implicit_return && !$ctx.enter_loop.scan.finished_implicit}>
         <Call
             fn="../../control/write/result"
             in={{
@@ -52,15 +35,19 @@
             }}
         />
 
-        <Call
-            fn="stage"
-            in={{
-                step: Publication.Step.Publish,
+        <Return
+            value={{
+                scan: {
+                    ...$ctx.enter_loop.scan,
+                    finished_implicit: true
+                },
+                done: false,
+                block: 0,
+                reject: false,
                 write: {
                     statement: $ctx.result
                 }
             }}
-            setter={[$store.publication.effect]}
         />
     </If>
 
@@ -82,14 +69,22 @@
     />
 
     <If on={!$ctx.finish_block}>
-        <Call
-            fn="stage"
-            in={{
-                step: Publication.Step.RejectBlock
+        <Return
+            value={{
+                scan: $ctx.enter_loop.scan,
+                done: false,
+                block: 0,
+                reject: true
             }}
-            setter={[$store.publication.effect]}
         />
     </If>
 
-    <Return value={$ctx.block_id} />
+    <Return
+        value={{
+            scan: $ctx.enter_loop.scan,
+            done: true,
+            block: $ctx.block_id,
+            reject: false
+        }}
+    />
 </Module>

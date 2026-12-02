@@ -1,32 +1,30 @@
-import { smt_false } from "../../scalar/const"
+import { Phase } from "./step_model"
 
-import type { Step, Traversal } from "./model"
+import type { Table } from "../../graph/workflow/model"
+import type { Value } from "../expression/effect/model"
+import type { Returned } from "../merge/model"
+import type { State, StepIO } from "./step_model"
 
-export type Input = [Traversal, Step]
+export type Input = [State, string, string[], Table, Value?[], Returned[]]
 
-export type Output = Traversal
+export type Output = StepIO
 
 export default function (in: Input): Output {
-    const [current, next] = in
+    const [current, path, violations, table, bindings, returns] = in
 
     const next_row = current.row + 1
 
-    if (next.path == null) {
-        return {
-            ...current,
-            path: smt_false,
-            violations: next.violations,
-            row: next_row,
-            running: false,
-            unsupported: next.unsupported
-        }
-    }
-
     return {
-        ...current,
-        path: next.path,
-        violations: next.violations,
-        row: next_row,
-        running: next_row < current.end
+        state: {
+            ...current,
+            path,
+            violations,
+            table,
+            bindings,
+            returns,
+            row: next_row,
+            phase: Phase.Dispatch
+        },
+        continuing: next_row < current.end
     }
 }

@@ -1,10 +1,36 @@
 <Module>
-    <Type from="model" as="Selection" />
-    <Type from="../../object_closure/effect" as="ObjectEffect" />
+    <Type from="../model" as="Projection" />
+    <Type from="../diagnostic" as="Diagnostic" />
+    <Type from="../workflow" as="Workflow" />
+    <Type from="../../fields/workflow" as="Access" />
+    <Type from="../../object_closure/action" as="Objects" />
 
-    <Args in={Selection.Cursor} out={Selection.Cursor} />
+    <Args in={Workflow.ApplicationStepInput} out={Workflow.StepOutcome} />
 
-    <Store from="../../object_closure/object" as="object" />
+    <If on={$in.state.phase == Workflow.Phase.ApplicationUnify}>
+        <Return
+            value={{
+                done: false,
+                state: {
+                    ...$in.state,
+                    phase: Workflow.Phase.Application,
+                    pos: $in.state.pos + 1
+                },
+                outcome: {
+                    action: Objects.ObjectAction.UnifyFields,
+                    root: 0,
+                    final: false,
+                    source: $in.state.pending_source,
+                    target: $in.reply != null ? $in.reply.id ?? 0 : 0,
+                    type_id: 0,
+                    members: [],
+                    name: "",
+                    name_error: false,
+                    message: ""
+                }
+            }}
+        />
+    </If>
 
     <Call
         fn="../replay"
@@ -17,20 +43,78 @@
                 "all"
             ]),
             $in.request.field_view,
-            $in.position
+            $in.state.pos
         ]}
     />
 
     <If on={$ctx.replay.position == $in.request.count}>
-        <Call
-            fn="advance_cursor"
-            in={[
-                $in.request,
-                $ctx.replay.position
-            ]}
-        />
+        <If on={$in.request.final}>
+            <Call
+                module="../result"
+                in={{
+                    source: $in.request.names,
+                    result: $in.request.field_view.object.names,
+                    indices: $in.request.indices,
+                    all: $in.request.all,
+                    mode: $in.request.field_view.object.mode
+                }}
+            />
 
-        <Return value={$ctx.advance_cursor} />
+            <Switch on={$ctx.result}>
+                <Case value={Projection.CoverageResult.InvalidType}>
+                    <Call fn="../diagnostic" in={Diagnostic.Issue.Result} />
+
+                    <Return
+                        value={{
+                            done: false,
+                            state: $in.state,
+                            outcome: {
+                                action: Objects.ObjectAction.RejectField,
+                                root: 0,
+                                final: false,
+                                source: 0,
+                                target: 0,
+                                type_id: 0,
+                                members: [],
+                                name: "",
+                                name_error: $ctx.diagnostic.name_error,
+                                message: $ctx.diagnostic.message
+                            }
+                        }}
+                    />
+                </Case>
+
+                <Case value={Projection.CoverageResult.UnexpectedField}>
+                    <Call fn="../diagnostic" in={Diagnostic.Issue.Outside} />
+
+                    <Return
+                        value={{
+                            done: false,
+                            state: $in.state,
+                            outcome: {
+                                action: Objects.ObjectAction.RejectField,
+                                root: 0,
+                                final: false,
+                                source: 0,
+                                target: 0,
+                                type_id: 0,
+                                members: [],
+                                name: "",
+                                name_error: $ctx.diagnostic.name_error,
+                                message: $ctx.diagnostic.message
+                            }
+                        }}
+                    />
+                </Case>
+            </Switch>
+        </If>
+
+        <Return
+            value={{
+                done: true,
+                state: $in.state
+            }}
+        />
     </If>
 
     <Call
@@ -42,31 +126,53 @@
         }}
     />
 
-    <Call
-        fn="../../object_closure/stage"
-        in={{
-            object_step: ObjectEffect.Step.UnifyFields,
-            target: $ctx.target,
-            source: $ctx.replay.source
+    <If on={$ctx.target.action == Access.OutcomeAction.Return}>
+        <Return
+            value={{
+                done: false,
+                state: {
+                    ...$in.state,
+                    phase: Workflow.Phase.Application,
+                    pos: $ctx.replay.position + 1
+                },
+                outcome: {
+                    action: Objects.ObjectAction.UnifyFields,
+                    root: 0,
+                    final: false,
+                    source: $ctx.replay.source ?? 0,
+                    target: $ctx.target.value,
+                    type_id: 0,
+                    members: [],
+                    name: "",
+                    name_error: false,
+                    message: ""
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            done: false,
+            state: {
+                ...$in.state,
+                phase: Workflow.Phase.ApplicationUnify,
+                pos: $ctx.replay.position,
+                pending_source: $ctx.replay.source ?? 0
+            },
+            outcome: {
+                action: Objects.ObjectAction.ApplyFieldAccess,
+                root: 0,
+                final: false,
+                source: 0,
+                target: 0,
+                type_id: 0,
+                members: [],
+                name: "",
+                field_access: $ctx.target,
+                name_error: false,
+                message: ""
+            }
         }}
-        setter={[$store.object.effect]}
     />
-
-    <Call
-        fn="../../object_closure/stage"
-        in={{
-            object_step: ObjectEffect.Step.RefreshFields
-        }}
-        setter={[$store.object.effect]}
-    />
-
-    <Call
-        fn="advance_cursor"
-        in={[
-            $in.request,
-            $ctx.replay.position + 1
-        ]}
-    />
-
-    <Return value={$ctx.advance_cursor} />
 </Module>

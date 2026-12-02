@@ -1,11 +1,18 @@
 <Module>
     <Type from="model" as="Construction" />
 
-    <Args in={Construction.Request} out={void} />
+    <Args in={Construction.StepInput} out={Construction.StepOutcome} />
 
-    <Call fn="open_cursor" in={$in} />
+    <Call fn="start" in={$in} />
 
-    <Loop on={$in.row < $in.request.names.length}>
+    <Loop on={$in.running}>
         <Call module="advance" />
     </Loop>
+
+    <Return
+        value={$ctx.advance.omit([
+            "request",
+            "reply"
+        ])}
+    />
 </Module>

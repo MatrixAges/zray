@@ -1,14 +1,47 @@
+import type {
+    OptionalRequest,
+    State as MaterializationState
+} from "../assignment/application/materialization/model"
 import type { Request as Assignments } from "../assignment/application/round"
-import type { Request as Validation } from "../assignment/validation/model"
-import type { View } from "../bindings/workflow"
-import type { Replay as Indexes } from "../index/workflow"
+import type {
+    Cursor as MergeCursor,
+    MergeRequest
+} from "../assignment/application/workflow"
+import type { Created as CreatedClasses } from "../assignment/classes/model"
+import type { State as ClassesState } from "../assignment/classes/request"
+import type { RegisterRequest, Registered } from "../assignment/model"
+import type {
+    Request as Validation,
+    State as ValidationState
+} from "../assignment/validation/model"
+import type {
+    Diagnostic as BindingDiagnostic,
+    Unify,
+    View as BindingsView
+} from "../bindings/workflow"
+import type { State as ConstructionState } from "../construction/workflow"
+import type {
+    Replay as Indexes,
+    DefaultCandidate,
+    StepOutcome as IndexOutcome
+} from "../index/workflow"
 import type { View as NonNull } from "../non_null/model"
+import type { ObjectOutcome, StepReply as ObjectsReply } from "../object_closure/action"
 import type { View as Objects } from "../object_closure/replay"
+import type { LengthOutcome } from "../projections/application"
 import type { Replay as Lengths } from "../projections/model"
-import type { Replay as Sequences } from "../sequences/workflow"
+import type { Diagnostic as SiteDiagnostic } from "../projections/site"
+import type { Outcome as ResolveOutcome } from "../resolve/model"
+import type { State as SelectionState } from "../selection/workflow"
+import type {
+    DefaultSite,
+    Replay as Sequences,
+    StepOutcome as SequenceOutcome
+} from "../sequences/workflow"
 
 export type Request = {
-    bindings: View,
+    revision: u64,
+    bindings: BindingsView,
     non_null: NonNull,
     lengths: Lengths,
     indexes: Indexes,
@@ -18,7 +51,114 @@ export type Request = {
     validation: Validation
 }
 
-export type Round = {
+export enum Stage {
+    Propagate,
+    Defaults,
+    Finalize
+}
+
+export enum Phase {
+    PropagateBindingsValidate,
+    PropagateBindings,
+    PropagateNonNull,
+    PropagateSequences,
+    PropagateConstruction,
+    PropagateSelection,
+    PropagateLengths,
+    PropagateIndexes,
+    InferDefaultsCreate,
+    InferDefaultsPropagate,
+    InferDefaultsSequences,
+    InferDefaultsMaterialize,
+    InferDefaultsIndexes,
+    FinalizeNonNull,
+    FinalizeSelection,
+    FinalizeConstruction,
+    FinalizeLengths,
+    FinalizeBindings,
+    FinalizeValidation,
+    Done
+}
+
+export type Cursor = {
+    phase: Phase,
+    revision: u64,
+    next: u64,
+    construction?: ConstructionState,
+    selection?: SelectionState,
+    classes_state?: ClassesState,
+    classes?: CreatedClasses,
+    merge?: MergeCursor,
+    materialization?: MaterializationState,
+    validation?: ValidationState
+}
+
+export enum Action {
+    Step,
+    Done,
+    UnifyBinding,
+    RejectBinding,
+    NonNull,
+    ExpectSequence,
+    Objects,
+    ApplyLength,
+    Index,
+    AssignmentDepth,
+    RegisterPayload,
+    MergeClass,
+    RequireSequenceList,
+    MaterializeOptional,
+    DefaultIndex,
+    Resolve,
+    RejectDiagnostic
+}
+
+export type NonNullAction = {
+    infer: bool,
+    register: bool,
+    row: u64,
+    left: u32,
+    right: u32
+}
+
+export type Reply = {
+    objects?: ObjectsReply,
+    registered?: Registered
+}
+
+export type StepRequest = {
     request: Request,
-    restart: bool
+    cursor?: Cursor,
+    reply?: Reply
+}
+
+export type StepOutcome = {
+    running: bool,
+    action: Action,
+    cursor: Cursor,
+    unify?: Unify,
+    binding_diagnostic?: BindingDiagnostic,
+    non_null?: NonNullAction,
+    sequence?: SequenceOutcome,
+    objects?: ObjectOutcome,
+    length?: LengthOutcome,
+    index?: IndexOutcome,
+    node?: u32,
+    register?: RegisterRequest,
+    merge_class?: MergeRequest,
+    site_value?: DefaultSite,
+    optional?: OptionalRequest,
+    default_index?: DefaultCandidate,
+    resolve?: ResolveOutcome,
+    diagnostic?: SiteDiagnostic
+}
+
+export type LoopState = {
+    request: Request,
+    reply?: Reply,
+    outcome: StepOutcome
+}
+
+export type DefaultApplyState = LoopState & {
+    classes: CreatedClasses
 }

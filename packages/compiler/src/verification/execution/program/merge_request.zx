@@ -1,16 +1,18 @@
+import type { Table } from "../../graph/workflow/model"
 import type { Input as Request, Returned } from "../merge/model"
 import type { Entry } from "./model"
 
 export type Input = {
     entry: Entry,
     violations: string[],
-    returns: Returned[]
+    returns: Returned[],
+    definitions: Table
 }
 
 export type Output = Request?
 
 export default function (in: Input): Output {
-    const { entry, violations, returns } = in
+    const { entry, violations, returns, definitions } = in
 
     if (returns.length == 0) {
         return null
@@ -26,6 +28,7 @@ export default function (in: Input): Output {
         check_paths: true,
         file: entry.file,
         start: 0,
-        end: 0
+        end: 0,
+        definitions
     }
 }

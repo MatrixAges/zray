@@ -1,21 +1,26 @@
 <Module>
     <Type from="../round" as="Assignments" />
     <Type from="../../depth/model" as="Depth" />
-    <Type from="../../../solve/replay_effect" as="Effect" />
+    <Type from="model" as="Materialization" />
 
-    <Args in={Assignments.Execution} out={Assignments.Update} />
-
-    <Store from="../../../solve/replay" as="replay" />
-
-    <Call
-        fn="../../../solve/stage_replay"
-        in={{
-            step: Effect.Step.ReadRevision
+    <Args
+        in={Assignments.Execution & {
+            state?: Materialization.State
         }}
-        setter={[$store.replay.effect]}
+        out={Materialization.StepOutcome}
     />
 
-    <Call fn="../../../solve/read_revision" in={$store.replay.effect} />
+    <If on={$in.state != null}>
+        <Call
+            module="advance"
+            in={{
+                ...$in,
+                state: $in.state
+            }}
+        />
+
+        <Return value={$ctx.advance} />
+    </If>
 
     <Call
         module="../../depth/solve"
@@ -43,7 +48,7 @@
 
         <Return
             value={{
-                changed: false,
+                done: true,
                 diagnostic: $ctx.reject
             }}
         />
@@ -60,22 +65,16 @@
     />
 
     <Call
-        module="run"
+        module="advance"
         in={{
-            view: $in.view,
-            views: {
-                nodes: $in.nodes,
+            ...$in,
+            state: {
                 depths: $ctx.solve.depths,
                 deferred: $ctx.deferred,
-                classes: $in.classes
+                next: 0
             }
         }}
     />
 
-    <Return
-        value={{
-            changed: $ctx.run != $ctx.read_revision,
-            diagnostic: null
-        }}
-    />
+    <Return value={$ctx.advance} />
 </Module>

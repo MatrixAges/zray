@@ -55,10 +55,16 @@ export type Definition = Identity & CommitResult & {
     width: u16
 }
 
+export type Request = Input & {
+    table: Table
+}
+
 export type Output = {
     name?: string,
     definition?: Definition,
     failure?: DefinitionFailure
 }
 
-export type Result = Output.Pick("name", "failure")
+export type Result = Output.Pick("name", "failure") & {
+    table: Table
+}

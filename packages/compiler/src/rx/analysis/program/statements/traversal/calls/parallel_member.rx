@@ -1,31 +1,14 @@
 <Module>
-    <Type from="../workflow" as="Traversal" />
+    <Type from="model" as="Calls" />
     <Type from="../../../control/write/parallel_member" as="Member" />
-    <Type from="../publication" as="Publication" />
 
-    <Args in={Traversal.CallMember} out={Member.Row} />
-
-    <Store from="../publication" as="publication" />
-
-    <Task name="register_body_call_result" out={$ctx.read_optional_id}>
-        <Call
-            fn="../stage"
-            in={{
-                step: Publication.Step.RegisterResult,
-                value: $in.value,
-                parallel: true
-            }}
-            setter={[$store.publication.effect]}
-        />
-
-        <Call fn="../read_optional_id" in={$store.publication.effect} />
-    </Task>
+    <Args in={Calls.ParallelMember} out={Member.Row} />
 
     <Return
         value={{
             position: $in.position,
-            symbol: $ctx.task.register_body_call_result,
-            value: $in.value
+            symbol: $in.published.symbol,
+            value: $in.published.value
         }}
     />
 </Module>

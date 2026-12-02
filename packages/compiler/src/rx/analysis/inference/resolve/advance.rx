@@ -1,28 +1,23 @@
 <Module>
     <Type from="model" as="Resolve" />
-    <Type from="effect" as="Resolution" />
 
-    <Args in={Resolve.Request} out={Resolve.Request} />
-
-    <Store from="resolution" as="resolution" />
+    <Args in={Resolve.Request} out={Resolve.Outcome} />
 
     <Call fn="walk" in={$in} />
 
     <If on={$ctx.walk.route == Resolve.Route.Complete}>
-        <Return value={$ctx.walk} />
+        <Return
+            value={{
+                kind: Resolve.StepKind.Complete,
+                state: $ctx.walk.omit(["resolver"]),
+                node: 0,
+                type_id: $ctx.walk.completed,
+                object: false
+            }}
+        />
     </If>
 
     <If on={$ctx.walk.route == Resolve.Route.Record}>
-        <Call
-            fn="stage"
-            in={{
-                resolve_step: Resolution.Step.Record,
-                node: $ctx.walk.node,
-                type_id: $ctx.walk.completed ?? 0
-            }}
-            setter={[$store.resolution.effect]}
-        />
-
         <Call
             fn="resume"
             in={[
@@ -31,28 +26,38 @@
             ]}
         />
 
-        <Return value={$ctx.resume} />
+        <Return
+            value={{
+                kind: Resolve.StepKind.Record,
+                state: $ctx.resume.omit(["resolver"]),
+                node: $ctx.walk.node,
+                type_id: $ctx.walk.completed ?? 0,
+                object: false
+            }}
+        />
     </If>
 
-    <Call module="construct" in={$ctx.walk} />
+    <Call fn="diagnostic" in={$ctx.walk.route} />
 
-    <Call
-        fn="stage"
-        in={{
-            resolve_step: Resolution.Step.Record,
+    <If on={$ctx.diagnostic != null}>
+        <Return
+            value={{
+                kind: Resolve.StepKind.Reject,
+                state: $ctx.walk.omit(["resolver"]),
+                node: $ctx.walk.node,
+                object: false,
+                code: $ctx.diagnostic.code,
+                message: $ctx.diagnostic.message
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            kind: Resolve.StepKind.Prepare,
+            state: $ctx.walk.omit(["resolver"]),
             node: $ctx.walk.node,
-            type_id: $ctx.construct
+            object: $ctx.walk.route == Resolve.Route.Object
         }}
-        setter={[$store.resolution.effect]}
     />
-
-    <Call
-        fn="resume"
-        in={[
-            $ctx.walk,
-            $ctx.construct
-        ]}
-    />
-
-    <Return value={$ctx.resume} />
 </Module>

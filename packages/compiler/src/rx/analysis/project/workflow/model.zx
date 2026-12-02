@@ -1,5 +1,18 @@
 import type { ReadColumn } from "memory"
-import type { Request as Constraints } from "./solve/model"
+import type {
+    StepOutcome as SolveOutcome,
+    StepRequest as SolveRequest
+} from "../../inference/solve/model"
+import type {
+    StepOutcome as CollectionOutcome,
+    StepRequest as CollectionRequest
+} from "../constraints/collection/model"
+import type { Batch, Request as PortsRequest } from "../constraints/ports/model"
+import type { Input as LookupInput } from "../entry/lookup"
+import type {
+    StepOutcome as SignaturesOutcome,
+    StepRequest as SignaturesRequest
+} from "../signatures/model"
 
 export enum Reuse {
     Fresh,
@@ -14,8 +27,23 @@ export type History = {
 }
 
 export type Request = {
-    history: History,
-    entry: string,
-    shortcuts: ReadColumn,
-    constraints: Constraints
+    history?: History,
+    entry?: string,
+    lookup?: LookupInput,
+    shortcuts?: ReadColumn,
+    ports?: PortsRequest,
+    collection?: CollectionRequest,
+    solve?: SolveRequest,
+    signatures?: SignaturesRequest
+}
+
+export type Outcome = {
+    reuse: Reuse,
+    zx_entry: bool,
+    entry_row?: u64,
+    shortcuts: u64[],
+    batches: Batch[],
+    collection?: CollectionOutcome,
+    solve?: SolveOutcome,
+    signatures?: SignaturesOutcome
 }

@@ -6,16 +6,12 @@ import findAttribute from "../../../../schema/tree/attribute_row"
 import selectName from "../../../result_name/select"
 import resultPath from "./previous_path"
 
-import type { Layout } from "../../../../syntax/tree/layout"
-import type { Effect } from "./effect"
-import type { Previous } from "./model"
-
-export type Input = [Previous, Layout, Effect]
+import type { PreviousCall as Input } from "./model"
 
 export type Output = string?
 
 export default function (in: Input): Output {
-    const [source, layout, reply] = in
+    const { previous: source, layout, previous_attribute: attribute, port_type } = in
 
     const task = source.task
 
@@ -44,9 +40,7 @@ export default function (in: Input): Output {
         return null
     }
 
-    const attribute = reply.previous_attribute
-
-    if (source.call == null || reply.port_type == scalar_void) {
+    if (source.call == null || port_type == scalar_void) {
         return null
     }
 

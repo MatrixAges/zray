@@ -1,0 +1,212 @@
+<Module>
+    <Type from="model" as="Solve" />
+
+    <Args in={Solve.DefaultApplyState} out={Solve.StepOutcome} />
+
+    <If on={$in.outcome.cursor.phase == Solve.Phase.InferDefaultsPropagate}>
+        <If on={$in.outcome.cursor.merge != null}>
+            <Call
+                module="../assignment/application/merge_next"
+                in={{
+                    request: {
+                        view: $in.request.assignments.view,
+                        classes: $in.classes.pick([
+                            "groups",
+                            "representatives"
+                        ])
+                    },
+                    cursor: $in.outcome.cursor.merge,
+                    registered: $in.reply != null ? $in.reply.registered : null
+                }}
+            />
+
+            <If on={$ctx.merge_next.depth_node != null}>
+                <Return
+                    value={{
+                        running: false,
+                        action: Solve.Action.AssignmentDepth,
+                        cursor: $in.outcome.cursor,
+                        node: $ctx.merge_next.depth_node
+                    }}
+                />
+            </If>
+
+            <If on={$ctx.merge_next.register != null}>
+                <Return
+                    value={{
+                        running: false,
+                        action: Solve.Action.RegisterPayload,
+                        cursor: {
+                            ...$in.outcome.cursor,
+                            merge: $ctx.merge_next.cursor
+                        },
+                        register: $ctx.merge_next.register
+                    }}
+                />
+            </If>
+
+            <If on={$ctx.merge_next.merge != null}>
+                <Return
+                    value={{
+                        running: false,
+                        action: Solve.Action.MergeClass,
+                        cursor: {
+                            ...$in.outcome.cursor,
+                            merge: $ctx.merge_next.cursor
+                        },
+                        merge_class: $ctx.merge_next.merge
+                    }}
+                />
+            </If>
+
+            <If on={$in.request.revision != $in.outcome.cursor.revision}>
+                <Return
+                    value={{
+                        running: true,
+                        action: Solve.Action.Step,
+                        cursor: {
+                            ...$in.outcome.cursor,
+                            phase: Solve.Phase.PropagateBindingsValidate,
+                            revision: $in.request.revision,
+                            next: 0
+                        }
+                    }}
+                />
+            </If>
+        </If>
+
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.InferDefaultsSequences
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.outcome.cursor.phase == Solve.Phase.InferDefaultsSequences}>
+        <Call
+            module="../sequences/defaults/run"
+            in={{
+                ...$in.request.assignments,
+                payloads: $in.classes.pick([
+                    "initial",
+                    "registered"
+                ]),
+                classes: $in.classes.pick([
+                    "groups",
+                    "representatives"
+                ])
+            }}
+        />
+
+        <If on={$ctx.run.diagnostic != null}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.RejectDiagnostic,
+                    cursor: $in.outcome.cursor,
+                    diagnostic: $ctx.run.diagnostic
+                }}
+            />
+        </If>
+
+        <If on={$ctx.run.require_list != null}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.RequireSequenceList,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        phase: Solve.Phase.PropagateBindingsValidate,
+                        revision: $in.request.revision,
+                        next: 0
+                    },
+                    site_value: $ctx.run.require_list
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.InferDefaultsMaterialize,
+                    materialization: null
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        module="../assignment/application/materialization/materialize"
+        in={{
+            ...$in.request.assignments,
+            payloads: $in.classes.pick([
+                "initial",
+                "registered"
+            ]),
+            classes: $in.classes.pick([
+                "groups",
+                "representatives"
+            ]),
+            state: $in.outcome.cursor.materialization
+        }}
+    />
+
+    <If on={$ctx.materialize.diagnostic != null}>
+        <Return
+            value={{
+                running: false,
+                action: Solve.Action.RejectDiagnostic,
+                cursor: $in.outcome.cursor,
+                diagnostic: $ctx.materialize.diagnostic
+            }}
+        />
+    </If>
+
+    <If on={$ctx.materialize.optional != null}>
+        <Return
+            value={{
+                running: false,
+                action: Solve.Action.MaterializeOptional,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    materialization: $ctx.materialize.state
+                },
+                optional: $ctx.materialize.optional
+            }}
+        />
+    </If>
+
+    <If on={$in.request.revision != $in.outcome.cursor.revision}>
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.PropagateBindingsValidate,
+                    revision: $in.request.revision,
+                    next: 0
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            running: true,
+            action: Solve.Action.Step,
+            cursor: {
+                ...$in.outcome.cursor,
+                phase: Solve.Phase.InferDefaultsIndexes
+            }
+        }}
+    />
+</Module>

@@ -1,19 +1,42 @@
 <Module>
+    <Type from="effect" as="Effect" />
+    <Type from="model" as="Model" />
     <Type from="operation" as="Operation" />
+    <Type from="workflow" as="Workflow" />
 
-    <Args in={void} out={bool} />
-
-    <Store from="operations" as="operations" />
-
-    <Call
-        fn="stage"
-        in={{
-            step: Operation.Step.CheckSelection
-        }}
-        setter={[$store.operations.effect]}
+    <Args
+        in={[
+            Effect.Input,
+            Workflow.Walk,
+            Model.Batch,
+            Operation.Pending?,
+            Operation.Reply?
+        ]}
+        out={Workflow.Outcome}
     />
 
-    <Call fn="read_selection" in={$store.operations.effect} />
+    <If on={$in[0].returns != null}>
+        <Call
+            fn="move"
+            in={[
+                $in[1],
+                $in[2],
+                $in[0].cursor.first
+            ]}
+        />
+
+        <Call fn="base" />
+
+        <Return
+            value={{
+                ...$ctx.base,
+                refresh: true,
+                pop: true
+            }}
+        />
+    </If>
+
+    <Call fn="cases/read_selection" in={$in[4]} />
 
     <If on={$ctx.read_selection != null}>
         <Call fn="../../../selection/domain" in={$ctx.read_selection} />
@@ -29,37 +52,172 @@
                 }}
             />
 
-            <If on={$ctx.diagnostic != null}>
-                <Call
-                    fn="stage"
-                    in={$ctx.diagnostic}
-                    setter={[$store.operations.effect]}
-                />
-            </If>
+            <Call fn="base" in={$in[1]} />
 
-            <Return value={false} />
+            <Return
+                value={{
+                    ...$ctx.base,
+                    running: false,
+                    reject_selection: $ctx.diagnostic
+                }}
+            />
         </If>
 
         <Call fn="../../../selection/scan_start" in={$ctx.read_selection.case_count} />
 
-        <Loop on={$in.failure.index == null && $in.labels.length < $in.count}>
-            <Call module="cases/scan_labels" />
-        </Loop>
+        <If on={$ctx.scan_start.labels.length < $ctx.scan_start.count}>
+            <Call fn="base" in={$in[1]} />
+
+            <Return
+                value={{
+                    ...$ctx.base,
+                    pending: {
+                        kind: Operation.PendingKind.CloseSelection,
+                        batch: $in[2],
+                        call_row: 0,
+                        selection_domain: $ctx.domain,
+                        selection_scan: $ctx.scan_start
+                    },
+                    read_selection_label: 0
+                }}
+            />
+        </If>
+
+        <Call
+            fn="publish_step"
+            in={[
+                $in[0].cursor.destination,
+                Operation.FlowKind.Selection,
+                $in[0].cursor.target_first,
+                $ctx.domain.exhaustive,
+                null,
+                $in[0].cursor.target_count
+            ]}
+        />
+
+        <Call
+            fn="move"
+            in={[
+                $in[1],
+                $in[2],
+                $in[0].cursor.first
+            ]}
+        />
+
+        <Call fn="base" />
+
+        <Return
+            value={{
+                ...$ctx.base,
+                refresh: true,
+                pop: true,
+                write: $ctx.publish_step
+            }}
+        />
+    </If>
+
+    <Call
+        fn="cases/read_scan"
+        in={[
+            $in[3],
+            $in[4]
+        ]}
+    />
+
+    <If on={$ctx.read_scan != null}>
+        <Call
+            fn="../../../selection/scan"
+            in={[
+                $ctx.read_scan.scan,
+                $ctx.read_scan.label
+            ]}
+        />
+
+        <If
+            on={$ctx.scan.failure.index == null &&
+                $ctx.scan.labels.length < $ctx.scan.count}
+        >
+            <Call fn="base" in={$in[1]} />
+
+            <Return
+                value={{
+                    ...$ctx.base,
+                    pending: {
+                        kind: Operation.PendingKind.CloseSelection,
+                        batch: $in[2],
+                        call_row: 0,
+                        selection_domain: $ctx.read_scan.domain,
+                        selection_scan: $ctx.scan
+                    },
+                    read_selection_label: $ctx.scan.labels.length
+                }}
+            />
+        </If>
 
         <Call
             fn="cases/diagnostic"
             in={{
-                coverage: $ctx.domain,
-                failure: $ctx.scan_labels.failure
+                coverage: $ctx.read_scan.domain,
+                failure: $ctx.scan.failure
             }}
         />
 
         <If on={$ctx.diagnostic != null}>
-            <Call fn="stage" in={$ctx.diagnostic} setter={[$store.operations.effect]} />
+            <Call fn="base" in={$in[1]} />
+
+            <Return
+                value={{
+                    ...$ctx.base,
+                    running: false,
+                    reject_selection: $ctx.diagnostic
+                }}
+            />
         </If>
 
-        <Return value={$ctx.domain.exhaustive || $ctx.scan_labels.has_default} />
+        <Call
+            fn="publish_step"
+            in={[
+                $in[0].cursor.destination,
+                Operation.FlowKind.Selection,
+                $in[0].cursor.target_first,
+                $ctx.read_scan.domain.exhaustive || $ctx.scan.has_default,
+                null,
+                $in[0].cursor.target_count
+            ]}
+        />
+
+        <Call
+            fn="move"
+            in={[
+                $in[1],
+                $in[2],
+                $in[0].cursor.first
+            ]}
+        />
+
+        <Call fn="base" />
+
+        <Return
+            value={{
+                ...$ctx.base,
+                refresh: true,
+                pop: true,
+                write: $ctx.publish_step
+            }}
+        />
     </If>
 
-    <Return value={false} />
+    <Call fn="base" in={$in[1]} />
+
+    <Return
+        value={{
+            ...$ctx.base,
+            pending: {
+                kind: Operation.PendingKind.CloseSelection,
+                batch: $in[2],
+                call_row: 0
+            },
+            check_selection: true
+        }}
+    />
 </Module>

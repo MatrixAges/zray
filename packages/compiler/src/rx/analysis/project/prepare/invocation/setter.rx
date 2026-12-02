@@ -1,0 +1,19 @@
+<Module>
+    <Type from="model" as="Invocation" />
+
+    <Args in={Invocation.Check} out={Invocation.SetterResult?} />
+
+    <If on={$in.setter != null}>
+        <Call
+            fn="../../../store/access/setter"
+            in={{
+                expression: $in.setter,
+                scope: $in.store_scope
+            }}
+        />
+
+        <Return value={$ctx.setter} />
+    </If>
+
+    <Return value={null} />
+</Module>

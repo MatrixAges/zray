@@ -5,20 +5,16 @@ import type { Walk } from "./workflow"
 
 export type Input = [Walk, Batch, u64]
 
-export type Output = void
+export type Output = Walk
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
     const [walk, step, child] = in
     const { frames } = walk
 
     if (step.pop) {
-        $store.operations.walk = {
+        return {
             frames: frames.pop()[0]
         }
-
-        return
     }
 
     const last = frames.length - 1
@@ -33,7 +29,7 @@ export default function (in: Input, {
         _ => advanced
     }
 
-    $store.operations.walk = {
+    return {
         frames: next
     }
 }

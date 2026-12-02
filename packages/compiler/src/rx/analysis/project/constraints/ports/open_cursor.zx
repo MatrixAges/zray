@@ -1,9 +1,12 @@
-import type { Cursor as Output, Request as Input } from "./model"
+import type { Request as Input, RunState as Output } from "./model"
 
 export default function (in: Input): Output {
     return {
-        request: in,
-        start: 0,
-        row: 0
+        cursor: {
+            request: in,
+            start: 0,
+            row: 0
+        },
+        batches: []
     }
 }

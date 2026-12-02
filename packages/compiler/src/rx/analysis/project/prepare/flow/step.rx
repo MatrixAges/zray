@@ -1,14 +1,14 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.Cursor} out={Flow.Cursor} />
+    <Args in={Flow.VisitState} out={Flow.VisitState} />
 
     <Call
         module="next"
         in={[
-            $in.body,
-            $in.cursors,
-            $in.remaining
+            $in.cursor.body,
+            $in.cursor.cursors,
+            $in.cursor.remaining
         ]}
     />
 
@@ -16,29 +16,25 @@
         <Call
             fn="advance"
             in={[
-                $in,
+                $in.cursor,
                 $ctx.next
             ]}
         />
 
-        <Return value={$ctx.advance} />
+        <Return
+            value={{
+                cursor: $ctx.advance
+            }}
+        />
     </If>
 
     <Call
         module="apply"
         in={[
-            $in,
+            $in.cursor,
             $ctx.next
         ]}
     />
 
-    <Call
-        fn="advance"
-        in={[
-            $ctx.apply,
-            $ctx.next
-        ]}
-    />
-
-    <Return value={$ctx.advance} />
+    <Return value={$ctx.apply} />
 </Module>

@@ -1,13 +1,81 @@
 <Module>
-    <Type from="workflow" as="Bindings" />
+    <Type from="model" as="Bindings" />
+    <Type from="workflow" as="Workflow" />
 
-    <Args in={Bindings.Replay} out={Bindings.Diagnostic?} />
+    <Args in={Workflow.StepInput} out={Workflow.StepOutcome} />
 
-    <Call fn="open_cursor" in={$in} />
+    <If on={$in.view.values.length == 0 && $in.view.collisions.left.length == 0}>
+        <Return
+            value={{
+                done: true,
+                next_start: $in.start
+            }}
+        />
+    </If>
 
-    <Loop on={$in.running}>
-        <Call module="advance" />
-    </Loop>
+    <Call fn="propagation_input" in={$in} />
 
-    <Return value={$ctx.advance.diagnostic} />
+    <Call module="propagate" />
+
+    <Switch on={$ctx.propagate.action}>
+        <Case value={Bindings.Action.Unify}>
+            <Return
+                value={{
+                    done: false,
+                    next_start: $ctx.propagate.row + 1,
+                    unify: {
+                        row: $ctx.propagate.row,
+                        right: $ctx.propagate.value
+                    }
+                }}
+            />
+        </Case>
+
+        <Case value={Bindings.Action.Conflict}>
+            <Call
+                fn="diagnostic"
+                in={[
+                    Workflow.DiagnosticSource.Collision,
+                    $ctx.propagate.row,
+                    $in.view.collisions.messages[$ctx.propagate.row]
+                ]}
+            />
+
+            <Return
+                value={{
+                    done: true,
+                    next_start: $ctx.propagate.row,
+                    diagnostic: $ctx.diagnostic
+                }}
+            />
+        </Case>
+
+        <Case value={Bindings.Action.Missing}>
+            <Call
+                fn="diagnostic"
+                in={[
+                    Workflow.DiagnosticSource.Lookup,
+                    $ctx.propagate.row,
+                    null
+                ]}
+            />
+
+            <Return
+                value={{
+                    done: true,
+                    next_start: $ctx.propagate.row,
+                    diagnostic: $ctx.diagnostic
+                }}
+            />
+        </Case>
+
+        <Default>
+            <Return
+                value={{
+                    done: true,
+                    next_start: $in.view.values.length
+                }}
+            />
+        </Default>
+    </Switch>
 </Module>

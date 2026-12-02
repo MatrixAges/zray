@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("../types.zig");
 const Fields = Graph.FieldAccess;
-const RowMemory = Graph.ScopedBuffer(std.heap.page_size_min);
 const Solve = @import("../../project/constraints.zig").Solver.Solve;
 const Self = @This();
 pub const View = std.meta.Child(@FieldType(Solve, "objects"));
@@ -12,26 +11,35 @@ const Constructions = std.meta.Child(@FieldType(View, "constructions"));
 const Selections = std.meta.Child(@FieldType(View, "selections"));
 const Columns = std.meta.Child(@FieldType(Constructions, "columns"));
 const Context = std.meta.Child(@FieldType(View, "readiness"));
+const Cache = std.meta.Child(@FieldType(Context, "cache"));
+const SequenceProjection = @import("../sequences.zig").Projection;
+
+const empty_cache: Cache = .{
+    .revision = 0,
+    .index = &.{ &.{}, &.{} },
+    .edges = &.{ &.{}, &.{}, &.{}, &.{} },
+    .marks = &.{ &.{}, &.{}, &.{} },
+};
 
 graph: *Graph = undefined,
-scope: *zx.memory.ArenaScope = undefined,
-memory: RowMemory = .{},
 view: View = undefined,
 columns: Columns = undefined,
 type_rows: std.meta.Child(@FieldType(Columns, "types")) = undefined,
 constructions: Constructions = undefined,
 selections: Selections = undefined,
 closure: *std.heap.ArenaAllocator = undefined,
+cache: Cache = empty_cache,
 context: Context = undefined,
 fields: Fields.Replay = undefined,
 constructed: Construction.Frame = undefined,
+constructed_open: bool = false,
 construction: ConstructionRow = undefined,
 selection: SelectionRow = undefined,
 source: std.meta.Child(@FieldType(SelectionRow, "source")) = undefined,
-pub fn bind(self: *Self, graph: *Graph, closure: *std.heap.ArenaAllocator, scope: *zx.memory.ArenaScope) void {
+pub fn bind(self: *Self, graph: *Graph, closure: *std.heap.ArenaAllocator, _: *zx.memory.ArenaScope) void {
     self.graph = graph;
-    self.scope = scope;
     self.closure = closure;
+    self.constructed_open = false;
 
     const objects = graph.pending.constructions.slice();
     const selections = graph.pending.selections.slice();
@@ -85,24 +93,75 @@ fn refresh(self: *Self) void {
         .revision = self.graph.object_revision,
         .constructions = self.graph.pending.constructions.len,
         .selections = self.graph.pending.selections.len,
+        .cache = &self.cache,
     };
+
+    if (self.constructed_open) {
+        self.constructed.parts.shapes = self.columns.kinds;
+        self.constructed.scan.parents = self.constructions.parents;
+    }
 
     self.selections.kinds = self.context.kinds;
     self.selections.revision = self.context.revision;
 }
 
-pub fn commit(self: *Self, effect: anytype, reply: anytype) zx.Error!void {
-    switch (effect.object_step) {
-        .UpdateReadiness => try self.updateReadiness(effect, reply),
-        .OpenConstruction => Construction.openRow(self, effect.row.?, effect.root.?, effect.final.?),
-        .OpenSelection => self.openSelection(effect.row.?, effect.root.?),
-        .FinishRow => {
-            self.memory.close(self.scope);
-            self.refresh();
+fn sync(self: *Self) void {
+    self.refresh();
+    self.fields.refresh();
+}
+
+pub const OutcomeReply = struct { ready: ?bool = null, id: ?u32 = null };
+
+pub fn applyOutcome(self: *Self, outcome: anytype) zx.Error!OutcomeReply {
+    const graph = self.graph;
+    var reply: OutcomeReply = .{};
+
+    switch (outcome.action) {
+        .Done => return .{},
+        .UpdateReadiness => return .{ .ready = try self.updateReadiness(outcome.update.?) },
+        .OpenConstruction => {
+            Construction.openRow(self, outcome.row.?, outcome.root, outcome.final);
+
+            self.constructed_open = true;
         },
-        .BindSpread, .RegisterSource, .DescribeTarget, .InferField, .RejectConstruction => try Construction.apply(&self.constructed, effect, reply),
-        else => try Fields.applyReplay(&self.fields, effect, reply),
+        .OpenSelection => {
+            self.openSelection(outcome.row.?, outcome.root);
+
+            self.constructed_open = false;
+        },
+        .FinishRow => {
+            self.constructed_open = false;
+
+            self.refresh();
+
+            return .{};
+        },
+        .BindSpread => {
+            Construction.bindObjectSpreadFields(&self.constructed, outcome.root);
+
+            return .{};
+        },
+        .RegisterSource => reply.id = try Construction.registerConstructedSource(&self.constructed, outcome.row.?, outcome.type_id),
+        .DescribeTarget => {
+            Construction.describeConstructedTarget(&self.constructed, outcome.target);
+
+            return .{};
+        },
+        .ExpectField => try graph.expect(@fromBackingInt(outcome.source), @fromBackingInt(outcome.target), self.fields.span),
+        .InferField => try Construction.inferConstructedField(&self.constructed, outcome.row.?, outcome.name, outcome.target),
+        .RegisterFields => if (outcome.members.len != 0) {
+            _ = try graph.registerKnown(outcome.members, null, self.fields.span);
+        },
+        .UnifyFields => try graph.unify(@fromBackingInt(outcome.target), @fromBackingInt(outcome.source), self.fields.span),
+        .ApplyFieldAccess => reply.id = @backingInt(try Fields.applyOutcome(&self.fields.access, outcome.field_access.?)),
+        .RejectConstruction => try Construction.reportObjectConstruction(&self.constructed, outcome.row, outcome.message),
+        .RejectField => return graph.reporter.fail(if (outcome.name_error) .name else .type_mismatch, self.fields.span, outcome.message),
+        .RejectSelection => return SequenceProjection.rejectDiagnostic(graph, outcome.diagnostic.?),
     }
+
+    self.sync();
+
+    return reply;
 }
 
 fn openSelection(frame: *Self, row: u64, root: u32) void {
@@ -110,7 +169,6 @@ fn openSelection(frame: *Self, row: u64, root: u32) void {
     const selection = graph.pending.selections.get(@intCast(row));
     const source = Fields.View.describe(graph, @fromBackingInt(root), null);
 
-    _ = frame.memory.open(frame.scope, graph.scratch);
     frame.fields = .{ .graph = graph, .result = selection.result, .span = selection.span };
     frame.source = .{ .names = source.names, .values = source.values };
 
@@ -153,8 +211,6 @@ pub const Construction = struct {
         const columns = replay.constructions.columns;
         const frame = &replay.constructed;
 
-        _ = replay.memory.open(replay.scope, graph.scratch);
-
         frame.* = .{ .graph = graph, .object = object, .parts = .{
             .explicit = parts.items(.name)[first..][0..count],
             .explicit_values = @ptrCast(parts.items(.value)[first..][0..count]),
@@ -188,28 +244,17 @@ pub const Construction = struct {
         };
     }
 
-    pub fn apply(frame: *Frame, effect: anytype, reply: anytype) zx.Error!void {
-        switch (effect.object_step) {
-            .BindSpread => bindObjectSpreadFields(frame, effect.root.?),
-            .RegisterSource => reply.id = try registerConstructedSource(frame, effect.row.?, effect.type_id.?),
-            .DescribeTarget => describeConstructedTarget(frame, effect.target.?),
-            .InferField => try inferConstructedField(frame, effect.row.?, effect.name.?, effect.target.?),
-            .RejectConstruction => return reportObjectConstruction(frame, effect.row, effect.message.?),
-            else => unreachable,
-        }
-    }
-
-    fn bindObjectSpreadFields(frame: *Frame, root: u32) void {
+    pub fn bindObjectSpreadFields(frame: *Frame, root: u32) void {
         const source = FieldView.describe(frame.graph, @fromBackingInt(root), null);
 
         frame.members = .{ .names = source.names, .values = source.values };
     }
-    fn registerConstructedSource(frame: *Frame, index: u64, type_id: u32) zx.Error!u32 {
+    pub fn registerConstructedSource(frame: *Frame, index: u64, type_id: u32) zx.Error!u32 {
         const part = frame.object.part(frame.graph, @intCast(index));
 
         return @backingInt(try frame.graph.known(@fromBackingInt(type_id), part.span));
     }
-    fn describeConstructedTarget(frame: *Frame, target: u32) void {
+    pub fn describeConstructedTarget(frame: *Frame, target: u32) void {
         const shape = FieldView.describe(frame.graph, frame.graph.root(@fromBackingInt(target)), null);
 
         frame.shape = .{
@@ -218,28 +263,28 @@ pub const Construction = struct {
             .restricted = shape.restricted,
         };
     }
-    fn inferConstructedField(frame: *Frame, index: u64, name: []const u8, target: u32) zx.Error!void {
+    pub fn inferConstructedField(frame: *Frame, index: u64, name: []const u8, target: u32) zx.Error!void {
         const part = frame.object.part(frame.graph, @intCast(index));
         const value = try frame.graph.field(part.value, name, frame.object.span);
 
         try frame.graph.expect(value, @fromBackingInt(target), frame.object.span);
     }
-    fn reportObjectConstruction(frame: *Frame, index: ?u64, message: []const u8) zx.Error!void {
+    pub fn reportObjectConstruction(frame: *Frame, index: ?u64, message: []const u8) zx.Error!void {
         const span = if (index) |row| frame.object.part(frame.graph, @intCast(row)).span else frame.object.span;
 
         return frame.graph.reporter.fail(.type_mismatch, span, message);
     }
 };
 
-fn updateReadiness(self: *Self, effect: anytype, reply: anytype) std.mem.Allocator.Error!void {
+fn updateReadiness(self: *Self, request: anytype) std.mem.Allocator.Error!bool {
     const update = @import("generated_rx_update_object_readiness");
     const Update = std.meta.Child(update.Input);
     const Layout = std.meta.Child(@FieldType(Update, "layout"));
     const graph = self.graph;
-    const rebuild = effect.rebuild.?;
+    const rebuild = request.rebuild;
 
     if (rebuild) {
-        reply.cache = null;
+        self.cache = empty_cache;
         _ = self.closure.reset(.retain_capacity);
     }
 
@@ -249,12 +294,7 @@ fn updateReadiness(self: *Self, effect: anytype, reply: anytype) std.mem.Allocat
     const selections = graph.pending.selections.slice();
 
     const input: Update = .{
-        .cache = if (reply.cache) |cache| zx.columns.pointer(@FieldType(Update, "cache"), cache) else &.{
-            .revision = 0,
-            .index = &.{},
-            .edges = &.{},
-            .marks = &.{},
-        },
+        .cache = &self.cache,
         .layout = &.{
             .kinds = zx.columns.slice(@FieldType(Layout, "kinds"), kinds),
             .columns = &.{
@@ -270,9 +310,9 @@ fn updateReadiness(self: *Self, effect: anytype, reply: anytype) std.mem.Allocat
         },
         .revision = graph.object_revision,
         .rebuild = rebuild,
-        .spread = effect.spread.?,
-        .shared = effect.shared.?,
-        .position = effect.position.?,
+        .spread = request.spread,
+        .shared = request.shared,
+        .position = request.position,
     };
 
     const outcome = update.executeIn(self.closure.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
@@ -280,8 +320,8 @@ fn updateReadiness(self: *Self, effect: anytype, reply: anytype) std.mem.Allocat
         else => unreachable,
     };
 
-    const Cache = @typeInfo(@FieldType(@TypeOf(reply.*), "cache")).optional.child;
+    self.cache = outcome.cache.*;
+    self.context.cache = &self.cache;
 
-    reply.cache = zx.columns.pointer(Cache, outcome.cache);
-    reply.ready = outcome.ready;
+    return outcome.ready;
 }

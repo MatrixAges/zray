@@ -1,31 +1,32 @@
 <Module>
     <Type from="workflow" as="Indexes" />
     <Type from="model" as="Model" />
-    <Type from="../solve/replay_effect" as="Effect" />
 
-    <Args in={Indexes.Cursor} out={Indexes.Cursor} />
-
-    <Store from="../solve/replay" as="replay" />
+    <Args in={Indexes.StepInput} out={Indexes.StepOutcome} />
 
     <Call fn="replay" in={$in} />
 
     <Switch on={$ctx.replay.action}>
         <Case value={Model.Action.Done}>
-            <Return value={$ctx.replay.cursor} />
-        </Case>
-
-        <Case value={Model.Action.Resolved}>
-            <Call
-                fn="../solve/stage_replay"
-                in={{
-                    step: Effect.Step.MarkIndexResolved,
-                    row: $ctx.replay.row
+            <Return
+                value={{
+                    done: true,
+                    next_row: $ctx.replay.cursor.row
                 }}
-                setter={[$store.replay.effect]}
             />
         </Case>
 
-        <Case value={Model.Action.Apply}>
+        <Case value={Model.Action.Resolved}>
+            <Return
+                value={{
+                    done: false,
+                    next_row: $ctx.replay.cursor.row,
+                    mark_row: $ctx.replay.row
+                }}
+            />
+        </Case>
+
+        <Default>
             <Call
                 fn="../projections/site"
                 in={[
@@ -47,26 +48,14 @@
                 }}
             />
 
-            <If on={$ctx.apply}>
-                <Call
-                    fn="../solve/stage_replay"
-                    in={{
-                        step: Effect.Step.MarkIndexResolved,
-                        row: $ctx.replay.row
-                    }}
-                    setter={[$store.replay.effect]}
-                />
-            </If>
-
-            <Call
-                fn="../solve/stage_replay"
-                in={{
-                    step: Effect.Step.RefreshIndexes
+            <Return
+                value={{
+                    done: false,
+                    next_row: $ctx.replay.cursor.row,
+                    mark_row: $ctx.replay.row,
+                    application: $ctx.apply
                 }}
-                setter={[$store.replay.effect]}
             />
-        </Case>
+        </Default>
     </Switch>
-
-    <Return value={$ctx.replay.cursor} />
 </Module>

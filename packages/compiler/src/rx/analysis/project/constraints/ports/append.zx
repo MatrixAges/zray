@@ -1,0 +1,19 @@
+import type { Batch, Cursor, RunState } from "./model"
+
+export type Next = {
+    batch: Batch,
+    cursor: Cursor
+}
+
+export type Input = [RunState, Next]
+
+export type Output = RunState
+
+export default function (in: Input): Output {
+    const [state, next] = in
+
+    return {
+        cursor: next.cursor,
+        batches: state.batches.push(next.batch)[0]
+    }
+}

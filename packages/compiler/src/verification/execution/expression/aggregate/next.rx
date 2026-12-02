@@ -1,25 +1,24 @@
 <Module>
     <Type from="model" as="Aggregate" />
 
-    <Args in={Aggregate.Walk} out={Aggregate.Walk} />
+    <Args in={Aggregate.StepInput} out={Aggregate.Walk} />
 
-    <Call fn="item" in={$in} />
-
-    <Call module="../evaluate" in={$ctx.item.expression} />
+    <Call fn="item" in={$in.walk} />
 
     <Call
         fn="../../../scalar/conjunction"
         in={{
-            left: $in.safe,
-            right: $ctx.evaluate.safe
+            left: $in.walk.safe,
+            right: $in.reply.safe
         }}
     />
 
     <Call
         module="../../../graph/workflow/run"
         in={{
-            ...$in.definition.omit(["type_width"]),
-            expression: $ctx.conjunction
+            ...$in.walk.definition.omit(["type_width"]),
+            expression: $ctx.conjunction,
+            table: $in.walk.definitions
         }}
     />
 
@@ -27,10 +26,11 @@
         <Call
             fn="advance"
             in={{
-                walk: $in,
+                walk: $in.walk,
                 index: $ctx.item.index,
-                value: $ctx.evaluate,
-                safe: $ctx.run.name
+                value: $in.reply,
+                safe: $ctx.run.name,
+                definitions: $ctx.run.table
             }}
         />
 
@@ -39,7 +39,8 @@
 
     <Return
         value={{
-            ...$in,
+            ...$in.walk,
+            definitions: $ctx.run.table,
             failure: $ctx.run.failure
         }}
     />

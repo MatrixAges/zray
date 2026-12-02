@@ -1,15 +1,13 @@
 <Module>
     <Type from="model" as="Solve" />
 
-    <Args in={Solve.Request} out={void} />
+    <Args in={Solve.StepRequest} out={Solve.StepOutcome} />
 
-    <Loop on={$in.restart}>
-        <Call
-            module="round"
-            in={{
-                request: $in,
-                restart: true
-            }}
-        />
+    <Call fn="start" in={$in} />
+
+    <Loop on={$in.outcome.running}>
+        <Call module="step" />
     </Loop>
+
+    <Return value={$ctx.step.outcome} />
 </Module>

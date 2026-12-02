@@ -1,20 +1,56 @@
 <Module>
     <Type from="aggregate/model" as="Aggregate" />
     <Type from="model" as="Expression" />
+    <Type from="step_model" as="Step" />
 
-    <Args in={Aggregate.Input} out={Expression.Outcome} />
+    <Args
+        in={Aggregate.Walk}
+        out={Step.ComputeResult.Pick("outcome", "evaluate", "state", "definitions")}
+    />
 
-    <Call fn="aggregate/start" in={$in} />
+    <If on={$in.field < $in.end && $in.failure == null}>
+        <Call fn="aggregate/item" in={$in} />
 
-    <Loop on={$in.field < $in.end && $in.failure == null}>
-        <Call module="aggregate/next" />
-    </Loop>
+        <Return
+            value={{
+                evaluate: $ctx.item.expression,
+                definitions: $in.definitions,
+                state: {
+                    phase: Step.Phase.AggregateItem,
+                    definition: $in.definition,
+                    prepared: {
+                        kind: Expression.ExpressionKind.Tuple,
+                        literal: false,
+                        payload: $in.payload,
+                        type_id: 0,
+                        first: 0,
+                        second: 0
+                    },
+                    project_index: 0,
+                    first_value: {
+                        fields: [],
+                        safe: "true"
+                    },
+                    second_value: {
+                        fields: [],
+                        safe: "true"
+                    },
+                    has_subject: false,
+                    guarded: "",
+                    aggregate: $in
+                }
+            }}
+        />
+    </If>
 
     <Return
         value={{
-            fields: $ctx.next.fields,
-            safe: $ctx.next.safe,
-            failure: $ctx.next.failure
+            outcome: {
+                fields: $in.fields,
+                safe: $in.safe,
+                failure: $in.failure
+            },
+            definitions: $in.definitions
         }}
     />
 </Module>

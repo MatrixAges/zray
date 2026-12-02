@@ -1,110 +1,66 @@
 <Module>
     <Type from="application" as="Length" />
     <Type from="../fields/model" as="Fields" />
-    <Type from="effect" as="ProjectionEffect" />
 
-    <Args in={Length.Input} out={bool} />
-
-    <Store from="publication" as="projection" />
+    <Args in={Length.Input} out={Length.LengthOutcome} />
 
     <If on={$in.node != null}>
-        <Call
-            fn="stage"
-            in={{
-                projection_step: ProjectionEffect.Step.Merge,
+        <Return
+            value={{
                 site: $in.site,
-                left: $in.node ?? 0,
-                right: $in.value
+                route: Fields.Route.Member,
+                node: $in.node,
+                root: $in.root,
+                target: $in.target,
+                value: $in.value,
+                plan_value: 0
             }}
-            setter={[$store.projection.effect]}
         />
-
-        <Return value={true} />
     </If>
 
-    <If on={$in.plan.route == Fields.Route.Open}>
-        <Call
-            fn="stage"
-            in={{
-                projection_step: ProjectionEffect.Step.ReadLength,
+    <If
+        on={$in.plan.route == Fields.Route.Open ||
+            $in.plan.route == Fields.Route.RequireList}
+    >
+        <Return
+            value={{
                 site: $in.site,
-                left: $in.root
+                route: $in.plan.route,
+                root: $in.root,
+                target: $in.target,
+                value: $in.value,
+                plan_value: $in.plan.value
             }}
-            setter={[$store.projection.effect]}
         />
-
-        <Call fn="read_id" in={$store.projection.effect} />
-
-        <Call
-            fn="stage"
-            in={{
-                projection_step: ProjectionEffect.Step.Merge,
-                site: $in.site,
-                left: $ctx.read_id,
-                right: $in.value
-            }}
-            setter={[$store.projection.effect]}
-        />
-
-        <Return value={true} />
     </If>
 
-    <If on={$in.plan.route == Fields.Route.RequireList}>
-        <Call
-            fn="stage"
-            in={{
-                projection_step: ProjectionEffect.Step.RequireList,
+    <If
+        on={$in.plan.route == Fields.Route.Length ||
+            $in.plan.route == Fields.Route.KnownMember}
+    >
+        <Return
+            value={{
                 site: $in.site,
-                left: $in.target
+                route: $in.plan.route,
+                root: $in.root,
+                target: $in.target,
+                value: $in.value,
+                plan_value: $in.plan.value
             }}
-            setter={[$store.projection.effect]}
         />
-
-        <Else>
-            <If
-                on={$in.plan.route != Fields.Route.Length &&
-                    $in.plan.route != Fields.Route.KnownMember}
-            >
-                <Call fn="../fields/diagnostic" in={$in.plan.route} />
-
-                <Call
-                    fn="stage"
-                    in={{
-                        projection_step: ProjectionEffect.Step.Reject,
-                        site: $in.site,
-                        message: $ctx.diagnostic,
-                        unsupported: false
-                    }}
-                    setter={[$store.projection.effect]}
-                />
-
-                <Return value={true} />
-            </If>
-        </Else>
     </If>
 
-    <Call
-        fn="stage"
-        in={{
-            projection_step: ProjectionEffect.Step.RegisterType,
+    <Call fn="../fields/diagnostic" in={$in.plan.route} />
+
+    <Return
+        value={{
             site: $in.site,
-            left: $in.plan.value
+            route: $in.plan.route,
+            root: $in.root,
+            target: $in.target,
+            value: $in.value,
+            plan_value: 0,
+            message: $ctx.diagnostic
         }}
-        setter={[$store.projection.effect]}
     />
-
-    <Call fn="read_id" in={$store.projection.effect} />
-
-    <Call
-        fn="stage"
-        in={{
-            projection_step: ProjectionEffect.Step.Merge,
-            site: $in.site,
-            left: $ctx.read_id,
-            right: $in.value
-        }}
-        setter={[$store.projection.effect]}
-    />
-
-    <Return value={true} />
 </Module>

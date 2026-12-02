@@ -2,34 +2,54 @@
     <Type from="effect" as="Effect" />
     <Type from="model" as="Model" />
     <Type from="operation" as="Operation" />
+    <Type from="workflow" as="Workflow" />
 
-    <Args in={Effect.Input} out={void} />
+    <Args
+        in={[
+            Effect.Input,
+            Workflow.Walk,
+            Model.Batch,
+            Operation.Pending?,
+            Operation.Reply?
+        ]}
+        out={Workflow.Outcome}
+    />
 
-    <Store from="operations" as="operations" />
+    <Switch on={$in[0].action}>
+        <Case value={Model.Action.Done}>
+            <Call fn="base" in={$in[1]} />
 
-    <Switch on={$in.action}>
+            <Return
+                value={{
+                    ...$ctx.base,
+                    running: false
+                }}
+            />
+        </Case>
+
         <Case value={Model.Action.Return}>
             <Call
-                fn="stage"
-                in={{
-                    step: Operation.Step.EvaluateReturn,
-                    item: $in.item,
-                    returned: $in.returns != null
-                }}
-                setter={[$store.operations.effect]}
+                fn="move"
+                in={[
+                    $in[1],
+                    $in[2],
+                    $in[0].cursor.first
+                ]}
             />
 
-            <If on={$in.returns == null}>
+            <Call fn="base" />
+
+            <If on={$in[0].returns == null}>
                 <Call
                     fn="lowered_row"
                     in={[
-                        $in.cursor,
-                        $in.position
+                        $in[0].cursor,
+                        $in[0].position
                     ]}
                 />
 
                 <Call
-                    module="write_step"
+                    fn="publish_step"
                     in={[
                         $ctx.lowered_row,
                         Operation.FlowKind.Return,
@@ -39,56 +59,135 @@
                         null
                     ]}
                 />
+
+                <Return
+                    value={{
+                        ...$ctx.base,
+                        evaluate_return: {
+                            item: $in[0].item,
+                            returned: false
+                        },
+                        write: $ctx.publish_step
+                    }}
+                />
             </If>
+
+            <Return
+                value={{
+                    ...$ctx.base,
+                    evaluate_return: {
+                        item: $in[0].item,
+                        returned: true
+                    }
+                }}
+            />
         </Case>
 
         <Case value={Model.Action.OpenTask}>
-            <Call
-                fn="stage"
-                in={{
-                    step: Operation.Step.OpenTask,
-                    row: $in.position,
-                    item: $in.item,
-                    parallel: false
+            <Call fn="base" in={$in[1]} />
+
+            <Return
+                value={{
+                    ...$ctx.base,
+                    refresh: true,
+                    pending: {
+                        kind: Operation.PendingKind.PushFrame,
+                        batch: $in[2],
+                        call_row: 0
+                    },
+                    open: {
+                        action: $in[0].action,
+                        row: $in[0].position,
+                        item: $in[0].item
+                    }
                 }}
-                setter={[$store.operations.effect]}
             />
         </Case>
 
         <Case value={Model.Action.OpenParallelTask}>
+            <If on={$in[2].push}>
+                <Call fn="base" in={$in[1]} />
+
+                <Return
+                    value={{
+                        ...$ctx.base,
+                        refresh: true,
+                        pending: {
+                            kind: Operation.PendingKind.PushFrame,
+                            batch: $in[2],
+                            call_row: 0
+                        },
+                        open: {
+                            action: $in[0].action,
+                            row: $in[0].position,
+                            item: $in[0].item
+                        }
+                    }}
+                />
+            </If>
+
             <Call
-                fn="stage"
-                in={{
-                    step: Operation.Step.OpenTask,
-                    row: $in.position,
-                    item: $in.item,
-                    parallel: true
+                fn="move"
+                in={[
+                    $in[1],
+                    $in[2],
+                    $in[0].cursor.first
+                ]}
+            />
+
+            <Call fn="base" />
+
+            <Return
+                value={{
+                    ...$ctx.base,
+                    open: {
+                        action: $in[0].action,
+                        row: $in[0].position,
+                        item: $in[0].item
+                    }
                 }}
-                setter={[$store.operations.effect]}
             />
         </Case>
 
         <Case value={Model.Action.OpenParallel}>
-            <Call
-                fn="stage"
-                in={{
-                    step: Operation.Step.OpenParallel,
-                    row: $in.position,
-                    item: $in.item
+            <Call fn="base" in={$in[1]} />
+
+            <Return
+                value={{
+                    ...$ctx.base,
+                    refresh: true,
+                    pending: {
+                        kind: Operation.PendingKind.PushFrame,
+                        batch: $in[2],
+                        call_row: 0
+                    },
+                    open: {
+                        action: $in[0].action,
+                        row: $in[0].position,
+                        item: $in[0].item
+                    }
                 }}
-                setter={[$store.operations.effect]}
             />
         </Case>
 
         <Case value={Model.Action.OpenSelection}>
-            <Call
-                fn="stage"
-                in={{
-                    step: Operation.Step.OpenSelection,
-                    row: $in.position,
-                    item: $in.item
+            <Call fn="base" in={$in[1]} />
+
+            <Return
+                value={{
+                    ...$ctx.base,
+                    refresh: true,
+                    pending: {
+                        kind: Operation.PendingKind.PushFrame,
+                        batch: $in[2],
+                        call_row: 0
+                    },
+                    open: {
+                        action: $in[0].action,
+                        row: $in[0].position,
+                        item: $in[0].item
+                    }
                 }}
-                setter={[$store.operations.effect]}
             />
         </Case>
 
@@ -97,75 +196,103 @@
                 module="cases/open"
                 in={$in}
             />
+
+            <Return value={$ctx.open} />
         </Case>
 
         <Case value={Model.Action.CloseTask}>
             <Call
                 module="tasks/close"
                 in={[
-                    $in,
-                    false
+                    $in[0],
+                    false,
+                    $in[1],
+                    $in[2],
+                    $in[4]
                 ]}
             />
+
+            <Return value={$ctx.close} />
         </Case>
 
         <Case value={Model.Action.CloseParallelTask}>
             <Call
                 module="tasks/close"
                 in={[
-                    $in,
-                    true
+                    $in[0],
+                    true,
+                    $in[1],
+                    $in[2],
+                    $in[4]
                 ]}
             />
+
+            <Return value={$ctx.close} />
         </Case>
 
         <Case value={Model.Action.CloseParallel}>
             <Call
-                fn="stage"
-                in={{
-                    step: Operation.Step.MergeBindings
-                }}
-                setter={[$store.operations.effect]}
+                fn="move"
+                in={[
+                    $in[1],
+                    $in[2],
+                    $in[0].cursor.first
+                ]}
             />
 
-            <If on={$in.returns == null}>
+            <Call fn="base" />
+
+            <If on={$in[0].returns == null}>
                 <Call
-                    module="write_step"
+                    fn="publish_step"
                     in={[
-                        $in.cursor.destination,
+                        $in[0].cursor.destination,
                         Operation.FlowKind.Parallel,
-                        $in.cursor.target_first,
+                        $in[0].cursor.target_first,
                         null,
                         null,
-                        $in.cursor.target_count
+                        $in[0].cursor.target_count
                     ]}
                 />
+
+                <Return
+                    value={{
+                        ...$ctx.base,
+                        refresh: true,
+                        pop: true,
+                        merge_bindings: true,
+                        write: $ctx.publish_step
+                    }}
+                />
             </If>
+
+            <Return
+                value={{
+                    ...$ctx.base,
+                    refresh: true,
+                    pop: true,
+                    merge_bindings: true
+                }}
+            />
         </Case>
 
         <Case value={Model.Action.CloseSelection}>
-            <If on={$in.returns == null}>
-                <Call module="check_selection" />
+            <Call module="check_selection" in={$in} />
 
-                <Call
-                    module="write_step"
-                    in={[
-                        $in.cursor.destination,
-                        Operation.FlowKind.Selection,
-                        $in.cursor.target_first,
-                        $ctx.check_selection,
-                        null,
-                        $in.cursor.target_count
-                    ]}
-                />
-            </If>
+            <Return value={$ctx.check_selection} />
         </Case>
 
         <Case value={Model.Action.CloseCase}>
             <Call
                 module="cases/close"
-                in={$in}
+                in={[
+                    $in[0],
+                    $in[1],
+                    $in[2]
+                ]}
             />
+
+            <Return value={$ctx.close} />
         </Case>
     </Switch>
 </Module>

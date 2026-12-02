@@ -1,4 +1,8 @@
-import type { Session as Resolver } from "../../inference/resolve/model"
+import type {
+    Outcome as ResolveOutcome,
+    Session as Resolver,
+    State as ResolveState
+} from "../../inference/resolve/model"
 import type { Kind } from "../../inference/unification/model"
 
 export enum Stage {
@@ -50,4 +54,22 @@ export type Request = {
 export type Iteration = Cursor & {
     request: Request,
     unresolved?: u32
+}
+
+export type State = Cursor & {
+    unresolved?: u32,
+    resolve?: ResolveState,
+    prepared: bool
+}
+
+export type StepRequest = {
+    request: Request,
+    state?: State
+}
+
+export type StepOutcome = {
+    done: bool,
+    state: State,
+    resolve?: ResolveOutcome,
+    table?: Result
 }

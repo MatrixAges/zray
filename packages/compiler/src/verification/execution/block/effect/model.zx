@@ -1,12 +1,5 @@
 import type { Value } from "../../expression/effect/model"
 
-export enum Step {
-    Evaluate,
-    Reject,
-    Child,
-    Clause
-}
-
 export type Path = {
     path: string,
     violations: string[]
@@ -17,27 +10,36 @@ export type Binding = {
     value: Value
 }
 
-export type Effect = {
-    step: Step,
-    row?: u32,
-    first?: u32,
-    count?: u32,
+export type EvaluateRequest = {
+    row: u32,
+    environment: Value?[]
+}
+
+export type ClauseRequest = {
+    row: u32,
+    environment: Value?[]
+}
+
+export type ChildRequest = {
+    first: u32,
+    count: u32,
+    path: string,
+    violations: string[]
+}
+
+export type ClauseReply = {
+    safe: string,
+    term: string
+}
+
+export type ChildReply = {
+    path: string,
+    violations: string[],
+    bindings: Value?[]
+}
+
+export type BlockReply = {
     value?: Value,
-    environment?: Value?[],
-    path?: Path,
-    term?: string
-}
-
-export type Result = {
-    value: Value,
-    path: Path,
-    term: string,
-    safe: string
-}
-
-export type Exchange = {
-    file: string,
-    bindings: Value?[],
-    request?: Effect,
-    result: Result
+    clause?: ClauseReply,
+    child?: ChildReply
 }

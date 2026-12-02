@@ -1,17 +1,20 @@
 <Module>
     <Type from="workflow" as="Access" />
     <Type from="model" as="Fields" />
-    <Type from="../object_closure/effect" as="ObjectEffect" />
 
-    <Args in={Access.Read} out={u32} />
-
-    <Store from="../object_closure/object" as="object" />
+    <Args in={Access.Read} out={Access.Outcome} />
 
     <Call fn="plan" in={$in} />
 
     <Switch on={$ctx.plan.route}>
         <Case value={Fields.Route.Member}>
-            <Return value={$ctx.plan.value} />
+            <Return
+                value={{
+                    action: Access.OutcomeAction.Return,
+                    value: $ctx.plan.value,
+                    revise: false
+                }}
+            />
         </Case>
 
         <Case value={Fields.Route.AppendMember}>
@@ -27,35 +30,22 @@
         </Case>
 
         <Case value={Fields.Route.DeferLength}>
-            <Call
-                fn="../object_closure/stage"
-                in={{
-                    object_step: ObjectEffect.Step.AddNode
+            <Return
+                value={{
+                    action: Access.OutcomeAction.DeferLength,
+                    value: 0,
+                    revise: false
                 }}
-                setter={[$store.object.effect]}
             />
-
-            <Call fn="../object_closure/read_id" in={$store.object.effect} />
-
-            <Call
-                fn="../object_closure/stage"
-                in={{
-                    object_step: ObjectEffect.Step.AppendLength,
-                    source: $ctx.read_id
-                }}
-                setter={[$store.object.effect]}
-            />
-
-            <Return value={$ctx.read_id} />
         </Case>
 
         <Case value={Fields.Route.RequireList}>
-            <Call
-                fn="../object_closure/stage"
-                in={{
-                    object_step: ObjectEffect.Step.RequireList
+            <Return
+                value={{
+                    action: Access.OutcomeAction.RequireList,
+                    value: $ctx.plan.value,
+                    revise: false
                 }}
-                setter={[$store.object.effect]}
             />
         </Case>
 
@@ -66,28 +56,23 @@
             >
                 <Call fn="diagnostic" in={$ctx.plan.route} />
 
-                <Call
-                    fn="../object_closure/stage"
-                    in={{
-                        object_step: ObjectEffect.Step.RejectAccess,
+                <Return
+                    value={{
+                        action: Access.OutcomeAction.Reject,
+                        value: 0,
+                        revise: false,
                         message: $ctx.diagnostic
                     }}
-                    setter={[$store.object.effect]}
                 />
             </If>
         </Default>
     </Switch>
 
-    <Call
-        fn="../object_closure/stage"
-        in={{
-            object_step: ObjectEffect.Step.RegisterType,
-            type_id: $ctx.plan.value
+    <Return
+        value={{
+            action: Access.OutcomeAction.RegisterType,
+            value: $ctx.plan.value,
+            revise: false
         }}
-        setter={[$store.object.effect]}
     />
-
-    <Call fn="../object_closure/read_id" in={$store.object.effect} />
-
-    <Return value={$ctx.read_id} />
 </Module>

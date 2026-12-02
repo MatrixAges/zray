@@ -1,0 +1,53 @@
+<Module>
+    <Type from="operation" as="Operation" />
+    <Type from="workflow" as="Traversal" />
+
+    <Args in={[Traversal.Request, Traversal.Walk]} out={Traversal.Outcome} />
+
+    <Call
+        fn="frame"
+        in={[
+            $in[0],
+            $in[1]
+        ]}
+    />
+
+    <Call fn="advance" />
+
+    <If on={$ctx.frame.cursor.first < $ctx.advance.position}>
+        <Call fn="base" in={$in[1]} />
+
+        <Return
+            value={{
+                ...$ctx.base,
+                pending: {
+                    kind: Operation.PendingKind.Calls,
+                    batch: $ctx.advance,
+                    call_row: $ctx.frame.cursor.first
+                },
+                prepare_call: $in[0].items[$ctx.frame.cursor.first]
+            }}
+        />
+    </If>
+
+    <Call
+        fn="apply_input"
+        in={[
+            $ctx.frame,
+            $ctx.advance
+        ]}
+    />
+
+    <Call
+        module="apply"
+        in={[
+            $ctx.apply_input,
+            $in[1],
+            $ctx.advance,
+            null,
+            null
+        ]}
+    />
+
+    <Return value={$ctx.apply} />
+</Module>

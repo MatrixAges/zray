@@ -1,21 +1,17 @@
 <Module>
     <Type from="model" as="Ports" />
-    <Type from="../../workflow/solve/effect" as="Effect" />
 
-    <Args in={Ports.Cursor} out={Ports.Cursor} />
+    <Args in={Ports.RunState} out={Ports.RunState} />
 
-    <Store from="../../workflow/solve/flow" as="flow" />
-
-    <Call fn="next" in={$in} />
+    <Call fn="next" in={$in.cursor} />
 
     <Call
-        fn="../../workflow/solve/stage"
-        in={{
-            flow_step: Effect.Step.PublishPorts,
-            batch: $ctx.next.batch
-        }}
-        setter={[$store.flow.effect]}
+        fn="append"
+        in={[
+            $in,
+            $ctx.next
+        ]}
     />
 
-    <Return value={$ctx.next.cursor} />
+    <Return value={$ctx.append} />
 </Module>

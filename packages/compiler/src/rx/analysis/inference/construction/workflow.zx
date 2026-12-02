@@ -1,7 +1,17 @@
 import type { Mode } from "../fields/view"
 import type { View } from "../fields/workflow"
+import type {
+    ObjectOutcome,
+    StepReply
+} from "../object_closure/action"
 import type { Input as Activation } from "./activate"
-import type { Sources } from "./model"
+import type { Effect } from "./application"
+import type {
+    Output as ConstructionOutput,
+    Route,
+    Sources,
+    Spread
+} from "./model"
 import type { Request as Projection } from "./projection/model"
 import type { Rows as Queue } from "./queue"
 
@@ -13,4 +23,37 @@ export type Row = {
     field_view: View,
     shape: Activation.Omit("route"),
     projection: Projection
+}
+
+export enum Phase {
+    Queue,
+    Projection,
+    Application,
+    ApplicationTarget,
+    ApplicationSource,
+    ApplicationRequire
+}
+
+export type State = {
+    phase: Phase,
+    first: u64,
+    proj_row: u64,
+    proj_bound: bool,
+    proj_keys: string[],
+    proj_spreads: Spread[],
+    resolved?: ConstructionOutput,
+    app_row: u64,
+    target: u32,
+    replay_part: u64,
+    replay_name: string,
+    replay_effect: Effect,
+    replay_register?: u32,
+    replay_source?: u32,
+    replay_route: Route
+}
+
+export type StepOutcome = {
+    done: bool,
+    state: State,
+    outcome?: ObjectOutcome
 }

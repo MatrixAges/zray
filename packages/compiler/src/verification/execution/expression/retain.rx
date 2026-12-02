@@ -8,7 +8,8 @@
             module="../../graph/workflow/run"
             in={{
                 ...$in.definition,
-                expression: $in.value.text
+                expression: $in.value.text,
+                table: $in.definitions
             }}
         />
 
@@ -16,6 +17,7 @@
             <Return
                 value={{
                     value: $in.value,
+                    definitions: $ctx.run.table,
                     failure: $ctx.run.failure
                 }}
             />
@@ -28,7 +30,8 @@
                 value: {
                     ...$in.value,
                     text: $ctx.run.name
-                }
+                },
+                definitions: $ctx.run.table
             }}
         />
 

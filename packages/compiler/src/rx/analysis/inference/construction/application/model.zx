@@ -1,6 +1,8 @@
 import type { View } from "../../fields/workflow"
+import type { ObjectOutcome, StepReply } from "../../object_closure/action"
 import type { Input as Activation } from "../activate"
-import type { Candidates, Route } from "../model"
+import type { Candidates } from "../model"
+import type { State } from "../workflow"
 
 export type Request = Candidates & {
     field_view: View,
@@ -13,12 +15,20 @@ export type Cursor = {
     row: u64
 }
 
-export type Source = [u64, u32, u32?, u32?]
+export type StepInput = {
+    request: Request,
+    state: State,
+    reply?: StepReply
+}
 
-export type Required = {
-    part: u64,
-    name: string,
-    target: u32,
-    route: Route,
-    shape: Activation.Omit("route")
+export type StepOutcome = {
+    done: bool,
+    running: bool,
+    state: State,
+    outcome?: ObjectOutcome
+}
+
+export type LoopState = StepOutcome & {
+    request: Request,
+    reply?: StepReply
 }

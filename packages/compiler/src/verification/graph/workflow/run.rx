@@ -1,16 +1,14 @@
 <Module>
     <Type from="model" as="Graph" />
 
-    <Args in={Graph.Input} out={Graph.Result} />
-
-    <Store from="definitions" as="graph" />
+    <Args in={Graph.Request} out={Graph.Result} />
 
     <Call
         fn="prepare"
         in={{
             expression: $in.expression,
             file: $in.file,
-            table: $store.graph.table
+            table: $in.table
         }}
     />
 
@@ -39,26 +37,35 @@
             <Call
                 fn="publish"
                 in={{
-                    table: $store.graph.table,
+                    table: $in.table,
                     definition: $ctx.bind.definition,
                     expression: $in.expression,
                     start: $in.start,
                     end: $in.end
                 }}
-                setter={[$store.graph.table]}
+            />
+
+            <Return
+                value={{
+                    name: $ctx.bind.name,
+                    failure: $ctx.bind.failure,
+                    table: $ctx.publish
+                }}
             />
         </If>
 
         <Return
-            value={$ctx.bind.pick([
-                "name",
-                "failure"
-            ])}
+            value={{
+                name: $ctx.bind.name,
+                failure: $ctx.bind.failure,
+                table: $in.table
+            }}
         />
     </If>
 
     <Return
         value={{
+            table: $in.table,
             failure: {
                 message:
                     "symbolic graph requires boolean, enum or fixed-width integer values"

@@ -1,52 +1,130 @@
 import type { Row as CaseMember } from "../../control/write/case_member"
 import type { Row as ParallelMember } from "../../control/write/parallel_member"
 import type { Control, Statement } from "../../control/write/publication"
+import type {
+    Input as CallRequest,
+    Output as LinkedCall
+} from "../../linking/call/model"
+import type { Unit } from "../../linking/unit"
 import type { Config, Event, Scope } from "./model"
+
+export type CallPrepared = {
+    explicit_input: bool,
+    loop_call: bool,
+    field_condition: bool,
+    argument_start: u64,
+    argument_end: u64
+}
+
+export type CallLink = {
+    unit?: Unit,
+    looped: bool,
+    loop_name?: string
+}
+
+export type CallEmit = {
+    linked_call: LinkedCall,
+    parallel: bool
+}
+
+export type CallPublished = {
+    value: u32,
+    symbol?: u32
+}
+
+export type ValueRequest = {
+    row: u32,
+    borrowed: bool,
+    define_task: bool
+}
+
+export type ValueReply = {
+    id: u32,
+    symbol?: u32
+}
+
+export type OptionalId = {
+    id?: u32
+}
+
+export type Reply = {
+    value?: ValueReply,
+    label?: OptionalId,
+    call_prepared?: CallPrepared,
+    call_request?: CallRequest,
+    call_published?: CallPublished
+}
+
+export type Scan = {
+    control: Control,
+    active: u64,
+    saved: Scope[],
+    events: Event[],
+    call_ids: u32[],
+    selected?: u32,
+    row: u64,
+    offset: u32,
+    finished_implicit: bool
+}
 
 export type Request = Config & {
     control: Control,
     active: u64,
     root: u32,
     expected: u32[],
-    implicit_return: bool
-}
-
-export type Scan = Request.Pick("control", "active") & {
-    saved: Scope[],
-    events: Event[],
-    call_ids: u32[],
-    selected?: u32,
-    row: u64,
-    offset: u32
+    implicit_return: bool,
+    scan?: Scan,
+    reply?: Reply
 }
 
 export type Write = Scan.Pick("control", "active", "saved", "call_ids", "offset") & {
-    event: Event
+    event: Event,
+    reply?: Reply
 }
 
-export type Task = Write.Pick("control", "saved", "event")
+export type Task = Write.Pick("control", "saved", "event", "reply")
 
-export type CallResult = Write.Pick("control") & {
-    value: u32
-}
-
-export type CallMember = CallResult & {
-    position: u32
-}
-
-export type Effect = {
+export type WriteEffect = {
     statement?: Statement,
     member?: ParallelMember,
     case_member?: CaseMember,
-    scope?: Scope,
     restore?: u64,
     binding?: u32,
     bindings?: u32[]
 }
 
-export type WriteEffect = Effect.Omit("scope")
+export type Effect = WriteEffect & {
+    scope?: Scope
+}
 
 export type Step = {
     effect: Effect,
-    offset?: u32
+    offset?: u32,
+    reject: bool,
+    prepare_call?: u32,
+    link_call?: CallLink,
+    emit_call?: CallEmit,
+    evaluate_value?: ValueRequest,
+    open_case?: u32
+}
+
+export type Outcome = {
+    scan: Scan,
+    done: bool,
+    block: u32,
+    reject: bool,
+    select_block?: u32,
+    write?: WriteEffect,
+    prepare_call?: u32,
+    link_call?: CallLink,
+    emit_call?: CallEmit,
+    evaluate_value?: ValueRequest,
+    open_case?: u32
+}
+
+export type LoopState = {
+    scan: Scan,
+    reply?: Reply,
+    outcome: Outcome,
+    paused: bool
 }

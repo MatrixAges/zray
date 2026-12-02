@@ -2,39 +2,63 @@
     <Type from="model" as="Calls" />
     <Type from="../workflow" as="Traversal" />
 
-    <Args in={Calls.Step} out={Traversal.Effect} />
+    <Args in={Calls.Step} out={Traversal.Step} />
 
-    <Call
-        module="invoke"
-        in={{
-            item: $in.item
-        }}
-    />
+    <If on={$in.reply != null}>
+        <Call fn="read_published" in={$in.reply} />
 
-    <If on={$in.parallel_position != null}>
+        <If on={$ctx.read_published != null}>
+            <If on={$in.parallel_position != null}>
+                <Call
+                    module="parallel_member"
+                    in={{
+                        position: $in.parallel_position,
+                        published: $ctx.read_published
+                    }}
+                />
+
+                <Return
+                    value={{
+                        effect: {
+                            member: $ctx.parallel_member
+                        },
+                        reject: false
+                    }}
+                />
+            </If>
+
+            <Call
+                module="publish_call"
+                in={{
+                    control: $in.control,
+                    published: $ctx.read_published
+                }}
+            />
+
+            <Return
+                value={{
+                    effect: $ctx.publish_call,
+                    reject: false
+                }}
+            />
+        </If>
+
         <Call
-            module="parallel_member"
+            module="invoke"
             in={{
-                control: $in.control,
-                position: $in.parallel_position,
-                value: $ctx.invoke
+                parallel: $in.parallel_position != null,
+                reply: $in.reply
             }}
         />
 
-        <Return
-            value={{
-                member: $ctx.parallel_member
-            }}
-        />
+        <Return value={$ctx.invoke} />
     </If>
 
-    <Call
-        module="publish_call"
-        in={{
-            control: $in.control,
-            value: $ctx.invoke
+    <Return
+        value={{
+            effect: {},
+            reject: false,
+            prepare_call: $in.item
         }}
     />
-
-    <Return value={$ctx.publish_call} />
 </Module>

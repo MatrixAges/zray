@@ -1,3 +1,4 @@
+import type { Table } from "../../../graph/workflow/model"
 import type { Value } from "../effect/model"
 import type { Walk } from "./model"
 
@@ -5,13 +6,14 @@ export type Input = {
     walk: Walk,
     index?: u32,
     value: Value,
-    safe: string
+    safe: string,
+    definitions: Table
 }
 
 export type Output = Walk
 
 export default function (in: Input): Output {
-    const { walk, index, value, safe } = in
+    const { walk, index, value, safe, definitions } = in
 
     const fields = match {
         index == null => walk.fields,
@@ -26,6 +28,7 @@ export default function (in: Input): Output {
         ...walk,
         fields,
         safe,
+        definitions,
         field: walk.field + 1
     }
 }

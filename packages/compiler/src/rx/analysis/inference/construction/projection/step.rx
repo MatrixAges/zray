@@ -1,0 +1,18 @@
+<Module>
+    <Type from="model" as="Projection" />
+
+    <Args in={Projection.StepInput} out={Projection.StepOutcome} />
+
+    <Call fn="start" in={$in} />
+
+    <Loop on={$in.running}>
+        <Call module="advance" />
+    </Loop>
+
+    <Return
+        value={$ctx.advance.omit([
+            "request",
+            "reply_ready"
+        ])}
+    />
+</Module>

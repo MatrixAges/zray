@@ -536,48 +536,7 @@ const Collection = struct {
                     .default_known = &self.known,
                 };
             }
-            pub fn commit(frame: *Frame, effect: anytype, reply: anytype) zx.Error!void {
-                const state = frame.state;
-
-                switch (effect.collection_step) {
-                    .Open => state.open(@intCast(effect.row.?)),
-                    .Release => state.scope.reset(0),
-                    .Forward => {
-                        try state.walker.forwardShortcut();
-
-                        frame.summarize(reply);
-                    },
-                    .Infer => {
-                        try state.walker.inferBody();
-
-                        frame.summarize(reply);
-                    },
-                    .PublishRow => {
-                        const row: usize = @intCast(effect.row.?);
-                        const port = effect.port.?;
-
-                        if (port.default_type) |type_id| try state.defaultType(state.walker.output, @fromBackingInt(type_id));
-
-                        state.states.items(.input_fixed)[row] = port.fixed;
-                        state.states.items(.binding_end)[row] = port.binding_end;
-                        state.states.items(.task_end)[row] = port.task_end;
-                    },
-                    .OpenDefaults => reply.parents = frame.openDefaults(),
-                    .DefaultInput => {
-                        try state.defaultType(@fromBackingInt(effect.input.?), @fromBackingInt(effect.default_type.?));
-
-                        reply.parents = state.graph.parents();
-                    },
-                }
-            }
-            fn summarize(frame: *Frame, reply: anytype) void {
-                const state = frame.state;
-                reply.returned = state.walker.returned;
-                reply.used = state.expression.input_used;
-                reply.bindings = state.requests.bindings.len;
-                reply.tasks = state.requests.tasks.items.len;
-            }
-            fn openDefaults(frame: *Frame) []const u32 {
+            pub fn openDefaults(frame: *Frame) []const u32 {
                 const state = frame.state;
                 const graph = state.graph;
                 const edges = graph.pending.assignments.slice();
@@ -651,70 +610,257 @@ pub const Solver = struct {
     const Error = zx.Error;
     const generated = @import("rx_options").generated_graph;
     pub const rule = @import("generated_rx_execute_inference");
-    pub const Input = std.meta.Child(@FieldType(std.meta.Child(rule.Input), "constraints"));
-    pub const PortsInput = std.meta.Child(@FieldType(Input, "ports"));
-    pub const CollectionInput = std.meta.Child(@FieldType(Input, "collection"));
-    pub const Solve = std.meta.Child(@FieldType(Input, "solve"));
-    pub const SignaturesInput = std.meta.Child(@FieldType(Input, "signatures"));
+    pub const RuleInput = std.meta.Child(rule.Input);
+    pub const PortsInput = std.meta.Child(@typeInfo(@FieldType(RuleInput, "ports")).optional.child);
+    pub const CollectionInput = std.meta.Child(@FieldType(std.meta.Child(@typeInfo(@FieldType(RuleInput, "collection")).optional.child), "request"));
+    pub const Solve = std.meta.Child(@FieldType(std.meta.Child(@typeInfo(@FieldType(RuleInput, "solve")).optional.child), "request"));
+    pub const SignaturesInput = std.meta.Child(@FieldType(std.meta.Child(@typeInfo(@FieldType(RuleInput, "signatures")).optional.child), "request"));
 
-    pub fn slot(comptime marker: []const u8) []const u8 {
-        inline for (@typeInfo(rule.zx_pending).@"struct".field_names) |name| {
-            if (@hasField(std.meta.Child(Store(name)), marker)) return name;
+    pub fn empty(comptime T: type) T {
+        var out: T = undefined;
+
+        inline for (@typeInfo(T).@"struct".field_names) |name| {
+            if (@typeInfo(@FieldType(T, name)) == .optional) @field(out, name) = null;
         }
 
-        @compileError("Missing constraint store field: " ++ marker);
+        return out;
     }
 
-    pub fn Store(comptime name: []const u8) type {
-        return std.meta.Child(@FieldType(rule.zx_pending, name));
+    pub fn call(allocator: std.mem.Allocator, request: RuleInput) Error!rule.Output {
+        return rule.executeIn(allocator, &request) catch |err| switch (@as(anyerror, err)) {
+            error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            else => frontend.project.executionError(err),
+        };
+    }
+    pub fn run(derivation: *Derivation, backing: std.mem.Allocator) Error!void {
+        var arena = std.heap.ArenaAllocator.init(backing);
+
+        defer arena.deinit();
+
+        var stages: Stages = undefined;
+        var state: State = .{ .derivation = derivation, .workspace = .init(backing), .pending = .init(backing) };
+
+        prepare(&state, &stages, arena.allocator());
+        defer stages.deinit();
+        defer state.workspace.deinit();
+        defer state.pending.deinit();
+        defer state.close();
+        runStages(&state, &stages) catch |err| return if (state.started) state.report(err) else err;
+    }
+    fn runStages(state: *State, stages: *Stages) Error!void {
+        try state.open();
+        try openFlowPorts(state);
+
+        var ports_req = empty(RuleInput);
+
+        ports_req.ports = &stages.ports;
+
+        const ports_out = try call(stages.scope.allocator(), ports_req);
+
+        for (ports_out.batches) |batch| try PortStorage.publishBatch(&state.graph, state.ports, batch);
+
+        stages.scope.active = stages.idle;
+
+        stages.declarations.reset(0);
+
+        stages.body.graph = &state.graph;
+        stages.body.modules = state.derivation.prepared.?.modules;
+        stages.body.states = state.ports;
+        stages.scope.active = stages.collection_scratch.allocator();
+
+        stages.collection.bind(&stages.body);
+
+        try runCollection(state, stages);
+
+        stages.scope.active = stages.idle;
+        _ = stages.collection_scratch.reset(.free_all);
+
+        stages.inference.bind(&state.graph, &stages.scope);
+
+        try runSolver(state, stages);
+
+        stages.scope.active = stages.idle;
+
+        stages.inference.release();
+        state.releasePending();
+        bindFlowSignatures(state);
+
+        try runSignatures(state, stages);
     }
 
-    const FlowSlot = slot("flow_step");
-    const ReplaySlot = slot("revision");
-    const ProjectionSlot = slot("projection_step");
-    const ObjectSlot = slot("object_step");
-    const CollectionSlot = slot("collection_step");
-    const ResolveSlot = slot("resolve_step");
-    pub const StorePointers = @Struct(.auto, null, @typeInfo(rule.zx_pending).@"struct".field_names, &storeTypes(), &@splat(.{}));
+    const CollReq = std.meta.Child(@typeInfo(@FieldType(RuleInput, "collection")).optional.child);
+    const CollOut = @typeInfo(@FieldType(std.meta.Child(rule.Output), "collection")).optional.child;
 
-    fn storeTypes() [@typeInfo(rule.zx_pending).@"struct".field_names.len]type {
-        const fields = @typeInfo(rule.zx_pending).@"struct".field_names;
-        var types: [fields.len]type = undefined;
+    fn callField(allocator: std.mem.Allocator, comptime field: []const u8, value: @FieldType(RuleInput, field)) Error!@FieldType(std.meta.Child(rule.Output), field) {
+        var req = empty(RuleInput);
 
-        for (fields, &types) |name, *member| member.* = Store(name);
+        @field(req, field) = value;
 
-        return types;
+        return @field(try call(allocator, req), field);
     }
-    pub const Replies = struct {
-        const execution = @import("../project.zig").execution;
+    fn callColl(allocator: std.mem.Allocator, request: *const CollectionInput, comptime field: []const u8, value: @FieldType(CollReq, field)) Error!CollOut {
+        var coll = empty(CollReq);
 
-        flow: std.meta.Child(Store(FlowSlot)) = .{ .flow_step = .OpenPorts, .batch = null, .signatures = null },
-        replay: std.meta.Child(Store(ReplaySlot)) = execution.snapshot(std.meta.Child(Store(ReplaySlot)), .{ .step = .RefreshBindings, .id = 0, .revision = 0, .remaining = 0 }),
-        projection: std.meta.Child(Store(ProjectionSlot)) = execution.snapshot(std.meta.Child(Store(ProjectionSlot)), .{ .projection_step = .Merge, .id = 0 }),
-        object: std.meta.Child(Store(ObjectSlot)) = execution.snapshot(std.meta.Child(Store(ObjectSlot)), .{ .object_step = .FinishRow, .id = 0, .ready = false }),
-        collection: std.meta.Child(Store(CollectionSlot)) = execution.snapshot(std.meta.Child(Store(CollectionSlot)), .{
-            .collection_step = .Open,
-            .returned = false,
-            .used = false,
-            .bindings = 0,
-            .tasks = 0,
-            .parents = @as([]const u32, &.{}),
-        }),
-        resolution: std.meta.Child(Store(ResolveSlot)) = execution.snapshot(std.meta.Child(Store(ResolveSlot)), .{ .resolve_step = .Record }),
-        pub fn bind(self: *Replies, host: anytype, slots: anytype) void {
-            inline for (.{
-                .{ FlowSlot, "flow" },
-                .{ ReplaySlot, "replay" },
-                .{ ProjectionSlot, "projection" },
-                .{ ObjectSlot, "object" },
-                .{ CollectionSlot, "collection" },
-                .{ ResolveSlot, "resolution" },
-            }) |pair| {
-                @field(slots, pair[0]) = &@field(self, pair[1]);
-                @field(host, pair[0]) = &@field(slots, pair[0]);
+        coll.request = request;
+
+        @field(coll, field) = value;
+
+        return (try callField(allocator, "collection", &coll)).?;
+    }
+    fn runCollection(state: *State, stages: *Stages) Error!void {
+        const body = &stages.body;
+        const alloc = stages.scope.allocator();
+        const request = &stages.collection.input;
+        var unused: u64 = 0;
+
+        for (0..state.derivation.prepared.?.modules.len) |row| {
+            const shortcut = (try callColl(alloc, request, "row", row)).shortcut;
+
+            body.open(row);
+
+            if (shortcut) try body.walker.forwardShortcut() else try body.walker.inferBody();
+
+            const port = (try callColl(alloc, request, "publish", &.{
+                .row = row,
+                .shortcut = shortcut,
+                .body = &.{
+                    .returned = body.walker.returned,
+                    .used = body.expression.input_used,
+                    .binding_end = body.requests.bindings.len,
+                    .task_end = body.requests.tasks.items.len,
+                },
+            })).port.?;
+
+            if (port.default_type) |type_id| try body.defaultType(body.walker.output, @fromBackingInt(type_id));
+
+            body.states.items(.input_fixed)[row] = port.fixed;
+            body.states.items(.binding_end)[row] = port.binding_end;
+            body.states.items(.task_end)[row] = port.task_end;
+
+            unused += @intFromBool(!port.fixed);
+        }
+
+        body.scope.reset(0);
+
+        if (unused == 0) return;
+
+        var defaults = (try callColl(alloc, request, "defaults_open", &.{ .unused = unused, .parents = stages.collection.openDefaults() })).defaults.?.*;
+
+        while (defaults.next < defaults.columns.inputs.len) {
+            const step = try callColl(alloc, request, "defaults_next", &defaults);
+
+            defaults = step.defaults.?.*;
+
+            if (step.default_input) |input_id| {
+                try body.defaultType(@fromBackingInt(input_id), @fromBackingInt(step.default_type.?));
+
+                defaults.parents = state.graph.parents();
             }
         }
-    };
+    }
+    fn runSolver(state: *State, stages: *Stages) Error!void {
+        const frame = &stages.inference;
+        const SolveReq = std.meta.Child(@typeInfo(@FieldType(RuleInput, "solve")).optional.child);
+        const Cursor = std.meta.Child(@typeInfo(@FieldType(SolveReq, "cursor")).optional.child);
+        const Reply = std.meta.Child(@typeInfo(@FieldType(SolveReq, "reply")).optional.child);
+        const ObjReply = std.meta.Child(@typeInfo(@FieldType(Reply, "objects")).optional.child);
+        var cursor_buf: Cursor = undefined;
+        var cursor: ?*const Cursor = null;
+        var reply = empty(Reply);
+        var objects_reply: ObjReply = undefined;
+        var registered_reply: std.meta.Child(@typeInfo(@FieldType(Reply, "registered")).optional.child) = undefined;
+
+        while (true) {
+            frame.input.revision = state.graph.revision;
+            const out = (try callField(stages.scope.allocator(), "solve", &.{ .request = &frame.input, .cursor = cursor, .reply = &reply })).?;
+
+            cursor_buf = out.cursor.*;
+            cursor = &cursor_buf;
+            reply = empty(Reply);
+
+            var refresh_objects = true;
+
+            switch (out.action) {
+                .Step => unreachable,
+                .Done => return,
+                .UnifyBinding => try frame.bindings.unify(@intCast(out.unify.?.row), out.unify.?.right),
+                .RejectBinding => return frame.bindings.reject(out.binding_diagnostic.?),
+                .NonNull => {
+                    const nn = out.non_null.?;
+                    const row: usize = @intCast(nn.row);
+                    const right = if (nn.infer) try frame.non_null.reserve(row, nn.right) else if (nn.register) try frame.non_null.register(row, nn.right) else nn.right;
+
+                    try frame.non_null.merge(row, nn.left, right);
+                },
+                .ExpectSequence => try SequenceProjection.applySequence(&state.graph, out.sequence.?),
+                .Objects => {
+                    const obj = try frame.objects.applyOutcome(out.objects.?);
+
+                    objects_reply = empty(ObjReply);
+                    objects_reply.ready = obj.ready;
+                    objects_reply.id = obj.id;
+                    reply.objects = &objects_reply;
+                    refresh_objects = false;
+                },
+                .ApplyLength => try SequenceProjection.applyLength(&state.graph, out.length.?),
+                .Index => {
+                    const idx = out.index.?;
+
+                    if (idx.mark_row) |mark| state.graph.pending.indexes.items(.resolved)[@intCast(mark)] = true;
+                    if (idx.application) |app| try SequenceProjection.applyIndex(&state.graph, null, app);
+                },
+                .AssignmentDepth => return state.graph.reporter.fail(.unsupported, state.graph.nodes.items(.span)[out.node.?], "type inference nesting exceeds 256 levels"),
+                .RegisterPayload => {
+                    const reg = out.register.?;
+                    const res = try state.graph.registerKnown(&.{reg.right}, reg.budget, state.graph.nodes.items(.span)[reg.left]);
+                    registered_reply = .{ .id = res.value, .remaining = res.remaining orelse 0 };
+                    reply.registered = &registered_reply;
+                },
+                .MergeClass => {
+                    const index: u32 = @intCast(out.merge_class.?.row);
+
+                    try state.graph.unify(@fromBackingInt(index), @fromBackingInt(out.merge_class.?.right), state.graph.nodes.items(.span)[index]);
+                },
+                .RequireSequenceList => try SequenceProjection.defaultList(&state.graph, out.site_value.?),
+                .MaterializeOptional => {
+                    const opt = out.optional.?;
+                    const count = std.math.cast(usize, opt.layers) orelse return error.OutOfMemory;
+                    const id = try state.graph.addContainers(@fromBackingInt(opt.payload), .optional, count, state.graph.nodes.items(.span)[opt.node]);
+                    const row: u32 = @intCast(opt.row);
+
+                    try state.graph.unify(@fromBackingInt(row), id, state.graph.nodes.items(.span)[row]);
+                },
+                .DefaultIndex => try SequenceProjection.defaultIndex(&state.graph, out.default_index.?),
+                .Resolve => try Graph.Resolution.apply(&frame.resolution, out.resolve.?),
+                .RejectDiagnostic => return SequenceProjection.rejectDiagnostic(&state.graph, out.diagnostic.?),
+            }
+
+            frame.refresh(&state.graph, refresh_objects);
+        }
+    }
+    fn runSignatures(state: *State, stages: *Stages) Error!void {
+        const SigReq = std.meta.Child(@typeInfo(@FieldType(RuleInput, "signatures")).optional.child);
+        const SigState = std.meta.Child(@typeInfo(@FieldType(SigReq, "state")).optional.child);
+        var sig_buf: SigState = undefined;
+        var sig_state: ?*const SigState = null;
+
+        while (true) {
+            const out = (try callField(stages.scope.allocator(), "signatures", &.{ .request = &stages.signatures.input, .state = sig_state })).?;
+
+            if (out.done) {
+                publishFlowSignatures(state, out.table.?);
+
+                return;
+            }
+
+            sig_buf = out.state.*;
+            sig_state = &sig_buf;
+
+            try Graph.Resolution.apply(&stages.inference.resolution, out.resolve.?);
+
+            stages.inference.resolution.view.parents = state.graph.parents();
+        }
+    }
     pub fn runSeed(derivation: *Derivation) Error!void {
         const backing = derivation.backing;
         var state: State = .{ .derivation = derivation, .workspace = .init(backing), .pending = .init(backing) };
@@ -727,7 +873,7 @@ pub const Solver = struct {
 
         state.seed() catch |err| return state.report(err);
     }
-    pub fn prepare(state: *State, stages: *Stages, idle: std.mem.Allocator) Input {
+    pub fn prepare(state: *State, stages: *Stages, idle: std.mem.Allocator) void {
         const derivation = state.derivation;
         const backing = derivation.backing;
 
@@ -749,13 +895,6 @@ pub const Solver = struct {
         };
 
         state.stages = stages;
-
-        return .{
-            .ports = &stages.ports,
-            .collection = &stages.collection.input,
-            .solve = &stages.inference.input,
-            .signatures = &stages.signatures.input,
-        };
     }
     pub const Stages = struct {
         idle: std.mem.Allocator,
@@ -821,29 +960,6 @@ pub const Solver = struct {
 
             self.workspace.reset(0);
             self.pending.reset(0);
-        }
-
-        pub fn commit(self: *State, pending: rule.zx_pending, replies: *Replies) Error!void {
-            const current = self.stages;
-            const frame = &current.inference;
-
-            if (@field(pending, FlowSlot)) |effect| switch (effect.flow_step) {
-                .OpenPorts => try openFlowPorts(self),
-                .PublishPorts => try PortStorage.publishBatch(&self.graph, self.ports, effect.batch.?),
-                .ReleasePorts => releaseFlowPorts(self),
-                .OpenCollection => openFlowCollection(self),
-                .ReleaseCollection => releaseFlowCollection(self),
-                .OpenSolver => openFlowSolver(self),
-                .ReleasePending => releaseFlowPending(self),
-                .BindSignatures => bindFlowSignatures(self),
-                .PublishSignatures => publishFlowSignatures(self, effect.signatures.?),
-            };
-
-            if (@field(pending, ObjectSlot)) |effect| try frame.objects.commit(effect, &replies.object);
-            if (@field(pending, CollectionSlot)) |effect| try current.collection.commit(effect, &replies.collection);
-            if (@field(pending, ResolveSlot)) |effect| try Graph.Resolution.commit(&frame.resolution, effect);
-            if (@field(pending, ProjectionSlot)) |effect| try SequenceProjection.commit(frame.graph, null, effect, &replies.projection);
-            if (@field(pending, ReplaySlot)) |effect| try frame.replay(effect, &replies.replay);
         }
         fn openGraph(self: *State) Error!void {
             const derivation = self.derivation;
@@ -919,42 +1035,6 @@ pub const Solver = struct {
             .origins = &stages.port_origins,
         };
     }
-
-    fn releaseFlowPorts(state: *State) void {
-        const stages = state.stages;
-
-        stages.scope.active = stages.idle;
-
-        stages.declarations.reset(0);
-    }
-    fn openFlowCollection(state: *State) void {
-        const stages = state.stages;
-
-        stages.body.graph = &state.graph;
-        stages.body.modules = state.derivation.prepared.?.modules;
-        stages.body.states = state.ports;
-        stages.scope.active = stages.collection_scratch.allocator();
-
-        stages.collection.bind(&stages.body);
-    }
-    fn releaseFlowCollection(state: *State) void {
-        const stages = state.stages;
-
-        stages.scope.active = stages.idle;
-        _ = stages.collection_scratch.reset(.free_all);
-    }
-    fn openFlowSolver(state: *State) void {
-        state.stages.inference.bind(&state.graph, &state.stages.scope);
-    }
-
-    fn releaseFlowPending(state: *State) void {
-        const stages = state.stages;
-
-        stages.scope.active = stages.idle;
-
-        stages.inference.release();
-        state.releasePending();
-    }
     fn bindFlowSignatures(state: *State) void {
         const stages = state.stages;
         const resolution = &stages.inference.resolution;
@@ -1001,6 +1081,7 @@ pub const Solver = struct {
             scope.active = self.workspace.allocator();
 
             self.input = .{
+                .revision = graph.revision,
                 .bindings = &self.bindings.view,
                 .non_null = &self.non_null.view,
                 .lengths = &self.projections.lengths,
@@ -1010,68 +1091,33 @@ pub const Solver = struct {
                 .sequences = &self.projections.sequences,
                 .validation = &self.assignments.validation,
             };
+
+            self.refresh(graph, true);
+        }
+
+        pub fn refresh(self: *InferenceState, graph: *Graph, include_objects: bool) void {
+            self.bindings.bind(graph);
+            self.non_null.bind(graph);
+            self.projections.bindSequences(graph);
+            self.projections.bindLengths(graph);
+            self.projections.bindIndexes(graph);
+
+            if (include_objects) self.objects.bind(graph, &self.closure, self.scope);
+
+            self.assignments.bind(graph);
+            self.resolution.bind(graph, self.scope);
+            self.assignments.bindValidation(graph, &self.resolution.view);
+
+            self.input.revision = graph.revision;
         }
         pub fn release(self: *InferenceState) void {
             _ = self.workspace.reset(.free_all);
             _ = self.closure.reset(.free_all);
         }
-        pub fn deinit(self: *InferenceState, scope: *zx.memory.ArenaScope) void {
-            if (comptime generated) {
-                self.resolution.close();
-                self.objects.memory.close(scope);
-            }
-
+        pub fn deinit(self: *InferenceState, _: *zx.memory.ArenaScope) void {
             self.workspace.deinit();
 
             if (comptime generated) self.closure.deinit();
-        }
-        pub fn replay(self: *InferenceState, effect: anytype, reply: anytype) zx.Error!void {
-            const graph = self.graph;
-
-            switch (effect.step) {
-                .ReadRevision => reply.revision = graph.revision,
-                .RefreshLengths => self.projections.bindLengths(graph),
-                .RefreshIndexes => self.projections.bindIndexes(graph),
-                .MarkIndexResolved => graph.pending.indexes.items(.resolved)[@intCast(effect.row.?)] = true,
-                .RefreshSequences => self.projections.bindSequences(graph),
-                .RefreshObjects => self.objects.bind(graph, &self.closure, self.scope),
-                .RefreshAssignments => self.assignments.bind(graph),
-                .RefreshValidation => {
-                    self.resolution.bind(graph, self.scope);
-                    self.assignments.bindValidation(graph, &self.resolution.view);
-                },
-                .RefreshAssignmentTypes => self.assignments.topology.bindTypes(graph),
-                .RegisterAssignmentPayload => {
-                    const span = graph.nodes.items(.span)[effect.left.?];
-                    const result = try graph.registerKnown(&.{effect.right.?}, effect.budget.?, span);
-
-                    self.assignments.refresh();
-
-                    reply.id = result.value;
-                    reply.remaining = result.remaining orelse 0;
-                },
-                .ReserveAssignmentOptional => {
-                    const span = graph.nodes.items(.span)[effect.left.?];
-                    const count = std.math.cast(usize, effect.budget.?) orelse return error.OutOfMemory;
-
-                    reply.id = @backingInt(try graph.addContainers(@fromBackingInt(effect.right.?), .optional, count, span));
-                },
-                .MergeAssignmentClass => {
-                    const index: u32 = @intCast(effect.row.?);
-
-                    try graph.unify(@fromBackingInt(index), @fromBackingInt(effect.right.?), graph.nodes.items(.span)[index]);
-
-                    self.assignments.refresh();
-                },
-                .RejectAssignmentDepth => return graph.reporter.fail(.unsupported, graph.nodes.items(.span)[effect.left.?], "type inference nesting exceeds 256 levels"),
-                .UnifyBinding => try self.bindings.unify(@intCast(effect.row.?), effect.right.?),
-                .RefreshBindings => self.bindings.bind(graph),
-                .RejectBinding => return self.bindings.reject(effect.diagnostic.?),
-                .MergeNonNull => try self.non_null.merge(@intCast(effect.row.?), effect.left.?, effect.right.?),
-                .RefreshNonNull => self.non_null.bind(graph),
-                .ReserveNonNull => reply.id = try self.non_null.reserve(@intCast(effect.row.?), effect.right.?),
-                .RegisterNonNull => reply.id = try self.non_null.register(@intCast(effect.row.?), effect.right.?),
-            }
         }
     };
     const Assignments = struct {

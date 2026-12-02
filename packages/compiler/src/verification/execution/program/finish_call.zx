@@ -1,11 +1,12 @@
 import type { Table } from "../../graph/workflow/model"
-import type { Output as Merge } from "../merge/model"
+import type { Value } from "../expression/effect/model"
+import type { Output as Merge, Returned } from "../merge/model"
 import type { Called as Output } from "./model"
 
-export type Input = [Merge, Table]
+export type Input = [Merge, Table, Value?[], Returned[]]
 
 export default function (in: Input): Output {
-    const [merged, definitions] = in
+    const [merged, definitions, bindings, returns] = in
 
     const failure = merged.failure
 
@@ -14,12 +15,18 @@ export default function (in: Input): Output {
             diagnostic: {
                 message: failure.message,
                 unsupported: true
-            }
+            },
+            bindings,
+            returns,
+            table: definitions
         }
     }
 
     return {
         merged,
-        definitions
+        definitions,
+        bindings,
+        returns,
+        table: definitions
     }
 }

@@ -1,0 +1,126 @@
+<Module>
+    <Type from="model" as="Solve" />
+
+    <Args in={Solve.LoopState} out={Solve.StepOutcome} />
+
+    <If on={$in.outcome.cursor.phase == Solve.Phase.FinalizeLengths}>
+        <Call module="../projections/validate" in={$in.request.lengths} />
+
+        <If on={$ctx.validate != null}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.RejectDiagnostic,
+                    cursor: $in.outcome.cursor,
+                    diagnostic: $ctx.validate
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.FinalizeBindings,
+                    next: 0
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.outcome.cursor.phase == Solve.Phase.FinalizeBindings}>
+        <Call
+            module="../bindings/run"
+            in={{
+                view: $in.request.bindings,
+                final: true,
+                start: $in.outcome.cursor.next
+            }}
+        />
+
+        <If on={$ctx.run.diagnostic != null}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.RejectBinding,
+                    cursor: $in.outcome.cursor,
+                    binding_diagnostic: $ctx.run.diagnostic
+                }}
+            />
+        </If>
+
+        <If on={!$ctx.run.done}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.UnifyBinding,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        next: $ctx.run.next_start
+                    },
+                    unify: $ctx.run.unify
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.FinalizeValidation,
+                    validation: null
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.outcome.cursor.phase == Solve.Phase.FinalizeValidation}>
+        <Call
+            module="../assignment/validation/run"
+            in={{
+                request: $in.request.validation,
+                state: $in.outcome.cursor.validation
+            }}
+        />
+
+        <If on={$ctx.run.diagnostic != null}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.RejectDiagnostic,
+                    cursor: $in.outcome.cursor,
+                    diagnostic: $ctx.run.diagnostic
+                }}
+            />
+        </If>
+
+        <If on={!$ctx.run.done}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.Resolve,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        validation: $ctx.run.state
+                    },
+                    resolve: $ctx.run.resolve
+                }}
+            />
+        </If>
+    </If>
+
+    <Return
+        value={{
+            running: false,
+            action: Solve.Action.Done,
+            cursor: {
+                ...$in.outcome.cursor,
+                phase: Solve.Phase.Done
+            }
+        }}
+    />
+</Module>

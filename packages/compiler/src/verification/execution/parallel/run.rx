@@ -1,42 +1,219 @@
 <Module>
-    <Type from="model" as="Parallel" />
+    <Type from="../block/step_model" as="Step" />
 
-    <Args in={Parallel.Input} out={Parallel.Output} />
+    <Args in={Step.StepIO} out={Step.StepIO} />
 
-    <Call fn="parameters" in={$in} />
+    <If on={$in.state.phase == Step.Phase.Dispatch}>
+        <Call
+            fn="parameters"
+            in={{
+                scope: $in.state.scope,
+                path: $in.state.path,
+                violations: $in.state.violations,
+                payload: $in.state.payload,
+                table: $in.state.table
+            }}
+        />
 
-    <Loop on={$in.row < $in.end}>
-        <Call module="next_parameter" />
-    </Loop>
+        <If on={$ctx.parameters.row < $ctx.parameters.end}>
+            <Call fn="argument" in={$ctx.parameters} />
 
-    <Call
-        fn="calls"
-        in={[
-            $ctx.next_parameter,
-            $ctx.parameters.row
-        ]}
-    />
+            <Return
+                value={{
+                    state: {
+                        ...$in.state,
+                        phase: Step.Phase.ParallelParam,
+                        parallel_params: $ctx.parameters
+                    },
+                    evaluate: {
+                        row: $ctx.argument,
+                        environment: $in.state.bindings
+                    }
+                }}
+            />
+        </If>
 
-    <Loop on={$in.next < $in.end}>
-        <Call module="next_call" />
-    </Loop>
+        <Call
+            fn="../block/advance"
+            in={[
+                $in.state,
+                $in.state.path,
+                $in.state.violations,
+                $in.state.table,
+                $in.state.bindings,
+                $in.state.returns
+            ]}
+        />
 
-    <Call
-        fn="bindings"
-        in={[
-            $ctx.parameters,
-            $ctx.next_call
-        ]}
-    />
+        <Return value={$ctx.advance} />
+    </If>
 
-    <Loop on={$in.index < $in.values.length}>
-        <Call module="next_binding" />
-    </Loop>
+    <If on={$in.state.phase == Step.Phase.ParallelParam}>
+        <If
+            on={$in.reply != null &&
+                $in.reply.value != null &&
+                $in.state.parallel_params != null}
+        >
+            <Call
+                module="next_parameter"
+                in={{
+                    parameters: $in.state.parallel_params,
+                    reply: $in.reply.value
+                }}
+            />
+
+            <If on={$ctx.next_parameter.failure != null}>
+                <Return
+                    value={{
+                        state: {
+                            ...$in.state,
+                            table: $ctx.next_parameter.table,
+                            failure: $ctx.next_parameter.failure
+                        }
+                    }}
+                />
+            </If>
+
+            <If on={$ctx.next_parameter.row < $ctx.next_parameter.end}>
+                <Call fn="argument" in={$ctx.next_parameter} />
+
+                <Return
+                    value={{
+                        state: {
+                            ...$in.state,
+                            table: $ctx.next_parameter.table,
+                            parallel_params: $ctx.next_parameter
+                        },
+                        evaluate: {
+                            row: $ctx.argument,
+                            environment: $in.state.bindings
+                        }
+                    }}
+                />
+            </If>
+
+            <Call
+                fn="calls"
+                in={[
+                    $ctx.next_parameter,
+                    $in.state.payload
+                ]}
+            />
+
+            <If on={$ctx.calls.next < $ctx.calls.end}>
+                <Return
+                    value={{
+                        state: {
+                            ...$in.state,
+                            phase: Step.Phase.ParallelCall,
+                            table: $ctx.next_parameter.table,
+                            parallel_params: $ctx.next_parameter,
+                            parallel_calls: $ctx.calls
+                        },
+                        evaluate: {
+                            row: $ctx.calls.rows[$ctx.calls.next],
+                            environment: $in.state.bindings
+                        }
+                    }}
+                />
+            </If>
+
+            <Call
+                fn="../block/advance"
+                in={[
+                    $in.state,
+                    $ctx.calls.path,
+                    $ctx.calls.violations,
+                    $ctx.calls.table,
+                    $in.state.bindings,
+                    $in.state.returns
+                ]}
+            />
+
+            <Return value={$ctx.advance} />
+        </If>
+    </If>
+
+    <If on={$in.state.phase == Step.Phase.ParallelCall}>
+        <If
+            on={$in.reply != null &&
+                $in.reply.value != null &&
+                $in.state.parallel_params != null}
+        >
+            <If on={$in.state.parallel_calls != null}>
+                <Call
+                    module="next_call"
+                    in={{
+                        calls: $in.state.parallel_calls,
+                        reply: $in.reply.value
+                    }}
+                />
+
+                <If on={$ctx.next_call.failure != null}>
+                    <Return
+                        value={{
+                            state: {
+                                ...$in.state,
+                                table: $ctx.next_call.table,
+                                failure: $ctx.next_call.failure
+                            }
+                        }}
+                    />
+                </If>
+
+                <If on={$ctx.next_call.next < $ctx.next_call.end}>
+                    <Return
+                        value={{
+                            state: {
+                                ...$in.state,
+                                table: $ctx.next_call.table,
+                                parallel_calls: $ctx.next_call
+                            },
+                            evaluate: {
+                                row: $ctx.next_call.rows[$ctx.next_call.next],
+                                environment: $in.state.bindings
+                            }
+                        }}
+                    />
+                </If>
+
+                <Call
+                    fn="bindings"
+                    in={[
+                        $in.state.parallel_params,
+                        $ctx.next_call,
+                        $in.state.payload,
+                        $in.state.bindings
+                    ]}
+                />
+
+                <Loop on={$in.index < $in.values.length}>
+                    <Call fn="binding" />
+                </Loop>
+
+                <Call
+                    fn="../block/advance"
+                    in={[
+                        $in.state,
+                        $ctx.next_call.path,
+                        $ctx.next_call.violations,
+                        $ctx.next_call.table,
+                        $ctx.binding.bindings,
+                        $in.state.returns
+                    ]}
+                />
+
+                <Return value={$ctx.advance} />
+            </If>
+        </If>
+    </If>
 
     <Return
-        value={$ctx.next_call.pick([
-            "path",
-            "violations"
-        ])}
+        value={{
+            state: {
+                ...$in.state,
+                unsupported: true
+            }
+        }}
     />
 </Module>

@@ -1,16 +1,18 @@
 import { smt_true } from "../../scalar/const"
 
+import type { Table as Definitions } from "../../graph/workflow/model"
 import type { Safety as Output } from "./model"
 
-export type Input = [string[], string]
+export type Input = [string[], string, Definitions]
 
 export default function (in: Input): Output {
-    const [violations, file] = in
+    const [violations, file, definitions] = in
 
     return {
         row: 0,
         violations,
         file,
+        definitions,
         safe: smt_true
     }
 }

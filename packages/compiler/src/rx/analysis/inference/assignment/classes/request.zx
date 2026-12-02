@@ -1,4 +1,27 @@
 import type { Request } from "../application/round"
+import type { RegisterRequest, Registered } from "../model"
+import type { Created } from "./model"
+import type { Cursor } from "./payload/model"
 
 export type Input =
     Request.Pick("view", "nodes", "rows")
+
+export type State = {
+    registered: bool,
+    initial_values: u32[],
+    cursor: Cursor
+}
+
+export type StepInput = {
+    input: Input,
+    state?: State,
+    registered?: Registered
+}
+
+export type StepOutcome = {
+    done: bool,
+    state: State,
+    depth_origin?: u32,
+    register?: RegisterRequest,
+    created?: Created
+}

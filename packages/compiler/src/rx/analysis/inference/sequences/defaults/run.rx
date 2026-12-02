@@ -1,17 +1,14 @@
 <Module>
     <Type from="../../assignment/application/round" as="Assignments" />
     <Type from="model" as="Sequences" />
-    <Type from="../../projections/effect" as="ProjectionEffect" />
+    <Type from="../workflow" as="Workflow" />
 
-    <Args in={Assignments.Execution} out={Assignments.Update} />
-
-    <Store from="../../projections/publication" as="projection" />
+    <Args in={Assignments.Execution} out={Workflow.DefaultsOutcome} />
 
     <If on={$in.sequences.sequence.values.length == 0}>
         <Return
             value={{
-                changed: false,
-                diagnostic: null
+                changed: false
             }}
         />
     </If>
@@ -37,8 +34,7 @@
         <Case value={Sequences.Route.Empty}>
             <Return
                 value={{
-                    changed: false,
-                    diagnostic: null
+                    changed: false
                 }}
             />
         </Case>
@@ -52,14 +48,14 @@
                 ]}
             />
 
-            <Call
-                fn="../../projections/stage"
-                in={{
-                    projection_step: ProjectionEffect.Step.RequireList,
-                    site: $ctx.site,
-                    left: $in.sequences.sequence.values[$ctx.choose.position]
+            <Return
+                value={{
+                    changed: true,
+                    require_list: {
+                        site: $ctx.site,
+                        value: $in.sequences.sequence.values[$ctx.choose.position]
+                    }
                 }}
-                setter={[$store.projection.effect]}
             />
         </Case>
 
@@ -80,11 +76,4 @@
             />
         </Default>
     </Switch>
-
-    <Return
-        value={{
-            changed: true,
-            diagnostic: null
-        }}
-    />
 </Module>

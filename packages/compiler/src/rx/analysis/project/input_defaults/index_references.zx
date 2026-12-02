@@ -5,16 +5,14 @@ import representative from "../../inference/forest/borrowed_root"
 import find from "../../inference/known/lookup"
 import mark from "./mark"
 
-import type { Cursor as Collected } from "../constraints/collection/model"
-import type { Cursor as Output } from "./model"
+import type { Collected, Cursor as Output } from "./model"
 
 export type Input = [Collected, u32[]]
 
 export default function (in: Input): Output {
     const [collected, parents] = in
-    const { request, unused } = collected
+    const { default_columns: columns, default_known, unused } = collected
 
-    const columns = request.default_columns
     const count = parents.length
 
     const initial: Output = {
@@ -35,7 +33,7 @@ export default function (in: Input): Output {
     })
 
     const candidate = find({
-        known: request.default_known,
+        known: default_known,
         type_id: scalar_void
     })
 

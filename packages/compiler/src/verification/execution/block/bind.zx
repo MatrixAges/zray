@@ -1,0 +1,32 @@
+import integers from "std:integer"
+
+import advance from "./advance"
+
+import type { Table } from "../../graph/workflow/model"
+import type { Value } from "../expression/effect/model"
+import type { State, StepIO } from "./step_model"
+
+export type Input = [State, string, string[], Table, Value, u32?]
+
+export type Output = StepIO
+
+export default function (in: Input): Output {
+    const [state, path, violations, table, value, symbol] = in
+
+    const bindings = match {
+        symbol == null => state.bindings,
+        _ => state.bindings.with(integers.widen(symbol), {
+            ...value,
+            safe: "true"
+        })
+    }
+
+    return advance([
+        state,
+        path,
+        violations,
+        table,
+        bindings,
+        state.returns
+    ])
+}

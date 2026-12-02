@@ -1,16 +1,14 @@
-import { Step } from "../operation"
-
 import type { Output as Input } from "../../../../selection/model"
-import type { Command } from "../operation"
+import type { RejectSelection } from "../operation"
 
-export type Output = Command?
+export type Output = RejectSelection?
 
 export default function (in: Input): Output {
     const { coverage, failure } = in
 
     if (!coverage.valid) {
         return {
-            step: Step.RejectSelection,
+            name_error: false,
             message: "Switch.on requires an enum, integer, bool or string"
         }
     }
@@ -25,7 +23,6 @@ export default function (in: Input): Output {
     }
 
     return {
-        step: Step.RejectSelection,
         row: failure.index,
         name_error: failure.duplicate,
         message

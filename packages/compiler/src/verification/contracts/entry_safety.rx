@@ -4,7 +4,7 @@
 
     <Args
         in={Block.Guard & Contracts.Input.Pick("mode")}
-        out={string[]}
+        out={Block.ViolationsResult}
     />
 
     <If on={$in.mode == Contracts.Mode.Entry}>
@@ -16,5 +16,10 @@
         <Return value={$ctx.violation} />
     </If>
 
-    <Return value={$in.violations} />
+    <Return
+        value={{
+            violations: $in.violations,
+            table: $in.table
+        }}
+    />
 </Module>

@@ -1,10 +1,25 @@
 <Module>
     <Type from="model" as="Call" />
-    <Type from="../expression/effect/model" as="Operation" />
 
-    <Args in={Call.Solve} out={Operation.Value} />
+    <Args in={Call.Solve} out={Call.SolveResult} />
 
-    <Store from="../../call_cache/cache" as="calls" />
+    <If on={$in.key != null && $in.reply != null}>
+        <Call
+            fn="../../call_cache/publish"
+            in={{
+                table: $in.calls,
+                key: $in.key,
+                result: $in.reply
+            }}
+        />
+
+        <Return
+            value={{
+                value: $in.reply,
+                calls: $ctx.publish
+            }}
+        />
+    </If>
 
     <Call
         fn="../../call_cache/lookup"
@@ -19,33 +34,28 @@
     <Call
         fn="../../call_cache/find"
         in={{
-            table: $store.calls.table,
+            table: $in.calls,
             key: $ctx.lookup
         }}
     />
 
     <If on={$ctx.find != null}>
-        <Return value={$ctx.find} />
+        <Return
+            value={{
+                value: $ctx.find,
+                calls: $in.calls
+            }}
+        />
     </If>
 
-    <Call
-        module="../expression/effect/run"
-        in={{
-            step: Operation.Step.ExecuteCall,
-            row: $in.target,
-            value: $in.argument
-        }}
-    />
-
-    <Call
-        fn="../../call_cache/publish"
-        in={{
-            table: $store.calls.table,
+    <Return
+        value={{
+            execute_call: {
+                target: $in.target,
+                argument: $in.argument
+            },
             key: $ctx.lookup,
-            result: $ctx.run.value
+            calls: $in.calls
         }}
-        setter={[$store.calls.table]}
     />
-
-    <Return value={$ctx.run.value} />
 </Module>

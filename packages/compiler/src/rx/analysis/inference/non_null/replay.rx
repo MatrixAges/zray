@@ -1,11 +1,75 @@
 <Module>
     <Type from="model" as="NonNull" />
+    <Type from="scan" as="Scan" />
 
-    <Args in={NonNull.Replay} out={void} />
+    <Args in={NonNull.StepInput} out={NonNull.StepOutcome} />
 
-    <Call fn="open_cursor" in={$in} />
+    <Call
+        fn="scan"
+        in={{
+            request: {
+                view: $in.view,
+                infer_source: $in.infer_source
+            },
+            next: $in.next
+        }}
+    />
 
-    <Loop on={$in.next < $in.request.view.sources.length}>
-        <Call module="advance" />
-    </Loop>
+    <Switch on={$ctx.scan.action}>
+        <Case value={Scan.Action.Wait}>
+            <Return
+                value={{
+                    done: true,
+                    next: $in.view.sources.length,
+                    infer: false,
+                    register: false,
+                    row: 0,
+                    left: 0,
+                    right: 0
+                }}
+            />
+        </Case>
+
+        <Case value={Scan.Action.Infer}>
+            <Return
+                value={{
+                    done: false,
+                    next: $ctx.scan.next,
+                    infer: true,
+                    register: false,
+                    row: $ctx.scan.next - 1,
+                    left: $in.view.sources[$ctx.scan.next - 1],
+                    right: $in.view.values[$ctx.scan.next - 1]
+                }}
+            />
+        </Case>
+
+        <Case value={Scan.Action.Register}>
+            <Return
+                value={{
+                    done: false,
+                    next: $ctx.scan.next,
+                    infer: false,
+                    register: true,
+                    row: $ctx.scan.next - 1,
+                    left: $in.view.values[$ctx.scan.next - 1],
+                    right: $ctx.scan.value
+                }}
+            />
+        </Case>
+
+        <Default>
+            <Return
+                value={{
+                    done: false,
+                    next: $ctx.scan.next,
+                    infer: false,
+                    register: false,
+                    row: $ctx.scan.next - 1,
+                    left: $in.view.values[$ctx.scan.next - 1],
+                    right: $ctx.scan.value
+                }}
+            />
+        </Default>
+    </Switch>
 </Module>

@@ -1,10 +1,7 @@
 <Module>
     <Type from="workflow" as="Fields" />
-    <Type from="../object_closure/effect" as="ObjectEffect" />
 
-    <Args in={Fields.Append} out={u32} />
-
-    <Store from="../object_closure/object" as="object" />
+    <Args in={Fields.Append} out={Fields.Outcome} />
 
     <Call
         fn="growth/capacity"
@@ -16,18 +13,13 @@
         ]}
     />
 
-    <Call
-        fn="../object_closure/stage"
-        in={{
-            object_step: ObjectEffect.Step.AppendMember,
+    <Return
+        value={{
+            action: Fields.OutcomeAction.AppendMember,
+            value: 0,
             name: $in.name,
             capacity: $ctx.capacity,
             revise: $in.revise
         }}
-        setter={[$store.object.effect]}
     />
-
-    <Call fn="../object_closure/read_id" in={$store.object.effect} />
-
-    <Return value={$ctx.read_id} />
 </Module>

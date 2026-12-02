@@ -1,143 +1,89 @@
 <Module>
-    <Type from="model" as="Calls" />
     <Type from="../model" as="Model" />
     <Type from="../operation" as="Operation" />
+    <Type from="../workflow" as="Workflow" />
 
-    <Args in={Calls.Batch} out={Calls.Batch} />
-
-    <Store from="../operations" as="operations" />
-
-    <Call
-        fn="../scope_length"
-        in={{
-            lengths: $in.lengths,
-            facts: false
-        }}
+    <Args
+        in={[Workflow.Request, Model.Batch, u64, Operation.Reply?]}
+        out={Workflow.Outcome}
     />
 
-    <Task name="prepare_flow_call" out={$ctx.read_flag}>
+    <Call fn="read_prepared" in={$in[3]} />
+
+    <If on={$ctx.read_prepared != null}>
         <Call
-            fn="../stage"
-            in={{
-                step: Operation.Step.PrepareCall,
-                item: $in.items[$in.row]
-            }}
-            setter={[$store.operations.effect]}
+            module="prepare"
+            in={[
+                $in[0],
+                $in[1],
+                $in[2],
+                $ctx.read_prepared
+            ]}
         />
 
-        <Call fn="../read_flag" in={$store.operations.effect} />
-    </Task>
-
-    <Call fn="read_loop" in={$store.operations.effect} />
-
-    <If on={$ctx.read_loop != null}>
-        <Call fn="loop_predicate" in={$ctx.read_loop} />
-
-        <If on={$ctx.loop_predicate.invalid}>
-            <Call
-                fn="../stage"
-                in={{
-                    step: Operation.Step.RejectLoop
-                }}
-                setter={[$store.operations.effect]}
-            />
-
-            <Else>
-                <Call
-                    fn="../stage"
-                    in={{
-                        step: Operation.Step.LowerLoop,
-                        id: $ctx.loop_predicate.field
-                    }}
-                    setter={[$store.operations.effect]}
-                />
-            </Else>
-        </If>
+        <Return value={$ctx.prepare} />
     </If>
 
-    <If on={$ctx.task.prepare_flow_call}>
-        <Call
-            fn="../stage"
-            in={{
-                step: Operation.Step.BindGetters
-            }}
-            setter={[$store.operations.effect]}
-        />
+    <Call
+        fn="write"
+        in={[
+            $in[0],
+            $in[2],
+            $in[3]
+        ]}
+    />
 
-        <Call
-            fn="../stage"
-            in={{
-                step: Operation.Step.EvaluateArgument
-            }}
-            setter={[$store.operations.effect]}
-        />
+    <If on={$in[2] + 1 < $in[1].position}>
+        <Call fn="../base" in={$in[0].walk} />
 
-        <Else>
-            <Call
-                fn="../stage"
-                in={{
-                    step: Operation.Step.CreateUnit
-                }}
-                setter={[$store.operations.effect]}
-            />
-        </Else>
+        <Return
+            value={{
+                ...$ctx.base,
+                write: $ctx.write,
+                pending: {
+                    kind: Operation.PendingKind.Calls,
+                    batch: $in[1],
+                    call_row: $in[2] + 1
+                },
+                prepare_call: $in[0].items[$in[2] + 1]
+            }}
+        />
     </If>
 
-    <Call fn="../select_result" in={$in.results} />
+    <If on={$ctx.write != null}>
+        <Call fn="../base" in={$in[0].walk} />
 
-    <Task name="register_flow_call" out={$ctx.read_id}>
-        <Call
-            fn="../stage"
-            in={{
-                step: Operation.Step.RegisterCall,
-                row: $ctx.select_result.row,
-                visible: $ctx.select_result.visible,
-                next: $ctx.select_result.next,
-                bindings: $ctx.scope_length
+        <Return
+            value={{
+                ...$ctx.base,
+                write: $ctx.write,
+                pending: {
+                    kind: Operation.PendingKind.ApplyAction,
+                    batch: $in[1],
+                    call_row: $in[2] + 1
+                }
             }}
-            setter={[$store.operations.effect]}
         />
-
-        <Call fn="../read_id" in={$store.operations.effect} />
-    </Task>
-
-    <If on={$ctx.task.register_flow_call != null}>
-        <If on={$in.cursor.region == Model.Region.Parallel}>
-            <Call
-                fn="../stage"
-                in={{
-                    step: Operation.Step.CheckCall,
-                    item: $in.items[$in.row],
-                    id: $ctx.task.register_flow_call
-                }}
-                setter={[$store.operations.effect]}
-            />
-
-            <Else>
-                <Call
-                    fn="../lowered_row"
-                    in={[
-                        $in.cursor,
-                        $in.row
-                    ]}
-                />
-
-                <Call
-                    module="../write_step"
-                    in={[
-                        $ctx.lowered_row,
-                        Operation.FlowKind.Call,
-                        $ctx.task.register_flow_call,
-                        null,
-                        null,
-                        null
-                    ]}
-                />
-            </Else>
-        </If>
     </If>
 
-    <Call fn="advance" in={$in} />
+    <Call
+        fn="../apply_input"
+        in={[
+            $in[0],
+            $in[1]
+        ]}
+    />
 
-    <Return value={$ctx.advance} />
+    <Call
+        module="../apply"
+        in={[
+            $ctx.apply_input,
+            $in[0].walk,
+            $in[1],
+            null,
+            null
+        ]}
+    />
+
+    <Return value={$ctx.apply} />
 </Module>

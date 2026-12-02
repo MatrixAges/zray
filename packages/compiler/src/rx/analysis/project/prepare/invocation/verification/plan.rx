@@ -1,0 +1,22 @@
+<Module>
+    <Type from="../model" as="Invocation" />
+    <Type from="check" as="Check" />
+
+    <Args in={Invocation.CompiledCheck} out={Invocation.Verification?} />
+
+    <Call fn="check" in={$in} />
+
+    <If on={$ctx.check != Check.State.Checked}>
+        <Call
+            fn="remember"
+            in={[
+                $in,
+                $ctx.check == Check.State.VerifyExtension
+            ]}
+        />
+
+        <Return value={$ctx.remember} />
+    </If>
+
+    <Return value={null} />
+</Module>

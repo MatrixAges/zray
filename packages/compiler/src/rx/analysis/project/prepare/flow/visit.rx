@@ -1,25 +1,35 @@
 <Module>
     <Type from="model" as="Flow" />
-    <Type from="../invocation/effect" as="Effect" />
 
-    <Args in={Flow.Visit} out={Flow.Plan} />
+    <Args in={Flow.VisitState} out={Flow.Outcome} />
 
-    <Store from="../invocation/invocation" as="invocation" />
-
-    <Call
-        fn="../invocation/stage"
-        in={{
-            step: Effect.Step.ReserveCalls,
-            count: $in.capacity.calls
-        }}
-        setter={[$store.invocation.effect]}
-    />
-
-    <Call fn="open" in={$in} />
-
-    <Loop on={$in.remaining != 0}>
-        <Call module="step" />
+    <Loop
+        on={$in.cursor.remaining != 0 &&
+            $in.pending_call == null &&
+            $in.issue == null}
+    >
+        <Call module="step" in={$in} />
     </Loop>
 
-    <Return value={$ctx.step.plan} />
+    <If on={$ctx.step.issue != null}>
+        <Return
+            value={{
+                issue: $ctx.step.issue
+            }}
+        />
+    </If>
+
+    <If on={$ctx.step.pending_call != null}>
+        <Return
+            value={{
+                pending_call: $ctx.step.pending_call
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            plan: $ctx.step.cursor.plan
+        }}
+    />
 </Module>

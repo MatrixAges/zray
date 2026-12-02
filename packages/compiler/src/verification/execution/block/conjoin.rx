@@ -1,11 +1,30 @@
 <Module>
-    <Type from="../../scalar/conjunction" as="Conjunction" />
+    <Type from="model" as="Block" />
 
-    <Args in={Conjunction.Input} out={string} />
+    <Args in={Block.ConjoinInput} out={Block.PathResult} />
 
-    <Call fn="../../scalar/conjunction" in={$in} />
+    <Call
+        fn="../../scalar/conjunction"
+        in={{
+            left: $in.left,
+            right: $in.right
+        }}
+    />
 
-    <Call module="boolean" />
+    <Call
+        module="boolean"
+        in={{
+            expression: $ctx.conjunction,
+            file: $in.file,
+            table: $in.table
+        }}
+    />
 
-    <Return value={$ctx.boolean} />
+    <Return
+        value={{
+            path: $ctx.boolean.name ?? $in.left,
+            table: $ctx.boolean.table,
+            failure: $ctx.boolean.failure
+        }}
+    />
 </Module>

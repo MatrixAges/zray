@@ -1,0 +1,42 @@
+<Module>
+    <Type from="model" as="Solve" />
+
+    <Args in={Solve.LoopState} out={Solve.LoopState} />
+
+    <Call fn="stage" in={$in.outcome.cursor.phase} />
+
+    <Switch on={$ctx.stage}>
+        <Case value={Solve.Stage.Propagate}>
+            <Call module="step_propagate" in={$in} />
+
+            <Return
+                value={{
+                    request: $in.request,
+                    outcome: $ctx.step_propagate
+                }}
+            />
+        </Case>
+
+        <Case value={Solve.Stage.Defaults}>
+            <Call module="step_defaults" in={$in} />
+
+            <Return
+                value={{
+                    request: $in.request,
+                    outcome: $ctx.step_defaults
+                }}
+            />
+        </Case>
+
+        <Default>
+            <Call module="step_finalize" in={$in} />
+
+            <Return
+                value={{
+                    request: $in.request,
+                    outcome: $ctx.step_finalize
+                }}
+            />
+        </Default>
+    </Switch>
+</Module>

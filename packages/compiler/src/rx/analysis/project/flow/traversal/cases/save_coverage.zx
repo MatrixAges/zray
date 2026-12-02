@@ -3,24 +3,22 @@ import type { Walk } from "../workflow"
 
 export type Input = [Walk, Coverage]
 
-export type Output = void
+export type Output = Walk
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
     const [walk, update] = in
 
     const stopped = update.stopped
 
     if (stopped == null) {
-        return
+        return walk
     }
 
     const { frames } = walk
 
     const last = frames.length - 1
 
-    $store.operations.walk = {
+    return {
         frames: frames.with(last, {
             ...frames[last],
             coverage: {

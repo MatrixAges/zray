@@ -1,10 +1,7 @@
 <Module>
     <Type from="model" as="Flow" />
-    <Type from="../invocation/effect" as="Effect" />
 
-    <Args in={[Flow.Cursor, Flow.Output]} out={Flow.Cursor} />
-
-    <Store from="../invocation/invocation" as="invocation" />
+    <Args in={[Flow.Cursor, Flow.Output]} out={Flow.VisitState} />
 
     <If on={$in[1].header == null}>
         <Call
@@ -24,22 +21,15 @@
             }}
         />
 
-        <Call
-            fn="../invocation/stage"
-            in={{
-                step: Effect.Step.RejectFlow,
+        <Return
+            value={{
+                cursor: $in[0],
                 issue: $ctx.diagnostic
             }}
-            setter={[$store.invocation.effect]}
         />
-
-        <Return value={$in[0]} />
     </If>
 
-    <Call
-        fn="place"
-        in={$in}
-    />
+    <Call fn="place" in={$in} />
 
     <Call
         module="payload/plan"
@@ -58,28 +48,18 @@
             ]}
         />
 
-        <Call
-            module="../invocation/run"
-            in={{
-                ...$in[0].invocation,
-                previous: $ctx.previous,
-                source: {
+        <Return
+            value={{
+                cursor: $ctx.place,
+                pending_call: {
+                    cursor: $ctx.place,
+                    payload: $ctx.plan,
+                    event: $in[1],
                     node: $ctx.plan.node,
-                    layout: $in[0].body.tree.layout
+                    previous: $ctx.previous
                 }
             }}
         />
-
-        <Call
-            fn="append"
-            in={[
-                $ctx.place,
-                $ctx.plan,
-                $ctx.run
-            ]}
-        />
-
-        <Return value={$ctx.append} />
     </If>
 
     <Call
@@ -91,5 +71,17 @@
         ]}
     />
 
-    <Return value={$ctx.append} />
+    <Call
+        fn="advance"
+        in={[
+            $ctx.append,
+            $in[1]
+        ]}
+    />
+
+    <Return
+        value={{
+            cursor: $ctx.advance
+        }}
+    />
 </Module>

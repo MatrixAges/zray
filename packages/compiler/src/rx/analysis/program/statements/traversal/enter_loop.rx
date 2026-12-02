@@ -1,0 +1,47 @@
+<Module>
+    <Type from="workflow" as="Traversal" />
+
+    <Args in={Traversal.Request} out={Traversal.LoopState} />
+
+    <If on={$in.scan == null}>
+        <Call
+            fn="walk"
+            in={$in.pick([
+                "shape",
+                "layout",
+                "borrow_root"
+            ])}
+        />
+
+        <Call
+            fn="start_scan"
+            in={[
+                $in,
+                $ctx.walk
+            ]}
+        />
+
+        <Call module="loop" />
+
+        <Return value={$ctx.loop} />
+
+        <Else>
+            <Call
+                module="loop"
+                in={{
+                    scan: $in.scan,
+                    reply: $in.reply,
+                    paused: false,
+                    outcome: {
+                        scan: $in.scan,
+                        done: false,
+                        block: 0,
+                        reject: false
+                    }
+                }}
+            />
+
+            <Return value={$ctx.loop} />
+        </Else>
+    </If>
+</Module>

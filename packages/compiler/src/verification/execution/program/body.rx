@@ -1,47 +1,287 @@
 <Module>
     <Type from="model" as="Program" />
-    <Type from="../../contracts/apply" as="Contracts" />
 
-    <Args in={Program.Body} out={Contracts.Path?} />
+    <Args in={Program.BodyInput} out={Program.BodyOutcome} />
 
-    <Call
-        module="../block/walk"
-        in={{
-            block: {
-                ...$in.entry.body,
-                ...$in.flow
-            }
-        }}
-    />
-
-    <If on={$ctx.walk != null}>
+    <If on={$in.state == null}>
         <Call
-            fn="returns_unit"
+            module="../../contracts/run"
             in={{
-                kinds: $in.entry.types.kinds,
-                first: $in.entry.types.first,
-                type_id: $in.entry.output
+                input: {
+                    path: $in.entry.body.path,
+                    violations: $in.entry.body.violations,
+                    input: $in.entry.argument,
+                    kinds: $in.entry.body.scope.contract_kinds,
+                    mode: $in.entry_mode,
+                    file: $in.entry.file,
+                    table: $in.table
+                }
             }}
         />
 
-        <If on={$ctx.returns_unit}>
-            <Call
-                module="../../contracts/run"
-                in={{
-                    ...$ctx.walk,
-                    input: $in.entry.argument,
-                    output: {
-                        fields: [],
-                        safe: "true"
+        <If on={$ctx.run.failure != null}>
+            <Return
+                value={{
+                    phase: Program.Phase.Done,
+                    flow: {
+                        path: $ctx.run.path,
+                        violations: $ctx.run.violations
                     },
-                    kinds: $in.entry.body.scope.contract_kinds,
-                    mode: Contracts.Mode.Returned
+                    precondition: $ctx.run.path,
+                    precondition_count: $ctx.run.table.count,
+                    unsupported: false,
+                    bindings: $in.bindings,
+                    returns: $in.returns,
+                    table: $ctx.run.table,
+                    failure: $ctx.run.failure
+                }}
+            />
+        </If>
+
+        <If on={$ctx.run.clause != null}>
+            <Return
+                value={{
+                    phase: Program.Phase.EntryContracts,
+                    flow: {
+                        path: $ctx.run.path,
+                        violations: $ctx.run.violations
+                    },
+                    precondition: $ctx.run.path,
+                    precondition_count: $ctx.run.table.count,
+                    unsupported: false,
+                    bindings: $in.bindings,
+                    returns: $in.returns,
+                    table: $ctx.run.table,
+                    state: {
+                        phase: Program.Phase.EntryContracts,
+                        entry_mode: $in.entry_mode,
+                        contracts: $ctx.run.state,
+                        flow: {
+                            path: $ctx.run.path,
+                            violations: $ctx.run.violations
+                        },
+                        precondition: $ctx.run.path,
+                        precondition_count: $ctx.run.table.count,
+                        unsupported: false
+                    },
+                    clause: $ctx.run.clause
+                }}
+            />
+        </If>
+
+        <Call
+            module="walk_body"
+            in={{
+                entry: $in.entry,
+                entry_mode: $in.entry_mode,
+                flow: {
+                    path: $ctx.run.path,
+                    violations: $ctx.run.violations
+                },
+                precondition: $ctx.run.path,
+                precondition_count: $ctx.run.table.count,
+                bindings: $in.bindings,
+                returns: $in.returns,
+                table: $ctx.run.table
+            }}
+        />
+
+        <Return value={$ctx.walk_body} />
+    </If>
+
+    <If on={$in.state != null}>
+        <If on={$in.state.phase == Program.Phase.EntryContracts}>
+            <If
+                on={$in.reply != null &&
+                    $in.reply.clause != null &&
+                    $in.state.contracts != null}
+            >
+                <Call
+                    module="../../contracts/run"
+                    in={{
+                        state: $in.state.contracts,
+                        reply: $in.reply.clause
+                    }}
+                />
+
+                <If on={$ctx.run.failure != null}>
+                    <Return
+                        value={{
+                            phase: Program.Phase.Done,
+                            flow: {
+                                path: $ctx.run.path,
+                                violations: $ctx.run.violations
+                            },
+                            precondition: $ctx.run.path,
+                            precondition_count: $ctx.run.table.count,
+                            unsupported: false,
+                            bindings: $in.bindings,
+                            returns: $in.returns,
+                            table: $ctx.run.table,
+                            failure: $ctx.run.failure
+                        }}
+                    />
+                </If>
+
+                <If on={$ctx.run.clause != null}>
+                    <Return
+                        value={{
+                            phase: Program.Phase.EntryContracts,
+                            flow: {
+                                path: $ctx.run.path,
+                                violations: $ctx.run.violations
+                            },
+                            precondition: $ctx.run.path,
+                            precondition_count: $ctx.run.table.count,
+                            unsupported: false,
+                            bindings: $in.bindings,
+                            returns: $in.returns,
+                            table: $ctx.run.table,
+                            state: {
+                                ...$in.state,
+                                contracts: $ctx.run.state
+                            },
+                            clause: $ctx.run.clause
+                        }}
+                    />
+                </If>
+
+                <Call
+                    module="walk_body"
+                    in={{
+                        entry: $in.entry,
+                        entry_mode: $in.entry_mode,
+                        flow: {
+                            path: $ctx.run.path,
+                            violations: $ctx.run.violations
+                        },
+                        precondition: $ctx.run.path,
+                        precondition_count: $ctx.run.table.count,
+                        bindings: $in.bindings,
+                        returns: $in.returns,
+                        table: $ctx.run.table
+                    }}
+                />
+
+                <Return value={$ctx.walk_body} />
+            </If>
+        </If>
+
+        <If on={$in.state.phase == Program.Phase.WalkBlock}>
+            <Call
+                module="walk_body"
+                in={{
+                    entry: $in.entry,
+                    entry_mode: $in.entry_mode,
+                    flow: $in.state.flow,
+                    precondition: $in.state.precondition,
+                    precondition_count: $in.state.precondition_count,
+                    bindings: $in.bindings,
+                    returns: $in.returns,
+                    table: $in.table,
+                    state: $in.state.block,
+                    reply: $in.reply
                 }}
             />
 
-            <Return value={$ctx.run} />
+            <Return value={$ctx.walk_body} />
         </If>
+
+        <If on={$in.state.phase == Program.Phase.ReturnContracts}>
+            <If
+                on={$in.reply != null &&
+                    $in.reply.clause != null &&
+                    $in.state.contracts != null}
+            >
+                <Call
+                    module="../../contracts/run"
+                    in={{
+                        state: $in.state.contracts,
+                        reply: $in.reply.clause
+                    }}
+                />
+
+                <If on={$ctx.run.failure != null}>
+                    <Return
+                        value={{
+                            phase: Program.Phase.Done,
+                            flow: $in.state.flow,
+                            precondition: $in.state.precondition,
+                            precondition_count: $in.state.precondition_count,
+                            unsupported: false,
+                            bindings: $in.bindings,
+                            returns: $in.returns,
+                            table: $ctx.run.table,
+                            failure: $ctx.run.failure
+                        }}
+                    />
+                </If>
+
+                <If on={$ctx.run.clause != null}>
+                    <Return
+                        value={{
+                            phase: Program.Phase.ReturnContracts,
+                            flow: $in.state.flow,
+                            precondition: $in.state.precondition,
+                            precondition_count: $in.state.precondition_count,
+                            unsupported: false,
+                            bindings: $in.bindings,
+                            returns: $in.returns,
+                            table: $ctx.run.table,
+                            state: {
+                                ...$in.state,
+                                contracts: $ctx.run.state
+                            },
+                            clause: $ctx.run.clause
+                        }}
+                    />
+                </If>
+
+                <Return
+                    value={{
+                        phase: Program.Phase.Done,
+                        flow: {
+                            path: $ctx.run.path,
+                            violations: $ctx.run.violations
+                        },
+                        precondition: $in.state.precondition,
+                        precondition_count: $in.state.precondition_count,
+                        unsupported: false,
+                        bindings: $in.bindings,
+                        returns: $in.returns,
+                        table: $ctx.run.table
+                    }}
+                />
+            </If>
+        </If>
+
+        <Return
+            value={{
+                phase: Program.Phase.Done,
+                flow: $in.state.flow,
+                precondition: $in.state.precondition,
+                precondition_count: $in.state.precondition_count,
+                unsupported: true,
+                bindings: $in.bindings,
+                returns: $in.returns,
+                table: $in.table
+            }}
+        />
     </If>
 
-    <Return value={$ctx.walk} />
+    <Return
+        value={{
+            phase: Program.Phase.Done,
+            flow: {
+                path: $in.entry.body.path,
+                violations: $in.entry.body.violations
+            },
+            precondition: $in.entry.body.path,
+            precondition_count: $in.table.count,
+            unsupported: true,
+            bindings: $in.bindings,
+            returns: $in.returns,
+            table: $in.table
+        }}
+    />
 </Module>

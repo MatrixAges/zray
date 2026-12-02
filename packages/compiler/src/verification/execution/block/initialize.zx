@@ -1,16 +1,49 @@
-import type { Input, Traversal } from "./model"
+import { Phase } from "./step_model"
 
-export type Output = Traversal
+import type { StepIO, WalkRequest as Input } from "./step_model"
+
+export type Output = StepIO
 
 export default function (in: Input): Output {
-    const end = in.first + in.count
+    if (in.state != null) {
+        return {
+            state: {
+                ...in.state,
+                bindings: in.bindings,
+                returns: in.returns,
+                table: in.table
+            },
+            continuing: in.state.row < in.state.end &&
+                !in.state.unsupported &&
+                in.state.failure == null,
+            reply: in.reply
+        }
+    }
+
+    const block = in.block
 
     return {
-        scope: in.scope,
-        path: in.path,
-        violations: in.violations,
-        row: in.first,
-        end,
-        running: in.first < end
+        state: {
+            scope: block.scope,
+            row: block.first,
+            end: block.first + block.count,
+            path: block.path,
+            violations: block.violations,
+            bindings: in.bindings,
+            returns: in.returns,
+            table: in.table,
+            phase: Phase.Dispatch,
+            unsupported: false,
+            payload: 0,
+            result_path: "true",
+            result_value: {
+                fields: [],
+                safe: "true"
+            },
+            case_guard: "",
+            case_connect: ""
+        },
+        continuing: block.first < block.first + block.count,
+        reply: in.reply
     }
 }

@@ -5,14 +5,10 @@ export type Input = {
     returned: Returned
 }
 
-export type Output = void
+export type Output = Returned[]
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
     const { items, returned } = in
 
-    $store.returns.entries = {
-        items: items.push(returned)[0]
-    }
+    return items.push(returned)[0]
 }

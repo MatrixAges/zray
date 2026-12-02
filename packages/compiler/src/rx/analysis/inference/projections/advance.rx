@@ -1,15 +1,17 @@
 <Module>
-    <Type from="model" as="Lengths" />
-    <Type from="../solve/replay_effect" as="Effect" />
+    <Type from="application" as="Length" />
 
-    <Args in={Lengths.Cursor} out={Lengths.Cursor} />
-
-    <Store from="../solve/replay" as="replay" />
+    <Args in={Length.StepInput} out={Length.StepOutcome} />
 
     <Call fn="length" in={$in} />
 
     <If on={$ctx.length.row == $in.request.targets.length}>
-        <Return value={$ctx.length.cursor} />
+        <Return
+            value={{
+                done: true,
+                next_row: $ctx.length.cursor.row
+            }}
+        />
     </If>
 
     <Call
@@ -32,13 +34,11 @@
         }}
     />
 
-    <Call
-        fn="../solve/stage_replay"
-        in={{
-            step: Effect.Step.RefreshLengths
+    <Return
+        value={{
+            done: false,
+            next_row: $ctx.length.cursor.row,
+            application: $ctx.apply
         }}
-        setter={[$store.replay.effect]}
     />
-
-    <Return value={$ctx.length.cursor} />
 </Module>

@@ -3,78 +3,125 @@
     <Type from="../spread" as="Spread" />
     <Type from="../diagnostic" as="Diagnostic" />
 
-    <Args in={Projection.Cursor} out={bool} />
+    <Args in={Projection.ReadinessInput} out={Projection.ReadinessResult} />
 
-    <Switch on={$in.action}>
+    <Switch on={$in.cursor.action}>
         <Case value={Spread.Action.Closed}>
-            <Return value={true} />
+            <Return
+                value={{
+                    done: true,
+                    ready: true
+                }}
+            />
         </Case>
 
         <Case value={Spread.Action.Open}>
-            <Return value={false} />
+            <Return
+                value={{
+                    done: true,
+                    ready: false
+                }}
+            />
         </Case>
 
         <Case value={Spread.Action.Unknown}>
-            <Call
-                module="../report"
-                in={{
+            <Call fn="../diagnostic" in={Diagnostic.Issue.UnknownSpread} />
 
-                    row: $in.row,
-                    issue: Diagnostic.Issue.UnknownSpread
+            <Return
+                value={{
+                    done: true,
+                    ready: false,
+                    reject_message: $ctx.diagnostic
                 }}
             />
-
-            <Return value={false} />
         </Case>
 
         <Case value={Spread.Action.Invalid}>
-            <Call
-                module="../report"
-                in={{
+            <Call fn="../diagnostic" in={Diagnostic.Issue.InvalidSpread} />
 
-                    row: $in.row,
-                    issue: Diagnostic.Issue.InvalidSpread
+            <Return
+                value={{
+                    done: true,
+                    ready: false,
+                    reject_message: $ctx.diagnostic
                 }}
             />
-
-            <Return value={false} />
         </Case>
 
         <Case value={Spread.Action.InvalidDeclared}>
-            <Call
-                module="../report"
-                in={{
+            <Call fn="../diagnostic" in={Diagnostic.Issue.InvalidDeclared} />
 
-                    row: $in.row,
-                    issue: Diagnostic.Issue.InvalidDeclared
+            <Return
+                value={{
+                    done: true,
+                    ready: false,
+                    reject_message: $ctx.diagnostic
                 }}
             />
-
-            <Return value={false} />
         </Case>
     </Switch>
 
-    <Call
-        module="../../object_closure/spread"
-        in={{
-            context: $in.request.readiness,
-            root: $in.root
-        }}
-    />
+    <If on={$in.reply_ready != null}>
+        <If
+            on={$in.cursor.action == Spread.Action.ProveRequired &&
+                !$in.reply_ready}
+        >
+            <Call fn="../diagnostic" in={Diagnostic.Issue.UnknownSpread} />
 
-    <If
-        on={$in.action == Spread.Action.ProveRequired &&
-            !$ctx.spread}
-    >
-        <Call
-            module="../report"
-            in={{
+            <Return
+                value={{
+                    done: true,
+                    ready: false,
+                    reject_message: $ctx.diagnostic
+                }}
+            />
+        </If>
 
-                row: $in.row,
-                issue: Diagnostic.Issue.UnknownSpread
+        <Return
+            value={{
+                done: true,
+                ready: $in.reply_ready
             }}
         />
     </If>
 
-    <Return value={$ctx.spread} />
+    <Call
+        module="../../object_closure/spread"
+        in={{
+            context: $in.cursor.request.readiness,
+            root: $in.cursor.root
+        }}
+    />
+
+    <If on={!$ctx.spread.done}>
+        <Return
+            value={{
+                done: false,
+                ready: false,
+                update: $ctx.spread.update
+            }}
+        />
+    </If>
+
+    <If
+        on={$in.cursor.action == Spread.Action.ProveRequired &&
+            !$ctx.spread.ready}
+    >
+        <Call fn="../diagnostic" in={Diagnostic.Issue.UnknownSpread} />
+
+        <Return
+            value={{
+                done: true,
+                ready: false,
+                reject_message: $ctx.diagnostic
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            done: true,
+            ready: $ctx.spread.ready
+        }}
+    />
 </Module>

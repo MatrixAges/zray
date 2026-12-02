@@ -5,16 +5,15 @@ import type { Proof as Output } from "./model"
 export type Input = {
     flow: Path,
     table: Table,
-    prior?: Output
+    precondition: string,
+    precondition_count: u64
 }
 
 export default function (in: Input): Output {
-    const { flow, table, prior } = in
-
     return {
-        precondition: prior == null ? flow.path : prior.precondition,
-        precondition_count: prior == null ? table.count : prior.precondition_count,
-        table,
-        violations: flow.violations
+        precondition: in.precondition,
+        precondition_count: in.precondition_count,
+        table: in.table,
+        violations: in.flow.violations
     }
 }

@@ -1,27 +1,23 @@
-import type { Binding } from "../block/effect/model"
+import integers from "std:integer"
+
 import type { Bindings as Input } from "./model"
 
-export type Output = {
-    effect?: Binding,
-    cursor: Input
-}
+export type Output = Input
 
 export default function (in: Input): Output {
     const row = in.symbols[in.first + in.index]
 
-    const effect: Binding? = match {
-        row == null => null,
-        _ => {
-            row,
-            value: in.values[in.index]
-        }
+    const bindings = match {
+        row == null => in.bindings,
+        _ => in.bindings.with(integers.widen(row), {
+            ...in.values[in.index],
+            safe: "true"
+        })
     }
 
     return {
-        effect,
-        cursor: {
-            ...in,
-            index: in.index + 1
-        }
+        ...in,
+        bindings,
+        index: in.index + 1
     }
 }

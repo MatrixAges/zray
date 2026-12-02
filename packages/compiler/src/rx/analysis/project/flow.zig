@@ -310,16 +310,15 @@ const TraversalRuntime = struct {
     const InferCall = @import("constraints.zig").Call;
     const LowerCall = @import("../flow_compile.zig").Call;
     const Compiler = @import("../flow_compile.zig");
-    const execution = @import("../project.zig").execution;
     const entry = traversal;
     const Input = std.meta.Child(entry.Input);
     const Label = Case.Label.Kind;
-    const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
-    const Snapshot = std.meta.Child(Store);
-    const LoopPredicate = std.meta.Child(std.meta.Child(@FieldType(Snapshot, "loop_predicate")));
+    const Reply = std.meta.Child(@typeInfo(@FieldType(Input, "reply")).optional.child);
+    const CallPrepared = std.meta.Child(@typeInfo(@FieldType(Reply, "call_prepared")).optional.child);
+    const LoopPredicate = std.meta.Child(@typeInfo(@FieldType(CallPrepared, "loop_predicate")).optional.child);
     const LoopTypes = std.meta.Child(@FieldType(LoopPredicate, "types"));
-    const Subject = std.meta.Child(std.meta.Child(@FieldType(Snapshot, "selection")));
-    const CaseView = std.meta.Child(std.meta.Child(@FieldType(Snapshot, "label")));
+    const Subject = std.meta.Child(@typeInfo(@FieldType(Reply, "selection")).optional.child);
+    const CaseView = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(@typeInfo(@FieldType(Reply, "selection_label")).optional.child), "label")).optional.child);
     const memory = zx.memory;
     const Error = error{ OutOfMemory, InvalidSource, InvalidFlow };
     pub const View = std.meta.Child(@FieldType(Input, "cursor"));
@@ -357,7 +356,11 @@ const TraversalRuntime = struct {
             target.* = @intCast(length);
         }
     };
+
     pub fn run(target: anytype, plan: *const Plan) @TypeOf(target.closeCase()) {
+        return runLoop(target, plan) catch |err| return @errorCast(err);
+    }
+    fn runLoop(target: anytype, plan: *const Plan) Error!void {
         const inference = @TypeOf(target) == *Inference;
 
         var state: State = .{
@@ -370,7 +373,29 @@ const TraversalRuntime = struct {
             .results = if (inference) null else .{ .row = undefined, .types = @ptrCast(target.compiler.results.types) },
         };
 
-        const input: Input = .{
+        var scratch_buf: [2048]u8 = undefined;
+        var arena = std.heap.ArenaAllocator.init(target.memory);
+
+        defer arena.deinit();
+
+        var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
+        const alloc = fallback.allocator();
+
+        refreshFlowCursor(&state);
+        state.refreshLengths();
+
+        var empty_walk: std.meta.Child(@FieldType(Input, "walk")) = .{ .frames = &.{} };
+
+        var reply_buf: struct {
+            val: Reply = undefined,
+            call_prepared: CallPrepared = undefined,
+            id: std.meta.Child(@typeInfo(@FieldType(Reply, "call_committed")).optional.child) = undefined,
+            truth: std.meta.Child(@typeInfo(@FieldType(Reply, "label")).optional.child) = undefined,
+            task_fin: std.meta.Child(@typeInfo(@FieldType(Reply, "task_finished")).optional.child) = undefined,
+            sel_label: std.meta.Child(@typeInfo(@FieldType(Reply, "selection_label")).optional.child) = undefined,
+        } = .{};
+
+        var input: Input = .{
             .cursor = &state.cursor,
             .lengths = &state.lengths,
             .labels = @ptrCast(&state.labels),
@@ -379,91 +404,109 @@ const TraversalRuntime = struct {
             .results = if (state.results) |*results| results else null,
             .kinds = plan.kinds,
             .items = plan.items,
+            .walk = &empty_walk,
+            .pending = null,
+            .reply = null,
         };
 
-        const Host = struct {
-            state: *State,
-            reply: *Snapshot,
-            store_0: *Store,
-            store_1: *std.meta.Child(@FieldType(entry.zx_pending, "store_1")),
-            pub fn commit(host: *@This(), pending: entry.zx_pending) Error!void {
-                if (pending.store_1) |walk| host.store_1.* = walk;
+        while (true) {
+            const out = entry.executeIn(alloc, &input) catch |err| switch (@as(anyerror, err)) {
+                error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+                error.OutOfMemory, error.InvalidSource, error.InvalidFlow => return @errorCast(err),
+                else => unreachable,
+            };
 
-                const effect = pending.store_0 orelse return;
-                const work = host.state;
+            if (out.evaluate_return) |ret| try evaluateFlowReturn(&state, ret.item, ret.returned);
+            if (out.write) |step| writeFlowStep(&state, step.index, step.kind, step.first, step.count, step.exhaustive, step.output);
+            if (out.open) |open| try openFlowNode(&state, open);
 
-                switch (effect.step) {
-                    .Refresh => refreshFlowCursor(work),
-                    .PrepareCall => try prepareFlowCall(work, host.reply, effect.item.?),
-                    .RejectLoop => return work.call.lowering.rejectLoop(work.target.lowering.compiler),
-                    .LowerLoop => try work.call.lowering.lowerLoop(work.target.lowering.compiler, effect.id),
-                    .BindGetters => try callEffect(work, "bindGetters"),
-                    .EvaluateArgument => try callEffect(work, "argument"),
-                    .CreateUnit => try callEffect(work, "unit"),
-                    .RegisterCall => host.reply.result_id = try registerFlowCall(work, effect.row.?, effect.visible.?, effect.next, effect.bindings.?),
-                    .CheckCall => try work.target.lowering.compiler.checkParallelCall(effect.item.?, effect.id.?),
-                    .EvaluateReturn => try evaluateFlowReturn(work, effect.item.?, effect.returned.?),
-                    .Publish => writeFlowStep(work, effect.row.?, effect.kind.?, effect.first.?, effect.count.?, effect.exhaustive.?, effect.output.?),
-                    .OpenTask => try openFlowTask(work, effect.row.?, effect.item.?, effect.parallel.?),
-                    .OpenParallel => try openRegion(work, "parallel", effect.row.?, effect.item.?),
-                    .OpenSelection => try openRegion(work, "selection", effect.row.?, effect.item.?),
-                    .EvaluateLabel => host.reply.truth = try evaluateFlowCaseLabel(work, effect.row.?),
-                    .ReadLabel => host.reply.truth = try readFlowConditionLabel(work, effect.row.?),
-                    .RefineCase => try refineFlowCase(work, effect.row.?, effect.coverage),
-                    .PushCase => try pushFlowCase(work, effect.row.?, effect.bindings.?, effect.facts.?),
-                    .PrepareTaskOutput => host.reply.flag = try work.target.lowering.prepareTaskOutput(&work.task),
-                    .EvaluateTaskOutput => try evaluateFlowTaskOutput(work, effect.row.?, effect.visible.?, effect.next),
-                    .InferTaskOutput => host.reply.result_id = try inferFlowTaskOutput(work, effect.parallel.?, effect.default_type),
-                    .RequestTaskOutput => try requestParallelTaskOutput(work, effect.value.?, effect.returned.?),
-                    .BindTaskOutput => try bindFlowTaskOutput(work, effect.parallel.?, effect.value, effect.bindings.?),
-                    .FinishTask => {
-                        host.reply.truth = try finishLoweredFlowTask(work, effect.bindings.?);
-                        host.reply.result_id = work.task.body;
-                    },
-                    .MergeBindings => try mergeFlowParallelBindings(work),
-                    .CheckSelection => {
-                        const source = work.target.lowering.selectionData();
-
-                        work.selection_labels = source.labels;
-                        work.subject = .{ .type_id = @backingInt(source.type_id), .enum_members = source.enum_members, .case_count = source.labels.len };
-                        host.reply.selection = &work.subject;
-                    },
-                    .ReadSelectionLabel => {
-                        host.reply.label = if (work.selection_labels[@intCast(effect.row.?)]) |label| label: {
-                            work.label_view = .{
-                                .control = zx.columns.pointer(@FieldType(CaseView, "control"), label.body.control),
-                                .expressions = zx.columns.pointer(@FieldType(CaseView, "expressions"), &label.expressions),
-                                .root = if (label.body.root) |root| @backingInt(root) else null,
-                            };
-
-                            break :label &work.label_view;
-                        } else null;
-                    },
-                    .RejectSelection => return work.target.lowering.rejectSelection(effect.row, effect.name_error orelse false, effect.message.?),
-                    .FinishCase => try finishFlowCase(work, effect.row, effect.facts.?, effect.bindings.?),
-                    .Pop => switch (work.target) { inline else => |flow_target| flow_target.pop() },
-                }
-
-                work.refreshLengths();
+            if (out.push_case) |push| {
+                try refineFlowCase(&state, push.row, push.coverage);
+                try pushFlowCase(&state, push.row, push.bindings, push.facts);
             }
-        };
 
-        var reply = execution.snapshot(Snapshot, .{ .step = .Refresh, .flag = false });
-        var store: Store = &reply;
-        var walk: std.meta.Child(@FieldType(entry.zx_pending, "store_1")) = &.{ .frames = &.{} };
-        var host: Host = .{ .state = &state, .reply = &reply, .store_0 = &store, .store_1 = &walk };
-        var scratch_buf: [2048]u8 = undefined;
-        var arena = std.heap.ArenaAllocator.init(target.memory);
+            if (out.merge_bindings) try mergeFlowParallelBindings(&state);
+            if (out.finish_case) |fc| try finishFlowCase(&state, fc.row, fc.facts, fc.bindings);
 
-        defer arena.deinit();
+            if (out.bind_task_output) |bt| {
+                if (bt.request) |req| try requestParallelTaskOutput(&state, req.value, req.returned);
+                try bindFlowTaskOutput(&state, bt.parallel, bt.value, bt.bindings);
+            }
 
-        var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
+            if (out.pop) switch (state.target) { inline else => |flow_target| flow_target.pop() };
+            if (out.refresh) refreshFlowCursor(&state);
+            if (out.reject_loop) return state.call.lowering.rejectLoop(state.target.lowering.compiler);
+            if (out.reject_selection) |rej| return state.target.lowering.rejectSelection(rej.row, rej.name_error, rej.message);
+            if (!out.running) return;
 
-        return entry.executeIn(fallback.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
-            error.Overflow, error.IntegerOverflow => error.OutOfMemory,
-            error.OutOfMemory, error.InvalidSource, error.InvalidFlow => @errorCast(err),
-            else => unreachable,
-        };
+            state.refreshLengths();
+
+            input.reply = try buildReply(&state, out, &reply_buf);
+
+            state.refreshLengths();
+
+            input.walk = out.walk;
+            input.pending = out.pending;
+        }
+    }
+    fn buildReply(work: *State, out: entry.Output, buf: anytype) Error!?*const Reply {
+        inline for (@typeInfo(Reply).@"struct".field_names) |name| @field(buf.val, name) = null;
+
+        if (out.prepare_call) |item| {
+            try prepareFlowCall(work, &buf.call_prepared, item);
+
+            buf.val.call_prepared = &buf.call_prepared;
+        } else if (out.commit_call) |cc| {
+            buf.id = .{ .id = try commitFlowCall(work, cc) };
+            buf.val.call_committed = &buf.id;
+        } else if (out.evaluate_label orelse out.read_label) |row| {
+            buf.truth = .{ .truth = if (out.evaluate_label != null) try evaluateFlowCaseLabel(work, row) else try readFlowConditionLabel(work, row) };
+            buf.val.label = &buf.truth;
+        } else if (out.infer_task_output) |req| {
+            buf.id = .{ .id = try inferFlowTaskOutput(work, req.parallel, req.default_type) };
+            buf.val.task_output = &buf.id;
+        } else if (out.prepare_task_output) {
+            buf.val.task_prepared = try work.target.lowering.prepareTaskOutput(&work.task);
+        } else if (out.finish_task) |ft| {
+            if (ft.evaluate) |ev| try evaluateFlowTaskOutput(work, ev.row, ev.visible, ev.next);
+
+            buf.task_fin = .{ .truth = try finishLoweredFlowTask(work, ft.bindings), .body = work.task.body };
+            buf.val.task_finished = &buf.task_fin;
+        } else if (out.check_selection) {
+            const source = work.target.lowering.selectionData();
+
+            work.selection_labels = source.labels;
+            work.subject = .{ .type_id = @backingInt(source.type_id), .enum_members = source.enum_members, .case_count = source.labels.len };
+            buf.val.selection = &work.subject;
+        } else if (out.read_selection_label) |row| {
+            buf.sel_label = .{ .label = if (work.selection_labels[@intCast(row)]) |label| label: {
+                work.label_view = .{
+                    .control = zx.columns.pointer(@FieldType(CaseView, "control"), label.body.control),
+                    .expressions = zx.columns.pointer(@FieldType(CaseView, "expressions"), &label.expressions),
+                    .root = if (label.body.root) |root| @backingInt(root) else null,
+                };
+
+                break :label &work.label_view;
+            } else null };
+
+            buf.val.selection_label = &buf.sel_label;
+        } else return null;
+
+        return &buf.val;
+    }
+    fn commitFlowCall(work: *State, cc: anytype) Error!?u32 {
+        if (cc.has_loop) try work.call.lowering.lowerLoop(work.target.lowering.compiler, cc.loop_field);
+
+        if (cc.has_input) {
+            try callEffect(work, "bindGetters");
+            try callEffect(work, "argument");
+        } else try callEffect(work, "unit");
+
+        const id = try registerFlowCall(work, cc.row, cc.visible, cc.next, cc.bindings);
+
+        if (id) |val| if (cc.parallel) try work.target.lowering.compiler.checkParallelCall(cc.item, val);
+
+        return id;
     }
 
     fn refreshFlowCursor(state: *State) void {
@@ -503,13 +546,15 @@ const TraversalRuntime = struct {
         }
     }
 
-    fn prepareFlowCall(state: *State, reply: *Snapshot, item: u32) Error!void {
+    fn prepareFlowCall(state: *State, reply: *CallPrepared, item: u32) Error!void {
+        var flag = false;
+        var predicate_ptr: ?*const LoopPredicate = null;
+
         switch (state.target) {
             .inference => |target| {
                 try InferCall.prepare(target.walker, item, &state.call.inference);
 
-                reply.flag = state.call.inference.invocation.input != null;
-                reply.loop_predicate = null;
+                flag = state.call.inference.invocation.input != null;
             },
             .lowering => |target| {
                 const work = &state.call.lowering;
@@ -517,8 +562,7 @@ const TraversalRuntime = struct {
 
                 try LowerCall.prepare(compiler, item, work);
 
-                reply.flag = work.input != null;
-                reply.loop_predicate = null;
+                flag = work.input != null;
 
                 if (work.loop_condition) |predicate| {
                     const callee = work.invocation.callee;
@@ -533,10 +577,12 @@ const TraversalRuntime = struct {
                         .types = &state.loop_types,
                     };
 
-                    reply.loop_predicate = &state.loop_predicate;
+                    predicate_ptr = &state.loop_predicate;
                 }
             },
         }
+
+        reply.* = .{ .flag = flag, .loop_predicate = predicate_ptr };
     }
 
     fn callEffect(state: *State, comptime method: []const u8) Error!void {
@@ -591,15 +637,13 @@ const TraversalRuntime = struct {
         });
     }
 
-    fn openFlowTask(state: *State, row: u64, item: u32, parallel: bool) Error!void {
+    fn openFlowNode(state: *State, open: anytype) Error!void {
         switch (state.target) {
-            inline else => |target| try target.task(target.frame(), @intCast(row), item, parallel),
-        }
-    }
-
-    fn openRegion(state: *State, comptime method: []const u8, row: u64, item: u32) Error!void {
-        switch (state.target) {
-            inline else => |target| try @field(@TypeOf(target.*), method)(target, target.frame(), @intCast(row), item),
+            inline else => |target| switch (open.action) {
+                .OpenParallel => try target.parallel(target.frame(), @intCast(open.row), open.item),
+                .OpenSelection => try target.selection(target.frame(), @intCast(open.row), open.item),
+                else => try target.task(target.frame(), @intCast(open.row), open.item, open.action == .OpenParallelTask),
+            },
         }
     }
 

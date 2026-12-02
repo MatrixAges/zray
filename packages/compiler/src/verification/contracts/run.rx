@@ -1,27 +1,101 @@
 <Module>
     <Type from="apply" as="Contracts" />
 
-    <Args in={Contracts.Input} out={Contracts.Path} />
+    <Args in={Contracts.StepInput} out={Contracts.StepResult} />
 
-    <If on={$in.kinds.length == 0}>
+    <If on={$in.state != null && $in.reply != null}>
+        <Call
+            module="next"
+            in={{
+                state: $in.state,
+                reply: $in.reply
+            }}
+        />
+
+        <If on={$ctx.next.failure != null}>
+            <Return
+                value={{
+                    done: true,
+                    path: $ctx.next.state.path,
+                    violations: $ctx.next.state.violations,
+                    table: $ctx.next.table,
+                    failure: $ctx.next.failure
+                }}
+            />
+        </If>
+
+        <Call fn="scan" in={$ctx.next.state} />
+
+        <If on={$ctx.scan.row < $ctx.scan.kinds.length}>
+            <Call fn="clause" in={$ctx.scan} />
+
+            <Return
+                value={{
+                    done: false,
+                    path: $ctx.scan.path,
+                    violations: $ctx.scan.violations,
+                    table: $ctx.scan.table,
+                    clause: $ctx.clause,
+                    state: $ctx.scan
+                }}
+            />
+        </If>
+
         <Return
             value={{
-                path: $in.path,
-                violations: $in.violations
+                done: true,
+                path: $ctx.scan.path,
+                violations: $ctx.scan.violations,
+                table: $ctx.scan.table
             }}
         />
     </If>
 
-    <Call fn="apply" in={$in} />
+    <If on={$in.input != null}>
+        <Call fn="apply" in={$in.input} />
 
-    <Loop on={$in.row < $in.kinds.length}>
-        <Call module="next" />
-    </Loop>
+        <Call fn="scan" />
+
+        <If on={$ctx.scan.row < $ctx.scan.kinds.length}>
+            <Call fn="clause" in={$ctx.scan} />
+
+            <Return
+                value={{
+                    done: false,
+                    path: $ctx.scan.path,
+                    violations: $ctx.scan.violations,
+                    table: $ctx.scan.table,
+                    clause: $ctx.clause,
+                    state: $ctx.scan
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                done: true,
+                path: $ctx.scan.path,
+                violations: $ctx.scan.violations,
+                table: $ctx.scan.table
+            }}
+        />
+    </If>
 
     <Return
         value={{
-            path: $ctx.next.path,
-            violations: $ctx.next.violations
+            done: true,
+            path: "true",
+            violations: [],
+            table: {
+                count: 0,
+                names: [],
+                expressions: [],
+                widths: [],
+                files: [],
+                starts: [],
+                ends: [],
+                buckets: []
+            }
         }}
     />
 </Module>

@@ -1,4 +1,4 @@
-import type { Diagnostic, SpanSource } from "../projections/site"
+import type { Diagnostic, Site, SpanSource } from "../projections/site"
 import type { ReplayInput } from "./model"
 
 export type Replay = ReplayInput & {
@@ -9,4 +9,32 @@ export type Cursor = {
     request: Replay,
     row: u64,
     diagnostic?: Diagnostic
+}
+
+export type StepInput = {
+    request: Replay,
+    row: u64
+}
+
+export type StepOutcome = {
+    done: bool,
+    next_row: u64,
+    row: u64,
+    site: Site,
+    repeated: bool,
+    declared: bool,
+    argument: u32,
+    members: u32[],
+    diagnostic?: Diagnostic
+}
+
+export type DefaultSite = {
+    site: Site,
+    value: u32
+}
+
+export type DefaultsOutcome = {
+    changed: bool,
+    diagnostic?: Diagnostic,
+    require_list?: DefaultSite
 }

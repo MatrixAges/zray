@@ -1,23 +1,18 @@
 import { scalar_void } from "core/type_table/const"
 
-import { Step } from "../operation"
-
 import type { SavedReturn } from "../model"
-import type { Command } from "../operation"
+import type { TaskOutputRequest as Output } from "../operation"
 
 export type Input = {
     parent?: SavedReturn,
     parallel: bool
 }
 
-export type Output = Command
-
 export default function (in: Input): Output {
     const parent = in.parent
     const fallthrough = in.parallel && parent != null && !parent.child_returned
 
     return {
-        step: Step.InferTaskOutput,
         parallel: in.parallel,
         default_type: fallthrough ? scalar_void : null
     }

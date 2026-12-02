@@ -1,13 +1,15 @@
 import type { Event } from "./model"
-import type { Request, Scan as Output } from "./workflow"
+import type { LoopState, Request, Scan } from "./workflow"
 
 export type Input = [Request, Event[]]
+
+export type Output = LoopState
 
 export default function (in: Input): Output {
     const [request, events] = in
     const { control, active, shape } = request
 
-    return {
+    const scan: Scan = {
         control,
         active,
         saved: [],
@@ -15,6 +17,18 @@ export default function (in: Input): Output {
         call_ids: shape.steps.firsts,
         selected: null,
         row: 0,
-        offset: 0
+        offset: 0,
+        finished_implicit: false
+    }
+
+    return {
+        scan,
+        paused: false,
+        outcome: {
+            scan,
+            done: false,
+            block: 0,
+            reject: false
+        }
     }
 }

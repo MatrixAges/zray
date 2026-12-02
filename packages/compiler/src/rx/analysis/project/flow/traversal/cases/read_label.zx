@@ -1,0 +1,21 @@
+import type { Reply } from "../operation"
+
+export type Input = Reply?
+
+export type Output = {
+    present: bool,
+    truth?: bool
+}
+
+export default function (in: Input): Output {
+    if (in == null || in.label == null) {
+        return {
+            present: false
+        }
+    }
+
+    return {
+        present: true,
+        truth: in.label.truth
+    }
+}

@@ -1,0 +1,18 @@
+import { incomplete_source } from "./const"
+
+import type { Diagnostic, SpanSource } from "../projections/site"
+
+export type Input = [SpanSource, u64]
+
+export type Output = Diagnostic
+
+export default function (in: Input): Output {
+    const [spans, row] = in
+
+    return {
+        spans,
+        row,
+        message: incomplete_source,
+        unsupported: false
+    }
+}

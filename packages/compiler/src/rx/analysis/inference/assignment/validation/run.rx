@@ -1,14 +1,54 @@
 <Module>
     <Type from="model" as="Validation" />
-    <Type from="../../projections/site" as="Projection" />
+    <Type from="../../resolve/model" as="Resolve" />
 
-    <Args in={Validation.Request} out={Projection.Diagnostic?} />
+    <Args in={Validation.StepInput} out={Validation.StepOutcome} />
 
-    <Call fn="open_cursor" in={$in} />
+    <If on={$in.state != null && $in.state.resolving}>
+        <Call
+            module="../../resolve/run"
+            in={{
+                resolver: $in.request.resolver,
+                state: $in.state.resolve_state,
+                prepared: $in.state.prepared
+            }}
+        />
 
-    <Loop on={$in.diagnostic == null && $in.index < $in.request.columns.left.length}>
-        <Call module="advance" />
-    </Loop>
+        <If on={$ctx.run.kind != Resolve.StepKind.Complete}>
+            <Return
+                value={{
+                    done: false,
+                    state: {
+                        ...$in.state,
+                        resolve_state: $ctx.run.state,
+                        prepared: $ctx.run.kind == Resolve.StepKind.Prepare
+                    },
+                    resolve: $ctx.run
+                }}
+            />
+        </If>
 
-    <Return value={$ctx.advance.diagnostic} />
+        <Call
+            module="advance"
+            in={{
+                request: $in.request,
+                index: $in.state.index,
+                source_type: $in.state.source_type,
+                resolved: $ctx.run.type_id
+            }}
+        />
+
+        <Return value={$ctx.advance} />
+    </If>
+
+    <Call
+        module="advance"
+        in={{
+            request: $in.request,
+            index: $in.state != null ? $in.state.index : 0,
+            source_type: $in.state != null ? $in.state.source_type : null
+        }}
+    />
+
+    <Return value={$ctx.advance} />
 </Module>

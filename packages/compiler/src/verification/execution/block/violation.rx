@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Block" />
 
-    <Args in={Block.Guard} out={string[]} />
+    <Args in={Block.Guard} out={Block.ViolationsResult} />
 
     <Call
         fn="../../contracts/require"
@@ -12,18 +12,45 @@
     />
 
     <If on={$ctx.require != null}>
-        <Call module="boolean" in={$ctx.require} />
-
         <Call
-            fn="append_violation"
+            module="boolean"
             in={{
-                violations: $in.violations,
-                term: $ctx.boolean
+                expression: $ctx.require,
+                file: $in.file,
+                table: $in.table
             }}
         />
 
-        <Return value={$ctx.append_violation} />
+        <If on={$ctx.boolean.name != null}>
+            <Call
+                fn="append_violation"
+                in={{
+                    violations: $in.violations,
+                    term: $ctx.boolean.name
+                }}
+            />
+
+            <Return
+                value={{
+                    violations: $ctx.append_violation,
+                    table: $ctx.boolean.table
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                violations: $in.violations,
+                table: $ctx.boolean.table,
+                failure: $ctx.boolean.failure
+            }}
+        />
     </If>
 
-    <Return value={$in.violations} />
+    <Return
+        value={{
+            violations: $in.violations,
+            table: $in.table
+        }}
+    />
 </Module>

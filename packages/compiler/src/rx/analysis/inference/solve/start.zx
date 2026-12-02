@@ -1,0 +1,19 @@
+import { Action, Phase } from "./model"
+
+import type { LoopState as Output, StepRequest as Input } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        request: in.request,
+        reply: in.reply,
+        outcome: {
+            running: true,
+            action: Action.Step,
+            cursor: in.cursor ?? {
+                phase: Phase.PropagateBindingsValidate,
+                revision: in.request.revision,
+                next: 0
+            }
+        }
+    }
+}

@@ -1,27 +1,33 @@
 <Module>
     <Type from="workflow" as="Indexes" />
     <Type from="../sequences/model" as="Sequences" />
-    <Type from="../projections/effect" as="ProjectionEffect" />
+    <Type from="../projections/site" as="Projection" />
 
-    <Args in={Indexes.Immediate} out={bool} />
-
-    <Store from="../projections/publication" as="projection" />
+    <Args in={Indexes.Immediate} out={Indexes.Outcome} />
 
     <Call fn="plan" in={$in} />
 
     <If on={$ctx.plan.route != Sequences.IndexRoute.Wait}>
         <Call module="apply" in={$ctx.plan} />
 
-        <Return value={true} />
+        <Return
+            value={{
+                append: false,
+                ...$ctx.apply
+            }}
+        />
     </If>
 
-    <Call
-        fn="../projections/stage"
-        in={{
-            projection_step: ProjectionEffect.Step.AppendIndex
+    <Return
+        value={{
+            append: true,
+            site: {
+                spans: Projection.SpanSource.Index,
+                row: 0
+            },
+            declared: false,
+            left: 0,
+            right: 0
         }}
-        setter={[$store.projection.effect]}
     />
-
-    <Return value={false} />
 </Module>

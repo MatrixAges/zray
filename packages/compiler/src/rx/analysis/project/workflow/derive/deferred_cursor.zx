@@ -1,14 +1,15 @@
 import type { ReadColumn } from "memory"
 import type { Deferred as Output } from "./model"
 
-export type Input = [ReadColumn, u64]
+export type Input = [ReadColumn, u64, u64[]]
 
 export default function (in: Input): Output {
-    const [shortcuts, row] = in
+    const [shortcuts, row, rows] = in
 
     return {
         shortcuts,
         count: shortcuts.count,
-        row
+        row,
+        rows
     }
 }

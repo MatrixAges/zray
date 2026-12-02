@@ -1,0 +1,108 @@
+<Module>
+    <Type from="model" as="Solve" />
+
+    <Args in={Solve.LoopState} out={Solve.StepOutcome} />
+
+    <If on={$in.outcome.cursor.phase == Solve.Phase.InferDefaultsCreate}>
+        <Call
+            module="../assignment/classes/create"
+            in={{
+                input: $in.request.assignments.pick([
+                    "view",
+                    "nodes",
+                    "rows"
+                ]),
+                state: $in.outcome.cursor.classes_state,
+                registered: $in.reply != null ? $in.reply.registered : null
+            }}
+        />
+
+        <If on={$ctx.create.depth_origin != null}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.AssignmentDepth,
+                    cursor: $in.outcome.cursor,
+                    node: $ctx.create.depth_origin
+                }}
+            />
+        </If>
+
+        <If on={$ctx.create.register != null}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.RegisterPayload,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        classes_state: $ctx.create.state
+                    },
+                    register: $ctx.create.register
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.InferDefaultsPropagate,
+                    classes: $ctx.create.created,
+                    merge: {
+                        next: 0,
+                        value: 0,
+                        remaining: 0
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If
+        on={$in.outcome.cursor.phase != Solve.Phase.InferDefaultsIndexes &&
+            $in.outcome.cursor.classes != null}
+    >
+        <Call
+            module="step_default_apply"
+            in={{
+                ...$in,
+                classes: $in.outcome.cursor.classes
+            }}
+        />
+
+        <Return value={$ctx.step_default_apply} />
+    </If>
+
+    <Call module="../index/defaults" in={$in.request.indexes} />
+
+    <If on={$ctx.defaults != null}>
+        <Return
+            value={{
+                running: false,
+                action: Solve.Action.DefaultIndex,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.PropagateBindingsValidate,
+                    revision: $in.request.revision,
+                    next: 0
+                },
+                default_index: $ctx.defaults
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            running: true,
+            action: Solve.Action.Step,
+            cursor: {
+                ...$in.outcome.cursor,
+                phase: Solve.Phase.FinalizeNonNull,
+                revision: $in.request.revision,
+                next: 0
+            }
+        }}
+    />
+</Module>

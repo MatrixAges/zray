@@ -1,0 +1,14 @@
+import type { Output as Input } from "./apply"
+
+export type Output = Input
+
+export default function (in: Input): Output {
+    return loop(in, {
+        while: state => state.row < state.kinds.length &&
+            state.kinds[state.row] != state.selected,
+        next: state => {
+            state.row += 1
+        },
+        return: state => state
+    })
+}

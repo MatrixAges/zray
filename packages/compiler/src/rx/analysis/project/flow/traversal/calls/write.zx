@@ -1,0 +1,36 @@
+import loweredRow from "../lowered_row"
+import { Region } from "../model"
+import { FlowKind, FlowPublish } from "../operation"
+
+import type { Reply, WriteStep } from "../operation"
+import type { Request } from "../workflow"
+
+export type Input = [Request, u64, Reply?]
+
+export type Output = WriteStep?
+
+export default function (in: Input): Output {
+    const [request, row, reply] = in
+
+    if (reply == null || reply.call_committed == null) {
+        return null
+    }
+
+    const id = reply.call_committed.id
+
+    if (id == null || request.cursor.region == Region.Parallel) {
+        return null
+    }
+
+    return {
+        index: loweredRow([
+            request.cursor,
+            row
+        ]),
+        kind: FlowKind.Call,
+        first: id,
+        count: 0,
+        exhaustive: false,
+        output: FlowPublish.None
+    }
+}

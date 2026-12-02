@@ -1,4 +1,7 @@
 import type { Tables } from "core/type_table/model"
+import type {
+    Plan
+} from "../../../../zx/analysis/semantic/merging/publication/model"
 import type { Kind } from "../unification/model"
 import type { Payload } from "./continuation"
 
@@ -28,7 +31,7 @@ export type Session = {
     graph: View,
     parents: u32[],
     tables: Tables,
-    payload: Payload,
+    payload: Payload
 }
 
 export type Input = {
@@ -36,8 +39,7 @@ export type Input = {
     node: u32
 }
 
-export type Request = {
-    resolver: Session,
+export type State = {
     frames: u64[],
     values: u32[],
     depth: u64,
@@ -46,4 +48,34 @@ export type Request = {
     node: u32,
     completed?: u32,
     route: Route
+}
+
+export type Request = State & {
+    resolver: Session
+}
+
+export enum StepKind {
+    Complete,
+    Prepare,
+    Record,
+    Reject,
+    RejectType
+}
+
+export type StepInput = {
+    resolver: Session,
+    state?: State,
+    node?: u32,
+    prepared: bool
+}
+
+export type Outcome = {
+    kind: StepKind,
+    state: State,
+    node: u32,
+    type_id?: u32,
+    object: bool,
+    code?: string,
+    message?: string,
+    publication?: Plan
 }

@@ -1,10 +1,7 @@
 <Module>
     <Type from="workflow" as="Indexes" />
-    <Type from="../projections/effect" as="ProjectionEffect" />
 
-    <Args in={Indexes.Application} out={bool} />
-
-    <Store from="../projections/publication" as="projection" />
+    <Args in={Indexes.Application} out={Indexes.ApplicationOutcome} />
 
     <Call fn="effect" in={$in} />
 
@@ -17,57 +14,23 @@
             ]}
         />
 
-        <Call
-            fn="../projections/stage"
-            in={{
-                projection_step: ProjectionEffect.Step.Reject,
+        <Return
+            value={{
                 site: $ctx.site,
-                message: $ctx.effect.message,
-                unsupported: false
+                declared: false,
+                left: 0,
+                right: 0,
+                message: $ctx.effect.message
             }}
-            setter={[$store.projection.effect]}
         />
-
-        <Return value={true} />
     </If>
 
-    <If on={$ctx.effect.declared}>
-        <Call
-            fn="../projections/stage"
-            in={{
-                projection_step: ProjectionEffect.Step.RegisterType,
-                site: $in.site,
-                left: $ctx.effect.value
-            }}
-            setter={[$store.projection.effect]}
-        />
-
-        <Call fn="../projections/read_id" in={$store.projection.effect} />
-
-        <Call
-            fn="../projections/stage"
-            in={{
-                projection_step: ProjectionEffect.Step.Merge,
-                site: $in.site,
-                left: $ctx.read_id,
-                right: $in.value
-            }}
-            setter={[$store.projection.effect]}
-        />
-
-        <Return value={true} />
-    </If>
-
-    <Call
-        fn="../projections/stage"
-        in={{
-            projection_step: ProjectionEffect.Step.Merge,
+    <Return
+        value={{
             site: $in.site,
+            declared: $ctx.effect.declared,
             left: $ctx.effect.value,
             right: $in.value
         }}
-        setter={[$store.projection.effect]}
     />
-
-    <Return value={true} />
 </Module>

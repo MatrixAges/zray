@@ -1,25 +1,23 @@
 <Module>
     <Type from="model" as="Parallel" />
 
-    <Args in={Parallel.Parameters} out={Parallel.Parameters} />
-
-    <Call fn="argument" in={$in} />
-
-    <Call module="../block/evaluate" />
+    <Args in={Parallel.ParamStepInput} out={Parallel.Parameters} />
 
     <Call
         module="../block/guard"
         in={{
-            path: $in.path,
-            violations: $in.violations,
-            safe: $ctx.evaluate.safe
+            path: $in.parameters.path,
+            violations: $in.parameters.violations,
+            safe: $in.reply.safe,
+            file: $in.parameters.scope.file,
+            table: $in.parameters.table
         }}
     />
 
     <Call
         fn="advance_parameter"
         in={[
-            $in,
+            $in.parameters,
             $ctx.guard
         ]}
     />

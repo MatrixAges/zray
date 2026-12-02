@@ -1,92 +1,42 @@
 <Module>
-    <Type from="model" as="Selection" />
-    <Type from="../../../predicate/model" as="Predicate" />
+    <Type from="../step_model" as="Step" />
 
-    <Args in={Selection.Cases} out={Selection.Cases} />
+    <Args in={Step.SwitchInput} out={Step.StepIO} />
 
-    <Call fn="label" in={$in} />
-
-    <If on={$ctx.label == null}>
-        <Call
-            fn="advance"
-            in={[
-                $in,
-                null
-            ]}
+    <If on={$in.cases.failure != null}>
+        <Return
+            value={{
+                state: {
+                    ...$in.state,
+                    table: $in.cases.table,
+                    failure: $in.cases.failure
+                }
+            }}
         />
-
-        <Return value={$ctx.advance} />
     </If>
 
-    <Call module="../evaluate" in={$ctx.label} />
+    <If on={$in.cases.row < $in.cases.end}>
+        <Call fn="label" in={$in.cases} />
 
-    <Call
-        fn="../../../predicate/connect"
-        in={{
-            left: $in.subject,
-            right: $ctx.evaluate.text ?? "",
-            operator: Predicate.Operator.Equal
-        }}
-    />
+        <If on={$ctx.label != null}>
+            <Return
+                value={{
+                    state: {
+                        ...$in.state,
+                        phase: Step.Phase.SwitchLabel,
+                        table: $in.cases.table,
+                        selection: $in.cases
+                    },
+                    evaluate: {
+                        row: $ctx.label,
+                        environment: $in.state.bindings
+                    }
+                }}
+            />
+        </If>
+    </If>
 
-    <Task name="guard" out={$ctx.boolean}>
-        <Call
-            fn="../../../scalar/conjunction"
-            in={{
-                left: $in.path,
-                right: $ctx.connect
-            }}
-        />
+    <Call module="fallback" in={$in} />
 
-        <Call module="../boolean" />
-    </Task>
-
-    <Call
-        fn="case_child"
-        in={[
-            $in,
-            $ctx.task.guard,
-            false
-        ]}
-    />
-
-    <Call module="../child" />
-
-    <Task name="continued" out={$ctx.boolean}>
-        <Call
-            fn="../../../scalar/disjunction"
-            in={{
-                left: $in.continuation,
-                right: $ctx.child.path
-            }}
-        />
-
-        <Call module="../boolean" />
-    </Task>
-
-    <Task name="unmatched" out={$ctx.boolean}>
-        <Call
-            fn="../../../predicate/exclude"
-            in={{
-                left: $in.unmatched,
-                right: $ctx.connect
-            }}
-        />
-
-        <Call module="../boolean" />
-    </Task>
-
-    <Call
-        fn="advance"
-        in={[
-            $in,
-            [
-                $ctx.child,
-                $ctx.task.continued,
-                $ctx.task.unmatched
-            ]
-        ]}
-    />
-
-    <Return value={$ctx.advance} />
+    <Return value={$ctx.fallback} />
 </Module>

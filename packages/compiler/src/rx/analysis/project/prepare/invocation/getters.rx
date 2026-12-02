@@ -1,0 +1,19 @@
+<Module>
+    <Type from="model" as="Invocation" />
+
+    <Args in={Invocation.Check} out={Invocation.Binding[]?} />
+
+    <If on={$in.argument != null && $in.store_scope.names.length != 0}>
+        <Call
+            module="../../../store/access/bind"
+            in={[
+                $in.argument,
+                $in.store_scope
+            ]}
+        />
+
+        <Return value={$ctx.bind} />
+    </If>
+
+    <Return value={null} />
+</Module>

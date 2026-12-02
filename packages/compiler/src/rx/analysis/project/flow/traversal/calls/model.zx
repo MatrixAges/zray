@@ -1,6 +1,10 @@
-import type { Request } from "../workflow"
+import type { Batch } from "../model"
+import type { Reply } from "../operation"
+import type { Walk } from "../workflow"
 
-export type Batch = Request.Pick("lengths", "items", "cursor", "results") & {
-    row: u64,
-    end: u64
+export type Step = {
+    walk: Walk,
+    batch: Batch,
+    call_row: u64,
+    reply?: Reply
 }

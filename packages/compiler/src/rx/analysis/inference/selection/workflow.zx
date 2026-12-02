@@ -1,6 +1,15 @@
+import type { Mode } from "../fields/view"
+import type {
+    ObjectOutcome,
+    StepReply
+} from "../object_closure/action"
 import type { SpanSource } from "../projections/site"
 import type { Kind } from "../unification/model"
-import type { Input as Application } from "./application/model"
+import type {
+    Input as Application,
+    Request as ApplicationRequest
+} from "./application/model"
+import type { Output as ProjectionOutput } from "./model"
 
 export type Scan = {
     parents: u32[],
@@ -12,3 +21,42 @@ export type Scan = {
 }
 
 export type Row = Application.Omit("final")
+
+export enum Phase {
+    Queue,
+    Rebuild,
+    Readiness,
+    Opened,
+    Application,
+    ApplicationUnify
+}
+
+export type State = {
+    phase: Phase,
+    start: u64,
+    row: u64,
+    root: u32,
+    registered: bool,
+    projected?: ProjectionOutput,
+    pos: u64,
+    pending_source: u32
+}
+
+export type StepOutcome = {
+    done: bool,
+    state: State,
+    outcome?: ObjectOutcome
+}
+
+export type ApplyInput = {
+    selection: Row,
+    final: bool,
+    state: State,
+    reply?: StepReply
+}
+
+export type ApplicationStepInput = {
+    request: ApplicationRequest,
+    state: State,
+    reply?: StepReply
+}

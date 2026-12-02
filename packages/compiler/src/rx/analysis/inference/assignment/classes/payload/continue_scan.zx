@@ -1,0 +1,25 @@
+import type { Registered } from "../../model"
+import type { Cursor } from "./model"
+
+export type Input = [Cursor, Registered?]
+
+export type Output = {
+    source?: u32,
+    remaining?: u64
+}
+
+export default function (in: Input): Output {
+    const [cursor, registered] = in
+
+    if (registered != null) {
+        return {
+            source: registered.id,
+            remaining: registered.remaining
+        }
+    }
+
+    return {
+        source: cursor.source,
+        remaining: cursor.remaining
+    }
+}

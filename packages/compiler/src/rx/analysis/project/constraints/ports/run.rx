@@ -1,11 +1,17 @@
 <Module>
     <Type from="model" as="Ports" />
 
-    <Args in={Ports.Request} out={void} />
+    <Args in={Ports.Request} out={Ports.Batch[]} />
+
+    <If on={$in.modules == 0}>
+        <Return value={[]} />
+    </If>
 
     <Call fn="open_cursor" in={$in} />
 
-    <Loop on={$in.row < $in.request.modules}>
+    <Loop on={$in.cursor.row < $in.cursor.request.modules}>
         <Call module="advance" />
     </Loop>
+
+    <Return value={$ctx.advance.batches} />
 </Module>

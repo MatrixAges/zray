@@ -1,0 +1,26 @@
+import { Effect } from "./application"
+import { Route } from "./model"
+import { Phase } from "./workflow"
+
+import type { State } from "./workflow"
+
+export type Input = u64
+
+export type Output = State
+
+export default function (in: Input): Output {
+    return {
+        phase: Phase.Queue,
+        first: in,
+        proj_row: 0,
+        proj_bound: false,
+        proj_keys: [],
+        proj_spreads: [],
+        app_row: 0,
+        target: 0,
+        replay_part: 0,
+        replay_name: "",
+        replay_effect: Effect.Ensure,
+        replay_route: Route.Skip
+    }
+}

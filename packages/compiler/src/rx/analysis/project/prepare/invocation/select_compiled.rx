@@ -1,0 +1,28 @@
+<Module>
+    <Type from="model" as="Invocation" />
+    <Type from="../../../call/admission_model" as="Admission" />
+    <Type from="../../../../../zx/modules/compiled/imports/find" as="Exports" />
+
+    <Args in={Exports.Input} out={Invocation.SelectedCompiled} />
+
+    <Call fn="../../../../../zx/modules/compiled/imports/find" in={$in} />
+
+    <If on={$ctx.find == null}>
+        <Call
+            fn="../../../call/compiled_issue"
+            in={Admission.CompiledCallStatus.MissingExport}
+        />
+
+        <Return
+            value={{
+                library_issue: $ctx.compiled_issue
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            member_row: $ctx.find
+        }}
+    />
+</Module>

@@ -1,60 +1,102 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.Run} out={Flow.Prepared} />
+    <Args in={Flow.Request} out={Flow.Outcome} />
 
-    <If on={$in.shorthand}>
-        <Call
-            module="../invocation/run"
-            in={{
-                ...$in.invocation,
-                source: {
-                    node: $in.source.root,
-                    layout: $in.source.layout
-                }
-            }}
-        />
+    <If on={$in.start != null}>
+        <Call module="start" in={$in.start} />
 
-        <Return
-            value={{
-                local: $ctx.run
-            }}
-        />
+        <Return value={$ctx.start} />
     </If>
 
-    <If on={$in.indexed != null}>
+    <If on={$in.step != null}>
         <Call
             module="visit"
             in={{
-                invocation: $in.invocation,
-                ...$in.indexed
+                cursor: $in.step
             }}
         />
 
+        <Return value={$ctx.visit} />
+    </If>
+
+    <If on={$in.resume_call != null}>
+        <Call
+            fn="append"
+            in={[
+                $in.resume_call.cursor,
+                $in.resume_call.payload,
+                $in.resume_call.local
+            ]}
+        />
+
+        <Call
+            fn="advance"
+            in={[
+                $ctx.append,
+                $in.resume_call.event
+            ]}
+        />
+
+        <Call
+            module="visit"
+            in={{
+                cursor: $ctx.advance
+            }}
+        />
+
+        <Return value={$ctx.visit} />
+    </If>
+
+    <If on={$in.open_call != null}>
+        <Call module="../invocation/open" in={$in.open_call} />
+
         <Return
             value={{
-                plan: $ctx.visit,
-                local: $ctx.visit.local
+                opened: $ctx.open
             }}
         />
     </If>
 
-    <Call module="raw/run" in={$in.source} />
+    <If on={$in.check_call != null}>
+        <Call module="../invocation/check" in={$in.check_call} />
 
-    <Call
-        fn="raw_visit"
-        in={[
-            $in,
-            $ctx.run
-        ]}
-    />
+        <Return
+            value={{
+                checked: $ctx.check
+            }}
+        />
+    </If>
 
-    <Call module="visit" />
+    <If on={$in.select_compiled != null}>
+        <Call module="../invocation/select_compiled" in={$in.select_compiled} />
 
-    <Return
-        value={{
-            plan: $ctx.visit,
-            local: $ctx.visit.local
-        }}
-    />
+        <Return
+            value={{
+                selected_compiled: $ctx.select_compiled
+            }}
+        />
+    </If>
+
+    <If on={$in.verify_compiled != null}>
+        <Call module="../invocation/verify_compiled" in={$in.verify_compiled} />
+
+        <Return
+            value={{
+                verified: $ctx.verify_compiled
+            }}
+        />
+    </If>
+
+    <If on={$in.previous_call != null}>
+        <Call fn="../invocation/previous_result" in={$in.previous_call} />
+
+        <Return
+            value={{
+                previous_name: $ctx.previous_result
+            }}
+        />
+    </If>
+
+    <Return value={{}} />
 </Module>

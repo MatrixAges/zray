@@ -1,71 +1,89 @@
 <Module>
     <Type from="workflow" as="Assignment" />
     <Type from="merge" as="Merge" />
-    <Type from="../../solve/replay_effect" as="Effect" />
 
-    <Args in={Assignment.Iteration} out={Assignment.Iteration} />
+    <Args in={Assignment.MergeStepInput} out={Assignment.MergeStepOutcome} />
 
-    <Store from="../../solve/replay" as="replay" />
+    <Call
+        fn="continue_merge"
+        in={[
+            $in.cursor,
+            $in.registered
+        ]}
+    />
 
-    <Call fn="merge" in={$in} />
+    <Call
+        fn="merge"
+        in={{
+            request: $in.request,
+            next: $in.cursor.next,
+            other: $in.cursor.other,
+            value: $ctx.continue_merge.value,
+            remaining: $ctx.continue_merge.remaining
+        }}
+    />
 
     <If on={$ctx.merge.action == Merge.Action.Depth}>
-        <Call
-            fn="../../solve/stage_replay"
-            in={{
-                step: Effect.Step.RejectAssignmentDepth,
-                left: $ctx.merge.root
+        <Return
+            value={{
+                done: false,
+                cursor: $ctx.merge.pick([
+                    "next",
+                    "other",
+                    "value",
+                    "remaining"
+                ]),
+                depth_node: $ctx.merge.root
             }}
-            setter={[$store.replay.effect]}
         />
     </If>
 
     <If on={$ctx.merge.action == Merge.Action.Register}>
-        <Call
-            fn="../../solve/stage_replay"
-            in={{
-                step: Effect.Step.RegisterAssignmentPayload,
-                left: $ctx.merge.root,
-                right: $ctx.merge.value,
-                budget: $ctx.merge.remaining
+        <Return
+            value={{
+                done: false,
+                cursor: $ctx.merge.pick([
+                    "next",
+                    "other",
+                    "value",
+                    "remaining"
+                ]),
+                register: {
+                    left: $ctx.merge.root,
+                    right: $ctx.merge.value,
+                    budget: $ctx.merge.remaining
+                }
             }}
-            setter={[$store.replay.effect]}
         />
-
-        <Call fn="../../solve/read_assignment_payload" in={$store.replay.effect} />
-
-        <Call
-            fn="resume_merge"
-            in={[
-                $in.request,
-                $ctx.merge,
-                $ctx.read_assignment_payload
-            ]}
-        />
-
-        <Return value={$ctx.resume_merge} />
     </If>
 
     <If on={$ctx.merge.action == Merge.Action.Merge}>
-        <Call
-            fn="../../solve/stage_replay"
-            in={{
-                step: Effect.Step.MergeAssignmentClass,
-                row: $ctx.merge.next - 1,
-                right: $ctx.merge.other ?? 0
+        <Return
+            value={{
+                done: false,
+                cursor: {
+                    next: $ctx.merge.next,
+                    other: null,
+                    value: 0,
+                    remaining: 0
+                },
+                merge: {
+                    row: $ctx.merge.next - 1,
+                    right: $ctx.merge.other ?? 0
+                }
             }}
-            setter={[$store.replay.effect]}
         />
     </If>
 
-    <Call
-        fn="resume_merge"
-        in={[
-            $in.request,
-            $ctx.merge,
-            null
-        ]}
+    <Return
+        value={{
+            done: true,
+            cursor: $ctx.merge.pick([
+                "next",
+                "other",
+                "value",
+                "remaining"
+            ])
+        }}
     />
-
-    <Return value={$ctx.resume_merge} />
 </Module>

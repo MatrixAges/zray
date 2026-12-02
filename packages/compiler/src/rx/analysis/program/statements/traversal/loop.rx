@@ -1,0 +1,11 @@
+<Module>
+    <Type from="workflow" as="Traversal" />
+
+    <Args in={Traversal.LoopState} out={Traversal.LoopState} />
+
+    <Loop on={$in.scan.row < $in.scan.events.length && !$in.paused}>
+        <Call module="step" in={$in} />
+    </Loop>
+
+    <Return value={$ctx.step} />
+</Module>

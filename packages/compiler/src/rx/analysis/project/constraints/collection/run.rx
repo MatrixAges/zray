@@ -1,26 +1,79 @@
 <Module>
     <Type from="model" as="Collection" />
-    <Type from="effect" as="CollectionEffect" />
 
-    <Args in={Collection.Request} out={void} />
+    <Args in={Collection.StepRequest} out={Collection.StepOutcome} />
 
-    <Store from="collection" as="collection" />
+    <If on={$in.row != null}>
+        <Call
+            fn="../../workflow/derive/columns"
+            in={[
+                $in.request.shortcuts,
+                $in.row
+            ]}
+        />
 
-    <Call fn="open_cursor" in={$in} />
-
-    <Loop on={$in.row < $in.request.modules}>
-        <Call module="row" />
-    </Loop>
-
-    <Call
-        fn="stage"
-        in={{
-            collection_step: CollectionEffect.Step.Release
-        }}
-        setter={[$store.collection.effect]}
-    />
-
-    <If on={$ctx.row.unused != 0}>
-        <Call module="../../input_defaults/apply" in={$ctx.row} />
+        <Return
+            value={{
+                shortcut: $ctx.columns
+            }}
+        />
     </If>
+
+    <If on={$in.publish != null}>
+        <Call
+            fn="publish"
+            in={[
+                $in.request,
+                $in.publish
+            ]}
+        />
+
+        <Return
+            value={{
+                shortcut: $in.publish.shortcut,
+                port: $ctx.publish
+            }}
+        />
+    </If>
+
+    <If on={$in.defaults_open != null}>
+        <Call
+            fn="../../input_defaults/index_references"
+            in={[
+                {
+                    default_columns: $in.request.default_columns,
+                    default_known: $in.request.default_known,
+                    unused: $in.defaults_open.unused
+                },
+                $in.defaults_open.parents
+            ]}
+        />
+
+        <Return
+            value={{
+                shortcut: false,
+                defaults: $ctx.index_references
+            }}
+        />
+    </If>
+
+    <If on={$in.defaults_next != null}>
+        <Call fn="../../input_defaults/next" in={$in.defaults_next} />
+
+        <Call
+            fn="default_outcome"
+            in={[
+                $in.defaults_next,
+                $ctx.next
+            ]}
+        />
+
+        <Return value={$ctx.default_outcome} />
+    </If>
+
+    <Return
+        value={{
+            shortcut: false
+        }}
+    />
 </Module>

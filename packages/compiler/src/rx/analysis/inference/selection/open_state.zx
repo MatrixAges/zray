@@ -1,0 +1,19 @@
+import { Phase } from "./workflow"
+
+import type { State } from "./workflow"
+
+export type Input = u64
+
+export type Output = State
+
+export default function (in: Input): Output {
+    return {
+        phase: Phase.Queue,
+        start: in,
+        row: in,
+        root: 0,
+        registered: false,
+        pos: 0,
+        pending_source: 0
+    }
+}

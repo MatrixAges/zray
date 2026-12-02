@@ -1,0 +1,56 @@
+<Module>
+    <Type from="../effect" as="Effect" />
+    <Type from="../model" as="Model" />
+    <Type from="../operation" as="Operation" />
+    <Type from="../workflow" as="Workflow" />
+
+    <Args
+        in={[Effect.Input, Workflow.Walk, Model.Batch, Effect.Lookahead?, bool?]}
+        out={Workflow.Outcome}
+    />
+
+    <Call
+        fn="coverage_input"
+        in={[
+            $in[0],
+            $in[4],
+            $in[1]
+        ]}
+    />
+
+    <Call
+        fn="record_case"
+        in={[
+            $ctx.coverage_input,
+            $in[3]
+        ]}
+    />
+
+    <Call
+        fn="save_coverage"
+        in={[
+            $in[1],
+            $ctx.record_case
+        ]}
+    />
+
+    <Call fn="../base" />
+
+    <Return
+        value={{
+            ...$ctx.base,
+            refresh: true,
+            pending: {
+                kind: Operation.PendingKind.PushFrame,
+                batch: $in[2],
+                call_row: 0
+            },
+            push_case: {
+                row: $in[2].position,
+                coverage: $ctx.record_case,
+                bindings: $in[0].lengths.bindings,
+                facts: $in[0].lengths.facts
+            }
+        }}
+    />
+</Module>
