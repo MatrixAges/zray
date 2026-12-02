@@ -1,0 +1,57 @@
+<Module>
+    <Type from="flow_model" as="Flow" />
+    <Type from="spans" as="Spans" />
+    <Type from="../../result/finish/execute/model" as="Result" />
+
+    <Args in={[Flow.Assembly, Result.Ready]} out={Flow.Outcome} />
+
+    <If on={$in[1].request.target == Spans.Target.Body}>
+        <Call
+            fn="../../../../ast/rows/publish"
+            in={[
+                $in[0].source.writer,
+                {
+                    iteration_spans: $in[1].spans
+                }
+            ]}
+        />
+
+        <Return
+            value={{
+                next: {
+                    drain: true,
+                    continuation: {
+                        result: {
+                            source: $in[0].source,
+                            ready: $in[1]
+                        }
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="append_spans"
+        in={[
+            $in[0].spans,
+            {
+                spans: $in[1].spans.parts,
+                last: $in[1].spans.last
+            }
+        ]}
+    />
+
+    <Call
+        module="finish_result"
+        in={[
+            {
+                source: $in[0].source,
+                ready: $in[1]
+            },
+            $ctx.append_spans
+        ]}
+    />
+
+    <Return value={$ctx.finish_result} />
+</Module>

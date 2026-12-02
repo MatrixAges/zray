@@ -1,0 +1,122 @@
+import type { Declaration } from "./source/model"
+
+export type Input = Declaration[]
+
+export type Output = {
+    owner: u64[],
+    clusters: u64[][]
+}
+
+export type Frame = {
+    row: u64,
+    edge: u64
+}
+
+export default function (in: Input): Output {
+    const unseen: u64? = null
+    const frames: Frame[] = []
+    const stack: u64[] = []
+    const clusters: u64[][] = []
+    const unassigned = in.length
+    const zero: u64 = 0
+
+    // A frame remembers the next edge so a child can finish before updating its parent.
+    return loop({
+        root: 0,
+        serial: 0,
+        frames,
+        stack,
+        clusters,
+        owner: in.map(declaration => unassigned)[0],
+        order: in.map(declaration => unseen)[0],
+        low: in.map(declaration => zero)[0]
+    }, {
+        while: state => state.root < in.length || state.frames.length != 0,
+        next: state => {
+            if (state.frames.length == 0) {
+                if (state.order[state.root] == null) {
+                    state.frames = state.frames.push({
+                        row: state.root,
+                        edge: 0
+                    })[0]
+                }
+
+                state.root += 1
+            } else {
+                const at = state.frames.length - 1
+                const frame = state.frames[at]
+                const row = frame.row
+                const order = state.order[row]
+                const edges = in[row].dependencies
+
+                if (order == null) {
+                    state.order[row] = state.serial
+                    state.low[row] = state.serial
+                    state.serial += 1
+                    state.stack = state.stack.push(row)[0]
+                } else if (frame.edge < edges.length) {
+                    const target = edges[frame.edge]
+                    const seen = state.order[target]
+
+                    state.frames[at] = {
+                        row,
+                        edge: frame.edge + 1
+                    }
+
+                    if (seen == null) {
+                        state.frames = state.frames.push({
+                            row: target,
+                            edge: 0
+                        })[0]
+                    } else if (
+                        state.owner[target] == unassigned && seen < state.low[row]
+                    ) {
+                        state.low[row] = seen
+                    }
+                } else {
+                    const low = state.low[row]
+
+                    if (low == order) {
+                        const members: u64[] = []
+
+                        const closed = loop({
+                            stack: state.stack,
+                            owner: state.owner,
+                            members,
+                            done: false
+                        }, {
+                            while: part => !part.done,
+                            next: part => {
+                                const member = part.stack[part.stack.length - 1]
+
+                                part.stack = part.stack.pop()[0]
+                                part.owner[member] = state.clusters.length
+                                part.members = part.members.push(member)[0]
+                                part.done = member == row
+                            }
+                        })
+
+                        state.stack = closed.stack
+                        state.owner = closed.owner
+                        state.clusters =
+                            state.clusters.push(closed.members.sort()[0])[0]
+                    }
+
+                    state.frames = state.frames.pop()[0]
+
+                    if (at != 0) {
+                        const parent = state.frames[at - 1].row
+
+                        if (low < state.low[parent]) {
+                            state.low[parent] = low
+                        }
+                    }
+                }
+            }
+        },
+        return: state => ({
+            owner: state.owner,
+            clusters: state.clusters
+        })
+    })
+}

@@ -1,0 +1,39 @@
+<Module>
+    <Type from="model" as="Workflow" />
+    <Type from="entry_program" as="Program" />
+
+    <Args in={[Workflow.Entry, u8[][]]} out={Program.Output} />
+
+    <If on={$in[0].local}>
+        <Call fn="submit" in={Workflow.Step.ReadRequests} />
+
+        <Return
+            value={{
+                valid: true,
+                next: {
+                    operation: $ctx.submit,
+                    state: {
+                        phase: Program.Phase.Read,
+                        aliases: $in[1],
+                        cursor: 0
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Call fn="submit" in={Workflow.Step.Suffix} />
+
+    <Return
+        value={{
+            valid: true,
+            next: {
+                operation: $ctx.submit,
+                state: {
+                    phase: Program.Phase.Suffix,
+                    aliases: $in[1]
+                }
+            }
+        }}
+    />
+</Module>

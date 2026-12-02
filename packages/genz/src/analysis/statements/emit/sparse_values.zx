@@ -1,0 +1,81 @@
+import bytes from "std:bytes"
+
+import retainText from "../../../ast/rows/retain_text"
+
+import type { AstWriter } from "ast_rows"
+import type {
+    Edit,
+    Change,
+    LoweredColumn
+} from "../../store/transaction/sparse_model"
+
+export type Input = {
+    writer: AstWriter,
+    edit: Edit,
+    result: bool,
+    values: u32[]
+}
+
+export type Output = {
+    columns: LoweredColumn[],
+    source: u32,
+    result?: u32
+}
+
+export default function (in: Input): Output {
+    const { writer, edit, values } = in
+
+    const columns: LoweredColumn[] = []
+
+    const lowered = loop({
+        columns,
+        row: 0,
+        value: 1
+    }, {
+        while: state => state.row < edit.columns.length,
+        next: state => {
+            const column = edit.columns[state.row]
+            const empty: Change[] = []
+
+            const changes = loop({
+                changes: empty,
+                row: 0,
+                value: state.value
+            }, {
+                while: cursor => cursor.row < column.changes.length,
+                next: cursor => {
+                    const indexed = column.changes[cursor.row].index != null
+                    const index: u32? = indexed ? values[cursor.value] : null
+
+                    const first = indexed ? cursor.value + 1 : cursor.value
+
+                    cursor.changes = cursor.changes.push({
+                        index,
+                        replacement: values[first]
+                    })[0]
+                    cursor.value = first + 1
+                    cursor.row += 1
+                },
+                return: cursor => cursor.omit(["row"])
+            })
+
+            state.columns = state.columns.push({
+                field: retainText([
+                    writer,
+                    bytes.fromText(column.field)
+                ]),
+                changes: changes.changes
+            })[0]
+            state.value = changes.value
+            state.row += 1
+        },
+        return: state => state.omit(["row"])
+    })
+
+    return {
+        columns: lowered.columns,
+        source: values[0],
+        result: in.result ? values[lowered.value] : null
+    }
+}
+

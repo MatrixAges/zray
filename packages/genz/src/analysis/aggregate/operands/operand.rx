@@ -1,32 +1,55 @@
 <Module>
     <Type from="evaluation" as="Operands" />
 
-    <Args in={Operands.Cursor} out={Operands.Cursor} />
+    <Args in={Operands.Progress} out={Operands.Exchange} />
 
-    <Store from="observation" as="observation" />
-
-    <Call fn="evaluate_operand" in={$in} />
-
-    <If on={$in.observe}>
+    <If on={$in.operand != null && $in.prior != null}>
         <Call
-            fn="record"
-            in={{
-                key: $ctx.evaluate_operand.key,
-                reference: $ctx.evaluate_operand.reference,
-                buffered: $in.buffered
-            }}
-            setter={[$store.observation.cache]}
+            fn="next_operand"
+            in={[
+                $in.cursor,
+                $in.operand,
+                $in.prior
+            ]}
         />
+
+        <Call module="request" />
+
+        <Return value={$ctx.request} />
     </If>
 
-    <Call
-        fn="next_operand"
-        in={[
-            $in,
-            $ctx.evaluate_operand,
-            $store.observation.cache
-        ]}
-    />
+    <If on={$in.prepared != null && $in.value != null}>
+        <Call
+            fn="evaluate_operand"
+            in={[
+                $in.cursor.writer,
+                $in.prepared,
+                $in.value
+            ]}
+        />
 
-    <Return value={$ctx.next_operand} />
+        <If on={$in.cursor.observe}>
+            <Return
+                value={{
+                    cursor: $in.cursor,
+                    operand: $ctx.evaluate_operand
+                }}
+            />
+        </If>
+
+        <Call
+            fn="next_operand"
+            in={[
+                $in.cursor,
+                $ctx.evaluate_operand,
+                0
+            ]}
+        />
+
+        <Call module="request" />
+
+        <Return value={$ctx.request} />
+    </If>
+
+    <Return value={{}} />
 </Module>

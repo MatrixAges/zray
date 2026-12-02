@@ -1,0 +1,21 @@
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+import type { Plan } from "../projection/model"
+
+export type Resources = {
+    frame: Lowering,
+    writer: AstWriter,
+    history_count: u64
+}
+
+export type Values = {
+    prepared: u32[],
+    serials: u64[],
+    history_count: u64[]
+}
+
+export type Cursor = Values & {
+    resources: Resources,
+    plan: Plan,
+    row: u64
+}

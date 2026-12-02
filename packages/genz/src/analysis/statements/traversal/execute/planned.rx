@@ -1,22 +1,30 @@
 <Module>
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.Planned} out={Execution.Published} />
+    <Args in={Execution.Planned} out={Execution.Outcome} />
 
     <If on={$in.plan.flat}>
-        <Call module="flat" in={$in} />
-
-        <Return value={$ctx.flat} />
+        <Return
+            value={{
+                flat: $in,
+                open: $in.pick([
+                    "first",
+                    "count"
+                ])
+            }}
+        />
     </If>
 
     <Call
-        module="walk"
+        fn="init_state"
         in={$in.pick([
             "context",
             "plan",
             "effects"
         ])}
     />
+
+    <Call module="walk" />
 
     <Return value={$ctx.walk} />
 </Module>

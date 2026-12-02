@@ -2,35 +2,49 @@
     <Type from="model" as="Call" />
     <Type from="../../value/call/argument/borrow/model" as="Borrow" />
 
-    <Args in={Call.Input} out={Call.Output} />
+    <Args in={Call.Prepare} out={Call.Execution} />
 
-    <If on={$in.argument == Call.CallArgument.Borrow}>
+    <If on={$in.receipt != null}>
         <Call
-            module="../../value/call/argument/borrow/materialize"
-            in={{
-                mode: Borrow.Mode.Auto,
-                id: $in.operand
-            }}
-        />
-
-        <Call
-            fn="adapt_argument"
+            module="prepared_call"
             in={[
-                $in,
-                $ctx.materialize
+                $in.plan,
+                $in.receipt.borrowed,
+                $in.receipt.expression,
+                $in.local
             ]}
         />
 
-        <Return value={$ctx.adapt_argument} />
+        <Return value={$ctx.prepared_call} />
     </If>
 
-    <Call
-        fn="adapt_argument"
-        in={[
-            $in,
-            null
-        ]}
-    />
+    <If on={$in.plan.argument == Call.CallArgument.Borrow}>
+        <Return
+            value={{
+                plan: $in.plan,
+                work: {
+                    borrow: {
+                        mode: Borrow.Mode.Auto,
+                        id: $in.plan.operand
+                    }
+                }
+            }}
+        />
+    </If>
 
-    <Return value={$ctx.adapt_argument} />
+    <Return
+        value={{
+            plan: $in.plan,
+            work: {
+                expression: {
+                    id: $in.plan.operand,
+                    layout: false,
+                    object:
+                        $in.plan.tuple == null &&
+                        $in.plan.argument == Call.CallArgument.Stack,
+                    tuple: $in.plan.tuple != null
+                }
+            }
+        }}
+    />
 </Module>

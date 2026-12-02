@@ -1,19 +1,35 @@
 import integers from "std:integer"
 
 import { Mode } from "../../value/call/argument/borrow/model"
+import { value_route } from "../block/const"
 
-import type { Request as Output } from "../../value/call/argument/borrow/model"
+import type { Expression } from "../../expressions/evaluate/requests"
+import type { Request as Borrow } from "../../value/call/argument/borrow/model"
 import type { Input } from "./model"
 
+export type Output = {
+    borrow: Borrow,
+    child: Expression
+}
+
 export default function (in: Input): Output {
-    const { context, statement } = in
+    const { context, statement, route } = in
 
     const payload = integers.widen(context.control.statement_payloads[statement])
 
+    const id = context.control.constant_values[payload]
+    const bits = integers.widenByte(route)
+
     return {
-        mode: Mode.Local,
-        id: context.control.constant_values[payload],
-        bound: context.control.constant_symbols[payload],
-        boundary: context.output_type
+        borrow: {
+            mode: Mode.Local,
+            id,
+            bound: context.control.constant_symbols[payload],
+            boundary: context.output_type
+        },
+        child: {
+            id,
+            layout: integers.andBits(bits, integers.widenByte(value_route)) != 0
+        }
     }
 }

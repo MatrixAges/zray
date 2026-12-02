@@ -1,0 +1,44 @@
+import requireRow from "../require_row"
+import emitOptional from "./emit_optional"
+import list from "./list"
+import member from "./member"
+import { ReadAction } from "./model"
+
+import type { Prepared } from "./model"
+import type { Outcome as Output } from "./progress"
+
+export type Input = {
+    source: Prepared,
+    value?: u32,
+    raw: bool
+}
+
+export default function (in: Input): Output {
+    const { source, value, raw } = in
+
+    if (source.action == ReadAction.Field || source.action == ReadAction.TupleField) {
+        return {
+            expression: member({
+                source,
+                value: requireRow(value),
+                raw
+            })
+        }
+    }
+
+    if (source.action == ReadAction.Length || source.action == ReadAction.Index) {
+        return list({
+            source,
+            value: requireRow(value),
+            raw
+        })
+    }
+
+    return {
+        expression: emitOptional({
+            writer: source.writer,
+            type_expr: source.result_type,
+            value
+        })
+    }
+}

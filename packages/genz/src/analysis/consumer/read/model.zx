@@ -50,7 +50,10 @@ export type Cursor = Request.Pick("frame", "writer", "conversion", "state") & {
     rows: u32[],
     representations: Representation[],
     length_type?: u32,
-    index: u64
+    index: u64,
+    child?: u32,
+    target?: u32,
+    position?: u32
 }
 
 export type Step = {
@@ -58,5 +61,13 @@ export type Step = {
     type_id: u32,
     list_type?: u32,
     representation: Representation,
-    value: u32
+    value?: u32,
+    child?: u32,
+    target?: u32
+}
+
+export type Result = {
+    root?: u32,
+    cursor?: Cursor,
+    child?: u32
 }

@@ -1,13 +1,12 @@
 import integers from "std:integer"
 
 import type { Execute as Output } from "../../transfer/execute_model"
-import type { State as History } from "../../transfer/history/model"
 import type { TransferCursor } from "./model"
 
-export type Input = [TransferCursor, u32, u32, History]
+export type Input = [TransferCursor, u32, u32]
 
 export default function (in: Input): Output {
-    const [cursor, id, value, history] = in
+    const [cursor, id, value] = in
 
     return {
         frame: cursor.lower,
@@ -15,6 +14,6 @@ export default function (in: Input): Output {
         type_id: cursor.table.types[integers.widen(id)],
         value,
         types: cursor.types,
-        history
+        history: cursor.history
     }
 }

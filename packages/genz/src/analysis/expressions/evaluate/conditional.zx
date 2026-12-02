@@ -1,38 +1,76 @@
-import { ExpressionAccess } from "lowering_host"
-import host from "lowering_host"
+import emit from "./conditional_result"
 
-import { astExpressionCount } from "../../../ast/rows/counts"
-import publishAstRows from "../../../ast/rows/publish"
-import operands from "./conditional_operands"
-import publication from "./conditional_publication"
+import type { AstWriter } from "ast_rows"
+import type { Output as Branches } from "./conditional_operands"
+import type { Expression } from "./requests"
 
-import type { Input } from "./conditional_operands"
+export type Pending = {
+    writer: AstWriter,
+    branches: Branches,
+    layout: bool,
+    condition?: u32,
+    yes?: u32
+}
 
-export type Output = u32
+export type Input = {
+    pending: Pending,
+    value?: u32
+}
+
+export type Output = {
+    pending?: Pending,
+    operand?: Expression,
+    expression?: u32
+}
 
 export default function (in: Input): Output {
-    const { frame, writer } = in
+    const { pending, value } = in
+    const { writer, branches, layout, condition, yes } = pending
 
-    const { test, yes, no } = operands(in)
+    if (value == null) {
+        return {
+            pending,
+            operand: {
+                id: branches.test,
+                layout: false
+            }
+        }
+    }
 
-    const condition = host.lowerExpression(frame, test, false, null, null, null)
+    if (condition == null) {
+        return {
+            pending: {
+                ...pending,
+                condition: value
+            },
+            operand: {
+                id: branches.yes,
+                layout
+            }
+        }
+    }
 
-    const accepted =
-        host.lowerExpression(frame, yes, false, null, ExpressionAccess.Value, null)
+    if (yes == null) {
+        return {
+            pending: {
+                ...pending,
+                yes: value
+            },
+            operand: {
+                id: branches.no,
+                layout
+            }
+        }
+    }
 
-    const declined =
-        host.lowerExpression(frame, no, false, null, ExpressionAccess.Value, null)
-
-    const root = astExpressionCount(writer)
-
-    const published = publishAstRows([
-        writer,
-        publication({
-            condition,
-            yes: accepted,
-            no: declined
-        })
-    ])
-
-    return root
+    return {
+        expression: emit([
+            writer,
+            {
+                condition,
+                yes,
+                no: value
+            }
+        ])
+    }
 }

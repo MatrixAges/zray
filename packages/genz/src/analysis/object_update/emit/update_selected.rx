@@ -1,0 +1,44 @@
+<Module>
+    <Type from="update_model" as="Update" />
+
+    <Args
+        in={{
+            cursor: Update.Cursor,
+            value?: u32
+        }}
+        out={Update.Step}
+    />
+
+    <Call fn="selected_step" in={$in} />
+
+    <If on={$ctx.selected_step.child != null}>
+        <Return
+            value={{
+                work: {
+                    cursor: $ctx.selected_step.cursor,
+                    child: $ctx.selected_step.child
+                }
+            }}
+        />
+    </If>
+
+    <If
+        on={$ctx.selected_step.cursor.initial != null &&
+            $ctx.selected_step.cursor.boxes != null &&
+            $ctx.selected_step.cursor.suffixes != null}
+    >
+        <Call
+            module="finish_update"
+            in={{
+                cursor: $ctx.selected_step.cursor,
+                boxes: $ctx.selected_step.cursor.boxes,
+                initial: $ctx.selected_step.cursor.initial,
+                suffixes: $ctx.selected_step.cursor.suffixes
+            }}
+        />
+
+        <Return value={$ctx.finish_update} />
+    </If>
+
+    <Return value={{}} />
+</Module>

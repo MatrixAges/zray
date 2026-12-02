@@ -3,8 +3,6 @@
 
     <Args in={Types.Execute} out={Types.Published} />
 
-    <Store from="../../resources/cache" as="cache" />
-
     <Call
         module="../../resources/prepare/types"
         in={$in.pick([
@@ -68,17 +66,6 @@
             }}
         />
 
-        <If on={$ctx.build.cache_types.length != 0}>
-            <Call
-                fn="../../resources/publish_cache"
-                in={{
-                    types: $ctx.build.cache_types,
-                    values: $ctx.build.cache_values
-                }}
-                setter={[$store.cache.entry]}
-            />
-        </If>
-
         <Call
             fn="../../../../ast/rows/effects"
             in={[
@@ -97,15 +84,14 @@
             ]}
         />
 
-        <Call
-            fn="../../../../ast/statements/published"
-            in={[
-                $ctx.build.root,
-                $ctx.publish_span
-            ]}
+        <Return
+            value={{
+                root: $ctx.build.root,
+                span: $ctx.publish_span,
+                types: $ctx.build.cache_types,
+                values: $ctx.build.cache_values
+            }}
         />
-
-        <Return value={$ctx.published} />
     </If>
 
     <Call
@@ -117,13 +103,12 @@
         ]}
     />
 
-    <Call
-        fn="../../../../ast/statements/published"
-        in={[
-            $ctx.type_expression,
-            0
-        ]}
+    <Return
+        value={{
+            root: $ctx.type_expression,
+            span: 0,
+            types: [],
+            values: []
+        }}
     />
-
-    <Return value={$ctx.published} />
 </Module>

@@ -2,7 +2,7 @@
     <Type from="update_model" as="Update" />
     <Type from="../../expressions/fresh_name" as="Names" />
 
-    <Args in={Update.Input} out={Update.Output} />
+    <Args in={Update.Input} out={Update.Step} />
 
     <Call
         fn="../../expressions/fresh_name"
@@ -22,84 +22,16 @@
     />
 
     <Call
-        fn="boxed_values"
-        in={$in.omit([
-            "types",
-            "in_place"
-        ])}
-    />
-
-    <Call
-        fn="initial"
+        module="update_boxes"
         in={{
-            frame: $in.frame,
-            writer: $in.writer,
-            selected: $in.selected,
-            reference: $in.change.reference,
-            in_place: $in.in_place && $ctx.boxed_values.boxed == null
+            cursor: {
+                source: $in,
+                name: $ctx.fresh_name,
+                layout: $ctx.materializeType,
+                selected_values: []
+            }
         }}
     />
 
-    <Call
-        fn="single_value"
-        in={$in.pick([
-            "frame",
-            "change",
-            "selected"
-        ])}
-    />
-
-    <Call
-        fn="suffixes"
-        in={$in.writer}
-    />
-
-    <Call
-        fn="selected_values"
-        in={$in.pick([
-            "frame",
-            "selected",
-            "change",
-            "fields",
-            "field_indices"
-        ])}
-    />
-
-    <Call fn="../../../ast/rows/origin" in={$in.writer} />
-
-    <Call
-        module="fragment"
-        in={{
-            source: {
-                types: $in.types,
-                type_id: $in.change.type_id,
-                field: $in.change.field_index,
-                target_name: $ctx.fresh_name,
-                value_name: $ctx.suffixes.variable,
-                value: $ctx.single_value,
-                expression_base: $ctx.origin.expression_base,
-                statement_base: $ctx.origin.statement_base,
-                clear_origin: $in.selected,
-                in_place: $in.in_place && $ctx.boxed_values.boxed == null,
-                changes: $ctx.selected_values
-            },
-            layout: $ctx.materializeType,
-            initial: $ctx.initial.root,
-            label: $ctx.suffixes.label,
-            boxed: $ctx.boxed_values.boxed
-        }}
-    />
-
-    <Call
-        fn="publish_update"
-        in={[
-            $in.writer,
-            $ctx.fragment,
-            $ctx.initial,
-            $ctx.boxed_values.spans,
-            $in.in_place && $ctx.boxed_values.boxed == null
-        ]}
-    />
-
-    <Return value={$ctx.publish_update} />
+    <Return value={$ctx.update_boxes} />
 </Module>

@@ -1,9 +1,19 @@
 <Module>
-    <Type from="model" as="Workflow" />
+    <Type from="function_program" as="Program" />
 
-    <Args in={Workflow.Function} out={void} />
+    <Args in={Program.Input} out={Program.Output} />
 
-    <Store from="emission" as="emission" />
+    <If on={$in.resume != null}>
+        <Call
+            module="function_resume"
+            in={{
+                source: $in.omit(["resume"]),
+                resume: $in.resume
+            }}
+        />
+
+        <Return value={$ctx.function_resume} />
+    </If>
 
     <Call
         fn="../../../functions/signature/module/select"
@@ -16,137 +26,16 @@
 
     <Call module="open_function" />
 
-    <Call module="standard" in={$in.writer} />
-
-    <Task name="types">
-        <Call
-            fn="submit"
-            in={Workflow.Step.Types}
-            setter={[$store.emission.operation]}
-        />
-    </Task>
-
-    <Call
-        module="pending_store"
-        in={{
-            writer: $in.writer,
-            frame: $in.frame,
-            ids: $in.store_types,
-            name: $in.pending_name
-        }}
-    />
-
-    <If on={$ctx.select == Workflow.FunctionForm.Native}>
-        <Call
-            module="native_imports/function_module"
-            in={{
-                writer: $in.writer,
-                native: {
-                    modules: $in.native_modules,
-                    index: $in.native_module
+    <Return
+        value={{
+            valid: true,
+            next: {
+                operation: $ctx.open_function,
+                state: {
+                    phase: Program.Phase.Open,
+                    form: $ctx.select
                 }
-            }}
-        />
-
-        <Call
-            module="../../../external/function_declaration"
-            in={{
-                ...$in.pick([
-                    "frame",
-                    "writer",
-                    "id"
-                ]),
-                signatures: $in.native_signatures,
-                types: $in.native_types,
-                aliases: $ctx.function_module,
-                exported: true
-            }}
-        />
-
-        <Call
-            fn="publish_output_span"
-            in={[
-                $store.emission.operation,
-                $ctx.function_declaration.span,
-                $ctx.function_declaration.uses_allocator
-            ]}
-            setter={[$store.emission.operation]}
-        />
-
-        <Else>
-            <If on={$ctx.open_function != null}>
-                <Call
-                    module="../../../functions/adapter/argument"
-                    in={$ctx.open_function}
-                />
-
-                <Call
-                    fn="local_body"
-                    in={[
-                        false,
-                        false,
-                        $ctx.argument
-                    ]}
-                />
-
-                <Call
-                    module="publish_body"
-                    in={{
-                        writer: $in.writer,
-                        request: $ctx.local_body,
-                        publish_exported: true
-                    }}
-                />
-            </If>
-
-            <If on={$ctx.select != Workflow.FunctionForm.Regular}>
-                <Call
-                    fn="local_body"
-                    in={[
-                        true,
-                        false,
-                        null
-                    ]}
-                />
-
-                <Call
-                    module="publish_body"
-                    in={{
-                        writer: $in.writer,
-                        request: $ctx.local_body,
-                        publish_exported: true
-                    }}
-                />
-            </If>
-
-            <If on={$ctx.select != Workflow.FunctionForm.Regular && $in.thread_variant}>
-                <Call
-                    fn="local_body"
-                    in={[
-                        true,
-                        true,
-                        null
-                    ]}
-                />
-
-                <Call
-                    module="publish_body"
-                    in={{
-                        writer: $in.writer,
-                        request: $ctx.local_body,
-                        publish_exported: true
-                    }}
-                />
-            </If>
-        </Else>
-    </If>
-
-    <Call
-        module="finish"
-        in={{
-            frame: $in.frame,
-            writer: $in.writer,
-            function_file: true
+            }
         }}
     />
 </Module>

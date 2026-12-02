@@ -1,0 +1,73 @@
+<Module>
+    <Type from="model" as="Workflow" />
+    <Type from="function_program" as="Program" />
+
+    <Args in={Program.Bodies} out={Program.Next} />
+
+    <Call
+        module="pending_store"
+        in={{
+            writer: $in.source.writer,
+            frame: $in.source.frame,
+            ids: $in.source.store_types,
+            name: $in.source.pending_name
+        }}
+    />
+
+    <If on={$in.state.form == Workflow.FunctionForm.Native}>
+        <Call
+            module="native_imports/function_module"
+            in={{
+                writer: $in.source.writer,
+                native: {
+                    modules: $in.source.native_modules,
+                    index: $in.source.native_module
+                }
+            }}
+        />
+
+        <Call
+            module="../../../external/function_declaration"
+            in={{
+                ...$in.source.pick([
+                    "frame",
+                    "writer",
+                    "id"
+                ]),
+                signatures: $in.source.native_signatures,
+                types: $in.source.native_types,
+                aliases: $ctx.function_module,
+                exported: true
+            }}
+        />
+
+        <Call
+            fn="../../../../ast/rows/publish"
+            in={[
+                $in.source.writer,
+                {
+                    module_span: {
+                        span: $ctx.function_declaration.span,
+                        uses_allocator: $ctx.function_declaration.uses_allocator
+                    }
+                }
+            ]}
+        />
+
+        <Call fn="submit" in={Workflow.Step.Suffix} />
+
+        <Return
+            value={{
+                operation: $ctx.submit,
+                state: {
+                    ...$in.state,
+                    phase: Program.Phase.Suffix
+                }
+            }}
+        />
+    </If>
+
+    <Call module="function_bodies" in={$in} />
+
+    <Return value={$ctx.function_bodies} />
+</Module>

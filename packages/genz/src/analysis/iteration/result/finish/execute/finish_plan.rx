@@ -1,0 +1,37 @@
+<Module>
+    <Type from="model" as="Result" />
+
+    <Args in={Result.Context} out={Result.Ready} />
+
+    <Call
+        module="prepare"
+        in={{
+            source: [
+                $in.source,
+                $in.plan
+            ],
+            projection: $in.projection
+        }}
+    />
+
+    <Call
+        module="complete"
+        in={[
+            $in.source,
+            $in.plan.completion,
+            $ctx.prepare.value
+        ]}
+    />
+
+    <Return
+        value={{
+            request: $in.source,
+            value: $ctx.complete,
+            spans: {
+                parts: $ctx.prepare.value.parts,
+                last: $ctx.prepare.value.last
+            },
+            history: $ctx.prepare.history
+        }}
+    />
+</Module>

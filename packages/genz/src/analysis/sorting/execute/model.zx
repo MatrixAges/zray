@@ -1,4 +1,4 @@
-import type { AstWriter } from "ast_rows"
+import type { AstWriter, StatementValue } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Source as ElementStorage } from "../../state/elements/storage"
 
@@ -16,12 +16,29 @@ export type Input = {
     errors?: u8[][]
 }
 
+export type Prepared = {
+    source: Input,
+    name: u8[],
+    child: u32
+}
+
+export type Comparator = {
+    declaration: u32,
+    io: bool,
+    process: bool
+}
+
+export type Emission = Prepared & {
+    comparator: Comparator
+}
+
 export type Output = u32
 
 export type Target = {
     lower: Lowering,
     writer: AstWriter,
     target: u32,
+    raw: u32,
     selected: bool
 }
 
@@ -33,7 +50,9 @@ export type Reuse = Input.Pick(
     "reusable"
 )
 
-export type Environment = Input.Pick("lower", "writer", "environment")
+export type Environment = Input.Pick("lower", "writer") & {
+    value: u32
+}
 
 export type Header = {
     writer: AstWriter,
@@ -53,4 +72,39 @@ export type Declaration = Reservation & {
     comparator: u32,
     ordering: u32,
     sort: u32
+}
+
+export type BoundTarget = {
+    root: u32,
+    binding: u64,
+    body: u64,
+    span: u64
+}
+
+export type Bound = {
+    target: BoundTarget,
+    items: u32,
+    reuse: StatementValue
+}
+
+export type Progress = {
+    emission: Emission,
+    bound?: Bound
+}
+
+export type Receipt = {
+    progress: Progress,
+    value: u32
+}
+
+export type Outcome = {
+    root?: u32,
+    progress?: Progress,
+    child?: u32
+}
+
+export type Finish = {
+    emission: Emission,
+    bound: Bound,
+    environment: StatementValue
 }

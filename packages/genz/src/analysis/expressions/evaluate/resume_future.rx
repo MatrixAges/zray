@@ -1,0 +1,35 @@
+<Module>
+    <Type from="future_source" as="Future" />
+
+    <Args in={Future.Resolved} out={u32} />
+
+    <If on={$in.receipt.task != null}>
+        <Call
+            fn="future_complete"
+            in={[
+                $in.pending.source.frame,
+                $in.pending.source.writer,
+                $in.receipt.task.span,
+                null,
+                $in.pending.name,
+                $in.pending.source.cancel
+            ]}
+        />
+
+        <Return value={$ctx.future_complete} />
+    </If>
+
+    <Call
+        fn="future_complete"
+        in={[
+            $in.pending.source.frame,
+            $in.pending.source.writer,
+            0,
+            $in.receipt.expression,
+            null,
+            $in.pending.source.cancel
+        ]}
+    />
+
+    <Return value={$ctx.future_complete} />
+</Module>

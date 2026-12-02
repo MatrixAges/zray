@@ -4,8 +4,6 @@
 
     <Args in={Prelude.Source} out={u8[][]} />
 
-    <Store from="../emission" as="emission" />
-
     <If on={!$in.local}>
         <Return value={[]} />
     </If>
@@ -41,12 +39,16 @@
     />
 
     <Call
-        fn="../publish_declarations"
-        in={{
-            rows: $ctx.retain_aliases.declarations,
-            borrow_text: true
-        }}
-        setter={[$store.emission.operation]}
+        fn="../../../../../ast/rows/publish"
+        in={[
+            $in.writer,
+            {
+                module_declarations: {
+                    rows: $ctx.retain_aliases.declarations,
+                    borrow_text: true
+                }
+            }
+        ]}
     />
 
     <Return value={$ctx.retain_aliases.aliases} />

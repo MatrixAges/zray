@@ -3,19 +3,7 @@
 
     <Args in={Flow.ContextBinding} out={u64} />
 
-    <If on={$in.initial != null}>
-        <Call
-            fn="index.lowerExpression"
-            in={[
-                $in.ast.lower,
-                $in.initial,
-                false,
-                null,
-                null,
-                null
-            ]}
-        />
-
+    <If on={$in.value != null}>
         <If on={$in.context_used}>
             <Call
                 fn="index.lowerType"
@@ -32,7 +20,7 @@
                     context_used: true,
                     context_name: $in.context_name,
                     type_expr: $ctx.lowerType,
-                    value: $ctx.lowerExpression
+                    value: $in.value
                 }}
             />
 
@@ -53,7 +41,7 @@
                 context_used: false,
                 context_name: $in.context_name,
                 type_expr: null,
-                value: $ctx.lowerExpression
+                value: $in.value
             }}
         />
 

@@ -3,8 +3,6 @@
 
     <Args in={Suffix.Input} out={u32} />
 
-    <Store from="emission" as="emission" />
-
     <If on={$in.uses_parallel}>
         <Call
             module="../../../allocator/emit"
@@ -22,12 +20,16 @@
 
         <If on={$in.function_file}>
             <Call
-                fn="publish_declarations"
-                in={{
-                    rows: $ctx.allocator_alias,
-                    borrow_text: true
-                }}
-                setter={[$store.emission.operation]}
+                fn="../../../../ast/rows/publish"
+                in={[
+                    $in.writer,
+                    {
+                        module_declarations: {
+                            rows: $ctx.allocator_alias,
+                            borrow_text: true
+                        }
+                    }
+                ]}
             />
 
             <Call fn="../../../../ast/rows/count/declarations" in={$in.writer} />

@@ -1,10 +1,29 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import type { AstWriter } from "ast_rows"
+import type { Table } from "core/type_table/model"
+import type { Lowering } from "lowering_host"
 import type { Expressions } from "../../evaluate/model"
-import type { Input as Sequence } from "./sequence"
 
 export { Result } from "../../../aggregate/sequence"
+
+export type Sequence = {
+    frame: Lowering,
+    writer: AstWriter,
+    type_id: u32,
+    expression_types: u32[],
+    expression_kinds: ExpressionKind[],
+    types: Table,
+    kind: ExpressionKind,
+    layout: bool,
+    state_active: bool,
+    selected: bool,
+    unboxed: bool,
+    items: u32[],
+    first_item: u64,
+    item_count: u64
+}
 
 export type SequenceColumns = Expressions.Pick(
     "payloads",

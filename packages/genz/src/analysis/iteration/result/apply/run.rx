@@ -1,13 +1,11 @@
 <Module>
     <Type from="model" as="Application" />
 
-    <Args in={Application.Input} out={u32} />
-
-    <Store from="../../transfer/history/publication" as="history" />
+    <Args in={Application.Input} out={Application.Dispatch} />
 
     <If on={$in.row != null}>
         <Call
-            module="project"
+            module="begin_direct"
             in={[
                 $in.omit([
                     "cached",
@@ -17,7 +15,7 @@
             ]}
         />
 
-        <Return value={$ctx.project} />
+        <Return value={$ctx.begin_direct} />
     </If>
 
     <Call fn="plan_input" in={$in} />
@@ -28,17 +26,13 @@
 
     <If on={!$ctx.analyze.primitive}>
         <Call
-            fn="set_projections"
+            fn="../../../../ast/rows/publish"
             in={[
-                $store.history.record.pick([
-                    "types",
-                    "owners",
-                    "values",
-                    "ready"
-                ]),
-                $ctx.analyze.projections
+                $in.writer,
+                {
+                    scoped_bindings: $ctx.analyze.projections
+                }
             ]}
-            setter={[$store.history.record]}
         />
     </If>
 
@@ -52,22 +46,6 @@
             plan: $ctx.analyze
         }}
     />
-
-    <If on={!$ctx.analyze.primitive}>
-        <Call
-            fn="set_projections"
-            in={[
-                $store.history.record.pick([
-                    "types",
-                    "owners",
-                    "values",
-                    "ready"
-                ]),
-                []
-            ]}
-            setter={[$store.history.record]}
-        />
-    </If>
 
     <Return value={$ctx.apply_plan} />
 </Module>

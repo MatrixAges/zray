@@ -3,7 +3,8 @@ import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { BinaryExpressions } from "../expressions/evaluate/model"
-import type { Input as PlanInput } from "./model"
+import type { Children, Cursor, Resolved } from "./evaluation/model"
+import type { Input as PlanInput, Plan } from "./model"
 
 export type Input = PlanInput.Omit("result") & {
     frame: Lowering,
@@ -36,11 +37,50 @@ export type Request = Input.Pick("frame", "writer", "layout") & {
     id: u32
 }
 
-export type Fallback = Input.Pick("frame", "fallback", "layout")
-
 export type Subject = Input.Pick("source", "frame", "writer")
 
-export type Output = u32
+export type SubjectBinding = {
+    reference: u32,
+    spans: u64[]
+}
 
-export { lowerExpression } from "lowering_host"
+export type Execution = {
+    source: Request,
+    subject?: u32,
+    spans: u64[],
+    fallback?: u32,
+    progress?: Work
+}
+
+export type Arms = {
+    source: Input,
+    spans: u64[],
+    fallback: u32,
+    progress?: Work
+}
+
+export type Work = {
+    plan: Plan,
+    cursor: Cursor,
+    resolved: Resolved
+}
+
+export type Pending = {
+    plan: Plan,
+    cursor: Cursor,
+    children: Children
+}
+
+export type Evaluated = Arms.Omit("progress") & {
+    plan: Plan,
+    evaluated: Cursor,
+    children?: Children
+}
+
+export type Output = {
+    subject?: SubjectBinding,
+    work?: Pending,
+    expression?: u32
+}
+
 export { requireAllocation } from "memory"

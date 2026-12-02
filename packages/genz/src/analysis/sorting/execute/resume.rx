@@ -1,0 +1,82 @@
+<Module>
+    <Type from="model" as="Sort" />
+
+    <Args in={Sort.Receipt} out={Sort.Outcome} />
+
+    <If on={$in.progress.bound != null}>
+        <Call
+            fn="bind_environment"
+            in={{
+                ...$in.progress.emission.source.pick([
+                    "lower",
+                    "writer"
+                ]),
+                value: $in.value
+            }}
+        />
+
+        <Call
+            module="finish"
+            in={{
+                emission: $in.progress.emission,
+                bound: $in.progress.bound,
+                environment: $ctx.bind_environment
+            }}
+        />
+
+        <Return
+            value={{
+                root: $ctx.finish
+            }}
+        />
+    </If>
+
+    <Call
+        fn="bind_target"
+        in={{
+            ...$in.progress.emission.source.pick([
+                "lower",
+                "writer",
+                "target",
+                "selected"
+            ]),
+            raw: $in.value
+        }}
+    />
+
+    <Call
+        fn="../../state/list/bound_items"
+        in={{
+            writer: $in.progress.emission.source.writer,
+            value: $ctx.bind_target.root,
+            represented: $in.progress.emission.source.selected
+        }}
+    />
+
+    <Call
+        fn="bind_reuse"
+        in={{
+            ...$in.progress.emission.source.pick([
+                "lower",
+                "writer",
+                "selected",
+                "reusable"
+            ]),
+            target: $ctx.bind_target.root
+        }}
+    />
+
+    <Return
+        value={{
+            progress: {
+                emission: $in.progress.emission,
+                bound: {
+                    target: $ctx.bind_target,
+                    items: $ctx.bound_items,
+                    reuse: $ctx.bind_reuse
+                }
+            },
+            child: $in.progress.emission.source.environment
+        }}
+    />
+</Module>

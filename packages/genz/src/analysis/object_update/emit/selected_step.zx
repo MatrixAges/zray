@@ -1,0 +1,40 @@
+import integers from "std:integer"
+
+import type { Cursor } from "./update_model"
+
+export type Input = {
+    cursor: Cursor,
+    value?: u32
+}
+
+export type Output = {
+    cursor: Cursor,
+    child?: u32
+}
+
+export default function (in: Input): Output {
+    const { cursor, value } = in
+    const { source } = cursor
+    const { positions } = source.change
+
+    const selected_values = match {
+        value != null => cursor.selected_values.push(value)[0],
+        _ => cursor.selected_values
+    }
+
+    const row = selected_values.length
+
+    const child: u32? = match {
+        source.selected && row < positions.length =>
+            source.fields[integers.widen(positions[row])],
+        _ => null
+    }
+
+    return {
+        cursor: {
+            ...cursor,
+            selected_values
+        },
+        child
+    }
+}

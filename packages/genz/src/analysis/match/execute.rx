@@ -1,108 +1,43 @@
 <Module>
     <Type from="workflow" as="Lower" />
 
-    <Args in={Lower.Request} out={Lower.Output} />
+    <Args in={Lower.Execution} out={Lower.Output} />
 
-    <Call fn="match_request" in={$in} />
+    <Call fn="match_request" in={$in.source} />
 
-    <Call
-        module="subject"
-        in={$ctx.match_request.pick([
-            "source",
-            "frame",
-            "writer"
-        ])}
-    />
-
-    <Call
-        fn="fallback"
-        in={$ctx.match_request.pick([
-            "frame",
-            "fallback",
-            "layout"
-        ])}
-    />
-
-    <If on={$ctx.match_request.source.conditions.length == 0}>
-        <If on={$ctx.match_request.source.subject == null}>
-            <Return value={$ctx.fallback} />
-        </If>
-
+    <If on={$in.subject != null}>
         <Call
-            fn="../aggregate/execute/finish_spans"
+            module="subject"
             in={{
-                frame: $ctx.match_request.frame,
-                writer: $ctx.match_request.writer,
-                value: $ctx.fallback,
-                spans: $ctx.subject
+                ...$ctx.match_request.pick([
+                    "source",
+                    "frame",
+                    "writer"
+                ]),
+                value: $in.subject
             }}
         />
 
-        <Return value={$ctx.finish_spans} />
+        <Return
+            value={{
+                subject: $ctx.subject
+            }}
+        />
     </If>
 
-    <Call fn="mode" in={$ctx.match_request.layout} />
+    <If on={$in.fallback != null}>
+        <Call
+            module="arms"
+            in={{
+                source: $ctx.match_request,
+                spans: $in.spans,
+                fallback: $in.fallback,
+                progress: $in.progress
+            }}
+        />
 
-    <Call
-        module="plan"
-        in={{
-            source: $ctx.match_request.source,
-            results: $ctx.match_request.results,
-            result: $ctx.mode
-        }}
-    />
-
-    <Call fn="workflow.requireAllocation" in={$ctx.plan.valid} />
-
-    <Call
-        module="evaluation/run"
-        in={{
-            operations: $ctx.plan.operations,
-            first: $ctx.plan.first,
-            second: $ctx.plan.second,
-            frame: $ctx.match_request.frame,
-            writer: $ctx.match_request.writer,
-            binary_expressions: $ctx.match_request.binary_expressions,
-            labels: $ctx.match_request.source.expressions,
-            types: $ctx.match_request.source.types
-        }}
-    />
-
-    <Call
-        fn="emission"
-        in={[
-            $ctx.plan,
-            $ctx.match_request.writer,
-            $ctx.run,
-            $ctx.fallback
-        ]}
-    />
-
-    <Call module="emit" />
-
-    <Call fn="workflow.requireAllocation" in={$ctx.emit.valid} />
-
-    <Call
-        fn="publish"
-        in={[
-            $ctx.match_request.writer,
-            $ctx.emit
-        ]}
-    />
-
-    <If on={$ctx.match_request.source.subject == null}>
-        <Return value={$ctx.publish} />
+        <Return value={$ctx.arms} />
     </If>
 
-    <Call
-        fn="../aggregate/execute/finish_spans"
-        in={{
-            frame: $ctx.match_request.frame,
-            writer: $ctx.match_request.writer,
-            value: $ctx.publish,
-            spans: $ctx.subject
-        }}
-    />
-
-    <Return value={$ctx.finish_spans} />
+    <Return value={{}} />
 </Module>

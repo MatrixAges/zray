@@ -1,0 +1,44 @@
+import type { Index } from "core/integer/index/model"
+import type { Bindings } from "../../../tasks/worker/execute/step_model"
+import type { WorkerState } from "../../../tasks/worker/execute/worker_snapshot"
+import type { Input as Source } from "./comparator_source"
+import type { Input as Worker, OperandCursor, Output as Completed } from "./model"
+
+export type Open = {
+    source: Source,
+    names: u8[][],
+    used: bool[]
+}
+
+export type Prepared = {
+    source: Worker,
+    used: bool[],
+    left: u32,
+    right: u32,
+    bindings: Index & Bindings
+}
+
+export type Lowered = {
+    value: u32,
+    output_type: u32,
+    operands: OperandCursor
+}
+
+export type Body = {
+    prepared: Prepared,
+    lowered: Lowered,
+    state: WorkerState
+}
+
+export type Request = {
+    open: Open,
+    prepared?: Prepared,
+    value?: u32,
+    body?: Body
+}
+
+export type Outcome = {
+    prepared?: Prepared,
+    lowered?: Lowered,
+    completed?: Completed
+}

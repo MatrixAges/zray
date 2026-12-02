@@ -1,0 +1,34 @@
+<Module>
+    <Type from="iteration" as="Iteration" />
+    <Type from="model" as="Scope" />
+
+    <Args in={Iteration.Cursor} out={Iteration.Cursor} />
+
+    <Call
+        fn="next"
+        in={[
+            $in.selection,
+            $in.remaining
+        ]}
+    />
+
+    <If on={$ctx.next.action == Scope.Action.Skip}>
+        <Call
+            fn="iteration_complete"
+            in={[
+                $in,
+                $ctx.next,
+                null
+            ]}
+        />
+
+        <Return value={$ctx.iteration_complete} />
+    </If>
+
+    <Return
+        value={{
+            ...$in,
+            binding: $ctx.next
+        }}
+    />
+</Module>

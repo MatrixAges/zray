@@ -1,0 +1,145 @@
+import bytes from "std:bytes"
+import { ascii_dot, ascii_equals } from "core/ascii/const"
+
+import { Kind } from "../lex/model"
+import nextToken from "../lex/next"
+import imported from "./imported"
+import mark from "./mark"
+import selector from "./selector"
+
+import type { Token } from "../lex/model"
+import type { Scope, Sources } from "./model"
+
+export type Input = {
+    sources: Sources,
+    scope: Scope,
+    body: string
+}
+
+export type Output = Scope
+
+export default function (in: Input): Output {
+    const source = bytes.fromText(in.body)
+
+    const empty_token: Token = {
+        start: 0,
+        end: 0,
+        kind: Kind.End
+    }
+
+    const no_alias: u8[]? = null
+    const abi = bytes.fromText("zxc_abi")
+    const signatures = bytes.fromText("zxc_signatures")
+    const standard = bytes.fromText("zxc_standard")
+    const import_builtin = bytes.fromText("@import")
+
+    return loop({
+        offset: 0,
+        previous: empty_token,
+        before: empty_token,
+        abi_alias: no_alias,
+        signature_alias: no_alias,
+        abi: in.scope.abi,
+        signatures: in.scope.signatures
+    }, {
+        while: state => state.offset < source.length,
+        next: state => {
+            const token = nextToken({
+                source,
+                start: state.offset
+            })
+            const previous = state.previous
+            const before = state.before
+            const spelling = bytes.slice(source, token.start, token.end)
+            const after = {
+                source,
+                start: token.end
+            }
+            const member_access = previous.end == previous.start + 1 &&
+                source[previous.start] == ascii_dot
+
+            if (token.kind == Kind.Identifier && !member_access) {
+                const abi_alias = state.abi_alias
+                const signature_alias = state.signature_alias
+
+                if (abi_alias != null && bytes.equals(spelling, abi_alias)) {
+                    state.abi = mark({
+                        selection: state.abi,
+                        index: in.sources.abi.index,
+                        member: selector(after)
+                    })
+                }
+
+                if (
+                    signature_alias != null &&
+                        bytes.equals(spelling, signature_alias)
+                ) {
+                    state.signatures = mark({
+                        selection: state.signatures,
+                        index: in.sources.signatures.index,
+                        member: selector(after)
+                    })
+                }
+            } else if (
+                token.kind == Kind.Builtin && bytes.equals(spelling, import_builtin)
+            ) {
+                const call = imported(after)
+
+                if (call != null) {
+                    const at_binding = before.kind == Kind.Identifier &&
+                        source[previous.start] == ascii_equals
+                    const binding: u8[]? = match {
+                        at_binding => bytes.slice(source, before.start, before.end),
+                        _ => null
+                    }
+                    const selected = selector({
+                        source,
+                        start: call.end
+                    })
+
+                    if (bytes.equals(call.module, abi)) {
+                        if (selected == null && binding != null) {
+                            state.abi_alias = binding
+                        } else {
+                            state.abi = mark({
+                                selection: state.abi,
+                                index: in.sources.abi.index,
+                                member: selected
+                            })
+                        }
+                    } else if (bytes.equals(call.module, signatures)) {
+                        if (selected == null && binding != null) {
+                            state.signature_alias = binding
+                        } else {
+                            state.signatures = mark({
+                                selection: state.signatures,
+                                index: in.sources.signatures.index,
+                                member: selected
+                            })
+                        }
+                    } else if (bytes.equals(call.module, standard)) {
+                        const native = mark({
+                            selection: state.abi,
+                            index: in.sources.abi.index,
+                            member: bytes.fromText("native")
+                        })
+
+                        state.abi = mark({
+                            selection: native,
+                            index: in.sources.abi.index,
+                            member: bytes.fromText("layouts")
+                        })
+                    }
+                }
+            }
+
+            state.before = previous
+            state.previous = token
+            state.offset = token.end
+        },
+        return: state => ({
+            abi: state.abi,
+            signatures: state.signatures
+        })
+    })
+}

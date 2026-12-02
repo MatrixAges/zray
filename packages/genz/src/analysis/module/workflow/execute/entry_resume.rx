@@ -1,0 +1,145 @@
+<Module>
+    <Type from="model" as="Workflow" />
+    <Type from="entry_program" as="Program" />
+
+    <Args in={Program.Progress} out={Program.Output} />
+
+    <If on={$in.resume.state.phase == Program.Phase.Types}>
+        <Call
+            module="entry_sections"
+            in={[
+                $in.source,
+                $in.resume.state.aliases
+            ]}
+        />
+
+        <Return value={$ctx.entry_sections} />
+    </If>
+
+    <Call fn="public_phase" in={$in.resume.state.phase} />
+
+    <If on={$ctx.public_phase}>
+        <Call module="entry_public_resume" in={$in} />
+
+        <Return value={$ctx.entry_public_resume} />
+    </If>
+
+    <If on={$in.resume.state.phase == Program.Phase.Read}>
+        <Call
+            module="requests"
+            in={{
+                source: {
+                    writer: $in.source.writer,
+                    frame: $in.source.frame,
+                    native_signatures: $in.source.native_signatures,
+                    native_types: $in.source.shape.types,
+                    function_stores: $in.source.function_stores,
+                    aliases: $in.resume.state.aliases,
+                    cursor: $in.resume.state.cursor ?? 0
+                },
+                reply: $in.resume.reply
+            }}
+        />
+
+        <Return
+            value={{
+                valid: true,
+                next: $ctx.requests
+            }}
+        />
+    </If>
+
+    <If on={$in.resume.state.requested != null}>
+        <Call
+            module="requested_body"
+            in={{
+                source: $in.source,
+                state: $in.resume.state,
+                request: $in.resume.state.requested
+            }}
+        />
+
+        <Return
+            value={{
+                valid: true,
+                next: $ctx.requested_body
+            }}
+        />
+    </If>
+
+    <If on={$in.resume.state.phase == Program.Phase.RequestedBody}>
+        <Call
+            module="publish_body"
+            in={{
+                writer: $in.source.writer,
+                publish_exported: false,
+                body: $in.resume.reply.body
+            }}
+        />
+
+        <Call fn="submit" in={Workflow.Step.RequestedPublish} />
+
+        <Return
+            value={{
+                valid: true,
+                next: {
+                    operation: $ctx.submit,
+                    state: {
+                        ...$in.resume.state,
+                        phase: Program.Phase.PublishRequested
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.resume.state.phase == Program.Phase.PublishRequested}>
+        <Call fn="submit" in={Workflow.Step.ReadRequests} />
+
+        <Return
+            value={{
+                valid: true,
+                next: {
+                    operation: $ctx.submit,
+                    state: {
+                        ...$in.resume.state,
+                        phase: Program.Phase.Read
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.resume.state.phase == Program.Phase.Suffix}>
+        <Call
+            module="finish"
+            in={[
+                {
+                    writer: $in.source.writer,
+                    frame: $in.source.frame,
+                    function_file: false
+                },
+                $in.resume.reply
+            ]}
+        />
+
+        <Return
+            value={{
+                valid: true,
+                next: {
+                    operation: $ctx.finish,
+                    state: {
+                        phase: Program.Phase.Auxiliary,
+                        aliases: $in.resume.state.aliases
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            valid: true
+        }}
+    />
+</Module>

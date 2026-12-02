@@ -1,0 +1,71 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import integers from "std:integer"
+import { ascii_slash } from "core/ascii/const"
+
+import { part_prefix } from "../../../partition/placement/const"
+
+import type { Source } from "../source/model"
+import type { Input as Request, Partitions as Output } from "./model"
+
+export type Input = Request.Omit("signatures") & {
+    signatures: Source
+}
+
+export default function (in: Input): Output {
+    const { functions, partitions } = in
+
+    const output: string[][] = []
+    const count = integers.widen(partitions)
+    const empty: string[] = []
+
+    const groups = loop({
+        output
+    }, {
+        while: state => state.output.length < count,
+        next: state => {
+            state.output = state.output.push(empty)[0]
+        },
+        return: state => state.output
+    })
+
+    const sources = loop({
+        file: 0,
+        groups
+    }, {
+        while: state => state.file < functions.length,
+        next: state => {
+            const file = functions[state.file]
+            const path = bytes.fromText(file.path)
+
+            if (bytes.startsWithText(path, 0, part_prefix)) {
+                const slash = bytes.indexOfScalar(path, part_prefix.length, ascii_slash)
+
+                if (slash != null) {
+                    const name =
+                        encoding.sliceBytes(file.path, part_prefix.length, slash)
+                    const part = integers.parseDecimalU32(name)
+
+                    if (part != null && part < partitions) {
+                        const index = integers.widen(part)
+
+                        state.groups[index] =
+                            state.groups[index].push(file.source)[0]
+                    }
+                }
+            }
+
+            state.file += 1
+        },
+        return: state => state.groups
+    })
+
+    return {
+        catalog: in.catalog,
+        signatures: in.signatures,
+        files: in.files,
+        sources,
+        row: 0,
+        valid: true
+    }
+}

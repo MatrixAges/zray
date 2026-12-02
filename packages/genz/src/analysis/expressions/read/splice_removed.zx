@@ -2,9 +2,13 @@ import integers from "std:integer"
 import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 import lookup from "core/integer/map/lookup"
 
-import type { Member } from "./model"
+import type { ReadExpressions, SpliceSource } from "./model"
 
-export type Input = Member.Pick("operand", "expressions", "splice")
+export type Input = {
+    operand: u32,
+    expressions: ReadExpressions.Pick("kinds", "payloads", "collection_kinds"),
+    splice: SpliceSource
+}
 
 export type Output = bool
 

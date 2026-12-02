@@ -1,0 +1,66 @@
+<Module>
+    <Type from="model" as="Transform" />
+    <Type from="run_model" as="Run" />
+
+    <Args in={Run.Scoped} out={Run.Outcome} />
+
+    <If
+        on={$in.source.kind == Transform.TransformKind.Every ||
+            $in.source.kind == Transform.TransformKind.Some}
+    >
+        <Return
+            value={{
+                work: {
+                    scalar: {
+                        ...$in,
+                        bound: null,
+                        layout: null,
+                        predicate_name: null,
+                        callback: null
+                    },
+                    child: $in.source.target
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="list_selection"
+        in={[
+            $in.source.ast.elements,
+            $in.scope.result_type
+        ]}
+    />
+
+    <Call
+        fn="inputs/simd"
+        in={[
+            $in.source,
+            $in.scope.result_type,
+            $ctx.list_selection
+        ]}
+    />
+
+    <Call module="../../simd/execute/scoped" />
+
+    <If on={$ctx.scoped.work != null}>
+        <Call fn="simd_result" in={$ctx.scoped} />
+
+        <Return value={$ctx.simd_result} />
+    </If>
+
+    <Return
+        value={{
+            work: {
+                scalar: {
+                    ...$in,
+                    bound: null,
+                    layout: null,
+                    predicate_name: null,
+                    callback: null
+                },
+                child: $in.source.target
+            }
+        }}
+    />
+</Module>

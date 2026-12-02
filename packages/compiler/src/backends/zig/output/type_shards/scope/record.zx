@@ -1,0 +1,38 @@
+import { part_prefix } from "../../../partition/placement/const"
+import { signatures_file } from "../../assembly/const"
+import { abi_hash_file, abi_suffix } from "../const"
+import digest from "../digest"
+
+import type { Partitions as Output } from "./model"
+
+export type Input = [Output, string, string?]
+
+export default function (in: Input): Output {
+    const [state, signatures, facade] = in
+
+    if (facade == null) {
+        return {
+            ...state,
+            valid: false
+        }
+    }
+
+    const stem = `${part_prefix}${state.row}`
+
+    const files = state.files.push({
+        path: `${stem}${abi_suffix}`,
+        source: facade
+    })[0].push({
+        path: `${stem}/${abi_hash_file}`,
+        source: digest(facade)
+    })[0].push({
+        path: `${stem}/${signatures_file}`,
+        source: signatures
+    })[0]
+
+    return {
+        ...state,
+        files,
+        row: state.row + 1
+    }
+}

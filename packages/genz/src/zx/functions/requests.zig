@@ -31,34 +31,6 @@ pub const Item = struct { id: ir.FunctionId, variant: Variant, first: bool };
 pub const Form = enum { Done, Native, FirstRegular, Regular, FirstValue, Value, FirstThread, Thread };
 pub const Request = struct { id: ir.FunctionId, form: Form };
 
-pub const Publisher = struct {
-    pub const Operand = @import("../invocation/execute.zig").BorrowedArgument.Receipt(@import("generated_lower_invocation"));
-
-    lowering: *@import("../lower.zig"),
-    allocator: std.mem.Allocator,
-    operand: Operand = .{},
-    store_0: *Operand.State = undefined,
-    store_1: *Operand.State = undefined,
-    store_2: *Operand.State = undefined,
-    pub fn commit(self: *Publisher, pending: anytype) std.mem.Allocator.Error!void {
-        inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |slot| {
-            if (@field(pending, slot)) |change| {
-                const Record = std.meta.Child(@TypeOf(change));
-
-                if (comptime @hasField(Record, "variant")) {
-                    const variant: Variant = @enumFromInt(change.variant);
-
-                    try self.lowering.function_requests.add(self.lowering.allocator, @fromBackingInt(change.id), variant);
-                } else if (comptime std.mem.eql(u8, slot, Operand.slot)) {
-                    @field(self, slot).* = try self.operand.publish(self.allocator, self.lowering, change);
-                } else {
-                    self.lowering.recordEffects(change);
-                }
-            }
-        }
-    }
-};
-
 state: State,
 pub fn init(allocator: std.mem.Allocator, size: usize) std.mem.Allocator.Error!Self {
     if (!generated) return .{ .state = try Seed.init(allocator, size) };

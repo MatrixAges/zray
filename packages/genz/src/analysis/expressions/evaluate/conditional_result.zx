@@ -1,0 +1,23 @@
+import { astExpressionCount } from "../../../ast/rows/counts"
+import publishAstRows from "../../../ast/rows/publish"
+import publication from "./conditional_publication"
+
+import type { AstWriter } from "ast_rows"
+import type { Input as Branches } from "../../selection/conditional"
+
+export type Input = [AstWriter, Branches]
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const [writer, branches] = in
+
+    const root = astExpressionCount(writer)
+
+    const published = publishAstRows([
+        writer,
+        publication(branches)
+    ])
+
+    return root
+}

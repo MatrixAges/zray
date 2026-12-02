@@ -1,9 +1,8 @@
 <Module>
     <Type from="model" as="Parallel" />
     <Type from="../label" as="Label" />
-    <Type from="../../../tasks/rows" as="AST" />
 
-    <Args in={Parallel.Input} out={Parallel.Output} />
+    <Args in={Parallel.Input} out={Parallel.Outcome} />
 
     <Call
         module="name"
@@ -14,85 +13,21 @@
     />
 
     <Call
-        module="branches"
+        fn="open_branches"
         in={$in.omit([
             "used",
             "names"
         ])}
     />
 
-    <Call fn="../../../tasks/rows.readAstOrigin" in={$in.writer} />
-
     <Call
-        module="../build"
+        module="branches"
         in={{
-            ...$in.pick([
-                "used",
-                "names"
-            ]),
+            source: $in,
             shared: $ctx.name,
-            records: $ctx.branches,
-            bases: $ctx.readAstOrigin
+            cursor: $ctx.open_branches
         }}
     />
 
-    <Call fn="../../../tasks/rows.requireAllocation" in={$ctx.build.valid} />
-
-    <Call
-        fn="../../../tasks/rows.appendExpressionRows"
-        in={[
-            $in.writer,
-            {
-                expression: {
-                    source: $ctx.build.expressions,
-                    forms: $ctx.build.forms,
-                    ownership: AST.AstPayloadOwnership.BorrowingText
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../../../tasks/rows.appendAstFields"
-        in={[
-            $in.writer,
-            {
-                field: {
-                    source: $ctx.build.fields,
-                    borrow_text: true
-                }
-            }
-        ]}
-    />
-
-    <Call fn="../../../tasks/rows.astStatementCount" in={$in.writer} />
-
-    <Call
-        fn="../../../tasks/rows.appendStatementRows"
-        in={[
-            $in.writer,
-            {
-                statement: {
-                    source: $ctx.build.statements,
-                    variables: $ctx.build.variables,
-                    ownership: AST.AstPayloadOwnership.Borrowed,
-                    scopes: {
-                        starts: $ctx.build.extra.scope_start,
-                        counts: $ctx.build.extra.scope_len
-                    }
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="outer_span"
-        in={[
-            $ctx.astStatementCount,
-            $ctx.build.statements.tags.length,
-            $ctx.build.inner_count
-        ]}
-    />
-
-    <Return value={$ctx.outer_span} />
+    <Return value={$ctx.branches} />
 </Module>

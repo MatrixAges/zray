@@ -1,6 +1,5 @@
 <Module>
     <Type from="emission_model" as="Loop" />
-    <Type from="spans" as="Statements" />
 
     <Args in={Loop.Assignment} out={Loop.Assigned} />
 
@@ -22,16 +21,14 @@
             }}
         />
 
-        <Call module="snapshot" in={Statements.Target.Update} />
-
         <Call
             fn="index.collectAstSpans"
             in={[
                 $in.writer,
                 [],
                 [],
-                $ctx.snapshot.parts,
-                $ctx.snapshot.last,
+                [],
+                0,
                 true,
                 false
             ]}
@@ -74,16 +71,14 @@
         }}
     />
 
-    <Call module="snapshot" in={Statements.Target.Update} />
-
     <Call
         fn="index.collectAstSpans"
         in={[
             $in.writer,
             [],
             [],
-            $ctx.snapshot.parts,
-            $ctx.snapshot.last,
+            $ctx.assignment_value.spans.parts,
+            $ctx.assignment_value.spans.last,
             true,
             false
         ]}
@@ -95,7 +90,7 @@
         fn="assignment_input"
         in={[
             $in,
-            $ctx.assignment_value,
+            $ctx.assignment_value.value,
             $ctx.readAstOrigin
         ]}
     />

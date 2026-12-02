@@ -8,7 +8,7 @@ const dense = @import("../../node/import_payloads.zig").Dense;
 const payloads = @import("../../node/import_payloads.zig");
 const plain = @import("../../node/import_payloads.zig").Plain;
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
-const borrow = @import("../expressions/evaluate.zig").borrow;
+const borrow = Lower.borrowFrame;
 
 pub const Writer = struct {
     sink: *Lower,
@@ -68,6 +68,43 @@ pub fn publishAstRows(writer: *const Ast.AstWriter, publication: *const Ast.AstP
     const self = borrow(writer.sink);
     var name: []const u8 = &.{};
 
+    if (publication.function_request) |request| {
+        try self.function_requests.add(self.allocator, @fromBackingInt(request.id), @enumFromInt(request.variant));
+    }
+
+    if (publication.expression_binding) |binding| {
+        try self.cache.put(self.allocator, @fromBackingInt(binding.id), @fromBackingInt(binding.value));
+    }
+
+    if (publication.scoped_bindings) |keys| {
+        const active = self.scoped_bindings.?;
+
+        if (keys.len == 0) self.cache.removeKeys(active.*);
+
+        active.* = keys;
+    }
+
+    if (publication.module_declarations) |batch| {
+        switch (batch.borrow_text) {
+            inline else => |borrow_text| self.module_output.?.appendColumns(self.allocator, batch.rows, borrow_text) catch |err| return failure(err),
+        }
+    }
+
+    if (publication.module_span) |output| {
+        if (output.uses_allocator) |uses_allocator| self.uses_allocator = uses_allocator;
+
+        const span = unpackSpan(output.span);
+
+        try self.module_output.?.spans.append(.{ .start = span.start, .len = span.len });
+    }
+
+    if (publication.iteration_spans) |fragment| {
+        const sequence = self.iteration_spans.?;
+
+        for (fragment.parts) |part| try sequence.append(unpackSpan(part));
+        try sequence.append(unpackSpan(fragment.last));
+    }
+
     if (publication.span) |range| {
         try blocks.appendSpans(self.allocator, self.builder.nodes, range);
     }
@@ -112,32 +149,15 @@ pub fn publishAstRows(writer: *const Ast.AstWriter, publication: *const Ast.AstP
         if (fresh.serial) |serial| self.serial = @intCast(serial);
     }
 
-    if (publication.effects) |effects| applyEffects(self, effects.serial, effects.allocation != null);
+    if (publication.effects) |effects| {
+        if (effects.serial) |serial| self.serial = @intCast(serial);
+
+        self.uses_allocator = self.uses_allocator or effects.allocation != null;
+        self.uses_io = self.uses_io or (effects.io orelse false);
+        self.uses_process = self.uses_process or (effects.process orelse false);
+    }
 
     return name;
-}
-
-fn applyEffects(self: *Lower, serial: ?u64, allocation: bool) void {
-    if (serial) |value| self.serial = @intCast(value);
-    if (allocation) self.uses_allocator = true;
-}
-
-pub fn commitFragment(lowering: *Lower, state: anytype) Lower.Error!void {
-    const append = state.append orelse unreachable;
-
-    if (append.expressions) |rows| {
-        const source = zx.columns.pointer(*const Ast.ExpressionRows, rows);
-
-        try appendRows(lowering, &lowering.builder.nodes.expressions, source, .Owned);
-    }
-
-    if (append.statements) |rows| {
-        const source = zx.columns.pointer(*const Ast.StatementRows, rows);
-
-        try appendRows(lowering, &lowering.builder.nodes.statements, source, .Owned);
-    }
-
-    if (append.serial) |serial| applyEffects(lowering, serial, append.uses_allocator);
 }
 
 fn appendExpression(self: *Lower, source: anytype, details: ?*const Ast.ExpressionDetails, ownership: Ast.AstPayloadOwnership) Lower.Error!void {

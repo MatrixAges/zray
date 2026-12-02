@@ -1,0 +1,120 @@
+<Module>
+    <Type from="model" as="Transform" />
+    <Type from="run_model" as="Run" />
+
+    <Args in={Run.ScalarReceipt} out={Run.Outcome} />
+
+    <If on={$in.cursor.bound != null}>
+        <If on={$in.cursor.callback != null}>
+            <Call
+                module="scalar_finish"
+                in={{
+                    cursor: $in.cursor,
+                    bound: $in.cursor.bound,
+                    callback: $in.cursor.callback,
+                    initial: $in.value
+                }}
+            />
+
+            <Return value={$ctx.scalar_finish} />
+        </If>
+
+        <If on={$in.cursor.source.initial != null}>
+            <Return
+                value={{
+                    work: {
+                        scalar: {
+                            ...$in.cursor.pick([
+                                "source",
+                                "scope",
+                                "layout",
+                                "predicate_name"
+                            ]),
+                            bound: $in.cursor.bound,
+                            callback: $in.value
+                        },
+                        child: $in.cursor.source.initial
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            module="scalar_finish"
+            in={{
+                cursor: $in.cursor,
+                bound: $in.cursor.bound,
+                callback: $in.value
+            }}
+        />
+
+        <Return value={$ctx.scalar_finish} />
+    </If>
+
+    <Call
+        fn="bind_source"
+        in={{
+            ...$in.cursor.source.pick([
+                "ast",
+                "target"
+            ]),
+            source_type: $in.cursor.scope.source_type,
+            value: $in.value
+        }}
+    />
+
+    <If
+        on={$in.cursor.source.kind == Transform.TransformKind.Every ||
+            $in.cursor.source.kind == Transform.TransformKind.Some}
+    >
+        <Call
+            fn="block_name"
+            in={{
+                ast: $in.cursor.source.ast,
+                predicate: true
+            }}
+        />
+
+        <Return
+            value={{
+                work: {
+                    scalar: {
+                        ...$in.cursor.pick([
+                            "source",
+                            "scope"
+                        ]),
+                        bound: $ctx.bind_source,
+                        predicate_name: $ctx.block_name,
+                        callback: null,
+                        layout: null
+                    },
+                    child: $in.cursor.source.body_expr
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="index.lowerType"
+        in={[
+            $in.cursor.source.ast.lower,
+            $in.cursor.scope.result_type,
+            false
+        ]}
+    />
+
+    <Return
+        value={{
+            work: {
+                scalar: {
+                    ...$in.cursor,
+                    bound: $ctx.bind_source,
+                    layout: $ctx.lowerType,
+                    callback: null,
+                    predicate_name: null
+                },
+                child: $in.cursor.source.body_expr
+            }
+        }}
+    />
+</Module>

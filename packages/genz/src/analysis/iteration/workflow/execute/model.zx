@@ -1,3 +1,7 @@
+import type { State as Cache } from "core/integer/map/model"
+import type { Captured, Output as ParameterPlan } from "../../parameters/model"
+import type { FieldPlan } from "./spans"
+
 export { StoredType } from "lowering_host"
 
 import type { AstWriter } from "ast_rows"
@@ -67,6 +71,7 @@ export type Input = {
 }
 
 export type PlanInput = Input.Omit("forwarded", "initial_plan") & {
+    dereferenced?: u32,
     layout_source: LayoutRequest.Pick(
         "state_queries",
         "function_inputs",
@@ -114,18 +119,28 @@ export type Parameters =
         "flags"
     ) & {
         name: u8[],
-        membership: Membership
+        membership: Membership,
+        cache: Cache
     }
 
 export type ParametersOutcome = {
+    seed: u32,
     seed_name: u8[],
-    fields?: LoopProjection
+    changed_name?: u8[],
+    fields?: LoopProjection,
+    plan?: FieldPlan,
+    binding: Binding
 }
 
 export type PrepareFields = Parameters.Omit("name", "membership") & {
     seed: u32
 }
 
-export type Output = {
-    expression?: u32
+export type Binding = Captured & ParameterPlan & {
+    name: u8[]
+}
+
+export type ProjectedFields = {
+    projection: LoopProjection,
+    plan: FieldPlan
 }

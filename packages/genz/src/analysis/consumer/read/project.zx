@@ -1,6 +1,5 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
-import host from "lowering_host"
 
 import memberName from "../../access/projection/read/name"
 import emitField from "../../expressions/read/emit_field"
@@ -15,40 +14,44 @@ export type Input =
     Source.Pick("frame", "writer", "table", "members", "length_type") & {
         kind: ExpressionKind,
         payload: u64,
-        value: u32
+        value: u32,
+        target?: u32,
+        position?: u32
     }
 
-export type Output = u32
+export type Output = {
+    value?: u32,
+    child?: u32,
+    target?: u32
+}
 
 export default function (in: Input): Output {
     const { frame, writer, table, members, kind, payload, value } = in
 
     if (kind == ExpressionKind.Index) {
+        const { target, position } = in
+
+        if (target != null && position != null) {
+            return {
+                value: emitIndex({
+                    frame,
+                    writer,
+                    values: target,
+                    position
+                })
+            }
+        }
+
         const operand = table.index_targets[payload]
 
-        const items =
-            readList([
-                frame,
+        return {
+            target: readList([
                 writer,
-                operand,
                 table.types[integers.widen(operand)],
                 value
-            ])
-
-        return emitIndex({
-            frame,
-            writer,
-            values: items,
-            position:
-                host.lowerExpression(
-                    frame,
-                    table.index_values[payload],
-                    false,
-                    null,
-                    null,
-                    null
-                )
-        })
+            ]),
+            child: table.index_values[payload]
+        }
     }
 
     if (kind == ExpressionKind.Length) {
@@ -56,19 +59,19 @@ export default function (in: Input): Output {
 
         const items =
             readList([
-                frame,
                 writer,
-                operand,
                 table.types[integers.widen(operand)],
                 value
             ])
 
-        return emitLength({
-            writer,
-            source: items,
-            type_expr: requireRow(in.length_type),
-            buffered: false
-        })
+        return {
+            value: emitLength({
+                writer,
+                source: items,
+                type_expr: requireRow(in.length_type),
+                buffered: false
+            })
+        }
     }
 
     const tuple = kind == ExpressionKind.TupleField
@@ -82,10 +85,12 @@ export default function (in: Input): Output {
         tuple
     })
 
-    return emitField({
-        writer,
-        target: value,
-        name,
-        owned_name: tuple
-    })
+    return {
+        value: emitField({
+            writer,
+            target: value,
+            name,
+            owned_name: tuple
+        })
+    }
 }

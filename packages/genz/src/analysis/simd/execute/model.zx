@@ -1,7 +1,11 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
+import type {
+    Outcome as ConsumerOutcome,
+    Progress
+} from "../../consumer/execute/run_model"
 import type { Input as ListSelection } from "../../state/list/selected"
-import type { Input as Analysis, Node } from "../model"
+import type { Input as Analysis, Node, Output as Analyzed } from "../model"
 
 export { Operation, Storage } from "../../state/list/const"
 
@@ -19,6 +23,51 @@ export type Scoped = Input & {
     scratch?: bool
 }
 
-export type Literals = Input.Pick("frame") & {
-    nodes: Node[]
+export type Literals = {
+    nodes: Node[],
+    index: u64,
+    vector: u32[],
+    tail: u32[],
+    vector_complete: bool
+}
+
+export type Request = {
+    simd?: Input,
+    consumer?: Progress,
+    receipt?: Receipt
+}
+
+export type Response = Dispatch & {
+    consumer?: ConsumerOutcome
+}
+
+export type Cursor = {
+    input: Scoped,
+    analysis: Analyzed,
+    source?: u32,
+    element_type?: u32,
+    literals?: Literals
+}
+
+export type Work = {
+    cursor: Cursor,
+    child: u32
+}
+
+export type Receipt = {
+    work: Work,
+    value: u32
+}
+
+export type Dispatch = {
+    work?: Work,
+    root?: u32
+}
+
+export type Emit = {
+    input: Scoped,
+    analysis: Analyzed,
+    source: u32,
+    element_type: u32,
+    literals: Literals
 }

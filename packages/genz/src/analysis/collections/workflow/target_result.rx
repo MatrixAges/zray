@@ -1,0 +1,86 @@
+<Module>
+    <Type from="model" as="Flow" />
+    <Type from="run_model" as="Run" />
+
+    <Args
+        in={{
+            source: Flow.Input,
+            value: u32
+        }}
+        out={Run.Outcome}
+    />
+
+    <Call
+        module="target"
+        in={{
+            ...$in.source.pick([
+                "ast",
+                "represented",
+                "kind",
+                "target"
+            ]),
+            evaluated: $in.value
+        }}
+    />
+
+    <If on={$in.source.kind == Flow.CollectionKind.Slice}>
+        <Call
+            module="slice"
+            in={{
+                ...$in.source,
+                detached: false,
+                ...$ctx.target
+            }}
+        />
+
+        <Return
+            value={{
+                root: $ctx.slice
+            }}
+        />
+    </If>
+
+    <Call
+        fn="ownership"
+        in={$in.source.pick([
+            "target",
+            "store_backed",
+            "frontier",
+            "in_place",
+            "grow",
+            "lazy",
+            "retract"
+        ])}
+    />
+
+    <Call
+        fn="header"
+        in={{
+            writer: $in.source.ast.writer,
+            value: $ctx.target.value,
+            represented: $ctx.target.represented && !$ctx.ownership.detached,
+            frontier: $ctx.ownership.frontier
+        }}
+    />
+
+    <Call
+        module="arguments_next"
+        in={{
+            operation: {
+                ...$in.source,
+                ...$ctx.ownership,
+                ...$ctx.target
+            },
+            header: $ctx.header,
+            index: 0,
+            values: {
+                first: 0,
+                second: 0,
+                third: 0,
+                spans: $ctx.target.spans
+            }
+        }}
+    />
+
+    <Return value={$ctx.arguments_next} />
+</Module>

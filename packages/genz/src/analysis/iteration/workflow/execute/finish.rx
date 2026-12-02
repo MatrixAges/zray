@@ -1,61 +1,53 @@
 <Module>
-    <Type from="emission_model" as="Loop" />
-    <Type from="spans" as="Statements" />
+    <Type from="flow_model" as="Flow" />
+    <Type from="core/integer/map/model" as="Cache" />
 
-    <Args in={Loop.Finish} out={u32} />
+    <Args in={[Flow.Assembly, Cache.State]} out={Flow.Outcome} />
+
+    <Call fn="../../transfer/history/empty" in={{}} />
 
     <Call
         fn="result_input"
         in={[
-            $in,
-            false
+            $in[0].source,
+            false,
+            $ctx.empty,
+            $in[1]
         ]}
     />
 
     <Call module="../../result/finish/execute/run" />
 
-    <If on={$in.projected && $in.update.first != null}>
-        <Call module="skipped_result" in={$in} />
-        <Call module="snapshot" in={Statements.Target.Body} />
+    <If on={$ctx.run.pending != null && $ctx.run.projection != null}>
+        <Call module="project" in={$ctx.run.projection} />
 
         <Call
-            fn="finish_value"
+            module="projection_delivery"
+            in={{
+                result: $ctx.project,
+                destination: {
+                    finish: {
+                        assembly: $in[0],
+                        context: $ctx.run.pending
+                    }
+                }
+            }}
+        />
+
+        <Return value={$ctx.projection_delivery} />
+    </If>
+
+    <If on={$ctx.run.ready != null}>
+        <Call
+            module="finish_ready"
             in={[
-                $in,
-                $ctx.run,
-                $ctx.skipped_result,
-                $ctx.snapshot
+                $in[0],
+                $ctx.run.ready
             ]}
         />
 
-        <Return value={$ctx.finish_value} />
+        <Return value={$ctx.finish_ready} />
     </If>
 
-    <If on={$in.projected}>
-        <Call module="snapshot" in={Statements.Target.Body} />
-
-        <Call
-            fn="finish_value"
-            in={[
-                $in,
-                $ctx.run,
-                null,
-                $ctx.snapshot
-            ]}
-        />
-
-        <Return value={$ctx.finish_value} />
-    </If>
-
-    <Call
-        fn="finish_value"
-        in={[
-            $in,
-            $ctx.run,
-            null,
-            null
-        ]}
-    />
-
-    <Return value={$ctx.finish_value} />
+    <Return value={{}} />
 </Module>

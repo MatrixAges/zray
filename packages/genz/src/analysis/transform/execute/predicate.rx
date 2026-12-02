@@ -1,65 +1,48 @@
 <Module>
     <Type from="model" as="Transform" />
+    <Type from="run_model" as="Flow" />
 
-    <Args in={Transform.Predicate} out={u32} />
-
-    <Call
-        fn="bind_source"
+    <Args
         in={{
-            ast: $in.ast,
-            target: $in.target,
-            source_type: $in.source_type
+            source: Transform.Predicate,
+            bound: Flow.StatementValue,
+            block_name: u8[],
+            callback: u32,
+            context_value?: u32
         }}
-    />
-
-    <Call
-        fn="block_name"
-        in={{
-            ast: $in.ast,
-            predicate: true
-        }}
-    />
-
-    <Call
-        fn="index.lowerExpression"
-        in={[
-            $in.ast.lower,
-            $in.body_expr,
-            false,
-            null,
-            null,
-            null
-        ]}
+        out={u32}
     />
 
     <Call
         module="context"
-        in={$in.pick([
-            "ast",
-            "initial",
-            "context_used",
-            "context_name",
-            "context_type"
-        ])}
+        in={{
+            ...$in.source.pick([
+                "ast",
+                "context_used",
+                "context_name",
+                "context_type"
+            ]),
+            value: $in.context_value
+        }}
     />
 
     <Call
         module="capture_element"
         in={{
-            ast: $in.ast,
-            list: $in.source_type,
-            symbol: $in.element_symbol
+            ast: $in.source.ast,
+            list: $in.source.source_type,
+            symbol: $in.source.element_symbol
         }}
     />
 
     <Call
         fn="index.outerBlock"
         in={[
-            $in.ast.writer,
+            $in.source.ast.writer,
             [],
             [],
             [
-                $ctx.bind_source.span,
+                $in.bound.span,
                 $ctx.context
             ],
             0,
@@ -71,7 +54,7 @@
     <Call
         fn="index.elementBlock"
         in={[
-            $in.ast.writer,
+            $in.source.ast.writer,
             [],
             [],
             [$ctx.capture_element.binding],
@@ -83,16 +66,16 @@
 
     <Call fn="index.outerRange" in={$ctx.outerBlock} />
     <Call fn="index.elementRange" in={$ctx.elementBlock} />
-    <Call fn="index.readAstOrigin" in={$in.ast.writer} />
+    <Call fn="index.readAstOrigin" in={$in.source.ast.writer} />
 
     <Call
         fn="predicate_input"
         in={[
             $ctx.readAstOrigin,
-            $in.kind,
-            $ctx.bind_source.root,
-            $ctx.lowerExpression,
-            $ctx.block_name,
+            $in.source.kind,
+            $in.bound.root,
+            $in.callback,
+            $in.block_name,
             $ctx.capture_element.name,
             $ctx.outerRange.count,
             $ctx.elementRange.count
@@ -104,7 +87,7 @@
     <Call
         fn="predicate_publication"
         in={[
-            $in.ast.writer,
+            $in.source.ast.writer,
             $ctx.build,
             $ctx.elementBlock,
             $ctx.outerBlock

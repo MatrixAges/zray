@@ -1,0 +1,45 @@
+import integers from "std:integer"
+import { BinaryOperator } from "core/expression_table/kinds"
+
+import { Action } from "../model"
+
+import type { PendingAction as Output, Step as Input } from "./model"
+
+export default function (in: Input): Output {
+    const { context, state, placement, count, first } = in
+
+    const direct = state.selection_selected[placement]
+
+    if (in.action == Action.Case && direct) {
+        return {}
+    }
+
+    if (in.action == Action.SaveCase && !direct) {
+        return {}
+    }
+
+    const last = integers.widen(count) + 1 == integers.widen(
+        state.selection_counts[placement]
+    )
+
+    if (direct && !last) {
+        return {
+            literal: true
+        }
+    }
+
+    return {
+        comparison: {
+            frame: context.frame,
+            writer: context.writer,
+            expressions: context.expressions.pick([
+                "kinds",
+                "types"
+            ]),
+            types: context.types,
+            operator: BinaryOperator.Equal,
+            left_ir: state.selection_subjects[placement],
+            right_ir: first
+        }
+    }
+}

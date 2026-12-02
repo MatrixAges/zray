@@ -1,53 +1,33 @@
 <Module>
     <Type from="model" as="Flow" />
+    <Type from="run_model" as="Run" />
 
-    <Args in={Flow.Operation} out={u32} />
-
-    <Call
-        fn="header"
-        in={{
-            writer: $in.ast.writer,
-            value: $in.value,
-            represented: $in.represented && !$in.detached,
-            frontier: $in.frontier
-        }}
-    />
-
-    <Call
-        module="arguments"
-        in={$in.pick([
-            "source_type",
-            "ast",
-            "kind",
-            "arguments",
-            "expression_types"
-        ])}
-    />
+    <Args in={Run.Emission} out={Flow.PublishedOperation} />
 
     <Call
         fn="../../state/elements/materialize_type"
         in={{
-            frame: $in.ast.lower,
-            source: $in.ast.elements,
-            list: $in.source_type
+            frame: $in.bound.ast.lower,
+            source: $in.bound.ast.elements,
+            list: $in.bound.source_type
         }}
     />
 
     <Call
         fn="emit_length"
         in={{
-            writer: $in.ast.writer,
-            items: $in.items
+            writer: $in.bound.ast.writer,
+            items: $in.bound.items
         }}
     />
 
-    <Call fn="emit_unit" in={$in.ast.writer} />
+    <Call fn="emit_unit" in={$in.bound.ast.writer} />
 
-    <If on={$in.kind == Flow.CollectionKind.Pop}>
+    <If on={$in.bound.kind == Flow.CollectionKind.Pop}>
         <Call
             module="../pop/run"
             in={{
-                ...$in.pick([
+                ...$in.bound.pick([
                     "ast",
                     "conversion",
                     "source_type",
@@ -61,28 +41,36 @@
                     "detached",
                     "frontier"
                 ]),
-                header: $ctx.header,
+                header: $in.header,
                 element_type: $ctx.materialize_type,
                 length: $ctx.emit_length
             }}
         />
 
         <Call
-            module="record_spans"
+            fn="append_spans"
             in={[
-                $ctx.run.binding,
-                $ctx.run.body
+                $in.arguments.spans,
+                [
+                    $ctx.run.binding,
+                    $ctx.run.body
+                ]
             ]}
         />
 
-        <Return value={$ctx.run.root} />
+        <Return
+            value={{
+                root: $ctx.run.root,
+                spans: $ctx.append_spans
+            }}
+        />
     </If>
 
     <Call
         module="rows"
         in={{
-            detached: $in.detached,
-            ...$in.pick([
+            detached: $in.bound.detached,
+            ...$in.bound.pick([
                 "id",
                 "ast",
                 "kind",
@@ -98,11 +86,12 @@
                 "retract",
                 "shared"
             ]),
+            spans: $in.arguments.spans,
             rows: {
-                ...$ctx.arguments,
-                items: $in.items,
-                value: $in.value,
-                header: $ctx.header,
+                ...$in.arguments.omit(["spans"]),
+                items: $in.bound.items,
+                value: $in.bound.value,
+                header: $in.header,
                 element: $ctx.materialize_type,
                 length: $ctx.emit_length,
                 unit: $ctx.emit_unit

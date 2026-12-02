@@ -1,0 +1,45 @@
+import type { Edit } from "../../store/transaction/sparse_model"
+import type { SparseOperands as Output } from "../traversal/execute/statement_plan"
+
+export type Input = [Edit, u32?]
+
+export default function (in: Input): Output {
+    const [edit, result] = in
+
+    const ids = loop({
+        column: 0,
+        ids: [edit.columns[0].source]
+    }, {
+        while: state => state.column < edit.columns.length,
+        next: state => {
+            const { changes } = edit.columns[state.column]
+            const next = loop({
+                row: 0,
+                ids: state.ids
+            }, {
+                while: cursor => cursor.row < changes.length,
+                next: cursor => {
+                    const change = changes[cursor.row]
+                    const index = change.index
+
+                    if (index != null) {
+                        cursor.ids = cursor.ids.push(index)[0]
+                    }
+
+                    cursor.ids = cursor.ids.push(change.replacement)[0]
+                    cursor.row += 1
+                },
+                return: cursor => cursor.ids
+            })
+
+            state.ids = next
+            state.column += 1
+        },
+        return: state => state.ids
+    })
+
+    return {
+        ids: result == null ? ids : ids.push(result)[0],
+        values: []
+    }
+}

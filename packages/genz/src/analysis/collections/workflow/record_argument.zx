@@ -1,0 +1,24 @@
+import type { Sequence } from "../../node_headers/block/sequence/model"
+import type { ArgumentsCursor as Output } from "./run_model"
+
+export type Input = {
+    cursor: Output,
+    value: u32,
+    spans: Sequence
+}
+
+export default function (in: Input): Output {
+    const { cursor, value, spans } = in
+    const { index, values } = cursor
+
+    return {
+        ...cursor,
+        index: index + 1,
+        values: {
+            first: index == 0 ? value : values.first,
+            second: index == 1 ? value : values.second,
+            third: index == 2 ? value : values.third,
+            spans
+        }
+    }
+}

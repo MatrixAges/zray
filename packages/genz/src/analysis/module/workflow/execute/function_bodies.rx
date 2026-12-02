@@ -1,0 +1,95 @@
+<Module>
+    <Type from="model" as="Workflow" />
+    <Type from="function_program" as="Program" />
+
+    <Args in={Program.Bodies} out={Program.Next} />
+
+    <If on={$in.state.phase == Program.Phase.Types && $in.state.adapter != null}>
+        <Call module="../../../functions/adapter/argument" in={$in.state.adapter} />
+
+        <Call
+            fn="local_body"
+            in={[
+                false,
+                false,
+                $ctx.argument
+            ]}
+        />
+
+        <Call fn="body_request" />
+
+        <Return
+            value={{
+                operation: $ctx.body_request,
+                state: {
+                    ...$in.state,
+                    phase: Program.Phase.Regular
+                }
+            }}
+        />
+    </If>
+
+    <If
+        on={$in.state.form != Workflow.FunctionForm.Regular &&
+            (
+                $in.state.phase == Program.Phase.Types ||
+                    $in.state.phase == Program.Phase.Regular
+            )}
+    >
+        <Call
+            fn="local_body"
+            in={[
+                true,
+                false,
+                null
+            ]}
+        />
+
+        <Call fn="body_request" />
+
+        <Return
+            value={{
+                operation: $ctx.body_request,
+                state: {
+                    ...$in.state,
+                    phase: Program.Phase.Value
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.state.phase == Program.Phase.Value && $in.source.thread_variant}>
+        <Call
+            fn="local_body"
+            in={[
+                true,
+                true,
+                null
+            ]}
+        />
+
+        <Call fn="body_request" />
+
+        <Return
+            value={{
+                operation: $ctx.body_request,
+                state: {
+                    ...$in.state,
+                    phase: Program.Phase.Thread
+                }
+            }}
+        />
+    </If>
+
+    <Call fn="submit" in={Workflow.Step.Suffix} />
+
+    <Return
+        value={{
+            operation: $ctx.submit,
+            state: {
+                ...$in.state,
+                phase: Program.Phase.Suffix
+            }
+        }}
+    />
+</Module>

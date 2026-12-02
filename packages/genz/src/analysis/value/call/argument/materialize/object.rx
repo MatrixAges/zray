@@ -1,19 +1,15 @@
 <Module>
     <Type from="model" as="Argument" />
 
-    <Args in={Argument.Object} out={Argument.Output} />
-
-    <Call module="observe" in={$in} />
-
-    <Call fn="fields" in={$in} />
+    <Args in={Argument.Fields} out={Argument.Output} />
 
     <Call
         fn="../../../../aggregate/execute/retire_operands"
         in={{
-            evaluation: $in.evaluation,
-            prior: $ctx.observe.counts,
-            references: $ctx.observe.evaluated,
-            cache_reads: $in.cache_reads
+            evaluation: $in.observation.source.evaluation,
+            prior: $in.observation.observed.counts,
+            references: $in.observation.observed.evaluated,
+            cache_reads: $in.observation.source.cache_reads
         }}
     />
 
@@ -25,7 +21,7 @@
     <Call
         fn="../../../../aggregate/execute/publish_retired"
         in={{
-            writer: $in.writer,
+            writer: $in.observation.source.writer,
             rows: $ctx.retire_operands.rows
         }}
     />
@@ -33,8 +29,8 @@
     <Call
         fn="prepare_object"
         in={{
-            source: $in,
-            values: $ctx.fields.values
+            source: $in.observation.source,
+            values: $in.values
         }}
     />
 
@@ -44,8 +40,8 @@
         fn="object_spans"
         in={[
             $ctx.build.root,
-            $ctx.observe.parts,
-            $ctx.fields.parts,
+            $in.observation.observed.parts,
+            $in.parts,
             $ctx.publish_retired,
             $ctx.build.span
         ]}

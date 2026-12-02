@@ -1,0 +1,21 @@
+import type { Literals as Output } from "./model"
+
+export type Input = [Output, u32]
+
+export default function (in: Input): Output {
+    const [cursor, value] = in
+
+    if (cursor.vector_complete) {
+        return {
+            ...cursor,
+            index: cursor.index + 1,
+            tail: cursor.tail.push(value)[0]
+        }
+    }
+
+    return {
+        ...cursor,
+        index: cursor.index + 1,
+        vector: cursor.vector.push(value)[0]
+    }
+}

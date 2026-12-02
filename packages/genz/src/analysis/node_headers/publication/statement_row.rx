@@ -3,20 +3,23 @@
 
     <Args in={Flow.StatementCursor} out={Flow.StatementCursor} />
 
-    <Store from="publication" as="publication" />
-
     <Call
-        fn="append"
-        in={{
-            statements: $in.statements[$in.row],
-            uses_allocator: false
-        }}
-        setter={[$store.publication.commit]}
+        fn="../../../ast/rows/publish"
+        in={[
+            $in.writer,
+            {
+                statement: {
+                    source: $in.statements[$in.row],
+                    ownership: Flow.AstPayloadOwnership.Owned
+                }
+            }
+        ]}
     />
 
     <Call
         fn="advance"
         in={[
+            $in.writer,
             $in.statements,
             $in.row + 1
         ]}

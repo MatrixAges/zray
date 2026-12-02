@@ -1,0 +1,33 @@
+import type { OperandCapture } from "lowering_host"
+import type { Input as Consumer } from "../../consumer/execute/run_model"
+import type { Input as Task, Started } from "../../tasks/start/execute/request"
+import type {
+    BorrowedOperand,
+    Request as Borrow
+} from "../../value/call/argument/borrow/model"
+
+export type Expression = {
+    id: u32,
+    layout: bool,
+    checked_regular?: bool,
+    thread_return?: bool,
+    object?: bool,
+    discard?: bool,
+    forced_capture?: bool,
+    tuple?: bool,
+    boundary?: OperandCapture
+}
+
+export type Request = {
+    borrow?: Borrow,
+    task?: Task,
+    consumer?: Consumer,
+    expression?: Expression
+}
+
+export type Receipt = {
+    borrowed?: BorrowedOperand,
+    task?: Started,
+    consumer?: u32,
+    expression?: u32
+}

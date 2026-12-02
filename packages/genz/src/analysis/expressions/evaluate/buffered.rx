@@ -1,11 +1,83 @@
 <Module>
     <Type from="buffered_model" as="Buffered" />
-    <Type from="iteration" as="Iteration" />
     <Type from="../../iteration/evaluation/model" as="Evaluation" />
 
-    <Args in={Buffered.Input} out={Iteration.Output} />
+    <Args in={Buffered.Input} out={Buffered.Output} />
 
-    <Store from="unpack_declarations" as="unpack" />
+    <If on={$in.receipt != null && $in.receipt.work.read != null}>
+        <Call
+            fn="../read/evaluate"
+            in={{
+                cursor: $in.receipt.work.read,
+                value: $in.receipt.value
+            }}
+        />
+
+        <Call fn="buffered_read" />
+
+        <Return value={$ctx.buffered_read} />
+    </If>
+
+    <If on={$in.receipt != null && $in.receipt.work.mutation != null}>
+        <Call
+            module="buffered_mutation"
+            in={{
+                cursor: $in.receipt.work.mutation,
+                value: $in.receipt.value
+            }}
+        />
+
+        <Return value={$ctx.buffered_mutation} />
+    </If>
+
+    <If on={$in.condition != null}>
+        <Call
+            fn="conditional_result"
+            in={[
+                $in.writer,
+                $in.condition
+            ]}
+        />
+
+        <Return
+            value={{
+                ready: {
+                    expression: $ctx.conditional_result,
+                    reused: false
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.unpacked != null}>
+        <Call
+            module="unpack_run"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer",
+                    "id"
+                ]),
+                expression_types: $in.expressions.types,
+                source: {
+                    types: $in.types,
+                    layouts: $in.buffered.layouts,
+                    inline_lists: $in.buffered.inline_lists
+                },
+                lowered: $in.unpacked
+            }}
+        />
+
+        <Return
+            value={{
+                ready: {
+                    expression: $ctx.unpack_run.root,
+                    reused: false,
+                    declarations: $ctx.unpack_run.declarations
+                }
+            }}
+        />
+    </If>
 
     <Call
         module="../../iteration/evaluation/plan"
@@ -37,9 +109,25 @@
         }}
     />
 
+    <Call
+        fn="buffered_request"
+        in={[
+            $ctx.plan,
+            $in.id
+        ]}
+    />
+
+    <If on={$ctx.buffered_request != null}>
+        <Return
+            value={{
+                request: $ctx.buffered_request
+            }}
+        />
+    </If>
+
     <If on={$ctx.plan.route == Evaluation.Route.Conditional}>
         <Call
-            module="conditional_run"
+            fn="conditional_operands"
             in={{
                 ...$in.pick([
                     "frame",
@@ -57,80 +145,98 @@
 
         <Return
             value={{
-                expression: $ctx.conditional_run,
-                reused: false
+                request: {
+                    branches: $ctx.conditional_operands
+                }
             }}
         />
     </If>
 
     <If on={$ctx.plan.route == Evaluation.Route.Unpack}>
-        <Call
-            module="unpack_run"
-            in={{
-                ...$in.pick([
-                    "frame",
-                    "writer",
-                    "id"
-                ]),
-                expression_types: $in.expressions.types,
-                source: {
-                    types: $in.types,
-                    layouts: $in.buffered.layouts,
-                    inline_lists: $in.buffered.inline_lists
-                },
-                probe: $ctx.plan.probe
-            }}
-        />
-
         <Return
             value={{
-                expression: $ctx.unpack_run,
-                reused: false
+                request: {
+                    unpack: $ctx.plan.probe
+                }
             }}
         />
     </If>
 
     <If on={$ctx.plan.route == Evaluation.Route.Call}>
-        <Call
-            module="../../invocation/execution/iteration"
-            in={{
-                ...$in.pick([
-                    "frame",
-                    "writer"
-                ]),
-                call_id: $in.id,
-                value_call: $ctx.plan.value_call,
-                inline_lists: $in.buffered.inline_lists,
-                expressions: $in.expressions.pick([
-                    "payloads",
-                    "types",
-                    "call_arguments"
-                ]),
-                borrow: {
-                    types: $in.types,
-                    layouts: $in.buffered.layouts
-                }
-            }}
-        />
-
-        <If on={$ctx.iteration.conversion_span != null}>
-            <Call
-                fn="append_unpack_declarations"
-                in={$ctx.iteration.conversion_span}
-                setter={[$store.unpack.declarations]}
-            />
-        </If>
-
         <Return
             value={{
-                expression: $ctx.iteration.root,
-                reused: false
+                request: {
+                    call: $ctx.plan.value_call
+                }
             }}
         />
     </If>
 
+    <If on={$ctx.plan.route == Evaluation.Route.TupleField}>
+        <Call
+            fn="../read/removed_operand"
+            in={{
+                id: $in.id,
+                splice: $in.splice,
+                expressions: $in.expressions.pick([
+                    "kinds",
+                    "payloads",
+                    "collection_kinds",
+                    "projection_targets",
+                    "projection_indices"
+                ])
+            }}
+        />
+
+        <If on={$ctx.removed_operand != null}>
+            <Return
+                value={{
+                    request: {
+                        term: {
+                            id: $ctx.removed_operand,
+                            operation: Buffered.LowerTerm.RemovedCollection
+                        }
+                    }
+                }}
+            />
+        </If>
+    </If>
+
+    <If
+        on={$ctx.plan.route == Evaluation.Route.Update ||
+            $ctx.plan.route == Evaluation.Route.Mutation}
+    >
+        <Call
+            module="buffered_mutation"
+            in={{
+                cursor: {
+                    source: {
+                        lower: $in.frame,
+                        writer: $in.writer,
+                        id: $in.id,
+                        expressions: $in.expressions.pick([
+                            "kinds",
+                            "payloads",
+                            "types",
+                            "update_targets",
+                            "update_indices",
+                            "update_values",
+                            "collection_targets",
+                            "collection_kinds",
+                            "collection_arguments",
+                            "collection_first"
+                        ]),
+                        store_backed: $in.buffered.store_backed
+                    }
+                }
+            }}
+        />
+
+        <Return value={$ctx.buffered_mutation} />
+    </If>
+
     <Call
-        module="../../iteration/mutation/execute/run"
+        fn="iteration"
         in={{
             ...$ctx.plan,
             ...$in.pick([
@@ -154,19 +260,6 @@
                 "index_values",
                 "lengths"
             ]),
-            mutation: $in.expressions.pick([
-                "kinds",
-                "payloads",
-                "types",
-                "update_targets",
-                "update_indices",
-                "update_values",
-                "collection_targets",
-                "collection_kinds",
-                "collection_arguments",
-                "collection_first"
-            ]),
-            store_backed: $in.buffered.store_backed,
             members: {
                 field_names: $in.types.field_names,
                 type_first: $in.types.first,
@@ -176,5 +269,25 @@
         }}
     />
 
-    <Return value={$ctx.run} />
+    <If on={$ctx.iteration.read != null}>
+        <Call fn="../read/prepare" in={$ctx.iteration.read} />
+
+        <Call fn="buffered_read" />
+
+        <Return value={$ctx.buffered_read} />
+    </If>
+
+    <If on={$ctx.iteration.expression != null}>
+        <Return
+            value={{
+                ready: {
+                    expression: $ctx.iteration.expression,
+                    used_symbol: $ctx.iteration.used_symbol,
+                    reused: $ctx.iteration.reused
+                }
+            }}
+        />
+    </If>
+
+    <Return value={{}} />
 </Module>

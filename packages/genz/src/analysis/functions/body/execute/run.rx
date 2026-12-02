@@ -1,34 +1,47 @@
 <Module>
-    <Type from="model" as="Function" />
+    <Type from="phase" as="Phase" />
 
-    <Args in={Function.Input} out={Function.Output} />
+    <Args in={Phase.Input} out={Phase.Outcome} />
 
-    <Store from="body" as="body" />
-
-    <If on={$in.value_mode != null}>
-        <Call module="../../value_mode/plan" in={$in.value_mode} />
-
+    <If on={$in.state != null}>
         <Call
-            fn="open_value"
+            module="resume"
             in={{
-                mode: $ctx.plan,
-                reset: !$in.prototype_only
-            }}
-            setter={[$store.body.phase]}
-        />
-
-        <Call
-            module="lower"
-            in={{
-                ...$in,
-                value: $ctx.plan.value_output
+                source: {
+                    ...$in.source,
+                    value: $in.state.value
+                },
+                state: $in.state,
+                reply: $in.reply
             }}
         />
 
-        <Return value={$ctx.lower} />
+        <Return value={$ctx.resume} />
     </If>
 
-    <Call module="lower" in={$in} />
+    <If on={$in.source.value_mode != null}>
+        <Call module="../../value_mode/plan" in={$in.source.value_mode} />
+
+        <Return
+            value={{
+                state: {
+                    stage: Phase.Stage.Prepare,
+                    value: $ctx.plan.value_output,
+                    statements: 0,
+                    contract_index: 0,
+                    contract_spans: [],
+                    guards: 0,
+                    prelude: 0
+                },
+                open_value: {
+                    mode: $ctx.plan,
+                    reset: !$in.source.prototype_only
+                }
+            }}
+        />
+    </If>
+
+    <Call module="lower" in={$in.source} />
 
     <Return value={$ctx.lower} />
 </Module>

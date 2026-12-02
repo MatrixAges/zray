@@ -4,7 +4,9 @@ import type { Expressions } from "core/expression_table/model"
 import type { State as Cache } from "core/integer/map/model"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
+import type { Expression } from "../../../../expressions/evaluate/requests"
 import type { Query } from "../../../../state/queries/model"
+import type { BorrowedOperand, Request as Borrow } from "../borrow/model"
 import type { Input as Routing } from "../route"
 
 export type Input = {
@@ -100,4 +102,44 @@ export type TupleCursor = {
     parts: StatementSpan[],
     index: u64,
     running: bool
+}
+
+export type Existing = Input.Pick("writer", "type_id", "state_active", "queries")
+
+export type Fields = {
+    observation: ObservationCursor,
+    values: u32[],
+    parts: StatementSpan[],
+    index: u64
+}
+
+export type FieldResult = {
+    cursor: Fields,
+    value: u32
+}
+
+export type Pending = {
+    existing?: Existing,
+    fields?: Fields,
+    object?: ObservationCursor,
+    tuple?: TupleCursor,
+    call?: Call,
+    operand?: BorrowedOperand
+}
+
+export type Resolution = {
+    pending?: Pending,
+    receipt: BorrowedOperand
+}
+
+export type Run = {
+    source: Source,
+    resolution?: Resolution
+}
+
+export type Outcome = {
+    value?: StateConversion,
+    work?: Borrow,
+    expression?: Expression,
+    pending?: Pending
 }

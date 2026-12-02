@@ -1,13 +1,32 @@
 <Module>
     <Type from="model" as="Argument" />
+    <Type from="../borrow/model" as="Borrow" />
 
-    <Args in={Argument.Object} out={Argument.Observed} />
+    <Args in={Argument.ObservationCursor} out={Argument.Outcome} />
 
-    <Call fn="open_observation" in={$in} />
+    <If on={$in.running}>
+        <Return
+            value={{
+                work: {
+                    mode: Borrow.Mode.Auto,
+                    id: $in.source.evaluation[$in.index]
+                },
+                pending: {
+                    object: $in
+                }
+            }}
+        />
+    </If>
 
-    <Loop on={$in.running}>
-        <Call module="observe_next" />
-    </Loop>
+    <Call
+        module="fields"
+        in={{
+            observation: $in,
+            values: [],
+            parts: [],
+            index: 0
+        }}
+    />
 
-    <Return value={$ctx.observe_next.observed} />
+    <Return value={$ctx.fields} />
 </Module>

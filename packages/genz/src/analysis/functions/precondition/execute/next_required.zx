@@ -1,0 +1,16 @@
+import { ContractKind } from "core/contract_table/model"
+
+import type { Walk as Input } from "./model"
+
+export type Output = Input
+
+export default function (in: Input): Output {
+    return loop(in, {
+        while: state =>
+            state.running && state.source.kinds[state.index] != ContractKind.Requires,
+        next: state => {
+            state.index += 1
+            state.running = state.index < state.source.kinds.length
+        }
+    })
+}

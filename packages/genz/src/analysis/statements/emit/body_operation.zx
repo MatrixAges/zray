@@ -1,0 +1,25 @@
+import integers from "std:integer"
+
+import {
+    destructure_operation,
+    evaluate_operation,
+    operation_mask
+} from "../block/const"
+
+import type { Input } from "./model"
+
+export enum Output {
+    Evaluate,
+    Destructure,
+    Other
+}
+
+export default function (in: Input): Output {
+    const operation = integers.andBits(integers.widenByte(in.route), operation_mask)
+
+    return match operation {
+        integers.widenByte(evaluate_operation) => Output.Evaluate,
+        integers.widenByte(destructure_operation) => Output.Destructure,
+        _ => Output.Other
+    }
+}

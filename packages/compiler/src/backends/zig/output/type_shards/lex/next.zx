@@ -1,0 +1,128 @@
+import bytes from "std:bytes"
+import {
+    ascii_at,
+    ascii_backslash,
+    ascii_double_quote,
+    ascii_line_feed,
+    ascii_single_quote
+} from "core/ascii/const"
+import { ascii_digit_first, ascii_digit_last } from "core/const"
+
+import { Kind } from "./model"
+import wordEnd from "./word_end"
+
+import type { Cursor as Input, Token as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { source } = in
+
+    const start = loop({
+        offset: in.start,
+        ready: false
+    }, {
+        while: state => !state.ready && state.offset < source.length,
+        next: state => {
+            const offset = bytes.spanAsciiWhitespace(source, state.offset)
+
+            if (bytes.startsWithText(source, offset, "//")) {
+                state.offset = bytes.indexOfScalar(source, offset, ascii_line_feed) ??
+                    source.length
+            } else {
+                state.offset = offset
+                state.ready = true
+            }
+        },
+        return: state => state.offset
+    })
+
+    if (start == source.length) {
+        return {
+            start,
+            end: start,
+            kind: Kind.End
+        }
+    }
+
+    const byte = source[start]
+    const escaped = bytes.startsWithText(source, start, "@\"")
+    const quote = escaped ? ascii_double_quote : byte
+
+    if (quote == ascii_double_quote || quote == ascii_single_quote) {
+        const first = escaped ? start + 2 : start + 1
+
+        const literal = loop({
+            end: first,
+            closed: false
+        }, {
+            while: state => !state.closed && state.end < source.length,
+            next: state => {
+                const value = source[state.end]
+
+                if (value == quote) {
+                    state.end += 1
+                    state.closed = true
+                } else if (value == ascii_backslash && state.end + 1 < source.length) {
+                    state.end += 2
+                } else {
+                    state.end += 1
+                }
+            }
+        })
+
+        return {
+            start,
+            end: literal.end,
+            kind: match {
+                !literal.closed => Kind.Invalid,
+                escaped => Kind.Identifier,
+                quote == ascii_double_quote => Kind.String,
+                _ => Kind.Other
+            }
+        }
+    }
+
+    if (bytes.startsWithText(source, start, "\\\\")) {
+        return {
+            start,
+            end: bytes.indexOfScalar(source, start, ascii_line_feed) ?? source.length,
+            kind: Kind.Other
+        }
+    }
+
+    if (bytes.startsWithText(source, start, "..")) {
+        const end = bytes.startsWithText(source, start, "...") ? start + 3 : start + 2
+
+        return {
+            start,
+            end,
+            kind: Kind.Other
+        }
+    }
+
+    const word = byte == ascii_at ? start + 1 : start
+
+    const end = wordEnd({
+        source,
+        start: word
+    })
+
+    if (end != word) {
+        const digit = byte >= ascii_digit_first && byte <= ascii_digit_last
+
+        return {
+            start,
+            end,
+            kind: match {
+                byte == ascii_at => Kind.Builtin,
+                digit => Kind.Other,
+                _ => Kind.Identifier
+            }
+        }
+    }
+
+    return {
+        start,
+        end: start + 1,
+        kind: Kind.Other
+    }
+}

@@ -1,92 +1,35 @@
 <Module>
-    <Type from="operation" as="Operation" />
-    <Type from="public_model" as="Entry" />
+    <Type from="entry_program" as="Program" />
 
-    <Args in={Entry.Entry} out={void} />
-
-    <Store from="emission" as="emission" />
+    <Args in={Program.Expose} out={Program.Next} />
 
     <Call
         fn="../../../entry/public/base"
         in={{
-            tasks: $in.facts.tasks
+            tasks: $in.source.facts.tasks
         }}
     />
 
     <Call
-        module="publish_body"
+        fn="body_request"
         in={{
-            writer: $in.writer,
-            request: {
-                name: $ctx.base.name,
-                aggregate: false,
-                thread: false,
-                exported: $ctx.base.exported,
-                public_value_output: false,
-                requested: false
-            },
-            publish_exported: true
+            name: $ctx.base.name,
+            aggregate: false,
+            thread: false,
+            exported: $ctx.base.exported,
+            public_value_output: false,
+            requested: false
         }}
     />
 
-    <If on={$ctx.base.forward && $ctx.publish_body != null}>
-        <Call
-            module="../../../entry/public/arena/execute"
-            in={{
-                writer: $in.writer,
-                inner: $ctx.publish_body.pick([
-                    "name",
-                    "parameters",
-                    "return_type"
-                ])
-            }}
-        />
-
-        <Call
-            fn="publish_output_span"
-            in={[
-                $store.emission.operation,
-                $ctx.execute,
-                null
-            ]}
-            setter={[$store.emission.operation]}
-        />
-    </If>
-
-    <If on={$in.facts.enabled}>
-        <Call
-            fn="public_policy"
-            in={{
-                ...$in.facts,
-                ...$in.pick([
-                    "kinds",
-                    "input_type",
-                    "output_type"
-                ])
-            }}
-        />
-
-        <If on={$ctx.public_policy.state}>
-            <Call
-                module="public_state"
-                in={{
-                    ...$in.omit([
-                        "facts",
-                        "kinds"
-                    ]),
-                    route: $ctx.public_policy
-                }}
-            />
-
-            <Else>
-                <Call
-                    module="public_value"
-                    in={{
-                        writer: $in.writer,
-                        route: $ctx.public_policy
-                    }}
-                />
-            </Else>
-        </If>
-    </If>
+    <Return
+        value={{
+            operation: $ctx.body_request,
+            state: {
+                phase: Program.Phase.Base,
+                aliases: $in.aliases,
+                expose: $in.source
+            }
+        }}
+    />
 </Module>

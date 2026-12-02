@@ -1,0 +1,69 @@
+<Module>
+    <Type from="operator" as="Operator" />
+    <Type from="../../tasks/parallel/execute/model" as="Parallel" />
+
+    <Args in={Parallel.OperatorInput} out={Parallel.Dispatch} />
+
+    <If on={$in.state.binary != null}>
+        <If on={$in.state.left == null}>
+            <Return
+                value={{
+                    operands: {
+                        ...$in.state,
+                        left: $in.value
+                    },
+                    work: {
+                        expression: {
+                            id: $in.state.binary.right_ir,
+                            layout: false
+                        }
+                    },
+                    uses_context: false,
+                    uses_io: false
+                }}
+            />
+        </If>
+
+        <Call
+            module="binary/resolved"
+            in={{
+                source: $in.state.binary,
+                left: $in.state.left ?? 0,
+                right: $in.value
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.resolved,
+                uses_context: false,
+                uses_io: false
+            }}
+        />
+    </If>
+
+    <If on={$in.state.unary != null}>
+        <Call
+            fn="unary_result"
+            in={{
+                ...$in.state.unary.omit(["operand"]),
+                value: $in.value
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.unary_result,
+                uses_context: false,
+                uses_io: false
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            uses_context: false,
+            uses_io: false
+        }}
+    />
+</Module>

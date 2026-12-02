@@ -1,0 +1,43 @@
+import integers from "std:integer"
+
+import readsRemoved from "./splice_removed"
+
+import type { ReadExpressions, SpliceSource } from "./model"
+
+export type Input = {
+    expressions: ReadExpressions.Pick(
+        "kinds",
+        "payloads",
+        "collection_kinds",
+        "projection_targets",
+        "projection_indices"
+    ),
+    id: u32,
+    splice: SpliceSource
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const { id, expressions, splice } = in
+
+    const payload = integers.widen(expressions.payloads[integers.widen(id)])
+
+    if (expressions.projection_indices[payload] != 1) {
+        return null
+    }
+
+    const operand = expressions.projection_targets[payload]
+
+    const removed = readsRemoved({
+        operand,
+        splice,
+        expressions: expressions.pick([
+            "kinds",
+            "payloads",
+            "collection_kinds"
+        ])
+    })
+
+    return removed ? operand : null
+}

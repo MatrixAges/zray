@@ -1,0 +1,19 @@
+import type { Dispatch as Input } from "../../simd/execute/model"
+import type { Outcome as Output } from "./run_model"
+
+export default function (in: Input): Output {
+    const work = in.work
+
+    if (work != null) {
+        return {
+            work: {
+                child: work.child,
+                simd: work
+            }
+        }
+    }
+
+    return {
+        root: in.root
+    }
+}

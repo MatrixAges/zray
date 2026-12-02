@@ -1,0 +1,44 @@
+<Module>
+    <Type from="iteration_model" as="Call" />
+
+    <Args
+        in={{
+            iteration: Call.Iteration,
+            operand_value: u32
+        }}
+        out={Call.Prepared}
+    />
+
+    <Call
+        fn="../../aggregate/execute/publish_operand"
+        in={{
+            frame: $in.iteration.frame,
+            writer: $in.iteration.writer,
+            value: $in.operand_value
+        }}
+    />
+
+    <Call
+        module="../../iteration/borrow/emit/execute"
+        in={{
+            writer: $in.iteration.writer,
+            frame: $in.iteration.frame,
+            value: $ctx.publish_operand.root,
+            source: {
+                ...$in.iteration.borrow,
+                root: $in.iteration.operand_type
+            }
+        }}
+    />
+
+    <Call
+        fn="set_argument"
+        in={[
+            $in.iteration,
+            $ctx.publish_operand,
+            $ctx.execute
+        ]}
+    />
+
+    <Return value={$ctx.set_argument} />
+</Module>

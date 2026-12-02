@@ -1,0 +1,72 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import integers from "std:integer"
+import {
+    ascii_backslash,
+    ascii_carriage_return,
+    ascii_line_feed,
+    ascii_lower_n,
+    ascii_lower_r,
+    ascii_lower_t,
+    ascii_lower_x,
+    ascii_tab
+} from "core/ascii/const"
+
+export type Input = u8[]
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    if (!bytes.startsWithText(in, 0, "@\"")) {
+        return in
+    }
+
+    const end = in.length - 1
+    const start = 2
+
+    if (bytes.indexOfScalar(in, start, ascii_backslash) == null) {
+        return bytes.slice(in, start, end)
+    }
+
+    // Decode the escape forms emitted by genz's quoted identifier printer.
+    const output: u8[] = []
+
+    return loop({
+        row: start,
+        output
+    }, {
+        while: state => state.row < end,
+        next: state => {
+            const byte = in[state.row]
+
+            if (byte == ascii_backslash) {
+                const escaped = in[state.row + 1]
+
+                const decoded = match escaped {
+                    ascii_lower_x => integers.narrowByte(
+                        integers.parseHex(
+                            encoding.decodeUtf8(
+                                bytes.slice(
+                                    in,
+                                    state.row + 2,
+                                    state.row + 4
+                                )
+                            )
+                        )
+                    ),
+                    ascii_lower_n => ascii_line_feed,
+                    ascii_lower_r => ascii_carriage_return,
+                    ascii_lower_t => ascii_tab,
+                    _ => escaped
+                }
+
+                state.output = state.output.push(decoded)[0]
+                state.row += escaped == ascii_lower_x ? 4 : 2
+            } else {
+                state.output = state.output.push(byte)[0]
+                state.row += 1
+            }
+        },
+        return: state => state.output
+    })
+}

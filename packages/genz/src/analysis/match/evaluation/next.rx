@@ -1,51 +1,29 @@
 <Module>
     <Type from="model" as="Evaluation" />
 
-    <Args in={Evaluation.Cursor} out={Evaluation.Cursor} />
+    <Args in={Evaluation.Cursor} out={Evaluation.Outcome} />
 
-    <If on={$in.operations[$in.index] == Evaluation.Operation.Equality}>
-        <Call fn="compare" in={$in} />
+    <Loop
+        on={$in.index < $in.operations.length &&
+            $in.operations[$in.index] == Evaluation.Operation.Literal}
+    >
+        <Call module="literal" in={$in} />
+    </Loop>
 
-        <Call module="../../expressions/evaluate/binary/run" />
+    <If on={$ctx.literal.index < $ctx.literal.operations.length}>
+        <Call fn="operand" in={$ctx.literal} />
 
-        <Call
-            fn="advance"
-            in={[
-                $in,
-                $ctx.run
-            ]}
+        <Return
+            value={{
+                cursor: $ctx.literal,
+                children: $ctx.operand
+            }}
         />
-
-        <Return value={$ctx.advance} />
     </If>
 
-    <If on={$in.operations[$in.index] == Evaluation.Operation.Literal}>
-        <Call fn="label" in={$in} />
-
-        <Call module="../../literals/publish" />
-
-        <Call
-            fn="advance"
-            in={[
-                $in,
-                $ctx.publish
-            ]}
-        />
-
-        <Return value={$ctx.advance} />
-    </If>
-
-    <Call fn="operand" in={$in} />
-
-    <Call fn="model.lowerExpression" />
-
-    <Call
-        fn="advance"
-        in={[
-            $in,
-            $ctx.lowerExpression
-        ]}
+    <Return
+        value={{
+            cursor: $ctx.literal
+        }}
     />
-
-    <Return value={$ctx.advance} />
 </Module>

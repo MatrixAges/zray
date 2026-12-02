@@ -1,0 +1,47 @@
+import bytes from "std:bytes"
+import builtin from "genz/ast/expressions/builder/builtin"
+import field from "genz/ast/expressions/builder/field"
+import named from "genz/ast/expressions/builder/named"
+import { ExpressionsBuiltinName } from "genz/printer/model/expressions"
+
+import type { Node, State } from "genz/ast/expressions/builder/model"
+import type { Alias } from "./model"
+
+export type Input = {
+    state: State,
+    alias: Alias
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const { alias, state } = in
+
+    const path = alias.path
+
+    if (path == null) {
+        return named({
+            state,
+            name: alias.member,
+            text: false
+        })
+    }
+
+    const file = named({
+        state,
+        name: bytes.fromText(path),
+        text: true
+    })
+
+    const imported = builtin({
+        state: file.state,
+        name: ExpressionsBuiltinName.Import,
+        arguments: [file.id]
+    })
+
+    return field({
+        state: imported.state,
+        target: imported.id,
+        name: alias.member
+    })
+}

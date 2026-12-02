@@ -5,23 +5,7 @@ const ir = zx.ir;
 const node = @import("../../node.zig");
 const Context = @import("root.zig");
 const Lower = @import("../lower.zig");
-
-const CacheHost = struct {
-    owner: *Context,
-    pub fn commit(self: *CacheHost, pending: anytype) Lower.Error!void {
-        const entries = pending.store_0 orelse return;
-        const apply = @import("generated_iteration_type_cache_apply");
-        const Input = std.meta.Child(apply.Input);
-        const cache = &self.owner.types;
-        const state = cache.view(std.meta.Child(@FieldType(Input, "state")));
-        const input: Input = .{ .state = &state, .types = entries.types, .values = entries.values };
-
-        const updated = apply.executeIn(self.owner.lowering.allocator, &input) catch |err|
-            return @import("../construction/publication.zig").failure(err);
-
-        cache.state = zx.columns.borrow(@TypeOf(cache.state), updated);
-    }
-};
+const publication = @import("../construction/publication.zig");
 
 pub fn get(self: *Context, id: ir.TypeId) Lower.Error!node.ExpressionId {
     if (!@import("genz_options").generated_analysis) return @import("types_seed.zig").get(self, id);
@@ -56,12 +40,22 @@ pub fn get(self: *Context, id: ir.TypeId) Lower.Error!node.ExpressionId {
         .source = &request,
     };
 
-    var host: CacheHost = .{ .owner = self };
+    const published = preparation.executeIn(buffered.allocator(), &call) catch |err| return publication.failure(err);
 
-    const published = preparation.executeIn(buffered.allocator(), &call, &host) catch |err|
-        return @import("../construction/publication.zig").failure(err);
+    if (published.types.len != 0) {
+        const apply = @import("generated_iteration_type_cache_apply");
+        const state = self.types.view(std.meta.Child(@FieldType(std.meta.Child(apply.Input), "state")));
 
-    try self.declarations.append(@import("../construction/publication.zig").unpackSpan(published.span));
+        const updated = apply.executeIn(lowering.allocator, &.{
+            .state = &state,
+            .types = published.types,
+            .values = published.values,
+        }) catch |err| return publication.failure(err);
+
+        self.types.state = zx.columns.borrow(@TypeOf(self.types.state), updated);
+    }
+
+    try self.declarations.append(publication.unpackSpan(published.span));
 
     return @fromBackingInt(published.root);
 }

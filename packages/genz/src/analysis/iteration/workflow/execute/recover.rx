@@ -1,12 +1,9 @@
 <Module>
-    <Type from="spans" as="Statements" />
     <Type from="emission_model" as="Loop" />
     <Type from="model" as="Types" />
     <Type from="../../fields/projection/model" as="Projection" />
 
-    <Args in={Loop.Recovery} out={u32} />
-
-    <Store from="state" as="loop_state" />
+    <Args in={Loop.Recovery} out={Loop.FieldResult} />
 
     <If on={$in.restore && $in.fields != null}>
         <Call
@@ -50,18 +47,24 @@
             }}
         />
 
-        <Call
-            fn="record_spans"
-            in={{
-                state: $store.loop_state.state,
-                target: Statements.Target.Projected,
-                spans: [$ctx.operand.span]
+        <Return
+            value={{
+                value: $ctx.operand.root,
+                spans: {
+                    parts: [],
+                    last: $ctx.operand.span
+                }
             }}
-            setter={[$store.loop_state.state]}
         />
-
-        <Return value={$ctx.operand.root} />
     </If>
 
-    <Return value={$in.state} />
+    <Return
+        value={{
+            value: $in.state,
+            spans: {
+                parts: [],
+                last: 0
+            }
+        }}
+    />
 </Module>

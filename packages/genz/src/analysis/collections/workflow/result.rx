@@ -9,7 +9,8 @@
             in={{
                 frame: $in.ast.lower,
                 writer: $in.ast.writer,
-                value: $in.result
+                value: $in.result,
+                spans: $in.spans
             }}
         />
 
@@ -25,7 +26,7 @@
                 writer: $in.ast.writer,
                 result_type: $in.result_type,
                 result_selected: $in.result_selected,
-                value: $ctx.convert,
+                value: $ctx.convert.root,
                 layout: $in.layout
             }}
         />
@@ -35,7 +36,8 @@
             in={{
                 frame: $in.ast.lower,
                 writer: $in.ast.writer,
-                value: $ctx.apply_work
+                value: $ctx.apply_work,
+                spans: $ctx.convert.spans
             }}
         />
 
@@ -47,7 +49,7 @@
         in={[
             $in.ast.writer,
             $in.result_type,
-            $ctx.convert,
+            $ctx.convert.root,
             Flow.StateValueMode.Construct,
             false,
             null
@@ -59,7 +61,8 @@
         in={{
             frame: $in.ast.lower,
             writer: $in.ast.writer,
-            value: $ctx.convertStateValue.root
+            value: $ctx.convertStateValue.root,
+            spans: $ctx.convert.spans
         }}
     />
 

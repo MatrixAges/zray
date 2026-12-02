@@ -13,6 +13,7 @@ pub fn build(b: *std.Build) void {
     const suites = @import("build/catalog.zig").load(b);
     const parser_programs = @import("build/parser_programs.zig").create(b, compiler, target, optimize);
 
+    test_step.dependOn(@import("build/types_sharding.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/function_analysis.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/function_updates.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/predicates.zig").add(b, compiler, target, optimize));

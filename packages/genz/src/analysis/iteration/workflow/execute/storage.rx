@@ -1,11 +1,8 @@
 <Module>
     <Type from="update_model" as="Loop" />
-    <Type from="spans" as="Statements" />
     <Type from="../../initial/model" as="Initial" />
 
     <Args in={Loop.StorageInput} out={u32} />
-
-    <Store from="state" as="loop_state" />
 
     <If on={$in.initial_plan.storage == Initial.Storage.Deep}>
         <Call
@@ -26,13 +23,16 @@
         <If on={$ctx.execute != null}>
             <If on={$ctx.execute.span != 0}>
                 <Call
-                    fn="record_spans"
-                    in={{
-                        state: $store.loop_state.state,
-                        target: Statements.Target.Body,
-                        spans: [$ctx.execute.span]
-                    }}
-                    setter={[$store.loop_state.state]}
+                    fn="../../../../ast/rows/publish"
+                    in={[
+                        $in.writer,
+                        {
+                            iteration_spans: {
+                                parts: [$ctx.execute.span],
+                                last: 0
+                            }
+                        }
+                    ]}
                 />
             </If>
 
@@ -52,14 +52,16 @@
 
         <If on={$ctx.execute.parts.length != 0 || $ctx.execute.last != 0}>
             <Call
-                fn="record_spans"
-                in={{
-                    state: $store.loop_state.state,
-                    target: Statements.Target.Body,
-                    spans: $ctx.execute.parts,
-                    last: $ctx.execute.last
-                }}
-                setter={[$store.loop_state.state]}
+                fn="../../../../ast/rows/publish"
+                in={[
+                    $in.writer,
+                    {
+                        iteration_spans: {
+                            parts: $ctx.execute.parts,
+                            last: $ctx.execute.last
+                        }
+                    }
+                ]}
             />
         </If>
 
@@ -78,14 +80,16 @@
 
     <If on={$ctx.storage_value.parts.length != 0 || $ctx.storage_value.last != 0}>
         <Call
-            fn="record_spans"
-            in={{
-                state: $store.loop_state.state,
-                target: Statements.Target.Body,
-                spans: $ctx.storage_value.parts,
-                last: $ctx.storage_value.last
-            }}
-            setter={[$store.loop_state.state]}
+            fn="../../../../ast/rows/publish"
+            in={[
+                $in.writer,
+                {
+                    iteration_spans: {
+                        parts: $ctx.storage_value.parts,
+                        last: $ctx.storage_value.last
+                    }
+                }
+            ]}
         />
     </If>
 

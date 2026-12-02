@@ -3,8 +3,6 @@
 
     <Args in={Exports.Publication} out={void} />
 
-    <Store from="../workflow/execute/emission" as="emission" />
-
     <Call fn="source.requireAllocation" in={$in.rows.valid} />
     <Call fn="publication" in={$in.rows} />
 
@@ -17,11 +15,15 @@
     />
 
     <Call
-        fn="../workflow/execute/publish_declarations"
-        in={{
-            rows: $in.rows.declarations,
-            borrow_text: true
-        }}
-        setter={[$store.emission.operation]}
+        fn="../../../ast/rows/publish"
+        in={[
+            $in.writer,
+            {
+                module_declarations: {
+                    rows: $in.rows.declarations,
+                    borrow_text: true
+                }
+            }
+        ]}
     />
 </Module>

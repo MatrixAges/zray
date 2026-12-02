@@ -11,147 +11,106 @@ const generated = @import("genz_options").generated_analysis;
 const entry = if (generated) @import("generated_lower_loop") else struct {};
 const Input = if (generated) std.meta.Child(entry.Input) else void;
 const RenewalSource = if (generated) std.meta.Child(std.meta.Child(@FieldType(Input, "renewal_source"))) else void;
-const Representation = if (generated) std.meta.Child(Store("store_0")) else void;
-pub const Initial = if (generated) std.meta.Child(std.meta.Child(@FieldType(Representation, "initial_plan"))) else void;
-pub const Projection = if (generated) std.meta.Child(@typeInfo(@FieldType(std.meta.Child(Store("store_2")), "fields")).optional.child) else Frame.SeedProjection;
+const Receipt = if (generated) std.meta.Child(@typeInfo(@FieldType(Input, "reply")).optional.child) else void;
+const Request = if (generated) std.meta.Child(@typeInfo(@FieldType(std.meta.Child(entry.Output), "next")).optional.child) else void;
+const Cache = if (generated) std.meta.Child(@FieldType(Receipt, "cache")) else void;
+pub const Initial = if (generated) std.meta.Child(@typeInfo(@FieldType(Request, "begin")).optional.child) else void;
+pub const Projection = if (generated) std.meta.Child(@typeInfo(@FieldType(Request, "fields")).optional.child) else Frame.SeedProjection;
 
-fn Store(comptime field: []const u8) type {
-    return std.meta.Child(@FieldType(entry.zx_pending, field));
-}
-
-const StoreHost = if (generated) struct {
-    const State = std.meta.Child(Store("store_2"));
-    const Cache = std.meta.Child(@typeInfo(@FieldType(State, "fields_cache")).optional.child);
+const Execution = if (generated) struct {
+    const Resources = @import("iteration_value/root.zig").Resources;
+    const Snapshot = std.meta.Child(@typeInfo(@FieldType(Receipt, "spans")).optional.child);
 
     frame: *Frame,
-    store_2: *Store("store_2"),
-    store_3: *Store("store_3"),
-    drained_parts: std.ArrayList(u64) = .empty,
-    span_state: State = undefined,
-    cache_state: State = undefined,
-    fields_cache: Cache = undefined,
-    projection_keys: []const u32 = &.{},
-    resources: @import("iteration_value/root.zig").Resources = undefined,
+    drained: std.ArrayList(u64) = .empty,
+    spans: Snapshot = undefined,
+    cache: Cache = undefined,
+    resources: Resources = undefined,
     resources_open: bool = false,
-    pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
+    fn resolve(self: *@This(), request: *const Request) Lower.Error!Receipt {
         const frame = self.frame;
+        const lowering = frame.lowering;
 
-        if (pending.store_1) |next| {
-            if (next.guard_name) |name| {
-                const slot = &frame.lowering.names[@backingInt(frame.iteration.condition_parameter)];
+        if (request.begin) |plan| {
+            frame.initial = plan.*;
+            frame.type_id = @fromBackingInt(lowering.program.expressions.types[@backingInt(frame.id)]);
+            frame.context = .{ .lowering = lowering, .declarations = &frame.body, .inline_lists = plan.buffered };
 
-                frame.guard_name = slot.*;
-                slot.* = name;
-                frame.initial_scope = @import("state_value/root.zig").Scope.activate(frame.lowering, .Iteration, .{ .iteration_value = null });
-            } else {
-                prepare.setLoopInitialScope(frame, next.active);
-                frame.restoreGuardName();
-            }
+            self.resources.push(&frame.context);
+
+            self.resources_open = true;
         }
 
-        if (pending.store_0) |next| {
-            if (next.initial_plan) |plan| {
-                frame.initial = plan.*;
-                frame.type_id = @fromBackingInt(frame.lowering.program.expressions.types[@backingInt(frame.id)]);
-                frame.context = .{ .lowering = frame.lowering, .declarations = &frame.body, .inline_lists = plan.buffered };
+        if (request.initial_scope orelse false) prepare.setLoopInitialScope(frame, true);
 
-                self.resources.push(&frame.context);
+        if (request.guard_name) |name| {
+            const slot = &lowering.names[@backingInt(frame.iteration.condition_parameter)];
 
-                self.resources_open = true;
-            } else if (next.active) {
-                try prepare.enterLoopRepresentation(frame);
-            }
+            frame.guard_name = slot.*;
+            slot.* = name;
+            frame.initial_scope = @import("state_value/root.zig").Scope.activate(lowering, .Iteration, .{ .iteration_value = null });
         }
 
-        if (pending.store_2) |next| {
-            if (next.prepare_fields orelse false) {
-                self.fields_cache = frame.lowering.cache.view(Cache);
-                self.cache_state = next.*;
-                self.cache_state.prepare_fields = null;
-                self.cache_state.fields_cache = &self.fields_cache;
-                self.store_2.* = &self.cache_state;
-            } else if (next.publication) |publication| {
-                const target = &frame.body;
-                self.span_state = next.*;
-                self.span_state.publication = null;
+        if (request.fields) |fields| frame.fields = fields;
+        if (request.parameters) |binding| try self.bind(binding);
+        if (request.rename) |name| self.rename(name);
 
-                if (publication.drain orelse false) {
-                    std.mem.swap(std.ArrayList(u64), &self.drained_parts, &target.parts);
-
-                    self.span_state.parts = self.drained_parts.items;
-                    self.span_state.last = target.last;
-
-                    target.clearRetainingCapacity();
-                } else {
-                    const unpackSpan = @import("construction/publication.zig").unpackSpan;
-
-                    for (publication.spans) |span| try target.append(unpackSpan(span));
-                    if (publication.last) |span| try target.append(unpackSpan(span));
-                }
-
-                self.store_2.* = &self.span_state;
-            } else {
-                if (next.fields) |fields| frame.fields = fields;
-
-                self.store_2.* = next;
-            }
-        }
-
-        if (pending.store_3) |next| {
-            if (next.projections) |keys| {
-                if (keys.len == 0) frame.lowering.cache.removeKeys(self.projection_keys);
-
-                self.projection_keys = keys;
-            }
-
-            self.store_3.* = next;
-        }
-
-        if (pending.store_4) |next| {
-            try frame.lowering.cache.put(frame.lowering.allocator, @fromBackingInt(next.id), @fromBackingInt(next.value));
-        }
-
-        if (pending.store_5) |next| {
-            frame.parameters.flags = .{
-                next.active,
-                next.remove_state_condition,
-                next.remove_state_step,
-                next.remove_stack_condition,
-                next.remove_stack_step,
-            };
-
-            frame.parameters.previous = .{ next.previous_condition, next.previous_step };
-
-            self.rename(next.name);
-
-            if (frame.initial.parameters != .Plain) {
-                try prepare.addLoopParameterMembers(frame, next.add_condition, next.add_step);
-            }
-
-            if (frame.initial.parameters == .Deep) prepare.openLoopParameterContext(frame);
-        }
-
-        if (pending.store_6) |next| {
-            if (next.name) |name| self.rename(name);
-        }
-
-        if (pending.store_7) |next| {
-            if (next.projected) |projected| {
-                frame.openUpdate(if (projected) .Projected else .Ordinary, next.delayed);
+        if (request.update) |scope| {
+            if (scope.projected) |projected| {
+                frame.openUpdate(if (projected) .Projected else .Ordinary, scope.delayed);
             } else {
                 frame.restoreUpdate();
             }
         }
 
-        inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |slot| {
-            if (comptime @hasField(std.meta.Child(std.meta.Child(@FieldType(@TypeOf(pending), slot))), "variant")) {
-                if (@field(pending, slot)) |request| {
-                    try frame.lowering.function_requests.add(frame.lowering.allocator, @fromBackingInt(request.id), @enumFromInt(request.variant));
-                }
-            }
+        var receipt: Receipt = .{ .cache = &self.cache, .expression = null, .spans = null };
+
+        if (request.child) |child| {
+            receipt.expression = @backingInt(try @import("expressions/operand.zig").lower(lowering, child));
         }
+
+        if (request.restore_name) |name| self.rename(name);
+
+        if (request.restore_initial orelse false) {
+            prepare.setLoopInitialScope(frame, false);
+            frame.restoreGuardName();
+        }
+
+        if (request.activate orelse false) try prepare.enterLoopRepresentation(frame);
+
+        if (request.drain orelse false) {
+            std.mem.swap(std.ArrayList(u64), &self.drained, &frame.body.parts);
+
+            self.spans = .{ .parts = self.drained.items, .last = frame.body.last };
+
+            frame.body.clearRetainingCapacity();
+
+            receipt.spans = &self.spans;
+        }
+
+        self.cache = lowering.cache.view(Cache);
+
+        return receipt;
     }
-    fn rename(self: @This(), name: []const u8) void {
+    fn bind(self: *@This(), binding: anytype) Lower.Error!void {
+        const frame = self.frame;
+
+        frame.parameters.flags = .{
+            true,
+            binding.remove_state_condition,
+            binding.remove_state_step,
+            binding.remove_stack_condition,
+            binding.remove_stack_step,
+        };
+
+        frame.parameters.previous = .{ binding.previous_condition, binding.previous_step };
+
+        self.rename(binding.name);
+
+        if (frame.initial.parameters != .Plain) try prepare.addLoopParameterMembers(frame, binding.add_condition, binding.add_step);
+        if (frame.initial.parameters == .Deep) prepare.openLoopParameterContext(frame);
+    }
+    fn rename(self: *@This(), name: []const u8) void {
         const frame = self.frame;
         const names = frame.lowering.names;
 
@@ -220,15 +179,28 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
         .stack = &stack_view,
     };
 
+    const previous_spans = self.iteration_spans;
+
+    self.iteration_spans = &frame.body;
+    defer self.iteration_spans = previous_spans;
+
     comptime std.debug.assert(@typeInfo(node.ExpressionId).@"enum".tag_type == u32);
 
-    var state: Store("store_2") = &std.mem.zeroes(std.meta.Child(Store("store_2")));
-    var history: Store("store_3") = &std.mem.zeroes(std.meta.Child(Store("store_3")));
-    var host: StoreHost = .{ .frame = frame, .store_2 = &state, .store_3 = &history };
+    var execution: Execution = .{ .frame = frame };
 
-    defer host.drained_parts.deinit(self.workspace);
-    defer if (host.resources_open) host.resources.pop();
-    defer self.cache.removeKeys(host.projection_keys);
+    defer execution.drained.deinit(self.workspace);
+    defer if (execution.resources_open) execution.resources.pop();
+
+    var scoped_bindings: []const u32 = &.{};
+    const previous_bindings = self.scoped_bindings;
+
+    self.scoped_bindings = &scoped_bindings;
+
+    defer {
+        self.cache.removeKeys(scoped_bindings);
+
+        self.scoped_bindings = previous_bindings;
+    }
 
     const Ownership = std.meta.Child(@FieldType(Input, "ownership_facts"));
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Ownership, "types")), self.program.types);
@@ -249,7 +221,10 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
     var conversion_tables: conversion.Tables = undefined;
     const conversion_source = conversion.borrowSource(self, &writer, &conversion_types, &conversion_tables);
 
-    const input: Input = .{
+    var input: Input = .{
+        .dereferenced = null,
+        .continuation = null,
+        .reply = null,
         .frame = @ptrCast(self),
         .writer = @ptrCast(&writer),
         .conversion = &.{
@@ -303,7 +278,21 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
         },
     };
 
-    const output = entry.executeIn(temporary, &input, &host) catch |err| return @import("construction/publication.zig").failure(err);
+    const failure = @import("construction/publication.zig").failure;
+    var receipt: Receipt = undefined;
+    var output = entry.executeIn(temporary, &input) catch |err| return failure(err);
+
+    if (output.dereference orelse false) {
+        input.dereferenced = @backingInt(try lower(self, frame.id, frame.iteration));
+        output = entry.executeIn(temporary, &input) catch |err| return failure(err);
+    }
+
+    while (output.next) |next| {
+        receipt = try execution.resolve(next);
+        input.continuation = next.continuation;
+        input.reply = &receipt;
+        output = entry.executeIn(temporary, &input) catch |err| return failure(err);
+    }
 
     return if (output.expression) |expression| @fromBackingInt(expression) else null;
 }

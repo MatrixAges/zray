@@ -1,0 +1,63 @@
+import type { Exchange, Progress } from "../../aggregate/operands/evaluation"
+import type {
+    Output as Fields,
+    Source as FieldSource
+} from "../../expressions/aggregate/execute/object/fields"
+import type {
+    Input as ObjectInput,
+    Observed,
+    Source
+} from "../../expressions/aggregate/execute/object/model"
+import type { Environment } from "../match/model"
+import type { Request as Update, Step } from "./update_model"
+
+export type Input = {
+    source: Source,
+    operands?: Progress,
+    observed?: Observed,
+    environment?: Environment,
+    receipt?: Receipt
+}
+
+export type Resume = {
+    source: Source,
+    observed: Observed,
+    environment?: Environment
+}
+
+export type Output = {
+    operands?: Exchange,
+    observed?: Observed,
+    expression?: u32,
+    work?: Work
+}
+
+export type FieldCursor = {
+    source: ObjectInput,
+    observed: Observed,
+    field_source: FieldSource,
+    fields: Fields
+}
+
+export type Work = {
+    child: u32,
+    fields?: FieldCursor,
+    update?: UpdateWork
+}
+
+export type Receipt = {
+    work: Work,
+    value: u32
+}
+
+export type UpdateResult = {
+    source: ObjectInput,
+    observed: Observed,
+    step: Step
+}
+
+export type UpdateWork = {
+    source: ObjectInput,
+    observed: Observed,
+    work: Update
+}

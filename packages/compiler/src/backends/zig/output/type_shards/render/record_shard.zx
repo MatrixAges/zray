@@ -1,0 +1,34 @@
+import { zig_suffix } from "../../assembly/const"
+import { shard_directory, shard_prefix } from "../const"
+import digest from "../digest"
+
+import type { Shards as Output } from "../model"
+
+export type Input = [Output, string?]
+
+export default function (in: Input): Output {
+    const [state, source] = in
+
+    if (source == null) {
+        return {
+            ...state,
+            valid: false
+        }
+    }
+
+    const hash = digest(source)
+    const path = `${shard_directory}${shard_prefix}${hash}${zig_suffix}`
+
+    return {
+        catalog: {
+            ...state.catalog,
+            paths: state.catalog.paths.push(path)[0]
+        },
+        files: state.files.push({
+            path,
+            source
+        })[0],
+        row: state.row + 1,
+        valid: true
+    }
+}

@@ -1,0 +1,25 @@
+<Module>
+    <Type from="iteration" as="Iteration" />
+    <Type from="step_model" as="Step" />
+
+    <Args in={Iteration.Resume} out={Step.Outcome} />
+
+    <If on={$in.cursor.binding != null}>
+        <Call
+            fn="iteration_complete"
+            in={[
+                $in.cursor,
+                $in.cursor.binding,
+                $in.value
+            ]}
+        />
+
+        <Call module="iteration_continue" />
+
+        <Return value={$ctx.iteration_continue} />
+    </If>
+
+    <Call module="iteration_continue" in={$in.cursor} />
+
+    <Return value={$ctx.iteration_continue} />
+</Module>

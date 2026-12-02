@@ -1,0 +1,18 @@
+import { CollectionKind } from "core/expression_table/kinds"
+
+import type { ArgumentsCursor as Input } from "./run_model"
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const { operation, index } = in
+
+    const count = match operation.kind {
+        CollectionKind.Splice => 3,
+        CollectionKind.Push => 1,
+        CollectionKind.Concat => 1,
+        _ => 0
+    }
+
+    return index < count ? operation.arguments[index] : null
+}

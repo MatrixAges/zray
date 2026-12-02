@@ -6,7 +6,7 @@ import type { Mode } from "../../fields/projection/model"
 import type { Resources } from "../../result/apply/model"
 import type { Assignment as AssignmentKind, Output as StepPlan } from "../../step/model"
 import type { GuardInfo, Input } from "./model"
-import type { Target } from "./spans"
+import type { Snapshot } from "./spans"
 import type { Update } from "./update_model"
 
 export type Emit =
@@ -36,6 +36,7 @@ export type Emit =
         fields?: LoopProjection,
         name: u8[],
         seed: u32,
+        changed_name?: u8[],
         state: u32,
         initial_value: u32,
         update: Update
@@ -85,12 +86,17 @@ export type AssignmentValue =
 
 export type FieldValue =
     Emit.Pick("frame", "writer", "type_id") & {
-        destination: Target,
+        spans: Snapshot,
         facts: OwnershipFacts,
         fields: LoopProjection,
         value: u32,
         origin?: u32
     }
+
+export type FieldResult = {
+    value: u32,
+    spans: Snapshot
+}
 
 export type Projection =
     FieldValue.Pick("frame", "writer", "type_id", "fields", "value") & {

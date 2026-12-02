@@ -1,0 +1,63 @@
+<Module>
+    <Type from="model" as="SIMD" />
+
+    <Args in={SIMD.Receipt} out={SIMD.Dispatch} />
+
+    <If
+        on={$in.work.cursor.literals != null && $in.work.cursor.source != null &&
+            $in.work.cursor.element_type != null}
+    >
+        <Call
+            module="literals"
+            in={{
+                cursor: $in.work.cursor,
+                source: $in.work.cursor.source,
+                element_type: $in.work.cursor.element_type,
+                literals: $in.work.cursor.literals,
+                value: $in.value
+            }}
+        />
+
+        <Return value={$ctx.literals} />
+    </If>
+
+    <Call
+        fn="source"
+        in={{
+            ...$in.work.cursor.input.pick([
+                "frame",
+                "writer"
+            ]),
+            id: $in.work.cursor.analysis.candidate.source,
+            types: $in.work.cursor.input.analysis.expressions.types,
+            value: $in.value
+        }}
+    />
+
+    <Call
+        fn="index.lowerType"
+        in={[
+            $in.work.cursor.input.frame,
+            $in.work.cursor.analysis.candidate.scalar,
+            false
+        ]}
+    />
+
+    <Call
+        module="literals"
+        in={{
+            cursor: $in.work.cursor,
+            source: $ctx.source,
+            element_type: $ctx.lowerType,
+            literals: {
+                nodes: $in.work.cursor.analysis.expression.nodes,
+                index: 0,
+                vector: [],
+                tail: [],
+                vector_complete: false
+            }
+        }}
+    />
+
+    <Return value={$ctx.literals} />
+</Module>

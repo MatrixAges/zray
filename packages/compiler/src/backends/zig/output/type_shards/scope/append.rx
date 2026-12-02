@@ -1,0 +1,27 @@
+<Module>
+    <Type from="model" as="Partition" />
+
+    <Args in={Partition.Input} out={Partition.Output} />
+
+    <Call fn="../source/parse" in={$in.signatures} />
+
+    <If on={$ctx.parse != null}>
+        <Call
+            fn="group"
+            in={{
+                ...$in.omit(["signatures"]),
+                signatures: $ctx.parse
+            }}
+        />
+
+        <Loop on={$in.valid && $in.row < $in.sources.length}>
+            <Call module="next" />
+        </Loop>
+
+        <If on={$ctx.next.valid}>
+            <Return value={$ctx.next.files} />
+        </If>
+    </If>
+
+    <Return value={null} />
+</Module>

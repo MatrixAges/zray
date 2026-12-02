@@ -1,70 +1,29 @@
 <Module>
-    <Type from="conditional_operands" as="Conditional" />
+    <Type from="conditional" as="Conditional" />
+    <Type from="../../tasks/parallel/execute/model" as="Parallel" />
 
-    <Args in={Conditional.Input} out={u32} />
+    <Args in={Conditional.Input} out={Parallel.Dispatch} />
 
-    <Call fn="conditional_operands" in={$in} />
+    <Call fn="conditional" in={$in} />
 
-    <Task name="condition" out={$ctx.lowerExpression}>
-        <Call
-            fn="conditional_operands.lowerExpression"
-            in={[
-                $in.frame,
-                $ctx.conditional_operands.test,
-                false,
-                null,
-                null,
-                null
-            ]}
+    <If on={$ctx.conditional.operand != null}>
+        <Return
+            value={{
+                conditional: $ctx.conditional.pending,
+                work: {
+                    expression: $ctx.conditional.operand
+                },
+                uses_context: false,
+                uses_io: false
+            }}
         />
-    </Task>
+    </If>
 
-    <Task name="accepted" out={$ctx.lowerExpression}>
-        <Call
-            fn="conditional_operands.lowerExpression"
-            in={[
-                $in.frame,
-                $ctx.conditional_operands.yes,
-                false,
-                null,
-                null,
-                null
-            ]}
-        />
-    </Task>
-
-    <Task name="declined" out={$ctx.lowerExpression}>
-        <Call
-            fn="conditional_operands.lowerExpression"
-            in={[
-                $in.frame,
-                $ctx.conditional_operands.no,
-                false,
-                null,
-                null,
-                null
-            ]}
-        />
-    </Task>
-
-    <Call fn="../../../ast/rows/counts.astExpressionCount" in={$in.writer} />
-
-    <Call
-        fn="conditional_publication"
-        in={{
-            condition: $ctx.task.condition,
-            yes: $ctx.task.accepted,
-            no: $ctx.task.declined
+    <Return
+        value={{
+            expression: $ctx.conditional.expression,
+            uses_context: false,
+            uses_io: false
         }}
     />
-
-    <Call
-        fn="conditional_publication.publishAstRows"
-        in={[
-            $in.writer,
-            $ctx.conditional_publication
-        ]}
-    />
-
-    <Return value={$ctx.astExpressionCount} />
 </Module>

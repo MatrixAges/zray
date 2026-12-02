@@ -1,0 +1,33 @@
+<Module>
+    <Type from="../../iteration/mutation/execute/model" as="Mutation" />
+    <Type from="buffered_model" as="Buffered" />
+
+    <Args in={Mutation.Progress} out={Buffered.Output} />
+
+    <Call module="../../iteration/mutation/execute/lower" in={$in} />
+
+    <If on={$ctx.lower.expression != null}>
+        <Return
+            value={{
+                ready: {
+                    expression: $ctx.lower.expression,
+                    reused: false
+                }
+            }}
+        />
+    </If>
+
+    <If on={$ctx.lower.request != null}>
+        <Return
+            value={{
+                work: {
+                    child: $ctx.lower.request.child,
+                    layout: false,
+                    mutation: $ctx.lower.request.cursor
+                }
+            }}
+        />
+    </If>
+
+    <Return value={{}} />
+</Module>

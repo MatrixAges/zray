@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.RowEmission} out={u32} />
+    <Args in={Flow.RowEmission} out={Flow.BoundValue} />
 
     <Call
         fn="row_layout"
@@ -42,9 +42,17 @@
     />
 
     <Call
-        module="record_spans"
-        in={[$ctx.execute.span]}
+        fn="append_spans"
+        in={[
+            $in.spans,
+            [$ctx.execute.span]
+        ]}
     />
 
-    <Return value={$ctx.execute.root} />
+    <Return
+        value={{
+            root: $ctx.execute.root,
+            spans: $ctx.append_spans
+        }}
+    />
 </Module>

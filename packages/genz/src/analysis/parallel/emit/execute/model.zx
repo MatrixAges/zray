@@ -1,12 +1,12 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
+import type { Expression } from "../../../expressions/evaluate/requests"
 import type {
     Environment as References
 } from "../../../functions/requests/reference/model"
 import type { Kind } from "../label"
 import type { Record } from "../model"
-
-export { lowerExpression } from "lowering_host"
+import type { Output as LeadNames } from "./lead_names"
 
 export type Writer = {
     frame: Lowering,
@@ -40,4 +40,24 @@ export type Branch = {
     running: bool
 }
 
-export type Records = Record[]
+export type Active = {
+    source: Input,
+    shared: u8[],
+    cursor: Branch
+}
+
+export type Pending = {
+    active: Active,
+    lead: LeadNames
+}
+
+export type Resolved = {
+    pending: Pending,
+    value: u32
+}
+
+export type Outcome = {
+    pending?: Pending,
+    child?: Expression,
+    span?: u64
+}

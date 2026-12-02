@@ -3,27 +3,13 @@
 
     <Args in={Contract.Lower} out={u64} />
 
-    <Store from="scope" as="scope" />
-
-    <Call
-        fn="index.lowerExpression"
-        in={[
-            $in.predicate,
-            $in.expression,
-            false,
-            null,
-            null,
-            null
-        ]}
-    />
-
     <Call fn="index.readAstOrigin" in={$in.writer} />
 
     <Call
         module="../build"
         in={[
             $ctx.readAstOrigin,
-            $ctx.lowerExpression
+            $in.expression
         ]}
     />
 
@@ -33,12 +19,6 @@
             writer: $in.writer,
             fragment: $ctx.build
         }}
-    />
-
-    <Call
-        fn="set_scope"
-        in={null}
-        setter={[$store.scope.transition]}
     />
 
     <Return value={$ctx.append} />

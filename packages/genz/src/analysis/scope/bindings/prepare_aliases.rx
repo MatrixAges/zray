@@ -4,8 +4,6 @@
 
     <Args in={Scope.Request} out={Reuse.Active?} />
 
-    <Store from="aliases" as="aliases" />
-
     <If on={$in.matching != null}>
         <Call
             module="../reuse/create"
@@ -17,14 +15,6 @@
                 names: $in.names
             }}
         />
-
-        <If on={$ctx.create != null}>
-            <Call
-                fn="bind_aliases"
-                in={$ctx.create}
-                setter={[$store.aliases.scope]}
-            />
-        </If>
 
         <Return value={$ctx.create} />
     </If>

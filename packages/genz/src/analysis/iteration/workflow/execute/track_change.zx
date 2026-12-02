@@ -6,11 +6,16 @@ import type { AstWriter } from "ast_rows"
 
 export type Input = {
     writer: AstWriter,
+    enabled: bool
 }
 
-export type Output = u8[]
+export type Output = u8[]?
 
 export default function (in: Input): Output {
+    if (!in.enabled) {
+        return null
+    }
+
     const current = readAstOrigin(in.writer)
 
     const generated = fresh({

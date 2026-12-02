@@ -1,0 +1,63 @@
+<Module>
+    <Type from="model" as="Partition" />
+
+    <Args in={Partition.Partitions} out={Partition.Partitions} />
+
+    <Call
+        fn="read_files"
+        in={{
+            files: $in.sources[$in.row],
+            sources: {
+                abi: $in.catalog.types,
+                signatures: $in.signatures
+            }
+        }}
+    />
+
+    <Call
+        fn="signatures"
+        in={{
+            source: $in.signatures,
+            selection: $ctx.read_files.signatures
+        }}
+    />
+
+    <Call
+        fn="scan"
+        in={{
+            sources: {
+                abi: $in.catalog.types,
+                signatures: $in.signatures
+            },
+            scope: $ctx.read_files,
+            body: $ctx.signatures
+        }}
+    />
+
+    <Call
+        fn="../render/facade_aliases"
+        in={[
+            $in.catalog,
+            $ctx.scan.abi
+        ]}
+    />
+
+    <Call
+        module="../render/file"
+        in={{
+            aliases: $ctx.facade_aliases,
+            declarations: []
+        }}
+    />
+
+    <Call
+        fn="record"
+        in={[
+            $in,
+            $ctx.signatures,
+            $ctx.file
+        ]}
+    />
+
+    <Return value={$ctx.record} />
+</Module>

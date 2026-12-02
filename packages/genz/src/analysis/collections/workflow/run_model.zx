@@ -1,0 +1,48 @@
+import type { Arguments, Input as Prepared, Operation as Bound } from "./model"
+import type { Input as Comparison } from "./next_comparison"
+import type { Input as Operation } from "./prepare_operation"
+
+export type Request = {
+    operation?: Operation,
+    comparison?: Comparison,
+    receipt?: Receipt
+}
+
+export type Outcome = {
+    root?: u32,
+    comparison?: u32,
+    work?: Work
+}
+
+export type ArgumentsCursor = {
+    operation: Bound,
+    header: u32,
+    index: u64,
+    values: Arguments
+}
+
+export type Progress = {
+    target?: Prepared,
+    arguments?: ArgumentsCursor
+}
+
+export type Work = {
+    progress: Progress,
+    child: u32
+}
+
+export type Receipt = {
+    work: Work,
+    value: u32
+}
+
+export type ArgumentReceipt = {
+    cursor: ArgumentsCursor,
+    value: u32
+}
+
+export type Emission = {
+    bound: Bound,
+    header: u32,
+    arguments: Arguments
+}

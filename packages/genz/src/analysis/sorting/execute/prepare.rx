@@ -1,0 +1,30 @@
+<Module>
+    <Type from="model" as="Sort" />
+
+    <Args in={Sort.Input} out={Sort.Prepared} />
+
+    <Call
+        module="reserve_slot"
+        in={[
+            $in.writer,
+            $in.auxiliary_base
+        ]}
+    />
+
+    <Call
+        fn="../../state/elements/materialize_type"
+        in={{
+            frame: $in.lower,
+            source: $in.elements,
+            list: $in.list_type
+        }}
+    />
+
+    <Return
+        value={{
+            source: $in,
+            name: $ctx.reserve_slot,
+            child: $ctx.materialize_type
+        }}
+    />
+</Module>

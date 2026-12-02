@@ -1,21 +1,25 @@
 <Module>
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.Planned} out={Execution.Published} />
-
-    <Store from="selection" as="traversal" />
+    <Args
+        in={Execution.Planned & {
+            stack: Execution.StackView & Execution.ScopeCheckpoint
+        }}
+        out={Execution.Outcome}
+    />
 
     <Call
-        module="open_scope"
+        fn="open_scope"
         in={$in.pick([
             "context",
             "first",
-            "count"
+            "count",
+            "stack"
         ])}
     />
 
     <Call
-        module="scope"
+        fn="range"
         in={{
             ...$in.pick([
                 "context",
@@ -30,43 +34,14 @@
         }}
     />
 
-    <If on={!$ctx.scope.valid}>
-        <Call
-            fn="publication"
-            in={[
-                null,
-                $ctx.scope.effects
-            ]}
-        />
-
-        <Return value={$ctx.publication} />
-    </If>
-
     <Call
-        fn="close_scope"
+        module="flat_rows"
         in={{
-            writer: $in.context.writer,
-            count: $in.count,
-            writes: $ctx.scope.writes
+            flat: $in.omit(["stack"]),
+            stack: $ctx.open_scope.checkpoint,
+            rows: $ctx.range
         }}
     />
 
-    <Call
-        fn="set_scope"
-        in={[
-            null,
-            $ctx.open_scope.checkpoint
-        ]}
-        setter={[$store.traversal.locals]}
-    />
-
-    <Call
-        fn="publication"
-        in={[
-            $ctx.close_scope,
-            $ctx.scope.effects
-        ]}
-    />
-
-    <Return value={$ctx.publication} />
+    <Return value={$ctx.flat_rows} />
 </Module>

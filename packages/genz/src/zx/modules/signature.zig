@@ -57,6 +57,7 @@ pub fn lowerUnits(self: *Lower, names: []const []const u8, units: []const Module
     frame.install();
 
     if (!try frame.run(entry, &.{
+        .@"resume" = null,
         .writer = @ptrCast(&writer),
         .frame = @ptrCast(self),
         .units = &columns.bind(std.meta.Child(@FieldType(Input, "units"))),

@@ -1,0 +1,32 @@
+<Module>
+    <Type from="model" as="Scope" />
+    <Type from="step_model" as="Step" />
+
+    <Args in={[Scope.Input, Scope.Selected, Scope.Prepared]} out={Step.Outcome} />
+
+    <If on={!$in[0].selection.iteration}>
+        <Call
+            fn="collect"
+            in={[
+                $in[0],
+                $in[1],
+                $in[2]
+            ]}
+        />
+
+        <Call module="collect_bindings" />
+
+        <Return value={$ctx.collect_bindings} />
+    </If>
+
+    <Call fn="iteration" in={$in} />
+
+    <Call
+        module="iteration_bindings"
+        in={{
+            cursor: $ctx.iteration
+        }}
+    />
+
+    <Return value={$ctx.iteration_bindings} />
+</Module>

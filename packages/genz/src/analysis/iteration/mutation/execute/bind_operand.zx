@@ -1,7 +1,6 @@
 import {
     AstPayloadOwnership
 } from "ast_rows"
-import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import effects from "../../../../ast/rows/effects"
@@ -12,21 +11,18 @@ import identifierRows from "../../../aggregate/binding/identifier_rows"
 import reference from "../../../aggregate/binding/reference"
 
 import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
 import type { Binding } from "../model"
 
 export type Input = {
-    lower: Lowering,
     writer: AstWriter,
-    id: u32
+    value: u32
 }
 
 export type Output = Binding
 
 export default function (in: Input): Output {
-    const { lower, writer, id } = in
+    const { writer, value } = in
 
-    const value = host.lowerExpression(lower, id, false, null, null, null)
     const current = readAstOrigin(writer)
 
     const bound = reference({

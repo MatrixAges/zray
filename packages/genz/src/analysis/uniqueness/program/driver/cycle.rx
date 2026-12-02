@@ -2,9 +2,22 @@
     <Type from="model" as="Driver" />
     <Type from="effect" as="Effect" />
 
-    <Args in={Driver.Convergence} out={Driver.Convergence} />
+    <Args in={Driver.Cursor} out={Driver.Pending} />
 
-    <Task name="settle" out={$ctx.round}>
+    <If on={$in.kind == Effect.Kind.Settle}>
+        <Call
+            module="round"
+            in={{
+                kind: Effect.Kind.Demand,
+                exhausted: $in.outcome == Driver.Outcome.Exhausted,
+                source: $in.source
+            }}
+        />
+
+        <Return value={$ctx.round} />
+    </If>
+
+    <If on={$in.outcome == Driver.Outcome.Grew}>
         <Call
             module="round"
             in={{
@@ -13,21 +26,18 @@
                 source: $in.source
             }}
         />
-    </Task>
+
+        <Return value={$ctx.round} />
+    </If>
 
     <Call
         module="round"
         in={{
-            kind: Effect.Kind.Demand,
-            exhausted: $ctx.task.settle == Driver.Outcome.Exhausted,
+            kind: Effect.Kind.Plan,
+            exhausted: false,
             source: $in.source
         }}
     />
 
-    <Return
-        value={{
-            source: $in.source,
-            running: $ctx.round == Driver.Outcome.Grew
-        }}
-    />
+    <Return value={$ctx.round} />
 </Module>

@@ -1,100 +1,47 @@
 <Module>
-    <Type from="model" as="Call" />
+    <Type from="iteration_model" as="Call" />
 
-    <Args in={Call.IterationSource} out={Call.IterationResult} />
+    <Args in={Call.IterationRequest} out={Call.IterationOutcome} />
 
-    <Store from="argument" as="argument" />
-
-    <Call fn="iteration_call" in={$in} />
-
-    <Call
-        fn="index.lowerExpression"
-        in={[
-            $in.frame,
-            $ctx.iteration_call.operand,
-            false,
-            null,
-            null,
-            null
-        ]}
-    />
-
-    <Call
-        fn="../../aggregate/execute/publish_operand"
-        in={{
-            frame: $in.frame,
-            writer: $in.writer,
-            value: $ctx.lowerExpression
-        }}
-    />
-
-    <Call
-        module="../../iteration/borrow/emit/execute"
-        in={{
-            writer: $in.writer,
-            frame: $in.frame,
-            value: $ctx.publish_operand.root,
-            source: {
-                ...$in.borrow,
-                root: $ctx.iteration_call.operand_type
-            }
-        }}
-    />
-
-    <Call
-        fn="set_argument"
-        in={[
-            $ctx.iteration_call.operand,
-            $ctx.publish_operand,
-            $ctx.execute
-        ]}
-        setter={[$store.argument.binding]}
-    />
-
-    <If on={$in.value_call}>
-        <Call
-            fn="index.lowerTerm"
-            in={[
-                $in.frame,
-                $in.call_id,
-                Call.LowerTerm.ValueCall
-            ]}
-        />
-
+    <If on={$in.resolved != null}>
         <Call
             module="convert"
             in={{
-                request: $ctx.iteration_call,
-                value: $ctx.lowerTerm,
-                argument: $ctx.publish_operand.span,
-                borrowed: $ctx.execute
+                request: $in.resolved.prepared.iteration,
+                value: $in.resolved.result,
+                argument: $in.resolved.prepared.argument,
+                borrowed: $in.resolved.prepared.borrowed
             }}
         />
 
-        <Return value={$ctx.convert} />
+        <Return
+            value={{
+                result: $ctx.convert
+            }}
+        />
     </If>
 
-    <Call
-        fn="index.lowerRegular"
-        in={[
-            $in.frame,
-            $in.call_id,
-            false,
-            null,
-            Call.ExpressionAccess.Regular,
-            null
-        ]}
-    />
+    <Call fn="iteration_call" in={$in.source} />
 
-    <Call
-        module="convert"
-        in={{
-            request: $ctx.iteration_call,
-            value: $ctx.lowerRegular,
-            argument: $ctx.publish_operand.span,
-            borrowed: $ctx.execute
+    <If on={$in.operand_value != null}>
+        <Call
+            module="prepare_iteration"
+            in={{
+                iteration: $ctx.iteration_call,
+                operand_value: $in.operand_value
+            }}
+        />
+
+        <Return
+            value={{
+                prepared: $ctx.prepare_iteration
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            operand: $ctx.iteration_call.operand
         }}
     />
-
-    <Return value={$ctx.convert} />
 </Module>

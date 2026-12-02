@@ -1,8 +1,7 @@
 import type { AstWriter } from "ast_rows"
 import type { Expressions } from "core/expression_table/model"
 import type { Lowering } from "lowering_host"
-import type { Input as IterationInput } from "../../../expressions/evaluate/iteration"
-import type { Output as Built } from "../model"
+import type { Binding, Input as Prepared, Output as Built } from "../model"
 
 export type Operands = Expressions.Pick(
     "kinds",
@@ -17,13 +16,6 @@ export type Operands = Expressions.Pick(
     "collection_first"
 )
 
-export { Route } from "../../evaluation/model"
-
-export type Evaluation = IterationInput & {
-    mutation: Operands,
-    store_backed: bool[]
-}
-
 export type Input = {
     lower: Lowering,
     writer: AstWriter,
@@ -36,4 +28,30 @@ export type Publication = {
     lower: Lowering,
     writer: AstWriter,
     built: Built
+}
+
+export type Cursor = {
+    source: Input,
+    target?: Binding,
+    index?: Binding
+}
+
+export type Progress = {
+    cursor: Cursor,
+    value?: u32
+}
+
+export type Request = {
+    cursor: Cursor,
+    child: u32
+}
+
+export type Plan = {
+    request?: Request,
+    ready?: Prepared
+}
+
+export type Result = {
+    request?: Request,
+    expression?: u32
 }

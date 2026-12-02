@@ -1,0 +1,37 @@
+import type { File } from "../../assembly/model"
+import type { Catalog } from "../model"
+import type { Source } from "../source/model"
+
+export type Selection = {
+    used: bool[],
+    whole: bool
+}
+
+export type Scope = {
+    abi: Selection,
+    signatures: Selection
+}
+
+export type Sources = {
+    abi: Source,
+    signatures: Source
+}
+
+export type Partitions = {
+    catalog: Catalog,
+    signatures: Source,
+    sources: string[][],
+    files: File[],
+    row: u64,
+    valid: bool
+}
+
+export type Input = {
+    catalog: Catalog,
+    signatures: string,
+    files: File[],
+    functions: File[],
+    partitions: u32
+}
+
+export type Output = File[]?

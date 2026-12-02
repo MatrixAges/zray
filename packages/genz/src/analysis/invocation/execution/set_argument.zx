@@ -1,17 +1,19 @@
 import type { WithSpan } from "../../../ast/statements/published"
 import type { Output as Binding } from "../../aggregate/execute/publish_operand"
+import type { Iteration, Prepared } from "./iteration_model"
 
-export type Input = [u32, Binding, WithSpan?]
+export type Input = [Iteration, Binding, WithSpan?]
 
-export type Output = void
+export type Output = Prepared
 
-export default function (in: Input, {
-    $store
-}): Output {
-    const [operand, binding, borrowed] = in
+export default function (in: Input): Output {
+    const [iteration, binding, borrowed] = in
 
-    $store.argument.binding = {
-        operand,
+    return {
+        iteration,
+        argument: binding.span,
+        borrowed,
+        operand: iteration.operand,
         value: borrowed == null ? binding.root : borrowed.root
     }
 }

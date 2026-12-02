@@ -1,0 +1,36 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expression } from "../../expressions/evaluate/requests"
+import type { Input as Statement } from "./model"
+
+export type Input = Statement.Pick("context") & {
+    source?: u32
+}
+
+export type Output = Expression?
+
+export default function (in: Input): Output {
+    const { context, source } = in
+
+    if (source == null) {
+        return null
+    }
+
+    const row = integers.widen(source)
+    const kind = context.expressions.kinds[row]
+    const operand = integers.widen(context.expressions.payloads[row])
+
+    if (
+        kind == ExpressionKind.Reference &&
+            context.expressions.references[operand] == 0
+    ) {
+        return null
+    }
+
+    return {
+        id: source,
+        layout: true,
+        thread_return: kind == ExpressionKind.Object
+    }
+}

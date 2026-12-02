@@ -1,131 +1,98 @@
 <Module>
-    <Type from="../../expressions/aggregate/execute/object/model" as="Object" />
+    <Type from="request" as="Update" />
 
-    <Args in={Object.Source} out={u32} />
+    <Args in={Update.Input} out={Update.Output} />
 
-    <Store from="context" as="context" />
+    <If on={$in.receipt != null && $in.receipt.work.update != null}>
+        <Call
+            module="resume_update"
+            in={{
+                cursor: $in.receipt.work.update.work.cursor,
+                value: $in.receipt.value
+            }}
+        />
+
+        <Call
+            module="update_result"
+            in={{
+                ...$in.receipt.work.update.pick([
+                    "source",
+                    "observed"
+                ]),
+                step: $ctx.resume_update
+            }}
+        />
+
+        <Return value={$ctx.update_result} />
+    </If>
+
+    <If on={$in.receipt != null && $in.receipt.work.fields != null}>
+        <Call
+            fn="../../expressions/aggregate/execute/object/fields"
+            in={{
+                source: $in.receipt.work.fields.field_source,
+                prior: $in.receipt.work.fields.fields,
+                value: $in.receipt.value
+            }}
+        />
+
+        <Call
+            module="object_fields"
+            in={{
+                ...$in.receipt.work.fields,
+                fields: $ctx.fields
+            }}
+        />
+
+        <Return value={$ctx.object_fields} />
+    </If>
+
+    <If on={$in.observed != null}>
+        <Call
+            module="resume"
+            in={{
+                source: $in.source,
+                observed: $in.observed,
+                environment: $in.environment
+            }}
+        />
+
+        <Return value={$ctx.resume} />
+    </If>
 
     <Call
         module="../../aggregate/operands/evaluate"
         in={{
-            frame: $in.frame,
-            writer: $in.writer,
-            operands: $in.evaluation,
-            buffered: false,
-            observe: true
+            source: {
+                frame: $in.source.frame,
+                writer: $in.source.writer,
+                operands: $in.source.evaluation,
+                buffered: false,
+                observe: true
+            },
+            progress: $in.operands
         }}
     />
 
-    <Call
-        fn="../../expressions/aggregate/execute/object/operands"
-        in={{
-            writer: $in.writer,
-            evaluated: $ctx.evaluate
-        }}
-    />
-
-    <Call fn="capture" in={{}} setter={[$store.context.facts]} />
-
-    <Call
-        fn="match_input"
-        in={{
-            environment: $store.context.facts.matching,
-            id: $in.id
-        }}
-    />
-
-    <If on={$ctx.match_input != null}>
+    <If on={$ctx.evaluate.complete != null}>
         <Call
-            fn="object_input"
-            in={[
-                $in,
-                $ctx.match_input
-            ]}
-        />
-
-        <Call module="../match/candidate" in={$ctx.match_input} />
-
-        <If on={$ctx.candidate != null}>
-            <Call
-                fn="in_place_candidate"
-                in={{
-                    enabled: $in.thread_return,
-                    expressions: $ctx.match_input.expressions,
-                    reference: $ctx.candidate.reference
-                }}
-            />
-
-            <Call
-                module="update"
-                in={{
-                    ...$ctx.object_input.pick([
-                        "frame",
-                        "writer",
-                        "fields",
-                        "field_indices",
-                        "field_names",
-                        "selected",
-                        "expression_types"
-                    ]),
-                    change: $ctx.candidate,
-                    types: $ctx.match_input.types,
-                    in_place: $ctx.in_place_candidate
-                }}
-            />
-
-            <Task name="updated_object" out={$ctx.object}>
-                <Call
-                    fn="../../expressions/aggregate/execute/object"
-                    in={{
-                        ...$ctx.object_input,
-                        observed: $ctx.operands,
-                        updated: $ctx.update.conversion
-                    }}
-                />
-            </Task>
-
-            <If on={$in.thread_return && !$ctx.update.in_place}>
-                <Call
-                    fn="assign_thread_return"
-                    in={{
-                        frame: $in.frame,
-                        writer: $in.writer,
-                        value: $ctx.task.updated_object
-                    }}
-                />
-
-                <Return value={$ctx.assign_thread_return} />
-            </If>
-
-            <Return value={$ctx.task.updated_object} />
-        </If>
-
-        <Call
-            fn="../../expressions/aggregate/execute/object"
+            fn="../../expressions/aggregate/execute/object/operands"
             in={{
-                ...$ctx.object_input,
-                observed: $ctx.operands,
-                updated: null
+                writer: $in.source.writer,
+                evaluated: $ctx.evaluate.complete
             }}
         />
 
-        <If on={$in.thread_return}>
-            <Call
-                fn="assign_thread_return"
-                in={{
-                    frame: $in.frame,
-                    writer: $in.writer,
-                    value: $ctx.object
-                }}
-            />
-
-            <Return value={$ctx.assign_thread_return} />
-        </If>
-
-        <Return value={$ctx.object} />
+        <Return
+            value={{
+                observed: $ctx.operands
+            }}
+        />
     </If>
 
-    <Call fn="../../expressions/require_row" in={null} />
-
-    <Return value={$ctx.require_row} />
+    <Return
+        value={{
+            operands: $ctx.evaluate
+        }}
+    />
 </Module>

@@ -1,4 +1,6 @@
 import type { StateConversion } from "ast_rows"
+import type { State as History } from "../../../transfer/history/model"
+import type { Applied } from "../../apply/model"
 import type { Output as Plan } from "../model"
 import type { Input as Request } from "./model"
 
@@ -10,4 +12,12 @@ export { default as emitUnit } from "../../../../collections/workflow/emit_unit"
 
 export type Input = [Request, Plan]
 
-export type Output = StateConversion
+export type Output = {
+    value: StateConversion,
+    history: History
+}
+
+export type Prepare = {
+    source: Input,
+    projection?: Applied
+}

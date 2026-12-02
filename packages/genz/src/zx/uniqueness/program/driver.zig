@@ -9,16 +9,18 @@ const Storage = @import("../summaries.zig").Storage;
 const Context = @import("../root.zig").Context;
 const Result = Analysis.Result;
 const program = @import("generated_uniqueness_program");
-const Store = std.meta.Child(@FieldType(program.zx_pending, "store_0"));
-const Exchange = std.meta.Child(Store);
-const Request = std.meta.Child(std.meta.Child(@FieldType(Exchange, "request")));
+const ProgramRun = std.meta.Child(program.Input);
+const ProgramInput = std.meta.Child(@FieldType(ProgramRun, "source"));
+const Progress = std.meta.Child(@typeInfo(@FieldType(ProgramRun, "progress")).optional.child);
+const Pending = std.meta.Child(@FieldType(Progress, "pending"));
+const Request = std.meta.Child(@FieldType(Pending, "request"));
+const Reply = std.meta.Child(@FieldType(Progress, "reply"));
 pub const RoundKind = std.meta.Child(@FieldType(Request, "kind"));
-const Cursor = std.meta.Child(@FieldType(Exchange, "cursor"));
-const Feedback = std.meta.Child(std.meta.Child(@FieldType(Exchange, "feedback")));
-const Replacements = std.meta.Child(@FieldType(Exchange, "replacements"));
-const ProgramInput = std.meta.Child(program.Input);
+const Cursor = std.meta.Child(@FieldType(Reply, "cursor"));
+const Feedback = std.meta.Child(std.meta.Child(@FieldType(Reply, "feedback")));
+const Replacements = std.meta.Child(@FieldType(Reply, "replacements"));
 const Dispatch = std.meta.Child(@FieldType(ProgramInput, "dispatch"));
-const Buffers = std.meta.Child(@FieldType(Exchange, "queue"));
+const Buffers = std.meta.Child(@FieldType(Reply, "queue"));
 const Error = std.mem.Allocator.Error;
 const Self = @This();
 
@@ -90,24 +92,17 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
         defer for (&step_arenas) |*arena| arena.deinit();
 
         var scope: zx.memory.ArenaScope = .{ .active = temporary };
+        var host: Host = .{ .frame = &frame, .temporary = temporary, .scope = &scope, .step_arenas = &step_arenas };
+        var request: ProgramRun = .{ .source = &input, .progress = null };
+        var outcome = try stepProgram(scope.allocator(), &request);
 
-        var store: Store = &.{
-            .request = null,
-            .workers = 0,
-            .queue = &.{ .queued = &.{}, .slots = &.{} },
-            .following = false,
-            .feedback = null,
-            .cursor = &.{ .body = 0, .visit = 0, .phase = .Start },
-            .replacements = &.{ .visits = &.{}, .rows = &.{} },
-            .recovered = null,
-        };
+        while (outcome.pending) |pending| {
+            const reply = try host.respond(pending.request);
+            request.progress = &.{ .pending = pending, .reply = &reply };
+            outcome = try stepProgram(scope.allocator(), &request);
+        }
 
-        var host: Host = .{ .frame = &frame, .temporary = temporary, .scope = &scope, .step_arenas = &step_arenas, .store_0 = &store };
-
-        break :execute program.executeIn(scope.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        };
+        break :execute outcome.commit.?;
     };
 
     ctx.release();
@@ -117,21 +112,32 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
     return frame.result;
 }
 
+fn stepProgram(allocator: std.mem.Allocator, input: program.Input) Error!program.Output {
+    return program.executeIn(allocator, input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+        else => unreachable,
+    };
+}
+
 const Host = struct {
     frame: *Self,
     temporary: std.mem.Allocator,
     scope: *zx.memory.ArenaScope,
     step_arenas: *[2]std.heap.ArenaAllocator,
     step_slot: u1 = 0,
-    store_0: *Store,
-    pub fn commit(host: *Host, pending: anytype) Error!void {
-        const exchange = pending.store_0 orelse return;
-        const effect = exchange.request.?;
+    fn respond(host: *Host, effect: *const Request) Error!Reply {
         const frame = host.frame;
         const ctx = frame.ctx;
-        var reply_memory = host.temporary;
-        var next = exchange.*;
-        host.store_0.* = exchange;
+
+        var next: Reply = .{
+            .workers = 0,
+            .queue = &.{ .queued = &.{}, .slots = &.{} },
+            .following = false,
+            .feedback = null,
+            .cursor = &.{ .body = 0, .visit = 0, .phase = .Start },
+            .replacements = &.{ .visits = &.{}, .rows = &.{} },
+            .recovered = null,
+        };
 
         switch (effect.step) {
             .OpenRounds => {
@@ -147,7 +153,7 @@ const Host = struct {
                     .queue = .{ .queued = try memory.alloc(u8, count), .slots = try memory.alloc(u64, count) },
                 };
 
-                return;
+                return next;
             },
             .BeginRound => {
                 frame.active = .{ .round = .{ .arena = .init(std.heap.page_allocator) } };
@@ -173,7 +179,7 @@ const Host = struct {
                     inline else => |kind| try Analysis.Work.Dispatch.publish(Round.memoKind(kind), effect.dispatch.?, &round.columns, rounds.queue, &rounds.ahead, ctx.memo),
                 }
 
-                const body = effect.body orelse return;
+                const body = effect.body orelse return next;
                 const visit = try round.visit(ctx, effect.kind.?, @intCast(body));
 
                 if (rounds.ahead.pool.keptBytes() >= 8 << 20) rounds.ahead.finish();
@@ -182,8 +188,7 @@ const Host = struct {
                 _ = host.step_arenas[host.step_slot].reset(.{ .retain_with_limit = 64 << 10 });
                 host.scope.active = host.step_arenas[host.step_slot].allocator();
                 // Dispatch consumes the receipt before another visit resets the arena.
-                reply_memory = round.arena.allocator();
-                const feedback = try reply_memory.create(Feedback);
+                const feedback = try round.arena.allocator().create(Feedback);
 
                 feedback.* = .{
                     .body = visit.body,
@@ -204,7 +209,7 @@ const Host = struct {
                 host.scope.active = host.temporary;
                 _ = host.step_arenas[host.step_slot ^ 1].reset(.free_all);
 
-                return;
+                return next;
             },
             .ScanReplay, .RecoverVisit, .PublishReplay => {
                 switch (effect.step) {
@@ -239,17 +244,14 @@ const Host = struct {
 
                         frame.close();
 
-                        return;
+                        return next;
                     },
                     else => unreachable,
                 }
             },
         }
 
-        const saved = try reply_memory.create(Exchange);
-
-        saved.* = next;
-        host.store_0.* = saved;
+        return next;
     }
 };
 

@@ -1,12 +1,12 @@
 const publication = @import("../construction/publication.zig");
 const std = @import("std");
-const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const entry = @import("generated_execute_transform");
-const Input = std.meta.Child(entry.Input);
+const Request = std.meta.Child(entry.Input);
+const Input = std.meta.Child(@FieldType(Request, "source"));
 const Ast = std.meta.Child(@FieldType(Input, "ast"));
 const Elements = std.meta.Child(@FieldType(Ast, "elements"));
 const Conversion = @import("../state_value/conversion.zig").Emission;
@@ -17,58 +17,6 @@ const Index = std.meta.Child(@FieldType(Input, "index"));
 const RenewalSource = std.meta.Child(std.meta.Child(@FieldType(Input, "renewal_source")));
 const RenewalWorkspace = @import("../growth.zig").RenewalWorkspace;
 const Error = Lower.Error;
-const ComparatorSlot = comparatorSlot();
-const Comparator = std.meta.Child(@FieldType(entry.zx_pending, ComparatorSlot));
-
-fn comparatorSlot() []const u8 {
-    inline for (@typeInfo(entry.zx_pending).@"struct".field_names) |slot| {
-        const State = std.meta.Child(std.meta.Child(@FieldType(entry.zx_pending, slot)));
-
-        if (@hasField(State, "subject")) return slot;
-    }
-
-    unreachable;
-}
-
-const Effects = struct {
-    lowering: *Lower,
-    comparator: *std.meta.Child(Comparator),
-    store_0: if (std.mem.eql(u8, ComparatorSlot, "store_0")) *Comparator else void = undefined,
-    store_1: if (std.mem.eql(u8, ComparatorSlot, "store_1")) *Comparator else void = undefined,
-    store_2: if (std.mem.eql(u8, ComparatorSlot, "store_2")) *Comparator else void = undefined,
-    store_3: if (std.mem.eql(u8, ComparatorSlot, "store_3")) *Comparator else void = undefined,
-    store_4: if (std.mem.eql(u8, ComparatorSlot, "store_4")) *Comparator else void = undefined,
-    store_5: if (std.mem.eql(u8, ComparatorSlot, "store_5")) *Comparator else void = undefined,
-    pub fn commit(self: *@This(), pending: anytype) Error!void {
-        inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |slot| {
-            if (@field(pending, slot)) |next| {
-                const Change = std.meta.Child(@TypeOf(next));
-
-                if (comptime std.mem.eql(u8, slot, ComparatorSlot)) {
-                    const result = try @import("../tasks/worker.zig").lowerComparator(self.lowering, next.subject, next.child, next.errors);
-                    self.comparator.* = next.*;
-                    self.comparator.declaration = result.declaration;
-                    self.comparator.io = result.io;
-                    self.comparator.process = result.process;
-
-                    @field(self, slot).* = self.comparator;
-                } else if (comptime @hasField(Change, "append")) {
-                    try publication.commitFragment(self.lowering, next);
-                } else if (comptime @hasField(Change, "allocation")) {
-                    self.lowering.recordEffects(next);
-                } else if (comptime @hasField(Change, "symbol")) {
-                    self.lowering.used[next.symbol] = true;
-                } else {
-                    self.lowering.state_symbols.current().* = .{
-                        .count = next.count,
-                        .keys = .{ .items = next.keys, .storage = .plain },
-                        .buckets = .{ .items = next.buckets, .storage = .plain },
-                    };
-                }
-            }
-        }
-    }
-};
 
 const Context = struct {
     lowering: *Lower,
@@ -106,7 +54,7 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
 
     var types: std.meta.Child(@FieldType(Elements, "types")) = undefined;
     const elements = @import("../state_value/element_emission.zig").borrowSource(Elements, self, &types);
-    const ast_writer = AstWriterStorage.init(self);
+    const ast_writer = publication.Writer.init(self);
     const writer = ast_writer.bind();
     var conversion_types: Conversion.Types = undefined;
     var conversion_tables: Conversion.Tables = undefined;
@@ -161,16 +109,43 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
         .renewal_source = renewal_source,
     };
 
-    var receipt: std.meta.Child(Comparator) = .{ .subject = 0, .child = 0, .errors = null, .declaration = 0, .io = false, .process = false };
-    var observed: Comparator = &receipt;
-    var effects: Effects = .{ .lowering = self, .comparator = &receipt };
+    var request: Request = .{ .source = &input, .scope = null, .collection = null, .sorting = null, .receipt = null };
+    var value = try step(temporary, &request);
 
-    @field(effects, ComparatorSlot) = &observed;
+    if (value.comparator) |prepared| {
+        const result = try @import("../tasks/worker.zig").lowerComparator(self, prepared.source.id, prepared.child, prepared.source.errors);
 
-    const value = entry.executeIn(temporary, &input, &effects) catch |err| return switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-        else => unreachable,
-    };
+        request.sorting = &.{
+            .source = prepared.source,
+            .name = prepared.name,
+            .child = prepared.child,
+            .comparator = &.{ .declaration = result.declaration, .io = result.io, .process = result.process },
+        };
 
-    return @fromBackingInt(value.?);
+        value = try step(temporary, &request);
+    } else if (value.members) |members| {
+        current.* = .{
+            .count = members.count,
+            .keys = .{ .items = members.keys, .storage = .plain },
+            .buckets = .{ .items = members.buckets, .storage = .plain },
+        };
+
+        request.scope = value.scope;
+        value = try step(temporary, &request);
+    }
+
+    value = try @import("../expressions/exchange.zig").run(entry, self, temporary, &request, value);
+    request.receipt = null;
+
+    if (value.collection) |collection| {
+        self.used[collection.source.element_symbol] = true;
+        request.collection = collection;
+        value = try step(temporary, &request);
+    }
+
+    return @fromBackingInt(value.root.?);
+}
+
+fn step(temporary: std.mem.Allocator, request: *const Request) Error!entry.Output {
+    return entry.executeIn(temporary, request) catch |err| return publication.failure(err);
 }

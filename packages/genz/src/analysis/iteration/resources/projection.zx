@@ -1,86 +1,83 @@
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
+import { materializeType, StoredType } from "lowering_host"
 
-import effects from "../../../ast/rows/effects"
-import readAstOrigin from "../../../ast/rows/origin"
-import publishAstRows from "../../../ast/rows/publish"
 import lowerType from "../../types/type_expression"
+import record from "./projection_row"
+
+import type { Cursor } from "./projection_model"
+
+export type { Cursor, Resources, Values } from "./projection_model"
+
 import { Requirement } from "../projection/model"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
-import type { Plan } from "../projection/model"
-
-export type Resources = {
-    frame: Lowering,
-    writer: AstWriter,
-    history_count: u64
+export type Input = {
+    cursor: Cursor,
+    value?: u32
 }
 
-export type Input = [Resources, Plan]
-
 export type Output = {
-    prepared: u32[],
-    serials: u64[],
-    history_count: u64[]
+    cursor: Cursor,
+    child?: u32
 }
 
 export default function (in: Input): Output {
-    const [resources, plan] = in
-    const { frame, writer, history_count } = resources
+    const cursor = match {
+        in.value != null => record([
+            in.cursor,
+            in.value
+        ]),
+        _ => in.cursor
+    }
 
-    const empty_u32: u32[] = []
-    const empty_u64: u64[] = []
+    const { resources, plan } = cursor
+    const { frame } = resources
 
-    return loop({
-        row: 0,
-        prepared: empty_u32,
-        serials: empty_u64,
-        history_count: empty_u64
+    if (!plan.valid) {
+        return {
+            cursor
+        }
+    }
+
+    const ready = loop({
+        cursor,
+        running: true
     }, {
-        while: state => state.row < plan.operations.length,
+        while: state => state.running && state.cursor.row < plan.operations.length,
         next: state => {
-            const id = plan.values[state.row]
-            const value = match plan.requirements[state.row] {
-                Requirement.None => 0,
-                Requirement.Expression =>
-                    host.lowerExpression(frame, id, false, null, null, null),
-                Requirement.IterationType =>
-                    host.materializeType(
+            const { row } = state.cursor
+            const requirement = plan.requirements[row]
+
+            if (requirement == Requirement.Expression) {
+                state.running = false
+            } else {
+                const id = plan.values[row]
+
+                const value = match requirement {
+                    Requirement.None => 0,
+                    Requirement.IterationType =>
+                        materializeType(frame, id, StoredType.IterationType),
+                    _ => lowerType([
                         frame,
                         id,
-                        StoredType.IterationType
-                    ),
-                _ =>
-                    lowerType([
-                        frame,
-                        id,
-                        false
-                    ]),
-            }
-
-            const origin = readAstOrigin(writer)
-            const next_serial = origin.serial + plan.fresh[state.row]
-
-            const published_effects = publishAstRows([
-                writer,
-                {
-                    effects: effects([
-                        next_serial,
                         false
                     ])
                 }
-            ])
 
-            state.prepared = state.prepared.push(value)[0]
-            state.serials = state.serials.push(origin.serial)[0]
-            state.history_count = state.history_count.push(history_count)[0]
-            state.row += 1
+                state.cursor = record([
+                    state.cursor,
+                    value
+                ])
+            }
         },
-        return: state => ({
-            prepared: state.prepared,
-            serials: state.serials,
-            history_count: state.history_count
-        })
+        return: state => state.cursor
     })
+
+    const child: u32? = match {
+        ready.row < plan.operations.length => plan.values[ready.row],
+        _ => null
+    }
+
+    return {
+        cursor: ready,
+        child
+    }
 }

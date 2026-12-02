@@ -1,25 +1,95 @@
 <Module>
-    <Type from="model" as="Transform" />
+    <Type from="run_model" as="Run" />
 
-    <Args in={Transform.Input} out={Transform.Output} />
+    <Args in={Run.Request} out={Run.Outcome} />
 
-    <Store from="effects" as="effects" />
+    <If on={$in.receipt != null}>
+        <If on={$in.receipt.work.scalar != null}>
+            <Call
+                module="scalar_resume"
+                in={{
+                    cursor: $in.receipt.work.scalar,
+                    value: $in.receipt.value
+                }}
+            />
+
+            <Return value={$ctx.scalar_resume} />
+        </If>
+
+        <If on={$in.receipt.work.simd != null}>
+            <Call
+                module="../../simd/execute/resume"
+                in={{
+                    work: $in.receipt.work.simd,
+                    value: $in.receipt.value
+                }}
+            />
+
+            <Call fn="simd_result" />
+
+            <Return value={$ctx.simd_result} />
+        </If>
+
+        <If on={$in.receipt.work.sort != null}>
+            <Call
+                module="../../sorting/execute/resume"
+                in={{
+                    progress: $in.receipt.work.sort,
+                    value: $in.receipt.value
+                }}
+            />
+
+            <Call fn="sort_result" />
+
+            <Return value={$ctx.sort_result} />
+        </If>
+    </If>
+
+    <If on={$in.sorting != null}>
+        <Call module="../../sorting/execute/run" in={$in.sorting} />
+
+        <Call fn="sort_result" />
+
+        <Return value={$ctx.sort_result} />
+    </If>
+
+    <If on={$in.collection != null}>
+        <Call module="finish_collect" in={$in.collection} />
+
+        <Return
+            value={{
+                root: $ctx.finish_collect
+            }}
+        />
+    </If>
+
+    <If on={$in.scope != null}>
+        <Call
+            module="scoped"
+            in={{
+                source: $in.source,
+                scope: $in.scope
+            }}
+        />
+
+        <Return value={$ctx.scoped} />
+    </If>
 
     <Call
         fn="type_ids"
         in={{
-            types: $in.expressions.types,
-            source: $in.target,
-            result: $in.id
+            types: $in.source.expressions.types,
+            source: $in.source.target,
+            result: $in.source.id
         }}
     />
 
-    <If on={$in.sort != null}>
+    <If on={$in.source.sort != null}>
         <Call
             fn="inputs/sort_errors"
             in={[
-                $in,
-                $in.sort
+                $in.source,
+                $in.source.sort
             ]}
         />
 
@@ -28,7 +98,7 @@
         <Call
             fn="list_selection"
             in={[
-                $in.ast.elements,
+                $in.source.ast.elements,
                 $ctx.type_ids.source
             ]}
         />
@@ -38,22 +108,26 @@
         <Call
             fn="inputs/sort"
             in={[
-                $in,
-                $in.sort,
+                $in.source,
+                $in.source.sort,
                 $ctx.type_ids.source,
                 $ctx.selected,
                 $ctx.query
             ]}
         />
 
-        <Call module="../../sorting/execute/run" />
+        <Call module="../../sorting/execute/prepare" />
 
-        <Return value={$ctx.run} />
+        <Return
+            value={{
+                comparator: $ctx.prepare
+            }}
+        />
     </If>
 
     <Call
         fn="symbols"
-        in={$in.pick([
+        in={$in.source.pick([
             "kind",
             "initial",
             "parameters",
@@ -65,143 +139,21 @@
     <Call
         fn="inputs/local_parameters"
         in={[
-            $in,
+            $in.source,
             $ctx.type_ids.source
         ]}
     />
 
     <Call module="../../state/locals/parameters" />
 
-    <Call fn="set_members" setter={[$store.effects.members]} />
-
-    <If
-        on={$in.kind == Transform.TransformKind.Every ||
-            $in.kind == Transform.TransformKind.Some}
-    >
-        <Call
-            module="predicate"
-            in={{
-                ...$in.pick([
-                    "ast",
-                    "kind",
-                    "target",
-                    "body_expr",
-                    "initial"
-                ]),
-                ...$ctx.symbols.pick([
-                    "element_symbol",
-                    "context_used",
-                    "context_name",
-                    "context_type"
-                ]),
-                source_type: $ctx.type_ids.source
-            }}
-        />
-
-        <Return value={$ctx.predicate} />
-    </If>
-
-    <Call
-        fn="list_selection"
-        in={[
-            $in.ast.elements,
-            $ctx.type_ids.result
-        ]}
-    />
-
-    <Call
-        fn="inputs/simd"
-        in={[
-            $in,
-            $ctx.type_ids.result,
-            $ctx.list_selection
-        ]}
-    />
-
-    <Call module="../../simd/execute/scoped" />
-
-    <If on={$ctx.scoped != null}>
-        <Return value={$ctx.scoped} />
-    </If>
-
-    <Call
-        fn="bind_source"
-        in={{
-            ast: $in.ast,
-            target: $in.target,
-            source_type: $ctx.type_ids.source
-        }}
-    />
-
-    <Call
-        fn="index.lowerType"
-        in={[
-            $in.ast.lower,
-            $ctx.type_ids.result,
-            false
-        ]}
-    />
-
-    <Call
-        fn="index.lowerExpression"
-        in={[
-            $in.ast.lower,
-            $in.body_expr,
-            false,
-            null,
-            null,
-            null
-        ]}
-    />
-
-    <If on={$in.kind == Transform.TransformKind.Reduce}>
-        <Call
-            module="reduce"
-            in={{
-                ...$in.pick([
-                    "ast",
-                    "id",
-                    "renewal_source",
-                    "initial",
-                    "inline_lists",
-                    "may_grow",
-                    "shared"
-                ]),
-                ...$ctx.symbols.pick([
-                    "element_symbol",
-                    "accumulator"
-                ]),
+    <Return
+        value={{
+            members: $ctx.parameters,
+            scope: {
                 source_type: $ctx.type_ids.source,
                 result_type: $ctx.type_ids.result,
-                state_active: $in.ast.elements.active,
-                source: $ctx.bind_source,
-                callback: $ctx.lowerExpression,
-                layout: $ctx.lowerType
-            }}
-        />
-
-        <Return value={$ctx.reduce} />
-    </If>
-
-    <Call fn="../../state/list/selected" in={$ctx.list_selection} />
-
-    <Call
-        module="collect"
-        in={{
-            ...$in.pick([
-                "ast",
-                "kind",
-                "initial",
-                "scratch"
-            ]),
-            ...$ctx.symbols.omit(["accumulator"]),
-            source_type: $ctx.type_ids.source,
-            result_type: $ctx.type_ids.result,
-            result_selected: $ctx.selected,
-            source: $ctx.bind_source,
-            callback: $ctx.lowerExpression
+                symbols: $ctx.symbols
+            }
         }}
     />
-
-    <Return value={$ctx.collect} />
 </Module>

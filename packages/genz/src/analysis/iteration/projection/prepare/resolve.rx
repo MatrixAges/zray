@@ -1,33 +1,46 @@
 <Module>
     <Type from="model" as="Preparation" />
 
-    <Args in={Preparation.Input} out={Preparation.Output} />
+    <Args in={Preparation.Advance} out={Preparation.Result} />
 
-    <Call module="../plan" in={$in.source} />
+    <Call
+        fn="../../resources/projection"
+        in={{
+            cursor: $in.progress.cursor,
+            value: $in.value
+        }}
+    />
 
-    <If on={!$ctx.plan.valid || $ctx.plan.operations.length == 0}>
+    <If on={$ctx.projection.child != null}>
         <Return
             value={{
-                plan: $ctx.plan,
-                prepared: [],
-                serials: [],
-                history_count: []
+                progress: {
+                    project: $in.progress.project,
+                    cursor: $ctx.projection.cursor
+                },
+                child: $ctx.projection.child
             }}
         />
     </If>
 
     <Call
-        fn="../../resources/projection"
-        in={[
-            $in.resources,
-            $ctx.plan
-        ]}
+        module="../emit/execute"
+        in={{
+            ...$in.progress.project.pick([
+                "history",
+                "value"
+            ]),
+            writer: $in.progress.project.resources.writer,
+            prepared: $ctx.projection.cursor.omit([
+                "resources",
+                "row"
+            ])
+        }}
     />
 
     <Return
         value={{
-            plan: $ctx.plan,
-            ...$ctx.projection
+            root: $ctx.execute
         }}
     />
 </Module>

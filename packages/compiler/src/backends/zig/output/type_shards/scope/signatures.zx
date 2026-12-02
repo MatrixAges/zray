@@ -1,0 +1,78 @@
+import text from "../render/text"
+
+import type { Source } from "../source/model"
+import type { Selection } from "./model"
+
+export type Input = {
+    source: Source,
+    selection: Selection
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { selection } = in
+    const { declarations } = in.source
+
+    const queue: u64[] = []
+
+    const seeded = loop({
+        used: selection.used,
+        root: 0,
+        queue
+    }, {
+        while: state => state.root < declarations.length,
+        next: state => {
+            const row = state.root
+            const exported = selection.whole && declarations[row].exported
+
+            if (state.used[row] || exported) {
+                state.used[row] = true
+                state.queue = state.queue.push(row)[0]
+            }
+
+            state.root += 1
+        }
+    })
+
+    const closed = loop({
+        row: 0,
+        used: seeded.used,
+        queue: seeded.queue
+    }, {
+        while: state => state.row < state.queue.length,
+        next: state => {
+            const edges = declarations[state.queue[state.row]].dependencies
+
+            const expanded = loop({
+                edge: 0,
+                used: state.used,
+                queue: state.queue
+            }, {
+                while: current => current.edge < edges.length,
+                next: current => {
+                    const target = edges[current.edge]
+
+                    if (!current.used[target]) {
+                        current.used[target] = true
+                        current.queue = current.queue.push(target)[0]
+                    }
+
+                    current.edge += 1
+                }
+            })
+
+            state.used = expanded.used
+            state.queue = expanded.queue
+            state.row += 1
+        }
+    })
+
+    const rows = closed.queue.sort()[0]
+    const chunks = rows.map(row => declarations[row].source)[0]
+
+    return text([
+        [],
+        chunks
+    ])
+}

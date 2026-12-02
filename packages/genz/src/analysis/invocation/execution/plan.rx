@@ -36,22 +36,6 @@
             <Call fn="argument_mode" in={$ctx.select.regular.argument} />
 
             <Call
-                fn="tuple"
-                in={{
-                    ...$in.pick([
-                        "tuple_expressions",
-                        "selected",
-                        "unboxed"
-                    ]),
-                    ...$ctx.policy.policy.pick([
-                        "types",
-                        "active"
-                    ]),
-                    enabled: $ctx.select.regular.tuple
-                }}
-            />
-
-            <Call
                 fn="access_request"
                 in={{
                     store: $in.store,
@@ -68,6 +52,15 @@
                         "pointer"
                     ]),
                     store: $ctx.access_request
+                }}
+            />
+
+            <Call
+                fn="tuple"
+                in={{
+                    frame: $in.frame,
+                    operand_type: $ctx.policy.operand_type,
+                    enabled: $ctx.select.regular.tuple
                 }}
             />
 

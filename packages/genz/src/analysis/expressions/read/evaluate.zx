@@ -1,130 +1,104 @@
-import integers from "std:integer"
-import host from "lowering_host"
-
-import lowerType from "../../types/type_expression"
-import requireRow from "../require_row"
-import emitOptional from "./emit_optional"
-import indexInput from "./index_input"
+import anchor from "./anchor"
+import complete from "./complete"
 import list from "./list"
-import member from "./member"
 import { ReadAction } from "./model"
+import path from "./path"
+import rawProjection from "./raw_projection"
 
-import type { Input } from "./model"
-
-export type Output = u32
+import type { Operand } from "./model"
+import type { Input, Outcome as Output } from "./progress"
 
 export default function (in: Input): Output {
-    const { frame, writer, projection, members, expressions, row, action, iteration } = in
+    const { cursor, value } = in
+    const { source } = cursor
+    const { projection, operand, action } = source
 
-    const index = integers.widen(row)
-
-    const type_id = expressions.types[index]
-
-    if (action == ReadAction.Empty) {
-        const result_type = lowerType([
-            frame,
-            type_id,
-            true
-        ])
-
-        return emitOptional({
-            writer,
-            type_expr: result_type,
-            value: null
+    if (source.action == ReadAction.Empty) {
+        return complete({
+            source,
+            raw: false
         })
     }
 
-    const payload = integers.widen(expressions.payloads[index])
+    if (cursor.index_target != null && value != null) {
+        return list({
+            source,
+            value: cursor.index_target,
+            raw: cursor.raw ?? false,
+            position: value
+        })
+    }
 
-    switch (action) {
-        case ReadAction.Wrap:
-            const result_type = match {
-                iteration => lowerType([
-                    frame,
-                    type_id,
-                    true
-                ]),
-                _ => requireRow(in.result_type)
+    const projecting = action == ReadAction.Field || action == ReadAction.TupleField
+    const list_read = action == ReadAction.Index || action == ReadAction.Length
+
+    const projection_needed = projecting || list_read
+    const allow_raw = value == null && !source.iteration && projection_needed
+
+    const planned = match {
+        cursor.path != null => cursor.path.source,
+        allow_raw && projection != null => rawProjection({
+            ...source.pick([
+                "frame",
+                "writer",
+                "operand"
+            ]),
+            projection,
+            type_id: source.target_type,
+            nested: list_read
+        }),
+        _ => null
+    }
+
+    if (planned != null) {
+        const current = path({
+            source: planned,
+            cursor: cursor.path,
+            value
+        })
+
+        if (current.request != null) {
+            return {
+                work: {
+                    cursor: {
+                        ...cursor,
+                        path: current.cursor
+                    },
+                    operand: current.request
+                }
             }
+        }
 
-            const operand = expressions.some[payload]
+        return complete({
+            source,
+            value: current.root,
+            raw: true
+        })
+    }
 
-            const value = host.lowerExpression(frame, operand, false, null, null, null)
+    if (value != null) {
+        return complete({
+            source,
+            value,
+            raw: false
+        })
+    }
 
-            return emitOptional({
-                writer,
-                type_expr: result_type,
-                value
-            })
-        case ReadAction.Unwrap:
-            const operand = expressions.optional_values[payload]
+    const request: Operand = match {
+        projecting && !source.iteration && projection != null => anchor({
+            anchors: projection.anchors,
+            operand
+        }),
+        _ => {
+            id: operand,
+            layout: false
+        }
+    }
 
-            const value = host.lowerExpression(frame, operand, false, null, null, null)
-
-            return emitOptional({
-                writer,
-                type_expr: null,
-                value
-            })
-        case ReadAction.Field:
-            const operand = expressions.projection_targets[payload]
-
-            return member({
-                frame,
-                writer,
-                type_id,
-                action,
-                iteration,
-                projection,
-                members,
-                splice: in.splice,
-                expressions: expressions.pick([
-                    "kinds",
-                    "payloads",
-                    "collection_kinds"
-                ]),
-                operand,
-                target_type: expressions.types[integers.widen(operand)],
-                index: expressions.projection_indices[payload]
-            })
-        case ReadAction.TupleField:
-            const operand = expressions.projection_targets[payload]
-
-            return member({
-                frame,
-                writer,
-                type_id,
-                action,
-                iteration,
-                projection,
-                members,
-                splice: in.splice,
-                expressions: expressions.pick([
-                    "kinds",
-                    "payloads",
-                    "collection_kinds"
-                ]),
-                operand,
-                target_type: expressions.types[integers.widen(operand)],
-                index: expressions.projection_indices[payload]
-            })
-        case ReadAction.Index:
-            return list(indexInput(in.omit(["action"]))).root
-        case ReadAction.Length:
-            const operand = expressions.lengths[payload]
-
-            return list({
-                frame,
-                writer,
-                projection,
-                action,
-                iteration,
-                type_id,
-                target_type: expressions.types[integers.widen(operand)],
-                result_type: in.result_type,
-                operand,
-                detail: null
-            }).root
-        case ReadAction.Empty: return requireRow(null)
+    return {
+        work: {
+            cursor,
+            operand: request
+        }
     }
 }

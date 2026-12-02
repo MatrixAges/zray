@@ -3,8 +3,6 @@
 
     <Args in={Constants.Source} out={void} />
 
-    <Store from="../workflow/execute/emission" as="emission" />
-
     <If on={$in.rows.count != 0}>
         <Call fn="open" in={$in} />
 
@@ -42,12 +40,16 @@
         <Call fn="declaration" in={$ctx.object.root} />
 
         <Call
-            fn="../workflow/execute/publish_declarations"
-            in={{
-                rows: $ctx.declaration,
-                borrow_text: true
-            }}
-            setter={[$store.emission.operation]}
+            fn="../../../ast/rows/publish"
+            in={[
+                $in.writer,
+                {
+                    module_declarations: {
+                        rows: $ctx.declaration,
+                        borrow_text: true
+                    }
+                }
+            ]}
         />
     </If>
 </Module>

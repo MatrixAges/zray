@@ -1,15 +1,19 @@
-import type { Published, Request } from "../../prelude/model"
+import type { Output as Placement } from "../../../uniqueness/order/placement_model"
+import type { Published, Request as Prelude } from "../../prelude/model"
 import type { Output as ValueMode } from "../../value_mode/model"
+import type { Input as Body, Output } from "./model"
 
-export enum Command {
+export enum Stage {
     Prepare,
     Statements,
+    Contracts,
+    PredicateOpen,
+    PredicateClose,
     Prelude,
-    PublishPrelude,
-    OpenValue
+    PublishPrelude
 }
 
-export type PreludeState = Request.Omit(
+export type PreludeState = Prelude.Omit(
     "writer",
     "exported",
     "needs_io",
@@ -24,15 +28,53 @@ export type ValueScope = {
     reset: bool
 }
 
-export type Receipt = PreludeState & {
-    command?: Command,
-    value_scope?: ValueScope,
+export type Preparation = {
+    placement: Placement,
+    errors?: u8[][]
+}
+
+export type State = {
+    stage: Stage,
+    value: bool,
     errors?: u8[][],
-    span: u64,
-    references: u64[],
-    publication?: Published,
-    scratch_sites: bool?[],
-    scratch_loops: u32[],
-    store_backed: bool[],
-    ephemeral_getters: bool[]
+    statements: u64,
+    contract_index: u64,
+    contract_spans: u64[],
+    predicate_span?: u64,
+    guards: u64,
+    prelude: u64
+}
+
+export type Reply = {
+    predicate?: u32,
+    statements: u64,
+    prelude?: PreludeState,
+    references: u64[]
+}
+
+export type Input = {
+    source: Body,
+    state?: State,
+    reply: Reply
+}
+
+export type Resume = Input.Omit("state") & {
+    state: State
+}
+
+export type Outcome = {
+    state?: State,
+    result?: Output,
+    open_value?: ValueScope,
+    prepare?: Preparation,
+    statements?: bool,
+    open_predicate?: Predicate,
+    close_predicate?: bool,
+    read_prelude?: bool,
+    publish?: Published
+}
+
+export type Predicate = {
+    row: u64,
+    expression: u32
 }

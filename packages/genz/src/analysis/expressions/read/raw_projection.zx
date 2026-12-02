@@ -2,11 +2,11 @@ import integers from "std:integer"
 
 import plan from "../../access/projection/plan_path"
 import allowsRaw from "../../access/projection/raw"
-import emitPath from "./path"
 
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Projection } from "./model"
+import type { Source as Path } from "./path"
 
 export type Input = {
     frame: Lowering,
@@ -17,7 +17,7 @@ export type Input = {
     nested: bool
 }
 
-export type Output = u32?
+export type Output = Path?
 
 export default function (in: Input): Output {
     const { frame, writer, projection, operand, type_id, nested } = in
@@ -39,11 +39,15 @@ export default function (in: Input): Output {
         id: operand
     })
 
-    return emitPath({
+    if (path.anchor == null) {
+        return null
+    }
+
+    return {
         ...path,
         frame,
         writer,
         anchors: projection.anchors,
         expression_types: projection.path.types
-    })
+    }
 }

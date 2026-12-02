@@ -141,7 +141,9 @@ export enum AstAllocation {
 
 export type AstEffects = {
     serial?: u64,
-    allocation?: AstAllocation
+    allocation?: AstAllocation,
+    io?: bool,
+    process?: bool
 }
 
 export type AstFreshName = {
@@ -149,7 +151,38 @@ export type AstFreshName = {
     serial?: u64
 }
 
+export type FunctionRequest = {
+    id: u32,
+    variant: u8
+}
+
+export type ExpressionBinding = {
+    id: u32,
+    value: u32
+}
+
+export type ModuleDeclarations = {
+    rows: ModuleConstantRows,
+    borrow_text: bool
+}
+
+export type ModuleSpan = {
+    span: u64,
+    uses_allocator?: bool
+}
+
+export type IterationSpans = {
+    parts: u64[],
+    last: u64
+}
+
 export type AstPublication = {
+    module_declarations?: ModuleDeclarations,
+    module_span?: ModuleSpan,
+    iteration_spans?: IterationSpans,
+    function_request?: FunctionRequest,
+    expression_binding?: ExpressionBinding,
+    scoped_bindings?: u32[],
     effects?: AstEffects,
     fresh_name?: AstFreshName,
     expression?: ExpressionPublication,

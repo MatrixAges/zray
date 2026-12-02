@@ -1,0 +1,77 @@
+import path from "std:path"
+
+import identifierName from "../lex/identifier_name"
+import privateName from "./private_name"
+
+import type { Catalog } from "../model"
+import type { Alias } from "./model"
+
+export type Input = {
+    catalog: Catalog,
+    cluster: u64
+}
+
+export type Output = Alias[]
+
+export default function (in: Input): Output {
+    const { catalog, cluster } = in
+    const { types, components, paths } = catalog
+
+    const members = components.clusters[cluster]
+    const targets: u64[] = []
+
+    const collected = loop({
+        row: 0,
+        targets
+    }, {
+        while: state => state.row < members.length,
+        next: state => {
+            const declaration = types.declarations[members[state.row]]
+            const external = declaration.dependencies.filter(
+                target => components.owner[target] != cluster
+            )[0]
+
+            state.targets = state.targets.concat(external)[0]
+            state.row += 1
+        },
+        return: state => state.targets
+    })
+
+    const sorted = collected.sort()[0]
+
+    const distinct = sorted.filter(
+        (target, position) => position == 0 ||
+            target != sorted[position - 1]
+    )[0]
+
+    const imports = distinct.map(target => {
+        const declaration = types.declarations[target]
+        const name = identifierName(declaration.name)
+
+        const item: Alias = {
+            name,
+            path: path.basename(paths[components.owner[target]]),
+            member: declaration.exported ? name : privateName(name),
+            exported: false
+        }
+
+        return item
+    })[0]
+
+    const private_rows = members.filter(row => !types.declarations[row].exported)[0]
+
+    const exports = private_rows.map(row => {
+        const name = identifierName(types.declarations[row].name)
+
+        const item: Alias = {
+            name: privateName(name),
+            path: null,
+            member: name,
+            exported: true
+        }
+
+        return item
+    })[0]
+
+    return imports.concat(exports)[0]
+}

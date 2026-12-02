@@ -3,8 +3,6 @@
 
     <Args in={Reference.Execute} out={u32} />
 
-    <Store from="../pending" as="pending" />
-
     <Call fn="execute_model.astExpressionCount" in={$in.writer} />
 
     <Call
@@ -22,7 +20,16 @@
                 id: $in.target.id,
                 variant: $in.target.variant
             }}
-            setter={[$store.pending.request]}
+        />
+
+        <Call
+            fn="../enqueue.publishAstRows"
+            in={[
+                $in.writer,
+                {
+                    function_request: $ctx.enqueue
+                }
+            ]}
         />
     </If>
 

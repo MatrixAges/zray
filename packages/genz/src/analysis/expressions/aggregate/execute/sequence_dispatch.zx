@@ -1,0 +1,26 @@
+import type { Dispatch as Output } from "../../../tasks/parallel/execute/model"
+import type { Dispatch as Input } from "./sequence_run_model"
+
+export default function (in: Input): Output {
+    const child = in.child
+
+    if (child != null) {
+        return {
+            sequence: in.progress,
+            work: {
+                expression: {
+                    id: child,
+                    layout: false
+                }
+            },
+            uses_context: false,
+            uses_io: false
+        }
+    }
+
+    return {
+        expression: in.expression,
+        uses_context: false,
+        uses_io: false
+    }
+}

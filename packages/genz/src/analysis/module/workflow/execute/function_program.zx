@@ -1,0 +1,49 @@
+import type { Selection } from "../../../functions/adapter/model"
+import type { FunctionForm } from "../model"
+import type { Function as Source } from "./model"
+import type { State as Operation } from "./operation"
+
+export enum Phase {
+    Open,
+    Types,
+    Regular,
+    Value,
+    Thread,
+    Suffix,
+    Auxiliary
+}
+
+export type State = {
+    phase: Phase,
+    form: FunctionForm,
+    adapter?: Selection
+}
+
+export type Next = {
+    operation: Operation,
+    state: State
+}
+
+export type Resume = {
+    reply: Operation,
+    state: State
+}
+
+export type Input = Source & {
+    resume?: Resume
+}
+
+export type Output = {
+    next?: Next,
+    valid: bool
+}
+
+export type Progress = {
+    source: Source,
+    resume: Resume
+}
+
+export type Bodies = {
+    source: Source,
+    state: State
+}

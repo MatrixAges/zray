@@ -1,16 +1,38 @@
 <Module>
     <Type from="model" as="Argument" />
-    <Type from="tuple_layout" as="Layout" />
+    <Type from="../borrow/model" as="Borrow" />
 
-    <Args in={Argument.Tuple} out={Layout.Output} />
+    <Args in={Argument.TupleCursor} out={Argument.Outcome} />
 
-    <Call fn="open_tuple" in={$in} />
+    <If on={$in.running}>
+        <Return
+            value={{
+                work: {
+                    mode: Borrow.Mode.Auto,
+                    id: $in.source.items[$in.index]
+                },
+                pending: {
+                    tuple: $in
+                }
+            }}
+        />
+    </If>
 
-    <Loop on={$in.running}>
-        <Call module="tuple_item" />
-    </Loop>
+    <Call fn="tuple_layout" in={$in} />
 
-    <Call fn="tuple_layout" />
+    <Call module="../build" in={$ctx.tuple_layout.publication} />
 
-    <Return value={$ctx.tuple_layout} />
+    <Call
+        fn="tuple_result"
+        in={[
+            $ctx.build,
+            $ctx.tuple_layout.parts
+        ]}
+    />
+
+    <Return
+        value={{
+            value: $ctx.tuple_result
+        }}
+    />
 </Module>

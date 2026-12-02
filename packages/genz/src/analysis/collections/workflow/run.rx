@@ -1,69 +1,34 @@
 <Module>
-    <Type from="model" as="Flow" />
-    <Type from="prepare_operation" as="Source" />
+    <Type from="run_model" as="Run" />
 
-    <Args in={Source.Input} out={u32} />
+    <Args in={Run.Request} out={Run.Outcome} />
 
-    <Call fn="prepare_operation" in={$in} />
+    <If on={$in.receipt != null}>
+        <Call module="resume" in={$in.receipt} />
 
-    <Call
-        module="target"
-        in={$ctx.prepare_operation.pick([
-            "ast",
-            "represented",
-            "kind",
-            "target"
-        ])}
-    />
-
-    <If on={$ctx.prepare_operation.kind == Flow.CollectionKind.Slice}>
-        <Call
-            module="slice"
-            in={{
-                ...$ctx.prepare_operation,
-                detached: false,
-                ...$ctx.target
-            }}
-        />
-
-        <Return value={$ctx.slice} />
+        <Return value={$ctx.resume} />
     </If>
 
-    <Call
-        fn="ownership"
-        in={$ctx.prepare_operation.pick([
-            "target",
-            "store_backed",
-            "frontier",
-            "in_place",
-            "grow",
-            "lazy",
-            "retract"
-        ])}
-    />
+    <If on={$in.operation != null}>
+        <Call module="lower" in={$in.operation} />
 
-    <Call
-        module="operation"
-        in={{
-            ...$ctx.prepare_operation,
-            ...$ctx.ownership,
-            ...$ctx.target
+        <Return value={$ctx.lower} />
+    </If>
+
+    <If on={$in.comparison != null}>
+        <Call fn="next_comparison" in={$in.comparison} />
+
+        <Return
+            value={{
+                comparison: $ctx.next_comparison
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            root: null,
+            comparison: null
         }}
     />
-
-    <Call
-        module="result"
-        in={{
-            ast: $ctx.prepare_operation.ast,
-            result: $ctx.operation,
-            removed_only: $ctx.prepare_operation.removed_only,
-            state_active: $ctx.prepare_operation.state_active,
-            result_selected: $ctx.prepare_operation.result_selected,
-            result_type: $ctx.prepare_operation.result_type,
-            conversion: $ctx.prepare_operation.conversion,
-            layout: $ctx.prepare_operation.layout
-        }}
-    />
-
-    <Return value={$ctx.result} />
 </Module>

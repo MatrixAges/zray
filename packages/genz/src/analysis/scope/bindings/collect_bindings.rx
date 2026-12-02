@@ -1,0 +1,57 @@
+<Module>
+    <Type from="collect" as="Collect" />
+    <Type from="step_model" as="Step" />
+
+    <Args in={Collect.Cursor} out={Step.Outcome} />
+
+    <Loop on={$in.running && $in.reused == null && $in.work == null}>
+        <Call module="collect_binding" in={$in} />
+    </Loop>
+
+    <If on={$ctx.collect_binding.work != null}>
+        <Return
+            value={{
+                work: $ctx.collect_binding.work,
+                cursor: $ctx.collect_binding
+            }}
+        />
+    </If>
+
+    <If on={$ctx.collect_binding.reused != null}>
+        <Return
+            value={{
+                cursor: $ctx.collect_binding
+            }}
+        />
+    </If>
+
+    <Call
+        fn="workflow.collectAstSpans"
+        in={[
+            $in.source.writer,
+            [],
+            [],
+            $ctx.collect_binding.spans,
+            0,
+            true,
+            false
+        ]}
+    />
+
+    <Call
+        fn="../../aggregate/execute/finish_stored"
+        in={[
+            $in.source.frame,
+            $in.source.writer,
+            $ctx.collectAstSpans,
+            $in.value,
+            null
+        ]}
+    />
+
+    <Return
+        value={{
+            expression: $ctx.finish_stored
+        }}
+    />
+</Module>

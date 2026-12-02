@@ -1,0 +1,19 @@
+<Module>
+    <Type from="update_model" as="Update" />
+
+    <Args in={Update.Cursor} out={Update.Step} />
+
+    <Call fn="suffixes" in={$in.source.writer} />
+
+    <Call
+        module="update_selected"
+        in={{
+            cursor: {
+                ...$in,
+                suffixes: $ctx.suffixes
+            }
+        }}
+    />
+
+    <Return value={$ctx.update_selected} />
+</Module>

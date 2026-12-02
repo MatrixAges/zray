@@ -2,51 +2,52 @@
     <Type from="prepare_model" as="Preparation" />
     <Type from="../model" as="Plan" />
 
-    <Args in={Preparation.Input} out={Preparation.Output} />
+    <Args in={Preparation.Prepare} out={Preparation.Output} />
 
     <If
-        on={$in[1].preparation == Plan.Preparation.Reserve ||
-            $in[1].preparation == Plan.Preparation.Block}
+        on={$in.source[1].preparation == Plan.Preparation.Reserve ||
+            $in.source[1].preparation == Plan.Preparation.Block}
     >
         <Call
             fn="finish_early"
             in={[
-                $in[0].pick([
+                $in.source[0].pick([
                     "frame",
                     "writer",
                     "state"
                 ]),
-                $in[1].preparation
+                $in.source[1].preparation
             ]}
         />
 
-        <Return value={$ctx.finish_early} />
+        <Return
+            value={{
+                value: $ctx.finish_early,
+                history: $in.source[0].history
+            }}
+        />
     </If>
 
-    <Call fn="project_input" in={$in} />
-
-    <If on={$ctx.project_input != null}>
-        <Call module="../../../workflow/execute/project" in={$ctx.project_input} />
-
+    <If on={$in.projection != null}>
         <If
-            on={$in[1].preparation == Plan.Preparation.ConvertedConsumer &&
-                $in[0].consumer != null}
+            on={$in.source[1].preparation == Plan.Preparation.ConvertedConsumer &&
+                $in.source[0].consumer != null}
         >
             <Call
                 fn="prepare_model.publishOperand"
                 in={{
-                    ...$in[0].pick([
+                    ...$in.source[0].pick([
                         "frame",
                         "writer"
                     ]),
-                    value: $ctx.project
+                    value: $in.projection.value
                 }}
             />
 
             <Call
                 fn="conversion_input"
                 in={[
-                    $in,
+                    $in.source,
                     $ctx.publishOperand.root
                 ]}
             />
@@ -56,7 +57,7 @@
             <Call
                 fn="finish_value"
                 in={[
-                    $in[0].pick([
+                    $in.source[0].pick([
                         "frame",
                         "writer"
                     ]),
@@ -65,26 +66,41 @@
                 ]}
             />
 
-            <Return value={$ctx.finish_value} />
+            <Return
+                value={{
+                    value: $ctx.finish_value,
+                    history: $in.projection.history
+                }}
+            />
         </If>
 
-        <Call fn="prepare_model.withoutStatements" in={$ctx.project} />
+        <Call fn="prepare_model.withoutStatements" in={$in.projection.value} />
 
-        <Return value={$ctx.withoutStatements} />
+        <Return
+            value={{
+                value: $ctx.withoutStatements,
+                history: $in.projection.history
+            }}
+        />
     </If>
 
-    <If on={$in[1].preparation == Plan.Preparation.Unit}>
-        <Call fn="prepare_model.emitUnit" in={$in[0].writer} />
+    <If on={$in.source[1].preparation == Plan.Preparation.Unit}>
+        <Call fn="prepare_model.emitUnit" in={$in.source[0].writer} />
 
         <Call fn="prepare_model.withoutStatements" />
 
-        <Return value={$ctx.withoutStatements} />
+        <Return
+            value={{
+                value: $ctx.withoutStatements,
+                history: $in.source[0].history
+            }}
+        />
     </If>
 
     <Call
         fn="conversion_input"
         in={[
-            $in,
+            $in.source,
             null
         ]}
     />
@@ -94,7 +110,7 @@
     <Call
         fn="finish_value"
         in={[
-            $in[0].pick([
+            $in.source[0].pick([
                 "frame",
                 "writer"
             ]),
@@ -103,5 +119,10 @@
         ]}
     />
 
-    <Return value={$ctx.finish_value} />
+    <Return
+        value={{
+            value: $ctx.finish_value,
+            history: $in.source[0].history
+        }}
+    />
 </Module>

@@ -4,20 +4,6 @@
 
     <Args in={Scope.Reuse} out={u64} />
 
-    <Store from="reused" as="reused" />
-
-    <Call
-        fn="../../statements/rows.lowerExpression"
-        in={[
-            $in.frame,
-            $in.change.value,
-            false,
-            null,
-            null,
-            null
-        ]}
-    />
-
     <Call
         fn="../../transform/execute/fresh_name"
         in={{
@@ -37,7 +23,7 @@
             ]),
             target_name: $in.change.target_name,
             value_name: $ctx.fresh_name,
-            value: $ctx.lowerExpression,
+            value: $in.value,
             expression_base: $ctx.readAstOrigin.expression_base,
             statement_base: $ctx.readAstOrigin.statement_base,
             clear_origin: true,
@@ -70,12 +56,6 @@
             variables: $ctx.statements.variables,
             ownership: AST.AstPayloadOwnership.Borrowed
         }}
-    />
-
-    <Call
-        fn="mark_reused"
-        in={$in.change.previous}
-        setter={[$store.reused.symbol]}
     />
 
     <Return value={$ctx.publish_span} />

@@ -1,34 +1,41 @@
 <Module>
     <Type from="public_model" as="Entry" />
+    <Type from="entry_program" as="Program" />
 
-    <Args in={Entry.ValueEntry} out={void} />
+    <Args in={Program.ValueExposure} out={Program.Next?} />
 
-    <If on={$in.route.value == Entry.Value.Alias}>
+    <If on={$in.source.route.value == Entry.Value.Alias}>
         <Call
             module="public_alias"
             in={{
-                writer: $in.writer,
+                writer: $in.source.writer,
                 state: false,
                 target: null
             }}
         />
 
-        <Else>
-            <Call
-                module="publish_body"
-                in={{
-                    writer: $in.writer,
-                    request: {
-                        name: $in.route.name,
-                        aggregate: $in.route.value == Entry.Value.Aggregate,
-                        thread: false,
-                        exported: false,
-                        public_value_output: $in.route.public_value_output,
-                        requested: false
-                    },
-                    publish_exported: true
-                }}
-            />
-        </Else>
+        <Return value={null} />
     </If>
+
+    <Call
+        fn="body_request"
+        in={{
+            name: $in.source.route.name,
+            aggregate: $in.source.route.value == Entry.Value.Aggregate,
+            thread: false,
+            exported: false,
+            public_value_output: $in.source.route.public_value_output,
+            requested: false
+        }}
+    />
+
+    <Return
+        value={{
+            operation: $ctx.body_request,
+            state: {
+                phase: Program.Phase.PublicValue,
+                aliases: $in.aliases
+            }
+        }}
+    />
 </Module>

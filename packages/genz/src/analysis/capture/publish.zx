@@ -1,0 +1,147 @@
+import integers from "std:integer"
+import {
+    AstPayloadOwnership,
+    convertStateValue,
+    StateValueMode
+} from "ast_rows"
+import host from "lowering_host"
+import { StoredType } from "lowering_host"
+import { requireAllocation } from "memory"
+
+import emptyExpressions from "../../ast/expressions/empty"
+import emptyForms from "../../ast/expressions/forms/empty"
+import { astExpressionCount, astStatementCount } from "../../ast/rows/counts"
+import publishAstRows from "../../ast/rows/publish"
+import emptyStatements from "../../ast/statements/empty"
+import finish from "./finish"
+import result from "./result"
+
+import type { Plan } from "./lower"
+
+export type Input = {
+    plan: Plan,
+    value: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { source, layout, type_id, is_void, boundary } = in.plan
+    const { writer, frame, types } = source
+    const { label } = boundary
+
+    const type_expr = match {
+        is_void => 0,
+        _ => host.materializeType(
+            frame,
+            types
+                .children[integers.widen(
+                    types.first[integers.widen(
+                        type_id
+                    )]
+                ) + 1],
+            StoredType.Type
+        )
+    }
+
+    const success = result({
+        value: in.value,
+        type_expr,
+        is_void: is_void,
+        expression_base: astExpressionCount(writer)
+    })
+
+    requireAllocation(success.valid)
+
+    const statement_base = astStatementCount(writer)
+
+    const published_statement = publishAstRows([
+        writer,
+        {
+            statement: {
+                source: {
+                    ...emptyStatements({}),
+                    ...success.statements
+                },
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    ])
+
+    const published_expression_2 = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    ...success.nodes.omit(["tuple"])
+                },
+                forms: {
+                    ...emptyForms({}),
+                    tuple: success.nodes.tuple
+                },
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    ])
+
+    const succeeded =
+        convertStateValue(
+            writer,
+            type_id,
+            success.root,
+            StateValueMode.TupleOrigin,
+            false,
+            null
+        )
+
+    const completed = finish({
+        value: succeeded.root,
+        layout,
+        label,
+        expression_base: astExpressionCount(writer),
+        statement_base,
+        body_count: success.statements.tags.length
+    })
+
+    requireAllocation(completed.valid)
+
+    const published_statement_2 = publishAstRows([
+        writer,
+        {
+            statement: {
+                source: {
+                    ...emptyStatements({}),
+                    ...completed.statements
+                },
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    ])
+
+    const published_expression_3 = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    ...completed.nodes
+                },
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    ])
+
+    if (source.by_value) {
+        return completed.root
+    }
+
+    return convertStateValue(
+        writer,
+        type_id,
+        completed.root,
+        StateValueMode.Construct,
+        false,
+        null
+    ).root
+}

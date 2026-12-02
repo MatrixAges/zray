@@ -1,15 +1,15 @@
 import { Step } from "./operation"
 
+import type { State } from "./operation"
+
 export type Input = [u32, u8[]]
 
-export type Output = void
+export type Output = State
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
     const [requested_id, function_name] = in
 
-    $store.emission.operation = {
+    return {
         step: Step.RequestedOpen,
         requested_id,
         function_name,

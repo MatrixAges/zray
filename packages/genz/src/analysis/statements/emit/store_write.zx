@@ -1,26 +1,20 @@
 import {
     AstPayloadOwnership
 } from "ast_rows"
-import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import { astExpressionCount } from "../../../ast/rows/counts"
 import publishAstRows from "../../../ast/rows/publish"
-import publishBasic from "../../../ast/statements/publish_basic"
-import assignment from "../basic/assignment"
 import storeTarget from "../basic/store_target"
 
 import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
 
 export type Input = {
-    frame: Lowering,
     writer: AstWriter,
-    slot: u32,
-    value: u32
+    slot: u32
 }
 
-export type Output = u64
+export type Output = u32
 
 export default function (in: Input): Output {
     const target = storeTarget({
@@ -41,15 +35,5 @@ export default function (in: Input): Output {
         }
     ])
 
-    const value = host.lowerExpression(in.frame, in.value, false, null, null, null)
-
-    const statement = assignment({
-        target: target.root,
-        value
-    })
-
-    return publishBasic([
-        in.writer,
-        statement
-    ])
+    return target.root
 }

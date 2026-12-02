@@ -1,9 +1,10 @@
+import type { Cursor as Attempt } from "../../replay/shortcut/attempt_model"
 import type { Layout } from "../../summaries/model"
 import type { Input as CallGraph } from "../../topology/model"
 import type { Cursor as WorkCursor } from "../../work/model"
 import type { Buffers, Feedback, Source } from "../../work/round/model"
 import type { Phase } from "../model"
-import type { Kind } from "./effect"
+import type { Kind, Request, Result } from "./effect"
 
 export enum Outcome {
     Stable,
@@ -46,7 +47,41 @@ export type Step = {
     callers: u64[]
 }
 
-export type Convergence = {
-    running: bool,
-    source: Source
+export type Pending = {
+    request: Request,
+    replay?: Attempt,
+    round?: Round,
+    first?: WorkCursor,
+    visit?: Cursor
+}
+
+export type Progress = {
+    pending: Pending,
+    reply: Result
+}
+
+export type Run = {
+    source: Input,
+    progress?: Progress
+}
+
+export type ResultStep = {
+    pending?: Pending,
+    commit?: bool
+}
+
+export type Resume = {
+    source: Input,
+    progress: Progress
+}
+
+export type OpenRound = {
+    round: Round,
+    first: WorkCursor,
+    reply: Result
+}
+
+export type Visit = {
+    cursor: Cursor,
+    reply: Result
 }

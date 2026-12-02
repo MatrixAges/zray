@@ -1,0 +1,26 @@
+<Module>
+    <Type from="flow_model" as="Flow" />
+    <Type from="../../step/model" as="Step" />
+
+    <Args in={Flow.Step} out={Flow.Outcome} />
+
+    <Return
+        value={{
+            next: {
+                update: {
+                    projected:
+                        $in.prepared.source.schedule.assignment ==
+                        Step.Assignment.Projected,
+                    delayed: $in.prepared.source.renewals.delayed
+                },
+                child: {
+                    id: $in.prepared.source.schedule.condition,
+                    layout: false
+                },
+                continuation: {
+                    step: $in
+                }
+            }
+        }}
+    />
+</Module>

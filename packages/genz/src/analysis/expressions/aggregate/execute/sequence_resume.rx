@@ -1,0 +1,34 @@
+<Module>
+    <Type from="sequence_run_model" as="Sequence" />
+
+    <Args in={Sequence.Progress} out={Sequence.Dispatch} />
+
+    <If
+        on={!$in.cursor.static_list &&
+            $in.cursor.source.kind == Sequence.ExpressionKind.List}
+    >
+        <Call module="list_operand" in={$in} />
+
+        <Call module="sequence_next" />
+
+        <Return value={$ctx.sequence_next} />
+    </If>
+
+    <Call
+        fn="sequence_operand"
+        in={{
+            cursor: $in.cursor.omit(["conversion"]),
+            value: $in.value
+        }}
+    />
+
+    <Call
+        module="sequence_next"
+        in={{
+            ...$ctx.sequence_operand,
+            conversion: $in.cursor.conversion
+        }}
+    />
+
+    <Return value={$ctx.sequence_next} />
+</Module>

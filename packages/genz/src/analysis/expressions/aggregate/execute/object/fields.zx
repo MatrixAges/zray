@@ -1,6 +1,5 @@
 import integers from "std:integer"
 import { convertStateValue, StateValueMode } from "ast_rows"
-import host from "lowering_host"
 
 import borrowedField from "../../../../aggregate/execute/borrowed_field"
 import publishOperand from "../../../../aggregate/execute/publish_operand"
@@ -10,7 +9,7 @@ import requireRow from "../../../require_row"
 import type { AstWriter, StatementSpan } from "ast_rows"
 import type { Lowering } from "lowering_host"
 
-export type Input = {
+export type Source = {
     frame: Lowering,
     writer: AstWriter,
     expression_types: u32[],
@@ -27,6 +26,12 @@ export type Output = {
     spans: StatementSpan[]
 }
 
+export type Input = {
+    source: Source,
+    prior: Output,
+    value: u32
+}
+
 export default function (in: Input): Output {
     const {
         frame,
@@ -38,64 +43,62 @@ export default function (in: Input): Output {
         plain,
         routes,
         projection_seed
-    } = in
+    } = in.source
 
-    const initial: u32[] = []
-    const spans: StatementSpan[] = []
+    const { prior, value } = in
 
-    return loop({
-        values: initial,
-        spans,
-        index: 0
-    }, {
-        while: state => state.index < fields.length,
-        next: state => {
-            const item = fields[state.index]
-            const value = host.lowerExpression(frame, item, false, null, null, null)
+    const index = prior.values.length
+    const item = fields[index]
 
-            const route = match routes.length {
-                0 => plain,
-                _ => routes[state.index]
-            }
+    const route = match routes.length {
+        0 => plain,
+        _ => routes[index]
+    }
 
-            if (route == Route.Direct) {
-                state.values = state.values.push(value)[0]
-            } else if (route == Route.Borrowed) {
-                const name = field_names[integers.widen(field_indices[state.index])]
-                const seed = requireRow(projection_seed)
+    if (route == Route.Direct) {
+        return {
+            ...prior,
+            values: prior.values.push(value)[0]
+        }
+    }
 
-                const borrowed = borrowedField({
-                    writer,
-                    seed,
-                    name,
-                    evaluated: value
-                })
+    if (route == Route.Borrowed) {
+        const name = field_names[integers.widen(field_indices[index])]
+        const seed = requireRow(projection_seed)
 
-                state.values = state.values.push(borrowed)[0]
-            } else {
-                const bound = publishOperand({
-                    frame,
-                    writer,
-                    value
-                })
+        const borrowed = borrowedField({
+            writer,
+            seed,
+            name,
+            evaluated: value
+        })
 
-                const pointer = convertStateValue(
-                    writer,
-                    expression_types[integers.widen(item)],
-                    bound.root,
-                    StateValueMode.Pointer,
-                    false,
-                    null
-                )
+        return {
+            ...prior,
+            values: prior.values.push(borrowed)[0]
+        }
+    }
 
-                state.spans = state.spans.push(bound.span)[0]
-                state.spans = state.spans.concat(pointer.parts)[0]
-                state.spans = state.spans.push(pointer.last)[0]
-                state.values = state.values.push(pointer.root)[0]
-            }
-
-            state.index += 1
-        },
-        return: state => state.omit(["index"])
+    const bound = publishOperand({
+        frame,
+        writer,
+        value
     })
+
+    const pointer = convertStateValue(
+        writer,
+        expression_types[integers.widen(item)],
+        bound.root,
+        StateValueMode.Pointer,
+        false,
+        null
+    )
+
+    return {
+        values: prior.values.push(pointer.root)[0],
+        spans:
+            prior.spans.push(bound.span)[0].concat(pointer.parts)[0].push(
+                pointer.last
+            )[0]
+    }
 }

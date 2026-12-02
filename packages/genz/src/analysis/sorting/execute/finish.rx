@@ -1,0 +1,76 @@
+<Module>
+    <Type from="model" as="Sort" />
+
+    <Args in={Sort.Finish} out={Sort.Output} />
+
+    <Call
+        fn="read_header"
+        in={{
+            writer: $in.emission.source.writer,
+            target: $in.bound.target.root,
+            selected: $in.emission.source.selected
+        }}
+    />
+
+    <Call
+        module="../expression/execute"
+        in={{
+            writer: $in.emission.source.writer,
+            lower: $in.emission.source.lower,
+            name: $in.emission.name,
+            source: $in.bound.items,
+            reuse: $in.bound.reuse.root,
+            environment: $in.environment.root,
+            errors: $in.emission.source.errors,
+            io: $in.emission.comparator.io,
+            process: $in.emission.comparator.process,
+            selected: $in.emission.source.selected,
+            headered: $ctx.read_header
+        }}
+    />
+
+    <Call
+        fn="../../state/list/emit_owned"
+        in={{
+            lower: $in.emission.source.lower,
+            writer: $in.emission.source.writer,
+            type_id: $in.emission.source.list_type,
+            selected: $in.emission.source.selected,
+            value: $ctx.execute.root,
+            header: $ctx.execute.headered,
+            known_header: null
+        }}
+    />
+
+    <Call
+        fn="../../statements/rows.collectAstSpans"
+        in={[
+            $in.emission.source.writer,
+            [],
+            [],
+            [
+                $in.bound.target.binding,
+                $in.bound.target.body,
+                $in.bound.target.span,
+                $in.bound.reuse.span,
+                $in.environment.span
+            ],
+            $ctx.execute.span,
+            true,
+            false
+        ]}
+    />
+
+    <Call
+        fn="../../aggregate/execute/finish_stored"
+        in={[
+            $in.emission.source.lower,
+            $in.emission.source.writer,
+            $ctx.collectAstSpans,
+            $ctx.emit_owned,
+            null
+        ]}
+    />
+
+    <Return value={$ctx.finish_stored} />
+</Module>

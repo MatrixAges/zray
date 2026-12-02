@@ -71,7 +71,9 @@ export type Plan = Input & Symbols & {
 }
 
 export type ContextBinding =
-    Plan.Pick("ast", "initial", "context_used", "context_name", "context_type")
+    Plan.Pick("ast", "context_used", "context_name", "context_type") & {
+        value?: u32
+    }
 
 export type Predicate = Plan.Pick(
     "ast",
@@ -80,7 +82,6 @@ export type Predicate = Plan.Pick(
     "source_type",
     "element_symbol",
     "body_expr",
-    "initial",
     "context_used",
     "context_name",
     "context_type"
@@ -102,7 +103,8 @@ export type Collection =
         "scratch"
     ) & {
         source: StatementValue,
-        callback: u32
+        callback: u32,
+        context_value?: u32
     }
 
 export type Reduce = Plan.Pick(
@@ -121,6 +123,7 @@ export type Reduce = Plan.Pick(
 ) & {
     source: StatementValue,
     callback: u32,
+    initial_value: u32,
     layout: u32
 }
 

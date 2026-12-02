@@ -1,49 +1,12 @@
 <Module>
-    <Type from="model" as="Function" />
-    <Type from="phase" as="Phase" />
+    <Type from="prelude_request" as="Request" />
+    <Type from="../../prelude/model" as="Prelude" />
 
-    <Args in={Function.Input} out={Function.Prelude} />
+    <Args in={Request.Input} out={Prelude.Published} />
 
-    <Store from="body" as="body" />
-
-    <Call
-        fn="submit"
-        in={[
-            Phase.Command.Prelude,
-            null,
-            null
-        ]}
-        setter={[$store.body.phase]}
-    />
-
-    <Call fn="receipt" in={$store.body.phase} />
-
-    <Call
-        fn="prelude_request"
-        in={[
-            $in,
-            $ctx.receipt
-        ]}
-    />
+    <Call fn="prelude_request" in={$in} />
 
     <Call module="../../prelude/build" />
 
-    <Call
-        fn="publish_prelude"
-        in={[
-            $store.body.phase,
-            $ctx.build
-        ]}
-        setter={[$store.body.phase]}
-    />
-
-    <Call
-        fn="prelude_result"
-        in={[
-            $ctx.build.span,
-            $store.body.phase
-        ]}
-    />
-
-    <Return value={$ctx.prelude_result} />
+    <Return value={$ctx.build} />
 </Module>

@@ -1,5 +1,14 @@
 import type { State as Cache } from "core/integer/map/model"
+import type { LoweringTermRequest } from "lowering_host"
+import type { Cursor as ReadCursor } from "../read/progress"
+
+export { LowerTerm } from "lowering_host"
+
+import type { Cursor as MutationCursor } from "../../iteration/mutation/execute/model"
 import type { Input as Plan } from "../../iteration/evaluation/model"
+import type { Input as Condition } from "../../selection/conditional"
+import type { Probe } from "../cache/model"
+import type { Output as Branches } from "./conditional_operands"
 import type { Expressions } from "./model"
 import type { Input as Regular } from "./regular"
 
@@ -25,5 +34,41 @@ export type Input = Regular.Pick(
     buffered: Buffered,
     cache: Cache,
     expressions: Expressions,
-    value_functions: bool[]
+    value_functions: bool[],
+    condition?: Condition,
+    unpacked?: u32,
+    receipt?: Receipt
+}
+
+export type Ready = {
+    expression: u32,
+    reused: bool,
+    used_symbol?: u32,
+    declarations?: u64
+}
+
+export type Request = {
+    regular?: Probe,
+    term?: LoweringTermRequest,
+    call?: bool,
+    branches?: Branches,
+    unpack?: Probe
+}
+
+export type Output = {
+    ready?: Ready,
+    request?: Request,
+    work?: Work
+}
+
+export type Receipt = {
+    work: Work,
+    value: u32
+}
+
+export type Work = {
+    child: u32,
+    layout: bool,
+    mutation?: MutationCursor,
+    read?: ReadCursor
 }

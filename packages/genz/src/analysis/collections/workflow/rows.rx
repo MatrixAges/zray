@@ -1,31 +1,17 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.Rows} out={u32} />
-
-    <Store from="comparisons" as="comparisons" />
+    <Args in={Flow.Rows} out={Flow.PublishedOperation} />
 
     <If on={$in.kind == Flow.CollectionKind.Sort}>
         <Call
             fn="comparison"
             in={{
                 types: $in.ast.elements.types,
-                registered: $store.comparisons.registered.types,
                 source_type: $in.source_type,
                 named: $in.named
             }}
         />
-
-        <If on={$ctx.comparison.next != null}>
-            <Call
-                fn="register_comparison"
-                in={{
-                    types: $store.comparisons.registered.types,
-                    next: $ctx.comparison.next
-                }}
-                setter={[$store.comparisons.registered]}
-            />
-        </If>
 
         <Call
             fn="../../comparison/name"
@@ -44,7 +30,12 @@
             }}
         />
 
-        <Return value={$ctx.publish_rows} />
+        <Return
+            value={{
+                ...$ctx.publish_rows,
+                comparison: $ctx.comparison.type_id
+            }}
+        />
     </If>
 
     <If
@@ -71,7 +62,11 @@
             }}
         />
 
-        <Return value={$ctx.publish_rows} />
+        <Return
+            value={{
+                ...$ctx.publish_rows
+            }}
+        />
     </If>
 
     <Call
@@ -82,5 +77,9 @@
         }}
     />
 
-    <Return value={$ctx.publish_rows} />
+    <Return
+        value={{
+            ...$ctx.publish_rows
+        }}
+    />
 </Module>

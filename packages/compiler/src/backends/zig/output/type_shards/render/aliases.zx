@@ -1,0 +1,77 @@
+import context from "genz/ast/context/initialize"
+import constant from "genz/ast/declarations/builder/constant"
+import initializeDeclarations from "genz/ast/declarations/builder/initialize"
+import publish from "genz/ast/declarations/builder/publish"
+import expressions from "genz/ast/expressions/builder/initialize"
+
+import aliasValue from "./alias_value"
+
+import type { Output as Ast } from "genz/analysis/partition/root/model"
+import type { Alias, Builder } from "./model"
+
+export type Input = Alias[]
+
+export type Output = Ast
+
+export default function (in: Input): Output {
+    const builder: Builder = {
+        declarations: initializeDeclarations(0),
+        expressions: expressions(0)
+    }
+
+    const built = loop({
+        row: 0,
+        builder
+    }, {
+        while: state => state.row < in.length,
+        next: state => {
+            const alias = in[state.row]
+            const value = aliasValue({
+                state: state.builder.expressions,
+                alias
+            })
+
+            state.builder = {
+                declarations: constant({
+                    state: state.builder.declarations,
+                    name: alias.name,
+                    value: value.id,
+                    type_expr: null,
+                    exported: alias.exported
+                }),
+                expressions: value.state
+            }
+            state.row += 1
+        },
+        return: state => state.builder
+    })
+
+    const initial = context({
+        capture: null,
+        expression_base: 0,
+        statement_base: 0,
+        field_base: 0,
+        serial: 0
+    })
+
+    return {
+        context: {
+            ...initial,
+            expressions: {
+                ...initial.expressions,
+                ...built.expressions.omit([
+                    "base",
+                    "string",
+                    "valid"
+                ])
+            },
+            forms: {
+                ...initial.forms,
+                string: built.expressions.string
+            }
+        },
+        statements: initial.statements,
+        declarations: publish(built.declarations),
+        valid: built.expressions.valid && built.declarations.valid
+    }
+}

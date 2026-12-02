@@ -1,0 +1,52 @@
+<Module>
+    <Type from="entry_program" as="Program" />
+
+    <Args in={Program.RequestedBody} out={Program.Next} />
+
+    <If on={$in.request.first}>
+        <Call
+            fn="requested_store"
+            in={[
+                $in.source.function_stores,
+                $in.request.id
+            ]}
+        />
+
+        <Call
+            module="pending_store"
+            in={{
+                writer: $in.source.writer,
+                frame: $in.source.frame,
+                ids: $ctx.requested_store,
+                name: $in.request.pending_name
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../../../ast/rows/retain_text"
+        in={[
+            $in.source.writer,
+            $in.request.body.name
+        ]}
+    />
+
+    <Call
+        fn="body_request"
+        in={{
+            ...$in.request.body,
+            name: $ctx.retain_text
+        }}
+    />
+
+    <Return
+        value={{
+            operation: $ctx.body_request,
+            state: {
+                phase: Program.Phase.RequestedBody,
+                aliases: $in.state.aliases,
+                cursor: $in.state.cursor
+            }
+        }}
+    />
+</Module>

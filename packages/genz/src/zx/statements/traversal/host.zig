@@ -7,91 +7,22 @@ const rows = @import("../../construction/publication.zig");
 const execute = @import("generated_execute_statement_traversal");
 const Registered = @import("../../value_call/locals.zig").Registered;
 const Binding = @FieldType(Lower, "cache").Binding;
+const Request = std.meta.Child(execute.Input);
+const Execution = std.meta.Child(@FieldType(Request, "source"));
+const Stack = std.meta.Child(@typeInfo(@FieldType(Request, "stack")).optional.child);
 
-fn Store(comptime field: []const u8) type {
-    return std.meta.Child(@FieldType(execute.zx_pending, field));
-}
-
-fn storeSlot(comptime field: []const u8) []const u8 {
-    inline for (@typeInfo(execute.zx_pending).@"struct".field_names) |slot| {
-        if (@hasField(std.meta.Child(Store(slot)), field)) return slot;
-    }
-
-    unreachable;
-}
-
-const locals_slot = storeSlot("open");
-const selection_slot = storeSlot("reference");
-const continuation_slot = storeSlot("attempt");
-const launch_slot = storeSlot("task");
-const requests_slot = storeSlot("variant");
-const Operand = @import("../../invocation/execute.zig").BorrowedArgument.Receipt(execute);
-const Launch = @import("../../tasks/worker.zig").Launch(Store(launch_slot));
-const Continuation = @import("../../iteration_consumer.zig").Continuation(Store(continuation_slot));
-
-const StoreHost = struct {
+const ScopeBindings = struct {
     lowering: *Lower,
     allocator: std.mem.Allocator,
-    operand: Operand = .{},
     selections: std.ArrayList(Binding) = .empty,
-    locals_view: std.meta.Child(Store(locals_slot)) = undefined,
-    continuation: Continuation = .{},
-    launch: Launch = .{},
-    store_0: *Store("store_0") = undefined,
-    store_1: *Store("store_1") = undefined,
-    store_2: *Store("store_2") = undefined,
-    store_3: *Store("store_3") = undefined,
-    store_4: *Store("store_4") = undefined,
-    store_5: *Store("store_5") = undefined,
-    pub fn commit(self: *StoreHost, pending: anytype) Lower.Error!void {
-        if (@field(pending, locals_slot)) |next| {
-            if (next.open) {
-                try self.openScope(next);
-            } else {
-                (Registered{ .state = next.state_base, .stack = next.stack_base }).release(self.lowering);
-            }
-        }
-
-        if (@field(pending, selection_slot)) |next| {
-            if (next.reference) |value| {
-                try self.selections.ensureUnusedCapacity(self.allocator, 1);
-
-                const binding = try self.lowering.cache.bind(
-                    self.lowering.allocator,
-                    @fromBackingInt(next.subject),
-                    @fromBackingInt(value),
-                );
-
-                self.selections.appendAssumeCapacity(binding);
-            } else {
-                self.popSelection();
-            }
-        }
-
-        if (@field(pending, continuation_slot)) |next| {
-            @field(self, continuation_slot).* = try self.continuation.commit(self.lowering, next);
-        }
-
-        if (@field(pending, launch_slot)) |next| {
-            @field(self, launch_slot).* = try self.launch.commit(self.lowering, next);
-        }
-
-        if (@field(pending, Operand.slot)) |next| {
-            @field(self, Operand.slot).* = try self.operand.publish(self.allocator, self.lowering, next);
-        }
-
-        if (@field(pending, requests_slot)) |next| {
-            try self.lowering.function_requests.add(self.lowering.allocator, @fromBackingInt(next.id), @enumFromInt(next.variant));
-        }
-    }
-    fn openScope(self: *StoreHost, next: Store(locals_slot)) Lower.Error!void {
+    fn openScope(self: *ScopeBindings, range: anytype) Lower.Error!Stack {
         const lowering = self.lowering;
 
-        const registered: Registered = if (next.count != 0)
+        const registered: Registered = if (range.count != 0)
             try @import("../../value_call/locals.zig").register(lowering, .{
                 .control = lowering.program.body.control,
-                .first = next.first,
-                .len = next.count,
+                .first = range.first,
+                .len = range.count,
             })
 
         else
@@ -99,16 +30,28 @@ const StoreHost = struct {
 
         const stack = lowering.stack_symbols.current();
 
-        self.locals_view = next.*;
-        self.locals_view.state_base = registered.state;
-        self.locals_view.stack_base = registered.stack;
-        self.locals_view.keys = stack.keys.items;
-        self.locals_view.buckets = stack.buckets.items;
+        return .{
+            .state_base = registered.state,
+            .stack_base = registered.stack,
+            .keys = stack.keys.items,
+            .buckets = stack.buckets.items,
+        };
+    }
+    fn bindSelection(self: *ScopeBindings, next: anytype) Lower.Error!void {
+        const value = next.reference orelse return self.popSelection();
 
-        @field(self, locals_slot).* = &self.locals_view;
+        try self.selections.ensureUnusedCapacity(self.allocator, 1);
+
+        const binding = try self.lowering.cache.bind(
+            self.lowering.allocator,
+            @fromBackingInt(next.subject),
+            @fromBackingInt(value),
+        );
+
+        self.selections.appendAssumeCapacity(binding);
     }
 
-    fn popSelection(self: *StoreHost) void {
+    fn popSelection(self: *ScopeBindings) void {
         self.selections.pop().?.restore();
     }
 };
@@ -130,28 +73,13 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
 
     errdefer baseline.release(self);
 
-    var locals: Store(locals_slot) = &std.mem.zeroes(std.meta.Child(Store(locals_slot)));
-
-    var host: StoreHost = .{
+    var host: ScopeBindings = .{
         .lowering = self,
         .allocator = scratch,
     };
 
-    var consumer: Store(continuation_slot) = &host.continuation.state;
-
-    @field(host, locals_slot) = &locals;
-
-    var launch: Store(launch_slot) = &host.launch.state;
-
-    @field(host, continuation_slot) = &consumer;
-    @field(host, launch_slot) = &launch;
-
-    var operand: Operand.State = &host.operand.record;
-
-    @field(host, Operand.slot) = &operand;
     errdefer while (host.selections.items.len != 0) host.popSelection();
 
-    const Execution = std.meta.Child(execute.Input);
     const Context = std.meta.Child(@FieldType(Execution, "context"));
     const Control = std.meta.Child(@FieldType(Context, "control"));
     const Types = std.meta.Child(@FieldType(Context, "types"));
@@ -186,18 +114,48 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
         .thread = self.thread_state,
     };
 
-    const request: Execution = .{
+    const source: Execution = .{
         .context = &context,
         .first = @intCast(values.first),
         .count = @intCast(values.len),
     };
 
-    const result = execute.executeIn(scratch, &request, &host) catch |err|
-        return rows.failure(err);
+    var request: Request = .{ .source = &source, .flat = null, .rows = null, .walk = null, .receipt = null, .stack = null };
+    const Receipt = std.meta.Child(@typeInfo(@FieldType(Request, "receipt")).optional.child);
+    var receipt: Receipt = undefined;
+    var stack: Stack = undefined;
 
-    self.uses_context = self.uses_context or result.uses_context;
-    self.uses_parallel = self.uses_parallel or result.uses_parallel;
-    self.uses_allocator = self.uses_allocator or result.uses_parallel;
+    while (true) {
+        const outcome = execute.executeIn(scratch, &request) catch |err| return rows.failure(err);
 
-    return rows.unpackSpan(result.span orelse return error.OutOfMemory);
+        if (outcome.close) |checkpoint| {
+            (Registered{ .state = checkpoint.state_base, .stack = checkpoint.stack_base }).release(self);
+        }
+
+        if (outcome.binding) |binding| try host.bindSelection(binding);
+
+        if (outcome.result) |result| {
+            self.uses_context = self.uses_context or result.uses_context;
+            self.uses_parallel = self.uses_parallel or result.uses_parallel;
+            self.uses_allocator = self.uses_allocator or result.uses_parallel;
+
+            return rows.unpackSpan(result.span orelse return error.OutOfMemory);
+        }
+
+        request.receipt = if (outcome.work) |work| reply: {
+            receipt = try @import("../../expressions/requests.zig").resolve(self, scratch, work, Receipt);
+
+            break :reply &receipt;
+        } else null;
+
+        request.stack = if (outcome.open) |range| reply: {
+            stack = try host.openScope(range);
+
+            break :reply &stack;
+        } else if (outcome.rows != null) request.stack else null;
+
+        request.flat = outcome.flat;
+        request.rows = outcome.rows;
+        request.walk = outcome.walk;
+    }
 }

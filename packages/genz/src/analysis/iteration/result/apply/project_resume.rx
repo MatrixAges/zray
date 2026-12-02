@@ -1,0 +1,36 @@
+<Module>
+    <Type from="model" as="Application" />
+
+    <Args in={Application.ProjectReceipt} out={Application.ProjectOutcome} />
+
+    <If on={$in.progress.consumer != null}>
+        <Call
+            module="../../../consumer/read/continue"
+            in={{
+                ...$in.progress.consumer,
+                child: null,
+                position: $in.value
+            }}
+        />
+
+        <Call fn="project_model.consumerOutcome" />
+
+        <Return value={$ctx.consumerOutcome} />
+    </If>
+
+    <If on={$in.progress.buffered != null}>
+        <Call
+            module="../../projection/prepare/resolve"
+            in={{
+                progress: $in.progress.buffered,
+                value: $in.value
+            }}
+        />
+
+        <Call fn="project_model.bufferedOutcome" />
+
+        <Return value={$ctx.bufferedOutcome} />
+    </If>
+
+    <Return value={{}} />
+</Module>

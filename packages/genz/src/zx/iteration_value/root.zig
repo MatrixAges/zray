@@ -62,30 +62,20 @@ pub const Literals = struct {
     const zx = @import("zx");
     const entry = @import("generated_iteration_literals");
     const Input = std.meta.Child(entry.Input);
-    const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
 
-    const Publisher = struct {
-        lowering: *Lower,
-        store_0: *Store,
-        observation: @import("../expression_map.zig").Observation(Store) = .{},
-        pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
-            const operand = pending.store_0 orelse return;
-
-            self.store_0.* = try self.observation.commit(self.lowering, operand);
-        }
-    };
     pub fn lower(context: *Self, id: ir.ExprId, row: ir.ExpressionRow) Lower.Error!node.ExpressionId {
         const self = context.lowering;
-        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
+        const Source = std.meta.Child(@FieldType(Input, "source"));
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Source, "types")), self.program.types);
         const table: *const ir.ExpressionTable = &self.program.expressions;
         const ast_writer = AstWriterStorage.init(self);
         const writer = ast_writer.bind();
 
-        const input: Input = .{
+        const source: Source = .{
             .frame = @ptrCast(self),
             .writer = @ptrCast(&writer),
             .types = &types,
-            .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), table),
+            .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Source, "expressions")), table),
             .id = @backingInt(id),
         };
 
@@ -100,11 +90,22 @@ pub const Literals = struct {
 
         defer context.cache.restore(self.allocator, keys, saved);
 
-        var state: Store = undefined;
-        var publisher: Publisher = .{ .lowering = self, .store_0 = &state };
-        state = &publisher.observation.state;
-        const result = entry.executeIn(scratch.allocator(), &input, &publisher) catch |err| return @import("../construction/publication.zig").failure(err);
+        const allocator = scratch.allocator();
+        const publication = @import("../construction/publication.zig");
+        var request: Input = .{ .source = &source, .prepare = null, .operands = null, .receipt = null, .publication = null, .reads = null };
+        const opened = entry.executeIn(allocator, &request) catch |err| return publication.failure(err);
+        request.prepare = opened.prepare;
 
-        return @fromBackingInt(result);
+        const operands = try @import("../expression_map.zig").lowerOperands(entry, self, allocator, request);
+        const values = try @import("../expressions/exchange.zig").run(entry, self, allocator, &request, operands);
+        const Reads = std.meta.Child(@typeInfo(@FieldType(Input, "reads")).optional.child);
+        const index = context.reads.indexView(std.meta.Child(@FieldType(Reads, "index")));
+
+        request.publication = values.publication;
+        request.reads = &.{ .index = &index, .values = context.reads.state.values.items };
+
+        const result = entry.executeIn(allocator, &request) catch |err| return publication.failure(err);
+
+        return @fromBackingInt(result.root.?);
     }
 };

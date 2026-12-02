@@ -1,0 +1,86 @@
+<Module>
+    <Type from="entry_program" as="Program" />
+
+    <Args in={Program.Exposed} out={Program.Next?} />
+
+    <Call
+        fn="../../../entry/public/base"
+        in={{
+            tasks: $in.source.facts.tasks
+        }}
+    />
+
+    <If on={$ctx.base.forward && $in.body != null}>
+        <Call
+            module="../../../entry/public/arena/execute"
+            in={{
+                writer: $in.source.writer,
+                inner: $in.body.pick([
+                    "name",
+                    "parameters",
+                    "return_type"
+                ])
+            }}
+        />
+
+        <Call
+            fn="../../../../ast/rows/publish"
+            in={[
+                $in.source.writer,
+                {
+                    module_span: {
+                        span: $ctx.execute,
+                        uses_allocator: null
+                    }
+                }
+            ]}
+        />
+    </If>
+
+    <If on={$in.source.facts.enabled}>
+        <Call
+            fn="public_policy"
+            in={{
+                ...$in.source.facts,
+                ...$in.source.pick([
+                    "kinds",
+                    "input_type",
+                    "output_type"
+                ])
+            }}
+        />
+
+        <If on={$ctx.public_policy.state}>
+            <Call
+                module="public_state"
+                in={{
+                    aliases: $in.aliases,
+                    source: {
+                        ...$in.source.omit([
+                            "facts",
+                            "kinds"
+                        ]),
+                        route: $ctx.public_policy
+                    }
+                }}
+            />
+
+            <Return value={$ctx.public_state} />
+        </If>
+
+        <Call
+            module="public_value"
+            in={{
+                aliases: $in.aliases,
+                source: {
+                    writer: $in.source.writer,
+                    route: $ctx.public_policy
+                }
+            }}
+        />
+
+        <Return value={$ctx.public_value} />
+    </If>
+
+    <Return value={null} />
+</Module>

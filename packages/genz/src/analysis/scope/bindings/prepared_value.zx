@@ -1,23 +1,22 @@
 import integers from "std:integer"
-import { ExpressionAccess } from "lowering_host"
-import host from "lowering_host"
 
 import type { Output as Plan } from "../result"
 import type { Input as Scope, Prepared } from "./model"
 
 export type Input = Scope & {
     plan: Plan,
-    consumed?: u32
+    consumed: bool,
+    value: u32
 }
 
 export type Output = Prepared
 
 export default function (in: Input): Output {
-    const { frame, result, layout, selection, expressions } = in
+    const { result, selection, expressions, value } = in
 
     if (selection.iteration) {
         return {
-            value: host.lowerExpression(frame, result, false, null, null, null),
+            value,
             type_id: expressions.types[integers.widen(result)],
             count: selection.symbols.length
         }
@@ -25,22 +24,9 @@ export default function (in: Input): Output {
 
     const { plan, consumed } = in
 
-    const value: u32 = consumed ?? match {
-        layout =>
-            host.lowerExpression(
-                frame,
-                result,
-                false,
-                null,
-                ExpressionAccess.Value,
-                null
-            ),
-        _ => host.lowerExpression(frame, result, false, null, null, null)
-    }
-
     return {
         value,
         type_id: plan.type_id,
-        count: consumed != null ? plan.consumed_count : plan.count
+        count: consumed ? plan.consumed_count : plan.count
     }
 }

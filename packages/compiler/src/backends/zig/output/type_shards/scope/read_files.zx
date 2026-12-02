@@ -1,0 +1,39 @@
+import scan from "./scan"
+
+import type { Scope as Output, Sources } from "./model"
+
+export type Input = {
+    sources: Sources,
+    files: string[]
+}
+
+export default function (in: Input): Output {
+    const { sources, files } = in
+
+    const initial: Output = {
+        abi: {
+            used: sources.abi.declarations.map(declaration => false)[0],
+            whole: false
+        },
+        signatures: {
+            used: sources.signatures.declarations.map(declaration => false)[0],
+            whole: false
+        }
+    }
+
+    return loop({
+        row: 0,
+        scope: initial
+    }, {
+        while: state => state.row < files.length,
+        next: state => {
+            state.scope = scan({
+                sources,
+                scope: state.scope,
+                body: files[state.row]
+            })
+            state.row += 1
+        },
+        return: state => state.scope
+    })
+}

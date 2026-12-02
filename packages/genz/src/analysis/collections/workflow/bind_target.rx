@@ -16,10 +16,13 @@
         />
 
         <Call
-            module="record_spans"
+            fn="append_spans"
             in={[
-                $ctx.project_ownership.binding,
-                $ctx.project_ownership.body
+                $in.spans,
+                [
+                    $ctx.project_ownership.binding,
+                    $ctx.project_ownership.body
+                ]
             ]}
         />
 
@@ -28,7 +31,8 @@
             in={{
                 frame: $in.ast.lower,
                 writer: $in.ast.writer,
-                value: $ctx.project_ownership.root
+                value: $ctx.project_ownership.root,
+                spans: $ctx.append_spans
             }}
         />
 
@@ -36,15 +40,16 @@
             fn="../../state/list/bound_items"
             in={{
                 writer: $in.ast.writer,
-                value: $ctx.bind_operand,
+                value: $ctx.bind_operand.root,
                 represented: true
             }}
         />
 
         <Return
             value={{
-                value: $ctx.bind_operand,
+                value: $ctx.bind_operand.root,
                 items: $ctx.bound_items,
+                spans: $ctx.bind_operand.spans,
                 represented: true
             }}
         />
@@ -55,7 +60,8 @@
         in={{
             frame: $in.ast.lower,
             writer: $in.ast.writer,
-            value: $in.evaluated
+            value: $in.evaluated,
+            spans: $in.spans
         }}
     />
 
@@ -63,15 +69,16 @@
         fn="../../state/list/bound_items"
         in={{
             writer: $in.ast.writer,
-            value: $ctx.bind_operand,
+            value: $ctx.bind_operand.root,
             represented: $in.represented
         }}
     />
 
     <Return
         value={{
-            value: $ctx.bind_operand,
+            value: $ctx.bind_operand.root,
             items: $ctx.bound_items,
+            spans: $ctx.bind_operand.spans,
             represented: $in.represented
         }}
     />

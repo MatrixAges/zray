@@ -1,13 +1,12 @@
 import { Step } from "../operation"
 
 import type { Signature as Input } from "../../../../functions/signature/execute/run"
+import type { State } from "../operation"
 
-export type Output = void
+export type Output = State
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.emission.operation = {
+export default function (in: Input): Output {
+    return {
         step: Step.SignaturePrototype,
         queued_ids: [],
         queued_forms: [],

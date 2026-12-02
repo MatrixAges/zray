@@ -1,0 +1,30 @@
+<Module>
+    <Type from="model" as="Driver" />
+    <Type from="effect" as="Effect" />
+
+    <Args in={Driver.Visit} out={Driver.Pending} />
+
+    <If on={$in.cursor.running}>
+        <Call
+            module="visit_body"
+            in={{
+                ...$in.cursor,
+                feedback: $in.reply.feedback,
+                following: $in.reply.following
+            }}
+        />
+
+        <Return value={$ctx.visit_body} />
+    </If>
+
+    <Return
+        value={{
+            request: {
+                step: Effect.Step.FinishRound,
+                publish: $in.cursor.kind == Effect.Kind.Plan &&
+                    $in.cursor.outcome != Driver.Outcome.Exhausted
+            },
+            visit: $in.cursor
+        }}
+    />
+</Module>

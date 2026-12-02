@@ -1,61 +1,29 @@
 <Module>
     <Type from="model" as="Application" />
 
-    <Args in={Application.Application} out={u32} />
+    <Args in={Application.Application} out={Application.Dispatch} />
 
     <If on={$in.plan.primitive}>
         <Call
-            module="project"
+            module="begin_direct"
             in={[
                 $in.omit(["plan"]),
                 $in.consumer.result
             ]}
         />
 
-        <Return value={$ctx.project} />
+        <Return value={$ctx.begin_direct} />
     </If>
 
     <If on={$in.buffered}>
         <Call fn="open_transfer" in={$in} />
 
-        <Loop on={$in.running}>
-            <Call module="transfer_row" />
-        </Loop>
+        <Call module="transfer_rows" />
+
+        <Return value={$ctx.transfer_rows} />
     </If>
 
-    <Call fn="reads" in={$in} />
+    <Call module="apply_reads" in={$in} />
 
-    <Loop on={$in.running}>
-        <Call module="read_row" />
-    </Loop>
-
-    <If on={$in.consumer.layout}>
-        <Call
-            fn="model.lowerValueExpression"
-            in={[
-                $in.lower,
-                $in.consumer.result,
-                false,
-                null,
-                Application.ExpressionAccess.Value,
-                null
-            ]}
-        />
-
-        <Return value={$ctx.lowerValueExpression} />
-    </If>
-
-    <Call
-        fn="model.lowerExpression"
-        in={[
-            $in.lower,
-            $in.consumer.result,
-            false,
-            null,
-            null,
-            null
-        ]}
-    />
-
-    <Return value={$ctx.lowerExpression} />
+    <Return value={$ctx.apply_reads} />
 </Module>

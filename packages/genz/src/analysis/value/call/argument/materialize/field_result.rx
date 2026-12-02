@@ -1,0 +1,21 @@
+<Module>
+    <Type from="model" as="Argument" />
+
+    <Args in={Argument.FieldResult} out={Argument.Outcome} />
+
+    <Call fn="field_input" in={$in} />
+
+    <Call fn="existing" />
+
+    <Call
+        fn="append_field"
+        in={[
+            $in.cursor,
+            $ctx.existing
+        ]}
+    />
+
+    <Call module="fields" />
+
+    <Return value={$ctx.fields} />
+</Module>

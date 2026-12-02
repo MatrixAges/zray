@@ -1,4 +1,6 @@
+import type { Receipt, Request as Work } from "../../expressions/evaluate/requests"
 import type { Input as Scope, Prepared, Selected } from "./model"
+import type { BindingInput } from "./publish_binding"
 
 export type Request = Prepared.Pick("count", "type_id") & {
     source: Scope,
@@ -8,7 +10,12 @@ export type Request = Prepared.Pick("count", "type_id") & {
 export type Cursor = Request & {
     remaining: u64,
     spans: u64[],
-    running: bool
+    running: bool,
+    value: u32,
+    reused?: u32,
+    binding?: BindingInput,
+    work?: Work,
+    receipt?: Receipt
 }
 
 export { Action } from "./model"
@@ -19,7 +26,7 @@ export type Output = Cursor
 
 export default function (in: Input): Output {
     const [source, selection, prepared] = in
-    const { count, type_id } = prepared
+    const { count, type_id, value } = prepared
 
     const empty: u64[] = []
 
@@ -42,6 +49,8 @@ export default function (in: Input): Output {
         type_id,
         remaining: count,
         spans: initial_spans,
-        running: count != 0
+        running: count != 0,
+        value,
+        reused: null
     }
 }

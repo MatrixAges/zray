@@ -1,14 +1,11 @@
 import integers from "std:integer"
-import host from "lowering_host"
 
 import publishBasic from "../../../../ast/statements/publish_basic"
 import unpackSpan from "../../../tasks/worker/execute/reference"
 import branch from "../../basic/branch"
 import { Action } from "../model"
-import selectionCase from "./case"
 import finishScope from "./close_scope"
 import saveScopeWrites from "./save_scope_writes"
-import selectionOpen from "./selection_open"
 import selectionResolve from "./selection_resolve"
 
 import type { Write } from "../commit"
@@ -32,14 +29,19 @@ export default function (in: Input): Output {
         const row = integers.widen(scope_first) + integers.widen(first)
         const payload = integers.widen(context.control.statement_payloads[row])
 
-        const cond = host.lowerExpression(
-            context.frame,
-            context.control.branch_conditions[payload],
-            false,
-            null,
-            null,
-            null
-        )
+        const cond = in.operand
+
+        if (cond == null) {
+            return {
+                ok: true,
+                child,
+                state,
+                work: {
+                    id: context.control.branch_conditions[payload],
+                    layout: false
+                }
+            }
+        }
 
         return {
             ok: true,
@@ -132,36 +134,11 @@ export default function (in: Input): Output {
     }
 
     const result = match action {
-        Action.Selection => selectionOpen({
-            context,
-            state,
-            scope,
-            first,
-            placement
-        }),
         Action.Resolve => selectionResolve({
             context,
             state,
             placement,
             count
-        }),
-        Action.Case => selectionCase({
-            context,
-            state,
-            placement,
-            count,
-            first,
-            child,
-            after: false
-        }),
-        Action.SaveCase => selectionCase({
-            context,
-            state,
-            placement,
-            count,
-            first,
-            child,
-            after: true
         }),
         _ => ({
             ok: false,

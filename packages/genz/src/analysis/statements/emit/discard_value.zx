@@ -1,0 +1,19 @@
+import publishBasic from "../../../ast/statements/publish_basic"
+import discard from "../basic/discard"
+
+import type { AstWriter } from "ast_rows"
+
+export type Input = [AstWriter, u32]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [writer, value] = in
+
+    return publishBasic([
+        writer,
+        discard({
+            value
+        })
+    ])
+}

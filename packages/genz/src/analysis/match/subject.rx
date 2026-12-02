@@ -1,62 +1,48 @@
 <Module>
     <Type from="workflow" as="Match" />
 
-    <Args in={Match.Subject} out={u64[]} />
+    <Args
+        in={Match.Subject & {
+            value: u32
+        }}
+        out={Match.SubjectBinding}
+    />
 
-    <Store from="../expressions/cache/publication" as="cache" />
+    <Call
+        fn="../aggregate/execute/publish_operand"
+        in={{
+            frame: $in.frame,
+            writer: $in.writer,
+            value: $in.value
+        }}
+    />
 
-    <If on={$in.source.subject != null}>
-        <Call
-            fn="workflow.lowerExpression"
-            in={[
-                $in.frame,
-                $in.source.subject,
-                false,
-                null,
-                null,
-                null
-            ]}
-        />
-
-        <Call
-            fn="../aggregate/execute/publish_operand"
-            in={{
-                frame: $in.frame,
-                writer: $in.writer,
-                value: $ctx.lowerExpression
-            }}
-        />
-
-        <Call
-            fn="../expressions/cache/publish"
-            in={{
-                id: $in.source.subject,
-                value: $ctx.publish_operand.root
-            }}
-            setter={[$store.cache.entry]}
-        />
-
-        <If on={$in.source.conditions.length != 0}>
-            <Return value={[$ctx.publish_operand.span]} />
-        </If>
-
-        <Call fn="discard_subject" in={$ctx.publish_operand.root} />
-
-        <Call
-            fn="../../ast/statements/publish_binding"
-            in={{
-                writer: $in.writer,
-                rows: $ctx.discard_subject
-            }}
-        />
-
+    <If on={$in.source.conditions.length != 0}>
         <Return
-            value={[
-                $ctx.publish_operand.span,
-                $ctx.publish_binding
-            ]}
+            value={{
+                reference: $ctx.publish_operand.root,
+                spans: [$ctx.publish_operand.span]
+            }}
         />
     </If>
 
-    <Return value={[]} />
+    <Call fn="discard_subject" in={$ctx.publish_operand.root} />
+
+    <Call
+        fn="../../ast/statements/publish_binding"
+        in={{
+            writer: $in.writer,
+            rows: $ctx.discard_subject
+        }}
+    />
+
+    <Return
+        value={{
+            reference: $ctx.publish_operand.root,
+            spans: [
+                $ctx.publish_operand.span,
+                $ctx.publish_binding
+            ]
+        }}
+    />
 </Module>

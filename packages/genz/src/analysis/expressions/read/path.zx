@@ -2,90 +2,140 @@ import integers from "std:integer"
 
 import anchorValue from "./anchor"
 import emitFieldPath from "./emit_field_path"
+import emitIndex from "./emit_index"
 import readList from "./items"
 import segment from "./segment"
 
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
-import type { Anchors, Input as PlanInput, Path } from "../../access/projection/model"
+import type { Anchors, Path } from "../../access/projection/model"
+import type { Operand } from "./model"
 
-export type ProjectionInput = PlanInput & {
-    frame: Lowering,
-    writer: AstWriter,
-    anchors: Anchors
-}
-
-export type Input = Path & {
+export type Source = Path & {
     expression_types: u32[],
     frame: Lowering,
     writer: AstWriter,
     anchors: Anchors
 }
 
-export type Output = u32?
+export type Cursor = {
+    source: Source,
+    target?: u32,
+    remaining: u64
+}
+
+export type Output = {
+    cursor?: Cursor,
+    request?: Operand,
+    root?: u32
+}
+
+export type Input = {
+    source: Source,
+    cursor?: Cursor,
+    value?: u32
+}
 
 export default function (in: Input): Output {
-    const { frame, writer, anchor, fields, keys, starts, ends } = in
+    const { source, cursor, value } = in
+    const { anchor, frame, writer, fields, keys, starts, ends } = source
 
     if (anchor == null) {
-        return null
+        return {}
     }
 
-    const base = match {
-        in.managed => readList([
-            frame,
-            writer,
-            anchor,
-            in.expression_types[integers.widen(anchor)],
-            null
-        ]),
-        _ => anchorValue({
-            frame,
-            anchors: in.anchors,
-            operand: anchor
-        })
+    if (value == null) {
+        const request: Operand = match {
+            source.managed => {
+                id: anchor,
+                layout: false
+            },
+            _ => anchorValue({
+                operand: anchor,
+                anchors: source.anchors
+            })
+        }
+
+        return {
+            cursor: {
+                source,
+                remaining: keys.length
+            },
+            request
+        }
+    }
+
+    const pending: u32? = match {
+        cursor != null => cursor.target,
+        _ => null
     }
 
     const root = match {
-        in.first_key == null => base,
-        _ => segment({
+        pending != null => emitIndex({
             frame,
             writer,
-            value: base,
-            fields,
-            start: in.first_start,
-            end: in.first_end,
-            key: in.first_key
-        })
+            values: pending,
+            position: value
+        }),
+        source.managed => readList([
+            writer,
+            source.expression_types[integers.widen(anchor)],
+            value
+        ]),
+        _ => value
     }
 
-    const value = loop({
-        node: root,
-        position: keys.length
-    }, {
-        while: state => state.position != 0,
-        next: state => {
-            const position = state.position - 1
+    const remaining = cursor == null ? keys.length : cursor.remaining
 
-            state.node = segment({
-                frame,
-                writer,
-                value: state.node,
-                fields,
-                start: starts[position],
-                end: ends[position],
-                key: keys[position]
-            })
-            state.position = position
-        },
-        return: state => state.node
-    })
+    if (pending == null && source.first_key != null) {
+        return {
+            cursor: {
+                source,
+                remaining,
+                target: segment({
+                    writer,
+                    value: root,
+                    fields,
+                    start: source.first_start,
+                    end: source.first_end
+                })
+            },
+            request: {
+                id: source.first_key,
+                layout: false
+            }
+        }
+    }
 
-    return emitFieldPath({
-        writer,
-        target: value,
-        fields,
-        start: 0,
-        end: in.prefix
-    })
+    if (remaining != 0) {
+        const position = remaining - 1
+
+        return {
+            cursor: {
+                source,
+                remaining: position,
+                target: segment({
+                    writer,
+                    value: root,
+                    fields,
+                    start: starts[position],
+                    end: ends[position]
+                })
+            },
+            request: {
+                id: keys[position],
+                layout: false
+            }
+        }
+    }
+
+    return {
+        root: emitFieldPath({
+            writer,
+            target: root,
+            fields,
+            start: 0,
+            end: source.prefix
+        })
+    }
 }

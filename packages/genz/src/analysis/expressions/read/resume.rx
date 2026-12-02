@@ -1,0 +1,36 @@
+<Module>
+    <Type from="dispatch_model" as="Read" />
+
+    <Args in={Read.Completion} out={Read.Dispatched} />
+
+    <Call
+        fn="evaluate"
+        in={{
+            cursor: $in.receipt.cursor,
+            value: $in.receipt.value
+        }}
+    />
+
+    <If on={$ctx.evaluate.convert == true && $ctx.evaluate.expression != null}>
+        <Call
+            module="finish_index"
+            in={{
+                ...$in.receipt.cursor.source.pick([
+                    "frame",
+                    "writer",
+                    "target_type"
+                ]),
+                conversion: $in.conversion,
+                root: $ctx.evaluate.expression
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.finish_index
+            }}
+        />
+    </If>
+
+    <Return value={$ctx.evaluate} />
+</Module>

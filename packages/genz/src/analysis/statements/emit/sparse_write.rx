@@ -1,0 +1,57 @@
+<Module>
+    <Type from="sparse_setup" as="Sparse" />
+    <Type from="model" as="Emit" />
+
+    <Args in={Sparse.Input} out={Emit.ResultOutcome} />
+
+    <Call
+        fn="sparse_setup"
+        in={$in}
+    />
+
+    <Call
+        fn="../../store/transaction/sparse_publish"
+        in={$ctx.sparse_setup.omit([
+            "scopes",
+            "enabled",
+            "available",
+            "matches",
+            "capture"
+        ])}
+    />
+
+    <Call
+        fn="sparse_finish"
+        in={{
+            writer: $in.context.writer,
+            setup: $ctx.sparse_setup,
+            edit: $ctx.sparse_publish
+        }}
+    />
+
+    <Call
+        fn="store_write"
+        in={{
+            writer: $in.context.writer,
+            slot: $in.edit.slot
+        }}
+    />
+
+    <Return
+        value={{
+            sparse: {
+                write: {
+                    target: $ctx.store_write,
+                    branch: $ctx.sparse_finish,
+                    result: $ctx.sparse_setup.result
+                }
+            },
+            work: {
+                expression: {
+                    id: $in.edit.candidate,
+                    layout: false
+                }
+            }
+        }}
+    />
+</Module>

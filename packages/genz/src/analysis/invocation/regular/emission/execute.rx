@@ -4,9 +4,6 @@
 
     <Args in={Emission.Execute} out={u32} />
 
-    <Store from="../../../functions/requests/pending" as="pending" />
-    <Store from="../../../functions/effects" as="effects" />
-
     <Call
         module="build"
         in={$in.omit(["writer"])}
@@ -21,7 +18,16 @@
                 id: $in.target.id,
                 variant: Requests.Variant.Regular
             }}
-            setter={[$store.pending.request]}
+        />
+
+        <Call
+            fn="../../../functions/requests/enqueue.publishAstRows"
+            in={[
+                $in.writer,
+                {
+                    function_request: $ctx.enqueue
+                }
+            ]}
         />
     </If>
 
@@ -40,7 +46,16 @@
             io: $in.io,
             process: $in.process
         }}
-        setter={[$store.effects.flags]}
+    />
+
+    <Call
+        fn="../../../functions/publish_effects.publishAstRows"
+        in={[
+            $in.writer,
+            {
+                effects: $ctx.publish_effects
+            }
+        ]}
     />
 
     <Return value={$ctx.publish} />

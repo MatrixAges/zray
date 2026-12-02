@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.Outcome} out={u32} />
+    <Args in={Flow.Outcome} out={Flow.BoundValue} />
 
     <If on={$in.state_active && !$in.result_selected}>
         <Call
@@ -28,15 +28,28 @@
         />
 
         <Call
-            module="record_spans"
+            fn="append_spans"
             in={[
-                $ctx.execute.binding,
-                $ctx.execute.body
+                $in.spans,
+                [
+                    $ctx.execute.binding,
+                    $ctx.execute.body
+                ]
             ]}
         />
 
-        <Return value={$ctx.execute.root} />
+        <Return
+            value={{
+                root: $ctx.execute.root,
+                spans: $ctx.append_spans
+            }}
+        />
     </If>
 
-    <Return value={$in.result} />
+    <Return
+        value={{
+            root: $in.result,
+            spans: $in.spans
+        }}
+    />
 </Module>

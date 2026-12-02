@@ -1,0 +1,67 @@
+<Module>
+    <Type from="model" as="Execution" />
+
+    <Args
+        in={{
+            flat: Execution.Planned,
+            stack: Execution.ScopeCheckpoint,
+            rows: Execution.ScopeWalk
+        }}
+        out={Execution.Outcome}
+    />
+
+    <Call module="scope" in={$in.rows} />
+
+    <If on={$ctx.scope.work != null}>
+        <Return
+            value={{
+                flat: $in.flat,
+                rows: $ctx.scope,
+                work: $ctx.scope.work
+            }}
+        />
+    </If>
+
+    <If on={!$ctx.scope.valid}>
+        <Call
+            fn="publication"
+            in={[
+                null,
+                $ctx.scope.effects
+            ]}
+        />
+
+        <Return
+            value={{
+                result: $ctx.publication
+            }}
+        />
+    </If>
+
+    <Call
+        fn="close_scope"
+        in={{
+            writer: $in.flat.context.writer,
+            count: $in.flat.count,
+            writes: $ctx.scope.writes
+        }}
+    />
+
+    <Call
+        fn="publication"
+        in={[
+            $ctx.close_scope,
+            $ctx.scope.effects
+        ]}
+    />
+
+    <Return
+        value={{
+            result: $ctx.publication,
+            close: $in.stack.pick([
+                "state_base",
+                "stack_base"
+            ])
+        }}
+    />
+</Module>

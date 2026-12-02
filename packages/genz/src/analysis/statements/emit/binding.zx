@@ -1,6 +1,4 @@
 import integers from "std:integer"
-import { ExpressionAccess } from "lowering_host"
-import host from "lowering_host"
 
 import { value_route } from "../block/const"
 
@@ -21,23 +19,8 @@ export default function (in: Input): Output {
     const bits = integers.widenByte(route)
     const payload = integers.widen(context.control.statement_payloads[statement])
     const symbol = context.control.constant_symbols[payload]
-    const value = context.control.constant_values[payload]
 
     const by_value = integers.andBits(bits, integers.widenByte(value_route)) != 0
-
-    const lowered: u32 = match {
-        prepared.prepared => prepared.root,
-        by_value =>
-            host.lowerExpression(
-                context.frame,
-                value,
-                false,
-                null,
-                ExpressionAccess.Value,
-                null
-            ),
-        _ => host.lowerExpression(context.frame, value, false, null, null, null)
-    }
 
     const row = integers.widen(symbol)
     const used = context.used[row]
@@ -46,10 +29,7 @@ export default function (in: Input): Output {
         publication: {
             frame: context.frame,
             writer: context.writer,
-            parts: match {
-                prepared.prepared => prepared.parts,
-                _ => []
-            },
+            parts: prepared.parts,
             last: prepared.last,
             policy: {
                 has_symbol: true,
@@ -63,7 +43,7 @@ export default function (in: Input): Output {
                 _ => []
             },
             type_id: used ? context.symbol_types[row] : 0,
-            value: lowered
+            value: prepared.root
         }
     }
 }

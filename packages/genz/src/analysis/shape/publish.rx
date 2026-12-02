@@ -3,8 +3,6 @@
 
     <Args in={Shape.Source} out={void} />
 
-    <Store from="../module/workflow/execute/emission" as="emission" />
-
     <Call fn="positions" in={$in} />
 
     <Call module="emit/build" />
@@ -34,11 +32,15 @@
     />
 
     <Call
-        fn="../module/workflow/execute/publish_declarations"
-        in={{
-            rows: $ctx.build.declarations,
-            borrow_text: false
-        }}
-        setter={[$store.emission.operation]}
+        fn="../../ast/rows/publish"
+        in={[
+            $in.writer,
+            {
+                module_declarations: {
+                    rows: $ctx.build.declarations,
+                    borrow_text: false
+                }
+            }
+        ]}
     />
 </Module>

@@ -1,5 +1,15 @@
+import type { Receipt, Request as Work } from "../../expressions/evaluate/requests"
+import type {
+    Pending as Parallel,
+    Outcome as ParallelOutcome
+} from "../../parallel/emit/execute/model"
 import type { Output as Committed } from "../traversal/commit"
 import type { Context } from "../traversal/execute/model"
+import type {
+    Body as PendingBody,
+    Plan,
+    Sparse
+} from "../traversal/execute/statement_plan"
 
 export type Input = {
     context: Context,
@@ -12,13 +22,38 @@ export type Input = {
 
 export type Output = Committed?
 
-export type Prepared = {
+export type Prepared = Plan & {
     statement: Input,
-    prefix: u64,
-    parallel: bool
+    receipt?: Receipt
 }
 
 export type Body = {
     span: u64,
     consumed_previous: bool
+}
+
+export type Result = {
+    statement: Input,
+    sparse?: Sparse,
+    receipt?: Receipt
+}
+
+export type ResultOutcome = {
+    sparse?: Sparse,
+    body?: Body,
+    work?: Work
+}
+
+export type Outcome = {
+    sparse?: Sparse,
+    store_write?: u32,
+    invocations?: Parallel,
+    body?: PendingBody,
+    emitted?: Committed,
+    work?: Work
+}
+
+export type ParallelEmission = {
+    source: Prepared,
+    outcome: ParallelOutcome
 }

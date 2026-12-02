@@ -1,5 +1,4 @@
 import type { FieldRows } from "ast_rows"
-import type { Columns } from "../../../../ast/declarations/model"
 import type { Selection as Adapter } from "../../../functions/adapter/model"
 import type {
     Output as FunctionBody
@@ -14,11 +13,9 @@ export type Span = DeclarationSpan
 
 export enum Step {
     Types,
-    Declarations,
     Body,
     OpenView,
     ViewReferences,
-    OutputSpan,
     Suffix,
     Auxiliary,
     OpenFunction,
@@ -31,11 +28,6 @@ export enum Step {
 }
 
 export { Form as Request } from "../../../functions/requests/model"
-
-export type DeclarationBatch = {
-    rows: Columns,
-    borrow_text: bool,
-}
 
 export type Wrapper = {
     name: u8[],
@@ -62,6 +54,7 @@ export type View = Wrapper.Pick("errors", "inferred")
 
 export type State = {
     step?: Step,
+    suffix?: u64,
     queued_ids: u32[],
     queued_forms: Form[],
     requested_id?: u32,
@@ -70,14 +63,11 @@ export type State = {
     comparisons: u32[],
     scalars: u32[],
     named: bool,
-    declarations?: DeclarationBatch,
     body_request?: BodyRequest,
     body?: Body,
     view_return_type?: u32,
     view?: View,
     references?: u64[],
-    span?: Span,
-    uses_allocator?: bool,
     signature?: Signature,
     adapter?: Adapter
 }

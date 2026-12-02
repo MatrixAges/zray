@@ -1,8 +1,15 @@
+import type { AstWriter } from "ast_rows"
 import type { Columns as Statements } from "../../../ast/statements/model"
+import type { Fragment } from "./fragment"
 
-export type { RootedFragment } from "./fragment"
+export { AstPayloadOwnership } from "ast_rows"
+
+export type Publication = Fragment & {
+    writer: AstWriter
+}
 
 export type StatementCursor = {
+    writer: AstWriter,
     statements: Statements[],
     row: u64,
     running: bool

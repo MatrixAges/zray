@@ -1,0 +1,123 @@
+<Module>
+    <Type from="model" as="Transform" />
+    <Type from="run_model" as="Run" />
+
+    <Args in={Run.ScalarEmission} out={Run.Outcome} />
+
+    <If on={$in.cursor.predicate_name != null}>
+        <Call
+            module="predicate"
+            in={{
+                source: {
+                    ...$in.cursor.source.pick([
+                        "ast",
+                        "kind",
+                        "target",
+                        "body_expr"
+                    ]),
+                    ...$in.cursor.scope.symbols.pick([
+                        "element_symbol",
+                        "context_used",
+                        "context_name",
+                        "context_type"
+                    ]),
+                    source_type: $in.cursor.scope.source_type
+                },
+                bound: $in.bound,
+                block_name: $in.cursor.predicate_name,
+                callback: $in.callback,
+                context_value: $in.initial
+            }}
+        />
+
+        <Return
+            value={{
+                root: $ctx.predicate
+            }}
+        />
+    </If>
+
+    <If
+        on={$in.cursor.source.kind == Transform.TransformKind.Reduce &&
+            $in.cursor.layout != null}
+    >
+        <Call fn="../../expressions/require_row" in={$in.initial} />
+
+        <Call
+            module="reduce"
+            in={{
+                ...$in.cursor.source.pick([
+                    "ast",
+                    "id",
+                    "renewal_source",
+                    "initial",
+                    "inline_lists",
+                    "may_grow",
+                    "shared"
+                ]),
+                ...$in.cursor.scope.symbols.pick([
+                    "element_symbol",
+                    "accumulator"
+                ]),
+                source_type: $in.cursor.scope.source_type,
+                result_type: $in.cursor.scope.result_type,
+                state_active: $in.cursor.source.ast.elements.active,
+                source: $in.bound,
+                callback: $in.callback,
+                initial_value: $ctx.require_row,
+                layout: $in.cursor.layout
+            }}
+        />
+
+        <Return
+            value={{
+                root: $ctx.reduce
+            }}
+        />
+    </If>
+
+    <Call
+        fn="list_selection"
+        in={[
+            $in.cursor.source.ast.elements,
+            $in.cursor.scope.result_type
+        ]}
+    />
+
+    <Call fn="../../state/list/selected" />
+
+    <Call
+        module="collect"
+        in={{
+            ...$in.cursor.source.pick([
+                "ast",
+                "kind",
+                "initial",
+                "scratch"
+            ]),
+            ...$in.cursor.scope.symbols.omit(["accumulator"]),
+            source_type: $in.cursor.scope.source_type,
+            result_type: $in.cursor.scope.result_type,
+            result_selected: $ctx.selected,
+            source: $in.bound,
+            callback: $in.callback,
+            context_value: $in.initial
+        }}
+    />
+
+    <If on={!$ctx.collect.map}>
+        <Return
+            value={{
+                collection: $ctx.collect
+            }}
+        />
+    </If>
+
+    <Call module="finish_collect" in={$ctx.collect} />
+
+    <Return
+        value={{
+            root: $ctx.finish_collect
+        }}
+    />
+</Module>

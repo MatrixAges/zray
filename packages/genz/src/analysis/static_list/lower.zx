@@ -10,46 +10,24 @@ import emptyExpressions from "../../ast/expressions/empty"
 import emptyForms from "../../ast/expressions/forms/empty"
 import { astExpressionCount } from "../../ast/rows/counts"
 import publishAstRows from "../../ast/rows/publish"
-import candidate from "./candidate"
 import emit from "./emit"
 
 import type { AstWriter } from "ast_rows"
+import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
-import type { Candidate } from "./model"
 
-export type Input = Candidate & {
+export type Input = {
     frame: Lowering,
-    writer: AstWriter
+    writer: AstWriter,
+    type_id: u32,
+    types: Table,
+    values: u32[]
 }
 
-export type Output = u32?
+export type Output = u32
 
 export default function (in: Input): Output {
-    if (!candidate(in.omit([
-        "frame",
-        "writer"
-    ]))) {
-        return null
-    }
-
-    const { frame, writer, type_id, items, first_item, item_count } = in
-
-    const empty: u32[] = []
-
-    const values = loop({
-        index: 0,
-        values: empty
-    }, {
-        while: state => state.index < item_count,
-        next: state => {
-            const item = items[first_item + state.index]
-            const value = host.lowerExpression(frame, item, false, null, null, null)
-
-            state.values = state.values.push(value)[0]
-            state.index += 1
-        },
-        return: state => state.values
-    })
+    const { frame, writer, type_id, values } = in
 
     const child = in.types.first[integers.widen(type_id)]
     const element = host.materializeType(frame, child, StoredType.Type)

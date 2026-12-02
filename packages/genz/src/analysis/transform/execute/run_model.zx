@@ -1,0 +1,81 @@
+import type { StatementValue } from "ast_rows"
+import type { Index } from "core/integer/index/model"
+import type { Work as Simd } from "../../simd/execute/model"
+import type {
+    Emission as SortEmission,
+    Prepared as SortPreparation,
+    Progress as SortProgress
+} from "../../sorting/execute/model"
+import type { Collection, Input, Symbols } from "./model"
+
+export type { StatementValue } from "ast_rows"
+
+export type CollectionTail = {
+    source: Collection,
+    map: bool,
+    name: u8[],
+    result: u32,
+    context: u64,
+    statements: u64
+}
+
+export type Scope = {
+    source_type: u32,
+    result_type: u32,
+    symbols: Symbols
+}
+
+export type Scoped = {
+    source: Input,
+    scope: Scope
+}
+
+export type Request = {
+    source: Input,
+    scope?: Scope,
+    collection?: CollectionTail,
+    sorting?: SortEmission,
+    receipt?: Receipt
+}
+
+export type Outcome = {
+    root?: u32,
+    members?: Index,
+    scope?: Scope,
+    collection?: CollectionTail,
+    comparator?: SortPreparation,
+    work?: Work
+}
+
+export type ScalarCursor = {
+    source: Input,
+    scope: Scope,
+    bound?: StatementValue,
+    layout?: u32,
+    predicate_name?: u8[],
+    callback?: u32
+}
+
+export type ScalarReceipt = {
+    cursor: ScalarCursor,
+    value: u32
+}
+
+export type ScalarEmission = {
+    cursor: ScalarCursor,
+    bound: StatementValue,
+    callback: u32,
+    initial?: u32
+}
+
+export type Work = {
+    child: u32,
+    sort?: SortProgress,
+    simd?: Simd,
+    scalar?: ScalarCursor
+}
+
+export type Receipt = {
+    work: Work,
+    value: u32
+}

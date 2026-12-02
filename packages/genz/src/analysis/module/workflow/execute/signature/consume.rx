@@ -1,0 +1,29 @@
+<Module>
+    <Type from="workflow" as="Signature" />
+
+    <Args in={Signature.Cursor} out={Signature.Output} />
+
+    <Loop on={$in.running && $in.rows[$in.index].native}>
+        <Call module="next" in={$in} />
+    </Loop>
+
+    <If on={$ctx.next.running}>
+        <Call fn="select" in={$ctx.next.rows[$ctx.next.index]} />
+
+        <Return
+            value={{
+                valid: true,
+                next: {
+                    state: $ctx.next,
+                    operation: $ctx.select
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            valid: true
+        }}
+    />
+</Module>

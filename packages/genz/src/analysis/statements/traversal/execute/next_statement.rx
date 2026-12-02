@@ -5,30 +5,38 @@
 
     <Call fn="statement_input" in={$in} />
 
-    <Call module="../../emit/prefix" />
+    <If on={$in.pending != null}>
+        <Call
+            module="emit_statement"
+            in={[
+                $in,
+                {
+                    ...$in.pending,
+                    statement: $ctx.statement_input,
+                    receipt: $in.receipt
+                }
+            ]}
+        />
+
+        <Return value={$ctx.emit_statement} />
+    </If>
+
+    <Call module="../../emit/prefix" in={$ctx.statement_input} />
 
     <Call fn="../../emit/is_parallel" in={$ctx.statement_input.route} />
 
     <Call
-        module="../../emit/run"
-        in={{
-            statement: $ctx.statement_input,
-            prefix: $ctx.prefix ?? 0,
-            parallel: $ctx.is_parallel
-        }}
-    />
-
-    <Call
-        fn="save_statement"
+        module="emit_statement"
         in={[
             $in,
-            $ctx.run,
             {
-                uses_context: $ctx.prefix != null,
-                uses_parallel: $ctx.is_parallel
+                statement: $ctx.statement_input,
+                prefix: $ctx.prefix ?? 0,
+                parallel: $ctx.is_parallel,
+                uses_context: $ctx.prefix != null
             }
         ]}
     />
 
-    <Return value={$ctx.save_statement} />
+    <Return value={$ctx.emit_statement} />
 </Module>

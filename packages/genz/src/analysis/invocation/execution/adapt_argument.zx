@@ -1,22 +1,19 @@
 import { convertStateValue } from "ast_rows"
-import { LowerTerm } from "lowering_host"
-import host from "lowering_host"
-import { StoredType } from "lowering_host"
 import { CallArgument } from "lowering_host"
 
 import projectStateOwnership from "../../../ast/rows/project_ownership"
 import emitCast from "../../collections/workflow/emit_cast"
-import layoutTuple from "../../expressions/aggregate/execute/layout_tuple"
+import requireRow from "../../expressions/require_row"
 import bindAddress from "./bind_address"
 
 import type { StateConversion } from "ast_rows"
 import type { BorrowedOperand } from "../../value/call/argument/borrow/model"
 import type { Input as Invocation, Output } from "./model"
 
-export type Input = [Invocation, BorrowedOperand?]
+export type Input = [Invocation, BorrowedOperand?, u32?]
 
 export default function (in: Input): Output {
-    const [request, borrowed] = in
+    const [request, borrowed, lowered] = in
     const { frame, writer, operand } = request
 
     const tuple = request.tuple
@@ -33,28 +30,18 @@ export default function (in: Input): Output {
                 writer,
                 value: emitCast({
                     writer,
-                    layout: host.materializeType(
-                        frame,
-                        request.operand_type,
-                        StoredType.Layout
-                    ),
-                    value: layoutTuple({
-                        ...tuple,
-                        frame,
-                        writer,
-                        id: operand,
-                        type_id: request.operand_type
-                    })
+                    layout: tuple,
+                    value: requireRow(lowered)
                 })
             }),
         request.argument == CallArgument.Stack =>
             bindAddress({
                 frame,
                 writer,
-                value: host.lowerTerm(frame, operand, LowerTerm.ValueObject)
+                value: requireRow(lowered)
             }),
         _ => {
-            root: host.lowerExpression(frame, operand, false, null, null, null),
+            root: requireRow(lowered),
             parts: [],
             last: 0
         }

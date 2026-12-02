@@ -1,13 +1,38 @@
 <Module>
     <Type from="run_model" as="Run" />
 
-    <Args in={Run.Input} out={u32?} />
+    <Args in={Run.Progress} out={Run.Outcome} />
 
-    <Call fn="begin" in={$in} />
+    <If on={$in.resolved != null}>
+        <Call
+            fn="advance"
+            in={[
+                $in.resolved.cursor,
+                $in.resolved.root,
+                $in.resolved.choice
+            ]}
+        />
 
-    <Loop on={$in.running}>
-        <Call module="next" />
-    </Loop>
+        <Call
+            module="next"
+            in={[
+                $ctx.advance,
+                $in.facts
+            ]}
+        />
 
-    <Return value={$ctx.next.root} />
+        <Return value={$ctx.next} />
+    </If>
+
+    <Call fn="begin" in={$in.source} />
+
+    <Call
+        module="next"
+        in={[
+            $ctx.begin,
+            $in.facts
+        ]}
+    />
+
+    <Return value={$ctx.next} />
 </Module>

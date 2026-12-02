@@ -5,39 +5,18 @@ const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const publication = @import("../construction/publication.zig");
 const entry = @import("generated_run_collection_operation");
-const Input = std.meta.Child(entry.Input);
+const Request = std.meta.Child(entry.Input);
+const Input = std.meta.Child(std.meta.Child(@FieldType(Request, "operation")));
 const Ast = std.meta.Child(@FieldType(Input, "ast"));
 const Elements = std.meta.Child(@FieldType(Ast, "elements"));
 const element_emission = @import("../state_value/element_emission.zig");
 const ElementConversion = @import("../state_value/conversion.zig").Emission;
 const Error = Lower.Error;
-const generated = @import("genz_options").generated_analysis;
-const ComparisonRows = if (generated) std.meta.Child(@FieldType(entry.zx_pending, "store_1")) else void;
-const Sequence = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
 
 pub const Comparisons = struct {
     rows: std.ArrayList(ir.TypeId) = .empty,
-    view: if (generated) std.meta.Child(ComparisonRows) else void = if (generated) .{
-        .types = &.{},
-        .next = null,
-    } else {},
     pub fn append(self: *Comparisons, allocator: std.mem.Allocator, child: ir.TypeId) Error!void {
         try self.rows.append(allocator, child);
-        if (generated) self.view.types = @ptrCast(self.rows.items);
-    }
-};
-
-const Host = struct {
-    owner: *Comparisons,
-    allocator: std.mem.Allocator,
-    store_0: *Sequence,
-    store_1: *const ComparisonRows,
-    pub fn commit(self: Host, pending: anytype) Error!void {
-        if (pending.store_0) |next| self.store_0.* = next;
-
-        const rows = pending.store_1 orelse return;
-
-        if (rows.next) |child| try self.owner.append(self.allocator, @fromBackingInt(child));
     }
 };
 
@@ -82,16 +61,21 @@ pub fn run(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only
         .layout = if (layout) |target| @backingInt(target) else null,
     };
 
-    const comparisons = self.comparisons;
-    const comparison_view: ComparisonRows = &comparisons.view;
-    var sequence: Sequence = &.{ .parts = &.{}, .last = 0 };
+    const allocator = memory.allocator();
+    var request: Request = .{ .operation = &input, .comparison = null, .receipt = null };
+    const result = try @import("../expressions/exchange.zig").run(entry, self, allocator, &request, null);
 
-    const host: Host = .{
-        .owner = comparisons,
-        .allocator = self.allocator,
-        .store_0 = &sequence,
-        .store_1 = &comparison_view,
-    };
+    if (result.comparison) |child| {
+        const comparisons = self.comparisons;
 
-    return @fromBackingInt(entry.executeIn(memory.allocator(), &input, host) catch |err| return publication.failure(err));
+        const registration = entry.executeIn(allocator, &.{
+            .operation = null,
+            .receipt = null,
+            .comparison = &.{ .registered = @ptrCast(comparisons.rows.items), .child = child },
+        }) catch |err| return publication.failure(err);
+
+        if (registration.comparison) |next| try comparisons.append(self.allocator, @fromBackingInt(next));
+    }
+
+    return @fromBackingInt(result.root.?);
 }

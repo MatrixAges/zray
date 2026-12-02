@@ -1,0 +1,33 @@
+import effects from "../../../ast/rows/effects"
+import readAstOrigin from "../../../ast/rows/origin"
+import publishAstRows from "../../../ast/rows/publish"
+
+import type { Cursor as Output } from "./projection_model"
+
+export type Input = [Output, u32]
+
+export default function (in: Input): Output {
+    const [cursor, value] = in
+    const { resources, plan, row } = cursor
+    const { writer } = resources
+
+    const origin = readAstOrigin(writer)
+
+    const published = publishAstRows([
+        writer,
+        {
+            effects: effects([
+                origin.serial + plan.fresh[row],
+                false
+            ])
+        }
+    ])
+
+    return {
+        ...cursor,
+        row: row + 1,
+        prepared: cursor.prepared.push(value)[0],
+        serials: cursor.serials.push(origin.serial)[0],
+        history_count: cursor.history_count.push(resources.history_count)[0]
+    }
+}

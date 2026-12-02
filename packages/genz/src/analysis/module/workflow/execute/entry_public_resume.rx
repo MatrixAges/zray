@@ -1,0 +1,174 @@
+<Module>
+    <Type from="model" as="Workflow" />
+    <Type from="entry_program" as="Program" />
+
+    <Args in={Program.Progress} out={Program.Output} />
+
+    <If on={$in.resume.state.phase == Program.Phase.PublicValue}>
+        <Call
+            module="publish_body"
+            in={{
+                writer: $in.source.writer,
+                publish_exported: true,
+                body: $in.resume.reply.body
+            }}
+        />
+
+        <Call
+            module="entry_after_public"
+            in={[
+                $in.source,
+                $in.resume.state.aliases
+            ]}
+        />
+
+        <Return value={$ctx.entry_after_public} />
+    </If>
+
+    <If on={$in.resume.state.expose != null}>
+        <Call
+            module="publish_body"
+            in={{
+                writer: $in.source.writer,
+                publish_exported: true,
+                body: $in.resume.reply.body
+            }}
+        />
+
+        <Call
+            module="public_after_base"
+            in={{
+                source: $in.resume.state.expose,
+                aliases: $in.resume.state.aliases,
+                body: $ctx.publish_body
+            }}
+        />
+
+        <If on={$ctx.public_after_base != null}>
+            <Return
+                value={{
+                    valid: true,
+                    next: $ctx.public_after_base
+                }}
+            />
+        </If>
+
+        <Call
+            module="entry_after_public"
+            in={[
+                $in.source,
+                $in.resume.state.aliases
+            ]}
+        />
+
+        <Return value={$ctx.entry_after_public} />
+    </If>
+
+    <If on={$in.resume.state.view != null}>
+        <Call
+            module="../../../entry/public/state/publish_prepared_view"
+            in={{
+                view: $in.resume.state.view,
+                references: $in.resume.reply.references ?? []
+            }}
+        />
+
+        <Call
+            fn="../../../../ast/rows/publish"
+            in={[
+                $in.source.writer,
+                {
+                    module_span: {
+                        span: $ctx.publish_prepared_view
+                    }
+                }
+            ]}
+        />
+
+        <Call
+            module="entry_after_public"
+            in={[
+                $in.source,
+                $in.resume.state.aliases
+            ]}
+        />
+
+        <Return value={$ctx.entry_after_public} />
+    </If>
+
+    <If on={$in.resume.state.view_entry != null && $in.resume.state.view_body != null}>
+        <Call
+            fn="view_wrapper"
+            in={[
+                $in.resume.state.view_body,
+                $in.resume.reply.view
+            ]}
+        />
+
+        <Call
+            module="../../../entry/public/state/view"
+            in={{
+                ...$in.resume.state.view_entry.pick([
+                    "writer",
+                    "frame",
+                    "input_type",
+                    "output_type"
+                ]),
+                inner: $ctx.view_wrapper
+            }}
+        />
+
+        <Call fn="submit" in={Workflow.Step.ViewReferences} />
+
+        <Return
+            value={{
+                valid: true,
+                next: {
+                    operation: $ctx.submit,
+                    state: {
+                        phase: Program.Phase.View,
+                        aliases: $in.resume.state.aliases,
+                        view: $ctx.view
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        module="publish_body"
+        in={{
+            writer: $in.source.writer,
+            publish_exported: true,
+            body: $in.resume.reply.body
+        }}
+    />
+
+    <If on={$ctx.publish_body != null}>
+        <Call fn="view_request" in={$ctx.publish_body.return_type} />
+
+        <Return
+            value={{
+                valid: true,
+                next: {
+                    operation: $ctx.view_request,
+                    state: {
+                        ...$in.resume.state,
+                        phase: Program.Phase.OpenView,
+                        view_body: $ctx.publish_body
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        module="entry_after_public"
+        in={[
+            $in.source,
+            $in.resume.state.aliases
+        ]}
+    />
+
+    <Return value={$ctx.entry_after_public} />
+</Module>

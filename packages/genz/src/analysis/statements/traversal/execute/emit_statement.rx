@@ -1,0 +1,48 @@
+<Module>
+    <Type from="model" as="Execution" />
+    <Type from="../../emit/model" as="Emit" />
+
+    <Args in={[Execution.ScopeWalk, Emit.Prepared]} out={Execution.ScopeWalk} />
+
+    <Call module="../../emit/run" in={$in[1]} />
+
+    <If on={$ctx.run.work != null}>
+        <Return
+            value={{
+                ...$in[0],
+                pending: {
+                    ...$in[1].pick([
+                        "prefix",
+                        "parallel",
+                        "uses_context"
+                    ]),
+                    body: $ctx.run.body,
+                    invocations: $ctx.run.invocations,
+                    store_write: $ctx.run.store_write,
+                    sparse: $ctx.run.sparse
+                },
+                work: $ctx.run.work,
+                receipt: null
+            }}
+        />
+    </If>
+
+    <Call
+        fn="save_statement"
+        in={[
+            {
+                ...$in[0],
+                pending: null,
+                receipt: null,
+                work: null
+            },
+            $ctx.run.emitted,
+            {
+                uses_context: $in[1].uses_context,
+                uses_parallel: $in[1].parallel
+            }
+        ]}
+    />
+
+    <Return value={$ctx.save_statement} />
+</Module>

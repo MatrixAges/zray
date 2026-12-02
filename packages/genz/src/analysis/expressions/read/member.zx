@@ -1,74 +1,26 @@
-import { LowerTerm } from "lowering_host"
-import host from "lowering_host"
-
 import requireRow from "../require_row"
-import anchor from "./anchor"
-import { ReadAction } from "./model"
 import publish from "./publish_member"
-import rawProjection from "./raw_projection"
-import readsRemoved from "./splice_removed"
 
-import type { Member as Input } from "./model"
+import type { Prepared } from "./model"
+
+export type Input = {
+    source: Prepared,
+    value: u32,
+    raw: bool
+}
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { frame, writer, operand, index, iteration } = in
-
-    if (in.action == ReadAction.TupleField && index == 1) {
-        const removed = readsRemoved(in.pick([
-            "operand",
-            "expressions",
-            "splice"
-        ]))
-
-        if (removed) {
-            return host.lowerTerm(frame, operand, LowerTerm.RemovedCollection)
-        }
-    }
-
-    if (iteration) {
-        const source = host.lowerExpression(frame, operand, false, null, null, null)
-
-        return publish({
-            ...in,
-            source,
-            raw: false
-        })
-    }
-
-    const projection = in.projection
-
-    if (projection == null) {
-        return requireRow(null)
-    }
-
-    const raw = rawProjection({
-        frame,
-        writer,
-        projection,
-        operand,
-        type_id: in.target_type,
-        nested: false
-    })
-
-    if (raw != null) {
-        return publish({
-            ...in,
-            source: raw,
-            raw: true
-        })
-    }
-
-    const source = anchor({
-        frame,
-        anchors: projection.anchors,
-        operand
-    })
+    const { source, value, raw } = in
 
     return publish({
-        ...in,
-        source,
-        raw: false
+        ...source.omit([
+            "result_type",
+            "detail"
+        ]),
+        source: value,
+        index: requireRow(source.detail),
+        raw
     })
 }

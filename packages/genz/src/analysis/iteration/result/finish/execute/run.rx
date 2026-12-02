@@ -1,52 +1,41 @@
 <Module>
     <Type from="model" as="Result" />
 
-    <Args in={Result.Input} out={u32} />
-
-    <Store from="../../../workflow/execute/state" as="loop_state" />
+    <Args in={Result.Input} out={Result.Dispatch} />
 
     <Call module="../plan" in={$in.facts} />
 
     <Call
-        module="prepare"
+        fn="project_input"
         in={[
             $in,
             $ctx.plan
         ]}
     />
 
-    <If on={$ctx.prepare.parts.length != 0 || $ctx.prepare.last != 0}>
-        <Call
-            fn="../../../workflow/execute/record_spans"
-            in={{
-                state: $store.loop_state.state,
-                target: $in.target,
-                spans: $ctx.prepare.parts,
-                last: $ctx.prepare.last
+    <If on={$ctx.project_input != null}>
+        <Return
+            value={{
+                pending: {
+                    source: $in,
+                    plan: $ctx.plan
+                },
+                projection: $ctx.project_input
             }}
-            setter={[$store.loop_state.state]}
         />
     </If>
 
     <Call
-        module="complete"
-        in={[
-            $in,
-            $ctx.plan.completion,
-            $ctx.prepare
-        ]}
+        module="finish_plan"
+        in={{
+            source: $in,
+            plan: $ctx.plan
+        }}
     />
 
-    <Call module="../../../workflow/execute/snapshot" in={$in.target} />
-
-    <Call
-        fn="publish"
-        in={[
-            $in,
-            $ctx.complete,
-            $ctx.snapshot
-        ]}
+    <Return
+        value={{
+            ready: $ctx.finish_plan
+        }}
     />
-
-    <Return value={$ctx.publish} />
 </Module>

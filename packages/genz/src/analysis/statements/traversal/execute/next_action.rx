@@ -4,11 +4,21 @@
 
     <Args in={Execution.ScheduleWalk} out={Execution.ScheduleWalk} />
 
-    <Store from="selection" as="traversal" />
-
     <If on={$in.plan.actions[$in.index] == Schedule.Action.Execute}>
+        <If on={$in.rows != null}>
+            <Call
+                module="execute_rows"
+                in={[
+                    $in,
+                    $in.rows
+                ]}
+            />
+
+            <Return value={$ctx.execute_rows} />
+        </If>
+
         <Call
-            module="scope"
+            fn="range"
             in={{
                 ...$in.pick([
                     "context"
@@ -24,50 +34,44 @@
         />
 
         <Call
-            fn="save_scope_writes"
+            module="execute_rows"
             in={[
-                $in.state,
-                $in.plan.scopes[$in.index],
-                $ctx.scope.writes
+                $in,
+                $ctx.range
             ]}
         />
 
-        <Call
-            fn="advance"
-            in={[
-                {
-                    ...$in,
-                    effects: $ctx.scope.effects
-                },
-                $ctx.save_scope_writes,
-                $in.child,
-                $ctx.scope.valid
-            ]}
-        />
-
-        <Return value={$ctx.advance} />
+        <Return value={$ctx.execute_rows} />
     </If>
 
     <Call fn="action_input" in={$in} />
 
-    <Call module="step" />
-
-    <If on={$in.plan.actions[$in.index] == Schedule.Action.Close}>
-        <Call
-            fn="set_scope"
-            in={[
-                null,
-                $in.state.scope_checkpoints[$in.plan.scopes[$in.index]]
-            ]}
-            setter={[$store.traversal.locals]}
+    <If on={$ctx.action_input.action == Schedule.Action.Open}>
+        <Return
+            value={{
+                ...$in,
+                waiting: true,
+                open: $ctx.action_input.pick([
+                    "first",
+                    "count"
+                ])
+            }}
         />
     </If>
 
-    <If on={$ctx.step.binding != null}>
-        <Call
-            fn="set_selection"
-            in={$ctx.step.binding}
-            setter={[$store.traversal.binding]}
+    <Call module="step" in={$ctx.action_input} />
+
+    <If on={$ctx.step.work != null}>
+        <Return
+            value={{
+                ...$in,
+                waiting: true,
+                work: {
+                    expression: $ctx.step.work
+                },
+                pending_action: $ctx.step.pending_action,
+                operand: null
+            }}
         />
     </If>
 
@@ -81,5 +85,21 @@
         ]}
     />
 
-    <Return value={$ctx.advance} />
+    <If on={$ctx.action_input.action == Schedule.Action.Close}>
+        <Return
+            value={{
+                ...$ctx.advance,
+                waiting: true,
+                close: $in.state.scope_checkpoints[$ctx.action_input.scope]
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$ctx.advance,
+            waiting: $ctx.step.binding != null,
+            binding: $ctx.step.binding
+        }}
+    />
 </Module>

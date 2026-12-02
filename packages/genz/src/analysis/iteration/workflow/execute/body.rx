@@ -1,45 +1,16 @@
 <Module>
     <Type from="model" as="Loop" />
+    <Type from="flow_model" as="Flow" />
 
-    <Args in={Loop.Body} out={Loop.Output} />
-
-    <Store from="state" as="loop_state" />
-
-    <Call
-        module="initial_value"
-        in={$in.omit([
-            "state",
-            "membership"
-        ])}
-    />
-
-    <Call
-        module="parameters"
-        in={{
-            ...$in.pick([
-                "frame",
-                "writer",
-                "parameters",
-                "initial_plan",
-                "initial",
-                "condition",
-                "body",
-                "type_id",
-                "ownership_facts",
-                "postcondition",
-                "expressions",
-                "symbol_types",
-                "flags"
-            ]),
-            name: $ctx.initial_value.name,
-            membership: $in.membership
-        }}
+    <Args
+        in={[Loop.Body, Loop.InitialValue, Loop.ParametersOutcome]}
+        out={Flow.Outcome}
     />
 
     <Call
         module="storage"
         in={{
-            ...$in.pick([
+            ...$in[0].pick([
                 "frame",
                 "writer",
                 "conversion",
@@ -47,34 +18,34 @@
                 "initial",
                 "initial_plan"
             ]),
-            initial_value: $ctx.initial_value.value
+            initial_value: $in[1].value
         }}
     />
 
     <Call
         module="../../step/plan"
         in={{
-            ...$in.pick([
+            ...$in[0].pick([
                 "condition",
                 "body",
                 "postcondition",
                 "discard"
             ]),
-            ...$in.initial_plan.pick([
+            ...$in[0].initial_plan.pick([
                 "selected_state",
                 "layout",
                 "buffered"
             ]),
-            forwarded: $in.forwarded,
-            projected: $ctx.parameters.fields != null
+            forwarded: $in[0].forwarded,
+            projected: $in[2].fields != null
         }}
     />
 
     <Call
         module="renewals"
         in={{
-            renewal_source: $in.renewal_source,
-            owner: $in.id,
+            renewal_source: $in[0].renewal_source,
+            owner: $in[0].id,
             schedule: $ctx.plan
         }}
     />
@@ -82,78 +53,25 @@
     <Call
         module="evaluate"
         in={{
-            ...$in.pick([
-                "frame",
-                "writer",
-                "type_id",
-                "initial_plan"
-            ]),
-            schedule: $ctx.plan,
-            renewals: $ctx.renewals,
-            name: $ctx.initial_value.name,
-            seed_name: $ctx.parameters.seed_name,
-            initial_state: $ctx.storage
+            body: $in[0],
+            initial: $in[1],
+            parameters: $in[2],
+            source: {
+                ...$in[0].pick([
+                    "frame",
+                    "writer",
+                    "type_id",
+                    "initial_plan"
+                ]),
+                schedule: $ctx.plan,
+                renewals: $ctx.renewals,
+                name: $in[1].name,
+                seed_name: $in[2].seed_name,
+                changed_name: $in[2].changed_name,
+                initial_state: $ctx.storage
+            }
         }}
     />
 
-    <Call
-        fn="projection_resources"
-        in={{
-            ...$in.pick([
-                "frame",
-                "writer",
-                "conversion",
-                "expressions",
-                "ownership_facts",
-                "result_queries",
-                "result_element_storage",
-                "initial_plan"
-            ]),
-            state_active: $in.state_active || $in.initial_plan.state_scope
-        }}
-    />
-
-    <Call
-        module="emit"
-        in={{
-            ...$in.pick([
-                "frame",
-                "writer",
-                "conversion",
-                "consumer",
-                "scratch",
-                "discard",
-                "body",
-                "initial_plan",
-                "type_id",
-                "ownership_facts",
-                "renewal_source",
-                "growth_facts",
-                "expressions",
-                "environment"
-            ]),
-            result: $ctx.projection_resources,
-            assignment_facts: $in.ownership_facts.pick([
-                "types",
-                "selected"
-            ]),
-            schedule: $ctx.plan,
-            renewals: $ctx.renewals,
-            state_active: $in.state_active || $in.initial_plan.state_scope,
-            projected: $ctx.parameters.fields != null,
-            fields: $ctx.parameters.fields,
-            name: $ctx.initial_value.name,
-            seed: $store.loop_state.state.seed,
-            state: $in.state,
-            initial_value: $ctx.initial_value.value,
-            guard_info: $ctx.initial_value.guard_info,
-            update: $ctx.evaluate
-        }}
-    />
-
-    <Return
-        value={{
-            expression: $ctx.emit
-        }}
-    />
+    <Return value={$ctx.evaluate} />
 </Module>

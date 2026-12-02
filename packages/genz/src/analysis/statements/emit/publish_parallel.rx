@@ -1,0 +1,37 @@
+<Module>
+    <Type from="model" as="Emit" />
+
+    <Args in={Emit.ParallelEmission} out={Emit.Outcome} />
+
+    <If on={$in.outcome.child != null}>
+        <Return
+            value={{
+                invocations: $in.outcome.pending,
+                work: {
+                    expression: $in.outcome.child
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.outcome.span != null}>
+        <Call
+            fn="publish"
+            in={[
+                $in.source.statement.context.writer,
+                $in.source.statement.index,
+                $in.source.prefix,
+                $in.outcome.span,
+                false
+            ]}
+        />
+
+        <Return
+            value={{
+                emitted: $ctx.publish
+            }}
+        />
+    </If>
+
+    <Return value={{}} />
+</Module>

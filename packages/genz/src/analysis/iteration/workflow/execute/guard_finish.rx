@@ -1,0 +1,78 @@
+<Module>
+    <Type from="flow_model" as="Flow" />
+
+    <Args in={Flow.GuardFinish} out={Flow.Outcome} />
+
+    <If on={$in.consumer != null}>
+        <Call
+            fn="projection_resources"
+            in={$in.source.body.pick([
+                "frame",
+                "writer",
+                "conversion",
+                "expressions",
+                "ownership_facts",
+                "state_active",
+                "initial_plan",
+                "result_queries",
+                "result_element_storage"
+            ])}
+        />
+
+        <Call fn="../../transfer/history/empty" in={{}} />
+
+        <Call
+            module="project"
+            in={{
+                resources: $ctx.projection_resources,
+                consumer: $in.consumer,
+                state: $in.source.root,
+                buffered: false,
+                history: $ctx.empty,
+                cached: $in.cached
+            }}
+        />
+
+        <Call
+            module="projection_delivery"
+            in={{
+                result: $ctx.project,
+                destination: {
+                    guard: $in
+                }
+            }}
+        />
+
+        <Return value={$ctx.projection_delivery} />
+    </If>
+
+    <Call fn="../../../collections/workflow/emit_unit" in={$in.source.body.writer} />
+
+    <Call
+        fn="initial_result"
+        in={[
+            $in.source.body.name,
+            $in.source.root,
+            [
+                $in.span,
+                $in.condition,
+                $ctx.emit_unit
+            ]
+        ]}
+    />
+
+    <Return
+        value={{
+            next: {
+                restore_initial: true,
+                activate: $in.source.body.initial_plan.state_scope,
+                continuation: {
+                    parameters: {
+                        body: $in.source.body,
+                        initial: $ctx.initial_result
+                    }
+                }
+            }
+        }}
+    />
+</Module>

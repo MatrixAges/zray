@@ -1,35 +1,65 @@
 import { StateValueMode, convertStateValue } from "ast_rows"
-import { ExpressionKind } from "core/expression_table/kinds"
 
 import finishSpans from "../../../aggregate/execute/finish_spans"
 import requireRow from "../../require_row"
 import evaluate from "./sequence"
-import source from "./sequence_source"
+import operand from "./sequence_operand"
 
-import type { Input as SequenceSource } from "./sequence_source"
+import type { Evaluation } from "./sequence_run_model"
 
-export type Input = SequenceSource.Omit("kind")
+export type Input = {
+    cursor: Evaluation,
+    value?: u32
+}
 
-export type Output = u32
+export type Work = {
+    cursor: Evaluation,
+    child: u32
+}
+
+export type Receipt = {
+    work: Work,
+    value: u32
+}
+
+export type Output = {
+    work?: Work,
+    expression?: u32
+}
 
 export default function (in: Input): Output {
-    const tuple = source({
-        ...in,
-        kind: ExpressionKind.Tuple
-    })
+    const cursor = match {
+        in.value != null => operand({
+            cursor: in.cursor,
+            value: in.value
+        }),
+        _ => in.cursor
+    }
 
-    const evaluated = evaluate({
-        ...tuple,
-        layout: true
-    })
+    const tuple = cursor.source
+
+    if (cursor.index < tuple.item_count) {
+        return {
+            work: {
+                cursor,
+                child: tuple.items[tuple.first_item + cursor.index]
+            }
+        }
+    }
+
+    const evaluated = evaluate(cursor.pick([
+        "source",
+        "values",
+        "spans"
+    ]))
 
     const value = requireRow(evaluated.root)
 
     const result = match {
         tuple.unboxed => value,
         _ => convertStateValue(
-            in.writer,
-            in.type_id,
+            tuple.writer,
+            tuple.type_id,
             value,
             StateValueMode.TupleOrigin,
             false,
@@ -37,10 +67,12 @@ export default function (in: Input): Output {
         ).root
     }
 
-    return finishSpans({
-        frame: in.frame,
-        writer: in.writer,
-        value: result,
-        spans: evaluated.spans
-    })
+    return {
+        expression: finishSpans({
+            frame: tuple.frame,
+            writer: tuple.writer,
+            value: result,
+            spans: evaluated.spans
+        })
+    }
 }

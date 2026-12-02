@@ -1,0 +1,91 @@
+import type { Prepared as View } from "../../../entry/public/state/view_model"
+import type { Entry as Source, Requests } from "./model"
+import type { Body, BodyRequest, State as Operation } from "./operation"
+import type { Entry, StateEntry, ValueEntry } from "./public_model"
+
+export enum Phase {
+    Types,
+    Base,
+    PublicValue,
+    State,
+    OpenView,
+    View,
+    Read,
+    OpenRequested,
+    RequestedBody,
+    PublishRequested,
+    Suffix,
+    Auxiliary
+}
+
+export type Requested = {
+    id: u32,
+    first: bool,
+    pending_name: u8[],
+    body: BodyRequest
+}
+
+export type State = {
+    phase: Phase,
+    aliases: u8[][],
+    expose?: Entry,
+    view_entry?: StateEntry,
+    view_body?: Body,
+    view?: View,
+    requested?: Requested,
+    cursor?: u64
+}
+
+export type Next = {
+    operation: Operation,
+    state: State
+}
+
+export type Resume = {
+    reply: Operation,
+    state: State
+}
+
+export type Input = Source & {
+    resume?: Resume
+}
+
+export type Output = {
+    next?: Next,
+    valid: bool
+}
+
+export type Progress = {
+    source: Source,
+    resume: Resume
+}
+
+export type Expose = {
+    source: Entry,
+    aliases: u8[][]
+}
+
+export type Exposed = Expose & {
+    body?: Body
+}
+
+export type StateExposure = {
+    source: StateEntry,
+    aliases: u8[][]
+}
+
+export type ValueExposure = {
+    source: ValueEntry,
+    aliases: u8[][]
+}
+
+export type Queue = {
+    source: Requests,
+    reply: Operation
+}
+
+export type RequestedBody = {
+    source: Source,
+    state: State,
+    request: Requested
+}

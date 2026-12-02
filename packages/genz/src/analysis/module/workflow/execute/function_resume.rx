@@ -1,0 +1,106 @@
+<Module>
+    <Type from="model" as="Workflow" />
+    <Type from="function_program" as="Program" />
+
+    <Args in={Program.Progress} out={Program.Output} />
+
+    <If on={$in.resume.state.phase == Program.Phase.Open}>
+        <Call module="standard" in={$in.source.writer} />
+
+        <Call fn="submit" in={Workflow.Step.Types} />
+
+        <Return
+            value={{
+                valid: true,
+                next: {
+                    operation: $ctx.submit,
+                    state: {
+                        ...$in.resume.state,
+                        phase: Program.Phase.Types,
+                        adapter: $in.resume.reply.adapter
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.resume.state.phase == Program.Phase.Types}>
+        <Call
+            module="function_sections"
+            in={{
+                source: $in.source,
+                state: $in.resume.state
+            }}
+        />
+
+        <Return
+            value={{
+                valid: true,
+                next: $ctx.function_sections
+            }}
+        />
+    </If>
+
+    <If
+        on={$in.resume.state.phase == Program.Phase.Regular ||
+            $in.resume.state.phase == Program.Phase.Value ||
+            $in.resume.state.phase == Program.Phase.Thread}
+    >
+        <Call
+            module="publish_body"
+            in={{
+                writer: $in.source.writer,
+                publish_exported: true,
+                body: $in.resume.reply.body
+            }}
+        />
+
+        <Call
+            module="function_bodies"
+            in={{
+                source: $in.source,
+                state: $in.resume.state
+            }}
+        />
+
+        <Return
+            value={{
+                valid: true,
+                next: $ctx.function_bodies
+            }}
+        />
+    </If>
+
+    <If on={$in.resume.state.phase == Program.Phase.Suffix}>
+        <Call
+            module="finish"
+            in={[
+                {
+                    writer: $in.source.writer,
+                    frame: $in.source.frame,
+                    function_file: true
+                },
+                $in.resume.reply
+            ]}
+        />
+
+        <Return
+            value={{
+                valid: true,
+                next: {
+                    operation: $ctx.finish,
+                    state: {
+                        ...$in.resume.state,
+                        phase: Program.Phase.Auxiliary
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            valid: true
+        }}
+    />
+</Module>

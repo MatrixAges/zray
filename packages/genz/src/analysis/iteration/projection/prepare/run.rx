@@ -1,27 +1,26 @@
 <Module>
     <Type from="model" as="Preparation" />
 
-    <Args in={Preparation.Project} out={u32} />
+    <Args in={Preparation.Project} out={Preparation.Result} />
+
+    <Call module="../plan" in={$in.source} />
 
     <Call
         module="resolve"
-        in={$in.pick([
-            "source",
-            "resources"
-        ])}
-    />
-
-    <Call
-        module="../emit/execute"
         in={{
-            ...$in.pick([
-                "history",
-                "value"
-            ]),
-            writer: $in.resources.writer,
-            prepared: $ctx.resolve
+            progress: {
+                project: $in,
+                cursor: {
+                    resources: $in.resources,
+                    plan: $ctx.plan,
+                    row: $ctx.plan.valid ? 0 : $ctx.plan.operations.length,
+                    prepared: [],
+                    serials: [],
+                    history_count: []
+                }
+            }
         }}
     />
 
-    <Return value={$ctx.execute} />
+    <Return value={$ctx.resolve} />
 </Module>

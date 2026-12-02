@@ -1,0 +1,27 @@
+import type { Outcome as Input } from "../read/progress"
+import type { Output } from "./buffered_model"
+
+export default function (in: Input): Output {
+    if (in.expression != null) {
+        return {
+            ready: {
+                expression: in.expression,
+                reused: false
+            }
+        }
+    }
+
+    const work = in.work
+
+    if (work != null) {
+        return {
+            work: {
+                child: work.operand.id,
+                layout: work.operand.layout,
+                read: work.cursor
+            }
+        }
+    }
+
+    return {}
+}

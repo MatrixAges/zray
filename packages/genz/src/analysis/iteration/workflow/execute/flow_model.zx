@@ -1,0 +1,171 @@
+import type { State as Cache } from "core/integer/map/model"
+import type { LoopConsumer } from "lowering_host"
+import type { Expression } from "../../../expressions/evaluate/requests"
+import type { Output as InitialPlan } from "../../initial/model"
+import type {
+    Dispatch as ProjectionOutcome,
+    ProjectionWork
+} from "../../result/apply/model"
+import type { Context as ResultContext, Ready } from "../../result/finish/execute/model"
+import type { Tracker } from "../../state/model"
+import type { State as History } from "../../transfer/history/model"
+import type { Emit, Finish } from "./emission_model"
+import type { Binding, Body, InitialValue, ParametersOutcome, PlanInput } from "./model"
+import type { FieldPlan, Snapshot } from "./spans"
+import type { Evaluate } from "./update_model"
+
+export type Assembly = {
+    source: Finish,
+    spans: Snapshot
+}
+
+export type Drain = {
+    source: Emit,
+    growth: u64
+}
+
+export type Emission = {
+    finish?: Assembly,
+    drain?: Drain
+}
+
+export type InitialGuard = {
+    body: Body,
+    root: u32,
+    name: u8[]
+}
+
+export type GuardResult = {
+    source: InitialGuard,
+    span: u64
+}
+
+export type GuardFinish = GuardResult & {
+    condition: u32,
+    cached: Cache,
+    consumer?: LoopConsumer
+}
+
+export type Initialized = {
+    body: Body,
+    initial: InitialValue
+}
+
+export type Prepared = {
+    body: Body,
+    initial: InitialValue,
+    parameters: ParametersOutcome,
+    source: Evaluate
+}
+
+export type Step = {
+    prepared: Prepared,
+    first?: u32,
+    condition?: u32,
+    value?: u32,
+    mark?: Tracker
+}
+
+export type FinishResult = {
+    source: Finish,
+    value: u32,
+    history: History
+}
+
+export type FinishOuter = {
+    source: Finish,
+    value: u32,
+    skipped?: u32
+}
+
+export type AwaitResult = {
+    source: Finish,
+    ready: Ready
+}
+
+export type Continuation = {
+    initial?: Body,
+    seed?: Body,
+    guard_start?: InitialGuard,
+    guard_finish?: GuardResult,
+    parameters?: Initialized,
+    body?: [Body, InitialValue, ParametersOutcome],
+    condition?: Step,
+    step?: Step,
+    update?: Step,
+    emit_value?: Step,
+    emit?: Drain,
+    result?: AwaitResult,
+    finish?: Assembly,
+    skipped?: FinishResult,
+    outer?: FinishOuter,
+    projection?: AwaitProjection
+}
+
+export type Scope = {
+    projected?: bool,
+    delayed: bool
+}
+
+export type Request = {
+    begin?: InitialPlan,
+    activate?: bool,
+    initial_scope?: bool,
+    restore_initial?: bool,
+    guard_name?: u8[],
+    parameters?: Binding,
+    fields?: FieldPlan,
+    rename?: u8[],
+    restore_name?: u8[],
+    update?: Scope,
+    child?: Expression,
+    drain?: bool,
+    continuation: Continuation
+}
+
+export type Reply = {
+    expression?: u32,
+    spans?: Snapshot,
+    cache: Cache
+}
+
+export type Outcome = {
+    expression?: u32,
+    dereference?: bool,
+    next?: Request
+}
+
+export type Input = PlanInput & {
+    continuation?: Continuation,
+    reply?: Reply
+}
+
+export type Advance = Continuation & {
+    receipt: Reply
+}
+
+export type ProjectionDestination = {
+    guard?: GuardFinish,
+    finish?: ProjectionFinish,
+    skipped?: ProjectionSkipped
+}
+
+export type ProjectionFinish = {
+    assembly: Assembly,
+    context: ResultContext
+}
+
+export type ProjectionSkipped = {
+    finish: FinishResult,
+    context: ResultContext
+}
+
+export type ProjectionDelivery = {
+    destination: ProjectionDestination,
+    result: ProjectionOutcome
+}
+
+export type AwaitProjection = {
+    pending: ProjectionWork,
+    destination: ProjectionDestination
+}

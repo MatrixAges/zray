@@ -2,38 +2,16 @@
     <Type from="model" as="Parallel" />
     <Type from="../label" as="Label" />
 
-    <Args in={Parallel.Branch} out={Parallel.Branch} />
+    <Args in={Parallel.Resolved} out={Parallel.Branch} />
 
-    <Call fn="../../../tasks/rows.readAstOrigin" in={$in.source.writer} />
-
-    <Call
-        fn="lead_names"
-        in={[
-            $in.source.writer,
-            $ctx.readAstOrigin.serial
-        ]}
-    />
-
-    <Call
-        fn="model.lowerExpression"
-        in={[
-            $in.source.frame,
-            $in.source.arguments[$in.index],
-            false,
-            null,
-            null,
-            null
-        ]}
-    />
-
-    <Call fn="function_reference" in={$in} />
+    <Call fn="function_reference" in={$in.pending.active.cursor} />
 
     <Call module="../../../functions/requests/reference/apply" />
 
     <Call
         fn="worker_input"
         in={[
-            $in,
+            $in.pending.active.cursor,
             $ctx.apply
         ]}
     />
@@ -43,7 +21,7 @@
     <Call
         module="name"
         in={{
-            writer: $in.source.writer,
+            writer: $in.pending.active.source.writer,
             kind: Label.Kind.Thread
         }}
     />
@@ -51,10 +29,10 @@
     <Call
         fn="append_branch"
         in={[
-            $in,
-            $ctx.lowerExpression,
+            $in.pending.active.cursor,
+            $in.value,
             $ctx.run,
-            $ctx.lead_names,
+            $in.pending.lead,
             $ctx.name
         ]}
     />

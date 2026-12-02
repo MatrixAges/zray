@@ -1,0 +1,57 @@
+<Module>
+    <Type from="phase" as="Phase" />
+
+    <Args in={Phase.Resume} out={Phase.Outcome} />
+
+    <Call
+        fn="../../precondition/execute/next_required"
+        in={{
+            source: $in.source.contracts,
+            index: $in.state.contract_index,
+            spans: $in.state.contract_spans,
+            running: $in.state.contract_index < $in.source.contracts.kinds.length
+        }}
+    />
+
+    <If on={$ctx.next_required.running}>
+        <Return
+            value={{
+                state: {
+                    ...$in.state,
+                    stage: Phase.Stage.PredicateOpen,
+                    contract_index: $ctx.next_required.index
+                },
+                open_predicate: {
+                    row: $ctx.next_required.index,
+                    expression:
+                        $in.source.contracts.predicates[$ctx.next_required.index]
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="index.collectReferenceSpans"
+        in={[
+            $in.source.writer,
+            [],
+            [],
+            $ctx.next_required.spans,
+            0,
+            true,
+            false
+        ]}
+    />
+
+    <Return
+        value={{
+            state: {
+                ...$in.state,
+                stage: Phase.Stage.Prelude,
+                contract_spans: [],
+                guards: $ctx.collectReferenceSpans
+            },
+            read_prelude: true
+        }}
+    />
+</Module>

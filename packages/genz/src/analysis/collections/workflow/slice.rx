@@ -63,6 +63,7 @@
                 "shared"
             ]),
             rows: $ctx.slice_rows,
+            spans: $in.spans,
             compare: []
         }}
     />
@@ -73,7 +74,7 @@
             in={{
                 writer: $in.ast.writer,
                 layout: $in.layout,
-                value: $ctx.publish_rows
+                value: $ctx.publish_rows.root
             }}
         />
 
@@ -82,7 +83,8 @@
             in={{
                 frame: $in.ast.lower,
                 writer: $in.ast.writer,
-                value: $ctx.emit_cast
+                value: $ctx.emit_cast,
+                spans: $ctx.publish_rows.spans
             }}
         />
 
@@ -94,7 +96,9 @@
         in={{
             frame: $in.ast.lower,
             writer: $in.ast.writer,
-            value: $ctx.publish_rows
+            value: $ctx.publish_rows.root,
+            spans: $ctx.publish_rows.spans,
+            spans: $ctx.publish_rows.spans
         }}
     />
 

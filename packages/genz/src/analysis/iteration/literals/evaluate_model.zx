@@ -1,7 +1,11 @@
 import type { Expressions } from "core/expression_table/model"
+import type { State as Counter } from "core/integer/counter/model"
 import type { Table } from "core/type_table/model"
 import type { Target } from "../../aggregate/binding/publication"
+import type { Exchange, Progress, Result } from "../../aggregate/operands/evaluation"
+import type { Cursor as Fields } from "../../expressions/aggregate/execute/iteration"
 import type { Input as Literal } from "./model"
+import type { Input as Publication } from "./publication"
 
 export { Mode } from "./model"
 
@@ -31,4 +35,51 @@ export type Source = Target & {
     types: Table,
     expressions: Columns,
     id: u32
+}
+
+export type Prepared = {
+    literal: Input,
+    layout?: u32,
+    element: u32
+}
+
+export type Request = {
+    source: Source,
+    prepare?: Prepared,
+    operands?: Progress,
+    receipt?: FieldReceipt,
+    publication?: Publication.Omit("reads"),
+    reads?: Counter
+}
+
+export type Output = {
+    root?: u32,
+    prepare?: Prepared,
+    operands?: Exchange,
+    work?: FieldWork,
+    publication?: Publication.Omit("reads")
+}
+
+export type Finish = {
+    prepared: Prepared,
+    evaluated: Result,
+    field_values: u32[]
+}
+
+export type FieldWork = {
+    evaluated: Result,
+    cursor: Fields,
+    child: u32
+}
+
+export type FieldReceipt = {
+    work: FieldWork,
+    value: u32
+}
+
+export type FieldProgress = {
+    prepared: Prepared,
+    evaluated: Result,
+    cursor: Fields,
+    value?: u32
 }

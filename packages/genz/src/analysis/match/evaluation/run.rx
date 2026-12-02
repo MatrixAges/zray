@@ -1,13 +1,42 @@
 <Module>
     <Type from="model" as="Evaluation" />
 
-    <Args in={Evaluation.Input} out={u32[]} />
+    <Args in={Evaluation.Progress} out={Evaluation.Outcome} />
 
-    <Call fn="../evaluate" in={$in} />
+    <If on={$in.resolved.right != null}>
+        <Call fn="compare" in={$in.cursor} />
 
-    <Loop on={$in.index < $in.operations.length}>
+        <Call
+            module="../../expressions/evaluate/binary/resolved"
+            in={{
+                source: $ctx.compare,
+                left: $in.resolved.left,
+                right: $in.resolved.right
+            }}
+        />
+
+        <Call
+            fn="advance"
+            in={[
+                $in.cursor,
+                $ctx.resolved
+            ]}
+        />
+
         <Call module="next" />
-    </Loop>
 
-    <Return value={$ctx.next.values} />
+        <Return value={$ctx.next} />
+    </If>
+
+    <Call
+        fn="advance"
+        in={[
+            $in.cursor,
+            $in.resolved.left
+        ]}
+    />
+
+    <Call module="next" />
+
+    <Return value={$ctx.next} />
 </Module>

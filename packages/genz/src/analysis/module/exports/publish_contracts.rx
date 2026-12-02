@@ -3,8 +3,6 @@
 
     <Args in={Exports.Contract} out={void} />
 
-    <Store from="../workflow/execute/emission" as="emission" />
-
     <Call fn="contract_types" in={$in} />
 
     <Call fn="../aliases" />
@@ -12,11 +10,15 @@
     <Call fn="source.requireAllocation" in={$ctx.aliases.valid} />
 
     <Call
-        fn="../workflow/execute/publish_declarations"
-        in={{
-            rows: $ctx.aliases.table,
-            borrow_text: true
-        }}
-        setter={[$store.emission.operation]}
+        fn="../../../ast/rows/publish"
+        in={[
+            $in.writer,
+            {
+                module_declarations: {
+                    rows: $ctx.aliases.table,
+                    borrow_text: true
+                }
+            }
+        ]}
     />
 </Module>

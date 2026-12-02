@@ -1,0 +1,17 @@
+import { Role } from "../../expressions/fresh_name"
+import reserve from "../../expressions/fresh_name"
+
+import type { Cursor as Input, Prepared as Output } from "./evaluation"
+
+export default function (in: Input): Output {
+    return {
+        key: in.operands[in.row],
+        name: match {
+            in.buffered => null,
+            _ => reserve([
+                in.writer,
+                Role.Operand
+            ])
+        }
+    }
+}

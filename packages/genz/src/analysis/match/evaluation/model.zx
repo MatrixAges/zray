@@ -18,6 +18,25 @@ export type Cursor = Input & {
     values: u32[]
 }
 
-export { lowerExpression } from "lowering_host"
-
 export { Operation } from "../model"
+
+export type Children = {
+    left: u32,
+    right?: u32,
+    layout: bool
+}
+
+export type Resolved = {
+    left: u32,
+    right?: u32
+}
+
+export type Progress = {
+    cursor: Cursor,
+    resolved: Resolved
+}
+
+export type Outcome = {
+    cursor: Cursor,
+    children?: Children
+}

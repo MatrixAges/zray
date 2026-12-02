@@ -1,24 +1,19 @@
-import type { Table } from "core/type_table/model"
-import type { Request, Tuple } from "./model"
+import { materializeType, StoredType } from "lowering_host"
 
-export type Input = Request.Pick("tuple_expressions", "selected", "unboxed") & {
-    types: Table,
-    active: bool,
+import type { Lowering } from "lowering_host"
+
+export type Input = {
+    frame: Lowering,
+    operand_type: u32,
     enabled: bool
 }
 
-export type Output = Tuple?
+export type Output = u32?
 
 export default function (in: Input): Output {
     if (!in.enabled) {
         return null
     }
 
-    return {
-        expressions: in.tuple_expressions,
-        types: in.types,
-        active: in.active,
-        selected: in.selected,
-        unboxed: in.unboxed
-    }
+    return materializeType(in.frame, in.operand_type, StoredType.Layout)
 }

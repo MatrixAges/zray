@@ -12,7 +12,6 @@ const Local = std.meta.Child(std.meta.Child(@FieldType(Input, "local")));
 const Error = Lower.Error;
 const PlanInput = std.meta.Child(@FieldType(Input, "source"));
 const StoreSource = std.meta.Child(@FieldType(Input, "store"));
-const requests = @import("../functions/requests.zig");
 
 pub fn value(lowering: *Lower, operation: anytype, pointer: ?bool) Error!node.ExpressionId {
     const mark = lowering.expr_scratch.checkpoint();
@@ -22,6 +21,51 @@ pub fn value(lowering: *Lower, operation: anytype, pointer: ?bool) Error!node.Ex
     const output = (try execute(lowering, lowering.expr_scratch.allocator(), operation, false, pointer)).?;
 
     return @fromBackingInt(output.root);
+}
+
+pub fn iteration(context: *@import("../iteration_value/root.zig"), allocator: std.mem.Allocator, writer: *const Ast.AstWriter, id: ir.ExprId, value_call: bool) Error!node.ExpressionId {
+    const self = context.lowering;
+    const workflow = @import("generated_lower_iteration_call");
+    const Request = std.meta.Child(workflow.Input);
+    const Source = std.meta.Child(@FieldType(Request, "source"));
+    const Borrow = std.meta.Child(@FieldType(Source, "borrow"));
+    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Borrow, "types")), self.program.types);
+
+    const source: Source = .{
+        .frame = @ptrCast(self),
+        .writer = writer,
+        .call_id = @backingInt(id),
+        .value_call = value_call,
+        .inline_lists = context.inline_lists,
+        .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Source, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions)),
+        .borrow = &.{ .types = &types, .layouts = zx.columns.slice(@FieldType(Borrow, "layouts"), self.layout_types) },
+    };
+
+    var request: Request = .{ .source = &source, .operand_value = null, .resolved = null };
+    const planned = workflow.executeIn(allocator, &request) catch |err| return publication.failure(err);
+
+    request.operand_value = @backingInt(try self.expr(@fromBackingInt(planned.operand.?)));
+    const prepared = (workflow.executeIn(allocator, &request) catch |err| return publication.failure(err)).prepared.?;
+    const operand: ir.ExprId = @fromBackingInt(prepared.operand);
+    const argument_value: node.ExpressionId = @fromBackingInt(prepared.value);
+    const binding = try self.cache.bind(self.allocator, operand, argument_value);
+    const previous = context.argument;
+    context.argument = .{ .id = operand, .value = argument_value };
+
+    defer {
+        binding.restore();
+
+        context.argument = previous;
+    }
+
+    const called = if (value_call) try value(self, id, false) else try self.regular(id);
+
+    request.resolved = &.{ .prepared = prepared, .result = @backingInt(called) };
+    const result = (workflow.executeIn(allocator, &request) catch |err| return publication.failure(err)).result.?;
+
+    if (result.conversion_span) |span| try context.declarations.append(publication.unpackSpan(span));
+
+    return @fromBackingInt(result.root);
 }
 
 fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowed_argument: bool, pointer: ?bool) Error!?Ast.StateConversion {
@@ -50,7 +94,8 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowe
     const writer = ast_writer.bind();
     const ExpressionView = std.meta.Child(@FieldType(Input, "expressions"));
 
-    const input: Input = .{
+    var input: Input = .{
+        .@"resume" = null,
         .frame = @ptrCast(self),
         .writer = @ptrCast(&writer),
         .environment = &.{
@@ -79,13 +124,22 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowe
         },
     };
 
-    const Operand = requests.Publisher.Operand;
-    var publisher: requests.Publisher = .{ .lowering = self, .allocator = allocator };
-    var operand: Operand.State = &publisher.operand.record;
+    const Resume = std.meta.Child(@typeInfo(@FieldType(Input, "resume")).optional.child);
+    const Receipt = std.meta.Child(@FieldType(Resume, "receipt"));
+    var continuation: Resume = undefined;
+    var receipt: Receipt = undefined;
+    var outcome = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
 
-    @field(publisher, Operand.slot) = &operand;
+    while (outcome.work) |work| {
+        receipt = try @import("../expressions/requests.zig").resolve(self, allocator, work, Receipt);
+        continuation = .{ .plan = outcome.plan.?, .receipt = &receipt };
 
-    const output = (entry.executeIn(allocator, &input, &publisher) catch |err| return publication.failure(err)) orelse return null;
+        input.@"resume" = &continuation;
+
+        outcome = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
+    }
+
+    const output = outcome.invocation orelse return null;
 
     self.uses_context = self.uses_context or output.uses_context;
 
@@ -113,7 +167,9 @@ pub const Value = struct {
 pub const BorrowedArgument = struct {
     const StateConversion = Ast.StateConversion;
     const materialization = @import("generated_materialize_borrowed_argument");
-    const Materialization = std.meta.Child(materialization.Input);
+    const Run = std.meta.Child(materialization.Input);
+    const Materialization = std.meta.Child(@FieldType(Run, "source"));
+    const Resolution = std.meta.Child(@typeInfo(@FieldType(Run, "resolution")).optional.child);
     const Object = std.meta.Child(std.meta.Child(@FieldType(Materialization, "object")));
     pub const borrow = @import("../value_call/argument_seed.zig").borrow;
 
@@ -139,61 +195,18 @@ pub const BorrowedArgument = struct {
             .Local => unreachable,
         };
     }
-    pub fn Receipt(comptime routine: type) type {
-        const slot_name = requestSlot(routine);
-        const Bound = std.meta.Child(@FieldType(routine.zx_pending, slot_name));
 
-        return struct {
-            const Self = @This();
-            pub const slot = slot_name;
-            pub const State = Bound;
+    pub fn resolve(self: *Lower, allocator: std.mem.Allocator, request: anytype, comptime Result: type) Error!*const Result {
+        const converted = try lowerOperand(allocator, self, request);
+        const result = try allocator.create(Result);
 
-            record: std.meta.Child(State) = .{ .operand_request = null, .conversion = null },
-            conversion: StateConversion = undefined,
-            pub fn publish(self: *Self, allocator: std.mem.Allocator, lowering: *Lower, next: State) Error!State {
-                self.record.conversion = if (try lowerOperand(allocator, lowering, next.operand_request.?)) |converted| published: {
-                    self.conversion = converted;
+        result.* = if (converted) |conversion|
+            .{ .root = conversion.root, .parts = conversion.parts, .last = conversion.last, .prepared = true }
 
-                    break :published zx.columns.pointer(@typeInfo(@FieldType(std.meta.Child(State), "conversion")).optional.child, @as(*const StateConversion, &self.conversion));
-                } else null;
+        else
+            .{ .root = 0, .parts = &.{}, .last = 0, .prepared = false };
 
-                return &self.record;
-            }
-        };
-    }
-    fn requestSlot(comptime routine: type) []const u8 {
-        inline for (@typeInfo(routine.zx_pending).@"struct".field_names) |slot| {
-            const Shape = std.meta.Child(std.meta.Child(@FieldType(routine.zx_pending, slot)));
-
-            if (@hasField(Shape, "operand_request")) return slot;
-        }
-
-        unreachable;
-    }
-
-    fn ArgumentHost(comptime routine: type) type {
-        const Operand = Receipt(routine);
-        const count = @typeInfo(routine.zx_pending).@"struct".field_names.len;
-
-        return struct {
-            const Self = @This();
-            lowering: *Lower,
-            allocator: std.mem.Allocator,
-            operand: Operand = .{},
-            store_0: *Operand.State = undefined,
-            store_1: if (count == 2) *Operand.State else void = undefined,
-            pub fn commit(self: *Self, pending: routine.zx_pending) Error!void {
-                inline for (@typeInfo(routine.zx_pending).@"struct".field_names) |slot| {
-                    if (@field(pending, slot)) |next| {
-                        if (comptime std.mem.eql(u8, slot, Operand.slot)) {
-                            @field(self, slot).* = try self.operand.publish(self.allocator, self.lowering, next);
-                        } else {
-                            try self.lowering.cache.put(self.lowering.allocator, @fromBackingInt(next.id), @fromBackingInt(next.value));
-                        }
-                    }
-                }
-            }
-        };
+        return result;
     }
     fn materialize(allocator: std.mem.Allocator, self: *Lower, id: u32, object: ?*const Object) Error!StateConversion {
         const expressions = zx.columns.borrow(std.meta.Child(@FieldType(Materialization, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions));
@@ -213,13 +226,27 @@ pub const BorrowedArgument = struct {
             .object = object,
         };
 
-        const Operand = Receipt(materialization);
-        var host: ArgumentHost(materialization) = .{ .lowering = self, .allocator = allocator };
-        var state: Operand.State = &host.operand.record;
+        var request: Run = .{ .source = &input, .resolution = null };
+        var resolution: Resolution = undefined;
+        var outcome = materialization.executeIn(allocator, &request) catch |err| return publication.failure(err);
+        const Result = std.meta.Child(@FieldType(Resolution, "receipt"));
+        var expression_receipt: Result = undefined;
 
-        @field(host, Operand.slot) = &state;
+        while (outcome.work != null or outcome.expression != null) {
+            const receipt = if (outcome.work) |work| try resolve(self, allocator, work, Result) else expression: {
+                const root = try @import("../expressions/operand.zig").lower(self, outcome.expression.?);
 
-        const output = materialization.executeIn(allocator, &input, &host) catch |err| return publication.failure(err);
+                expression_receipt = .{ .root = @backingInt(root), .parts = &.{}, .last = 0, .prepared = true };
+
+                break :expression &expression_receipt;
+            };
+
+            resolution = .{ .pending = outcome.pending, .receipt = receipt };
+            request.resolution = &resolution;
+            outcome = materialization.executeIn(allocator, &request) catch |err| return publication.failure(err);
+        }
+
+        const output = outcome.value.?;
 
         return .{ .root = output.root, .parts = output.parts, .last = output.last };
     }

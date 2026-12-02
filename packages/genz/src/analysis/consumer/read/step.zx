@@ -13,7 +13,7 @@ export default function (in: Input): Output {
     const payload = integers.widen(table.payloads[row])
     const representation = in.representations[index]
 
-    const value = project({
+    const projected = project({
         ...in.pick([
             "frame",
             "writer",
@@ -23,7 +23,9 @@ export default function (in: Input): Output {
         ]),
         kind: table.kinds[row],
         payload,
-        value: in.state
+        value: in.state,
+        target: in.target,
+        position: in.position
     })
 
     const list_type: u32? = match {
@@ -37,6 +39,6 @@ export default function (in: Input): Output {
         type_id: table.types[row],
         list_type,
         representation,
-        value
+        ...projected
     }
 }

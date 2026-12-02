@@ -4,12 +4,16 @@ import type { Expressions } from "core/expression_table/model"
 import type { StoreMode } from "core/function_table/complete"
 import type { Table as TypeTable } from "core/type_table/model"
 import type { Lowering, StatementCases } from "lowering_host"
+import type { Input as Binary } from "../../../expressions/evaluate/binary/model"
+import type { Expression } from "../../../expressions/evaluate/requests"
+import type { Receipt, Request as Work } from "../../../expressions/evaluate/requests"
 import type {
     Environment as References
 } from "../../../functions/requests/reference/model"
 import type { Effects } from "../../emit/set_effects"
 import type { Write } from "../commit"
 import type { Action, Rows, Schedule } from "../model"
+import type { Plan } from "./statement_plan"
 
 export type Control = Rows & ControlTable.Pick(
     "evaluations",
@@ -114,11 +118,26 @@ export type Run = Planned.Pick("context", "plan", "effects")
 export type Step = Input.Pick("context") & {
     state: State,
     action: Action,
+    pending_action?: PendingAction,
+    operand?: u32,
     first: u32,
     count: u32,
     scope: u64,
     placement: u64,
     child: u64
+}
+
+export type OpenSelection = {
+    payload: u32,
+    subject: u32,
+    name: u8[]
+}
+
+export type PendingAction = {
+    selection?: OpenSelection,
+    comparison?: Binary,
+    left?: u32,
+    literal?: bool
 }
 
 export type SelectionBinding = {
@@ -127,6 +146,8 @@ export type SelectionBinding = {
 }
 
 export type StepResult = {
+    work?: Expression,
+    pending_action?: PendingAction,
     binding?: SelectionBinding,
     ok: bool,
     child: u64,
@@ -151,17 +172,6 @@ export type Scope = Step.Pick(
     scope_count: u32
 }
 
-export type Case = Step.Pick(
-    "context",
-    "state",
-    "placement",
-    "count",
-    "first",
-    "child"
-) & {
-    after: bool
-}
-
 export type ScopeWalk =
     Scope.Pick("context", "routes", "writes", "effects") & {
         first: u64,
@@ -169,18 +179,43 @@ export type ScopeWalk =
         scope_first: u64,
         scope_count: u64,
         valid: bool,
-        running: bool
+        running: bool,
+        pending?: Plan,
+        work?: Work,
+        receipt?: Receipt
     }
 
 export type ScheduleWalk = Run & {
     state: State,
     index: u64,
     child: u64,
-    running: bool
+    running: bool,
+    waiting: bool,
+    rows?: ScopeWalk,
+    work?: Work,
+    pending_action?: PendingAction,
+    operand?: u32,
+    open?: ScopeRange,
+    close?: ScopeCheckpoint,
+    binding?: SelectionBinding
 }
 
-export type ScopeResult = {
-    valid: bool,
-    writes: Write[],
-    effects: Effects
+export type Request = {
+    source: Input,
+    flat?: Planned,
+    rows?: ScopeWalk,
+    walk?: ScheduleWalk,
+    receipt?: Receipt,
+    stack?: StackView & ScopeCheckpoint
+}
+
+export type Outcome = {
+    result?: Published,
+    work?: Work,
+    flat?: Planned,
+    rows?: ScopeWalk,
+    walk?: ScheduleWalk,
+    open?: ScopeRange,
+    close?: ScopeCheckpoint,
+    binding?: SelectionBinding
 }

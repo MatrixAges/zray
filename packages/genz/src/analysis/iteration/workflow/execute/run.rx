@@ -1,11 +1,44 @@
 <Module>
     <Type from="model" as="Loop" />
+    <Type from="flow_model" as="Flow" />
 
-    <Args in={Loop.PlanInput} out={Loop.Output} />
+    <Args in={Flow.Input} out={Flow.Outcome} />
 
-    <Store from="state" as="loop_state" />
+    <If on={$in.continuation != null && $in.reply != null}>
+        <Call
+            module="advance"
+            in={{
+                ...$in.continuation,
+                receipt: $in.reply
+            }}
+        />
 
-    <Call fn="layout_request" in={$in} />
+        <Return value={$ctx.advance} />
+    </If>
+
+    <If on={$in.dereferenced != null}>
+        <Call
+            fn="../../../expressions/read/emit_dereference"
+            in={{
+                writer: $in.writer,
+                value: $in.dereferenced
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.emit_dereference
+            }}
+        />
+    </If>
+
+    <Call
+        fn="layout_request"
+        in={$in.omit([
+            "continuation",
+            "reply"
+        ])}
+    />
 
     <Call module="../../layout/execute" />
 
@@ -31,48 +64,39 @@
     </If>
 
     <If on={$ctx.execute.admission == Loop.Admission.Dereference}>
-        <Call
-            fn="dereference"
-            in={$in.pick([
-                "frame",
-                "writer",
-                "id"
-            ])}
-        />
-
         <Return
             value={{
-                expression: $ctx.dereference
+                dereference: true
             }}
         />
     </If>
 
-    <Call
-        fn="set_representation"
-        in={{
-            active: false,
-            initial_plan: $ctx.execute.omit([
-                "admission",
-                "forwarded"
-            ])
+    <Return
+        value={{
+            next: {
+                begin: $ctx.execute.omit([
+                    "admission",
+                    "forwarded"
+                ]),
+                continuation: {
+                    initial: {
+                        ...$in.omit([
+                            "layout_source",
+                            "dereferenced",
+                            "continuation",
+                            "reply"
+                        ]),
+                        initial_plan: $ctx.execute.omit([
+                            "admission",
+                            "forwarded"
+                        ]),
+                        forwarded: $ctx.execute.forwarded,
+                        name: $ctx.create_identifier.name,
+                        state: $ctx.create_identifier.expression,
+                        membership: $ctx.membership
+                    }
+                }
+            }
         }}
-        setter={[$store.loop_state.representation]}
     />
-
-    <Call
-        module="body"
-        in={{
-            ...$in.omit(["layout_source"]),
-            initial_plan: $ctx.execute.omit([
-                "admission",
-                "forwarded"
-            ]),
-            forwarded: $ctx.execute.forwarded,
-            name: $ctx.create_identifier.name,
-            state: $ctx.create_identifier.expression,
-            membership: $ctx.membership
-        }}
-    />
-
-    <Return value={$ctx.body} />
 </Module>

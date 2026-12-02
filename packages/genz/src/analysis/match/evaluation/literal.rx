@@ -1,0 +1,19 @@
+<Module>
+    <Type from="model" as="Evaluation" />
+
+    <Args in={Evaluation.Cursor} out={Evaluation.Cursor} />
+
+    <Call fn="label" in={$in} />
+
+    <Call module="../../literals/publish" />
+
+    <Call
+        fn="advance"
+        in={[
+            $in,
+            $ctx.publish
+        ]}
+    />
+
+    <Return value={$ctx.advance} />
+</Module>

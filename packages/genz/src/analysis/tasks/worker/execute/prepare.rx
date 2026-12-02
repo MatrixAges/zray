@@ -1,0 +1,98 @@
+<Module>
+    <Type from="step_model" as="Step" />
+    <Type from="../../rows" as="AST" />
+
+    <Args in={Step.Open} out={Step.Prepared} />
+
+    <Call fn="task_source" in={$in.source} />
+
+    <Call
+        module="reserve_slot"
+        in={[
+            $ctx.task_source.writer,
+            $ctx.task_source.auxiliary_base
+        ]}
+    />
+
+    <Call
+        fn="types"
+        in={$ctx.task_source.pick([
+            "lower",
+            "captures",
+            "symbol_types"
+        ])}
+    />
+
+    <Call fn="../../../../ast/rows/uncaptured_origin" in={$ctx.task_source.writer} />
+
+    <Call
+        fn="../prepare"
+        in={{
+            process: $ctx.task_source.process,
+            symbols: $ctx.task_source.captures,
+            types: $ctx.types,
+            bases: $ctx.uncaptured_origin
+        }}
+    />
+
+    <Call fn="../../rows.requireAllocation" in={$ctx.prepare.valid} />
+
+    <Call
+        fn="../../rows.appendExpressionRows"
+        in={[
+            $ctx.task_source.writer,
+            {
+                expression: {
+                    source: $ctx.prepare.expressions,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="retain_fields"
+        in={[
+            $ctx.task_source.writer,
+            $ctx.prepare.fields,
+            $ctx.prepare.capture_offset
+        ]}
+    />
+
+    <Call
+        fn="../../rows.appendAstFields"
+        in={[
+            $ctx.task_source.writer,
+            {
+                field: {
+                    source: $ctx.retain_fields.fields,
+                    borrow_text: true
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="../../../scope/capture_names"
+        in={[
+            $ctx.task_source.captures,
+            $in.names
+        ]}
+    />
+
+    <Return
+        value={{
+            source: $ctx.task_source,
+            name: $ctx.reserve_slot,
+            parameters: $ctx.prepare.pick([
+                "first",
+                "count"
+            ]),
+            bindings: {
+                symbols: $ctx.task_source.captures,
+                names: $ctx.retain_fields.captures,
+                restore: $ctx.capture_names
+            }
+        }}
+    />
+</Module>

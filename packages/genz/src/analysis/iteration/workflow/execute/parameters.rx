@@ -3,32 +3,12 @@
 
     <Args in={Loop.Parameters} out={Loop.ParametersOutcome} />
 
-    <Store from="state" as="loop_state" />
-
-    <If on={$in.initial_plan.state_scope}>
-        <Call
-            fn="set_representation"
-            in={{
-                active: true
-            }}
-            setter={[$store.loop_state.representation]}
-        />
-    </If>
-
     <Call
         fn="create_identifier"
         in={{
             writer: $in.writer,
             prefix: "loop_seed_"
         }}
-    />
-
-    <Call
-        fn="set_state"
-        in={{
-            seed: $ctx.create_identifier.expression
-        }}
-        setter={[$store.loop_state.state]}
     />
 
     <Call
@@ -42,23 +22,13 @@
         }}
     />
 
-    <If on={$in.initial_plan.track}>
-        <Call
-            fn="track_change"
-            in={{
-                writer: $in.writer
-            }}
-        />
-
-        <Call
-            fn="set_state"
-            in={{
-                seed: $ctx.create_identifier.expression,
-                changed_name: $ctx.track_change
-            }}
-            setter={[$store.loop_state.state]}
-        />
-    </If>
+    <Call
+        fn="track_change"
+        in={{
+            writer: $in.writer,
+            enabled: $in.initial_plan.track
+        }}
+    />
 
     <Call
         module="../../parameters/plan"
@@ -81,20 +51,18 @@
         ])}
     />
 
-    <Call
-        fn="set_parameters"
-        in={{
-            name: $in.name,
-            ...$ctx.capture,
-            ...$ctx.plan
-        }}
-        setter={[$store.loop_state.parameters]}
-    />
-
     <Return
         value={{
+            seed: $ctx.create_identifier.expression,
             seed_name: $ctx.create_identifier.name,
-            fields: $ctx.prepare_fields
+            changed_name: $ctx.track_change,
+            fields: $ctx.prepare_fields == null ? null : $ctx.prepare_fields.projection,
+            plan: $ctx.prepare_fields == null ? null : $ctx.prepare_fields.plan,
+            binding: {
+                name: $in.name,
+                ...$ctx.capture,
+                ...$ctx.plan
+            }
         }}
     />
 </Module>

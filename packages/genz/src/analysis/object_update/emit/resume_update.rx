@@ -1,0 +1,45 @@
+<Module>
+    <Type from="update_model" as="Update" />
+
+    <Args in={Update.Receipt} out={Update.Step} />
+
+    <If on={$in.cursor.boxes == null}>
+        <Call
+            module="update_boxes"
+            in={{
+                cursor: $in.cursor,
+                value: $in.value
+            }}
+        />
+
+        <Return value={$ctx.update_boxes} />
+    </If>
+
+    <If on={$in.cursor.initial == null}>
+        <Call module="update_initial" in={$in} />
+
+        <Return value={$ctx.update_initial} />
+    </If>
+
+    <If on={$in.cursor.suffixes == null}>
+        <Call
+            module="update_suffix"
+            in={{
+                ...$in.cursor,
+                single: $in.value
+            }}
+        />
+
+        <Return value={$ctx.update_suffix} />
+    </If>
+
+    <Call
+        module="update_selected"
+        in={{
+            cursor: $in.cursor,
+            value: $in.value
+        }}
+    />
+
+    <Return value={$ctx.update_selected} />
+</Module>

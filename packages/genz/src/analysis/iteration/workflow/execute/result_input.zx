@@ -1,12 +1,14 @@
 import { Target } from "./spans"
 
+import type { State as Cache } from "core/integer/map/model"
 import type { Input as Output } from "../../result/finish/execute/model"
+import type { State as History } from "../../transfer/history/model"
 import type { Finish } from "./emission_model"
 
-export type Input = [Finish, bool]
+export type Input = [Finish, bool, History, Cache]
 
 export default function (in: Input): Output {
-    const [source, skipped] = in
+    const [source, skipped, history, cached] = in
     const { consumer, discard, frame, writer, initial_plan } = source
 
     const target = match {
@@ -30,6 +32,8 @@ export default function (in: Input): Output {
         renewals: skipped ? 0 : source.renewal_span,
         declarations: skipped ? 0 : source.declaration_span,
         frame_span: skipped ? 0 : source.frame_span,
+        history,
+        cached,
         facts: {
             consumer: consumer != null,
             deep: initial_plan.deep,

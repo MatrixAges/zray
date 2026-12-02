@@ -1,0 +1,119 @@
+<Module>
+    <Type from="phase" as="Phase" />
+
+    <Args in={Phase.Resume} out={Phase.Outcome} />
+
+    <If on={$in.state.stage == Phase.Stage.Prepare}>
+        <Call module="lower" in={$in.source} />
+
+        <Return value={$ctx.lower} />
+    </If>
+
+    <If on={$in.state.stage == Phase.Stage.Statements}>
+        <Return
+            value={{
+                state: {
+                    ...$in.state,
+                    stage: Phase.Stage.Contracts
+                },
+                statements: true
+            }}
+        />
+    </If>
+
+    <If on={$in.state.stage == Phase.Stage.Contracts}>
+        <Call
+            module="contracts"
+            in={{
+                source: $in.source,
+                state: {
+                    ...$in.state,
+                    statements: $in.reply.statements
+                },
+                reply: $in.reply
+            }}
+        />
+
+        <Return value={$ctx.contracts} />
+    </If>
+
+    <If on={$in.state.stage == Phase.Stage.PredicateOpen && $in.reply.predicate != null}>
+        <Call
+            module="../../precondition/execute/lower"
+            in={{
+                writer: $in.source.writer,
+                expression: $in.reply.predicate
+            }}
+        />
+
+        <Return
+            value={{
+                state: {
+                    ...$in.state,
+                    stage: Phase.Stage.PredicateClose,
+                    predicate_span: $ctx.lower
+                },
+                close_predicate: true
+            }}
+        />
+    </If>
+
+    <If on={$in.state.stage == Phase.Stage.PredicateClose}>
+        <Call
+            fn="../../precondition/execute/advance"
+            in={{
+                cursor: {
+                    source: $in.source.contracts,
+                    index: $in.state.contract_index,
+                    spans: $in.state.contract_spans,
+                    running: true
+                },
+                span: $in.state.predicate_span
+            }}
+        />
+
+        <Call
+            module="contracts"
+            in={{
+                ...$in,
+                state: {
+                    ...$in.state,
+                    contract_index: $ctx.advance.index,
+                    contract_spans: $ctx.advance.spans,
+                    predicate_span: null
+                }
+            }}
+        />
+
+        <Return value={$ctx.contracts} />
+    </If>
+
+    <If on={$in.state.stage == Phase.Stage.Prelude && $in.reply.prelude != null}>
+        <Call
+            module="prelude"
+            in={[
+                $in.source,
+                $in.reply.prelude
+            ]}
+        />
+
+        <Return
+            value={{
+                state: {
+                    ...$in.state,
+                    stage: Phase.Stage.PublishPrelude,
+                    prelude: $ctx.prelude.span
+                },
+                publish: $ctx.prelude
+            }}
+        />
+    </If>
+
+    <Call module="finish" in={$in} />
+
+    <Return
+        value={{
+            result: $ctx.finish
+        }}
+    />
+</Module>

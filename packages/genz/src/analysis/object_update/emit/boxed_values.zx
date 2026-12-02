@@ -1,83 +1,84 @@
 import integers from "std:integer"
 
 import { astFieldCount } from "../../../ast/rows/counts"
-import boxedValue from "./boxed_value"
+import boxedStep from "./boxed_step"
 
-import type { Boxed } from "./model"
-import type { Input as Update } from "./update_model"
+import type { BoxProgress, Boxes, Cursor } from "./update_model"
 
-export type Input = Update.Omit("types", "in_place")
+export type Input = {
+    cursor: Cursor,
+    value?: u32
+}
 
 export type Output = {
-    boxed?: Boxed,
-    spans: u64[]
+    progress?: BoxProgress,
+    ready?: Boxes,
+    child?: u32
 }
 
 export default function (in: Input): Output {
-    const spans: u64[] = []
+    const { cursor, value } = in
+    const { source } = cursor
 
-    if (in.selected) {
+    if (source.selected) {
         return {
-            boxed: null,
-            spans
+            ready: {
+                spans: []
+            }
         }
     }
 
-    const { fields, field_names, field_indices, change } = in
-    const { positions } = change
+    const { positions } = source.change
+
+    const count = positions.length == 0 ? 1 : positions.length
 
     const empty: u32?[] = []
 
-    const values = loop({
-        values: empty
-    }, {
-        while: state => state.values.length < field_names.length,
-        next: state => {
-            state.values = state.values.push(null)[0]
-        },
-        return: state => state.values
-    })
+    const progress: BoxProgress = match {
+        cursor.box_progress != null => cursor.box_progress,
+        _ => {
+            row: 0,
+            values: loop({
+                values: empty
+            }, {
+                while: state => state.values.length < source.field_names.length,
+                next: state => {
+                    state.values = state.values.push(null)[0]
+                },
+                return: state => state.values
+            }),
+            spans: []
+        }
+    }
 
-    const base = in.pick([
-        "frame",
-        "writer",
-        "expression_types"
-    ])
+    const resolve = match {
+        value != null => boxedStep({
+            source,
+            progress,
+            value
+        }),
+        _ => progress
+    }
 
-    const prepared = loop({
-        values,
-        spans,
-        row: 0
-    }, {
-        while: state => state.row < (positions.length == 0 ? 1 : positions.length),
-        next: state => {
-            const field = match {
-                positions.length == 0 => change.field_index,
-                _ => field_indices[integers.widen(positions[state.row])]
+    if (resolve.row == count) {
+        return {
+            ready: {
+                boxed: {
+                    values: resolve.values,
+                    field_base: astFieldCount(source.writer)
+                },
+                spans: resolve.spans
             }
+        }
+    }
 
-            const expression = match {
-                positions.length == 0 => change.field_value,
-                _ => fields[integers.widen(positions[state.row])]
-            }
-
-            const result = boxedValue({
-                ...base,
-                expression
-            })
-
-            state.values[integers.widen(field)] = result.value
-            state.spans = state.spans.concat(result.spans)[0]
-            state.row += 1
-        },
-        return: state => state.omit(["row"])
-    })
+    const child = match {
+        positions.length == 0 => source.change.field_value,
+        _ => source.fields[integers.widen(positions[resolve.row])]
+    }
 
     return {
-        boxed: {
-            values: prepared.values,
-            field_base: astFieldCount(in.writer)
-        },
-        spans: prepared.spans
+        progress: resolve,
+        child
     }
 }

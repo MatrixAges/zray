@@ -3,9 +3,6 @@
 
     <Args in={Flow.TransferCursor} out={Flow.TransferCursor} />
 
-    <Store from="../../../expressions/cache/publication" as="cache" />
-    <Store from="../../transfer/history/publication" as="history" />
-
     <Call fn="transfer_operand" in={$in} />
 
     <Call
@@ -15,80 +12,20 @@
                 "plan",
                 "slots",
                 "row",
-                "running"
+                "running",
+                "pending"
             ]),
             $ctx.transfer_operand.id
         ]}
     />
 
-    <If on={$ctx.transfer_operand.cached != null}>
-        <Call
-            fn="../../../expressions/cache/publish"
-            in={{
-                id: $ctx.transfer_operand.id,
-                value: $ctx.transfer_operand.cached
-            }}
-            setter={[$store.cache.entry]}
-        />
-
-        <Call
-            fn="advance_transfer"
-            in={[
-                $in,
-                null
-            ]}
-        />
-
-        <Return value={$ctx.advance_transfer} />
-    </If>
-
     <Call
-        fn="transfer_request"
-        in={[
-            $in,
-            $ctx.transfer_operand.id,
-            $ctx.project,
-            {
-                types: $store.history.record.types,
-                owners: $store.history.record.owners,
-                values: $store.history.record.values,
-                ready: $store.history.record.ready
-            }
-        ]}
-    />
-
-    <Call module="../../transfer/execute" />
-
-    <Call
-        fn="../../transfer/history/publish"
+        module="finish_transfer"
         in={{
-            state: $store.history.record.pick([
-                "types",
-                "owners",
-                "values",
-                "ready"
-            ]),
-            record: $ctx.execute.record
+            cursor: $in,
+            result: $ctx.project
         }}
-        setter={[$store.history.record]}
     />
 
-    <Call
-        fn="../../../expressions/cache/publish"
-        in={{
-            id: $ctx.transfer_operand.id,
-            value: $ctx.execute.root
-        }}
-        setter={[$store.cache.entry]}
-    />
-
-    <Call
-        fn="advance_transfer"
-        in={[
-            $in,
-            $ctx.execute.cached
-        ]}
-    />
-
-    <Return value={$ctx.advance_transfer} />
+    <Return value={$ctx.finish_transfer} />
 </Module>

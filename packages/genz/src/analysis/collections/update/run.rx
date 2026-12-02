@@ -1,7 +1,8 @@
 <Module>
     <Type from="read_row" as="Source" />
+    <Type from="workflow" as="Update" />
 
-    <Args in={Source.Input} out={u32} />
+    <Args in={Source.Input} out={Update.Dispatch} />
 
     <Call fn="read_row" in={$in} />
 
@@ -14,41 +15,13 @@
         }}
     />
 
-    <Call module="evaluate" in={$ctx.read_row.omit(["buffer"])} />
-
-    <Call
-        fn="prepare_input"
-        in={{
-            ...$ctx.read_row.pick([
-                "ast",
-                "represented",
-                "source_type",
-                "exact",
-                "shared"
-            ]),
-            ...$ctx.buffer,
-            evaluated: $ctx.evaluate
+    <Return
+        value={{
+            cursor: {
+                source: $ctx.read_row.omit(["buffer"]),
+                buffer: $ctx.buffer
+            },
+            child: $ctx.read_row.target
         }}
     />
-
-    <Call
-        module="execute"
-        in={{
-            writer: $ctx.read_row.ast.writer,
-            update: $ctx.prepare_input
-        }}
-    />
-
-    <Call module="../workflow/record_spans" in={[$ctx.execute.span]} />
-
-    <Call
-        module="../workflow/finish_block"
-        in={{
-            frame: $ctx.read_row.ast.lower,
-            writer: $ctx.read_row.ast.writer,
-            value: $ctx.execute.root
-        }}
-    />
-
-    <Return value={$ctx.finish_block} />
 </Module>

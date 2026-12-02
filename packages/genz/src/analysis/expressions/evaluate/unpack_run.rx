@@ -1,28 +1,16 @@
 <Module>
     <Type from="unpack" as="Unpack" />
 
-    <Args in={Unpack.Input} out={u32} />
+    <Args in={Unpack.Input} out={Unpack.Result} />
 
     <Call fn="unpack" in={$in} />
-
-    <Call
-        fn="unpack.lowerExpression"
-        in={[
-            $in.frame,
-            $in.id,
-            $in.probe.checked,
-            $in.probe.value,
-            Unpack.ExpressionAccess.Regular,
-            null
-        ]}
-    />
 
     <Call
         module="../../aggregate/binding/operand"
         in={{
             frame: $in.frame,
             writer: $in.writer,
-            value: $ctx.lowerExpression
+            value: $in.lowered
         }}
     />
 
@@ -60,10 +48,15 @@
             $in.frame,
             $in.writer,
             $ctx.collect_spans,
-            $ctx.unpack_value,
+            $ctx.unpack_value.root,
             null
         ]}
     />
 
-    <Return value={$ctx.finish_stored} />
+    <Return
+        value={{
+            root: $ctx.finish_stored,
+            declarations: $ctx.unpack_value.declarations
+        }}
+    />
 </Module>

@@ -1,11 +1,9 @@
 <Module>
     <Type from="emission_model" as="Loop" />
+    <Type from="flow_model" as="Flow" />
     <Type from="../../fields/projection/model" as="Projection" />
-    <Type from="spans" as="Statements" />
 
-    <Args in={Loop.Emit} out={u32} />
-
-    <Store from="state" as="loop_state" />
+    <Args in={Loop.Emit} out={Flow.Emission} />
 
     <Call
         module="growth"
@@ -33,7 +31,10 @@
                     "type_id"
                 ]),
                 fields: $in.fields,
-                destination: Statements.Target.Projected,
+                spans: {
+                    parts: [],
+                    last: 0
+                },
                 facts: $in.ownership_facts,
                 value: $in.seed
             }}
@@ -49,7 +50,7 @@
                 ]),
                 fields: $in.fields,
                 facts: $in.assignment_facts,
-                value: $ctx.bind_field_value,
+                value: $ctx.bind_field_value.value,
                 layout: $in.fields.layout,
                 mode: Projection.Mode.Initial,
                 fields_update: {
@@ -78,95 +79,37 @@
         />
 
         <Call
-            fn="record_spans"
-            in={{
-                state: $store.loop_state.state,
-                target: Statements.Target.Projected,
-                spans: $ctx.build.spans
+            fn="append_spans"
+            in={[
+                $ctx.bind_field_value.spans,
+                {
+                    spans: $ctx.build.spans
+                }
+            ]}
+        />
+
+        <Call
+            module="emit_assembly"
+            in={[
+                $in,
+                $ctx.growth,
+                $ctx.append_spans
+            ]}
+        />
+
+        <Return
+            value={{
+                finish: $ctx.emit_assembly
             }}
-            setter={[$store.loop_state.state]}
         />
     </If>
 
-    <Call
-        module="snapshot"
-        in={$in.projected ? Statements.Target.Projected : Statements.Target.Body}
-    />
-
-    <Call
-        fn="index.collectAstSpans"
-        in={[
-            $in.writer,
-            [],
-            [],
-            $ctx.snapshot.parts,
-            $ctx.snapshot.last,
-            false,
-            false
-        ]}
-    />
-
-    <Call
-        module="assignment"
-        in={$in.pick([
-            "frame",
-            "writer",
-            "body",
-            "schedule",
-            "update",
-            "state",
-            "type_id",
-            "assignment_facts",
-            "ownership_facts",
-            "fields",
-            "state_active",
-            "expressions",
-            "environment"
-        ])}
-    />
-
-    <Call
-        fn="frame_input"
-        in={[
-            $in,
-            $ctx.growth,
-            $ctx.assignment
-        ]}
-    />
-
-    <Call module="../../frame/build" />
-
-    <Call
-        module="recover"
-        in={{
-            ...$in.pick([
-                "frame",
-                "writer",
-                "state",
-                "type_id",
-                "assignment_facts",
-                "fields"
-            ]),
-            restore: $in.schedule.restore_projected
+    <Return
+        value={{
+            drain: {
+                source: $in,
+                growth: $ctx.growth
+            }
         }}
     />
-
-    <Call
-        fn="finish_input"
-        in={[
-            $in,
-            $ctx.recover,
-            $store.loop_state.state.pick([
-                "changed_name",
-                "seed"
-            ]),
-            $ctx.growth,
-            $ctx.collectAstSpans,
-            $ctx.build
-        ]}
-    />
-
-    <Call module="finish" />
-
-    <Return value={$ctx.finish} />
 </Module>

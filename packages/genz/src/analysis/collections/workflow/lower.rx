@@ -1,0 +1,20 @@
+<Module>
+    <Type from="model" as="Flow" />
+    <Type from="prepare_operation" as="Source" />
+    <Type from="run_model" as="Run" />
+
+    <Args in={Source.Input} out={Run.Outcome} />
+
+    <Call fn="prepare_operation" in={$in} />
+
+    <Return
+        value={{
+            work: {
+                progress: {
+                    target: $ctx.prepare_operation
+                },
+                child: $ctx.prepare_operation.target
+            }
+        }}
+    />
+</Module>

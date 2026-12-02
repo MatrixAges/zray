@@ -4,31 +4,24 @@
 
     <Args in={Execution.Step} out={Execution.StepResult} />
 
-    <If on={$in.action == Schedule.Action.Open}>
-        <Call
-            module="open_scope"
-            in={$in.pick([
-                "context",
-                "first",
-                "count"
-            ])}
-        />
-
-        <Call
-            fn="save_scope"
-            in={[
-                $in,
-                $ctx.open_scope
-            ]}
-        />
-
-        <Return value={$ctx.save_scope} />
-    </If>
-
     <If on={$in.action == Schedule.Action.EndSelection}>
         <Call module="selection_finish" in={$in} />
 
         <Return value={$ctx.selection_finish} />
+    </If>
+
+    <If on={$in.action == Schedule.Action.Selection}>
+        <Call module="selection_open" in={$in} />
+
+        <Return value={$ctx.selection_open} />
+    </If>
+
+    <If
+        on={$in.action == Schedule.Action.Case || $in.action == Schedule.Action.SaveCase}
+    >
+        <Call module="case_step" in={$in} />
+
+        <Return value={$ctx.case_step} />
     </If>
 
     <Call fn="step" in={$in} />

@@ -1,0 +1,52 @@
+<Module>
+    <Type from="workflow" as="Update" />
+
+    <Args in={Update.Completed} out={Update.Dispatch} />
+
+    <Call
+        fn="prepare_input"
+        in={{
+            ...$in.source.pick([
+                "ast",
+                "represented",
+                "source_type",
+                "exact",
+                "shared"
+            ]),
+            ...$in.buffer,
+            evaluated: $in.evaluated.omit(["spans"])
+        }}
+    />
+
+    <Call
+        module="execute"
+        in={{
+            writer: $in.source.ast.writer,
+            update: $ctx.prepare_input
+        }}
+    />
+
+    <Call
+        fn="../workflow/append_spans"
+        in={[
+            $in.evaluated.spans,
+            [$ctx.execute.span]
+        ]}
+    />
+
+    <Call
+        module="../workflow/finish_block"
+        in={{
+            frame: $in.source.ast.lower,
+            writer: $in.source.ast.writer,
+            value: $ctx.execute.root,
+            spans: $ctx.append_spans
+        }}
+    />
+
+    <Return
+        value={{
+            expression: $ctx.finish_block
+        }}
+    />
+</Module>

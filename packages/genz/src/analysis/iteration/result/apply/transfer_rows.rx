@@ -1,0 +1,34 @@
+<Module>
+    <Type from="model" as="Application" />
+
+    <Args in={Application.TransferCursor} out={Application.Dispatch} />
+
+    <Loop on={$in.running && $in.pending == null}>
+        <Call module="transfer_row" in={$in} />
+    </Loop>
+
+    <If on={$ctx.transfer_row.pending != null}>
+        <Return
+            value={{
+                work: {
+                    id: $ctx.transfer_row.pending.child,
+                    layout: false,
+                    transfers: $ctx.transfer_row,
+                    progress: $ctx.transfer_row.pending.progress
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        module="apply_reads"
+        in={$ctx.transfer_row.omit([
+            "slots",
+            "row",
+            "running",
+            "pending"
+        ])}
+    />
+
+    <Return value={$ctx.apply_reads} />
+</Module>

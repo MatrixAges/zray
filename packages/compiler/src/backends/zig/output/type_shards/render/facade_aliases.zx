@@ -1,0 +1,43 @@
+import identifierName from "../lex/identifier_name"
+
+import type { Catalog } from "../model"
+import type { Selection } from "../scope/model"
+import type { Alias } from "./model"
+
+export type Input = [Catalog, Selection?]
+
+export type Output = Alias[]
+
+export default function (in: Input): Output {
+    const [catalog, selection] = in
+    const { declarations } = catalog.types
+
+    const aliases: Alias[] = []
+
+    return loop({
+        row: 0,
+        aliases
+    }, {
+        while: state => state.row < declarations.length,
+        next: state => {
+            const row = state.row
+            const declaration = declarations[row]
+            const selected = selection == null || selection.whole || selection
+                .used[row]
+
+            if (declaration.exported && selected) {
+                const name = identifierName(declaration.name)
+
+                state.aliases = state.aliases.push({
+                    name,
+                    path: catalog.paths[catalog.components.owner[row]],
+                    member: name,
+                    exported: true
+                })[0]
+            }
+
+            state.row += 1
+        },
+        return: state => state.aliases
+    })
+}

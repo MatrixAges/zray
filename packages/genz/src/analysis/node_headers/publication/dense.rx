@@ -1,22 +1,25 @@
 <Module>
     <Type from="dense_model" as="Dense" />
 
-    <Args in={Dense.RootedFragment} out={void} />
-
-    <Store from="publication" as="publication" />
+    <Args in={Dense.Publication} out={void} />
 
     <Call
-        fn="append"
-        in={{
-            expressions: $in.expressions,
-            uses_allocator: false
-        }}
-        setter={[$store.publication.commit]}
+        fn="../../../ast/rows/publish"
+        in={[
+            $in.writer,
+            {
+                expression: {
+                    source: $in.expressions,
+                    ownership: Dense.AstPayloadOwnership.Owned
+                }
+            }
+        ]}
     />
 
     <Call
         fn="advance"
         in={[
+            $in.writer,
             $in.statements,
             0
         ]}
@@ -27,11 +30,20 @@
     </Loop>
 
     <Call
-        fn="append"
-        in={{
-            serial: $in.serial,
-            uses_allocator: $in.uses_allocator
-        }}
-        setter={[$store.publication.commit]}
+        fn="../../../ast/rows/effects"
+        in={[
+            $in.serial,
+            $in.uses_allocator
+        ]}
+    />
+
+    <Call
+        fn="../../../ast/rows/effects.publishAstRows"
+        in={[
+            $in.writer,
+            {
+                effects: $ctx.effects
+            }
+        ]}
     />
 </Module>

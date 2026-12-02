@@ -1,0 +1,57 @@
+<Module>
+    <Type from="model" as="SIMD" />
+
+    <Args
+        in={{
+            cursor: SIMD.Cursor,
+            source: u32,
+            element_type: u32,
+            literals: SIMD.Literals,
+            value: u32?
+        }}
+        out={SIMD.Dispatch}
+    />
+
+    <Call
+        fn="fill_literals"
+        in={{
+            cursor: $in.literals,
+            value: $in.value
+        }}
+    />
+
+    <If on={$ctx.fill_literals.child != null}>
+        <Return
+            value={{
+                work: {
+                    child: $ctx.fill_literals.child,
+                    cursor: {
+                        ...$in.cursor,
+                        source: $in.source,
+                        element_type: $in.element_type,
+                        literals: $ctx.fill_literals.cursor
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        module="finish"
+        in={{
+            ...$in.cursor.pick([
+                "input",
+                "analysis"
+            ]),
+            source: $in.source,
+            element_type: $in.element_type,
+            literals: $ctx.fill_literals.cursor
+        }}
+    />
+
+    <Return
+        value={{
+            root: $ctx.finish
+        }}
+    />
+</Module>

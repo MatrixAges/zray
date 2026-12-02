@@ -3,8 +3,6 @@
 
     <Args in={Flow.ReadCursor} out={Flow.ReadCursor} />
 
-    <Store from="../../../expressions/cache/publication" as="cache" />
-
     <Call fn="read_id" in={$in} />
 
     <Call
@@ -13,22 +11,20 @@
             $in.omit([
                 "ids",
                 "row",
-                "running"
+                "running",
+                "pending"
             ]),
             $ctx.read_id
         ]}
     />
 
     <Call
-        fn="../../../expressions/cache/publish"
+        module="finish_read"
         in={{
-            id: $ctx.read_id,
-            value: $ctx.project
+            cursor: $in,
+            result: $ctx.project
         }}
-        setter={[$store.cache.entry]}
     />
 
-    <Call fn="advance_read" in={$in} />
-
-    <Return value={$ctx.advance_read} />
+    <Return value={$ctx.finish_read} />
 </Module>

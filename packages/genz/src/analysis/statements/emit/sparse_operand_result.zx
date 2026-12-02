@@ -1,0 +1,12 @@
+import type { SparseOperands as Output } from "../traversal/execute/statement_plan"
+
+export type Input = [Output, u32]
+
+export default function (in: Input): Output {
+    const [operands, value] = in
+
+    return {
+        ...operands,
+        values: operands.values.push(value)[0]
+    }
+}

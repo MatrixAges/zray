@@ -1,33 +1,29 @@
 <Module>
     <Type from="model" as="Workflow" />
+    <Type from="entry_program" as="Program" />
 
-    <Args in={Workflow.Requests} out={Workflow.Requests} />
-
-    <Store from="emission" as="emission" />
-
-    <Call
-        fn="submit"
-        in={Workflow.Step.ReadRequests}
-        setter={[$store.emission.operation]}
-    />
-
-    <Call fn="receipt" in={$store.emission.operation} />
+    <Args in={Program.Queue} out={Program.Next} />
 
     <Call
         fn="../../../functions/requests/take"
         in={{
-            ids: $ctx.receipt.queued_ids,
-            forms: $ctx.receipt.queued_forms,
-            next: $in.cursor,
-            native_modules: $in.native_signatures.native_modules
+            ids: $in.reply.queued_ids,
+            forms: $in.reply.queued_forms,
+            next: $in.source.cursor,
+            native_modules: $in.source.native_signatures.native_modules
         }}
     />
 
     <If on={$ctx.take.form == Workflow.Request.Done}>
+        <Call fn="submit" in={Workflow.Step.Suffix} />
+
         <Return
             value={{
-                ...$in,
-                running: false
+                operation: $ctx.submit,
+                state: {
+                    phase: Program.Phase.Suffix,
+                    aliases: $in.source.aliases
+                }
             }}
         />
     </If>
@@ -36,112 +32,90 @@
         <Call
             module="../../../external/function_declaration"
             in={{
-                ...$in.pick([
+                ...$in.source.pick([
                     "frame",
                     "writer",
                     "aliases"
                 ]),
                 id: $ctx.take.id,
-                signatures: $in.native_signatures,
-                types: $in.native_types,
+                signatures: $in.source.native_signatures,
+                types: $in.source.native_types,
                 exported: false
             }}
         />
 
         <Call
-            fn="publish_output_span"
+            fn="../../../../ast/rows/publish"
             in={[
-                $store.emission.operation,
-                $ctx.function_declaration.span,
-                $ctx.function_declaration.uses_allocator
+                $in.source.writer,
+                {
+                    module_span: {
+                        span: $ctx.function_declaration.span,
+                        uses_allocator: $ctx.function_declaration.uses_allocator
+                    }
+                }
             ]}
-            setter={[$store.emission.operation]}
         />
 
-        <Else>
-            <Call
-                fn="request_names"
-                in={{
-                    request: $ctx.take.form,
-                    id: $ctx.take.id
-                }}
-            />
+        <Call fn="submit" in={Workflow.Step.ReadRequests} />
 
-            <Task name="open_requested" out={$ctx.retain_text}>
-                <Call
-                    fn="../../../../ast/rows/retain_text"
-                    in={[
-                        $in.writer,
-                        $ctx.request_names.pending
-                    ]}
-                />
+        <Return
+            value={{
+                operation: $ctx.submit,
+                state: {
+                    phase: Program.Phase.Read,
+                    aliases: $in.source.aliases,
+                    cursor: $ctx.take.next
+                }
+            }}
+        />
+    </If>
 
-                <Call
-                    fn="submit_named_request"
-                    in={[
-                        $ctx.take.id,
-                        $ctx.retain_text
-                    ]}
-                    setter={[$store.emission.operation]}
-                />
-            </Task>
+    <Call
+        fn="request_names"
+        in={{
+            request: $ctx.take.form,
+            id: $ctx.take.id
+        }}
+    />
 
-            <If on={$ctx.request_names.first}>
-                <Call
-                    fn="requested_store"
-                    in={[
-                        $in.function_stores,
-                        $ctx.take.id
-                    ]}
-                />
+    <Call
+        fn="../../../../ast/rows/retain_text"
+        in={[
+            $in.source.writer,
+            $ctx.request_names.pending
+        ]}
+    />
 
-                <Call
-                    module="pending_store"
-                    in={{
-                        writer: $in.writer,
-                        frame: $in.frame,
-                        ids: $ctx.requested_store,
-                        name: $ctx.task.open_requested
-                    }}
-                />
-            </If>
+    <Call
+        fn="submit_named_request"
+        in={[
+            $ctx.take.id,
+            $ctx.retain_text
+        ]}
+    />
 
-            <Call
-                fn="../../../../ast/rows/retain_text"
-                in={[
-                    $in.writer,
-                    $ctx.request_names.body
-                ]}
-            />
-
-            <Call
-                module="publish_body"
-                in={{
-                    writer: $in.writer,
-                    request: {
-                        name: $ctx.retain_text,
+    <Return
+        value={{
+            operation: $ctx.submit_named_request,
+            state: {
+                phase: Program.Phase.OpenRequested,
+                aliases: $in.source.aliases,
+                cursor: $ctx.take.next,
+                requested: {
+                    id: $ctx.take.id,
+                    first: $ctx.request_names.first,
+                    pending_name: $ctx.retain_text,
+                    body: {
+                        name: $ctx.request_names.body,
                         aggregate: $ctx.request_names.aggregate,
                         thread: $ctx.request_names.thread,
                         exported: false,
                         public_value_output: false,
                         requested: true
-                    },
-                    publish_exported: false
-                }}
-            />
-
-            <Call
-                fn="submit"
-                in={Workflow.Step.RequestedPublish}
-                setter={[$store.emission.operation]}
-            />
-        </Else>
-    </If>
-
-    <Return
-        value={{
-            ...$in,
-            cursor: $ctx.take.next
+                    }
+                }
+            }
         }}
     />
 </Module>

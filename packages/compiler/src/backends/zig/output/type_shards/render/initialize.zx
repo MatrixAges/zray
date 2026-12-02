@@ -1,0 +1,20 @@
+import type { Output as Components } from "../components"
+import type { Shards as Output } from "../model"
+import type { Source } from "../source/model"
+
+export type Input = [Source, Components]
+
+export default function (in: Input): Output {
+    const [types, components] = in
+
+    return {
+        catalog: {
+            types,
+            components,
+            paths: []
+        },
+        files: [],
+        row: 0,
+        valid: true
+    }
+}

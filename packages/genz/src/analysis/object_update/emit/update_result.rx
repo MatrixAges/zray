@@ -1,0 +1,62 @@
+<Module>
+    <Type from="request" as="Update" />
+
+    <Args in={Update.UpdateResult} out={Update.Output} />
+
+    <If on={$in.step.work != null}>
+        <Return
+            value={{
+                work: {
+                    child: $in.step.work.child,
+                    update: {
+                        source: $in.source,
+                        observed: $in.observed,
+                        work: $in.step.work
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.step.ready != null}>
+        <Task name="updated_object" out={$ctx.object}>
+            <Call
+                fn="../../expressions/aggregate/execute/object"
+                in={{
+                    ...$in.source,
+                    observed: $in.observed,
+                    updated: $in.step.ready.conversion,
+                    fields_output: {
+                        values: [],
+                        spans: []
+                    }
+                }}
+            />
+        </Task>
+
+        <If on={$in.source.thread_return && !$in.step.ready.in_place}>
+            <Call
+                fn="assign_thread_return"
+                in={{
+                    frame: $in.source.frame,
+                    writer: $in.source.writer,
+                    value: $ctx.task.updated_object
+                }}
+            />
+
+            <Return
+                value={{
+                    expression: $ctx.assign_thread_return
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                expression: $ctx.task.updated_object
+            }}
+        />
+    </If>
+
+    <Return value={{}} />
+</Module>

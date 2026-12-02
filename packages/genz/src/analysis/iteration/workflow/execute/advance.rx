@@ -1,0 +1,213 @@
+<Module>
+    <Type from="flow_model" as="Flow" />
+
+    <Args in={Flow.Advance} out={Flow.Outcome} />
+
+    <If on={$in.projection != null && $in.receipt.expression != null}>
+        <Call
+            module="../../result/apply/resume"
+            in={{
+                pending: $in.projection.pending,
+                value: $in.receipt.expression
+            }}
+        />
+
+        <Call
+            module="projection_delivery"
+            in={{
+                destination: $in.projection.destination,
+                result: $ctx.resume
+            }}
+        />
+
+        <Return value={$ctx.projection_delivery} />
+    </If>
+
+    <If on={$in.initial != null}>
+        <Call module="request_initial" in={$in.initial} />
+
+        <Return value={$ctx.request_initial} />
+    </If>
+
+    <If on={$in.seed != null && $in.receipt.expression != null}>
+        <Call
+            module="initial_value"
+            in={[
+                $in.seed,
+                $in.receipt.expression
+            ]}
+        />
+
+        <Return value={$ctx.initial_value} />
+    </If>
+
+    <If on={$in.guard_start != null && $in.receipt.spans != null}>
+        <Call
+            module="guard_start"
+            in={[
+                $in.guard_start,
+                $in.receipt.spans
+            ]}
+        />
+
+        <Return value={$ctx.guard_start} />
+    </If>
+
+    <If on={$in.guard_finish != null && $in.receipt.expression != null}>
+        <Call
+            module="guard_finish"
+            in={{
+                ...$in.guard_finish,
+                condition: $in.receipt.expression,
+                cached: $in.receipt.cache,
+                consumer: $in.guard_finish.source.body.consumer
+            }}
+        />
+
+        <Return value={$ctx.guard_finish} />
+    </If>
+
+    <If on={$in.parameters != null}>
+        <Call
+            module="prepare_parameters"
+            in={[
+                $in.parameters.body,
+                $in.parameters.initial,
+                $in.receipt.cache
+            ]}
+        />
+
+        <Return value={$ctx.prepare_parameters} />
+    </If>
+
+    <If on={$in.body != null}>
+        <Call module="body" in={$in.body} />
+
+        <Return value={$ctx.body} />
+    </If>
+
+    <If on={$in.condition != null && $in.receipt.expression != null}>
+        <Call
+            module="condition_request"
+            in={{
+                ...$in.condition,
+                first: $in.receipt.expression
+            }}
+        />
+
+        <Return value={$ctx.condition_request} />
+    </If>
+
+    <If on={$in.step != null && $in.receipt.expression != null}>
+        <Call
+            module="evaluate_step"
+            in={[
+                $in.step,
+                $in.receipt.expression
+            ]}
+        />
+
+        <Return value={$ctx.evaluate_step} />
+    </If>
+
+    <If on={$in.emit_value != null}>
+        <Call module="step_result" in={$in.emit_value} />
+
+        <Return value={$ctx.step_result} />
+    </If>
+
+    <If on={$in.finish != null}>
+        <Call
+            module="finish"
+            in={[
+                $in.finish,
+                $in.receipt.cache
+            ]}
+        />
+
+        <Return value={$ctx.finish} />
+    </If>
+
+    <If on={$in.result != null && $in.receipt.spans != null}>
+        <Call
+            module="finish_result"
+            in={[
+                $in.result,
+                $in.receipt.spans
+            ]}
+        />
+
+        <Return value={$ctx.finish_result} />
+    </If>
+
+    <If on={$in.skipped != null}>
+        <Call
+            module="skipped_result"
+            in={[
+                $in.skipped,
+                $in.receipt.cache
+            ]}
+        />
+
+        <Return value={$ctx.skipped_result} />
+    </If>
+
+    <If on={$in.update != null && $in.receipt.expression != null}>
+        <Return
+            value={{
+                next: {
+                    update: {
+                        delayed: false
+                    },
+                    continuation: {
+                        emit_value: {
+                            ...$in.update,
+                            value: $in.receipt.expression
+                        }
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.emit != null && $in.receipt.spans != null}>
+        <Call
+            module="emit_assembly"
+            in={[
+                $in.emit.source,
+                $in.emit.growth,
+                $in.receipt.spans
+            ]}
+        />
+
+        <Return
+            value={{
+                next: {
+                    continuation: {
+                        finish: $ctx.emit_assembly
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.outer != null && $in.receipt.spans != null}>
+        <Call
+            fn="finish_value"
+            in={[
+                $in.outer.source,
+                $in.outer.value,
+                $in.outer.skipped,
+                $in.receipt.spans
+            ]}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.finish_value
+            }}
+        />
+    </If>
+
+    <Return value={{}} />
+</Module>

@@ -1,0 +1,67 @@
+<Module>
+    <Type from="step_model" as="Step" />
+    <Type from="../../rows" as="AST" />
+
+    <Args in={Step.Open} out={Step.Prepared} />
+
+    <Call fn="comparator_source" in={$in.source} />
+    <Call fn="../../rows.astExpressionCount" in={$ctx.comparator_source.writer} />
+
+    <Call
+        fn="../prepare"
+        in={{
+            base: $ctx.astExpressionCount
+        }}
+    />
+
+    <Call fn="../../rows.requireAllocation" in={$ctx.prepare.valid} />
+
+    <Call
+        fn="../../rows.appendExpressionRows"
+        in={[
+            $ctx.comparator_source.writer,
+            {
+                expression: {
+                    source: $ctx.prepare.expressions,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="index.ownedParameters"
+        in={{
+            ...$ctx.comparator_source.facts,
+            active: $ctx.comparator_source.state_active,
+            symbols: $ctx.comparator_source.parameters
+        }}
+    />
+
+    <Call
+        fn="../../../scope/capture_names"
+        in={[
+            $ctx.comparator_source.parameters,
+            $in.names
+        ]}
+    />
+
+    <Return
+        value={{
+            source: $ctx.comparator_source,
+            used: $in.used,
+            left: $ctx.prepare.left,
+            right: $ctx.prepare.right,
+            bindings: {
+                ...$ctx.ownedParameters,
+                symbols: $ctx.comparator_source.parameters,
+                names: [
+                    $ctx.prepare.left_name,
+                    $ctx.prepare.right_name,
+                    $ctx.prepare.environment_name
+                ],
+                restore: $ctx.capture_names
+            }
+        }}
+    />
+</Module>

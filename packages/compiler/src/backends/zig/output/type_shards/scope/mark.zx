@@ -1,0 +1,40 @@
+import integers from "std:integer"
+import get from "core/bytes/index/get"
+
+import type { Index } from "core/bytes/index/model"
+import type { Selection as Output } from "./model"
+
+export type Input = {
+    selection: Output,
+    index: Index,
+    member?: u8[]
+}
+
+export default function (in: Input): Output {
+    const { selection, index, member } = in
+
+    if (selection.whole) {
+        return selection
+    }
+
+    if (member == null) {
+        return {
+            ...selection,
+            whole: true
+        }
+    }
+
+    const target = get({
+        index,
+        key: member
+    })
+
+    if (target == null) {
+        return selection
+    }
+
+    return {
+        ...selection,
+        used: selection.used.with(integers.widen(target), true)
+    }
+}

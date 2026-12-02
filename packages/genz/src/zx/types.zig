@@ -504,7 +504,7 @@ pub const TypeScratch = struct {
 };
 
 pub fn materializeType(frame: *anyopaque, id: u32, representation: @import("expressions/evaluate.zig").Api.StoredType) Lower.Error!u32 {
-    const self = @import("expressions/evaluate.zig").borrow(frame);
+    const self = Lower.borrowFrame(frame);
     const type_id: ir.TypeId = @fromBackingInt(id);
 
     return @backingInt(switch (representation) {

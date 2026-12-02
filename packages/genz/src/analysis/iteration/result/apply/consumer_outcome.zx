@@ -1,0 +1,21 @@
+import type { Result as Input } from "../../../consumer/read/model"
+import type { ProjectOutcome as Output } from "./model"
+
+export default function (in: Input): Output {
+    const child = in.child
+
+    if (child != null) {
+        return {
+            work: {
+                child,
+                progress: {
+                    consumer: in.cursor
+                }
+            }
+        }
+    }
+
+    return {
+        value: in.root
+    }
+}

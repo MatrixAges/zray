@@ -1,14 +1,11 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 import { LowerTerm } from "lowering_host"
-import host from "lowering_host"
 
-import lowerCapture from "../../capture/lower"
-import read from "../read/evaluate"
 import { ReadAction } from "../read/model"
 import readReference from "../read/reference"
+import removedOperand from "../read/removed_operand"
 import requireRow from "../require_row"
-import operator from "./operator"
 import prepareRead from "./read_request"
 
 import type { AstWriter } from "ast_rows"
@@ -64,20 +61,50 @@ export default function (in: Input): Output {
         }
     }
 
-    if (kind == ExpressionKind.Capture) {
+    if (kind == ExpressionKind.TupleField) {
+        const removed = removedOperand({
+            id,
+            splice: in.splice,
+            expressions: expressions.pick([
+                "kinds",
+                "payloads",
+                "collection_kinds",
+                "projection_targets",
+                "projection_indices"
+            ])
+        })
+
+        if (removed != null) {
+            return {
+                term: {
+                    id: removed,
+                    operation: LowerTerm.RemovedCollection
+                },
+                uses_context: false,
+                uses_io: false
+            }
+        }
+    }
+
+    const term: LowerTerm? = match kind {
+        ExpressionKind.Match => LowerTerm.Match,
+        ExpressionKind.UnionValue => LowerTerm.UnionValue,
+        ExpressionKind.UnionMatch => LowerTerm.UnionMatch,
+        ExpressionKind.Object => LowerTerm.Object,
+        ExpressionKind.ListOperation => LowerTerm.Collection,
+        ExpressionKind.Transform => LowerTerm.Transform,
+        ExpressionKind.Scope => LowerTerm.Scope,
+        ExpressionKind.Iteration => LowerTerm.Iteration,
+        ExpressionKind.Call => LowerTerm.Call,
+        _ => null
+    }
+
+    if (term != null) {
         return {
-            expression: lowerCapture({
-                frame,
-                writer,
+            term: {
                 id,
-                types,
-                expressions: expressions.pick([
-                    "types",
-                    "payloads",
-                    "captures"
-                ]),
-                by_value: false
-            }),
+                operation: term
+            },
             uses_context: false,
             uses_io: false
         }
@@ -111,61 +138,28 @@ export default function (in: Input): Output {
         ])
     })
 
-    const expression = match kind {
-        ExpressionKind.Some => read({
-            ...read_base,
-            action: ReadAction.Wrap
-        }),
-        ExpressionKind.OptionalValue => read({
-            ...read_base,
-            action: ReadAction.Unwrap
-        }),
-        ExpressionKind.Field => read({
-            ...read_base,
-            action: ReadAction.Field
-        }),
-        ExpressionKind.TupleField => read({
-            ...read_base,
-            action: ReadAction.TupleField
-        }),
-        ExpressionKind.Length => read({
-            ...read_base,
-            action: ReadAction.Length
-        }),
-        ExpressionKind.Unary => operator({
-            frame,
-            writer,
-            expressions,
-            types,
-            id,
-            binary: false
-        }),
-        ExpressionKind.Binary => operator({
-            frame,
-            writer,
-            expressions,
-            types,
-            id,
-            binary: true
-        }),
-        ExpressionKind.Match => host.lowerTerm(frame, id, LowerTerm.Match),
-        ExpressionKind.UnionValue =>
-            host.lowerTerm(frame, id, LowerTerm.UnionValue),
-        ExpressionKind.UnionMatch =>
-            host.lowerTerm(frame, id, LowerTerm.UnionMatch),
-        ExpressionKind.Object => host.lowerTerm(frame, id, LowerTerm.Object),
-        ExpressionKind.ListOperation =>
-            host.lowerTerm(frame, id, LowerTerm.Collection),
-        ExpressionKind.Transform => host.lowerTerm(frame, id, LowerTerm.Transform),
-        ExpressionKind.Scope => host.lowerTerm(frame, id, LowerTerm.Scope),
-        ExpressionKind.Iteration =>
-            host.lowerTerm(frame, id, LowerTerm.Iteration),
-        ExpressionKind.Call => host.lowerTerm(frame, id, LowerTerm.Call),
-        _ => requireRow(null)
+    const action = match kind {
+        ExpressionKind.Some => ReadAction.Wrap,
+        ExpressionKind.OptionalValue => ReadAction.Unwrap,
+        ExpressionKind.Field => ReadAction.Field,
+        ExpressionKind.TupleField => ReadAction.TupleField,
+        ExpressionKind.Length => ReadAction.Length,
+        _ => ReadAction.Empty
+    }
+
+    if (action == ReadAction.Empty) {
+        return {
+            expression: requireRow(null),
+            uses_context: false,
+            uses_io: false
+        }
     }
 
     return {
-        expression,
+        read: {
+            ...read_base,
+            action
+        },
         uses_context: false,
         uses_io: false
     }

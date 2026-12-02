@@ -1,0 +1,81 @@
+import integers from "std:integer"
+
+import lowerType from "../../types/type_expression"
+import requireRow from "../require_row"
+import evaluate from "./evaluate"
+import { ReadAction } from "./model"
+
+import type { Input, Prepared } from "./model"
+import type { Outcome as Output } from "./progress"
+
+export default function (in: Input): Output {
+    const { expressions, frame, action, iteration } = in
+
+    const row = integers.widen(in.row)
+    const type_id = expressions.types[row]
+
+    const payload = match action {
+        ReadAction.Empty => 0,
+        _ => integers.widen(expressions.payloads[row])
+    }
+
+    const operand = match action {
+        ReadAction.Wrap => expressions.some[payload],
+        ReadAction.Unwrap => expressions.optional_values[payload],
+        ReadAction.Field => expressions.projection_targets[payload],
+        ReadAction.TupleField => expressions.projection_targets[payload],
+        ReadAction.Index => expressions.index_targets[payload],
+        ReadAction.Length => expressions.lengths[payload],
+        _ => 0
+    }
+
+    const detail: u32? = match action {
+        ReadAction.Field => expressions.projection_indices[payload],
+        ReadAction.TupleField => expressions.projection_indices[payload],
+        ReadAction.Index => expressions.index_values[payload],
+        _ => null
+    }
+
+    const result_type: u32? = match {
+        action == ReadAction.Empty || (iteration && action == ReadAction.Wrap) =>
+            lowerType([
+                frame,
+                type_id,
+                true
+            ]),
+        iteration && action == ReadAction.Length =>
+            lowerType([
+                frame,
+                type_id,
+                false
+            ]),
+        action == ReadAction.Wrap || action == ReadAction.Length =>
+            requireRow(in.result_type),
+        _ => null
+    }
+
+    const source: Prepared = {
+        ...in.pick([
+            "frame",
+            "writer",
+            "projection",
+            "members",
+            "action",
+            "iteration"
+        ]),
+        type_id,
+        target_type: match action {
+            ReadAction.Empty => type_id,
+            _ => expressions.types[integers.widen(operand)]
+        },
+        result_type,
+        operand,
+        detail
+    }
+
+    return evaluate({
+        cursor: {
+            source
+        }
+    })
+}

@@ -1,0 +1,58 @@
+<Module>
+    <Type from="flow_model" as="Flow" />
+    <Type from="../../step/model" as="Step" />
+
+    <Args in={Flow.Step} out={Flow.Outcome} />
+
+    <If on={$in.condition != null && $in.value != null}>
+        <If on={$in.prepared.source.schedule.assignment == Step.Assignment.Projected}>
+            <Call
+                module="emit_update"
+                in={[
+                    $in.prepared,
+                    {
+                        condition: $in.condition,
+                        value: $in.value,
+                        first: $in.first,
+                        mark: $in.mark
+                    }
+                ]}
+            />
+
+            <Return value={$ctx.emit_update} />
+        </If>
+
+        <Call
+            module="declare_state"
+            in={{
+                ...$in.prepared.source.pick([
+                    "frame",
+                    "writer",
+                    "type_id",
+                    "name",
+                    "initial_state",
+                    "changed_name"
+                ]),
+                layout: $in.prepared.source.initial_plan.parameters,
+                mutable: true
+            }}
+        />
+
+        <Call
+            module="emit_update"
+            in={[
+                $in.prepared,
+                {
+                    condition: $in.condition,
+                    value: $in.value,
+                    first: $in.first,
+                    mark: $ctx.declare_state
+                }
+            ]}
+        />
+
+        <Return value={$ctx.emit_update} />
+    </If>
+
+    <Return value={{}} />
+</Module>

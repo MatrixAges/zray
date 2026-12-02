@@ -1,0 +1,77 @@
+<Module>
+    <Type from="model" as="Shards" />
+
+    <Args in={Shards.Input} out={Shards.Output} />
+
+    <Call fn="head_sources" in={$in.head} />
+
+    <If on={$ctx.head_sources.types != null}>
+        <Call fn="source/parse" in={$ctx.head_sources.types} />
+
+        <If on={$ctx.parse != null}>
+            <Call fn="components" in={$ctx.parse.declarations} />
+
+            <Call
+                fn="render/initialize"
+                in={[
+                    $ctx.parse,
+                    $ctx.components
+                ]}
+            />
+
+            <Loop on={$in.valid && $in.row < $in.catalog.components.clusters.length}>
+                <Call module="render/shard" />
+            </Loop>
+
+            <If on={$ctx.shard.valid}>
+                <Call
+                    fn="render/facade_aliases"
+                    in={[
+                        $ctx.shard.catalog,
+                        null
+                    ]}
+                />
+
+                <Call
+                    module="render/file"
+                    in={{
+                        aliases: $ctx.facade_aliases,
+                        declarations: []
+                    }}
+                />
+
+                <If on={$ctx.file != null}>
+                    <Call
+                        fn="replace_types"
+                        in={[
+                            $ctx.shard.files,
+                            $in.head,
+                            $ctx.file
+                        ]}
+                    />
+
+                    <If on={$in.partitions == 0}>
+                        <Return value={$ctx.replace_types} />
+                    </If>
+
+                    <If on={$ctx.head_sources.signatures != null}>
+                        <Call
+                            module="scope/append"
+                            in={{
+                                catalog: $ctx.shard.catalog,
+                                signatures: $ctx.head_sources.signatures,
+                                files: $ctx.replace_types,
+                                functions: $in.functions,
+                                partitions: $in.partitions
+                            }}
+                        />
+
+                        <Return value={$ctx.append} />
+                    </If>
+                </If>
+            </If>
+        </If>
+    </If>
+
+    <Return value={null} />
+</Module>

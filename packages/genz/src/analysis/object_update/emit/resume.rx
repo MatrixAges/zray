@@ -1,0 +1,90 @@
+<Module>
+    <Type from="request" as="Update" />
+
+    <Args in={Update.Resume} out={Update.Output} />
+
+    <Call
+        fn="match_input"
+        in={{
+            environment: $in.environment,
+            id: $in.source.id
+        }}
+    />
+
+    <If on={$ctx.match_input != null}>
+        <Call
+            fn="object_input"
+            in={[
+                $in.source,
+                $ctx.match_input
+            ]}
+        />
+
+        <Call module="../match/candidate" in={$ctx.match_input} />
+
+        <If on={$ctx.candidate != null}>
+            <Call
+                fn="in_place_candidate"
+                in={{
+                    enabled: $in.source.thread_return,
+                    expressions: $ctx.match_input.expressions,
+                    reference: $ctx.candidate.reference
+                }}
+            />
+
+            <Call
+                module="update"
+                in={{
+                    ...$ctx.object_input.pick([
+                        "frame",
+                        "writer",
+                        "fields",
+                        "field_indices",
+                        "field_names",
+                        "selected",
+                        "expression_types"
+                    ]),
+                    change: $ctx.candidate,
+                    types: $ctx.match_input.types,
+                    in_place: $ctx.in_place_candidate
+                }}
+            />
+
+            <Call
+                module="update_result"
+                in={{
+                    source: $ctx.object_input,
+                    observed: $in.observed,
+                    step: $ctx.update
+                }}
+            />
+
+            <Return value={$ctx.update_result} />
+        </If>
+
+        <Call fn="field_source" in={$ctx.object_input} />
+
+        <Call
+            module="object_fields"
+            in={{
+                source: $ctx.object_input,
+                observed: $in.observed,
+                field_source: $ctx.field_source,
+                fields: {
+                    values: [],
+                    spans: []
+                }
+            }}
+        />
+
+        <Return value={$ctx.object_fields} />
+    </If>
+
+    <Call fn="../../expressions/require_row" in={null} />
+
+    <Return
+        value={{
+            expression: $ctx.require_row
+        }}
+    />
+</Module>

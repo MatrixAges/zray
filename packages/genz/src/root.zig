@@ -9,7 +9,6 @@ pub const host = @import("host/root.zig");
 
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
     @This(),
-    @import("zx/expressions/evaluate.zig").Native,
     @import("zx/construction/publication.zig"),
     @import("zx/types.zig"),
     @import("zx/state_value/conversion.zig"),

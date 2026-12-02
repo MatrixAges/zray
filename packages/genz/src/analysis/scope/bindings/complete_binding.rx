@@ -1,0 +1,51 @@
+<Module>
+    <Type from="collect" as="Collect" />
+    <Type from="publish_binding" as="Binding" />
+
+    <Args in={[Collect.Cursor, Binding.Resolved, u32]} out={Collect.Cursor} />
+
+    <Call
+        fn="publish_binding"
+        in={[
+            $in[1],
+            $in[2]
+        ]}
+    />
+
+    <If on={$ctx.publish_binding.publication != null}>
+        <Call
+            module="../../binding/execute/write_binding"
+            in={$ctx.publish_binding.publication}
+        />
+
+        <Call
+            fn="advance"
+            in={[
+                {
+                    ...$in[0],
+                    binding: null,
+                    receipt: null
+                },
+                $in[1].request.binding.position,
+                $ctx.write_binding
+            ]}
+        />
+
+        <Return value={$ctx.advance} />
+    </If>
+
+    <Call
+        fn="advance"
+        in={[
+            {
+                ...$in[0],
+                binding: null,
+                receipt: null
+            },
+            $in[1].request.binding.position,
+            0
+        ]}
+    />
+
+    <Return value={$ctx.advance} />
+</Module>

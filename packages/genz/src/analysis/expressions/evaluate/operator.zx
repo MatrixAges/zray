@@ -1,18 +1,10 @@
 import integers from "std:integer"
-import {
-    AstPayloadOwnership
-} from "ast_rows"
-import host from "lowering_host"
-
-import emptyExpressions from "../../../ast/expressions/empty"
-import { astExpressionCount } from "../../../ast/rows/counts"
-import publishAstRows from "../../../ast/rows/publish"
-import emitUnary from "../../operators/unary"
-import binary from "./binary"
 
 import type { AstWriter } from "ast_rows"
+import type { UnaryOperator } from "core/expression_table/kinds"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
+import type { Input as Binary } from "./binary/model"
 import type { Expressions } from "./model"
 
 export type Input = {
@@ -24,7 +16,17 @@ export type Input = {
     binary: bool
 }
 
-export type Output = u32
+export type Unary = {
+    writer: AstWriter,
+    operator: UnaryOperator,
+    operand: u32
+}
+
+export type Output = {
+    binary?: Binary,
+    unary?: Unary,
+    left?: u32
+}
 
 export default function (in: Input): Output {
     const { frame, writer, expressions, types, id } = in
@@ -32,48 +34,27 @@ export default function (in: Input): Output {
     const payload = integers.widen(expressions.payloads[integers.widen(id)])
 
     if (in.binary) {
-        return binary({
-            frame,
-            writer,
-            expressions: expressions.pick([
-                "kinds",
-                "types"
-            ]),
-            types,
-            operator: expressions.binary_operators[payload],
-            left_ir: expressions.binary_left[payload],
-            right_ir: expressions.binary_right[payload]
-        })
-    }
-
-    const value = host.lowerExpression(
-        frame,
-        expressions.unary_operands[payload],
-        false,
-        null,
-        null,
-        null
-    )
-
-    const root = astExpressionCount(writer)
-
-    const emitted = emitUnary({
-        operator: expressions.unary_operators[payload],
-        operand: value
-    })
-
-    const published = publishAstRows([
-        writer,
-        {
-            expression: {
-                source: {
-                    ...emptyExpressions({}),
-                    ...emitted
-                },
-                ownership: AstPayloadOwnership.Borrowed
+        return {
+            binary: {
+                frame,
+                writer,
+                expressions: expressions.pick([
+                    "kinds",
+                    "types"
+                ]),
+                types,
+                operator: expressions.binary_operators[payload],
+                left_ir: expressions.binary_left[payload],
+                right_ir: expressions.binary_right[payload]
             }
         }
-    ])
+    }
 
-    return root
+    return {
+        unary: {
+            writer,
+            operator: expressions.unary_operators[payload],
+            operand: expressions.unary_operands[payload]
+        }
+    }
 }

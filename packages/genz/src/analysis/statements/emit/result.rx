@@ -1,69 +1,143 @@
 <Module>
     <Type from="model" as="Emit" />
 
-    <Args in={Emit.Input} out={Emit.Body} />
+    <Args in={Emit.Result} out={Emit.ResultOutcome} />
 
-    <Call fn="result_source" in={$in} />
+    <Call fn="result_source" in={$in.statement} />
 
-    <If on={$in.context.thread}>
+    <If on={$in.statement.context.thread}>
         <Call
-            fn="thread_return"
+            fn="thread_plan"
             in={{
-                context: $in.context,
+                context: $in.statement.context,
                 source: $ctx.result_source.source
             }}
         />
 
-        <Return value={$ctx.thread_return} />
+        <If on={$ctx.thread_plan != null && $in.receipt == null}>
+            <Return
+                value={{
+                    work: {
+                        expression: $ctx.thread_plan
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            fn="thread_return"
+            in={{
+                context: $in.statement.context,
+                object:
+                    $ctx.thread_plan != null && $ctx.thread_plan.thread_return == true,
+                value: $in.receipt == null ? null : $in.receipt.expression
+            }}
+        />
+
+        <Return
+            value={{
+                body: $ctx.thread_return
+            }}
+        />
     </If>
 
-    <Call fn="sparse_source" in={$in} />
+    <Call fn="sparse_source" in={$in.statement} />
 
     <If on={$ctx.sparse_source != null}>
         <Call
             module="sparse_return"
             in={{
-                context: $in.context,
+                context: $in.statement.context,
                 edit: $ctx.sparse_source,
                 result: $ctx.result_source.source,
-                fallthrough: false
+                fallthrough: false,
+                pending: $in.sparse,
+                value: $in.receipt == null ? null : $in.receipt.expression
             }}
         />
 
         <Return value={$ctx.sparse_return} />
     </If>
 
-    <If on={$ctx.result_source.candidate != null}>
-        <Call
-            module="../../consumer/execute/run"
-            in={{
-                types: $in.context.types,
-                table: $in.context.expressions,
-                ...$ctx.result_source.candidate,
-                layout: $in.context.value_output
+    <If on={$in.receipt == null && $ctx.result_source.candidate != null}>
+        <Return
+            value={{
+                work: {
+                    consumer: {
+                        types: $in.statement.context.types,
+                        table: $in.statement.context.expressions,
+                        ...$ctx.result_source.candidate,
+                        layout: $in.statement.context.value_output
+                    }
+                }
             }}
         />
+    </If>
 
-        <Call
-            fn="lower_result"
-            in={{
-                context: $in.context,
-                source: $ctx.result_source.source,
-                fused: $ctx.run
+    <If on={$in.receipt != null}>
+        <If on={$in.receipt.consumer != null}>
+            <Call
+                fn="lower_result"
+                in={{
+                    context: $in.statement.context,
+                    source: $ctx.result_source.source,
+                    value: $in.receipt.consumer,
+                    fused: true
+                }}
+            />
+
+            <Return
+                value={{
+                    body: $ctx.lower_result
+                }}
+            />
+        </If>
+
+        <If on={$in.receipt.expression != null}>
+            <Call
+                fn="lower_result"
+                in={{
+                    context: $in.statement.context,
+                    source: $ctx.result_source.source,
+                    value: $in.receipt.expression,
+                    fused: false
+                }}
+            />
+
+            <Return
+                value={{
+                    body: $ctx.lower_result
+                }}
+            />
+        </If>
+    </If>
+
+    <If on={$ctx.result_source.source != null}>
+        <Return
+            value={{
+                work: {
+                    expression: {
+                        id: $ctx.result_source.source,
+                        layout: $in.statement.context.value_output
+                    }
+                }
             }}
         />
-
-        <Return value={$ctx.lower_result} />
     </If>
 
     <Call
         fn="lower_result"
         in={{
-            context: $in.context,
-            source: $ctx.result_source.source,
-            fused: null
+            context: $in.statement.context,
+            source: null,
+            value: null,
+            fused: false
         }}
     />
 
-    <Return value={$ctx.lower_result} />
+    <Return
+        value={{
+            body: $ctx.lower_result
+        }}
+    />
 </Module>

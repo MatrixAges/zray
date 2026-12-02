@@ -1,0 +1,23 @@
+import bytes from "std:bytes"
+
+import { types_file } from "../assembly/const"
+
+import type { File } from "../assembly/model"
+
+export type Input = [File[], File[], string]
+
+export type Output = File[]
+
+export default function (in: Input): Output {
+    const [shards, head, facade] = in
+
+    const expected = bytes.fromText(types_file)
+
+    return shards.concat(head.map(file => match {
+        bytes.equals(bytes.fromText(file.path), expected) => {
+            path: file.path,
+            source: facade
+        },
+        _ => file
+    })[0])[0]
+}

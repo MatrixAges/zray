@@ -92,14 +92,7 @@ fn objectMode(self: *Lower, id: ir.ExprId, value: Object, layout: bool) Lower.Er
 
 fn lowerGeneratedObject(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprId, source: Object, layout_only: bool) Lower.Error!node.ExpressionId {
     const entry = @import("generated_object_update_expression");
-    const Host = ObjectHost(entry);
-    var host: Host = .{ .lowering = self };
-    var observed: Host.ObservationStore = &host.observer.state;
-    var facts: Host.FactsStore = &.{ .matching = null };
-
-    @field(host, Host.observation_slot) = &observed;
-    @field(host, Host.facts_slot) = &facts;
-
+    const Input = std.meta.Child(entry.Input);
     const ast_writer = AstWriterStorage.init(self);
     const writer = ast_writer.bind();
     const allow_thread_return = self.thread_return;
@@ -107,7 +100,7 @@ fn lowerGeneratedObject(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprI
     self.thread_return = false;
     defer self.thread_return = allow_thread_return;
 
-    const input: std.meta.Child(entry.Input) = .{
+    const input: std.meta.Child(@FieldType(Input, "source")) = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(&writer),
         .id = @backingInt(id),
@@ -121,48 +114,18 @@ fn lowerGeneratedObject(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprI
         .cache_reads = self.cache_reads,
     };
 
-    return @fromBackingInt(entry.executeIn(temporary, &input, &host) catch |err| return publication.failure(err));
-}
+    var request: Input = .{ .source = &input, .operands = null, .observed = null, .environment = null, .receipt = null };
+    const prepared = try @import("expression_map.zig").lowerOperands(entry, self, temporary, request);
+    var snapshot: @import("scope/reuse.zig").Matching = undefined;
+    const Environment = std.meta.Child(@typeInfo(@FieldType(Input, "environment")).optional.child);
+    const environment = @import("zx").columns.view(Environment, snapshot.view(self));
 
-fn ObjectHost(comptime entry: type) type {
-    return struct {
-        const Self = @This();
-        const observation_slot = slot("prior");
-        const facts_slot = slot("matching");
-        const ObservationStore = Store(observation_slot);
-        const FactsStore = Store(facts_slot);
-        lowering: *Lower,
-        store_0: *Store("store_0") = undefined,
-        store_1: *Store("store_1") = undefined,
-        observer: @import("expression_map.zig").Observation(ObservationStore) = .{},
-        snapshot: @import("scope/reuse.zig").Matching = undefined,
-        matching: std.meta.Child(@typeInfo(@FieldType(std.meta.Child(FactsStore), "matching")).optional.child) = undefined,
-        facts: std.meta.Child(FactsStore) = undefined,
-        fn Store(comptime field: []const u8) type {
-            return std.meta.Child(@FieldType(entry.zx_pending, field));
-        }
-        fn slot(comptime field: []const u8) []const u8 {
-            inline for (@typeInfo(entry.zx_pending).@"struct".field_names) |name| {
-                if (@hasField(std.meta.Child(Store(name)), field)) return name;
-            }
+    request.observed = prepared.observed.?;
+    request.environment = &environment;
 
-            unreachable;
-        }
-        pub fn commit(self: *Self, pending: anytype) Lower.Error!void {
-            if (@field(pending, observation_slot)) |next| {
-                @field(self, observation_slot).* = try self.observer.commit(self.lowering, next);
-            }
+    const emitted = try @import("expressions/exchange.zig").run(entry, self, temporary, &request, null);
 
-            if (@field(pending, facts_slot) != null) {
-                const snapshot = self.snapshot.view(self.lowering);
-
-                self.matching = @import("zx").columns.view(@TypeOf(self.matching), snapshot);
-                self.facts = .{ .matching = &self.matching };
-
-                @field(self, facts_slot).* = &self.facts;
-            }
-        }
-    };
+    return @fromBackingInt(emitted.expression.?);
 }
 
 pub const bind = @import("aggregate/binding_seed.zig").bind;

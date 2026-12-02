@@ -1,87 +1,33 @@
 <Module>
     <Type from="model" as="Read" />
-    <Type from="../../state/elements/execute_model" as="Element" />
 
     <Args in={Read.Cursor} out={Read.Cursor} />
 
     <Call fn="step" in={$in} />
 
-    <If on={$ctx.step.list_type != null}>
-        <Call
-            module="../../state/elements/execute"
-            in={{
-                source: $in.conversion,
-                list: $ctx.step.list_type,
-                operation: Element.Operation.Read,
-                active: true,
-                used: false,
-                value: $ctx.step.value,
-                name: []
-            }}
-        />
-
-        <Call
-            fn="../../expressions/read/finish_element"
-            in={{
-                frame: $in.frame,
-                writer: $in.writer,
-                element: $ctx.execute
-            }}
-        />
-
+    <If on={$ctx.step.child != null}>
         <Return
             value={{
                 ...$in,
-                index: $ctx.step.index,
-                state: $ctx.finish_element
+                child: $ctx.step.child,
+                target: $ctx.step.target,
+                position: null
             }}
         />
     </If>
 
-    <If on={$ctx.step.representation == Read.Representation.BorrowList}>
+    <If on={$ctx.step.value != null}>
         <Call
-            fn="../../state/list/emit_borrowed"
+            module="publish_row"
             in={{
-                lower: $in.frame,
-                writer: $in.writer,
-                type_id: $ctx.step.type_id,
+                cursor: $in,
+                step: $ctx.step,
                 value: $ctx.step.value
             }}
         />
 
-        <Return
-            value={{
-                ...$in,
-                index: $ctx.step.index,
-                state: $ctx.emit_borrowed
-            }}
-        />
+        <Return value={$ctx.publish_row} />
     </If>
 
-    <If on={$ctx.step.representation == Read.Representation.Convert}>
-        <Call
-            module="../../expressions/read/convert_represented"
-            in={{
-                source: $in.conversion,
-                type_id: $ctx.step.type_id,
-                value: $ctx.step.value
-            }}
-        />
-
-        <Return
-            value={{
-                ...$in,
-                index: $ctx.step.index,
-                state: $ctx.convert_represented
-            }}
-        />
-    </If>
-
-    <Return
-        value={{
-            ...$in,
-            index: $ctx.step.index,
-            state: $ctx.step.value
-        }}
-    />
+    <Return value={$in} />
 </Module>

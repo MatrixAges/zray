@@ -1,183 +1,39 @@
 <Module>
-    <Type from="model" as="Worker" />
-    <Type from="../../rows" as="AST" />
-    <Type from="comparator_source" as="Source" />
+    <Type from="step_model" as="Step" />
 
-    <Args in={Source.Input} out={Worker.Output} />
+    <Args in={Step.Request} out={Step.Outcome} />
 
-    <Store from="parameters" as="parameters" />
-    <Store from="../../../tasks/worker/execute/worker_snapshot" as="worker_state" />
+    <If on={$in.body != null}>
+        <Call module="complete" in={$in.body} />
 
-    <Call fn="comparator_source" in={$in} />
-    <Call fn="../../rows.astExpressionCount" in={$ctx.comparator_source.writer} />
+        <Return
+            value={{
+                completed: $ctx.complete
+            }}
+        />
+    </If>
 
-    <Call
-        fn="../prepare"
-        in={{
-            base: $ctx.astExpressionCount
+    <If on={$in.prepared != null && $in.value != null}>
+        <Call
+            module="lower_body"
+            in={[
+                $in.prepared,
+                $in.value
+            ]}
+        />
+
+        <Return
+            value={{
+                lowered: $ctx.lower_body
+            }}
+        />
+    </If>
+
+    <Call module="prepare" in={$in.open} />
+
+    <Return
+        value={{
+            prepared: $ctx.prepare
         }}
     />
-
-    <Call fn="../../rows.requireAllocation" in={$ctx.prepare.valid} />
-
-    <Call
-        fn="../../rows.appendExpressionRows"
-        in={[
-            $ctx.comparator_source.writer,
-            {
-                expression: {
-                    source: $ctx.prepare.expressions,
-                    ownership: AST.AstPayloadOwnership.BorrowingText
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="index.ownedParameters"
-        in={{
-            ...$ctx.comparator_source.facts,
-            active: $ctx.comparator_source.state_active,
-            symbols: $ctx.comparator_source.parameters
-        }}
-    />
-
-    <Call
-        fn="../../../scope/capture_names"
-        in={[
-            $ctx.comparator_source.parameters,
-            $store.worker_state.state.names
-        ]}
-    />
-
-    <Call
-        fn="bind_parameters"
-        in={[
-            $ctx.ownedParameters,
-            $ctx.comparator_source.parameters,
-            [
-                $ctx.prepare.left_name,
-                $ctx.prepare.right_name,
-                $ctx.prepare.environment_name
-            ],
-            $ctx.capture_names
-        ]}
-        setter={[$store.parameters.bindings]}
-    />
-
-    <Call
-        fn="index.lowerExpression"
-        in={[
-            $ctx.comparator_source.worker,
-            $ctx.comparator_source.body_expr,
-            false,
-            null,
-            null,
-            null
-        ]}
-    />
-
-    <Call
-        fn="../../../tasks/worker/execute/refresh_worker"
-        in={$store.worker_state.state}
-        setter={[$store.worker_state.state]}
-    />
-
-    <Call
-        fn="prepare_operands"
-        in={{
-            worker_writer: $ctx.comparator_source.worker_writer,
-            conversion: $ctx.comparator_source.conversion,
-            state_active: $ctx.comparator_source.state_active,
-            parameters: $ctx.comparator_source.parameters,
-            list_type: $ctx.comparator_source.list_type,
-            used_symbols: $store.worker_state.state.used,
-            left: $ctx.prepare.left,
-            right: $ctx.prepare.right
-        }}
-    />
-
-    <Loop on={$in.running}>
-        <Call module="operand" />
-    </Loop>
-
-    <Call
-        fn="index.lowerType"
-        in={[
-            $ctx.comparator_source.lower,
-            $ctx.comparator_source.output_type,
-            false
-        ]}
-    />
-
-    <Call
-        fn="../../../tasks/worker/execute/refresh_worker"
-        in={$store.worker_state.state}
-        setter={[$store.worker_state.state]}
-    />
-
-    <Call
-        fn="uses_environment"
-        in={{
-            parameters: $ctx.comparator_source.parameters,
-            used: $store.worker_state.state.used
-        }}
-    />
-
-    <Call
-        fn="index.collectAstSpans"
-        in={[
-            $ctx.comparator_source.worker_writer,
-            [],
-            [],
-            $store.worker_state.state.references,
-            0,
-            false,
-            false
-        ]}
-    />
-
-    <Call fn="index.reference" />
-
-    <Call fn="index.leftOperandSpan" in={$ctx.operand.spans[0]} />
-    <Call fn="index.rightOperandSpan" in={$ctx.operand.spans[1]} />
-
-    <Call
-        fn="../../../../ast/rows/uncaptured_origin"
-        in={$ctx.comparator_source.writer}
-    />
-
-    <Call fn="../../rows.astDeclarationCount" in={$ctx.comparator_source.writer} />
-
-    <Call
-        module="../build"
-        in={{
-            child: $ctx.comparator_source.child,
-            errors: $ctx.comparator_source.errors,
-            output_type: $ctx.lowerType,
-            value: $ctx.lowerExpression,
-            raw: $ctx.operand.raw,
-            elements: $ctx.operand.elements,
-            used: $ctx.operand.used,
-            uses_allocator: $store.worker_state.state.uses_allocator,
-            uses_io: $store.worker_state.state.uses_io,
-            uses_process: $store.worker_state.state.uses_process,
-            uses_environment: $ctx.uses_environment,
-            references: $ctx.reference,
-            left: $ctx.leftOperandSpan,
-            right: $ctx.rightOperandSpan,
-            bases: $ctx.uncaptured_origin,
-            declaration_base: $ctx.astDeclarationCount
-        }}
-    />
-
-    <Call
-        module="publish"
-        in={{
-            writer: $ctx.comparator_source.writer,
-            fragment: $ctx.build
-        }}
-    />
-
-    <Return value={$ctx.astDeclarationCount} />
 </Module>

@@ -106,63 +106,6 @@ pub const GeneratedScope = struct {
     const inline_preparation_words = 4;
     const recursive_scratch_bytes = 1024;
 
-    fn Store(comptime slot: []const u8) type {
-        return std.meta.Child(@FieldType(entry.zx_pending, slot));
-    }
-    fn storeSlot(comptime field: []const u8) []const u8 {
-        inline for (@typeInfo(entry.zx_pending).@"struct".field_names) |slot| {
-            if (@hasField(std.meta.Child(Store(slot)), field)) return slot;
-        }
-
-        unreachable;
-    }
-
-    const continuation_slot = storeSlot("attempt");
-    const launch_slot = storeSlot("task");
-    const Operand = @import("invocation/execute.zig").BorrowedArgument.Receipt(entry);
-    const Continuation = @import("iteration_consumer.zig").Continuation(Store(continuation_slot));
-    const Launch = @import("tasks/worker.zig").Launch(Store(launch_slot));
-    const Aliases = @FieldType(std.meta.Child(Store(storeSlot("restore"))), "restore");
-
-    fn ReadStore(comptime slot: []const u8) type {
-        return if (std.mem.eql(u8, slot, continuation_slot) or std.mem.eql(u8, slot, launch_slot) or std.mem.eql(u8, slot, Operand.slot)) *Store(slot) else void;
-    }
-    const Host = struct {
-        lowering: *Lower,
-        allocator: std.mem.Allocator,
-        operand: Operand = .{},
-        continuation: Continuation = .{},
-        launch: Launch = .{},
-        aliases: Aliases = &.{},
-        store_0: ReadStore("store_0") = undefined,
-        store_1: ReadStore("store_1") = undefined,
-        store_2: ReadStore("store_2") = undefined,
-        store_3: ReadStore("store_3") = undefined,
-        store_4: ReadStore("store_4") = undefined,
-        pub fn commit(self: *@This(), pending: anytype) Error!void {
-            inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |slot| {
-                if (@field(pending, slot)) |next| {
-                    if (comptime std.mem.eql(u8, slot, continuation_slot)) {
-                        @field(self, slot).* = try self.continuation.commit(self.lowering, next);
-                    } else if (comptime std.mem.eql(u8, slot, launch_slot)) {
-                        @field(self, slot).* = try self.launch.commit(self.lowering, next);
-                    } else if (comptime std.mem.eql(u8, slot, Operand.slot)) {
-                        @field(self, slot).* = try self.operand.publish(self.allocator, self.lowering, next);
-                    } else if (comptime @hasField(std.meta.Child(@TypeOf(next)), "restore")) {
-                        if (next.locals) |locals| {
-                            try self.lowering.iteration_value.?.symbols.addMany(self.lowering.allocator, @ptrCast(locals));
-                        } else {
-                            reuse.applyNames(self.lowering, next.updates);
-
-                            self.aliases = next.restore;
-                        }
-                    } else {
-                        self.lowering.used[next.id] = true;
-                    }
-                }
-            }
-        }
-    };
     fn run(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRow, layout: bool, context: ?*Iteration) Error!node.ExpressionId {
         const Input = std.meta.Child(entry.Input);
         const Selection = std.meta.Child(@FieldType(Input, "selection"));
@@ -183,8 +126,10 @@ pub const GeneratedScope = struct {
         const ast_writer = AstWriterStorage.init(lowering);
         const writer = ast_writer.bind();
         const environment = if (context == null) matching.view(lowering) else undefined;
+        const Bindings = std.meta.Child(@typeInfo(@FieldType(Input, "bindings")).optional.child);
+        var bindings: Bindings = undefined;
 
-        const input: Input = .{
+        var input: Input = .{
             .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), expressions),
             .frame = @ptrCast(lowering),
             .writer = @ptrCast(&writer),
@@ -204,23 +149,51 @@ pub const GeneratedScope = struct {
                 .symbols = fields.symbols,
                 .layout = fields.layout,
             } else null,
+            .bindings = null,
+            .cursor = null,
+            .iteration = null,
+            .receipt = null,
         };
 
-        var host: Host = .{ .lowering = lowering, .allocator = temporary };
-        var state: Store(continuation_slot) = &host.continuation.state;
-        var launch: Store(launch_slot) = &host.launch.state;
+        const publication = @import("construction/publication.zig");
+        var outcome = entry.executeIn(temporary, &input) catch |err| return publication.failure(err);
+        const setup = outcome.prepared;
 
-        @field(host, continuation_slot) = &state;
-        @field(host, launch_slot) = &launch;
+        defer if (setup) |prepared| {
+            if (prepared.names) |names| reuse.applyNames(lowering, names.restore);
+        };
 
-        var operand: Operand.State = &host.operand.record;
+        if (setup) |prepared| {
+            if (prepared.locals) |locals| try context.?.symbols.addMany(lowering.allocator, @ptrCast(locals));
+            if (prepared.names) |names| reuse.applyNames(lowering, names.updates);
 
-        @field(host, Operand.slot) = &operand;
-        defer reuse.applyNames(lowering, host.aliases);
+            bindings = .{ .source = prepared.bindings, .selection = null, .receipt = null };
+            input.bindings = &bindings;
+            outcome = entry.executeIn(temporary, &input) catch |err| return publication.failure(err);
+        }
 
-        const output = entry.executeIn(temporary, &input, &host) catch |err| return @import("construction/publication.zig").failure(err);
+        const Receipt = std.meta.Child(@typeInfo(@FieldType(Input, "receipt")).optional.child);
+        var receipt: Receipt = undefined;
 
-        return @fromBackingInt(output);
+        while (true) {
+            if (outcome.expression) |expression| return @fromBackingInt(expression);
+
+            if (outcome.work) |work| {
+                receipt = try @import("expressions/requests.zig").resolve(lowering, temporary, work, Receipt);
+                input.receipt = &receipt;
+                input.bindings = outcome.bindings;
+                input.cursor = outcome.cursor;
+                input.iteration = outcome.iteration;
+            } else {
+                const cursor = outcome.cursor.?;
+
+                lowering.used[cursor.reused.?] = true;
+                input.cursor = cursor;
+                input.receipt = null;
+            }
+
+            outcome = entry.executeIn(temporary, &input) catch |err| return publication.failure(err);
+        }
     }
     pub fn regular(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRow, layout: bool) Error!node.ExpressionId {
         var inline_spans: [inline_span_count + inline_preparation_words]u64 = undefined;

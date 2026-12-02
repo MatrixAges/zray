@@ -1,0 +1,60 @@
+import integers from "std:integer"
+import { convertStateValue, StateValueMode } from "ast_rows"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import publishOperand from "../../../aggregate/execute/publish_operand"
+
+import type { Evaluation as Output, Operand as Input } from "./sequence_run_model"
+
+export default function (in: Input): Output {
+    const { cursor, value } = in
+    const { source, index, values, spans } = cursor
+
+    if (cursor.static_list) {
+        return {
+            ...cursor,
+            index: index + 1,
+            values: values.push(value)[0]
+        }
+    }
+
+    const { frame, writer } = source
+
+    const bound = publishOperand({
+        frame,
+        writer,
+        value
+    })
+
+    const parts = spans.push(bound.span)[0]
+
+    const pointer = source.state_active && !source.selected &&
+        source.kind == ExpressionKind.Tuple
+
+    if (!pointer) {
+        return {
+            ...cursor,
+            index: index + 1,
+            values: values.push(bound.root)[0],
+            spans: parts
+        }
+    }
+
+    const item = source.items[source.first_item + index]
+
+    const converted = convertStateValue(
+        writer,
+        source.expression_types[integers.widen(item)],
+        bound.root,
+        StateValueMode.Pointer,
+        false,
+        null
+    )
+
+    return {
+        ...cursor,
+        index: index + 1,
+        values: values.push(converted.root)[0],
+        spans: parts.concat(converted.parts)[0].push(converted.last)[0]
+    }
+}

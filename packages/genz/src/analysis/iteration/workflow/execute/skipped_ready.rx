@@ -1,0 +1,30 @@
+<Module>
+    <Type from="flow_model" as="Flow" />
+    <Type from="../../result/finish/execute/model" as="Result" />
+
+    <Args in={[Flow.FinishResult, Result.Ready]} out={Flow.Outcome} />
+
+    <Call
+        fn="../../result/finish/execute/publish"
+        in={[
+            $in[1].request,
+            $in[1].value,
+            $in[1].spans
+        ]}
+    />
+
+    <Return
+        value={{
+            next: {
+                drain: true,
+                continuation: {
+                    outer: {
+                        source: $in[0].source,
+                        value: $in[0].value,
+                        skipped: $ctx.publish
+                    }
+                }
+            }
+        }}
+    />
+</Module>

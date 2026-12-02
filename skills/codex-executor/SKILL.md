@@ -125,7 +125,8 @@ Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return f
 ## Canonical Wave Loop (Individual Per-Task `run_codex.sh`, Up to `CODEX_CONCURRENT` Sessions)
 
 1. **Pre-flight**: inspect `--list-sessions -C <workdir>` and `--list-active`.
-2. **Dispatch independent workers individually in parallel**: launch 1–`CODEX_CONCURRENT` (read from `AGENTS.md`, currently `6`) independent tasks as separate background `run_command` calls using distinct `-t <topic>` and strictly disjoint `--owns <path>` flags (`WaitMsBeforeAsync: 5000`, `NotificationTimeoutSeconds: 600`–`900`):
+2. **Dispatch independent workers individually in parallel with substantial per-worker scope**:
+   Assign each Codex worker a **substantive, full-subsystem or whole-feature workload** (e.g., an entire package's store retirement, a full architecture/compiler subsystem such as `P1` 5-array IR, `A3` subsystem facades, `A4` single-track seed removal, or 15–30+ cohesive files per worker — **never** over-fragment cohesive tasks into tiny 3–5 file slices). Launch 1–`CODEX_CONCURRENT` (read from `AGENTS.md`, currently `6`) independent tasks as separate background `run_command` calls using distinct `-t <topic>` and strictly disjoint `--owns <path>` flags (`WaitMsBeforeAsync: 5000`, `NotificationTimeoutSeconds: 600`–`900`):
     ```bash
     skills/codex-executor/scripts/run_codex.sh \
       -C /path/to/repo -t worker-a --owns src/auth -p /tmp/brief_a.md

@@ -1,35 +1,18 @@
 <Module>
+    <Type from="../../program/driver/model" as="Driver" />
     <Type from="../../program/driver/effect" as="Effect" />
-    <Type from="phase" as="Replay" />
+    <Type from="attempt_model" as="Attempt" />
 
-    <Args in={bool} out={bool} />
+    <Args in={Attempt.Cursor} out={Driver.Pending} />
 
-    <Store from="../../program/driver/execution" as="driver" />
-
-    <If on={!$in}>
-        <Return value={false} />
-    </If>
-
-    <Call fn="start_attempt" in={{}} />
-
-    <Loop on={$in.running}>
-        <Call module="attempt_step" />
-    </Loop>
-
-    <If on={$ctx.attempt_step.position.phase == Replay.Phase.Done}>
-        <Call fn="join_replacements" in={$ctx.attempt_step.batches} />
-
-        <Call
-            fn="../../program/driver/submit"
-            in={{
-                step: Effect.Step.PublishReplay,
-                replacements: $ctx.join_replacements
-            }}
-            setter={[$store.driver.exchange]}
-        />
-
-        <Return value={true} />
-    </If>
-
-    <Return value={false} />
+    <Return
+        value={{
+            request: {
+                step: Effect.Step.ScanReplay,
+                cursor: $in.position,
+                recovered: $in.recovered
+            },
+            replay: $in
+        }}
+    />
 </Module>

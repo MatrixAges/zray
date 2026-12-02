@@ -3,8 +3,6 @@
 
     <Args in={Signature.Selected} out={void} />
 
-    <Store from="../emission" as="emission" />
-
     <Call fn="../../../../../ast/rows/origin" in={$in.writer} />
     <Call fn="../../../../../ast/rows/count/declarations" in={$in.writer} />
 
@@ -80,11 +78,15 @@
     />
 
     <Call
-        fn="../publish_declarations"
-        in={{
-            rows: $ctx.build.roots,
-            borrow_text: true
-        }}
-        setter={[$store.emission.operation]}
+        fn="../../../../../ast/rows/publish"
+        in={[
+            $in.writer,
+            {
+                module_declarations: {
+                    rows: $ctx.build.roots,
+                    borrow_text: true
+                }
+            }
+        ]}
     />
 </Module>

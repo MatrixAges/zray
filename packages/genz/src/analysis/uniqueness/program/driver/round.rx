@@ -2,54 +2,21 @@
     <Type from="model" as="Driver" />
     <Type from="effect" as="Effect" />
 
-    <Args in={Driver.Round} out={Driver.Outcome} />
-
-    <Store from="execution" as="driver" />
+    <Args in={Driver.Round} out={Driver.Pending} />
 
     <Call fn="round_input" in={$in} />
 
     <Call module="../../work/round/prepare" />
 
-    <Call
-        fn="submit"
-        in={{
-            kind: $in.kind,
-            step: Effect.Step.BeginRound,
-            initial: $ctx.prepare
-        }}
-        setter={[$store.driver.exchange]}
-    />
-
-    <Call fn="read" in={$store.driver.exchange} />
-
-    <Loop on={$in.running}>
-        <Call
-            module="visit_body"
-            in={{
+    <Return
+        value={{
+            request: {
                 kind: $in.kind,
-                phase: $ctx.round_input.phase,
-                source: $in.source,
-                workers: $ctx.read.workers,
-                queue: $ctx.read.queue,
-                cursor: $ctx.prepare.cursor,
-                following: $ctx.read.following,
-                outcome: Driver.Outcome.Stable,
-                feedback: null,
-                running: true
-            }}
-        />
-    </Loop>
-
-    <Call
-        fn="submit"
-        in={{
-            step: Effect.Step.FinishRound,
-            publish:
-                $in.kind == Effect.Kind.Plan &&
-                $ctx.visit_body.outcome != Driver.Outcome.Exhausted
+                step: Effect.Step.BeginRound,
+                initial: $ctx.prepare
+            },
+            round: $in,
+            first: $ctx.prepare.cursor
         }}
-        setter={[$store.driver.exchange]}
     />
-
-    <Return value={$ctx.visit_body.outcome} />
 </Module>

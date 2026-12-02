@@ -1,0 +1,40 @@
+<Module>
+    <Type from="model" as="Execution" />
+
+    <Args in={Execution.Step} out={Execution.StepResult} />
+
+    <If
+        on={$in.pending_action != null && $in.pending_action.selection != null &&
+            $in.operand != null}
+    >
+        <Call
+            fn="selection_apply"
+            in={[
+                $in,
+                $in.pending_action.selection,
+                $in.operand
+            ]}
+        />
+
+        <Return value={$ctx.selection_apply} />
+    </If>
+
+    <Call fn="selection_open" in={$in} />
+
+    <Return
+        value={{
+            ...$in.pick([
+                "state",
+                "child"
+            ]),
+            ok: true,
+            work: {
+                id: $ctx.selection_open.subject,
+                layout: false
+            },
+            pending_action: {
+                selection: $ctx.selection_open
+            }
+        }}
+    />
+</Module>

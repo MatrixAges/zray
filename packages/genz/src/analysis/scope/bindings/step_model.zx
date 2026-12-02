@@ -1,0 +1,39 @@
+import type { Receipt, Request as Work } from "../../expressions/evaluate/requests"
+import type { Active } from "../reuse/model"
+import type { Cursor } from "./collect"
+import type { Cursor as Iteration } from "./iteration"
+import type { Prepared } from "./model"
+import type { Input, Request as Source, Selected } from "./model"
+
+export type Request = Source & {
+    bindings?: Prepare,
+    cursor?: Cursor,
+    iteration?: Iteration,
+    receipt?: Receipt
+}
+
+export type Preparation = {
+    bindings: Input,
+    locals?: u32[],
+    names?: Active.Pick("updates", "restore")
+}
+
+export type Outcome = {
+    prepared?: Preparation,
+    work?: Work,
+    bindings?: Prepare,
+    cursor?: Cursor,
+    iteration?: Iteration,
+    expression?: u32
+}
+
+export type Prepare = {
+    source: Input,
+    selection?: Selected,
+    receipt?: Receipt
+}
+
+export type PreparedValue = {
+    value?: Prepared,
+    work?: Work
+}

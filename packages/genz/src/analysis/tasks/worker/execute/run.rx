@@ -1,193 +1,23 @@
 <Module>
-    <Type from="model" as="Worker" />
-    <Type from="../../rows" as="AST" />
-    <Type from="task_source" as="Source" />
+    <Type from="step_model" as="Step" />
 
-    <Args in={Source.Input} out={Worker.Output} />
+    <Args in={Step.Request} out={Step.Outcome} />
 
-    <Store from="captures" as="captures" />
-    <Store from="worker_snapshot" as="worker_state" />
+    <If on={$in.body != null}>
+        <Call module="complete" in={$in.body} />
 
-    <Call fn="task_source" in={$in} />
+        <Return
+            value={{
+                completed: $ctx.complete
+            }}
+        />
+    </If>
 
-    <Call
-        module="reserve_slot"
-        in={[
-            $ctx.task_source.writer,
-            $ctx.task_source.auxiliary_base
-        ]}
-    />
-
-    <Call
-        fn="types"
-        in={$ctx.task_source.pick([
-            "lower",
-            "captures",
-            "symbol_types"
-        ])}
-    />
-
-    <Call fn="../../../../ast/rows/uncaptured_origin" in={$ctx.task_source.writer} />
-
-    <Call
-        fn="../prepare"
-        in={{
-            process: $ctx.task_source.process,
-            symbols: $ctx.task_source.captures,
-            types: $ctx.types,
-            bases: $ctx.uncaptured_origin
-        }}
-    />
-
-    <Call fn="../../rows.requireAllocation" in={$ctx.prepare.valid} />
-
-    <Call
-        fn="../../rows.appendExpressionRows"
-        in={[
-            $ctx.task_source.writer,
-            {
-                expression: {
-                    source: $ctx.prepare.expressions,
-                    ownership: AST.AstPayloadOwnership.BorrowingText
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="retain_fields"
-        in={[
-            $ctx.task_source.writer,
-            $ctx.prepare.fields,
-            $ctx.prepare.capture_offset
-        ]}
-    />
-
-    <Call
-        fn="../../rows.appendAstFields"
-        in={[
-            $ctx.task_source.writer,
-            {
-                field: {
-                    source: $ctx.retain_fields.fields,
-                    borrow_text: true
-                }
-            }
-        ]}
-    />
-
-    <Call
-        fn="../../../scope/capture_names"
-        in={[
-            $ctx.task_source.captures,
-            $store.worker_state.state.names
-        ]}
-    />
-
-    <Call
-        fn="bind_captures"
-        in={[
-            $ctx.task_source.captures,
-            $ctx.retain_fields.captures,
-            $ctx.capture_names
-        ]}
-        setter={[$store.captures.names]}
-    />
-
-    <Call
-        fn="index.lowerExpression"
-        in={[
-            $ctx.task_source.worker,
-            $ctx.task_source.body_expr,
-            false,
-            null,
-            null,
-            null
-        ]}
-    />
-
-    <Call
-        fn="refresh_worker"
-        in={$store.worker_state.state}
-        setter={[$store.worker_state.state]}
-    />
-
-    <Call
-        fn="index.lowerType"
-        in={[
-            $ctx.task_source.lower,
-            $ctx.task_source.result_type,
-            false
-        ]}
-    />
-
-    <Call fn="../../rows.astStatementCount" in={$ctx.task_source.writer} />
-
-    <Call
-        module="discard"
-        in={{
-            writer: $ctx.task_source.writer,
-            captures: $ctx.task_source.captures,
-            process: $ctx.task_source.process,
-            body: $store.worker_state.state
-        }}
-    />
-
-    <Call
-        fn="index.collectReferenceSpans"
-        in={[
-            $ctx.task_source.writer,
-            [],
-            [],
-            $store.worker_state.state.references,
-            0,
-            false,
-            false
-        ]}
-    />
-
-    <Call fn="reference" />
-
-    <Call
-        fn="../../rows.collectAstSpans"
-        in={[
-            $ctx.task_source.writer,
-            [
-                $ctx.astStatementCount,
-                $ctx.reference.start
-            ],
-            [
-                $ctx.discard - $ctx.astStatementCount,
-                $ctx.reference.count
-            ],
-            [],
-            0,
-            true,
-            false
-        ]}
-    />
-
-    <Call fn="index.joinedRange" />
-
-    <Call
-        fn="finish_input"
-        in={[
-            $ctx.task_source,
-            $ctx.reserve_slot,
-            $ctx.task_source.auxiliary_base,
-            $ctx.lowerExpression,
-            $ctx.lowerType,
-            $ctx.prepare,
-            $ctx.joinedRange
-        ]}
-    />
-
-    <Call module="finish" />
+    <Call module="prepare" in={$in.open} />
 
     <Return
         value={{
-            worker: $ctx.finish,
-            captures: $ctx.task_source.captures
+            prepared: $ctx.prepare
         }}
     />
 </Module>

@@ -43,68 +43,61 @@ fn fromAbi(self: *Lower, id: ir.TypeId, value: node.ExpressionId) Lower.Error!no
     return @import("state_value/conversion.zig").read(self, id, value);
 }
 
-pub fn Continuation(comptime Store: type) type {
-    return struct {
-        const State = std.meta.Child(Store);
-
-        state: State = .{
-            .attempt = null,
-            .root = null,
-            .store_mode = .orchestration,
-            .store_count = 0,
-            .capture = false,
-            .count = 0,
-            .metadata = &.{},
-            .keys = &.{},
-            .values = &.{},
-        },
-        pub fn commit(self: *@This(), lowering: *Lower, pending: Store) Lower.Error!Store {
-            if (pending.attempt) |attempt| {
-                const iteration: ir.ExprId = @fromBackingInt(attempt.value);
-
-                const selected: Consumer = .{
-                    .symbol = @fromBackingInt(attempt.symbol),
-                    .result = @fromBackingInt(attempt.result),
-                    .layout = attempt.layout,
-                };
-
-                const next = if (attempt.simd)
-                    try Execution.simd(lowering, iteration, selected)
-                else
-                    try @import("iteration.zig").consume(lowering, iteration, selected);
-
-                self.state.root = if (next) |id| @backingInt(id) else null;
-            } else {
-                const cache = &lowering.cache.state;
-                self.state.count = cache.count;
-                self.state.metadata = cache.metadata.items;
-                self.state.keys = cache.keys.items;
-                self.state.values = cache.values.items;
-                self.state.store_mode = @fromBackingInt(@backingInt(lowering.program.store_mode));
-                self.state.store_count = lowering.program.stores.count();
-                self.state.capture = lowering.capture != null;
-            }
-
-            return &self.state;
-        }
-    };
-}
-
 pub const Execution = struct {
     const zx = @import("zx");
     const publication = @import("construction/publication.zig");
+    const entry = @import("generated_execute_simd");
+    const Request = std.meta.Child(entry.Input);
+    const Progress = std.meta.Child(@typeInfo(@FieldType(Request, "consumer")).optional.child);
+    const Facts = std.meta.Child(@FieldType(Progress, "facts"));
+    const Resolved = std.meta.Child(@typeInfo(@FieldType(Progress, "resolved")).optional.child);
+    pub const Source = @FieldType(Progress, "source");
 
-    const SimdHost = struct {
-        lowering: *Lower,
-        pub fn commit(self: SimdHost, pending: anytype) Lower.Error!void {
-            const state = pending.store_0 orelse return;
+    pub fn consume(self: *Lower, allocator: std.mem.Allocator, source: Source) Lower.Error!?u32 {
+        var resolved: ?*const Resolved = null;
+        var progress: Resolved = undefined;
 
-            try publication.commitFragment(self.lowering, state);
+        while (true) {
+            const cache = &self.cache.state;
+
+            const facts: Facts = .{
+                .count = cache.count,
+                .metadata = cache.metadata.items,
+                .keys = cache.keys.items,
+                .values = cache.values.items,
+                .store_mode = @fromBackingInt(@backingInt(self.program.store_mode)),
+                .store_count = self.program.stores.count(),
+                .capture = self.capture != null,
+            };
+
+            const response = entry.executeIn(allocator, &.{ .simd = null, .receipt = null, .consumer = &.{
+                .source = source,
+                .facts = &facts,
+                .resolved = resolved,
+            } }) catch |err| return publication.failure(err);
+
+            const outcome = response.consumer.?;
+            const pending = outcome.pending orelse return outcome.root;
+            const attempt = pending.attempt;
+            const id: ir.ExprId = @fromBackingInt(attempt.value);
+
+            const selected: Consumer = .{
+                .symbol = @fromBackingInt(attempt.symbol),
+                .result = @fromBackingInt(attempt.result),
+                .layout = attempt.layout,
+            };
+
+            const result = if (attempt.simd)
+                try simd(self, id, selected)
+            else
+                try @import("iteration.zig").consume(self, id, selected);
+
+            progress = .{ .cursor = pending.cursor, .choice = pending.choice, .root = if (result) |value| @backingInt(value) else null };
+            resolved = &progress;
         }
-    };
+    }
     fn simd(self: *Lower, id: ir.ExprId, consumer: Consumer) Lower.Error!?node.ExpressionId {
-        const entry = @import("generated_execute_simd");
-        const Input = std.meta.Child(entry.Input);
+        const Input = std.meta.Child(@typeInfo(@FieldType(Request, "simd")).optional.child);
         const Analysis = std.meta.Child(@FieldType(Input, "analysis"));
         var scratch = std.heap.ArenaAllocator.init(self.workspace);
 
@@ -133,8 +126,9 @@ pub const Execution = struct {
             .list_selection = &.{ .active = false, .chosen = false, .kind = 0 },
         };
 
-        const result = entry.executeIn(owner, &input, SimdHost{ .lowering = self }) catch |err| return publication.failure(err);
+        var request: Request = .{ .simd = &input, .consumer = null, .receipt = null };
+        const result = try @import("expressions/exchange.zig").run(entry, self, owner, &request, null);
 
-        return if (result) |value| @fromBackingInt(value) else null;
+        return if (result.root) |value| @fromBackingInt(value) else null;
     }
 };

@@ -1,0 +1,45 @@
+<Module>
+    <Type from="model" as="Execution" />
+
+    <Args
+        in={[Execution.ScheduleWalk, Execution.ScopeWalk]}
+        out={Execution.ScheduleWalk}
+    />
+
+    <Call module="scope" in={$in[1]} />
+
+    <If on={$ctx.scope.work != null}>
+        <Return
+            value={{
+                ...$in[0],
+                rows: $ctx.scope,
+                waiting: true
+            }}
+        />
+    </If>
+
+    <Call
+        fn="save_scope_writes"
+        in={[
+            $in[0].state,
+            $in[0].plan.scopes[$in[0].index],
+            $ctx.scope.writes
+        ]}
+    />
+
+    <Call
+        fn="advance"
+        in={[
+            {
+                ...$in[0],
+                effects: $ctx.scope.effects,
+                rows: null
+            },
+            $ctx.save_scope_writes,
+            $in[0].child,
+            $ctx.scope.valid
+        ]}
+    />
+
+    <Return value={$ctx.advance} />
+</Module>

@@ -1,11 +1,9 @@
-import integers from "std:integer"
-import host from "lowering_host"
-
 import type { Changes } from "./model"
 import type { Input as Update } from "./update_model"
 
-export type Input =
-    Update.Pick("frame", "selected", "change", "fields", "field_indices")
+export type Input = Update.Pick("selected", "change", "field_indices") & {
+    values: u32[]
+}
 
 export type Output = Changes?
 
@@ -16,33 +14,9 @@ export default function (in: Input): Output {
         return null
     }
 
-    const values: u32[] = []
-
-    const lowered = loop({
-        row: 0,
-        values
-    }, {
-        while: state => state.row < positions.length,
-        next: state => {
-            const index = integers.widen(positions[state.row])
-            const value = host.lowerExpression(
-                in.frame,
-                in.fields[index],
-                false,
-                null,
-                null,
-                null
-            )
-
-            state.values = state.values.push(value)[0]
-            state.row += 1
-        },
-        return: state => state.values
-    })
-
     return {
         indices: in.field_indices,
         positions,
-        values: lowered
+        values: in.values
     }
 }

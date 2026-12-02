@@ -60,44 +60,58 @@ pub fn finishSeed(self: *Self, type_only: bool) Lower.Error!Stored {
 }
 
 pub fn execute(self: *Self, comptime entry: type, input: entry.Input) Lower.Error!Stored {
-    try self.run(entry, input);
+    _ = try self.run(entry, input);
 
     return self.output.spans.finish(self.lowering.allocator);
 }
 
-pub fn run(self: *Self, comptime entry: type, input: entry.Input) Lower.Error!entry.Output {
-    const State = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
-    var receipt = std.mem.zeroes(std.meta.Child(State));
-    var state: State = &receipt;
+pub fn run(self: *Self, comptime entry: type, input: entry.Input) Lower.Error!bool {
+    const Input = std.meta.Child(entry.Input);
+    const Resume = std.meta.Child(@typeInfo(@FieldType(Input, "resume")).optional.child);
+    const Operation = std.meta.Child(@FieldType(Resume, "reply"));
+    const failure = @import("../../construction/publication.zig").failure;
+    const previous_output = self.lowering.module_output;
     var scratch = std.heap.ArenaAllocator.init(self.lowering.workspace);
     var buffer: [512]u8 = undefined;
     var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
+    self.lowering.module_output = &self.output;
+    defer self.lowering.module_output = previous_output;
+
     defer scratch.deinit();
 
-    var host: Delivery(State) = .{ .frame = self, .receipt = &receipt, .store_0 = &state, .body_scratch = std.heap.ArenaAllocator.init(self.lowering.workspace) };
+    var host: Delivery(Operation) = .{ .frame = self, .body_scratch = std.heap.ArenaAllocator.init(self.lowering.workspace) };
 
     defer host.body_scratch.deinit();
     defer if (host.view_scope) |scope| scope.restore();
 
-    return entry.executeIn(memory.allocator(), input, &host) catch |err| return @import("../../construction/publication.zig").failure(err);
+    const allocator = memory.allocator();
+    var request = input.*;
+    var reply: Operation = undefined;
+    var progress: Resume = undefined;
+    var outcome = entry.executeIn(allocator, &request) catch |err| return failure(err);
+
+    while (outcome.next) |next| {
+        reply = try host.perform(next.operation);
+        progress = .{ .state = next.state, .reply = &reply };
+        request.@"resume" = &progress;
+        outcome = entry.executeIn(allocator, &request) catch |err| return failure(err);
+    }
+
+    return outcome.valid;
 }
 
-fn Delivery(comptime State: type) type {
-    const failure = @import("../../construction/publication.zig").failure;
+fn Delivery(comptime Record: type) type {
     const requests = RequestDelivery;
     const signatures = @import("../../modules/signature.zig");
     const state_value = @import("../../state_value/root.zig");
-    const Record = std.meta.Child(State);
-    const Signature = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(State), "signature")).optional.child);
+    const Signature = std.meta.Child(@typeInfo(@FieldType(Record, "signature")).optional.child);
     const Prototypes = std.meta.Child(@typeInfo(@FieldType(Signature, "prototypes")).optional.child);
     const View = std.meta.Child(std.meta.Child(@FieldType(Record, "view")));
-    const Adapt = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(State), "adapter")).optional.child);
+    const Adapt = std.meta.Child(@typeInfo(@FieldType(Record, "adapter")).optional.child);
 
     return struct {
         frame: *Self,
-        receipt: *std.meta.Child(State),
-        store_0: *State,
         body_scratch: std.heap.ArenaAllocator,
         view_scope: ?state_value.Scope.Frame(.Represented) = null,
         view: View = undefined,
@@ -106,18 +120,8 @@ fn Delivery(comptime State: type) type {
         adapter: Adapt = undefined,
         eligibility: std.meta.Child(@FieldType(Adapt, "eligibility")) = undefined,
         argument: std.meta.Child(@FieldType(Adapt, "argument")) = undefined,
-        pub fn commit(host: *@This(), pending: anytype) Lower.Error!void {
+        fn perform(host: *@This(), operation: *const Record) Lower.Error!Record {
             const frame = host.frame;
-
-            inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |slot| {
-                if (comptime @hasField(std.meta.Child(std.meta.Child(@FieldType(@TypeOf(pending), slot))), "variant")) {
-                    if (@field(pending, slot)) |request| {
-                        try frame.lowering.function_requests.add(frame.lowering.allocator, @fromBackingInt(request.id), @enumFromInt(request.variant));
-                    }
-                }
-            }
-
-            const operation = pending.store_0 orelse return;
             var receipt = operation.*;
 
             switch (operation.step.?) {
@@ -127,16 +131,6 @@ fn Delivery(comptime State: type) type {
                     _ = host.body_scratch.reset(.retain_capacity);
                     host.signature = .{ .row = selected.row, .prototypes = try host.prototypes.read(frame.lowering, host.body_scratch.allocator(), selected.row) };
                     receipt.signature = &host.signature;
-                },
-                .Declarations => {
-                    const batch = operation.declarations.?;
-                    const owner = frame.lowering.allocator;
-
-                    switch (batch.borrow_text) {
-                        inline else => |borrow| frame.output.appendColumns(owner, batch.rows, borrow) catch |err| return failure(err),
-                    }
-
-                    receipt.declarations = null;
                 },
                 .Body => {
                     _ = host.body_scratch.reset(.retain_capacity);
@@ -182,17 +176,19 @@ fn Delivery(comptime State: type) type {
 
                     host.view_scope = null;
                 },
-                .OutputSpan => {
-                    if (operation.uses_allocator) |uses_allocator| frame.lowering.uses_allocator = uses_allocator;
-                    try frame.output.spans.append(.{ .start = operation.span.?.start, .len = operation.span.?.count });
-                },
                 .Suffix => {
                     receipt.uses_parallel = frame.lowering.uses_parallel;
                     receipt.comparisons = @ptrCast(frame.comparisons.rows.items);
                     receipt.scalars = frame.lowering.program.types.first;
                     receipt.named = frame.lowering.type_names != null;
                 },
-                .Auxiliary => try frame.output.spans.append(try frame.tasks.store(frame.lowering.allocator, frame.lowering.builder.nodes)),
+                .Auxiliary => {
+                    try frame.output.spans.append(try frame.tasks.store(frame.lowering.allocator, frame.lowering.builder.nodes));
+
+                    const suffix = @import("../../construction/publication.zig").unpackSpan(operation.suffix.?);
+
+                    try frame.output.spans.append(.{ .start = suffix.start, .len = suffix.len });
+                },
                 .OpenFunction, .OpenValue => {
                     frame.lowering.local_regular_function = operation.step.? == .OpenFunction;
 
@@ -218,8 +214,7 @@ fn Delivery(comptime State: type) type {
                 .RequestedPublish => requests.publishRequestedFunction(frame),
             }
 
-            host.receipt.* = receipt;
-            host.store_0.* = host.receipt;
+            return receipt;
         }
     };
 }
@@ -252,6 +247,7 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
         comptime std.debug.assert(@bitSizeOf(std.meta.Elem(@TypeOf(self.plan.flags))) == @bitSizeOf(u8));
 
         const input: Input = .{
+            .@"resume" = null,
             .type_only = type_only,
             .local = local,
             .native_modules = self.program.native_modules.import_names,
@@ -324,6 +320,7 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error
         const writer = ast_writer.bind();
 
         return frame.execute(entry, &.{
+            .@"resume" = null,
             .value_function = value,
             .pointer_variant = regular,
             .thread_variant = threadEligible(self, id),

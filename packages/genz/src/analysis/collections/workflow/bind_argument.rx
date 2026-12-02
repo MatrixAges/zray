@@ -1,26 +1,15 @@
 <Module>
     <Type from="model" as="Flow" />
 
-    <Args in={Flow.Argument} out={u32} />
-
-    <Call
-        fn="model.lowerExpression"
-        in={[
-            $in.ast.lower,
-            $in.origin,
-            false,
-            null,
-            null,
-            null
-        ]}
-    />
+    <Args in={Flow.Argument} out={Flow.BoundValue} />
 
     <Call
         module="bind_operand"
         in={{
             frame: $in.ast.lower,
             writer: $in.ast.writer,
-            value: $ctx.lowerExpression
+            value: $in.value,
+            spans: $in.spans
         }}
     />
 

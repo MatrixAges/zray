@@ -3,48 +3,53 @@
     <Type from="../route" as="Route" />
     <Type from="../borrow/model" as="Borrow" />
 
-    <Args in={Argument.Source} out={Argument.Output} />
+    <Args in={Argument.Run} out={Argument.Outcome} />
 
-    <If on={$in.object != null}>
+    <If on={$in.resolution != null}>
+        <Call module="resume" in={$in.resolution} />
+
+        <Return value={$ctx.resume} />
+    </If>
+
+    <If on={$in.source.object != null}>
         <Call
             fn="object_source"
             in={{
-                lowering: $in.lowering,
-                writer: $in.writer,
-                id: $in.id,
-                state_active: $in.state_active,
-                queries: $in.queries,
-                expressions: $in.expressions,
-                object: $in.object
+                lowering: $in.source.lowering,
+                writer: $in.source.writer,
+                id: $in.source.id,
+                state_active: $in.source.state_active,
+                queries: $in.source.queries,
+                expressions: $in.source.expressions,
+                object: $in.source.object
             }}
         />
 
-        <Call module="object" />
+        <Call fn="open_observation" />
 
-        <Return value={$ctx.object} />
+        <Call module="observe" />
+
+        <Return value={$ctx.observe} />
     </If>
 
-    <Call fn="source" in={$in} />
+    <Call fn="source" in={$in.source} />
     <Call fn="../route" in={$ctx.source.route} />
 
     <Switch on={$ctx.route}>
         <Case value={Route.Output.Object}>
-            <Call
-                module="../borrow/materialize"
-                in={{
-                    mode: Borrow.Mode.Object,
-                    id: $ctx.source.id
+            <Return
+                value={{
+                    work: {
+                        mode: Borrow.Mode.Object,
+                        id: $ctx.source.id
+                    }
                 }}
             />
-
-            <Call fn="object_operand" />
-
-            <Return value={$ctx.object_operand} />
         </Case>
 
         <Case value={Route.Output.Tuple}>
             <Call
-                module="prepare_tuple"
+                fn="open_tuple"
                 in={$ctx.source.pick([
                     "lowering",
                     "writer",
@@ -53,17 +58,9 @@
                 ])}
             />
 
-            <Call module="../build" in={$ctx.prepare_tuple.publication} />
+            <Call module="prepare_tuple" />
 
-            <Call
-                fn="tuple_result"
-                in={[
-                    $ctx.build,
-                    $ctx.prepare_tuple.parts
-                ]}
-            />
-
-            <Return value={$ctx.tuple_result} />
+            <Return value={$ctx.prepare_tuple} />
         </Case>
 
         <Case value={Route.Output.Call}>
@@ -80,19 +77,22 @@
         </Case>
 
         <Case value={Route.Output.Existing}>
-            <Call
-                fn="existing"
-                in={$ctx.source.pick([
-                    "lowering",
-                    "writer",
-                    "id",
-                    "type_id",
-                    "state_active",
-                    "queries"
-                ])}
+            <Return
+                value={{
+                    expression: {
+                        id: $ctx.source.id,
+                        layout: false
+                    },
+                    pending: {
+                        existing: $ctx.source.pick([
+                            "writer",
+                            "type_id",
+                            "state_active",
+                            "queries"
+                        ])
+                    }
+                }}
             />
-
-            <Return value={$ctx.existing} />
         </Case>
     </Switch>
 </Module>

@@ -1,17 +1,51 @@
 <Module>
-    <Type from="emission_model" as="Loop" />
+    <Type from="flow_model" as="Flow" />
+    <Type from="core/integer/map/model" as="Cache" />
 
-    <Args in={Loop.Finish} out={u32} />
+    <Args in={[Flow.FinishResult, Cache.State]} out={Flow.Outcome} />
 
     <Call
         fn="result_input"
         in={[
-            $in,
-            true
+            $in[0].source,
+            true,
+            $in[0].history,
+            $in[1]
         ]}
     />
 
     <Call module="../../result/finish/execute/run" />
 
-    <Return value={$ctx.run} />
+    <If on={$ctx.run.pending != null && $ctx.run.projection != null}>
+        <Call module="project" in={$ctx.run.projection} />
+
+        <Call
+            module="projection_delivery"
+            in={{
+                result: $ctx.project,
+                destination: {
+                    skipped: {
+                        finish: $in[0],
+                        context: $ctx.run.pending
+                    }
+                }
+            }}
+        />
+
+        <Return value={$ctx.projection_delivery} />
+    </If>
+
+    <If on={$ctx.run.ready != null}>
+        <Call
+            module="skipped_ready"
+            in={[
+                $in[0],
+                $ctx.run.ready
+            ]}
+        />
+
+        <Return value={$ctx.skipped_ready} />
+    </If>
+
+    <Return value={{}} />
 </Module>

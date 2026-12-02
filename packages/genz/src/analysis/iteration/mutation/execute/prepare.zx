@@ -7,32 +7,39 @@ import lowerType from "../../../types/type_expression"
 import { Mode } from "../model"
 import bindOperand from "./bind_operand"
 
-import type { Input as Output } from "../model"
-import type { Input } from "./model"
-
-export type { Input as Output } from "../model"
+import type { Binding } from "../model"
+import type { Plan as Output, Progress as Input } from "./model"
 
 export default function (in: Input): Output {
-    const { lower, writer, expressions, id } = in
+    const { cursor, value } = in
+    const { source } = cursor
+    const { lower, writer, expressions, id } = source
 
     const row = integers.widen(id)
     const payload = integers.widen(expressions.payloads[row])
     const kind = expressions.kinds[row]
+    const updating = kind == ExpressionKind.ListUpdate
 
-    const target_id = match kind {
-        ExpressionKind.ListUpdate => expressions.update_targets[payload],
+    const target_id = match {
+        updating => expressions.update_targets[payload],
         _ => expressions.collection_targets[payload]
     }
 
-    const list_type = expressions.types[integers.widen(target_id)]
+    if (value == null) {
+        return {
+            request: {
+                cursor,
+                child: target_id
+            }
+        }
+    }
 
-    const target = bindOperand({
-        lower,
+    const bound = bindOperand({
         writer,
-        id: target_id
+        value
     })
 
-    if (kind != ExpressionKind.ListUpdate) {
+    if (!updating) {
         const operation = expressions.collection_kinds[payload]
 
         columns.requireColumnBounds(
@@ -40,48 +47,51 @@ export default function (in: Input): Output {
         )
     }
 
-    const mode = match kind {
-        ExpressionKind.ListUpdate => Mode.Update,
-        _ => match expressions.collection_kinds[payload] {
-            CollectionKind.Push => Mode.Push,
-            _ => Mode.Pop
-        }
+    const mode = match {
+        updating => Mode.Update,
+        expressions.collection_kinds[payload] == CollectionKind.Push => Mode.Push,
+        _ => Mode.Pop
     }
 
-    const index = match mode {
-        Mode.Update => bindOperand({
-            lower,
-            writer,
-            id: expressions.update_indices[payload]
-        }),
-        _ => {
-            name: [],
-            value: 0,
-            reference: 0
-        }
-    }
-
-    const value = match mode {
-        Mode.Update => bindOperand({
-            lower,
-            writer,
-            id: expressions.update_values[payload]
-        }),
-        Mode.Push => bindOperand({
-            lower,
-            writer,
-            id:
-                expressions
+    if (cursor.target == null && mode != Mode.Pop) {
+        const child = match mode {
+            Mode.Update => expressions.update_indices[payload],
+            _ => expressions
                 .collection_arguments[integers.widen(
                     expressions.collection_first[payload]
                 )]
-        }),
-        _ => {
-            name: [],
-            value: 0,
-            reference: 0
+        }
+
+        return {
+            request: {
+                cursor: {
+                    ...cursor,
+                    target: bound
+                },
+                child
+            }
         }
     }
+
+    if (mode == Mode.Update && cursor.index == null) {
+        return {
+            request: {
+                cursor: {
+                    ...cursor,
+                    index: bound
+                },
+                child: expressions.update_values[payload]
+            }
+        }
+    }
+
+    const blank: Binding = {
+        name: [],
+        value: 0,
+        reference: 0
+    }
+
+    const list_type = expressions.types[integers.widen(target_id)]
 
     const list_layout = lowerType([
         lower,
@@ -101,14 +111,16 @@ export default function (in: Input): Output {
     const current = readAstOrigin(writer)
 
     return {
-        mode,
-        target,
-        index,
-        value,
-        detached: in.store_backed.length != 0 &&
-            in.store_backed[integers.widen(target_id)],
-        list_layout,
-        result_layout,
-        bases: current
+        ready: {
+            mode,
+            target: cursor.target ?? bound,
+            index: cursor.index ?? blank,
+            value: mode == Mode.Pop ? blank : bound,
+            detached: source.store_backed.length != 0 &&
+                source.store_backed[integers.widen(target_id)],
+            list_layout,
+            result_layout,
+            bases: current
+        }
     }
 }

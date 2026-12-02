@@ -1,0 +1,39 @@
+import type { Update } from "../../../scope/names"
+import type { Output as Preparation } from "../prepare_model"
+import type { Input as Worker, Output as Completed } from "./model"
+import type { Input as Source } from "./task_source"
+import type { WorkerState } from "./worker_snapshot"
+
+export type Open = {
+    source: Source,
+    names: u8[][]
+}
+
+export type Bindings = {
+    symbols: u32[],
+    names: u8[][],
+    restore: Update[]
+}
+
+export type Prepared = {
+    source: Worker,
+    name: u8[],
+    parameters: Preparation.Pick("first", "count"),
+    bindings: Bindings
+}
+
+export type Body = {
+    prepared: Prepared,
+    lowered: u32,
+    state: WorkerState
+}
+
+export type Request = {
+    open: Open,
+    body?: Body
+}
+
+export type Outcome = {
+    prepared?: Prepared,
+    completed?: Completed
+}

@@ -1,0 +1,91 @@
+<Module>
+    <Type from="model" as="Workflow" />
+    <Type from="entry_program" as="Program" />
+
+    <Args in={[Workflow.Entry, u8[][]]} out={Program.Output} />
+
+    <Call fn="export_inputs" in={$in[0]} />
+
+    <Call module="../../exports/publish" />
+
+    <Call fn="constant_inputs" in={$in[0]} />
+
+    <Call module="../../constants/run" />
+
+    <If on={!$in[0].type_only}>
+        <Call fn="shape_inputs" in={$in[0]} />
+
+        <Call module="../../../shape/publish" />
+
+        <Call
+            module="../../exports/publish_contracts"
+            in={{
+                writer: $in[0].writer,
+                frame: $in[0].frame,
+                ...$in[0].shape.pick([
+                    "input",
+                    "output"
+                ]),
+                missing_input: $ctx.publish.input,
+                missing_output: $ctx.publish.output
+            }}
+        />
+
+        <Call
+            module="pending_store"
+            in={{
+                writer: $in[0].writer,
+                frame: $in[0].frame,
+                ids: $in[0].store_types,
+                name: $in[0].pending_name
+            }}
+        />
+
+        <Call
+            module="public_entries"
+            in={{
+                aliases: $in[1],
+                source: {
+                    writer: $in[0].writer,
+                    frame: $in[0].frame,
+                    input_type: $in[0].shape.input,
+                    output_type: $in[0].shape.output,
+                    facts: $in[0].public,
+                    environment: $in[0].forward.environment,
+                    forward: {
+                        ...$in[0].forward.omit([
+                            "ownership",
+                            "environment"
+                        ]),
+                        ownership: {
+                            ...$in[0].forward.ownership,
+                            types: $in[0].shape.types
+                        },
+                        functions: {
+                            ...$in[0].native_signatures.pick([
+                                "input_types",
+                                "output_types"
+                            ]),
+                            stores: $in[0].function_stores
+                        },
+                        stores: $in[0].store_types.length
+                    },
+                    kinds: $in[0].shape.types.kinds
+                }
+            }}
+        />
+
+        <Return
+            value={{
+                valid: true,
+                next: $ctx.public_entries
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            valid: true
+        }}
+    />
+</Module>

@@ -1,0 +1,83 @@
+<Module>
+    <Type from="collect" as="Collect" />
+    <Type from="publish_binding" as="Binding" />
+    <Type from="../../value/call/argument/borrow/model" as="Borrow" />
+
+    <Args
+        in={{
+            cursor: Collect.Cursor,
+            request: Binding.BindingInput
+        }}
+        out={Collect.Cursor}
+    />
+
+    <If on={$in.cursor.receipt != null}>
+        <If
+            on={$in.cursor.receipt.borrowed != null &&
+                $in.cursor.receipt.borrowed.prepared}
+        >
+            <Call
+                module="complete_binding"
+                in={[
+                    $in.cursor,
+                    {
+                        request: $in.request,
+                        prepared: $in.cursor.receipt.borrowed
+                    },
+                    $in.cursor.receipt.borrowed.root
+                ]}
+            />
+
+            <Return value={$ctx.complete_binding} />
+        </If>
+
+        <If on={$in.cursor.receipt.expression != null}>
+            <Call
+                module="complete_binding"
+                in={[
+                    $in.cursor,
+                    {
+                        request: $in.request
+                    },
+                    $in.cursor.receipt.expression
+                ]}
+            />
+
+            <Return value={$ctx.complete_binding} />
+        </If>
+
+        <Else>
+            <If on={$in.request.binding.symbol != null}>
+                <Return
+                    value={{
+                        ...$in.cursor,
+                        binding: $in.request,
+                        work: {
+                            borrow: {
+                                mode: Borrow.Mode.Local,
+                                id: $in.request.binding.value,
+                                bound: $in.request.binding.symbol,
+                                boundary: $in.request.type_id
+                            }
+                        }
+                    }}
+                />
+            </If>
+        </Else>
+    </If>
+
+    <Return
+        value={{
+            ...$in.cursor,
+            binding: $in.request,
+            receipt: null,
+            work: {
+                expression: {
+                    id: $in.request.binding.value,
+                    layout: $in.request.binding.action == Collect.Action.Value,
+                    discard: $in.request.binding.action == Collect.Action.Discard
+                }
+            }
+        }}
+    />
+</Module>

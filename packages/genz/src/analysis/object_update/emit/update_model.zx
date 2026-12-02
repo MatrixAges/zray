@@ -4,8 +4,10 @@ import type {
     Input as ObjectInput
 } from "../../expressions/aggregate/execute/object/model"
 import type { Change } from "../match/model"
+import type { Boxed } from "./model"
+import type { Output as Suffixes } from "./suffixes"
 
-export { lowerExpression, materializeType, StoredType } from "lowering_host"
+export { materializeType, StoredType } from "lowering_host"
 
 export type Input = ObjectInput.Pick(
     "frame",
@@ -24,4 +26,54 @@ export type Input = ObjectInput.Pick(
 export type Output = {
     conversion: StateConversion,
     in_place: bool
+}
+
+export type Initial = {
+    root: u32,
+    span: u64
+}
+
+export type BoxProgress = {
+    row: u64,
+    values: u32?[],
+    spans: u64[]
+}
+
+export type Boxes = {
+    boxed?: Boxed,
+    spans: u64[]
+}
+
+export type Cursor = {
+    source: Input,
+    name: u8[],
+    layout: u32,
+    boxes?: Boxes,
+    box_progress?: BoxProgress,
+    initial?: Initial,
+    single?: u32,
+    suffixes?: Suffixes,
+    selected_values: u32[]
+}
+
+export type Request = {
+    cursor: Cursor,
+    child: u32
+}
+
+export type Receipt = {
+    cursor: Cursor,
+    value: u32
+}
+
+export type Step = {
+    ready?: Output,
+    work?: Request
+}
+
+export type Finish = {
+    cursor: Cursor,
+    boxes: Boxes,
+    initial: Initial,
+    suffixes: Suffixes
 }

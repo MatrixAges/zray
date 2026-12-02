@@ -1,0 +1,33 @@
+import integers from "std:integer"
+
+import layoutPlan from "../../aggregate/layout/plan"
+
+import type { Source as Output } from "../../expressions/aggregate/execute/object/fields"
+import type { Input } from "../../expressions/aggregate/execute/object/model"
+
+export default function (in: Input): Output {
+    const layout = layoutPlan({
+        expression: integers.widen(in.id),
+        loop_states: in.loop_states,
+        state_active: in.state_active,
+        selected: in.selected,
+        layout_only: in.layout_only,
+        updated: false,
+        indices: in.field_indices,
+        borrowed: in.borrowed
+    })
+
+    return {
+        ...in.pick([
+            "frame",
+            "writer",
+            "expression_types",
+            "fields",
+            "field_indices",
+            "field_names",
+            "projection_seed"
+        ]),
+        plain: layout.plain,
+        routes: layout.routes
+    }
+}

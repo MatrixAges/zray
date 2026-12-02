@@ -1,19 +1,11 @@
 <Module>
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.Scope} out={Execution.ScopeResult} />
+    <Args in={Execution.ScopeWalk} out={Execution.ScopeWalk} />
 
-    <Call fn="range" in={$in} />
-
-    <Loop on={$in.running}>
-        <Call module="next_statement" />
+    <Loop on={$in.running && $in.work == null}>
+        <Call module="next_statement" in={$in} />
     </Loop>
 
-    <Return
-        value={$ctx.next_statement.pick([
-            "valid",
-            "writes",
-            "effects"
-        ])}
-    />
+    <Return value={$ctx.next_statement} />
 </Module>

@@ -1,0 +1,29 @@
+<Module>
+    <Type from="run_model" as="Run" />
+
+    <Args in={Run.Emission} out={Run.Outcome} />
+
+    <Call module="operation" in={$in} />
+
+    <Call
+        module="result"
+        in={{
+            ast: $in.bound.ast,
+            result: $ctx.operation.root,
+            spans: $ctx.operation.spans,
+            removed_only: $in.bound.removed_only,
+            state_active: $in.bound.state_active,
+            result_selected: $in.bound.result_selected,
+            result_type: $in.bound.result_type,
+            conversion: $in.bound.conversion,
+            layout: $in.bound.layout
+        }}
+    />
+
+    <Return
+        value={{
+            root: $ctx.result,
+            comparison: $ctx.operation.comparison
+        }}
+    />
+</Module>

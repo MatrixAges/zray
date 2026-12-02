@@ -1,0 +1,17 @@
+import type { StateConversion } from "ast_rows"
+import type { Fields as Output } from "./model"
+
+export type Input = [Output, StateConversion]
+
+export default function (in: Input): Output {
+    const [cursor, value] = in
+
+    const parts = cursor.parts.concat(value.parts)[0]
+
+    return {
+        ...cursor,
+        index: cursor.index + 1,
+        values: cursor.values.push(value.root)[0],
+        parts: parts.push(value.last)[0]
+    }
+}

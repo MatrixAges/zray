@@ -1,0 +1,128 @@
+const std = @import("std");
+const shards = @import("type_shards").type_shards;
+const Input = std.meta.Child(shards.Input);
+const Files = @FieldType(Input, "head");
+const File = std.meta.Child(std.meta.Elem(Files));
+const Tree = struct { head: Files, functions: Files };
+pub const count = 64;
+const original_types = @embedFile("fixtures/types.zig");
+const original_signatures = @embedFile("fixtures/signatures.zig");
+const roots = [_][]const u8{ @embedFile("fixtures/first.zig"), @embedFile("fixtures/second.zig"), @embedFile("fixtures/third.zig") };
+pub const Edit = enum { initial, unrelated, transitive, reordered, legacy };
+
+pub fn create(allocator: std.mem.Allocator, edit: Edit, partitions: usize) !Tree {
+    const types = switch (edit) {
+        .initial, .legacy => original_types,
+        .unrelated => try std.mem.replaceOwned(u8, allocator, original_types, "Unrelated = u64", "Unrelated = u32"),
+        .transitive => try std.mem.replaceOwned(u8, allocator, original_types, "Weight = u32", "Weight = u16"),
+        .reordered => try std.mem.replaceOwned(
+            u8,
+            allocator,
+            original_types,
+            "pub const Weight = u32;\npub const Unrelated = u64;",
+            "pub const Unrelated = u64;\npub const Weight = u32;",
+        ),
+    };
+
+    const roots_storage = try allocator.alloc(File, partitions);
+    const functions = try allocator.alloc(*const File, partitions);
+
+    for (roots_storage, functions, 0..) |*file, *pointer, index| {
+        file.* = .{
+            .path = try std.fmt.allocPrint(allocator, "part_{d}/root.zig", .{index}),
+            .source = if (index < roots.len) roots[index] else @embedFile("fixtures/stable.zig"),
+        };
+
+        pointer.* = file;
+    }
+
+    const header = try allocator.create(File);
+
+    header.* = .{ .path = "types.zig", .source = types };
+
+    const head: Files = &.{ header, &.{ .path = "signatures.zig", .source = original_signatures } };
+
+    if (edit == .legacy) return .{ .head = try allocator.dupe(*const File, head), .functions = functions };
+
+    const published = try shards.executeIn(allocator, &.{
+        .head = head,
+        .functions = functions,
+        .partitions = @intCast(partitions),
+    }) orelse return error.InvalidShardingResult;
+
+    return .{ .head = published, .functions = functions };
+}
+
+pub fn lookup(tree: Tree, path: []const u8) ?[]const u8 {
+    for (tree.head) |file| {
+        if (std.mem.eql(u8, file.path, path)) return file.source;
+    }
+
+    return null;
+}
+
+pub fn compare(allocator: std.mem.Allocator) !void {
+    const initial = try create(allocator, .initial, count);
+    const unrelated = try create(allocator, .unrelated, count);
+    const transitive = try create(allocator, .transitive, count);
+    const reordered = try create(allocator, .reordered, count);
+    const unpartitioned = try create(allocator, .initial, 0);
+    var matching: usize = 0;
+    var removed: usize = 0;
+    var cycles: usize = 0;
+
+    for (initial.head) |file| {
+        try std.testing.expectEqualStrings(file.source, lookup(reordered, file.path).?);
+
+        if (std.mem.startsWith(u8, file.path, "types/")) {
+            try std.testing.expectEqualStrings(file.source, lookup(unpartitioned, file.path).?);
+
+            if (lookup(unrelated, file.path)) |contents| {
+                try std.testing.expectEqualStrings(file.source, contents);
+            } else {
+                removed += 1;
+            }
+
+            if (std.mem.indexOf(u8, file.source, "pub const Node = struct") != null) {
+                cycles += 1;
+
+                try std.testing.expect(std.mem.indexOf(u8, file.source, "pub const Edge = struct") != null);
+            }
+        }
+    }
+
+    for (0..count) |index| {
+        const path = try std.fmt.allocPrint(allocator, "part_{d}_abi.zig", .{index});
+
+        if (std.mem.eql(u8, lookup(initial, path).?, lookup(unrelated, path).?)) matching += 1;
+    }
+
+    try std.testing.expectEqual(@as(usize, count - 1), matching);
+    try std.testing.expectEqual(@as(usize, 1), removed);
+    try std.testing.expectEqual(@as(usize, 1), cycles);
+    try std.testing.expect(!std.mem.eql(u8, lookup(initial, "part_0/abi.hash").?, lookup(transitive, "part_0/abi.hash").?));
+    try std.testing.expectEqualStrings(lookup(initial, "part_1/abi.hash").?, lookup(transitive, "part_1/abi.hash").?);
+    try std.testing.expect(std.mem.indexOf(u8, lookup(initial, "part_0/signatures.zig").?, "const unused") == null);
+    try std.testing.expect(std.mem.indexOf(u8, lookup(initial, "part_0_abi.zig").?, "Unrelated") == null);
+}
+
+pub fn write(io: std.Io, allocator: std.mem.Allocator, path: []const u8, tree: Tree) !void {
+    const cwd = std.Io.Dir.cwd();
+    var destination = try cwd.createDirPathOpen(io, path, .{});
+
+    defer destination.close(io);
+
+    var manifest: std.Io.Writer.Allocating = .init(allocator);
+
+    defer manifest.deinit();
+
+    for ([_]Files{ tree.head, tree.functions }) |section| {
+        for (section) |file| {
+            if (std.fs.path.dirname(file.path)) |parent| try destination.createDirPath(io, parent);
+            try destination.writeFile(io, .{ .sub_path = file.path, .data = file.source });
+            try manifest.writer.print("{x:0>16} {s}\n", .{ std.hash.Wyhash.hash(0, file.source), file.path });
+        }
+    }
+
+    try destination.writeFile(io, .{ .sub_path = ".zxc-files", .data = manifest.written() });
+}

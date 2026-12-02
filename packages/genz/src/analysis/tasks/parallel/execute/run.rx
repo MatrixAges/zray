@@ -1,9 +1,154 @@
 <Module>
-    <Type from="../../../expressions/evaluate/regular" as="Regular" />
     <Type from="model" as="Parallel" />
     <Type from="../../rows" as="AST" />
 
-    <Args in={Parallel.Evaluation} out={Regular.Output} />
+    <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
+
+    <If on={$in.resume != null}>
+        <If
+            on={$in.resume.state.read_progress != null &&
+                $in.resume.receipt.expression != null}
+        >
+            <Call
+                module="../../../expressions/read/resume"
+                in={{
+                    receipt: {
+                        cursor: $in.resume.state.read_progress,
+                        value: $in.resume.receipt.expression
+                    },
+                    conversion: $in.conversion
+                }}
+            />
+
+            <Call fn="../../../expressions/read/dispatch" />
+
+            <Return value={$ctx.dispatch} />
+        </If>
+
+        <If
+            on={$in.resume.state.update_progress != null &&
+                $in.resume.receipt.expression != null}
+        >
+            <Call
+                module="../../../collections/update/evaluate"
+                in={{
+                    cursor: $in.resume.state.update_progress,
+                    value: $in.resume.receipt.expression
+                }}
+            />
+
+            <Call fn="../../../collections/update/dispatch" />
+
+            <Return value={$ctx.dispatch} />
+        </If>
+
+        <If
+            on={$in.resume.state.sequence != null &&
+                $in.resume.receipt.expression != null}
+        >
+            <Call
+                module="../../../expressions/aggregate/execute/sequence_resume"
+                in={{
+                    cursor: $in.resume.state.sequence,
+                    value: $in.resume.receipt.expression
+                }}
+            />
+
+            <Call fn="../../../expressions/aggregate/execute/sequence_dispatch" />
+
+            <Return value={$ctx.sequence_dispatch} />
+        </If>
+
+        <If
+            on={$in.resume.state.conditional != null &&
+                $in.resume.receipt.expression != null}
+        >
+            <Call
+                module="../../../expressions/evaluate/conditional_run"
+                in={{
+                    pending: $in.resume.state.conditional,
+                    value: $in.resume.receipt.expression
+                }}
+            />
+
+            <Return value={$ctx.conditional_run} />
+        </If>
+
+        <If
+            on={$in.resume.state.operands != null &&
+                $in.resume.receipt.expression != null}
+        >
+            <Call
+                module="../../../expressions/evaluate/operator_result"
+                in={{
+                    state: $in.resume.state.operands,
+                    value: $in.resume.receipt.expression
+                }}
+            />
+
+            <Return value={$ctx.operator_result} />
+        </If>
+
+        <If
+            on={$in.resume.state.capture != null && $in.resume.receipt.expression != null}
+        >
+            <Call
+                fn="../../../capture/publish"
+                in={{
+                    plan: $in.resume.state.capture,
+                    value: $in.resume.receipt.expression
+                }}
+            />
+
+            <Return
+                value={{
+                    expression: $ctx.publish,
+                    uses_context: false,
+                    uses_io: false
+                }}
+            />
+        </If>
+
+        <If on={$in.resume.state.parallel != null && $in.resume.receipt.task != null}>
+            <Call
+                module="resume"
+                in={{
+                    pending: $in.resume.state.parallel,
+                    span: $in.resume.receipt.task.span
+                }}
+            />
+
+            <Return value={$ctx.resume} />
+        </If>
+
+        <If on={$in.resume.state.future != null}>
+            <Call
+                module="../../../expressions/evaluate/resume_future"
+                in={{
+                    pending: $in.resume.state.future,
+                    receipt: $in.resume.receipt
+                }}
+            />
+
+            <Return
+                value={{
+                    expression: $ctx.resume_future,
+                    uses_context: false,
+                    uses_io: true
+                }}
+            />
+        </If>
+
+        <If on={$in.resume.receipt.task != null}>
+            <Return
+                value={{
+                    expression: $in.resume.receipt.task.expression,
+                    uses_context: false,
+                    uses_io: false
+                }}
+            />
+        </If>
+    </If>
 
     <Call
         fn="model.header"
@@ -25,22 +170,53 @@
         ]}
     />
 
-    <If on={$ctx.header.kind == Parallel.ExpressionKind.Task}>
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Capture}>
         <Call
-            module="../../start/execute/run"
+            fn="../../../capture/lower"
             in={{
-                writer: $in.writer,
-                task: $in.id,
-                concurrent: false,
-                name: null
+                ...$in.pick([
+                    "frame",
+                    "writer",
+                    "id",
+                    "types"
+                ]),
+                expressions: $in.expressions.pick([
+                    "types",
+                    "payloads",
+                    "captures"
+                ]),
+                by_value: false
             }}
         />
 
         <Return
             value={{
-                expression: $ctx.run.expression,
                 uses_context: false,
-                uses_io: false
+                uses_io: false,
+                capture: $ctx.lower,
+                work: {
+                    expression: {
+                        id: $ctx.lower.child,
+                        layout: false,
+                        boundary: $ctx.lower.boundary
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Task}>
+        <Return
+            value={{
+                uses_context: false,
+                uses_io: false,
+                work: {
+                    task: {
+                        writer: $in.writer,
+                        task: $in.id,
+                        concurrent: false
+                    }
+                }
             }}
         />
     </If>
@@ -71,7 +247,8 @@
 
         <Return
             value={{
-                expression: $ctx.future,
+                future: $ctx.future.pending,
+                work: $ctx.future.work,
                 uses_context: false,
                 uses_io: true
             }}
@@ -87,15 +264,9 @@
             ]}
         />
 
-        <Call module="lower" />
+        <Call module="branches" />
 
-        <Return
-            value={{
-                expression: $ctx.lower,
-                uses_context: false,
-                uses_io: false
-            }}
-        />
+        <Return value={$ctx.branches} />
     </If>
 
     <If
@@ -129,13 +300,9 @@
             }}
         />
 
-        <Return
-            value={{
-                expression: $ctx.sequence_run,
-                uses_context: false,
-                uses_io: false
-            }}
-        />
+        <Call fn="../../../expressions/aggregate/execute/sequence_dispatch" />
+
+        <Return value={$ctx.sequence_dispatch} />
     </If>
 
     <Call fn="../../../expressions/evaluate/literal_kind" in={$ctx.header.kind} />
@@ -173,20 +340,16 @@
         />
 
         <Call
-            module="../../../expressions/read/index"
+            fn="../../../expressions/read/prepare"
             in={{
-                read: $ctx.read_request,
-                conversion: $in.conversion
+                ...$ctx.read_request,
+                action: Parallel.ReadAction.Index
             }}
         />
 
-        <Return
-            value={{
-                expression: $ctx.index,
-                uses_context: false,
-                uses_io: false
-            }}
-        />
+        <Call fn="../../../expressions/read/dispatch" />
+
+        <Return value={$ctx.dispatch} />
     </If>
 
     <If on={$ctx.literal_kind}>
@@ -304,7 +467,7 @@
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.Conditional}>
         <Call
-            module="../../../expressions/evaluate/conditional_run"
+            fn="../../../expressions/evaluate/conditional_operands"
             in={{
                 ...$in.pick([
                     "frame",
@@ -320,13 +483,78 @@
             }}
         />
 
-        <Return
-            value={{
-                expression: $ctx.conditional_run,
-                uses_context: false,
-                uses_io: false
+        <Call
+            module="../../../expressions/evaluate/conditional_run"
+            in={{
+                pending: {
+                    writer: $in.writer,
+                    branches: $ctx.conditional_operands,
+                    layout: false
+                }
             }}
         />
+
+        <Return value={$ctx.conditional_run} />
+    </If>
+
+    <If
+        on={$ctx.header.kind == Parallel.ExpressionKind.Unary ||
+            $ctx.header.kind == Parallel.ExpressionKind.Binary}
+    >
+        <Call
+            fn="../../../expressions/evaluate/operator"
+            in={{
+                ...$in.pick([
+                    "frame",
+                    "writer",
+                    "types",
+                    "id"
+                ]),
+                expressions: $in.expressions.omit([
+                    "parallel_first",
+                    "parallel_count",
+                    "parallel_tasks",
+                    "parallel_fields",
+                    "object_first",
+                    "object_count",
+                    "object_field_indices",
+                    "object_field_values"
+                ]),
+                binary: $ctx.header.kind == Parallel.ExpressionKind.Binary
+            }}
+        />
+
+        <If on={$ctx.operator.binary != null}>
+            <Return
+                value={{
+                    operands: $ctx.operator,
+                    work: {
+                        expression: {
+                            id: $ctx.operator.binary.left_ir,
+                            layout: false
+                        }
+                    },
+                    uses_context: false,
+                    uses_io: false
+                }}
+            />
+        </If>
+
+        <If on={$ctx.operator.unary != null}>
+            <Return
+                value={{
+                    operands: $ctx.operator,
+                    work: {
+                        expression: {
+                            id: $ctx.operator.unary.operand,
+                            layout: false
+                        }
+                    },
+                    uses_context: false,
+                    uses_io: false
+                }}
+            />
+        </If>
     </If>
 
     <If on={$ctx.header.kind == Parallel.ExpressionKind.ListUpdate}>
@@ -379,13 +607,9 @@
             }}
         />
 
-        <Return
-            value={{
-                expression: $ctx.run,
-                uses_context: false,
-                uses_io: false
-            }}
-        />
+        <Call fn="../../../collections/update/dispatch" />
+
+        <Return value={$ctx.dispatch} />
     </If>
 
     <Call
@@ -393,7 +617,8 @@
         in={{
             ...$in.omit([
                 "expressions",
-                "update"
+                "update",
+                "resume"
             ]),
             expressions: $in.expressions.omit([
                 "parallel_first",
@@ -410,5 +635,17 @@
         }}
     />
 
-    <Return value={$ctx.regular} />
+    <If on={$ctx.regular.read != null}>
+        <Call fn="../../../expressions/read/prepare" in={$ctx.regular.read} />
+
+        <Call fn="../../../expressions/read/dispatch" />
+
+        <Return value={$ctx.dispatch} />
+    </If>
+
+    <Return
+        value={{
+            ...$ctx.regular
+        }}
+    />
 </Module>

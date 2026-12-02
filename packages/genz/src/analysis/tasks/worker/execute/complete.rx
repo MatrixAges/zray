@@ -1,0 +1,85 @@
+<Module>
+    <Type from="step_model" as="Step" />
+    <Type from="model" as="Worker" />
+
+    <Args in={Step.Body} out={Worker.Output} />
+
+    <Call
+        fn="index.lowerType"
+        in={[
+            $in.prepared.source.lower,
+            $in.prepared.source.result_type,
+            false
+        ]}
+    />
+
+    <Call fn="../../rows.astStatementCount" in={$in.prepared.source.writer} />
+
+    <Call
+        module="discard"
+        in={{
+            writer: $in.prepared.source.writer,
+            captures: $in.prepared.source.captures,
+            process: $in.prepared.source.process,
+            body: $in.state
+        }}
+    />
+
+    <Call
+        fn="index.collectReferenceSpans"
+        in={[
+            $in.prepared.source.writer,
+            [],
+            [],
+            $in.state.references,
+            0,
+            false,
+            false
+        ]}
+    />
+
+    <Call fn="reference" />
+
+    <Call
+        fn="../../rows.collectAstSpans"
+        in={[
+            $in.prepared.source.writer,
+            [
+                $ctx.astStatementCount,
+                $ctx.reference.start
+            ],
+            [
+                $ctx.discard - $ctx.astStatementCount,
+                $ctx.reference.count
+            ],
+            [],
+            0,
+            true,
+            false
+        ]}
+    />
+
+    <Call fn="index.joinedRange" />
+
+    <Call
+        fn="finish_input"
+        in={[
+            $in.prepared.source,
+            $in.prepared.name,
+            $in.prepared.source.auxiliary_base,
+            $in.lowered,
+            $ctx.lowerType,
+            $in.prepared.parameters,
+            $ctx.joinedRange
+        ]}
+    />
+
+    <Call module="finish" />
+
+    <Return
+        value={{
+            worker: $ctx.finish,
+            captures: $in.prepared.source.captures
+        }}
+    />
+</Module>

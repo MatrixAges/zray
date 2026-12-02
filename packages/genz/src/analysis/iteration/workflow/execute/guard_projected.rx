@@ -1,0 +1,34 @@
+<Module>
+    <Type from="flow_model" as="Flow" />
+    <Type from="../../result/apply/model" as="Result" />
+
+    <Args in={[Flow.GuardFinish, Result.Applied]} out={Flow.Outcome} />
+
+    <Call
+        fn="initial_result"
+        in={[
+            $in[0].source.body.name,
+            $in[0].source.root,
+            [
+                $in[0].span,
+                $in[0].condition,
+                $in[1].value
+            ]
+        ]}
+    />
+
+    <Return
+        value={{
+            next: {
+                restore_initial: true,
+                activate: $in[0].source.body.initial_plan.state_scope,
+                continuation: {
+                    parameters: {
+                        body: $in[0].source.body,
+                        initial: $ctx.initial_result
+                    }
+                }
+            }
+        }}
+    />
+</Module>

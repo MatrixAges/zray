@@ -1,0 +1,71 @@
+<Module>
+    <Type from="step_model" as="Step" />
+    <Type from="model" as="Worker" />
+
+    <Args in={Step.Body} out={Worker.Output} />
+
+    <Call
+        fn="uses_environment"
+        in={{
+            parameters: $in.prepared.source.parameters,
+            used: $in.state.used
+        }}
+    />
+
+    <Call
+        fn="index.collectAstSpans"
+        in={[
+            $in.prepared.source.worker_writer,
+            [],
+            [],
+            $in.state.references,
+            0,
+            false,
+            false
+        ]}
+    />
+
+    <Call fn="index.reference" />
+
+    <Call fn="index.leftOperandSpan" in={$in.lowered.operands.spans[0]} />
+    <Call fn="index.rightOperandSpan" in={$in.lowered.operands.spans[1]} />
+
+    <Call
+        fn="../../../../ast/rows/uncaptured_origin"
+        in={$in.prepared.source.writer}
+    />
+
+    <Call fn="../../rows.astDeclarationCount" in={$in.prepared.source.writer} />
+
+    <Call
+        module="../build"
+        in={{
+            child: $in.prepared.source.child,
+            errors: $in.prepared.source.errors,
+            output_type: $in.lowered.output_type,
+            value: $in.lowered.value,
+            raw: $in.lowered.operands.raw,
+            elements: $in.lowered.operands.elements,
+            used: $in.lowered.operands.used,
+            uses_allocator: $in.state.uses_allocator,
+            uses_io: $in.state.uses_io,
+            uses_process: $in.state.uses_process,
+            uses_environment: $ctx.uses_environment,
+            references: $ctx.reference,
+            left: $ctx.leftOperandSpan,
+            right: $ctx.rightOperandSpan,
+            bases: $ctx.uncaptured_origin,
+            declaration_base: $ctx.astDeclarationCount
+        }}
+    />
+
+    <Call
+        module="publish"
+        in={{
+            writer: $in.prepared.source.writer,
+            fragment: $ctx.build
+        }}
+    />
+
+    <Return value={$ctx.astDeclarationCount} />
+</Module>

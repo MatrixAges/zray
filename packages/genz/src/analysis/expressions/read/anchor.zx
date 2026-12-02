@@ -1,23 +1,19 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
-import { ExpressionAccess } from "lowering_host"
-import host from "lowering_host"
 
 import needsValue from "../../access/projection/anchor"
 
-import type { Lowering } from "lowering_host"
 import type { Anchors } from "../../access/projection/model"
 
 export type Input = {
-    frame: Lowering,
     anchors: Anchors,
     operand: u32
 }
 
-export type Output = u32
+import type { Operand as Output } from "./model"
 
 export default function (in: Input): Output {
-    const { frame, anchors, operand } = in
+    const { anchors, operand } = in
 
     const row = integers.widen(operand)
     const kind = anchors.kinds[row]
@@ -34,19 +30,11 @@ export default function (in: Input): Output {
         _ => false
     }
 
-    if (needsValue({
-        kind,
-        value_function
-    })) {
-        return host.lowerExpression(
-            frame,
-            operand,
-            false,
-            null,
-            ExpressionAccess.Value,
-            null
-        )
+    return {
+        id: operand,
+        layout: needsValue({
+            kind,
+            value_function
+        })
     }
-
-    return host.lowerExpression(frame, operand, false, null, null, null)
 }

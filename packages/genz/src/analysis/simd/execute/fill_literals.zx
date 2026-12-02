@@ -1,39 +1,61 @@
-import host from "lowering_host"
-
 import { Operation } from "../model"
+import append from "./literal_value"
 
 import type { Literals } from "./model"
 
-export type Input = Literals
+export type Input = {
+    cursor: Literals,
+    value?: u32
+}
 
-export type Output = u32[]
+export type Output = {
+    cursor: Literals,
+    child?: u32
+}
 
 export default function (in: Input): Output {
-    const empty: u32[] = []
+    const { cursor, value } = in
+
+    const ready = match {
+        value != null => append([
+            cursor,
+            value
+        ]),
+        _ => cursor
+    }
+
+    const child: u32? = null
 
     return loop({
-        index: 0,
-        values: empty
+        cursor: ready,
+        running: true,
+        child
     }, {
-        while: state => state.index < in.nodes.length,
+        while: state => state.running,
         next: state => {
-            const node = in.nodes[state.index]
-            const value: u32 = match {
-                node.operation == Operation.Literal =>
-                    host.lowerExpression(
-                        in.frame,
-                        node.source,
-                        false,
-                        null,
-                        null,
-                        null
-                    ),
-                _ => 0
-            }
+            const { index, nodes, vector_complete } = state.cursor
 
-            state.values = state.values.push(value)[0]
-            state.index += 1
+            if (index == nodes.length) {
+                if (vector_complete) {
+                    state.running = false
+                } else {
+                    state.cursor.index = 0
+                    state.cursor.vector_complete = true
+                }
+            } else {
+                const node = nodes[index]
+
+                if (node.operation == Operation.Literal) {
+                    state.child = node.source
+                    state.running = false
+                } else {
+                    state.cursor = append([
+                        state.cursor,
+                        0
+                    ])
+                }
+            }
         },
-        return: state => state.values
+        return: state => state.omit(["running"])
     })
 }

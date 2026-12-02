@@ -1,0 +1,37 @@
+<Module>
+    <Type from="model" as="Render" />
+
+    <Args in={Render.Input} out={string?} />
+
+    <If on={$in.aliases.length == 0}>
+        <Call
+            fn="text"
+            in={[
+                [],
+                $in.declarations
+            ]}
+        />
+
+        <Return value={$ctx.text} />
+    </If>
+
+    <Call fn="aliases" in={$in.aliases} />
+
+    <Call fn="../../../partition/print" />
+
+    <Call module="../../../../../genz/printer/render_checked" />
+
+    <If on={$ctx.render_checked != null}>
+        <Call
+            fn="text"
+            in={[
+                $ctx.render_checked,
+                $in.declarations
+            ]}
+        />
+
+        <Return value={$ctx.text} />
+    </If>
+
+    <Return value={null} />
+</Module>

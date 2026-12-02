@@ -1,20 +1,26 @@
 import lookup from "core/integer/index/lookup"
 
-import type { Input, Selected as Output } from "./model"
+import type { Selected as Output } from "./model"
+import type { Prepare as Input } from "./step_model"
 
 export default function (in: Input): Output {
-    const { stack_keys, stack_buckets, symbols, iteration } = in.selection
+    if (in.selection != null) {
+        return in.selection
+    }
+
+    const { source } = in
+    const { stack_keys, stack_buckets, symbols, iteration } = source.selection
 
     const stacked: bool[] = []
 
     const selection = {
-        ...in.selection.omit([
+        ...source.selection.omit([
             "stack_keys",
             "stack_buckets"
         ]),
-        kinds: in.expressions.kinds,
-        types: in.expressions.types,
-        type_kinds: in.types.kinds
+        kinds: source.expressions.kinds,
+        types: source.expressions.types,
+        type_kinds: source.types.kinds
     }
 
     if (iteration) {

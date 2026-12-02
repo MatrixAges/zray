@@ -1,25 +1,19 @@
 <Module>
     <Type from="request" as="Start" />
 
-    <Args in={Start.Input} out={Start.Started} />
-
-    <Store from="launch" as="launch" />
-
-    <Call fn="prepare" in={$in.task} setter={[$store.launch.worker]} />
+    <Args in={Start.Prepared} out={Start.Started} />
 
     <Call
         fn="emit_request"
         in={[
-            $in,
-            $store.launch.worker
+            $in.source,
+            $in.worker
         ]}
     />
 
     <Call module="emit" />
 
-    <Call fn="prepare" in={null} setter={[$store.launch.worker]} />
-
-    <Call fn="receipt" in={$ctx.emit} />
+    <Call fn="receipt" />
 
     <Return value={$ctx.receipt} />
 </Module>

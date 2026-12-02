@@ -1,23 +1,10 @@
 <Module>
     <Type from="project_input" as="Projection" />
+    <Type from="../../result/apply/model" as="Result" />
 
-    <Args in={Projection.Source} out={u32} />
+    <Args in={Projection.Source} out={Result.Dispatch} />
 
-    <Store from="state" as="loop_state" />
-
-    <Call
-        fn="request_fields"
-        in={$store.loop_state.state}
-        setter={[$store.loop_state.state]}
-    />
-
-    <Call
-        fn="project_input"
-        in={[
-            $in,
-            $store.loop_state.state.fields_cache
-        ]}
-    />
+    <Call fn="project_input" in={$in} />
 
     <Call module="../../result/apply/run" />
 

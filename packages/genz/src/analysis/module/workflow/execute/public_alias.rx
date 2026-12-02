@@ -3,8 +3,6 @@
 
     <Args in={Alias.Input} out={void} />
 
-    <Store from="emission" as="emission" />
-
     <Call fn="../../../../ast/rows/uncaptured_origin" in={$in.writer} />
 
     <Call
@@ -29,11 +27,15 @@
     />
 
     <Call
-        fn="publish_declarations"
-        in={{
-            rows: $ctx.alias.declarations,
-            borrow_text: true
-        }}
-        setter={[$store.emission.operation]}
+        fn="../../../../ast/rows/publish"
+        in={[
+            $in.writer,
+            {
+                module_declarations: {
+                    rows: $ctx.alias.declarations,
+                    borrow_text: true
+                }
+            }
+        ]}
     />
 </Module>

@@ -1,13 +1,13 @@
 import { Step } from "./operation"
 
+import type { State } from "./operation"
+
 export type Input = Step
 
-export type Output = void
+export type Output = State
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.emission.operation = {
+export default function (in: Input): Output {
+    return {
         step: in,
         queued_ids: [],
         queued_forms: [],

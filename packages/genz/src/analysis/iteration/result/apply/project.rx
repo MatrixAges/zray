@@ -1,32 +1,24 @@
 <Module>
     <Type from="model" as="Application" />
+    <Type from="project_model" as="Project" />
 
-    <Args in={Application.Project} out={u32} />
-
-    <Store from="../../transfer/history/publication" as="history" />
+    <Args in={Application.Project} out={Application.ProjectOutcome} />
 
     <If on={$in[0].buffered}>
-        <Call
-            fn="buffered_input"
-            in={[
-                $in,
-                $store.history.record.pick([
-                    "types",
-                    "owners",
-                    "values",
-                    "ready"
-                ])
-            ]}
-        />
+        <Call fn="buffered_input" in={$in} />
 
         <Call module="../../projection/prepare/run" />
 
-        <Return value={$ctx.run} />
+        <Call fn="project_model.bufferedOutcome" />
+
+        <Return value={$ctx.bufferedOutcome} />
     </If>
 
     <Call fn="consumer_input" in={$in} />
 
     <Call module="../../../consumer/read/run" />
 
-    <Return value={$ctx.run} />
+    <Call fn="project_model.consumerOutcome" />
+
+    <Return value={$ctx.consumerOutcome} />
 </Module>

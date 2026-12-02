@@ -1,56 +1,24 @@
 <Module>
     <Type from="model" as="Sort" />
 
-    <Args in={Sort.Input} out={Sort.Output} />
-
-    <Store from="../../functions/effects" as="effects" />
-    <Store from="comparator" as="comparator" />
-
-    <Call
-        module="reserve_slot"
-        in={[
-            $in.writer,
-            $in.auxiliary_base
-        ]}
-    />
-
-    <Call
-        fn="../../state/elements/materialize_type"
-        in={{
-            frame: $in.lower,
-            source: $in.elements,
-            list: $in.list_type
-        }}
-    />
-
-    <Call
-        fn="request_comparator"
-        in={{
-            subject: $in.id,
-            child: $ctx.materialize_type,
-            errors: $in.errors
-        }}
-        setter={[$store.comparator.comparison]}
-    />
-
-    <Call fn="read_comparator" in={$store.comparator.comparison} />
+    <Args in={Sort.Emission} out={Sort.Outcome} />
 
     <Call
         module="../functions/publish"
         in={{
-            writer: $in.writer,
-            child: $ctx.materialize_type,
-            errors: $in.errors
+            writer: $in.source.writer,
+            child: $in.child,
+            errors: $in.source.errors
         }}
     />
 
     <Call
         fn="declaration_input"
         in={[
-            $in.writer,
-            $in.auxiliary_base,
-            $ctx.reserve_slot,
-            $ctx.read_comparator.declaration,
+            $in.source.writer,
+            $in.source.auxiliary_base,
+            $in.name,
+            $in.comparator.declaration,
             $ctx.publish
         ]}
     />
@@ -61,121 +29,27 @@
         fn="../../functions/publish_effects"
         in={{
             allocation: true,
-            io: $ctx.read_comparator.io,
-            process: $ctx.read_comparator.process
-        }}
-        setter={[$store.effects.flags]}
-    />
-
-    <Call
-        fn="bind_target"
-        in={$in.pick([
-            "lower",
-            "writer",
-            "target",
-            "selected"
-        ])}
-    />
-
-    <Call
-        fn="../../state/list/bound_items"
-        in={{
-            writer: $in.writer,
-            value: $ctx.bind_target.root,
-            represented: $in.selected
+            io: $in.comparator.io,
+            process: $in.comparator.process
         }}
     />
 
     <Call
-        fn="bind_reuse"
-        in={{
-            ...$in.pick([
-                "lower",
-                "writer",
-                "selected",
-                "reusable"
-            ]),
-            target: $ctx.bind_target.root
-        }}
-    />
-
-    <Call
-        fn="bind_environment"
-        in={$in.pick([
-            "lower",
-            "writer",
-            "environment"
-        ])}
-    />
-
-    <Call
-        fn="read_header"
-        in={{
-            writer: $in.writer,
-            target: $ctx.bind_target.root,
-            selected: $in.selected
-        }}
-    />
-
-    <Call
-        module="../expression/execute"
-        in={{
-            writer: $in.writer,
-            lower: $in.lower,
-            name: $ctx.reserve_slot,
-            source: $ctx.bound_items,
-            reuse: $ctx.bind_reuse.root,
-            environment: $ctx.bind_environment.root,
-            errors: $in.errors,
-            io: $ctx.read_comparator.io,
-            process: $ctx.read_comparator.process,
-            selected: $in.selected,
-            headered: $ctx.read_header
-        }}
-    />
-
-    <Call
-        fn="../../state/list/emit_owned"
-        in={{
-            lower: $in.lower,
-            writer: $in.writer,
-            type_id: $in.list_type,
-            selected: $in.selected,
-            value: $ctx.execute.root,
-            header: $ctx.execute.headered,
-            known_header: null
-        }}
-    />
-
-    <Call
-        fn="../../statements/rows.collectAstSpans"
+        fn="../../functions/publish_effects.publishAstRows"
         in={[
-            $in.writer,
-            [],
-            [],
-            [
-                $ctx.bind_target.binding,
-                $ctx.bind_target.body,
-                $ctx.bind_target.span,
-                $ctx.bind_reuse.span,
-                $ctx.bind_environment.span
-            ],
-            $ctx.execute.span,
-            true,
-            false
+            $in.source.writer,
+            {
+                effects: $ctx.publish_effects
+            }
         ]}
     />
 
-    <Call
-        fn="../../aggregate/execute/finish_stored"
-        in={[
-            $in.lower,
-            $in.writer,
-            $ctx.collectAstSpans,
-            $ctx.emit_owned,
-            null
-        ]}
+    <Return
+        value={{
+            progress: {
+                emission: $in
+            },
+            child: $in.source.target
+        }}
     />
-
-    <Return value={$ctx.finish_stored} />
 </Module>

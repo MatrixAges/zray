@@ -2,105 +2,146 @@
     <Type from="workflow" as="Update" />
     <Type from="../../statements/rows" as="AST" />
 
-    <Args in={Update.Evaluation} out={Update.Evaluated} />
+    <Args in={Update.Receipt} out={Update.Dispatch} />
 
-    <Call
-        fn="workflow.lowerExpression"
-        in={[
-            $in.ast.lower,
-            $in.target,
-            false,
-            null,
-            null,
-            null
-        ]}
-    />
+    <If on={$in.cursor.target != null}>
+        <If on={$in.cursor.index != null}>
+            <Call
+                module="../workflow/bind_operand"
+                in={{
+                    frame: $in.cursor.source.ast.lower,
+                    writer: $in.cursor.source.ast.writer,
+                    value: $in.value,
+                    spans: $in.cursor.index.spans
+                }}
+            />
+
+            <Call
+                module="../workflow/write_element"
+                in={{
+                    ast: $in.cursor.source.ast,
+                    value: $ctx.bind_operand.root,
+                    spans: $ctx.bind_operand.spans,
+                    source_type: $in.cursor.source.source_type
+                }}
+            />
+
+            <Call
+                fn="../../state/elements/materialize_type"
+                in={{
+                    frame: $in.cursor.source.ast.lower,
+                    source: $in.cursor.source.ast.elements,
+                    list: $in.cursor.source.source_type
+                }}
+            />
+
+            <Call
+                module="finish_evaluation"
+                in={{
+                    ...$in.cursor.pick([
+                        "source",
+                        "buffer"
+                    ]),
+                    evaluated: {
+                        items: $in.cursor.target.items,
+                        target: $in.cursor.target.value,
+                        index: $in.cursor.index.root,
+                        value: $ctx.write_element.root,
+                        spans: $ctx.write_element.spans,
+                        element: $ctx.materialize_type
+                    }
+                }}
+            />
+
+            <Return value={$ctx.finish_evaluation} />
+        </If>
+
+        <Call
+            module="../workflow/bind_operand"
+            in={{
+                frame: $in.cursor.source.ast.lower,
+                writer: $in.cursor.source.ast.writer,
+                value: $in.value,
+                spans: $in.cursor.target.spans
+            }}
+        />
+
+        <Call
+            fn="../../statements/rows.readAstOrigin"
+            in={$in.cursor.source.ast.writer}
+        />
+
+        <Call
+            fn="check_bounds"
+            in={{
+                bases: $ctx.readAstOrigin,
+                items: $in.cursor.target.items,
+                index: $ctx.bind_operand.root
+            }}
+        />
+
+        <Call
+            module="../../intrinsics/guard/publish_children"
+            in={{
+                writer: $in.cursor.source.ast.writer,
+                fragment: $ctx.check_bounds
+            }}
+        />
+
+        <Call
+            fn="../../../ast/statements/publish_span"
+            in={{
+                writer: $in.cursor.source.ast.writer,
+                rows: $ctx.check_bounds.roots,
+                variables: null,
+                ownership: AST.AstPayloadOwnership.BorrowingText
+            }}
+        />
+
+        <Call
+            fn="../workflow/append_spans"
+            in={[
+                $ctx.bind_operand.spans,
+                [$ctx.publish_span]
+            ]}
+        />
+
+        <Return
+            value={{
+                cursor: {
+                    ...$in.cursor,
+                    index: {
+                        root: $ctx.bind_operand.root,
+                        spans: $ctx.append_spans
+                    }
+                },
+                child: $in.cursor.source.value
+            }}
+        />
+    </If>
 
     <Call
         module="../workflow/bind_target"
         in={{
-            ast: $in.ast,
-            target: $in.target,
-            evaluated: $ctx.lowerExpression,
-            represented: $in.represented,
-            clip: false
-        }}
-    />
-
-    <Task name="index" out={$ctx.bind_argument}>
-        <Call
-            module="../workflow/bind_argument"
-            in={{
-                ast: $in.ast,
-                origin: $in.index
-            }}
-        />
-    </Task>
-
-    <Call fn="../../statements/rows.readAstOrigin" in={$in.ast.writer} />
-
-    <Call
-        fn="check_bounds"
-        in={{
-            bases: $ctx.readAstOrigin,
-            items: $ctx.bind_target.items,
-            index: $ctx.task.index
-        }}
-    />
-
-    <Call
-        module="../../intrinsics/guard/publish_children"
-        in={{
-            writer: $in.ast.writer,
-            fragment: $ctx.check_bounds
-        }}
-    />
-
-    <Call
-        fn="../../../ast/statements/publish_span"
-        in={{
-            writer: $in.ast.writer,
-            rows: $ctx.check_bounds.roots,
-            variables: null,
-            ownership: AST.AstPayloadOwnership.BorrowingText
-        }}
-    />
-
-    <Call module="../workflow/record_spans" in={[$ctx.publish_span]} />
-
-    <Call
-        module="../workflow/bind_argument"
-        in={{
-            ast: $in.ast,
-            origin: $in.value
-        }}
-    />
-
-    <Call
-        module="../workflow/write_element"
-        in={{
-            ast: $in.ast,
-            value: $ctx.bind_argument,
-            source_type: $in.source_type
-        }}
-    />
-
-    <Call
-        fn="../../state/elements/materialize_type"
-        in={{
-            frame: $in.ast.lower,
-            source: $in.ast.elements,
-            list: $in.source_type
+            ast: $in.cursor.source.ast,
+            target: $in.cursor.source.target,
+            evaluated: $in.value,
+            represented: $in.cursor.source.represented,
+            clip: false,
+            spans: {
+                parts: [],
+                last: 0
+            }
         }}
     />
 
     <Return
         value={{
-            items: $ctx.bind_target.items,
-            target: $ctx.bind_target.value,
-            index: $ctx.task.index,
-            value: $ctx.write_element,
-            element: $ctx.materialize_type
+            cursor: {
+                ...$in.cursor,
+                target: $ctx.bind_target
+            },
+            child: $in.cursor.source.index
         }}
     />
 </Module>

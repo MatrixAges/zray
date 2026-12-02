@@ -6,7 +6,7 @@ const scope = @import("../state_value/root.zig").Scope;
 const body = @import("body.zig");
 const Errors = ?[]const []const u8;
 
-pub fn lower(self: *Lower, temporary: std.mem.Allocator, id: ir.FunctionId, argument: ir.ExprId) Lower.Error!@import("generated_lower_function_body").Output {
+pub fn lower(self: *Lower, temporary: std.mem.Allocator, id: ir.FunctionId, argument: ir.ExprId) Lower.Error!body.Result {
     const saved = scope.activate(self, .Adapter, .{ .cache = .empty, .plan = .{ .flags = &.{} } });
 
     defer saved.restore();

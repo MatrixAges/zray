@@ -1,0 +1,58 @@
+<Module>
+    <Type from="update_model" as="Update" />
+
+    <Args
+        in={{
+            cursor: Update.Cursor,
+            value?: u32
+        }}
+        out={Update.Step}
+    />
+
+    <Call fn="boxed_values" in={$in} />
+
+    <If on={$ctx.boxed_values.ready != null}>
+        <If on={$in.cursor.source.in_place && $ctx.boxed_values.ready.boxed == null}>
+            <Call
+                module="update_initial"
+                in={{
+                    cursor: {
+                        ...$in.cursor,
+                        boxes: $ctx.boxed_values.ready
+                    },
+                    value: 0
+                }}
+            />
+
+            <Return value={$ctx.update_initial} />
+        </If>
+
+        <Return
+            value={{
+                work: {
+                    cursor: {
+                        ...$in.cursor,
+                        boxes: $ctx.boxed_values.ready
+                    },
+                    child: $in.cursor.source.change.reference
+                }
+            }}
+        />
+    </If>
+
+    <If on={$ctx.boxed_values.child != null}>
+        <Return
+            value={{
+                work: {
+                    cursor: {
+                        ...$in.cursor,
+                        box_progress: $ctx.boxed_values.progress
+                    },
+                    child: $ctx.boxed_values.child
+                }
+            }}
+        />
+    </If>
+
+    <Return value={{}} />
+</Module>

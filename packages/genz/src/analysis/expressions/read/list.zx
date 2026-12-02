@@ -1,196 +1,101 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
-import host from "lowering_host"
 
 import { items_field } from "../../iteration/types/const"
 import { Property } from "../../state/queries/model"
 import query from "../../state/queries/read"
-import lowerType from "../../types/type_expression"
 import requireRow from "../require_row"
 import emitField from "./emit_field"
 import emitIndex from "./emit_index"
 import emitLength from "./emit_length"
 import readList from "./items"
 import { ReadAction } from "./model"
-import rawProjection from "./raw_projection"
 import readRepresented from "./represented"
 
-import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
-import type { Projection } from "./model"
+import type { Prepared } from "./model"
+import type { Outcome as Output } from "./progress"
 
 export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
-    projection?: Projection,
-    action: ReadAction,
-    iteration: bool,
-    type_id: u32,
-    target_type: u32,
-    result_type?: u32,
-    operand: u32,
-    detail?: u32
-}
-
-export type Output = {
-    root: u32,
-    convert: bool
+    source: Prepared,
+    value: u32,
+    raw: bool,
+    position?: u32
 }
 
 export default function (in: Input): Output {
-    const { frame, writer, operand, iteration } = in
+    const { source, value, raw, position } = in
+    const { frame, writer, iteration, projection } = source
 
-    if (in.action == ReadAction.Length) {
-        const result_type = match {
-            iteration => lowerType([
-                frame,
-                in.type_id,
-                false
-            ]),
-            _ => requireRow(in.result_type)
-        }
-
-        if (iteration) {
-            const value = host.lowerExpression(frame, operand, false, null, null, null)
-
-            return {
-                root: emitLength({
-                    writer,
-                    source: value,
-                    type_expr: result_type,
-                    buffered: true
-                }),
-                convert: false
-            }
-        }
-
-        const projection = in.projection
-
-        if (projection == null) {
-            return {
-                root: requireRow(null),
-                convert: false
-            }
-        }
-
-        const raw = rawProjection({
+    if (position != null) {
+        const root = emitIndex({
             frame,
             writer,
-            projection,
-            operand,
-            type_id: in.target_type,
-            nested: true
+            values: value,
+            position
         })
 
-        const value = raw ?? readList([
-            frame,
-            writer,
-            operand,
-            in.target_type,
-            null
-        ])
+        const represented = projection != null && projection.active && query({
+            value: projection.queries[integers.widen(source.type_id)],
+            property: Property.Represented
+        })
+
+        if (represented && raw) {
+            return {
+                expression: readRepresented({
+                    frame,
+                    writer,
+                    type_id: source.type_id,
+                    value: root
+                })
+            }
+        }
 
         return {
-            root: emitLength({
-                writer,
-                source: value,
-                type_expr: result_type,
-                buffered: false
-            }),
-            convert: false
+            expression: root,
+            convert: represented
         }
     }
 
-    const key = requireRow(in.detail)
+    const target = match {
+        raw || iteration => value,
+        _ => readList([
+            writer,
+            source.target_type,
+            value
+        ])
+    }
 
-    if (iteration) {
-        const target = host.lowerExpression(frame, operand, false, null, null, null)
+    if (source.action == ReadAction.Length) {
+        return {
+            expression: emitLength({
+                writer,
+                source: target,
+                type_expr: requireRow(source.result_type),
+                buffered: iteration
+            })
+        }
+    }
 
-        const items = emitField({
+    const items = match {
+        iteration => emitField({
             writer,
             target,
             name: bytes.fromText(items_field)
-        })
-
-        const position = host.lowerExpression(frame, key, false, null, null, null)
-
-        return {
-            root: emitIndex({
-                frame,
-                writer,
-                values: items,
-                position
-            }),
-            convert: false
-        }
-    }
-
-    const projection = in.projection
-
-    if (projection == null) {
-        return {
-            root: requireRow(null),
-            convert: false
-        }
-    }
-
-    const raw = rawProjection({
-        frame,
-        writer,
-        projection,
-        operand,
-        type_id: in.target_type,
-        nested: true
-    })
-
-    const target = raw ?? readList([
-        frame,
-        writer,
-        operand,
-        in.target_type,
-        null
-    ])
-
-    const position = host.lowerExpression(frame, key, false, null, null, null)
-
-    const value = emitIndex({
-        frame,
-        writer,
-        values: target,
-        position
-    })
-
-    if (!projection.active) {
-        return {
-            root: value,
-            convert: false
-        }
-    }
-
-    if (!query({
-        value: projection.queries[integers.widen(in.type_id)],
-        property: Property.Represented
-    })) {
-        return {
-            root: value,
-            convert: false
-        }
-    }
-
-    if (raw != null) {
-        return {
-            root: readRepresented({
-                frame,
-                writer,
-                type_id: in.type_id,
-                value: value
-            }),
-            convert: false
-        }
+        }),
+        _ => target
     }
 
     return {
-        root: value,
-        convert: true
+        work: {
+            cursor: {
+                source,
+                index_target: items,
+                raw
+            },
+            operand: {
+                id: requireRow(source.detail),
+                layout: false
+            }
+        }
     }
 }

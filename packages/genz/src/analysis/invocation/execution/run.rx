@@ -1,7 +1,20 @@
 <Module>
     <Type from="model" as="Call" />
 
-    <Args in={Call.Dispatch} out={Call.Invocation?} />
+    <Args in={Call.Dispatch} out={Call.Execution} />
+
+    <If on={$in.resume != null}>
+        <Call
+            module="prepare"
+            in={{
+                plan: $in.resume.plan,
+                receipt: $in.resume.receipt,
+                local: $in.local != null
+            }}
+        />
+
+        <Return value={$ctx.prepare} />
+    </If>
 
     <Call module="resolve" in={$in} />
 
@@ -15,37 +28,17 @@
         />
 
         <Call module="plan" />
-        <Call module="prepare" />
-
-        <Call module="prepare_store" in={$ctx.plan.store} />
 
         <Call
-            module="emit"
+            module="prepare"
             in={{
-                ...$ctx.plan.pick([
-                    "frame",
-                    "writer",
-                    "target",
-                    "output_type",
-                    "convert",
-                    "finish",
-                    "unwrap_empty"
-                ]),
-                argument: $ctx.prepare,
-                store: $ctx.prepare_store == null ? null : $ctx.prepare_store.expression,
-                uses_context:
-                    $ctx.prepare_store != null && $ctx.prepare_store.uses_context
+                plan: $ctx.plan,
+                local: $in.local != null
             }}
         />
 
-        <If on={$in.local != null}>
-            <Call fn="compact_borrowed" in={$ctx.emit} />
-
-            <Return value={$ctx.compact_borrowed} />
-        </If>
-
-        <Return value={$ctx.emit} />
+        <Return value={$ctx.prepare} />
     </If>
 
-    <Return value={null} />
+    <Return value={{}} />
 </Module>

@@ -1,28 +1,20 @@
 import type { State as Cache } from "core/integer/map/model"
 import type { Resources, Input as Output } from "../../result/apply/model"
 import type { Request } from "../../result/projection/model"
+import type { State as History } from "../../transfer/history/model"
 
 export type Source = Request & {
-    resources: Resources
+    resources: Resources,
+    history: History,
+    cached: Cache
 }
 
-export type Input = [Source, Cache?]
+export type Input = Source
 
 export default function (in: Input): Output {
-    const [source, cached] = in
-
     return {
-        ...source.resources,
-        ...source.omit(["resources"]),
-        inline_lists: source.buffered && source.resources.inline_lists,
-        cached: match {
-            cached != null => cached,
-            _ => {
-                count: 0,
-                metadata: [],
-                keys: [],
-                values: []
-            }
-        }
+        ...in.resources,
+        ...in.omit(["resources"]),
+        inline_lists: in.buffered && in.resources.inline_lists
     }
 }

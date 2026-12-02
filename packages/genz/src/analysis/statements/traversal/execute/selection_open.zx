@@ -1,30 +1,16 @@
 import integers from "std:integer"
-import {
-    AstPayloadOwnership
-} from "ast_rows"
-import host from "lowering_host"
-import { requireAllocation } from "memory"
 
 import effects from "../../../../ast/rows/effects"
 import readAstOrigin from "../../../../ast/rows/origin"
 import publishAstRows from "../../../../ast/rows/publish"
 import retainText from "../../../../ast/rows/retain_text"
 import switchName from "../../switch/name"
-import switchReference from "../../switch/reference"
 
-import type { Context, State, StateResult as Output } from "./model"
-
-export type Input = {
-    context: Context,
-    state: State,
-    scope: u64,
-    first: u32,
-    placement: u64
-}
+import type { OpenSelection as Output, Step as Input } from "./model"
 
 export default function (in: Input): Output {
-    const { context, state, scope, first, placement } = in
-    const { frame, writer, control } = context
+    const { context, state, scope, first } = in
+    const { writer, control } = context
 
     const scope_first = state.scope_firsts[scope]
     const row = integers.widen(scope_first) + integers.widen(first)
@@ -51,45 +37,9 @@ export default function (in: Input): Output {
         }
     ])
 
-    const subject = host.lowerExpression(frame, subject_ir, false, null, null, null)
-    const ref_origin = readAstOrigin(writer)
-
-    const ref = switchReference({
-        name,
-        bases: ref_origin
-    })
-
-    requireAllocation(ref.valid)
-
-    const published = publishAstRows([
-        writer,
-        {
-            expression: {
-                source: ref.expressions,
-                ownership: AstPayloadOwnership.BorrowingText
-            }
-        }
-    ])
-
-    const no_fallback: u64? = null
-
     return {
-        ok: true,
-        binding: {
-            subject: subject_ir,
-            reference: ref.root
-        },
-        state: {
-            ...state,
-            selection_payloads: state.selection_payloads.with(placement, payload),
-            selection_subjects: state.selection_subjects.with(placement, subject_ir),
-            selection_names: state.selection_names.with(placement, name),
-            selection_values: state.selection_values.with(placement, subject),
-            selection_references: state.selection_references.with(placement, ref.root),
-            selection_fallbacks: state.selection_fallbacks.with(
-                placement,
-                no_fallback
-            )
-        }
+        payload,
+        subject: subject_ir,
+        name
     }
 }

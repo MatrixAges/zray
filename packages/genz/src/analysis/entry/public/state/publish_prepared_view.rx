@@ -1,0 +1,66 @@
+<Module>
+    <Type from="view_model" as="Entry" />
+
+    <Args in={Entry.Publication} out={u64} />
+
+    <Call
+        fn="view_model.collectReferences"
+        in={[
+            $in.view.source.writer,
+            [],
+            [],
+            $in.references,
+            0,
+            false,
+            false
+        ]}
+    />
+
+    <Call
+        fn="view_model.collectBody"
+        in={[
+            $in.view.source.writer,
+            [],
+            [],
+            $in.view.body.parts,
+            $in.view.body.last,
+            false,
+            false
+        ]}
+    />
+
+    <Call
+        fn="view_model.joinBody"
+        in={[
+            $in.view.source.writer,
+            [],
+            [],
+            [
+                $ctx.collectReferences,
+                $ctx.collectBody
+            ],
+            0,
+            true,
+            false
+        ]}
+    />
+
+    <Call
+        fn="view_publication"
+        in={[
+            $in.view.source.pick([
+                "writer",
+                "inner"
+            ]),
+            $in.view.root,
+            $in.view.layout,
+            $in.view.parameter_base,
+            $in.view.parameter_count,
+            $ctx.joinBody
+        ]}
+    />
+
+    <Call module="publish_view" />
+
+    <Return value={$ctx.publish_view} />
+</Module>

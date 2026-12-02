@@ -1,0 +1,87 @@
+<Module>
+    <Type from="flow_model" as="Flow" />
+    <Type from="update_model" as="Loop" />
+
+    <Args in={[Flow.Prepared, Loop.Update]} out={Flow.Outcome} />
+
+    <Call
+        fn="projection_resources"
+        in={{
+            ...$in[0].body.pick([
+                "frame",
+                "writer",
+                "conversion",
+                "expressions",
+                "ownership_facts",
+                "result_queries",
+                "result_element_storage",
+                "initial_plan"
+            ]),
+            state_active:
+                $in[0].body.state_active || $in[0].body.initial_plan.state_scope
+        }}
+    />
+
+    <Call
+        module="emit"
+        in={{
+            ...$in[0].body.pick([
+                "frame",
+                "writer",
+                "conversion",
+                "consumer",
+                "scratch",
+                "discard",
+                "body",
+                "initial_plan",
+                "type_id",
+                "ownership_facts",
+                "renewal_source",
+                "growth_facts",
+                "expressions",
+                "environment"
+            ]),
+            result: $ctx.projection_resources,
+            assignment_facts: $in[0].body.ownership_facts.pick([
+                "types",
+                "selected"
+            ]),
+            schedule: $in[0].source.schedule,
+            renewals: $in[0].source.renewals,
+            state_active:
+                $in[0].body.state_active || $in[0].body.initial_plan.state_scope,
+            projected: $in[0].parameters.fields != null,
+            fields: $in[0].parameters.fields,
+            name: $in[0].initial.name,
+            seed: $in[0].parameters.seed,
+            changed_name: $in[0].parameters.changed_name,
+            state: $in[0].body.state,
+            initial_value: $in[0].initial.value,
+            guard_info: $in[0].initial.guard_info,
+            update: $in[1]
+        }}
+    />
+
+    <If on={$ctx.emit.finish != null}>
+        <Return
+            value={{
+                next: {
+                    continuation: {
+                        finish: $ctx.emit.finish
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            next: {
+                drain: true,
+                continuation: {
+                    emit: $ctx.emit.drain
+                }
+            }
+        }}
+    />
+</Module>

@@ -1,0 +1,59 @@
+import { AstPayloadOwnership } from "ast_rows"
+import { requireAllocation } from "memory"
+
+import readAstOrigin from "../../../../ast/rows/origin"
+import publishAstRows from "../../../../ast/rows/publish"
+import switchReference from "../../switch/reference"
+
+import type { OpenSelection, Step, StepResult as Output } from "./model"
+
+export type Input = [Step, OpenSelection, u32]
+
+export default function (in: Input): Output {
+    const [step, selection, subject] = in
+    const { context, state, child, placement } = step
+    const { writer } = context
+    const { payload, subject: subject_ir, name } = selection
+
+    const ref_origin = readAstOrigin(writer)
+
+    const ref = switchReference({
+        name,
+        bases: ref_origin
+    })
+
+    requireAllocation(ref.valid)
+
+    const published = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: ref.expressions,
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    ])
+
+    const no_fallback: u64? = null
+
+    return {
+        ok: true,
+        child,
+        binding: {
+            subject: subject_ir,
+            reference: ref.root
+        },
+        state: {
+            ...state,
+            selection_payloads: state.selection_payloads.with(placement, payload),
+            selection_subjects: state.selection_subjects.with(placement, subject_ir),
+            selection_names: state.selection_names.with(placement, name),
+            selection_values: state.selection_values.with(placement, subject),
+            selection_references: state.selection_references.with(placement, ref.root),
+            selection_fallbacks: state.selection_fallbacks.with(
+                placement,
+                no_fallback
+            )
+        }
+    }
+}

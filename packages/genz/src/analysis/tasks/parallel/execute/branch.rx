@@ -2,34 +2,53 @@
     <Type from="model" as="Parallel" />
     <Type from="../../../expressions/fresh_name" as="Names" />
 
-    <Args in={Parallel.Branch} out={Parallel.Branch} />
+    <Args in={Parallel.Current} out={Parallel.Dispatch} />
+
+    <If on={$in.cursor.running}>
+        <Call
+            fn="../../../expressions/fresh_name"
+            in={[
+                $in.source.writer,
+                Names.Role.Future
+            ]}
+        />
+
+        <Return
+            value={{
+                uses_context: false,
+                uses_io: false,
+                parallel: {
+                    ...$in,
+                    name: $ctx.fresh_name
+                },
+                work: {
+                    task: {
+                        writer: $in.source.writer,
+                        task: $in.cursor.tasks[$in.cursor.row],
+                        name: $ctx.fresh_name,
+                        concurrent: true
+                    }
+                }
+            }}
+        />
+    </If>
 
     <Call
-        fn="../../../expressions/fresh_name"
-        in={[
-            $in.writer,
-            Names.Role.Future
-        ]}
-    />
-
-    <Call
-        module="../../start/execute/run"
+        module="lower"
         in={{
-            writer: $in.writer,
-            task: $in.tasks[$in.row],
-            name: $ctx.fresh_name,
-            concurrent: true
+            source: $in.source,
+            branches: $in.cursor.pick([
+                "futures",
+                "sequence"
+            ])
         }}
     />
 
-    <Call
-        fn="record_branch"
-        in={[
-            $in,
-            $ctx.fresh_name,
-            $ctx.run.span
-        ]}
+    <Return
+        value={{
+            expression: $ctx.lower,
+            uses_context: false,
+            uses_io: false
+        }}
     />
-
-    <Return value={$ctx.record_branch} />
 </Module>

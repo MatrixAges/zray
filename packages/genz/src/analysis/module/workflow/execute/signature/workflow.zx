@@ -5,6 +5,7 @@ import type {
     Input as Selection,
     Signature
 } from "../../../../functions/signature/execute/run"
+import type { State as Operation } from "../operation"
 
 export type Input = Selection & {
     writer: AstWriter,
@@ -22,4 +23,23 @@ export type Plan = {
 export type Cursor = Plan & {
     index: u64,
     running: bool
+}
+
+export type Next = {
+    state: Cursor,
+    operation: Operation
+}
+
+export type Resume = {
+    state: Cursor,
+    reply: Operation
+}
+
+export type Request = Input & {
+    resume?: Resume
+}
+
+export type Output = {
+    valid: bool,
+    next?: Next
 }

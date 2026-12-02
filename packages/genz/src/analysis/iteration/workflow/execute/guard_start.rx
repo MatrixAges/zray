@@ -1,0 +1,37 @@
+<Module>
+    <Type from="flow_model" as="Flow" />
+    <Type from="spans" as="Spans" />
+
+    <Args in={[Flow.InitialGuard, Spans.Snapshot]} out={Flow.Outcome} />
+
+    <Call
+        fn="index.collectAstSpans"
+        in={[
+            $in[0].body.writer,
+            [],
+            [],
+            $in[1].parts,
+            $in[1].last,
+            false,
+            false
+        ]}
+    />
+
+    <Return
+        value={{
+            next: {
+                guard_name: $in[0].name,
+                child: {
+                    id: $in[0].body.condition,
+                    layout: false
+                },
+                continuation: {
+                    guard_finish: {
+                        source: $in[0],
+                        span: $ctx.collectAstSpans
+                    }
+                }
+            }
+        }}
+    />
+</Module>

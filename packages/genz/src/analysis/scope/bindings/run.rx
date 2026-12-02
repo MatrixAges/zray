@@ -1,38 +1,70 @@
 <Module>
-    <Type from="model" as="Scope" />
+    <Type from="step_model" as="Scope" />
 
-    <Args in={Scope.Request} out={u32} />
+    <Args in={Scope.Request} out={Scope.Outcome} />
 
-    <Store from="aliases" as="aliases" />
-
-    <If on={$in.iteration_locals != null && $in.selection.symbols.length != 0}>
+    <If on={$in.iteration != null}>
         <Call
-            fn="../../iteration/scope/locals"
+            module="iteration_bindings"
             in={{
-                ...$in.iteration_locals,
-                symbols: $in.selection.symbols,
-                symbol_types: $in.symbol_types,
-                type_kinds: $in.types.kinds
+                cursor: $in.iteration,
+                value: $in.receipt == null ? null : $in.receipt.expression
             }}
         />
 
-        <Call
-            fn="bind_locals"
-            setter={[$store.aliases.scope]}
-        />
+        <Return value={$ctx.iteration_bindings} />
     </If>
 
-    <Call module="prepare_aliases" in={$in} />
+    <If on={$in.cursor != null}>
+        <Call
+            module="collect_bindings"
+            in={{
+                ...$in.cursor,
+                reused: null,
+                work: null,
+                receipt: $in.receipt
+            }}
+        />
+
+        <Return value={$ctx.collect_bindings} />
+    </If>
+
+    <If on={$in.bindings != null}>
+        <Call
+            module="lower_bindings"
+            in={{
+                ...$in.bindings,
+                receipt: $in.receipt
+            }}
+        />
+
+        <Return value={$ctx.lower_bindings} />
+    </If>
 
     <Call
-        fn="prepare_bindings"
-        in={{
-            source: $in,
-            aliases: $ctx.prepare_aliases
-        }}
+        module="prepare_scope"
+        in={$in.omit([
+            "bindings",
+            "cursor",
+            "iteration",
+            "receipt"
+        ])}
     />
 
-    <Call module="lower_bindings" />
+    <If on={$ctx.prepare_scope.locals == null && $ctx.prepare_scope.names == null}>
+        <Call
+            module="lower_bindings"
+            in={{
+                source: $ctx.prepare_scope.bindings
+            }}
+        />
 
-    <Return value={$ctx.lower_bindings} />
+        <Return value={$ctx.lower_bindings} />
+    </If>
+
+    <Return
+        value={{
+            prepared: $ctx.prepare_scope
+        }}
+    />
 </Module>

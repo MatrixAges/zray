@@ -1,37 +1,37 @@
 <Module>
-    <Type from="update_model" as="Loop" />
+    <Type from="flow_model" as="Flow" />
+    <Type from="../../state/model" as="State" />
 
-    <Args in={Loop.FirstCondition} out={u32?} />
+    <Args in={[Flow.Prepared, State.Tracker?]} out={Flow.Outcome} />
 
-    <Store from="state" as="loop_state" />
-
-    <If on={$in.schedule.first_test != null}>
-        <Call
-            fn="set_parameter_name"
-            in={$in.seed_name}
-            setter={[$store.loop_state.binding]}
+    <If on={$in[0].source.schedule.first_test != null}>
+        <Return
+            value={{
+                next: {
+                    rename: $in[0].source.seed_name,
+                    restore_name: $in[0].source.name,
+                    child: {
+                        id: $in[0].source.schedule.first_test ?? 0,
+                        layout: false
+                    },
+                    continuation: {
+                        condition: {
+                            prepared: $in[0],
+                            mark: $in[1]
+                        }
+                    }
+                }
+            }}
         />
-
-        <Call
-            fn="index.lowerExpression"
-            in={[
-                $in.frame,
-                $in.schedule.first_test,
-                false,
-                null,
-                null,
-                null
-            ]}
-        />
-
-        <Call
-            fn="set_parameter_name"
-            in={$in.name}
-            setter={[$store.loop_state.binding]}
-        />
-
-        <Return value={$ctx.lowerExpression} />
     </If>
 
-    <Return value={null} />
+    <Call
+        module="condition_request"
+        in={{
+            prepared: $in[0],
+            mark: $in[1]
+        }}
+    />
+
+    <Return value={$ctx.condition_request} />
 </Module>

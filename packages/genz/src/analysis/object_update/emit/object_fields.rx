@@ -1,0 +1,50 @@
+<Module>
+    <Type from="request" as="Update" />
+
+    <Args in={Update.FieldCursor} out={Update.Output} />
+
+    <If on={$in.fields.values.length < $in.field_source.fields.length}>
+        <Return
+            value={{
+                work: {
+                    fields: $in,
+                    child: $in.field_source.fields[$in.fields.values.length]
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../expressions/aggregate/execute/object"
+        in={{
+            ...$in.source,
+            observed: $in.observed,
+            fields_output: $in.fields
+        }}
+    />
+
+    <If on={$in.source.thread_return}>
+        <Call
+            fn="assign_thread_return"
+            in={{
+                ...$in.source.pick([
+                    "frame",
+                    "writer"
+                ]),
+                value: $ctx.object
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.assign_thread_return
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            expression: $ctx.object
+        }}
+    />
+</Module>

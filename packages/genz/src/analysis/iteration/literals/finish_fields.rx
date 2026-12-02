@@ -1,0 +1,40 @@
+<Module>
+    <Type from="evaluate_model" as="Literal" />
+
+    <Args in={Literal.FieldProgress} out={Literal.Output} />
+
+    <Call
+        fn="../../expressions/aggregate/execute/iteration"
+        in={{
+            ...$in.cursor,
+            value: $in.value
+        }}
+    />
+
+    <If on={$ctx.iteration.child != null}>
+        <Return
+            value={{
+                work: {
+                    evaluated: $in.evaluated,
+                    cursor: $ctx.iteration.cursor,
+                    child: $ctx.iteration.child
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        module="finish_input"
+        in={{
+            prepared: $in.prepared,
+            evaluated: $in.evaluated,
+            field_values: $ctx.iteration.cursor.values
+        }}
+    />
+
+    <Return
+        value={{
+            publication: $ctx.finish_input
+        }}
+    />
+</Module>

@@ -1,0 +1,33 @@
+<Module>
+    <Type from="model" as="Binary" />
+
+    <Args in={Binary.Resolved} out={Binary.Output} />
+
+    <Call fn="operand_type" in={$in.source} />
+
+    <Call fn="../../../types/type_expression" />
+
+    <Call
+        fn="request"
+        in={[
+            $in.source,
+            $in.left,
+            $in.right,
+            $ctx.type_expression
+        ]}
+    />
+
+    <Call module="../../../operators/emit/run" />
+
+    <Call fn="model.requireAllocation" in={$ctx.run.valid} />
+
+    <Call
+        fn="publish"
+        in={[
+            $in.source.writer,
+            $ctx.run
+        ]}
+    />
+
+    <Return value={$ctx.publish} />
+</Module>

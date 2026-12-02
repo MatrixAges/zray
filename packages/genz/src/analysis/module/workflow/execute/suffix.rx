@@ -1,24 +1,15 @@
 <Module>
     <Type from="model" as="Workflow" />
+    <Type from="operation" as="Operation" />
 
-    <Args in={Workflow.Finish} out={u64} />
-
-    <Store from="emission" as="emission" />
-
-    <Call
-        fn="submit"
-        in={Workflow.Step.Suffix}
-        setter={[$store.emission.operation]}
-    />
-
-    <Call fn="receipt" in={$store.emission.operation} />
+    <Args in={[Workflow.Finish, Operation.State]} out={u64} />
 
     <Call
         module="suffix_start"
         in={{
-            writer: $in.writer,
-            function_file: $in.function_file,
-            uses_parallel: $ctx.receipt.uses_parallel
+            writer: $in[0].writer,
+            function_file: $in[0].function_file,
+            uses_parallel: $in[1].uses_parallel
         }}
     />
 
@@ -26,11 +17,11 @@
         fn="comparison_cursor"
         in={[
             {
-                ...$in.pick([
+                ...$in[0].pick([
                     "frame",
                     "writer"
                 ]),
-                ...$ctx.receipt.pick([
+                ...$in[1].pick([
                     "comparisons",
                     "scalars",
                     "named"
@@ -44,7 +35,7 @@
         <Call module="comparison" />
     </Loop>
 
-    <Call fn="../../../../ast/rows/count/declarations" in={$in.writer} />
+    <Call fn="../../../../ast/rows/count/declarations" in={$in[0].writer} />
 
     <Call
         fn="declaration_span"

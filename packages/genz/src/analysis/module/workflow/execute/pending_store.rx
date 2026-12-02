@@ -3,8 +3,6 @@
 
     <Args in={Pending.Input} out={void} />
 
-    <Store from="emission" as="emission" />
-
     <If on={$in.ids.length != 0}>
         <Call
             module="../../../store/transaction/declare"
@@ -19,13 +17,16 @@
         />
 
         <Call
-            fn="publish_output_span"
+            fn="../../../../ast/rows/publish"
             in={[
-                $store.emission.operation,
-                $ctx.declare,
-                null
+                $in.writer,
+                {
+                    module_span: {
+                        span: $ctx.declare,
+                        uses_allocator: null
+                    }
+                }
             ]}
-            setter={[$store.emission.operation]}
         />
     </If>
 </Module>

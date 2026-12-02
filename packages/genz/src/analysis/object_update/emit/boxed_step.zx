@@ -1,0 +1,48 @@
+import integers from "std:integer"
+
+import boxedValue from "./boxed_value"
+
+import type { BoxProgress as Output, Input as Update } from "./update_model"
+
+export type Input = {
+    source: Update,
+    progress: Output,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    const { source, progress, value } = in
+    const { change } = source
+    const { positions } = change
+
+    const position: u64? = match {
+        positions.length == 0 => null,
+        _ => integers.widen(positions[progress.row])
+    }
+
+    const field = match {
+        position == null => change.field_index,
+        _ => source.field_indices[position]
+    }
+
+    const expression = match {
+        position == null => change.field_value,
+        _ => source.fields[position]
+    }
+
+    const result = boxedValue({
+        ...source.pick([
+            "frame",
+            "writer",
+            "expression_types"
+        ]),
+        expression,
+        value
+    })
+
+    return {
+        row: progress.row + 1,
+        values: progress.values.with(integers.widen(field), result.value),
+        spans: progress.spans.concat(result.spans)[0]
+    }
+}

@@ -1,0 +1,47 @@
+<Module>
+    <Type from="model" as="Loop" />
+    <Type from="flow_model" as="Flow" />
+    <Type from="core/integer/map/model" as="Cache" />
+
+    <Args in={[Loop.Body, Loop.InitialValue, Cache.State]} out={Flow.Outcome} />
+
+    <Call
+        module="parameters"
+        in={{
+            ...$in[0].pick([
+                "frame",
+                "writer",
+                "parameters",
+                "initial_plan",
+                "initial",
+                "condition",
+                "body",
+                "type_id",
+                "ownership_facts",
+                "postcondition",
+                "expressions",
+                "symbol_types",
+                "flags"
+            ]),
+            name: $in[1].name,
+            membership: $in[0].membership,
+            cache: $in[2]
+        }}
+    />
+
+    <Return
+        value={{
+            next: {
+                parameters: $ctx.parameters.binding,
+                fields: $ctx.parameters.plan,
+                continuation: {
+                    body: [
+                        $in[0],
+                        $in[1],
+                        $ctx.parameters
+                    ]
+                }
+            }
+        }}
+    />
+</Module>

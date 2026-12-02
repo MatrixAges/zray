@@ -11,7 +11,6 @@ import publishRetired from "../../../aggregate/execute/publish_retired"
 import retireOperands from "../../../aggregate/execute/retire_operands"
 import layoutPlan from "../../../aggregate/layout/plan"
 import requireRow from "../../require_row"
-import lowerFields from "./object/fields"
 
 import type { StateConversion, StatementSpan } from "ast_rows"
 import type { Output as Fields } from "./object/fields"
@@ -19,7 +18,8 @@ import type { Input as ObjectInput, Observed } from "./object/model"
 
 export type Input = ObjectInput & {
     observed: Observed,
-    updated?: StateConversion
+    updated?: StateConversion,
+    fields_output: Fields
 }
 
 export type Output = u32
@@ -38,25 +38,7 @@ export default function (in: Input): Output {
         borrowed: in.borrowed
     })
 
-    const fields: Fields = match {
-        updated != null => {
-            values: [],
-            spans: []
-        },
-        _ => lowerFields({
-            ...in.pick([
-                "frame",
-                "writer",
-                "expression_types",
-                "fields",
-                "field_indices",
-                "field_names",
-                "projection_seed"
-            ]),
-            plain: layout.plain,
-            routes: layout.routes
-        })
-    }
+    const fields = in.fields_output
 
     const retired = retireOperands({
         evaluation: in.evaluation,

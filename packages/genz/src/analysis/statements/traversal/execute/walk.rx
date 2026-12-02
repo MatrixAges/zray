@@ -1,13 +1,40 @@
 <Module>
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.Run} out={Execution.Published} />
+    <Args in={Execution.ScheduleWalk} out={Execution.Outcome} />
 
-    <Call fn="init_state" in={$in} />
-
-    <Loop on={$in.running}>
-        <Call module="next_action" />
+    <Loop on={$in.running && !$in.waiting}>
+        <Call module="next_action" in={$in} />
     </Loop>
+
+    <If on={$ctx.next_action.waiting}>
+        <If on={$ctx.next_action.work != null}>
+            <Return
+                value={{
+                    walk: $ctx.next_action,
+                    work: $ctx.next_action.work
+                }}
+            />
+        </If>
+
+        <If on={$ctx.next_action.rows != null}>
+            <Return
+                value={{
+                    walk: $ctx.next_action,
+                    work: $ctx.next_action.rows.work
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                walk: $ctx.next_action,
+                open: $ctx.next_action.open,
+                close: $ctx.next_action.close,
+                binding: $ctx.next_action.binding
+            }}
+        />
+    </If>
 
     <If on={$ctx.next_action.index == $in.plan.actions.length}>
         <Call
@@ -18,7 +45,11 @@
             ]}
         />
 
-        <Return value={$ctx.publication} />
+        <Return
+            value={{
+                result: $ctx.publication
+            }}
+        />
     </If>
 
     <Call
@@ -29,5 +60,9 @@
         ]}
     />
 
-    <Return value={$ctx.publication} />
+    <Return
+        value={{
+            result: $ctx.publication
+        }}
+    />
 </Module>

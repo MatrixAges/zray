@@ -1,0 +1,162 @@
+import bytes from "std:bytes"
+import {
+    ascii_close_brace,
+    ascii_close_bracket,
+    ascii_close_paren,
+    ascii_open_brace,
+    ascii_open_bracket,
+    ascii_open_paren,
+    ascii_semicolon
+} from "core/ascii/const"
+
+import { Kind } from "../lex/model"
+import nextToken from "../lex/next"
+
+import type { Cursor as Input } from "../lex/model"
+import type { Bounds as OutputBounds } from "./model"
+
+export type Output = OutputBounds?
+
+export default function (in: Input): Output {
+    const { source } = in
+
+    const first = nextToken(in)
+
+    const prefix = loop({
+        token: first,
+        done: false,
+        function_decl: false
+    }, {
+        while: state => !state.done,
+        next: state => {
+            const token = state.token
+            const word = bytes.slice(source, token.start, token.end)
+
+            if (bytes.equals(word, bytes.fromText("fn"))) {
+                state.function_decl = true
+                state.done = true
+            } else if (
+                bytes.equals(word, bytes.fromText("const")) ||
+                    bytes.equals(word, bytes.fromText("var"))
+            ) {
+                state.done = true
+            } else {
+                const modifier = bytes.equals(word, bytes.fromText("pub")) ||
+                    bytes.equals(word, bytes.fromText("export")) ||
+                    bytes.equals(word, bytes.fromText("extern"))
+                const linkage = bytes.equals(word, bytes.fromText("inline")) ||
+                    bytes.equals(word, bytes.fromText("noinline")) ||
+                    bytes.equals(word, bytes.fromText("threadlocal"))
+
+                const allowed = modifier || linkage || token.kind == Kind.String
+
+                if (allowed) {
+                    state.token = nextToken({
+                        source,
+                        start: token.end
+                    })
+                } else {
+                    state.done = true
+                }
+            }
+        }
+    })
+
+    const keyword = bytes.slice(source, prefix.token.start, prefix.token.end)
+
+    const variable = bytes.equals(keyword, bytes.fromText("const")) ||
+        bytes.equals(keyword, bytes.fromText("var"))
+
+    if (!prefix.function_decl && !variable) {
+        return null
+    }
+
+    const name = nextToken({
+        source,
+        start: prefix.token.end
+    })
+
+    if (name.kind != Kind.Identifier) {
+        return null
+    }
+
+    // A generated root ends at its top-level semicolon or function body.
+    const tail = loop({
+        end: name.end,
+        depth: 0,
+        body: false,
+        type_brace: false,
+        done: false,
+        valid: true
+    }, {
+        while: state => !state.done && state.valid,
+        next: state => {
+            const token = nextToken({
+                source,
+                start: state.end
+            })
+
+            if (token.kind == Kind.End || token.kind == Kind.Invalid) {
+                state.valid = false
+            } else {
+                const byte = source[token.start]
+                const top = state.depth == 0
+                const open = byte == ascii_open_paren || byte == ascii_open_bracket
+                const close = byte == ascii_close_paren || byte == ascii_close_bracket
+
+                if (byte == ascii_open_brace) {
+                    const body = top && prefix.function_decl && !state.type_brace
+
+                    if (body) {
+                        state.body = true
+                    }
+
+                    state.depth += 1
+                } else if (open) {
+                    state.depth += 1
+                } else if (close || byte == ascii_close_brace) {
+                    if (top) {
+                        state.valid = false
+                    } else {
+                        state.depth -= 1
+                        state.done = state.body && state.depth == 0
+                    }
+                } else if (byte == ascii_semicolon && top) {
+                    state.done = true
+                }
+
+                if (top && token.kind == Kind.Identifier) {
+                    const word = bytes.slice(source, token.start, token.end)
+                    const container = bytes.equals(word, bytes.fromText("struct")) ||
+                        bytes.equals(word, bytes.fromText("union")) ||
+                        bytes.equals(word, bytes.fromText("enum"))
+
+                    state.type_brace = container ||
+                        bytes.equals(word, bytes.fromText("error")) ||
+                        bytes.equals(word, bytes.fromText("opaque"))
+                } else if (top && !open) {
+                    state.type_brace = false
+                }
+
+                state.end = token.end
+            }
+        }
+    })
+
+    if (!tail.valid) {
+        return null
+    }
+
+    const exported = bytes.equals(
+        bytes.slice(source, first.start, first.end),
+        bytes.fromText("pub")
+    )
+
+    return {
+        name: bytes.slice(source, name.start, name.end),
+        first: first.start,
+        body: name.end,
+        end: tail.end,
+        exported
+    }
+}

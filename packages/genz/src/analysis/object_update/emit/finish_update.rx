@@ -1,0 +1,59 @@
+<Module>
+    <Type from="update_model" as="Update" />
+
+    <Args in={Update.Finish} out={Update.Step} />
+
+    <Call
+        fn="selected_values"
+        in={{
+            ...$in.cursor.source.pick([
+                "selected",
+                "change",
+                "field_indices"
+            ]),
+            values: $in.cursor.selected_values
+        }}
+    />
+
+    <Call fn="../../../ast/rows/origin" in={$in.cursor.source.writer} />
+
+    <Call
+        module="fragment"
+        in={{
+            source: {
+                types: $in.cursor.source.types,
+                type_id: $in.cursor.source.change.type_id,
+                field: $in.cursor.source.change.field_index,
+                target_name: $in.cursor.name,
+                value_name: $in.suffixes.variable,
+                value: $in.cursor.single ?? 0,
+                expression_base: $ctx.origin.expression_base,
+                statement_base: $ctx.origin.statement_base,
+                clear_origin: $in.cursor.source.selected,
+                in_place: $in.cursor.source.in_place && $in.boxes.boxed == null,
+                changes: $ctx.selected_values
+            },
+            layout: $in.cursor.layout,
+            initial: $in.initial.root,
+            label: $in.suffixes.label,
+            boxed: $in.boxes.boxed
+        }}
+    />
+
+    <Call
+        fn="publish_update"
+        in={[
+            $in.cursor.source.writer,
+            $ctx.fragment,
+            $in.initial,
+            $in.boxes.spans,
+            $in.cursor.source.in_place && $in.boxes.boxed == null
+        ]}
+    />
+
+    <Return
+        value={{
+            ready: $ctx.publish_update
+        }}
+    />
+</Module>

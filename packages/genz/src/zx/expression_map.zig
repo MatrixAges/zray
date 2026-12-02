@@ -282,43 +282,37 @@ pub const ReadCounter = struct {
     }
 };
 
-pub fn Observation(comptime Store: type) type {
-    return struct {
-        const Self = @This();
-        const State = std.meta.Child(Store);
+pub fn lowerOperands(comptime entry: type, lowering: *@import("lower.zig"), allocator: std.mem.Allocator, input: std.meta.Child(entry.Input)) @import("lower.zig").Error!entry.Output {
+    const Progress = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(entry.Input), "operands")).optional.child);
+    const publication = @import("construction/publication.zig");
+    var request = input;
+    var outcome = entry.executeIn(allocator, &request) catch |err| return publication.failure(err);
 
-        state: State = .{
-            .operand = null,
-            .prior = 0,
-            .count = 0,
-            .keys = &.{},
-            .buckets = &.{},
-            .reads = &.{},
-        },
-        pub fn commit(self: *Self, lowering: *@import("lower.zig"), pending: Store) std.mem.Allocator.Error!Store {
-            const ir = zx.ir;
+    while (outcome.operands) |step| {
+        const cursor = step.cursor.?;
+        var progress: Progress = .{ .cursor = cursor, .prepared = null, .value = null, .operand = null, .prior = null };
 
-            if (pending.operand) |operand| {
-                const expression: ir.ExprId = @fromBackingInt(operand.key);
-                const value: node.ExpressionId = @fromBackingInt(operand.reference);
+        if (step.prepared) |prepared| {
+            const expression = try lowering.expr(@fromBackingInt(prepared.key));
 
-                if (operand.buffered) {
-                    const context = lowering.iteration_value.?;
+            progress.prepared = prepared;
+            progress.value = @backingInt(expression);
+        } else {
+            const operand = step.operand.?;
+            const key: zx.ir.ExprId = @fromBackingInt(operand.key);
+            const reference: node.ExpressionId = @fromBackingInt(operand.reference);
+            progress.operand = operand;
 
-                    self.state.prior = try context.cache.observe(lowering.allocator, expression, value, null, &context.reads);
-                } else {
-                    self.state.prior = try lowering.cache.observe(lowering.allocator, expression, value, lowering.cache_reads, null);
-                }
-            } else {
-                const counter = &lowering.iteration_value.?.reads.state;
+            progress.prior = if (cursor.buffered) buffered: {
+                const context = lowering.iteration_value.?;
 
-                self.state.count = counter.index.count;
-                self.state.keys = counter.index.keys.items;
-                self.state.buckets = counter.index.buckets.items;
-                self.state.reads = counter.values.items;
-            }
-
-            return &self.state;
+                break :buffered try context.cache.observe(lowering.allocator, key, reference, null, &context.reads);
+            } else try lowering.cache.observe(lowering.allocator, key, reference, lowering.cache_reads, null);
         }
-    };
+
+        request.operands = &progress;
+        outcome = entry.executeIn(allocator, &request) catch |err| return publication.failure(err);
+    }
+
+    return outcome;
 }

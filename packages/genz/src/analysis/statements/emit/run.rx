@@ -1,27 +1,46 @@
 <Module>
     <Type from="model" as="Emit" />
+    <Type from="body_operation" as="Body" />
 
-    <Args in={Emit.Prepared} out={Emit.Output} />
+    <Args in={Emit.Prepared} out={Emit.Outcome} />
 
     <If on={$in.parallel}>
+        <If
+            on={$in.invocations != null && $in.receipt != null &&
+                $in.receipt.expression != null}
+        >
+            <Call
+                module="../../parallel/emit/execute/resume"
+                in={{
+                    pending: $in.invocations,
+                    value: $in.receipt.expression
+                }}
+            />
+
+            <Call
+                module="publish_parallel"
+                in={{
+                    source: $in,
+                    outcome: $ctx.resume
+                }}
+            />
+
+            <Return value={$ctx.publish_parallel} />
+        </If>
+
         <Call fn="parallel_calls" in={$in.statement} />
 
-        <Call
-            module="../../parallel/emit/execute/run"
-        />
+        <Call module="../../parallel/emit/execute/run" />
 
         <Call
-            fn="publish"
-            in={[
-                $in.statement.context.writer,
-                $in.statement.index,
-                $in.prefix,
-                $ctx.run,
-                false
-            ]}
+            module="publish_parallel"
+            in={{
+                source: $in,
+                outcome: $ctx.run
+            }}
         />
 
-        <Return value={$ctx.publish} />
+        <Return value={$ctx.publish_parallel} />
     </If>
 
     <Call fn="is_binding" in={$in.statement.route} />
@@ -30,74 +49,129 @@
         <Call fn="binding_task" in={$in.statement} />
 
         <If on={$ctx.binding_task != null}>
-            <Call module="../../tasks/start/execute/run" in={$ctx.binding_task} />
+            <If on={$in.receipt != null && $in.receipt.task != null}>
+                <Call
+                    fn="publish"
+                    in={[
+                        $in.statement.context.writer,
+                        $in.statement.index,
+                        $in.prefix,
+                        $in.receipt.task.span,
+                        false
+                    ]}
+                />
 
-            <Call
-                fn="publish"
-                in={[
-                    $in.statement.context.writer,
-                    $in.statement.index,
-                    $in.prefix,
-                    $ctx.run.span,
-                    false
-                ]}
+                <Return
+                    value={{
+                        emitted: $ctx.publish
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    work: {
+                        task: $ctx.binding_task
+                    }
+                }}
             />
-
-            <Return value={$ctx.publish} />
         </If>
 
         <Call fn="binding_input" in={$in.statement} />
 
-        <Call module="../../value/call/argument/borrow/materialize" />
-
-        <Call
-            fn="binding"
-            in={[
-                $in.statement,
-                $ctx.materialize
-            ]}
-        />
-
-        <If on={$ctx.binding.publication != null}>
-            <Call
-                module="../../binding/execute/write_binding"
-                in={$ctx.binding.publication}
+        <If on={$in.receipt == null}>
+            <Return
+                value={{
+                    work: {
+                        borrow: $ctx.binding_input.borrow
+                    }
+                }}
             />
-
-            <Call
-                fn="publish"
-                in={[
-                    $in.statement.context.writer,
-                    $in.statement.index,
-                    $in.prefix,
-                    $ctx.write_binding,
-                    false
-                ]}
-            />
-
-            <Return value={$ctx.publish} />
         </If>
 
-        <Return value={null} />
+        <If on={$in.receipt != null && $in.receipt.expression != null}>
+            <Call
+                module="publish_binding"
+                in={{
+                    source: $in,
+                    borrowed: {
+                        root: $in.receipt.expression,
+                        prepared: true,
+                        parts: [],
+                        last: 0
+                    }
+                }}
+            />
+
+            <Return value={$ctx.publish_binding} />
+        </If>
+
+        <If on={$in.receipt != null && $in.receipt.borrowed != null}>
+            <If on={!$in.receipt.borrowed.prepared}>
+                <Return
+                    value={{
+                        work: {
+                            expression: $ctx.binding_input.child
+                        }
+                    }}
+                />
+            </If>
+
+            <Call
+                module="publish_binding"
+                in={{
+                    source: $in,
+                    borrowed: $in.receipt.borrowed
+                }}
+            />
+
+            <Return value={$ctx.publish_binding} />
+        </If>
+
+        <Return value={{}} />
     </If>
 
     <Call fn="is_result" in={$in.statement.route} />
 
     <If on={$ctx.is_result}>
-        <Call module="result" in={$in.statement} />
-
         <Call
-            fn="publish"
-            in={[
-                $in.statement.context.writer,
-                $in.statement.index,
-                $in.prefix,
-                $ctx.result.span,
-                $ctx.result.consumed_previous
-            ]}
+            module="result"
+            in={{
+                statement: $in.statement,
+                receipt: $in.receipt,
+                sparse: $in.sparse
+            }}
         />
 
-        <Return value={$ctx.publish} />
+        <If on={$ctx.result.work != null}>
+            <Return
+                value={{
+                    work: $ctx.result.work,
+                    sparse: $ctx.result.sparse
+                }}
+            />
+        </If>
+
+        <If on={$ctx.result.body != null}>
+            <Call
+                fn="publish"
+                in={[
+                    $in.statement.context.writer,
+                    $in.statement.index,
+                    $in.prefix,
+                    $ctx.result.body.span,
+                    $ctx.result.body.consumed_previous
+                ]}
+            />
+
+            <Return
+                value={{
+                    emitted: $ctx.publish
+                }}
+            />
+        </If>
+
+        <Return value={{}} />
     </If>
 
     <Call fn="sparse_source" in={$in.statement} />
@@ -108,8 +182,79 @@
             in={{
                 context: $in.statement.context,
                 edit: $ctx.sparse_source,
-                fallthrough: true
+                fallthrough: true,
+                pending: $in.sparse,
+                value: $in.receipt == null ? null : $in.receipt.expression
             }}
+        />
+
+        <If on={$ctx.sparse_return.work != null}>
+            <Return
+                value={{
+                    work: $ctx.sparse_return.work,
+                    sparse: $ctx.sparse_return.sparse
+                }}
+            />
+        </If>
+
+        <If on={$ctx.sparse_return.body != null}>
+            <Call
+                fn="publish"
+                in={[
+                    $in.statement.context.writer,
+                    $in.statement.index,
+                    $in.prefix,
+                    $ctx.sparse_return.body.span,
+                    false
+                ]}
+            />
+
+            <Return
+                value={{
+                    emitted: $ctx.publish
+                }}
+            />
+        </If>
+
+        <Return value={{}} />
+    </If>
+
+    <If on={$in.body != null && $in.receipt != null && $in.receipt.expression != null}>
+        <If on={$in.body.name != null}>
+            <Call
+                fn="destructure"
+                in={[
+                    $in.statement.context,
+                    $in.statement.statement,
+                    $in.body.name,
+                    $in.receipt.expression
+                ]}
+            />
+
+            <Call
+                fn="publish"
+                in={[
+                    $in.statement.context.writer,
+                    $in.statement.index,
+                    $in.prefix,
+                    $ctx.destructure,
+                    false
+                ]}
+            />
+
+            <Return
+                value={{
+                    emitted: $ctx.publish
+                }}
+            />
+        </If>
+
+        <Call
+            fn="discard_value"
+            in={[
+                $in.statement.context.writer,
+                $in.receipt.expression
+            ]}
         />
 
         <Call
@@ -118,30 +263,68 @@
                 $in.statement.context.writer,
                 $in.statement.index,
                 $in.prefix,
-                $ctx.sparse_return.span,
+                $ctx.discard_value,
                 false
             ]}
         />
 
-        <Return value={$ctx.publish} />
+        <Return
+            value={{
+                emitted: $ctx.publish
+            }}
+        />
     </If>
 
-    <Call fn="body" in={$in.statement} />
+    <Call fn="body_operation" in={$in.statement} />
 
-    <If on={$ctx.body != null}>
+    <If on={$ctx.body_operation == Body.Output.Destructure}>
+        <Call fn="destructure_plan" in={$in.statement} />
+
+        <Call module="request_body" />
+
+        <Return value={$ctx.request_body} />
+    </If>
+
+    <If on={$ctx.body_operation == Body.Output.Evaluate}>
+        <Call fn="discard_plan" in={$in.statement} />
+
+        <Call module="request_body" />
+
+        <Return value={$ctx.request_body} />
+    </If>
+
+    <If
+        on={$in.store_write != null && $in.receipt != null &&
+            $in.receipt.expression != null}
+    >
+        <Call
+            fn="apply_store_write"
+            in={[
+                $in.statement.context.writer,
+                $in.store_write,
+                $in.receipt.expression
+            ]}
+        />
+
         <Call
             fn="publish"
             in={[
                 $in.statement.context.writer,
                 $in.statement.index,
                 $in.prefix,
-                $ctx.body.span,
-                $ctx.body.consumed_previous
+                $ctx.apply_store_write,
+                false
             ]}
         />
 
-        <Return value={$ctx.publish} />
+        <Return
+            value={{
+                emitted: $ctx.publish
+            }}
+        />
     </If>
 
-    <Return value={null} />
+    <Call fn="body" in={$in.statement} />
+
+    <Return value={$ctx.body} />
 </Module>

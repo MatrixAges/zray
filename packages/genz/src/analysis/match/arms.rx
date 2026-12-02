@@ -1,0 +1,91 @@
+<Module>
+    <Type from="workflow" as="Lower" />
+
+    <Args in={Lower.Arms} out={Lower.Output} />
+
+    <If on={$in.source.source.conditions.length == 0}>
+        <If on={$in.source.source.subject == null}>
+            <Return
+                value={{
+                    expression: $in.fallback
+                }}
+            />
+        </If>
+
+        <Call
+            fn="../aggregate/execute/finish_spans"
+            in={{
+                frame: $in.source.frame,
+                writer: $in.source.writer,
+                value: $in.fallback,
+                spans: $in.spans
+            }}
+        />
+
+        <Return
+            value={{
+                expression: $ctx.finish_spans
+            }}
+        />
+    </If>
+
+    <Call module="arm_progress" in={$in} />
+
+    <If on={$ctx.arm_progress.children != null}>
+        <Return
+            value={{
+                work: {
+                    plan: $ctx.arm_progress.plan,
+                    cursor: $ctx.arm_progress.evaluated,
+                    children: $ctx.arm_progress.children
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="emission"
+        in={[
+            $ctx.arm_progress.plan,
+            $in.source.writer,
+            $ctx.arm_progress.evaluated.values,
+            $in.fallback
+        ]}
+    />
+
+    <Call module="emit" />
+
+    <Call fn="workflow.requireAllocation" in={$ctx.emit.valid} />
+
+    <Call
+        fn="publish"
+        in={[
+            $in.source.writer,
+            $ctx.emit
+        ]}
+    />
+
+    <If on={$in.source.source.subject == null}>
+        <Return
+            value={{
+                expression: $ctx.publish
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../aggregate/execute/finish_spans"
+        in={{
+            frame: $in.source.frame,
+            writer: $in.source.writer,
+            value: $ctx.publish,
+            spans: $in.spans
+        }}
+    />
+
+    <Return
+        value={{
+            expression: $ctx.finish_spans
+        }}
+    />
+</Module>

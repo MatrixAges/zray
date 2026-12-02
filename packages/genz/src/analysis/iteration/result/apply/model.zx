@@ -3,15 +3,12 @@ import type { Expressions } from "core/expression_table/model"
 import type { State as Cache } from "core/integer/map/model"
 import type { Table } from "core/type_table/model"
 import type { LoopConsumer, Lowering } from "lowering_host"
+import type { Cursor as Consumer } from "../../../consumer/read/model"
 import type { Source as Conversion } from "../../../state/conversion/prepare/model"
 import type { Query } from "../../../state/queries/model"
+import type { Progress as Buffered } from "../../projection/prepare/model"
+import type { State as History } from "../../transfer/history/model"
 import type { Output as Plan } from "../model"
-
-export {
-    lowerExpression,
-    lowerExpression as lowerValueExpression,
-    ExpressionAccess
-} from "lowering_host"
 
 export type Resources = {
     lower: Lowering,
@@ -29,7 +26,8 @@ export type Resources = {
 export type Projection = Resources & {
     consumer: LoopConsumer,
     state: u32,
-    buffered: bool
+    buffered: bool,
+    history: History
 }
 
 export type Input = Projection & {
@@ -41,17 +39,79 @@ export type Application = Projection & {
     plan: Plan
 }
 
+export type Applied = {
+    value: u32,
+    history: History
+}
+
 export type Project = [Projection, u32]
 
 export type ReadCursor = Projection & {
     ids: u32[],
     row: u64,
-    running: bool
+    running: bool,
+    pending?: ProjectWork
 }
 
 export type TransferCursor = Projection & {
     plan: Plan,
     slots: u32[],
     row: u64,
-    running: bool
+    running: bool,
+    pending?: ProjectWork
+}
+
+export type ProjectProgress = {
+    consumer?: Consumer,
+    buffered?: Buffered
+}
+
+export type ProjectWork = {
+    progress: ProjectProgress,
+    child: u32
+}
+
+export type ProjectOutcome = {
+    value?: u32,
+    work?: ProjectWork
+}
+
+export type ProjectReceipt = {
+    progress: ProjectProgress,
+    value: u32
+}
+
+export type Final = {
+    writer: AstWriter,
+    history: History
+}
+
+export type ProjectionWork = {
+    id: u32,
+    layout: bool,
+    direct?: Projection,
+    reads?: ReadCursor,
+    transfers?: TransferCursor,
+    final?: Final,
+    progress?: ProjectProgress
+}
+
+export type Dispatch = {
+    applied?: Applied,
+    work?: ProjectionWork
+}
+
+export type Receipt = {
+    pending: ProjectionWork,
+    value: u32
+}
+
+export type CompleteRead = {
+    cursor: ReadCursor,
+    result: ProjectOutcome
+}
+
+export type CompleteTransfer = {
+    cursor: TransferCursor,
+    result: ProjectOutcome
 }

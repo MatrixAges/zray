@@ -1,26 +1,16 @@
 <Module>
     <Type from="body_declaration" as="Body" />
 
-    <Args in={Body.Publish} out={Body.Published} />
+    <Args in={Body.Publication} out={Body.Published} />
 
-    <Store from="emission" as="emission" />
-
-    <Call
-        fn="body_request"
-        in={$in.request}
-        setter={[$store.emission.operation]}
-    />
-
-    <Call fn="receipt" in={$store.emission.operation} />
-
-    <If on={$ctx.receipt.body != null}>
+    <If on={$in.body != null}>
         <Call fn="../../../../ast/rows/count/fields" in={$in.writer} />
         <Call fn="../../../../ast/rows/count/declarations" in={$in.writer} />
 
         <Call
             fn="body_declaration"
             in={[
-                $ctx.receipt.body,
+                $in.body,
                 $ctx.declarations,
                 $ctx.fields,
                 $in.publish_exported
@@ -35,7 +25,7 @@
                 $in.writer,
                 {
                     field: {
-                        source: $ctx.receipt.body.parameters,
+                        source: $in.body.parameters,
                         borrow_text: true
                     }
                 }
@@ -51,15 +41,18 @@
         />
 
         <Call
-            fn="publish_output_span"
+            fn="../../../../ast/rows/effects.publishAstRows"
             in={[
-                $store.emission.operation,
-                $ctx.publish_wrapper,
-                null
+                $in.writer,
+                {
+                    module_span: {
+                        span: $ctx.publish_wrapper,
+                        uses_allocator: null
+                    }
+                }
             ]}
-            setter={[$store.emission.operation]}
         />
     </If>
 
-    <Return value={$ctx.receipt.body} />
+    <Return value={$in.body} />
 </Module>

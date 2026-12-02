@@ -1,0 +1,104 @@
+<Module>
+    <Type from="model" as="Read" />
+    <Type from="../../state/elements/execute_model" as="Element" />
+
+    <Args
+        in={{
+            cursor: Read.Cursor,
+            step: Read.Step,
+            value: u32
+        }}
+        out={Read.Cursor}
+    />
+
+    <If on={$in.step.list_type != null}>
+        <Call
+            module="../../state/elements/execute"
+            in={{
+                source: $in.cursor.conversion,
+                list: $in.step.list_type,
+                operation: Element.Operation.Read,
+                active: true,
+                used: false,
+                value: $in.value,
+                name: []
+            }}
+        />
+
+        <Call
+            fn="../../expressions/read/finish_element"
+            in={{
+                frame: $in.cursor.frame,
+                writer: $in.cursor.writer,
+                element: $ctx.execute
+            }}
+        />
+
+        <Return
+            value={{
+                ...$in.cursor,
+                child: null,
+                target: null,
+                position: null,
+                index: $in.step.index,
+                state: $ctx.finish_element
+            }}
+        />
+    </If>
+
+    <If on={$in.step.representation == Read.Representation.BorrowList}>
+        <Call
+            fn="../../state/list/emit_borrowed"
+            in={{
+                lower: $in.cursor.frame,
+                writer: $in.cursor.writer,
+                type_id: $in.step.type_id,
+                value: $in.value
+            }}
+        />
+
+        <Return
+            value={{
+                ...$in.cursor,
+                child: null,
+                target: null,
+                position: null,
+                index: $in.step.index,
+                state: $ctx.emit_borrowed
+            }}
+        />
+    </If>
+
+    <If on={$in.step.representation == Read.Representation.Convert}>
+        <Call
+            module="../../expressions/read/convert_represented"
+            in={{
+                source: $in.cursor.conversion,
+                type_id: $in.step.type_id,
+                value: $in.value
+            }}
+        />
+
+        <Return
+            value={{
+                ...$in.cursor,
+                child: null,
+                target: null,
+                position: null,
+                index: $in.step.index,
+                state: $ctx.convert_represented
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$in.cursor,
+            child: null,
+            target: null,
+            position: null,
+            index: $in.step.index,
+            state: $in.value
+        }}
+    />
+</Module>

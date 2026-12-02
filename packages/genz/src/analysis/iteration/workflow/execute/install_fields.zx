@@ -1,29 +1,18 @@
 import type { Prepared } from "../../fields/prepare/model"
-import type { FieldRequest } from "./spans"
+import type { FieldPlan as Output } from "./spans"
 
-export type Input = {
-    state: FieldRequest,
-    plan: Prepared,
-    type_id: u32,
-    seed: u32
-}
+export type Input = [Prepared, u32, u32]
 
-export type Output = void
+export default function (in: Input): Output {
+    const [plan, type_id, seed] = in
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.loop_state.state = {
-        ...in.state,
-        fields_cache: null,
-        fields: {
-            states: in.plan.states,
-            symbols: in.plan.symbols,
-            borrowed: in.plan.borrowed,
-            capacity: in.plan.capacity,
-            type_id: in.type_id,
-            seed: in.seed,
-            layout: in.plan.layout.root
-        }
+    return {
+        states: plan.states,
+        symbols: plan.symbols,
+        borrowed: plan.borrowed,
+        capacity: plan.capacity,
+        type_id,
+        seed,
+        layout: plan.layout.root
     }
 }

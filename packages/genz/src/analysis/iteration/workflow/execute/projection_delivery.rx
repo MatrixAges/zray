@@ -1,0 +1,80 @@
+<Module>
+    <Type from="flow_model" as="Flow" />
+
+    <Args in={Flow.ProjectionDelivery} out={Flow.Outcome} />
+
+    <If on={$in.result.work != null}>
+        <Return
+            value={{
+                next: {
+                    child: {
+                        id: $in.result.work.id,
+                        layout: $in.result.work.layout
+                    },
+                    continuation: {
+                        projection: {
+                            destination: $in.destination,
+                            pending: $in.result.work
+                        }
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.result.applied != null}>
+        <If on={$in.destination.guard != null}>
+            <Call
+                module="guard_projected"
+                in={[
+                    $in.destination.guard,
+                    $in.result.applied
+                ]}
+            />
+
+            <Return value={$ctx.guard_projected} />
+        </If>
+
+        <If on={$in.destination.finish != null}>
+            <Call
+                module="../../result/finish/execute/finish_plan"
+                in={{
+                    ...$in.destination.finish.context,
+                    projection: $in.result.applied
+                }}
+            />
+
+            <Call
+                module="finish_ready"
+                in={[
+                    $in.destination.finish.assembly,
+                    $ctx.finish_plan
+                ]}
+            />
+
+            <Return value={$ctx.finish_ready} />
+        </If>
+
+        <If on={$in.destination.skipped != null}>
+            <Call
+                module="../../result/finish/execute/finish_plan"
+                in={{
+                    ...$in.destination.skipped.context,
+                    projection: $in.result.applied
+                }}
+            />
+
+            <Call
+                module="skipped_ready"
+                in={[
+                    $in.destination.skipped.finish,
+                    $ctx.finish_plan
+                ]}
+            />
+
+            <Return value={$ctx.skipped_ready} />
+        </If>
+    </If>
+
+    <Return value={{}} />
+</Module>

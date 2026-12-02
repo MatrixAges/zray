@@ -1,0 +1,16 @@
+import type { Catalog } from "../model"
+
+export type Input = {
+    catalog: Catalog,
+    cluster: u64
+}
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    const { catalog, cluster } = in
+
+    return catalog.components.clusters[cluster].map(
+        row => catalog.types.declarations[row].source
+    )[0]
+}

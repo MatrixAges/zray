@@ -2,7 +2,6 @@ import type {
     AstWriter,
     StateConversion,
     StateValueMode,
-    StatementSpan,
     StatementValue
 } from "ast_rows"
 import type { Expressions } from "core/expression_table/model"
@@ -13,19 +12,14 @@ import type {
     CallArgument,
     Lowering
 } from "lowering_host"
-import type { WithSpan } from "../../../ast/statements/published"
-import type { Output as Bound } from "../../aggregate/execute/publish_operand"
-import type {
-    Input as LayoutTuple
-} from "../../expressions/aggregate/execute/layout_tuple"
 import type {
     SequenceColumns
 } from "../../expressions/aggregate/execute/sequence_source"
+import type { Receipt, Request as Work } from "../../expressions/evaluate/requests"
 import type {
     Environment,
     Source as Reference
 } from "../../functions/requests/reference/model"
-import type { Input as BorrowSource } from "../../iteration/borrow/model"
 import type { Query } from "../../state/queries/model"
 import type { Input as StoreAdapter } from "../../store/adapter/execute"
 import type { Output as ValuePolicy } from "../../value/call/model"
@@ -41,14 +35,6 @@ export type Target = {
     value?: ValuePolicy.Pick("legacy", "legacy_deref", "result")
 }
 
-export type Tuple = LayoutTuple.Pick(
-    "expressions",
-    "types",
-    "active",
-    "selected",
-    "unboxed"
-)
-
 export type Input = {
     frame: Lowering,
     writer: AstWriter,
@@ -58,7 +44,7 @@ export type Input = {
     input_type: u32,
     output_type: u32,
     argument: CallArgument,
-    tuple?: Tuple,
+    tuple?: u32,
     adapt?: StateValueMode,
     clip: bool,
     store?: StoreAdapter,
@@ -152,7 +138,8 @@ export type Dispatch = Request.Omit(
     expressions: CallColumns,
     operation?: Operation,
     expression?: u32,
-    local?: Local
+    local?: Local,
+    resume?: Resume
 }
 
 export type Selection = Request.Pick("pointer") & {
@@ -200,39 +187,19 @@ export type Converted = Finish & {
     converted: StateConversion
 }
 
-export type IterationSource = {
-    frame: Lowering,
-    writer: AstWriter,
-    call_id: u32,
-    value_call: bool,
-    inline_lists: bool,
-    expressions: Expressions.Pick("payloads", "types", "call_arguments"),
-    borrow: BorrowSource.Pick("types", "layouts")
+export type Resume = {
+    plan: Input,
+    receipt: Receipt
 }
 
-export type Iteration = IterationSource.Omit("expressions") & {
-    operand: u32,
-    operand_type: u32,
-    result_type: u32
+export type Prepare = {
+    plan: Input,
+    local: bool,
+    receipt?: Receipt
 }
 
-export { ExpressionAccess } from "lowering_host"
-
-export type IterationResult = {
-    root: u32,
-    conversion_span?: StatementSpan
-}
-
-export type Conversion = {
-    request: Iteration,
-    value: u32,
-    argument: StatementSpan,
-    borrowed?: WithSpan
-}
-
-export type IterationSpans = Conversion.Pick("argument", "borrowed") & {
-    frame: Lowering,
-    writer: AstWriter,
-    invocation: Bound,
-    converted?: WithSpan
+export type Execution = {
+    invocation?: Invocation,
+    work?: Work,
+    plan?: Input
 }

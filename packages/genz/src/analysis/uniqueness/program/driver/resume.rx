@@ -1,0 +1,140 @@
+<Module>
+    <Type from="model" as="Driver" />
+    <Type from="effect" as="Effect" />
+
+    <Args in={Driver.Resume} out={Driver.ResultStep} />
+
+    <If
+        on={$in.progress.pending.request.step == Effect.Step.OpenRounds &&
+            $in.progress.pending.round != null}
+    >
+        <Call module="round" in={$in.progress.pending.round} />
+
+        <Return
+            value={{
+                pending: $ctx.round
+            }}
+        />
+    </If>
+
+    <If
+        on={$in.progress.pending.request.step == Effect.Step.BeginRound &&
+            $in.progress.pending.round != null &&
+            $in.progress.pending.first != null}
+    >
+        <Call
+            module="begin_visits"
+            in={{
+                round: $in.progress.pending.round,
+                first: $in.progress.pending.first,
+                reply: $in.progress.reply
+            }}
+        />
+
+        <Return
+            value={{
+                pending: $ctx.begin_visits
+            }}
+        />
+    </If>
+
+    <If
+        on={$in.progress.pending.request.step == Effect.Step.VisitBody &&
+            $in.progress.pending.visit != null}
+    >
+        <Call
+            module="continue_visit"
+            in={{
+                cursor: $in.progress.pending.visit,
+                reply: $in.progress.reply
+            }}
+        />
+
+        <Return
+            value={{
+                pending: $ctx.continue_visit
+            }}
+        />
+    </If>
+
+    <If
+        on={$in.progress.pending.request.step == Effect.Step.FinishRound &&
+            $in.progress.pending.visit != null}
+    >
+        <If on={$in.progress.pending.visit.kind == Effect.Kind.Plan}>
+            <Return
+                value={{
+                    commit: $in.source.recording
+                }}
+            />
+        </If>
+
+        <Call module="cycle" in={$in.progress.pending.visit} />
+
+        <Return
+            value={{
+                pending: $ctx.cycle
+            }}
+        />
+    </If>
+
+    <If
+        on={$in.progress.pending.request.step == Effect.Step.ScanReplay &&
+            $in.progress.pending.replay != null}
+    >
+        <Call
+            module="../../replay/shortcut/attempt_step"
+            in={{
+                cursor: $in.progress.pending.replay,
+                reply: $in.progress.reply
+            }}
+        />
+
+        <If on={$ctx.attempt_step != null}>
+            <Return
+                value={{
+                    pending: $ctx.attempt_step
+                }}
+            />
+        </If>
+
+        <Call
+            module="open_rounds"
+            in={$in.source.pick([
+                "graph",
+                "dispatch"
+            ])}
+        />
+
+        <Return
+            value={{
+                pending: $ctx.open_rounds
+            }}
+        />
+    </If>
+
+    <If
+        on={$in.progress.pending.request.step == Effect.Step.RecoverVisit &&
+            $in.progress.pending.replay != null}
+    >
+        <Call
+            module="../../replay/shortcut/attempt"
+            in={{
+                ...$in.progress.pending.replay,
+                recovered: $in.progress.reply.recovered
+            }}
+        />
+
+        <Return
+            value={{
+                pending: $ctx.attempt
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            commit: false
+        }}
+    />
+</Module>

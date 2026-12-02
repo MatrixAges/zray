@@ -3,22 +3,39 @@ import type { Source as Conversion } from "../../../state/conversion/prepare/mod
 import type { Input as Sequence, Output as Operands } from "./sequence_source"
 
 export { ExpressionKind } from "core/expression_table/kinds"
-export { lowerExpression } from "lowering_host"
 
 export { Result } from "../../../aggregate/sequence"
+export { default as staticCandidate } from "../../../static_list/candidate"
 
 export type Input = Sequence & {
     conversion: Conversion,
     element_storage: bool[]
 }
 
-export type Source = Operands & {
-    conversion: Conversion
-}
-
-export type Cursor = {
-    source: Source,
+export type Evaluation = {
+    source: Operands,
+    static_list: bool,
     index: u64,
     values: u32[],
     spans: StatementSpan[]
+}
+
+export type Cursor = Evaluation & {
+    conversion: Conversion
+}
+
+export type Operand = {
+    cursor: Evaluation,
+    value: u32
+}
+
+export type Progress = {
+    cursor: Cursor,
+    value: u32
+}
+
+export type Dispatch = {
+    progress?: Cursor,
+    expression?: u32,
+    child?: u32
 }

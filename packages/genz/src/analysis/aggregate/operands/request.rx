@@ -1,0 +1,25 @@
+<Module>
+    <Type from="evaluation" as="Operands" />
+
+    <Args in={Operands.Cursor} out={Operands.Exchange} />
+
+    <If on={$in.running}>
+        <Call fn="prepare_operand" in={$in} />
+
+        <Return
+            value={{
+                cursor: $in,
+                prepared: $ctx.prepare_operand
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            complete: $in.pick([
+                "bindings",
+                "prior"
+            ])
+        }}
+    />
+</Module>

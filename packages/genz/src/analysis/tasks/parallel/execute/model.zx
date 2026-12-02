@@ -1,15 +1,28 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
+import type { Plan as Capture } from "../../../capture/lower"
 import type {
     Buffer,
+    Cursor as UpdateCursor,
     Expressions as Updates
 } from "../../../collections/update/workflow"
+import type {
+    Cursor as SequenceCursor
+} from "../../../expressions/aggregate/execute/sequence_run_model"
+import type { Pending as Conditional } from "../../../expressions/evaluate/conditional"
+import type { Pending as Future } from "../../../expressions/evaluate/future_source"
+import type { RegularOutput } from "../../../expressions/evaluate/model"
 import type { Expressions } from "../../../expressions/evaluate/model"
+import type { Output as Operands } from "../../../expressions/evaluate/operator"
 import type { Input as RegularInput } from "../../../expressions/evaluate/regular"
+import type { Receipt, Request as Work } from "../../../expressions/evaluate/requests"
+import type { Cursor as ReadCursor } from "../../../expressions/read/progress"
 import type { Sequence } from "../../../node_headers/block/sequence/model"
 
-export { ExpressionKind } from "core/expression_table/kinds"
+export { ReadAction } from "../../../expressions/read/model"
+
 export { default as header } from "core/expression_table/header"
+export { ExpressionKind } from "core/expression_table/kinds"
 
 export type ParallelColumns = {
     payloads: u32[],
@@ -33,6 +46,7 @@ export type Evaluation = RegularInput.Omit(
     "expressions"
 ) & {
     expressions: Expressions & ParallelColumns & Updates,
+    resume?: EvaluationResume,
     update: Buffer.Pick(
         "first",
         "transfers",
@@ -63,4 +77,45 @@ export type StartedBranches = {
 export type Branch = Branches & StartedBranches & {
     row: u64,
     running: bool
+}
+
+export type Emission = {
+    source: Input,
+    branches: StartedBranches
+}
+
+export type Current = {
+    source: Input,
+    cursor: Branch
+}
+
+export type Pending = Current & {
+    name: u8[]
+}
+
+export type Resume = {
+    pending: Pending,
+    span: u64
+}
+
+export type Dispatch = RegularOutput & {
+    capture?: Capture,
+    work?: Work,
+    future?: Future,
+    conditional?: Conditional,
+    operands?: Operands,
+    sequence?: SequenceCursor,
+    update_progress?: UpdateCursor,
+    read_progress?: ReadCursor,
+    parallel?: Pending
+}
+
+export type OperatorInput = {
+    state: Operands,
+    value: u32
+}
+
+export type EvaluationResume = {
+    state: Dispatch,
+    receipt: Receipt
 }

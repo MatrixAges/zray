@@ -1,0 +1,27 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+export type Input = [u8[][], u8[][]]
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const [aliases, declarations] = in
+
+    const paragraph = bytes.fromText("\n\n")
+
+    const chunks = loop({
+        row: 0,
+        chunks: aliases
+    }, {
+        while: state => state.row < declarations.length,
+        next: state => {
+            state.chunks =
+                state.chunks.push(declarations[state.row])[0].push(paragraph)[0]
+            state.row += 1
+        },
+        return: state => state.chunks
+    })
+
+    return encoding.decodeUtf8(bytes.concatAll(chunks))
+}

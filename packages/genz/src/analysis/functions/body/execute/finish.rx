@@ -1,0 +1,66 @@
+<Module>
+    <Type from="model" as="Function" />
+    <Type from="phase" as="Phase" />
+
+    <Args in={Phase.Resume} out={Function.Output} />
+
+    <If on={$in.source.adapter != null}>
+        <Call
+            module="../../adapter/sections"
+            in={{
+                writer: $in.source.writer,
+                result: $in.source.adapter,
+                prelude: {
+                    span: $in.state.prelude,
+                    references: $in.reply.references
+                }
+            }}
+        />
+
+        <Call
+            module="signature"
+            in={{
+                source: $in.source,
+                errors: $in.state.errors
+            }}
+        />
+
+        <Call
+            fn="join"
+            in={{
+                writer: $in.source.writer,
+                spans: $ctx.sections
+            }}
+        />
+
+        <Call
+            fn="function_result"
+            in={[
+                $ctx.signature,
+                $ctx.join
+            ]}
+        />
+
+        <Return value={$ctx.function_result} />
+    </If>
+
+    <Call module="sections" in={$in} />
+
+    <Call
+        module="signature"
+        in={{
+            source: $in.source,
+            errors: $in.state.errors
+        }}
+    />
+
+    <Call
+        fn="function_result"
+        in={[
+            $ctx.signature,
+            $ctx.sections
+        ]}
+    />
+
+    <Return value={$ctx.function_result} />
+</Module>

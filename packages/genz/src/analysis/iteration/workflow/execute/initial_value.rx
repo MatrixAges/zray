@@ -1,185 +1,96 @@
 <Module>
-    <Type from="spans" as="Statements" />
+    <Type from="flow_model" as="Flow" />
     <Type from="model" as="Loop" />
     <Type from="../../initial/model" as="Initial" />
 
-    <Args in={Loop.InitialInput} out={Loop.InitialValue} />
+    <Args in={[Loop.Body, u32]} out={Flow.Outcome} />
 
-    <Store from="state" as="loop_state" />
-
-    <If on={$in.initial_plan.evaluation == Initial.Evaluation.Deep}>
-        <Call
-            fn="set_initial_scope"
-            in={true}
-            setter={[$store.loop_state.initial_scope]}
-        />
-    </If>
-
-    <Call
-        fn="initial_operand"
-        in={{
-            frame: $in.frame,
-            initial: $in.initial,
-            evaluation: $in.initial_plan.evaluation
-        }}
-    />
-
-    <If on={$in.initial_plan.evaluation == Initial.Evaluation.Deep}>
-        <Call
-            fn="set_initial_scope"
-            in={false}
-            setter={[$store.loop_state.initial_scope]}
-        />
-    </If>
-
-    <If on={!$in.initial_plan.local}>
+    <If on={!$in[0].initial_plan.local}>
         <Call
             fn="initial_result"
             in={[
-                $in.name,
-                $ctx.initial_operand,
+                $in[0].name,
+                $in[1],
                 null
             ]}
         />
 
-        <Return value={$ctx.initial_result} />
+        <Return
+            value={{
+                next: {
+                    activate: $in[0].initial_plan.state_scope,
+                    continuation: {
+                        parameters: {
+                            body: $in[0],
+                            initial: $ctx.initial_result
+                        }
+                    }
+                }
+            }}
+        />
     </If>
 
     <Call
         module="../../../aggregate/binding/operand"
         in={{
-            ...$in.pick([
+            ...$in[0].pick([
                 "frame",
                 "writer"
             ]),
-            value: $ctx.initial_operand
+            value: $in[1]
         }}
     />
 
     <Call
-        fn="record_spans"
-        in={{
-            state: $store.loop_state.state,
-            target: Statements.Target.Body,
-            spans: [$ctx.operand.span]
-        }}
-        setter={[$store.loop_state.state]}
+        fn="../../../../ast/rows/publish"
+        in={[
+            $in[0].writer,
+            {
+                iteration_spans: {
+                    parts: [$ctx.operand.span],
+                    last: 0
+                }
+            }
+        ]}
     />
 
-    <If on={$in.initial_plan.guard == Initial.Guard.None}>
+    <If on={$in[0].initial_plan.guard == Initial.Guard.None}>
         <Call
             fn="initial_result"
             in={[
-                $in.name,
+                $in[0].name,
                 $ctx.operand.root,
                 null
             ]}
         />
 
-        <Return value={$ctx.initial_result} />
-    </If>
-
-    <Call module="snapshot" in={Statements.Target.Body} />
-
-    <Call
-        fn="index.collectAstSpans"
-        in={[
-            $in.writer,
-            [],
-            [],
-            $ctx.snapshot.parts,
-            $ctx.snapshot.last,
-            false,
-            false
-        ]}
-    />
-
-    <Call
-        fn="set_guard_scope"
-        in={$ctx.operand.name}
-        setter={[$store.loop_state.initial_scope]}
-    />
-
-    <Call
-        fn="index.lowerExpression"
-        in={[
-            $in.frame,
-            $in.condition,
-            false,
-            null,
-            null,
-            null
-        ]}
-    />
-
-    <If on={$in.consumer != null}>
-        <Call
-            fn="projection_resources"
-            in={$in.pick([
-                "frame",
-                "writer",
-                "conversion",
-                "expressions",
-                "ownership_facts",
-                "state_active",
-                "initial_plan",
-                "result_queries",
-                "result_element_storage"
-            ])}
-        />
-
-        <Call
-            module="project"
-            in={{
-                resources: $ctx.projection_resources,
-                consumer: $in.consumer,
-                state: $ctx.operand.root,
-                buffered: false
+        <Return
+            value={{
+                next: {
+                    activate: $in[0].initial_plan.state_scope,
+                    continuation: {
+                        parameters: {
+                            body: $in[0],
+                            initial: $ctx.initial_result
+                        }
+                    }
+                }
             }}
         />
-
-        <Call
-            fn="set_guard_scope"
-            in={null}
-            setter={[$store.loop_state.initial_scope]}
-        />
-
-        <Call
-            fn="initial_result"
-            in={[
-                $in.name,
-                $ctx.operand.root,
-                [
-                    $ctx.collectAstSpans,
-                    $ctx.lowerExpression,
-                    $ctx.project
-                ]
-            ]}
-        />
-
-        <Return value={$ctx.initial_result} />
     </If>
 
-    <Call fn="../../../collections/workflow/emit_unit" in={$in.writer} />
-
-    <Call
-        fn="set_guard_scope"
-        in={null}
-        setter={[$store.loop_state.initial_scope]}
+    <Return
+        value={{
+            next: {
+                drain: true,
+                continuation: {
+                    guard_start: {
+                        body: $in[0],
+                        root: $ctx.operand.root,
+                        name: $ctx.operand.name
+                    }
+                }
+            }
+        }}
     />
-
-    <Call
-        fn="initial_result"
-        in={[
-            $in.name,
-            $ctx.operand.root,
-            [
-                $ctx.collectAstSpans,
-                $ctx.lowerExpression,
-                $ctx.emit_unit
-            ]
-        ]}
-    />
-
-    <Return value={$ctx.initial_result} />
 </Module>

@@ -1,0 +1,95 @@
+<Module>
+    <Type from="model" as="Flow" />
+
+    <Args in={Flow.CompleteTransfer} out={Flow.TransferCursor} />
+
+    <If on={$in.result.work != null}>
+        <Return
+            value={{
+                ...$in.cursor,
+                pending: $in.result.work
+            }}
+        />
+    </If>
+
+    <Call fn="../../../expressions/require_row" in={$in.result.value} />
+    <Call fn="transfer_operand" in={$in.cursor} />
+
+    <If on={$ctx.transfer_operand.cached != null}>
+        <Call
+            fn="../../../../ast/rows/publish"
+            in={[
+                $in.cursor.writer,
+                {
+                    expression_binding: {
+                        id: $ctx.transfer_operand.id,
+                        value: $ctx.transfer_operand.cached
+                    }
+                }
+            ]}
+        />
+
+        <Call
+            fn="advance_transfer"
+            in={[
+                {
+                    ...$in.cursor,
+                    pending: null
+                },
+                null
+            ]}
+        />
+
+        <Return value={$ctx.advance_transfer} />
+    </If>
+
+    <Call
+        fn="transfer_request"
+        in={[
+            $in.cursor,
+            $ctx.transfer_operand.id,
+            $ctx.require_row
+        ]}
+    />
+
+    <Call module="../../transfer/execute" />
+
+    <Call
+        fn="../../transfer/history/append"
+        in={{
+            state: $in.cursor.history,
+            record: $ctx.execute.record
+        }}
+    />
+
+    <Call
+        fn="../../../../ast/rows/publish"
+        in={[
+            $in.cursor.writer,
+            {
+                expression_binding: {
+                    id: $ctx.transfer_operand.id,
+                    value: $ctx.execute.root
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="advance_transfer"
+        in={[
+            {
+                ...$in.cursor,
+                pending: null
+            },
+            $ctx.execute.cached
+        ]}
+    />
+
+    <Return
+        value={{
+            ...$ctx.advance_transfer,
+            history: $ctx.append
+        }}
+    />
+</Module>

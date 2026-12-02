@@ -1,0 +1,19 @@
+import type { Outcome as Input } from "../../sorting/execute/model"
+import type { Outcome as Output } from "./run_model"
+
+export default function (in: Input): Output {
+    const work = in.child
+
+    if (work != null) {
+        return {
+            work: {
+                child: work,
+                sort: in.progress
+            }
+        }
+    }
+
+    return {
+        root: in.root
+    }
+}

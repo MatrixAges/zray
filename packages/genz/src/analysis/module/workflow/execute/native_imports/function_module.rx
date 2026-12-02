@@ -3,8 +3,6 @@
 
     <Args in={Import.Source} out={u8[][]} />
 
-    <Store from="../emission" as="emission" />
-
     <Call fn="../../../../../ast/rows/origin" in={$in.writer} />
 
     <Call
@@ -31,12 +29,16 @@
     />
 
     <Call
-        fn="../publish_declarations"
-        in={{
-            rows: $ctx.function_import.rows.declarations,
-            borrow_text: true
-        }}
-        setter={[$store.emission.operation]}
+        fn="../../../../../ast/rows/publish"
+        in={[
+            $in.writer,
+            {
+                module_declarations: {
+                    rows: $ctx.function_import.rows.declarations,
+                    borrow_text: true
+                }
+            }
+        ]}
     />
 
     <Return value={$ctx.function_import.aliases} />

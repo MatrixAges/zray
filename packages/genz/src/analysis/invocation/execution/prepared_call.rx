@@ -1,0 +1,52 @@
+<Module>
+    <Type from="model" as="Call" />
+    <Type from="../../value/call/argument/borrow/model" as="Borrow" />
+
+    <Args in={[Call.Input, Borrow.BorrowedOperand?, u32?, bool]} out={Call.Execution} />
+
+    <Call
+        fn="adapt_argument"
+        in={[
+            $in[0],
+            $in[1],
+            $in[2]
+        ]}
+    />
+
+    <Call module="prepare_store" in={$in[0].store} />
+
+    <Call
+        module="emit"
+        in={{
+            ...$in[0].pick([
+                "frame",
+                "writer",
+                "target",
+                "output_type",
+                "convert",
+                "finish",
+                "unwrap_empty"
+            ]),
+            argument: $ctx.adapt_argument,
+            store: $ctx.prepare_store == null ? null : $ctx.prepare_store.expression,
+            uses_context:
+                $ctx.prepare_store != null && $ctx.prepare_store.uses_context
+        }}
+    />
+
+    <If on={$in[3]}>
+        <Call fn="compact_borrowed" in={$ctx.emit} />
+
+        <Return
+            value={{
+                invocation: $ctx.compact_borrowed
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            invocation: $ctx.emit
+        }}
+    />
+</Module>

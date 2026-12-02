@@ -2,40 +2,23 @@
     <Type from="model" as="Function" />
     <Type from="phase" as="Phase" />
 
-    <Args in={Function.Input} out={Function.Block} />
-
-    <Store from="body" as="body" />
-
-    <Call
-        fn="submit"
-        in={[
-            Phase.Command.Statements,
-            null,
-            null
-        ]}
-        setter={[$store.body.phase]}
-    />
-
-    <Call fn="index.statements" in={$store.body.phase} />
-
-    <Call module="../../precondition/execute/walk" in={$in.contracts} />
-    <Call module="prelude" in={$in} />
+    <Args in={Phase.Resume} out={Function.Block} />
 
     <Call
         fn="index.collectReferenceSpans"
         in={[
-            $in.writer,
+            $in.source.writer,
             [],
             [],
-            $ctx.prelude.references,
+            $in.reply.references,
             0,
             false,
             false
         ]}
     />
 
-    <If on={$in.store_count != 0}>
-        <Call fn="transaction_sections" in={$in} />
+    <If on={$in.source.store_count != 0}>
+        <Call fn="transaction_sections" in={$in.source} />
 
         <Call
             module="../../../store/transaction/initialize"
@@ -50,13 +33,13 @@
         <Call
             fn="join"
             in={{
-                writer: $in.writer,
+                writer: $in.source.writer,
                 spans: [
-                    $ctx.prelude.span,
+                    $in.state.prelude,
                     $ctx.initialize,
                     $ctx.collectReferenceSpans,
-                    $ctx.walk,
-                    $ctx.statements.span,
+                    $in.state.guards,
+                    $in.state.statements,
                     $ctx.fallthrough
                 ]
             }}
@@ -68,12 +51,12 @@
             <Call
                 fn="join"
                 in={{
-                    writer: $in.writer,
+                    writer: $in.source.writer,
                     spans: [
-                        $ctx.prelude.span,
+                        $in.state.prelude,
                         $ctx.collectReferenceSpans,
-                        $ctx.walk,
-                        $ctx.statements.span
+                        $in.state.guards,
+                        $in.state.statements
                     ]
                 }}
             />

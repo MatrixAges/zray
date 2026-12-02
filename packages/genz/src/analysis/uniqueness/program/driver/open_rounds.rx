@@ -1,0 +1,21 @@
+<Module>
+    <Type from="model" as="Driver" />
+    <Type from="effect" as="Effect" />
+
+    <Args in={Driver.Opening} out={Driver.Pending} />
+
+    <Call module="../open" in={$in} />
+
+    <Return
+        value={{
+            request: {
+                step: Effect.Step.OpenRounds
+            },
+            round: {
+                kind: Effect.Kind.Settle,
+                exhausted: false,
+                source: $ctx.open
+            }
+        }}
+    />
+</Module>

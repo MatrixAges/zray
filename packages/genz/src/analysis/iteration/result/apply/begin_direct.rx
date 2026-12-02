@@ -1,0 +1,17 @@
+<Module>
+    <Type from="model" as="Application" />
+
+    <Args in={Application.Project} out={Application.Dispatch} />
+
+    <Call module="project" in={$in} />
+
+    <Call
+        fn="direct_result"
+        in={[
+            $in[0],
+            $ctx.project
+        ]}
+    />
+
+    <Return value={$ctx.direct_result} />
+</Module>

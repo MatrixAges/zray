@@ -1,0 +1,44 @@
+<Module>
+    <Type from="iteration" as="Iteration" />
+    <Type from="step_model" as="Step" />
+
+    <Args in={Iteration.Cursor} out={Step.Outcome} />
+
+    <Loop on={$in.remaining != 0 && $in.binding == null}>
+        <Call module="iteration_binding" in={$in} />
+    </Loop>
+
+    <If on={$ctx.iteration_binding.binding != null}>
+        <Return
+            value={{
+                iteration: $ctx.iteration_binding,
+                work: {
+                    expression: {
+                        id: $ctx.iteration_binding.binding.value,
+                        layout: false
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Call fn="workflow.readAstOrigin" in={$in.source.writer} />
+
+    <Call
+        fn="iteration_input"
+        in={[
+            $in.source,
+            $ctx.iteration_binding.bindings,
+            $ctx.readAstOrigin,
+            $in.result
+        ]}
+    />
+
+    <Call module="../../iteration/scope/build" />
+
+    <Return
+        value={{
+            expression: $ctx.build
+        }}
+    />
+</Module>

@@ -2,10 +2,9 @@ import {
     convertStateValue,
     StateValueMode
 } from "ast_rows"
-import { ExpressionAccess } from "lowering_host"
-import host from "lowering_host"
 
 import projectStateOwnership from "../../../ast/rows/project_ownership"
+import requireRow from "../../expressions/require_row"
 import transactionMode from "../../store/transaction/policy"
 import resultPublish from "./result_publish"
 
@@ -14,13 +13,14 @@ import type { Body, Input as Emit } from "./model"
 
 export type Input = Emit.Pick("context") & {
     source?: u32,
-    fused?: u32
+    value?: u32,
+    fused: bool
 }
 
 export type Output = Body
 
 export default function (in: Input): Output {
-    const { context, source, fused } = in
+    const { context, source, value, fused } = in
 
     const transaction = transactionMode([
         context.store_mode,
@@ -40,18 +40,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const lowered: u32 = fused ?? match {
-        context.value_output =>
-            host.lowerExpression(
-                context.frame,
-                source,
-                false,
-                null,
-                ExpressionAccess.Value,
-                null
-            ),
-        _ => host.lowerExpression(context.frame, source, false, null, null, null)
-    }
+    const lowered = requireRow(value)
 
     const owned: ConvertedValue = match {
         context.state_active =>
@@ -101,6 +90,6 @@ export default function (in: Input): Output {
             transaction,
             value: output.root
         }),
-        consumed_previous: fused != null
+        consumed_previous: fused
     }
 }

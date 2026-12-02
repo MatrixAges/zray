@@ -1,9 +1,7 @@
 <Module>
     <Type from="model" as="Collection" />
 
-    <Args in={Collection.BoundOperand} out={u32} />
-
-    <Store from="work" as="work" />
+    <Args in={Collection.BoundOperand & Collection.Spans} out={u32} />
 
     <Call
         fn="../../statements/rows.collectAstSpans"
@@ -11,8 +9,8 @@
             $in.writer,
             [],
             [],
-            $store.work.pending.parts,
-            $store.work.pending.last,
+            $in.spans.parts,
+            $in.spans.last,
             true,
             false
         ]}

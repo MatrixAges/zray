@@ -1,0 +1,24 @@
+<Module>
+    <Type from="model" as="Parallel" />
+
+    <Args in={Parallel.Resume} out={Parallel.Dispatch} />
+
+    <Call
+        fn="record_branch"
+        in={[
+            $in.pending.cursor,
+            $in.pending.name,
+            $in.span
+        ]}
+    />
+
+    <Call
+        module="branch"
+        in={{
+            source: $in.pending.source,
+            cursor: $ctx.record_branch
+        }}
+    />
+
+    <Return value={$ctx.branch} />
+</Module>

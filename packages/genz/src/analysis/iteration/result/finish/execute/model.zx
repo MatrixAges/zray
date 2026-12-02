@@ -1,10 +1,13 @@
 import type { AstWriter, StateConversion } from "ast_rows"
+import type { State as Cache } from "core/integer/map/model"
 import type { LoopConsumer, Lowering } from "lowering_host"
 import type { Guard } from "../../../../aggregate/binding/model"
+import type { State as History } from "../../../transfer/history/model"
 import type { Conversion } from "../../../workflow/execute/model"
-import type { Target } from "../../../workflow/execute/spans"
-import type { Resources } from "../../apply/model"
-import type { Completion, Input as Facts } from "../model"
+import type { Source as Projection } from "../../../workflow/execute/project_input"
+import type { Snapshot, Target } from "../../../workflow/execute/spans"
+import type { Applied, Resources } from "../../apply/model"
+import type { Completion, Input as Facts, Output as Plan } from "../model"
 
 export type Input = {
     result: Resources,
@@ -14,6 +17,7 @@ export type Input = {
     conversion: Conversion,
     state_active: bool,
     target: Target,
+    cached: Cache,
     changed_name: u8[],
     type_id: u32,
     state: u32,
@@ -21,7 +25,8 @@ export type Input = {
     renewals: u64,
     declarations: u64,
     frame_span: u64,
-    facts: Facts
+    facts: Facts,
+    history: History
 }
 
 export type Value = {
@@ -30,3 +35,22 @@ export type Value = {
 }
 
 export type Complete = [Input, Completion, StateConversion]
+
+export type Ready = {
+    request: Input,
+    value: Value,
+    spans: Snapshot,
+    history: History
+}
+
+export type Context = {
+    source: Input,
+    plan: Plan,
+    projection?: Applied
+}
+
+export type Dispatch = {
+    ready?: Ready,
+    pending?: Context,
+    projection?: Projection
+}

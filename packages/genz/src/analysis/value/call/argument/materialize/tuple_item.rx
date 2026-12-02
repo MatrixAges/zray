@@ -2,21 +2,16 @@
     <Type from="model" as="Argument" />
     <Type from="../borrow/model" as="Borrow" />
 
-    <Args in={Argument.TupleCursor} out={Argument.TupleCursor} />
-
-    <Call
-        module="../borrow/materialize"
-        in={{
-            mode: Borrow.Mode.Auto,
-            id: $in.source.items[$in.index]
-        }}
+    <Args
+        in={[Argument.TupleCursor, Borrow.BorrowedOperand]}
+        out={Argument.TupleCursor}
     />
 
     <Call
         fn="append_tuple_item"
         in={[
-            $in,
-            $ctx.materialize
+            $in[0],
+            $in[1]
         ]}
     />
 

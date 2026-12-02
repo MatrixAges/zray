@@ -4,8 +4,6 @@
 
     <Args in={Emission.Execute} out={Emission.Published} />
 
-    <Store from="../../../functions/requests/pending" as="pending" />
-
     <Call
         module="build"
         in={$in.pick([
@@ -29,7 +27,16 @@
                 id: $in.target.id,
                 variant: $in.target.variant
             }}
-            setter={[$store.pending.request]}
+        />
+
+        <Call
+            fn="../../../functions/requests/enqueue.publishAstRows"
+            in={[
+                $in.writer,
+                {
+                    function_request: $ctx.enqueue
+                }
+            ]}
         />
     </If>
 

@@ -1,0 +1,35 @@
+<Module>
+    <Type from="model" as="Application" />
+
+    <Args in={Application.ReadCursor} out={Application.Dispatch} />
+
+    <Loop on={$in.running && $in.pending == null}>
+        <Call module="read_row" in={$in} />
+    </Loop>
+
+    <If on={$ctx.read_row.pending != null}>
+        <Return
+            value={{
+                work: {
+                    id: $ctx.read_row.pending.child,
+                    layout: false,
+                    reads: $ctx.read_row,
+                    progress: $ctx.read_row.pending.progress
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            work: {
+                id: $in.consumer.result,
+                layout: $in.consumer.layout,
+                final: {
+                    writer: $in.writer,
+                    history: $in.history
+                }
+            }
+        }}
+    />
+</Module>

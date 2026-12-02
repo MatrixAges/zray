@@ -1,13 +1,110 @@
 <Module>
     <Type from="model" as="Parallel" />
+    <Type from="../../../tasks/rows" as="AST" />
 
-    <Args in={Parallel.Invocations} out={Parallel.Records} />
+    <Args in={Parallel.Active} out={Parallel.Outcome} />
 
-    <Call fn="open_branches" in={$in} />
+    <If on={$in.cursor.running}>
+        <Call fn="../../../tasks/rows.readAstOrigin" in={$in.source.writer} />
 
-    <Loop on={$in.running}>
-        <Call module="branch" />
-    </Loop>
+        <Call
+            fn="lead_names"
+            in={[
+                $in.source.writer,
+                $ctx.readAstOrigin.serial
+            ]}
+        />
 
-    <Return value={$ctx.branch.records} />
+        <Return
+            value={{
+                pending: {
+                    active: $in,
+                    lead: $ctx.lead_names
+                },
+                child: {
+                    id: $in.source.arguments[$in.cursor.index],
+                    layout: false
+                }
+            }}
+        />
+    </If>
+
+    <Call fn="../../../tasks/rows.readAstOrigin" in={$in.source.writer} />
+
+    <Call
+        module="../build"
+        in={{
+            ...$in.source.pick([
+                "used",
+                "names"
+            ]),
+            shared: $in.shared,
+            records: $in.cursor.records,
+            bases: $ctx.readAstOrigin
+        }}
+    />
+
+    <Call fn="../../../tasks/rows.requireAllocation" in={$ctx.build.valid} />
+
+    <Call
+        fn="../../../tasks/rows.appendExpressionRows"
+        in={[
+            $in.source.writer,
+            {
+                expression: {
+                    source: $ctx.build.expressions,
+                    forms: $ctx.build.forms,
+                    ownership: AST.AstPayloadOwnership.BorrowingText
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="../../../tasks/rows.appendAstFields"
+        in={[
+            $in.source.writer,
+            {
+                field: {
+                    source: $ctx.build.fields,
+                    borrow_text: true
+                }
+            }
+        ]}
+    />
+
+    <Call fn="../../../tasks/rows.astStatementCount" in={$in.source.writer} />
+
+    <Call
+        fn="../../../tasks/rows.appendStatementRows"
+        in={[
+            $in.source.writer,
+            {
+                statement: {
+                    source: $ctx.build.statements,
+                    variables: $ctx.build.variables,
+                    ownership: AST.AstPayloadOwnership.Borrowed,
+                    scopes: {
+                        starts: $ctx.build.extra.scope_start,
+                        counts: $ctx.build.extra.scope_len
+                    }
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="outer_span"
+        in={[
+            $ctx.astStatementCount,
+            $ctx.build.statements.tags.length,
+            $ctx.build.inner_count
+        ]}
+    />
+
+    <Return
+        value={{
+            span: $ctx.outer_span
+        }}
+    />
 </Module>

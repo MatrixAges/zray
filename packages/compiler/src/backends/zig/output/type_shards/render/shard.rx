@@ -1,0 +1,39 @@
+<Module>
+    <Type from="../model" as="Shards" />
+
+    <Args in={Shards.Shards} out={Shards.Shards} />
+
+    <Call
+        fn="shard_aliases"
+        in={{
+            catalog: $in.catalog,
+            cluster: $in.row
+        }}
+    />
+
+    <Call
+        fn="shard_source"
+        in={{
+            catalog: $in.catalog,
+            cluster: $in.row
+        }}
+    />
+
+    <Call
+        module="file"
+        in={{
+            aliases: $ctx.shard_aliases,
+            declarations: $ctx.shard_source
+        }}
+    />
+
+    <Call
+        fn="record_shard"
+        in={[
+            $in,
+            $ctx.file
+        ]}
+    />
+
+    <Return value={$ctx.record_shard} />
+</Module>

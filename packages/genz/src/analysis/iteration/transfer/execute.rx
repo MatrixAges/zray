@@ -1,10 +1,7 @@
 <Module>
     <Type from="execute_model" as="Transfer" />
-    <Type from="../workflow/execute/spans" as="Statements" />
 
     <Args in={Transfer.Execute} out={Transfer.Published} />
-
-    <Store from="../workflow/execute/state" as="loop_state" />
 
     <Call fn="resolve" in={$in} />
     <Call fn="../../../ast/rows/origin" in={$in.writer} />
@@ -29,13 +26,16 @@
     />
 
     <Call
-        fn="../workflow/execute/record_spans"
-        in={{
-            state: $store.loop_state.state,
-            target: Statements.Target.Body,
-            spans: [$ctx.publish_ast.span]
-        }}
-        setter={[$store.loop_state.state]}
+        fn="../../../ast/rows/publish"
+        in={[
+            $in.writer,
+            {
+                iteration_spans: {
+                    parts: [$ctx.publish_ast.span],
+                    last: 0
+                }
+            }
+        ]}
     />
 
     <Return value={$ctx.publish_ast} />

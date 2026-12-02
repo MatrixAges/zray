@@ -8,8 +8,8 @@ const reuse = @import("../scope/reuse.zig");
 const scope = @import("../functions/scope.zig");
 const entry = @import("generated_execute_task_worker");
 
-fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!std.meta.Child(entry.Output) {
-    const Input = std.meta.Child(entry.Input);
+fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!std.meta.Child(Completed(entry)) {
+    const Input = Source(entry);
     var scratch: std.heap.ArenaAllocator = .init(self.workspace);
     var buffer: [std.heap.page_size_min]u8 = undefined;
     var memory: std.heap.BufferFirstAllocator = .init(&buffer, scratch.allocator());
@@ -24,7 +24,6 @@ fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!std.meta.Child(
     const writer = ast_writer.bind();
 
     const input: Input = .{
-        .worker = @ptrCast(&worker),
         .lower = @ptrCast(self),
         .writer = @ptrCast(&writer),
         .auxiliary_base = self.task_declarations.count(),
@@ -36,65 +35,85 @@ fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!std.meta.Child(
     };
 
     // Capture IDs borrow the parent program. The result descriptor lives in scratch.
-    return (try execute(entry, self, &worker, memory.allocator(), &input)).*;
+    return (try execute(entry, self, &worker, memory.allocator(), .{ .source = &input, .names = worker.names })).*;
 }
 
-fn Store(comptime fragment: type, comptime name: []const u8) type {
-    return std.meta.Child(@FieldType(fragment.zx_pending, name));
+fn Open(comptime fragment: type) type {
+    return std.meta.Child(@FieldType(std.meta.Child(fragment.Input), "open"));
 }
 
-fn execute(comptime fragment: type, parent: *Lower, worker: *Lower, allocator: std.mem.Allocator, input: fragment.Input) Lower.Error!fragment.Output {
-    const Snapshot = Store(fragment, "store_0");
-    const Binding = Store(fragment, "store_1");
-    var bindings: Binding = &std.mem.zeroes(std.meta.Child(Binding));
-    var state: std.meta.Child(Snapshot) = undefined;
+fn Source(comptime fragment: type) type {
+    return std.meta.Child(@FieldType(Open(fragment), "source"));
+}
 
-    snapshot(@TypeOf(state), worker, &state);
+fn Completed(comptime fragment: type) type {
+    return std.meta.Child(@FieldType(std.meta.Child(fragment.Output), "completed"));
+}
 
-    var observed: Snapshot = &state;
-    var host: Publisher(Binding, Snapshot) = .{ .parent = parent, .worker = worker, .store_0 = &observed, .store_1 = &bindings, .state = &state };
+fn step(comptime fragment: type, allocator: std.mem.Allocator, input: fragment.Input) Lower.Error!fragment.Output {
+    return fragment.executeIn(allocator, input) catch |err| return rows.failure(err);
+}
+
+fn buildRequest(comptime fragment: type, fields: anytype) std.meta.Child(fragment.Input) {
+    const Req = std.meta.Child(fragment.Input);
+    const info = @typeInfo(Req).@"struct";
+    var req: Req = undefined;
+
+    inline for (info.field_names) |name| {
+        if (@hasField(@TypeOf(fields), name)) {
+            @field(req, name) = @field(fields, name);
+        } else {
+            @field(req, name) = null;
+        }
+    }
+
+    return req;
+}
+
+fn execute(comptime fragment: type, parent: *Lower, worker: *Lower, allocator: std.mem.Allocator, input: Open(fragment)) Lower.Error!Completed(fragment) {
+    const open_req = buildRequest(fragment, .{ .open = &input });
+    const prepared = (try step(fragment, allocator, &open_req)).prepared.?;
+    const bindings = prepared.bindings;
 
     defer reuse.applyNames(parent, bindings.restore);
 
-    return fragment.executeIn(allocator, input, &host) catch |err| return rows.failure(err);
-}
+    if (comptime @hasField(std.meta.Child(@TypeOf(bindings)), "keys")) {
+        worker.state_symbols.state = .{
+            .count = bindings.count,
+            .keys = .{ .items = bindings.keys, .storage = .plain },
+            .buckets = .{ .items = bindings.buckets, .storage = .plain },
+        };
+    }
 
-fn Publisher(comptime Binding: type, comptime Snapshot: type) type {
-    return struct {
-        parent: *Lower,
-        worker: *Lower,
-        store_0: *Snapshot,
-        store_1: *Binding,
-        state: *std.meta.Child(Snapshot),
-        pub fn commit(self: *@This(), pending: anytype) Lower.Error!void {
-            if (pending.store_1) |next| {
-                if (comptime @hasField(std.meta.Child(Binding), "keys")) {
-                    self.worker.state_symbols.state = .{
-                        .count = next.count,
-                        .keys = .{ .items = next.keys, .storage = .plain },
-                        .buckets = .{ .items = next.buckets, .storage = .plain },
-                    };
-                }
+    for (bindings.symbols, bindings.names) |symbol, name| parent.names[symbol] = name;
 
-                for (next.symbols, next.names) |symbol, name| self.parent.names[@intCast(symbol)] = name;
+    const value = @backingInt(try worker.expr(@fromBackingInt(prepared.source.body_expr)));
 
-                self.store_1.* = next;
-            }
+    const lowered = if (comptime fragment == entry)
+        value
 
-            if (pending.store_0 != null) snapshot(std.meta.Child(Snapshot), self.worker, self.state);
-        }
+    else
+        (try step(fragment, allocator, &buildRequest(fragment, .{ .open = &input, .prepared = prepared, .value = value }))).lowered.?;
+
+    const Body = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(fragment.Input), "body")).optional.child);
+
+    const body: Body = .{
+        .prepared = prepared,
+        .lowered = lowered,
+        .state = &.{
+            .uses_allocator = worker.uses_allocator,
+            .uses_io = worker.uses_io,
+            .uses_process = worker.uses_process,
+            .used = worker.used,
+            .names = worker.names,
+            .references = worker.reference_storage.items,
+        },
     };
-}
 
-fn snapshot(comptime SnapshotType: type, worker: *const Lower, body: *SnapshotType) void {
-    body.* = .{
-        .uses_allocator = worker.uses_allocator,
-        .uses_io = worker.uses_io,
-        .uses_process = worker.uses_process,
-        .used = worker.used,
-        .names = worker.names,
-        .references = worker.reference_storage.items,
-    };
+    const body_req = buildRequest(fragment, .{ .open = &input, .body = &body });
+    const finished = try step(fragment, allocator, &body_req);
+
+    return finished.completed.?;
 }
 
 pub const Comparator = struct { declaration: u32, io: bool, process: bool };
@@ -111,7 +130,7 @@ pub fn lowerComparator(self: *Lower, id: u32, child: u32, errors: ?[]const []con
 
     defer scratch.deinit();
 
-    const Input = std.meta.Child(fragment.Input);
+    const Input = Source(fragment);
     const Facts = std.meta.Child(@FieldType(Input, "facts"));
 
     const facts: Facts = .{
@@ -131,7 +150,6 @@ pub fn lowerComparator(self: *Lower, id: u32, child: u32, errors: ?[]const []con
     const input: Input = .{
         .writer = @ptrCast(&writer),
         .lower = @ptrCast(self),
-        .worker = @ptrCast(&worker),
         .worker_writer = @ptrCast(&worker_ast),
         .conversion = zx.columns.pointer(@FieldType(Input, "conversion"), &conversion),
         .transform = id,
@@ -142,77 +160,13 @@ pub fn lowerComparator(self: *Lower, id: u32, child: u32, errors: ?[]const []con
         .errors = errors,
     };
 
-    const declaration = try execute(fragment, self, &worker, memory.allocator(), &input);
+    const declaration = try execute(fragment, self, &worker, memory.allocator(), .{
+        .source = &input,
+        .names = worker.names,
+        .used = worker.used,
+    });
 
     return .{ .declaration = declaration, .io = worker.uses_io, .process = worker.uses_process };
-}
-
-pub fn launchIn(comptime workflow: type, lowering: *Lower, allocator: std.mem.Allocator, input: workflow.Input) Lower.Error!workflow.Output {
-    const Slot = Store(workflow, "store_0");
-    const has_spans = @hasField(workflow.zx_pending, "store_1");
-    const Spans = if (has_spans) Store(workflow, "store_1") else void;
-
-    const Host = struct {
-        lowering: *Lower,
-        launch: Launch(Slot) = .{},
-        store_0: *Slot,
-        store_1: *Spans,
-        pub fn commit(self: *@This(), pending: workflow.zx_pending) Lower.Error!void {
-            if (pending.store_0) |request| self.store_0.* = try self.launch.commit(self.lowering, request);
-
-            if (has_spans) {
-                if (pending.store_1) |spans| self.store_1.* = spans;
-            }
-        }
-    };
-
-    var slot: Slot = undefined;
-    const empty: if (has_spans) std.meta.Child(Spans) else void = if (has_spans) .{ .last = 0, .parts = &.{} } else {};
-    var spans: Spans = if (has_spans) &empty else {};
-    var host: Host = .{ .lowering = lowering, .store_0 = &slot, .store_1 = &spans };
-    slot = &host.launch.state;
-
-    return workflow.executeIn(allocator, input, &host) catch |err| return rows.failure(err);
-}
-
-pub fn Launch(comptime Slot: type) type {
-    return struct {
-        const Record = std.meta.Child(Slot);
-
-        state: Record = .{
-            .task = null,
-            .worker = 0,
-            .process = false,
-            .symbols = &.{},
-            .names = &.{},
-            .count = 0,
-            .keys = &.{},
-            .buckets = &.{},
-        },
-        pub fn commit(self: *@This(), parent: *Lower, pending: Slot) Lower.Error!Slot {
-            if (pending.task) |id| {
-                const stack = parent.stack_symbols.current();
-                const process = parent.entry_flags.body_process;
-
-                self.state.names = parent.names;
-                self.state.count = stack.count;
-                self.state.keys = stack.keys.items;
-                self.state.buckets = stack.buckets.items;
-                self.state.process = process;
-                parent.uses_allocator = true;
-                parent.uses_io = true;
-                parent.uses_process = parent.uses_process or process;
-
-                const worker = try lower(parent, @fromBackingInt(id), process);
-                self.state.symbols = worker.captures;
-                self.state.worker = worker.worker;
-            } else {
-                for (self.state.symbols) |symbol| parent.used[symbol] = true;
-            }
-
-            return &self.state;
-        }
-    };
 }
 
 pub const TaskStart = struct {
@@ -229,7 +183,37 @@ pub const TaskStart = struct {
     }
 
     const workflow = @import("generated_execute_task_start");
+    const Prepared = std.meta.Child(workflow.Input);
+    pub const LaunchSource = @FieldType(Prepared, "source");
 
+    pub fn emit(self: *Lower, allocator: std.mem.Allocator, source: LaunchSource) Lower.Error!std.meta.Child(workflow.Output) {
+        const stack = self.stack_symbols.current();
+        const process = self.entry_flags.body_process;
+        const names = self.names;
+        const count = stack.count;
+        const keys = stack.keys.items;
+        const buckets = stack.buckets.items;
+
+        self.uses_allocator = true;
+        self.uses_io = true;
+        self.uses_process = self.uses_process or process;
+
+        const worker = try lower(self, @fromBackingInt(source.task), process);
+
+        const output = workflow.executeIn(allocator, &.{ .source = source, .worker = &.{
+            .worker = worker.worker,
+            .process = process,
+            .symbols = worker.captures,
+            .names = names,
+            .count = count,
+            .keys = keys,
+            .buckets = buckets,
+        } }) catch |err| return rows.failure(err);
+
+        for (worker.captures) |symbol| self.used[symbol] = true;
+
+        return output.*;
+    }
     fn run(self: *Lower, id: ir.ExprId, concurrent: bool, name: ?[]const u8) Lower.Error!std.meta.Child(workflow.Output) {
         var scratch: std.heap.ArenaAllocator = .init(self.workspace);
         var buffer: [std.heap.page_size_min]u8 = undefined;
@@ -240,15 +224,13 @@ pub const TaskStart = struct {
         const ast_writer = rows.Writer.init(self);
         const writer = ast_writer.bind();
 
-        const input: std.meta.Child(workflow.Input) = .{
+        const input: std.meta.Child(LaunchSource) = .{
             .writer = @ptrCast(&writer),
             .task = @backingInt(id),
             .concurrent = concurrent,
             .name = name,
         };
 
-        const output = try launchIn(workflow, self, memory.allocator(), &input);
-
-        return output.*;
+        return emit(self, memory.allocator(), &input);
     }
 };

@@ -1,7 +1,8 @@
 import type { Expressions } from "core/expression_table/model"
 import type { Table } from "core/type_table/model"
 import type { Source } from "../decision/model"
-import type { Phase } from "./model"
+import type { Attempt, Facts } from "./attempt"
+import type { Output as Choice, Phase } from "./model"
 
 export { Decision, Phase } from "./model"
 
@@ -20,4 +21,27 @@ export type Cursor = {
     root?: u32,
     phase: Phase,
     running: bool
+}
+
+export type Resolved = {
+    cursor: Cursor,
+    choice: Choice,
+    root?: u32
+}
+
+export type Progress = {
+    source: Input,
+    facts: Facts,
+    resolved?: Resolved
+}
+
+export type Pending = {
+    cursor: Cursor,
+    choice: Choice,
+    attempt: Attempt
+}
+
+export type Outcome = {
+    pending?: Pending,
+    root?: u32
 }

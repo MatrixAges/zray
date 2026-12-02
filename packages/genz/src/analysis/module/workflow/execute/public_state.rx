@@ -1,20 +1,18 @@
 <Module>
-    <Type from="public_model" as="Entry" />
+    <Type from="entry_program" as="Program" />
 
-    <Args in={Entry.StateEntry} out={void} />
-
-    <Store from="emission" as="emission" />
+    <Args in={Program.StateExposure} out={Program.Next?} />
 
     <Call
         module="../../../entry/public/emit_forward"
         in={{
-            writer: $in.writer,
-            target: $in.environment,
+            writer: $in.source.writer,
+            target: $in.source.environment,
             source: {
-                ...$in.forward,
-                represented_output: $in.route.public_value_output,
-                input_type: $in.input_type,
-                output_type: $in.output_type
+                ...$in.source.forward,
+                represented_output: $in.source.route.public_value_output,
+                input_type: $in.source.input_type,
+                output_type: $in.source.output_type
             }
         }}
     />
@@ -23,7 +21,7 @@
         <Call
             module="public_alias"
             in={{
-                writer: $in.writer,
+                writer: $in.source.writer,
                 state: true,
                 target: $ctx.emit_forward
             }}
@@ -31,69 +29,38 @@
 
         <Call
             module="public_value"
-            in={$in.pick([
-                "writer",
-                "route"
-            ])}
+            in={{
+                aliases: $in.aliases,
+                source: $in.source.pick([
+                    "writer",
+                    "route"
+                ])
+            }}
         />
 
-        <Else>
-            <Call
-                module="publish_body"
-                in={{
-                    writer: $in.writer,
-                    request: {
-                        name: $in.route.state_name,
-                        aggregate: true,
-                        thread: false,
-                        exported: false,
-                        public_value_output: false,
-                        requested: false
-                    },
-                    publish_exported: true
-                }}
-            />
-
-            <If on={$ctx.publish_body != null}>
-                <Call
-                    fn="view_request"
-                    in={$ctx.publish_body.return_type}
-                    setter={[$store.emission.operation]}
-                />
-
-                <Call fn="receipt" in={$store.emission.operation} />
-
-                <Call
-                    fn="view_wrapper"
-                    in={[
-                        $ctx.publish_body,
-                        $ctx.receipt.view
-                    ]}
-                />
-
-                <Call
-                    module="../../../entry/public/state/view"
-                    in={{
-                        ...$in.pick([
-                            "writer",
-                            "frame",
-                            "input_type",
-                            "output_type"
-                        ]),
-                        inner: $ctx.view_wrapper
-                    }}
-                />
-
-                <Call
-                    fn="publish_output_span"
-                    in={[
-                        $store.emission.operation,
-                        $ctx.view,
-                        null
-                    ]}
-                    setter={[$store.emission.operation]}
-                />
-            </If>
-        </Else>
+        <Return value={$ctx.public_value} />
     </If>
+
+    <Call
+        fn="body_request"
+        in={{
+            name: $in.source.route.state_name,
+            aggregate: true,
+            thread: false,
+            exported: false,
+            public_value_output: false,
+            requested: false
+        }}
+    />
+
+    <Return
+        value={{
+            operation: $ctx.body_request,
+            state: {
+                phase: Program.Phase.State,
+                aliases: $in.aliases,
+                view_entry: $in.source
+            }
+        }}
+    />
 </Module>

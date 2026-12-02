@@ -1,0 +1,36 @@
+<Module>
+    <Type from="evaluate_model" as="Literal" />
+    <Type from="publication" as="Rows" />
+
+    <Args in={Literal.Finish} out={Rows.Input.Omit("reads")} />
+
+    <Call
+        fn="layout"
+        in={{
+            frame: $in.prepared.literal.frame,
+            type_id: $in.prepared.literal.type_id,
+            prepared: $in.prepared.layout
+        }}
+    />
+
+    <Call fn="../../../ast/rows/origin" in={$in.prepared.literal.writer} />
+
+    <Return
+        value={{
+            ...$in.prepared.literal.pick([
+                "frame",
+                "writer",
+                "mode",
+                "types",
+                "type_id",
+                "field_indices"
+            ]),
+            ...$in.evaluated,
+            layout: $ctx.layout,
+            element: $in.prepared.element,
+            evaluation: $in.prepared.literal.operands,
+            field_values: $in.field_values,
+            bases: $ctx.origin
+        }}
+    />
+</Module>

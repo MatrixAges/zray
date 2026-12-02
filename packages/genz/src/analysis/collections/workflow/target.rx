@@ -4,23 +4,15 @@
     <Args in={Flow.TargetRequest} out={Flow.BoundTarget} />
 
     <Call
-        fn="model.lowerExpression"
-        in={[
-            $in.ast.lower,
-            $in.target,
-            false,
-            null,
-            null,
-            null
-        ]}
-    />
-
-    <Call
         module="bind_target"
         in={{
             ast: $in.ast,
             target: $in.target,
-            evaluated: $ctx.lowerExpression,
+            evaluated: $in.evaluated,
+            spans: {
+                parts: [],
+                last: 0
+            },
             represented: $in.represented,
             clip: $in.represented && $in.kind != Flow.CollectionKind.Slice
         }}

@@ -1,0 +1,83 @@
+<Module>
+    <Type from="flow_model" as="Flow" />
+    <Type from="emission_model" as="Loop" />
+    <Type from="spans" as="Spans" />
+
+    <Args in={[Loop.Emit, u64, Spans.Snapshot]} out={Flow.Assembly} />
+
+    <Call
+        fn="index.collectAstSpans"
+        in={[
+            $in[0].writer,
+            [],
+            [],
+            $in[2].parts,
+            $in[2].last,
+            false,
+            false
+        ]}
+    />
+
+    <Call
+        module="assignment"
+        in={$in[0].pick([
+            "frame",
+            "writer",
+            "body",
+            "schedule",
+            "update",
+            "state",
+            "type_id",
+            "assignment_facts",
+            "ownership_facts",
+            "fields",
+            "state_active",
+            "expressions",
+            "environment"
+        ])}
+    />
+
+    <Call
+        fn="frame_input"
+        in={[
+            $in[0],
+            $in[1],
+            $ctx.assignment
+        ]}
+    />
+
+    <Call module="../../frame/build" />
+
+    <Call
+        module="recover"
+        in={{
+            ...$in[0].pick([
+                "frame",
+                "writer",
+                "state",
+                "type_id",
+                "assignment_facts",
+                "fields"
+            ]),
+            restore: $in[0].schedule.restore_projected
+        }}
+    />
+
+    <Call
+        fn="finish_input"
+        in={[
+            $in[0],
+            $ctx.recover.value,
+            $in[1],
+            $ctx.collectAstSpans,
+            $ctx.build
+        ]}
+    />
+
+    <Return
+        value={{
+            source: $ctx.finish_input,
+            spans: $ctx.recover.spans
+        }}
+    />
+</Module>

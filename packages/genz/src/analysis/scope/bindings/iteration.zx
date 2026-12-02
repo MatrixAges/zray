@@ -1,17 +1,27 @@
-import integers from "std:integer"
-import host from "lowering_host"
+import type { Bindings } from "../../iteration/scope/model"
+import type { Binding, Input as Scope, Prepared, Selected } from "./model"
 
-import lowerType from "../../types/type_expression"
-import { Action } from "./model"
-import next from "./next"
+export type Cursor = {
+    source: Scope,
+    selection: Selected,
+    remaining: u64,
+    result: u32,
+    bindings: Bindings,
+    binding?: Binding
+}
 
-import type { Bindings as Output } from "../../iteration/scope/model"
-import type { Input as Scope, Selected } from "./model"
+export type Input = [Scope, Selected, Prepared]
 
-export type Input = [Scope, Selected, u64]
+export type Output = Cursor
+
+export type Resume = {
+    cursor: Cursor,
+    value?: u32
+}
 
 export default function (in: Input): Output {
-    const [source, selection, count] = in
+    const [source, selection, prepared] = in
+    const { count, value } = prepared
 
     const empty_values: u32?[] = []
     const empty_types: u32?[] = []
@@ -39,63 +49,14 @@ export default function (in: Input): Output {
         })
     })
 
-    return loop({
+    return {
+        source,
+        selection,
         remaining: count,
-        values: initial.values,
-        types: initial.types,
-        names: initial.names
-    }, {
-        while: state => state.remaining != 0,
-        next: state => {
-            const binding = next([
-                selection,
-                state.remaining
-            ])
-            const { position, symbol } = binding
-
-            const value: u32? = match binding.action {
-                Action.Skip => null,
-                _ =>
-                    host.lowerExpression(
-                        source.frame,
-                        binding.value,
-                        false,
-                        null,
-                        null,
-                        null
-                    )
-            }
-
-            const used = match {
-                value != null && symbol != null =>
-                    selection.used[integers.widen(symbol)],
-                _ => false
-            }
-
-            state.values[position] = value
-
-            if (used && symbol != null) {
-                const index = integers.widen(symbol)
-                const name = source.names[index]
-
-                const type_id =
-                    lowerType([
-                        source.frame,
-                        source.symbol_types[index],
-                        true
-                    ])
-
-                state.types[position] = type_id
-                state.names[position] = name
-            }
-
-            state.remaining = position
-        },
-        return: state => ({
-            symbols: selection.symbols,
-            values: state.values,
-            types: state.types,
-            names: state.names
-        })
-    })
+        result: value,
+        bindings: {
+            ...initial,
+            symbols: selection.symbols
+        }
+    }
 }

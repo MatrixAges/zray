@@ -1,0 +1,60 @@
+<Module>
+    <Type from="model" as="Scope" />
+    <Type from="step_model" as="Step" />
+
+    <Args in={Scope.Request} out={Step.Preparation} />
+
+    <If on={$in.iteration_locals != null && $in.selection.symbols.length != 0}>
+        <Call
+            fn="../../iteration/scope/locals"
+            in={{
+                ...$in.iteration_locals,
+                symbols: $in.selection.symbols,
+                symbol_types: $in.symbol_types,
+                type_kinds: $in.types.kinds
+            }}
+        />
+
+        <Call
+            fn="prepare_bindings"
+            in={{
+                source: $in
+            }}
+        />
+
+        <Return
+            value={{
+                bindings: $ctx.prepare_bindings,
+                locals: $ctx.locals
+            }}
+        />
+    </If>
+
+    <Call module="prepare_aliases" in={$in} />
+
+    <Call
+        fn="prepare_bindings"
+        in={{
+            source: $in,
+            aliases: $ctx.prepare_aliases
+        }}
+    />
+
+    <If on={$ctx.prepare_aliases != null}>
+        <Return
+            value={{
+                bindings: $ctx.prepare_bindings,
+                names: $ctx.prepare_aliases.pick([
+                    "updates",
+                    "restore"
+                ])
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            bindings: $ctx.prepare_bindings
+        }}
+    />
+</Module>

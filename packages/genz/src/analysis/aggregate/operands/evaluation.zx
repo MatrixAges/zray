@@ -28,3 +28,28 @@ export type Result = {
     bindings: Bindings,
     prior: u64[]
 }
+
+export type Prepared = {
+    key: u32,
+    name?: u8[]
+}
+
+export type Progress = {
+    cursor: Cursor,
+    prepared?: Prepared,
+    value?: u32,
+    operand?: Operand,
+    prior?: u64
+}
+
+export type Exchange = {
+    cursor?: Cursor,
+    prepared?: Prepared,
+    operand?: Operand,
+    complete?: Result
+}
+
+export type Request = {
+    source: Source,
+    progress?: Progress
+}

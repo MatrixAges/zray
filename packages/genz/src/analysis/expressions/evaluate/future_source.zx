@@ -3,8 +3,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions as AllExpressions } from "./model"
 import type { Input as Regular } from "./regular"
-
-export { lowerExpression } from "lowering_host"
+import type { Receipt, Request as Work } from "./requests"
 
 export type Expressions = AllExpressions.Pick(
     "payloads",
@@ -21,6 +20,21 @@ export type Output = Regular.Pick("frame", "writer") & {
     child: u32,
     cancel: bool,
     inline_task: bool
+}
+
+export type Pending = {
+    source: Output,
+    name?: u8[]
+}
+
+export type Request = {
+    pending?: Pending,
+    work?: Work
+}
+
+export type Resolved = {
+    pending: Pending,
+    receipt: Receipt
 }
 
 export default function (in: Input): Output {

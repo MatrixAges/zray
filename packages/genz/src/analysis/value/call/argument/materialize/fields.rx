@@ -1,0 +1,27 @@
+<Module>
+    <Type from="model" as="Argument" />
+
+    <Args in={Argument.Fields} out={Argument.Outcome} />
+
+    <If on={$in.index < $in.observation.source.fields.length}>
+        <Return
+            value={{
+                expression: {
+                    id: $in.observation.source.fields[$in.index],
+                    layout: false
+                },
+                pending: {
+                    fields: $in
+                }
+            }}
+        />
+    </If>
+
+    <Call module="object" in={$in} />
+
+    <Return
+        value={{
+            value: $ctx.object
+        }}
+    />
+</Module>

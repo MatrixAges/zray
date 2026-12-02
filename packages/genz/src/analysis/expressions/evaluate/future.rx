@@ -2,7 +2,7 @@
     <Type from="future_source" as="Future" />
     <Type from="../fresh_name" as="Names" />
 
-    <Args in={Future.Output} out={u32} />
+    <Args in={Future.Output} out={Future.Request} />
 
     <If on={$in.inline_task}>
         <Call
@@ -13,54 +13,35 @@
             ]}
         />
 
-        <Call
-            module="../../tasks/start/execute/run"
-            in={{
-                writer: $in.writer,
-                task: $in.child,
-                name: $ctx.fresh_name,
-                concurrent: false
+        <Return
+            value={{
+                pending: {
+                    source: $in,
+                    name: $ctx.fresh_name
+                },
+                work: {
+                    task: {
+                        writer: $in.writer,
+                        task: $in.child,
+                        name: $ctx.fresh_name,
+                        concurrent: false
+                    }
+                }
             }}
         />
-
-        <Call
-            fn="future_complete"
-            in={[
-                $in.frame,
-                $in.writer,
-                $ctx.run.span,
-                null,
-                $ctx.fresh_name,
-                $in.cancel
-            ]}
-        />
-
-        <Return value={$ctx.future_complete} />
     </If>
 
-    <Call
-        fn="future_source.lowerExpression"
-        in={[
-            $in.frame,
-            $in.child,
-            false,
-            null,
-            null,
-            null
-        ]}
+    <Return
+        value={{
+            pending: {
+                source: $in
+            },
+            work: {
+                expression: {
+                    id: $in.child,
+                    layout: false
+                }
+            }
+        }}
     />
-
-    <Call
-        fn="future_complete"
-        in={[
-            $in.frame,
-            $in.writer,
-            0,
-            $ctx.lowerExpression,
-            null,
-            $in.cancel
-        ]}
-    />
-
-    <Return value={$ctx.future_complete} />
 </Module>

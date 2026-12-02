@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Tree" />
+    <Type from="../../partition/scanning/model" as="Partition" />
 
     <Args in={Tree.Input} out={Tree.Output?} />
 
@@ -76,7 +77,30 @@
 
                 <Call module="publish" />
 
-                <Return value={$ctx.publish} />
+                <If on={$ctx.publish != null}>
+                    <If on={$ctx.publish.status != Partition.Status.Valid}>
+                        <Return value={$ctx.publish} />
+                    </If>
+
+                    <Call
+                        module="../type_shards/run"
+                        in={{
+                            head: $ctx.publish.head,
+                            functions: $ctx.publish.functions,
+                            partitions: $in.partitions
+                        }}
+                    />
+
+                    <If on={$ctx.run != null}>
+                        <Return
+                            value={{
+                                head: $ctx.run,
+                                functions: $ctx.publish.functions,
+                                status: $ctx.publish.status
+                            }}
+                        />
+                    </If>
+                </If>
             </If>
         </If>
     </If>

@@ -1,10 +1,6 @@
 import integers from "std:integer"
-import { LowerTerm } from "lowering_host"
-import { ExpressionAccess } from "lowering_host"
-import host from "lowering_host"
 
 import { Route } from "../../iteration/evaluation/model"
-import read from "../read/evaluate"
 import { ReadAction } from "../read/model"
 import readReference from "../read/reference"
 import requireRow from "../require_row"
@@ -12,7 +8,12 @@ import requireRow from "../require_row"
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Output as Plan } from "../../iteration/evaluation/model"
-import type { Members, ReadExpressions, SpliceSource } from "../read/model"
+import type {
+    Input as Read,
+    Members,
+    ReadExpressions,
+    SpliceSource
+} from "../read/model"
 import type { Environment as References } from "../read/reference"
 
 export type Input = Plan & {
@@ -28,12 +29,13 @@ export type Input = Plan & {
 
 export type Output = {
     used_symbol?: u32,
-    expression: u32,
+    expression?: u32,
+    read?: Read,
     reused: bool
 }
 
 export default function (in: Input): Output {
-    const { frame, writer, expressions, id, probe } = in
+    const { frame, writer, expressions, id } = in
 
     if (in.route == Route.Reference) {
         const symbol =
@@ -58,119 +60,36 @@ export default function (in: Input): Output {
         }
     }
 
-    const expression = match in.route {
-        Route.Argument => requireRow(in.argument),
-        Route.Cached => requireRow(in.value),
-        Route.Fallback => host.lowerExpression(
-            frame,
-            id,
-            probe.checked,
-            probe.value,
-            ExpressionAccess.Regular,
-            null
-        ),
-        Route.Binary => host.lowerExpression(
-            frame,
-            id,
-            probe.checked,
-            probe.value,
-            ExpressionAccess.Regular,
-            null
-        ),
-        Route.Field => read({
-            frame,
-            writer,
-            projection: null,
-            members: in.members,
-            splice: in.splice,
-            expressions,
-            row: id,
-            action: ReadAction.Field,
-            iteration: true,
-            result_type: null
-        }),
-        Route.Unwrap => read({
-            frame,
-            writer,
-            projection: null,
-            members: in.members,
-            splice: in.splice,
-            expressions,
-            row: id,
-            action: ReadAction.Unwrap,
-            iteration: true,
-            result_type: null
-        }),
-        Route.TupleField => read({
-            frame,
-            writer,
-            projection: null,
-            members: in.members,
-            splice: in.splice,
-            expressions,
-            row: id,
-            action: ReadAction.TupleField,
-            iteration: true,
-            result_type: null
-        }),
-        Route.Index => read({
-            frame,
-            writer,
-            projection: null,
-            members: in.members,
-            splice: in.splice,
-            expressions,
-            row: id,
-            action: ReadAction.Index,
-            iteration: true,
-            result_type: null
-        }),
-        Route.Length => read({
-            frame,
-            writer,
-            projection: null,
-            members: in.members,
-            splice: in.splice,
-            expressions,
-            row: id,
-            action: ReadAction.Length,
-            iteration: true,
-            result_type: null
-        }),
-        Route.Some => read({
-            frame,
-            writer,
-            projection: null,
-            members: in.members,
-            splice: in.splice,
-            expressions,
-            row: id,
-            action: ReadAction.Wrap,
-            iteration: true,
-            result_type: null
-        }),
-        Route.None => read({
-            frame,
-            writer,
-            projection: null,
-            members: in.members,
-            splice: in.splice,
-            expressions,
-            row: id,
-            action: ReadAction.Empty,
-            iteration: true,
-            result_type: null
-        }),
-        Route.Aggregate => host.lowerTerm(frame, id, LowerTerm.BufferedAggregate),
-        Route.List => host.lowerTerm(frame, id, LowerTerm.BufferedList),
-        Route.Collection => host.lowerTerm(frame, id, LowerTerm.BufferedCollection),
-        Route.Scope => host.lowerTerm(frame, id, LowerTerm.BufferedScope),
-        Route.Match => host.lowerTerm(frame, id, LowerTerm.Match),
-        _ => requireRow(null)
+    if (in.route == Route.Argument || in.route == Route.Cached) {
+        const operand = in.route == Route.Argument ? in.argument : in.value
+
+        return {
+            expression: requireRow(operand),
+            reused: in.route == Route.Cached
+        }
+    }
+
+    const action = match in.route {
+        Route.Field => ReadAction.Field,
+        Route.Unwrap => ReadAction.Unwrap,
+        Route.TupleField => ReadAction.TupleField,
+        Route.Index => ReadAction.Index,
+        Route.Length => ReadAction.Length,
+        Route.Some => ReadAction.Wrap,
+        _ => ReadAction.Empty
     }
 
     return {
-        expression,
-        reused: in.route == Route.Cached
+        read: {
+            frame,
+            writer,
+            members: in.members,
+            splice: in.splice,
+            expressions,
+            row: id,
+            action,
+            iteration: true
+        },
+        reused: false
     }
 }

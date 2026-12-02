@@ -1,0 +1,63 @@
+import unpackSpan from "../../../tasks/worker/execute/reference"
+import { Action } from "../model"
+
+import type { StatementCases } from "lowering_host"
+import type { Step, StepResult as Output } from "./model"
+
+export type Input = {
+    step: Step,
+    comparison?: u32,
+    literal?: u32
+}
+
+export default function (in: Input): Output {
+    const { state, placement, action, child } = in.step
+
+    if (action == Action.Case) {
+        const comparison = in.comparison
+
+        if (comparison == null) {
+            return {
+                ok: true,
+                child,
+                state
+            }
+        }
+
+        return {
+            ok: true,
+            child,
+            state: {
+                ...state,
+                selection_comparisons:
+                    state.selection_comparisons.splice(placement, 1, [comparison])[0]
+            }
+        }
+    }
+
+    const comparison = match {
+        !state.selection_selected[placement] => state.selection_comparisons[placement],
+        _ => in.comparison ?? 0
+    }
+
+    const literal = in.literal
+
+    const block = unpackSpan(child)
+    const cases = state.selection_cases[placement]
+
+    const updated: StatementCases = {
+        body_start: cases.body_start.push(block.start)[0],
+        body_count: cases.body_count.push(block.count)[0],
+        conditions: cases.conditions.push(comparison)[0],
+        literals: cases.literals.push(literal)[0]
+    }
+
+    return {
+        ok: true,
+        child,
+        state: {
+            ...state,
+            selection_cases: state.selection_cases.with(placement, updated)
+        }
+    }
+}

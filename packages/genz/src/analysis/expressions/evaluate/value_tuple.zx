@@ -1,0 +1,45 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import layoutTuple from "../aggregate/execute/layout_tuple"
+import sequenceSource from "../aggregate/execute/sequence_source"
+
+import type { Output } from "../aggregate/execute/layout_tuple"
+import type { Input } from "./value_model"
+
+export default function (in: Input): Output {
+    const { frame, writer, expressions, id } = in
+
+    const source = sequenceSource({
+        frame,
+        writer,
+        expressions: expressions.pick([
+            "payloads",
+            "types",
+            "kinds",
+            "sequence_first",
+            "sequence_count",
+            "sequence_items"
+        ]),
+        id,
+        kind: ExpressionKind.Tuple,
+        types: in.types,
+        type_id: expressions.types[integers.widen(id)],
+        active: in.active,
+        selected: in.selected,
+        unboxed: in.unboxed
+    })
+
+    return layoutTuple({
+        cursor: {
+            source: {
+                ...source,
+                layout: true
+            },
+            static_list: false,
+            index: 0,
+            values: [],
+            spans: []
+        }
+    })
+}

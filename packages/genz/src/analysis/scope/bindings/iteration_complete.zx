@@ -1,0 +1,49 @@
+import integers from "std:integer"
+
+import lowerType from "../../types/type_expression"
+
+import type { Cursor } from "./iteration"
+import type { Binding } from "./model"
+
+export type Input = [Cursor, Binding, u32?]
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const [cursor, binding, value] = in
+    const { source, selection, bindings } = cursor
+    const { position, symbol } = binding
+
+    const next: Cursor = {
+        ...cursor,
+        binding: null,
+        remaining: position,
+        bindings: {
+            ...bindings,
+            values: bindings.values.with(position, value)
+        }
+    }
+
+    if (value != null && symbol != null) {
+        const index = integers.widen(symbol)
+
+        if (selection.used[index]) {
+            const type_id = lowerType([
+                source.frame,
+                source.symbol_types[index],
+                true
+            ])
+
+            return {
+                ...next,
+                bindings: {
+                    ...next.bindings,
+                    types: bindings.types.with(position, type_id),
+                    names: bindings.names.with(position, source.names[index])
+                }
+            }
+        }
+    }
+
+    return next
+}

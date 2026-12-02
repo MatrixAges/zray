@@ -1,11 +1,8 @@
 <Module>
     <Type from="emission_model" as="Loop" />
     <Type from="../../step/model" as="Step" />
-    <Type from="spans" as="Statements" />
 
-    <Args in={Loop.AssignmentValue} out={u32} />
-
-    <Store from="state" as="loop_state" />
+    <Args in={Loop.AssignmentValue} out={Loop.FieldResult} />
 
     <If on={$in.assignment == Step.Assignment.Projected && $in.fields != null}>
         <Call
@@ -18,7 +15,10 @@
                     "value"
                 ]),
                 fields: $in.fields,
-                destination: Statements.Target.Update,
+                spans: {
+                    parts: [],
+                    last: 0
+                },
                 facts: $in.ownership_facts,
                 origin: $in.body
             }}
@@ -39,19 +39,24 @@
             ]}
         />
 
-        <Call
-            fn="record_spans"
-            in={{
-                state: $store.loop_state.state,
-                target: Statements.Target.Update,
-                spans: [$ctx.projectStateOwnership.binding],
-                last: $ctx.projectStateOwnership.body
+        <Return
+            value={{
+                value: $ctx.projectStateOwnership.root,
+                spans: {
+                    parts: [$ctx.projectStateOwnership.binding],
+                    last: $ctx.projectStateOwnership.body
+                }
             }}
-            setter={[$store.loop_state.state]}
         />
-
-        <Return value={$ctx.projectStateOwnership.root} />
     </If>
 
-    <Return value={$in.value} />
+    <Return
+        value={{
+            value: $in.value,
+            spans: {
+                parts: [],
+                last: 0
+            }
+        }}
+    />
 </Module>

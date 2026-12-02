@@ -1,0 +1,25 @@
+<Module>
+    <Type from="model" as="Driver" />
+
+    <Args in={Driver.OpenRound} out={Driver.Pending} />
+
+    <Call fn="round_input" in={$in.round} />
+
+    <Call
+        module="visit_body"
+        in={{
+            kind: $in.round.kind,
+            phase: $ctx.round_input.phase,
+            source: $in.round.source,
+            workers: $in.reply.workers,
+            queue: $in.reply.queue,
+            cursor: $in.first,
+            following: $in.reply.following,
+            outcome: Driver.Outcome.Stable,
+            feedback: null,
+            running: true
+        }}
+    />
+
+    <Return value={$ctx.visit_body} />
+</Module>

@@ -1,0 +1,31 @@
+<Module>
+    <Type from="run_model" as="Run" />
+
+    <Args in={Run.Receipt} out={Run.Outcome} />
+
+    <If on={$in.work.progress.arguments != null}>
+        <Call
+            module="arguments"
+            in={{
+                cursor: $in.work.progress.arguments,
+                value: $in.value
+            }}
+        />
+
+        <Return value={$ctx.arguments} />
+    </If>
+
+    <If on={$in.work.progress.target != null}>
+        <Call
+            module="target_result"
+            in={{
+                source: $in.work.progress.target,
+                value: $in.value
+            }}
+        />
+
+        <Return value={$ctx.target_result} />
+    </If>
+
+    <Return value={{}} />
+</Module>

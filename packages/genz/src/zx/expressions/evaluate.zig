@@ -10,59 +10,50 @@ const regular_entry = @import("generated_lower_parallel");
 const buffered_entry = @import("generated_lower_buffered");
 const value_entry = @import("generated_lower_value");
 const Probe = @import("../expression_map.zig").Probe;
-
 pub const Api = @import("execution_abi").layouts.@"zig:lowering_host";
 
-pub inline fn borrow(frame: *anyopaque) *Lower {
-    return @ptrCast(@alignCast(frame));
-}
-
-const CachePublisher = struct {
-    lowering: *Lower,
-    pub fn commit(self: CachePublisher, pending: anytype) Lower.Error!void {
-        const entry = pending.store_0 orelse return;
-
-        try self.lowering.cache.put(self.lowering.allocator, @fromBackingInt(entry.id), @fromBackingInt(entry.value));
-    }
-};
-
-const BufferedHost = struct {
-    context: *Iteration,
-    previous: @FieldType(Iteration, "argument") = null,
-    binding: @FieldType(Iteration, "argument_binding") = null,
-    pub fn commit(self: *BufferedHost, pending: buffered_entry.zx_pending) Lower.Error!void {
-        inline for (@typeInfo(buffered_entry.zx_pending).@"struct".field_names) |slot| {
-            if (@field(pending, slot)) |change| {
-                if (comptime @hasField(std.meta.Child(@TypeOf(change)), "operand")) {
-                    const context = self.context;
-                    const operand: ir.ExprId = @fromBackingInt(change.operand);
-                    const argument_value: node.ExpressionId = @fromBackingInt(change.value);
-                    self.binding = try context.lowering.cache.bind(context.lowering.allocator, operand, argument_value);
-                    self.previous = context.argument;
-                    context.argument = .{ .id = operand, .value = argument_value };
-                } else {
-                    try self.context.declarations.append(publication.unpackSpan(change.span));
-                }
-            }
-        }
-    }
-
-    fn restore(self: *const BufferedHost) void {
-        if (self.binding) |binding| {
-            binding.restore();
-
-            self.context.argument = self.previous;
-        }
-    }
+const Outcome = union(enum) {
+    ready: node.ExpressionId,
+    regular: Probe,
+    term: struct { operation: Api.LowerTerm, id: ir.ExprId },
 };
 
 pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Lower.Error!node.ExpressionId {
-    if (active) |context| return evaluate(buffered_entry, self, id, context, probe);
+    var outcome = if (active) |context|
+        try evaluate(buffered_entry, self, id, context, probe)
+    else
+        try evaluate(regular_entry, self, id, null, probe);
 
-    return evaluate(regular_entry, self, id, null, probe);
+    if (outcome == .regular) {
+        if (self.cache.read(id, self.cache_reads, outcome.regular)) |expression| return expression;
+
+        outcome = try evaluate(regular_entry, self, id, null, .{});
+    }
+
+    return switch (outcome) {
+        .ready => |expression| expression,
+        .term => |term| Terms.term(self, term.id, term.operation),
+        .regular => unreachable,
+    };
 }
 
-fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Lower.Error!node.ExpressionId {
+fn emptyInput(comptime T: type) T {
+    const info = @typeInfo(T).@"struct";
+    var result: T = undefined;
+
+    inline for (info.field_names, info.field_types) |name, FType| {
+        switch (@typeInfo(FType)) {
+            .optional => @field(result, name) = null,
+            .int, .float => @field(result, name) = 0,
+            .bool => @field(result, name) = false,
+            else => {},
+        }
+    }
+
+    return result;
+}
+
+fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Lower.Error!Outcome {
     const Input = std.meta.Child(entry.Input);
     const References = std.meta.Child(@FieldType(Input, "references"));
     const Member = std.meta.Child(@FieldType(References, "stack"));
@@ -86,10 +77,10 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         .iteration = if (self.iteration_value) |context| &context.cache.view(ActiveCache) else null,
     };
 
-    var input: Input = undefined;
+    var input = emptyInput(Input);
 
     input.frame = @ptrCast(self);
-    input.writer = @ptrCast(&writer);
+    input.writer = &writer;
     input.references = &references;
     input.splice = &splice;
     input.types = &types;
@@ -118,17 +109,40 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
 
         input.cache = splice.iteration.?;
         input.value_functions = self.value_functions;
+        input.condition = null;
+        input.unpacked = null;
 
-        var host: BufferedHost = .{ .context = context };
+        var output = try @import("exchange.zig").run(entry, self, allocator, &input, null);
 
-        defer host.restore();
+        if (output.request) |request| {
+            if (request.regular) |prior| return .{ .regular = .{ .checked = prior.checked, .value = prior.value } };
+            if (request.term) |term| return .{ .term = .{ .operation = term.operation, .id = @fromBackingInt(term.id) } };
 
-        const output = entry.executeIn(allocator, &input, &host) catch |err| return publication.failure(err);
+            if (request.call) |value_call| {
+                return .{ .ready = try Terms.invocation.iteration(context, allocator, &writer, id, value_call) };
+            }
 
-        if (output.reused) try context.reads.increment(self.allocator, id);
-        if (output.used_symbol) |symbol| self.used[symbol] = true;
+            if (request.branches) |branches| {
+                const condition = try self.expr(@fromBackingInt(branches.@"test"));
+                const yes = try self.expr(@fromBackingInt(branches.yes));
+                const no = try self.expr(@fromBackingInt(branches.no));
+                input.condition = &.{ .condition = @backingInt(condition), .yes = @backingInt(yes), .no = @backingInt(no) };
+                output = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
+            } else {
+                const prior = request.unpack.?;
 
-        return @fromBackingInt(output.expression);
+                input.unpacked = @backingInt(try self.regularWithCache(id, .{ .checked = prior.checked, .value = prior.value }));
+                output = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
+            }
+        }
+
+        const ready = output.ready.?;
+
+        if (ready.declarations) |span| try context.declarations.append(publication.unpackSpan(span));
+        if (ready.reused) try context.reads.increment(self.allocator, id);
+        if (ready.used_symbol) |symbol| self.used[symbol] = true;
+
+        return .{ .ready = @fromBackingInt(ready.expression) };
     } else {
         const Store = std.meta.Child(@FieldType(Input, "store"));
         const Conversion = @import("../state_value/conversion.zig").Emission;
@@ -170,18 +184,31 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
             .shared = self.shared_types,
         };
 
-        const output = try @import("../tasks/worker.zig").launchIn(entry, self, allocator, &input);
+        const output = try @import("regular.zig").regular(entry, self, allocator, &input);
 
         self.uses_context = self.uses_context or output.uses_context;
         self.uses_io = self.uses_io or output.uses_io;
 
         if (output.used_symbol) |symbol| self.used[symbol] = true;
+        if (output.term) |term| return .{ .term = .{ .operation = term.operation, .id = @fromBackingInt(term.id) } };
 
-        return @fromBackingInt(output.expression);
+        return .{ .ready = @fromBackingInt(output.expression.?) };
     }
 }
 
 pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
+    return valueMode(self, id, .normal);
+}
+
+pub fn capture(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
+    return valueMode(self, id, .capture);
+}
+
+pub fn tuple(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
+    return valueMode(self, id, .tuple);
+}
+
+fn valueMode(self: *Lower, id: ir.ExprId, mode: enum { normal, capture, tuple }) Lower.Error!node.ExpressionId {
     const Input = std.meta.Child(value_entry.Input);
     const Expressions = std.meta.Child(@FieldType(Input, "expressions"));
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
@@ -189,9 +216,9 @@ pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     const ast_writer = AstWriterStorage.init(self);
     const writer = ast_writer.bind();
 
-    const input: Input = .{
+    var input: Input = .{
         .frame = @ptrCast(self),
-        .writer = @ptrCast(&writer),
+        .writer = &writer,
         .expressions = &expressions,
         .functions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "functions")), @as(*const ir.FunctionTable, &self.program.functions)),
         .native_names = self.program.native_modules.import_names,
@@ -204,23 +231,31 @@ pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
         .unboxed = self.state_plan.unboxed,
         .queries = zx.columns.slice(@FieldType(Input, "queries"), self.state_plan.queries),
         .value_functions = self.value_functions,
+        .dereference = null,
+        .forced_capture = mode == .capture,
+        .forced_tuple = mode == .tuple,
+        .captured = null,
+        .conditional = null,
+        .receipt = null,
     };
-
-    return invokeBuffered(self, value_entry, &input, 512);
-}
-
-pub fn invokeBuffered(self: *Lower, comptime entry: type, input: entry.Input, comptime capacity: usize) Lower.Error!node.ExpressionId {
-    return executeBuffered(self, entry, input, capacity, .{});
-}
-
-fn executeBuffered(self: *Lower, comptime entry: type, input: entry.Input, comptime capacity: usize, arguments: anytype) Lower.Error!node.ExpressionId {
-    _ = capacity;
 
     const mark = self.expr_scratch.checkpoint();
 
     defer self.expr_scratch.rewindRetainingCapacity(mark);
 
-    return @fromBackingInt(@call(.auto, entry.executeIn, .{ self.expr_scratch.allocator(), input } ++ arguments) catch |err| return publication.failure(err));
+    const result = try @import("value.zig").run(value_entry, self, id, self.expr_scratch.allocator(), &input);
+
+    if (result.term) |term| return Terms.term(self, id, term);
+
+    return @fromBackingInt(result.expression.?);
+}
+
+pub fn invokeBuffered(self: *Lower, comptime entry: type, input: entry.Input) Lower.Error!node.ExpressionId {
+    const mark = self.expr_scratch.checkpoint();
+
+    defer self.expr_scratch.rewindRetainingCapacity(mark);
+
+    return @fromBackingInt(entry.executeIn(self.expr_scratch.allocator(), input) catch |err| return publication.failure(err));
 }
 
 fn lowerMatch(self: *Lower, id: ir.ExprId, layout: bool) Lower.Error!node.ExpressionId {
@@ -233,25 +268,57 @@ fn lowerMatch(self: *Lower, id: ir.ExprId, layout: bool) Lower.Error!node.Expres
 
     const entry = @import("generated_lower_match_result");
     const Input = std.meta.Child(entry.Input);
-    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
+    const Source = std.meta.Child(@FieldType(Input, "source"));
+    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Source, "types")), self.program.types);
     const ast_writer = AstWriterStorage.init(self);
     const writer = ast_writer.bind();
 
-    const input: Input = .{
+    const source: Source = .{
         .frame = @ptrCast(self),
-        .writer = @ptrCast(&writer),
-        .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions)),
+        .writer = &writer,
+        .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Source, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions)),
         .types = &types,
         .id = @backingInt(id),
         .layout = layout,
     };
 
-    const publisher: CachePublisher = .{ .lowering = self };
+    const mark = self.expr_scratch.checkpoint();
 
-    return executeBuffered(self, entry, &input, std.heap.page_size_min, .{publisher});
+    defer self.expr_scratch.rewindRetainingCapacity(mark);
+
+    const allocator = self.expr_scratch.allocator();
+    var input: Input = .{ .source = &source, .subject = null, .spans = &.{}, .fallback = null, .progress = null };
+
+    if (subject) |key| {
+        input.subject = @backingInt(try self.expr(key));
+        const result = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
+        const bound = result.subject.?;
+
+        try self.cache.put(self.allocator, key, @fromBackingInt(bound.reference));
+
+        input.subject = null;
+        input.spans = bound.spans;
+    }
+
+    const fallback = self.program.expression(id).value.match_expr.fallback;
+    input.fallback = @backingInt(if (layout) try value(self, fallback) else try self.expr(fallback));
+
+    var emitted = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
+
+    while (emitted.work) |work| {
+        const children = work.children;
+        const left: ir.ExprId = @fromBackingInt(children.left);
+        const first = if (children.layout) try value(self, left) else try self.expr(left);
+        const right = if (children.right) |child| @backingInt(try self.expr(@fromBackingInt(child))) else null;
+
+        input.progress = &.{ .plan = work.plan, .cursor = work.cursor, .resolved = &.{ .left = @backingInt(first), .right = right } };
+        emitted = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
+    }
+
+    return @fromBackingInt(emitted.expression.?);
 }
 
-pub const Native = struct {
+const Terms = struct {
     const Error = Lower.Error;
     const aggregate = @import("../aggregate.zig");
     const collections = @import("../collections/workflow.zig");
@@ -259,46 +326,10 @@ pub const Native = struct {
     const mode_types = @import("../iteration_value/types.zig");
     const invocation = @import("../invocation/execute.zig");
 
-    pub fn lowerExpression(frame: *anyopaque, id: u32, checked: bool, cached: ?u32, access: ?Api.ExpressionAccess, capture: ?*const Api.OperandCapture) Error!u32 {
-        const self = borrow(frame);
-        const expression: ir.ExprId = @fromBackingInt(id);
-        const probe: Probe = .{ .checked = checked, .value = cached };
-
-        if (access) |mode| return @backingInt(switch (mode) {
-            .Regular => try self.regularWithCache(expression, probe),
-            .Value => try value(self, expression),
-            .ThreadReturn => blk: {
-                const prior = self.thread_return;
-
-                self.thread_return = true;
-                defer self.thread_return = prior;
-
-                break :blk try value(self, expression);
-            },
-        });
-
-        const previous = self.capture;
-
-        if (capture) |boundary| {
-            self.capture = .{
-                .name = boundary.name,
-                .label = boundary.label,
-                .failure = @fromBackingInt(boundary.failure),
-            };
-        }
-
-        defer if (capture != null) {
-            self.capture = previous;
-        };
-
-        return @backingInt(try self.exprWithCache(expression, probe));
-    }
-    pub fn lowerTerm(frame: *anyopaque, id: u32, operation: Api.LowerTerm) Error!u32 {
-        const self = borrow(frame);
-        const expression: ir.ExprId = @fromBackingInt(id);
+    fn term(self: *Lower, expression: ir.ExprId, operation: Api.LowerTerm) Error!node.ExpressionId {
         const row = self.program.expression(expression);
 
-        return @backingInt(switch (operation) {
+        return switch (operation) {
             .Match, .ValueMatch => try lowerMatch(self, expression, operation == .ValueMatch),
             .UnionValue, .ValueUnionValue => try @import("../tagged_union.zig").value(self, expression, operation == .ValueUnionValue),
             .UnionMatch, .ValueUnionMatch => try @import("../tagged_union.zig").matchExpr(self, expression, operation == .ValueUnionMatch),
@@ -317,6 +348,6 @@ pub const Native = struct {
             .ValueIteration => try @import("../iteration.zig").lowerValue(self, expression, row.value.iteration),
             .DiscardIteration => try @import("../iteration.zig").discard(self, expression),
             .Call, .ValueCall => try invocation.value(self, expression, if (operation == .ValueCall) false else null),
-        });
+        };
     }
 };

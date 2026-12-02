@@ -1,42 +1,16 @@
-import integers from "std:integer"
-import {
-    convertStateValue,
-    StateValueMode
-} from "ast_rows"
 import {
     AstPayloadOwnership
 } from "ast_rows"
-import { ExpressionKind } from "core/expression_table/kinds"
-import host from "lowering_host"
 
 import { astExpressionCount } from "../../../../ast/rows/counts"
 import operandsColumns from "../../../../ast/rows/operands_columns"
 import publishAstRows from "../../../../ast/rows/publish"
 import { ExpressionsKind } from "../../../../printer/model/expressions"
-import publishOperand from "../../../aggregate/execute/publish_operand"
 import policy from "../../../aggregate/sequence"
-import { Element, Result } from "../../../aggregate/sequence"
+import { Result } from "../../../aggregate/sequence"
 
-import type { AstWriter, StatementSpan } from "ast_rows"
-import type { Table } from "core/type_table/model"
-import type { Lowering } from "lowering_host"
-
-export type Input = {
-    frame: Lowering,
-    writer: AstWriter,
-    type_id: u32,
-    expression_types: u32[],
-    expression_kinds: ExpressionKind[],
-    types: Table,
-    kind: ExpressionKind,
-    layout: bool,
-    state_active: bool,
-    selected: bool,
-    unboxed: bool,
-    items: u32[],
-    first_item: u64,
-    item_count: u64
-}
+import type { StatementSpan } from "ast_rows"
+import type { Evaluation } from "./sequence_run_model"
 
 export type Output = {
     result: Result,
@@ -45,66 +19,28 @@ export type Output = {
     spans: StatementSpan[]
 }
 
+export type Input = Evaluation.Pick("source", "values", "spans")
+
 export default function (in: Input): Output {
-    const { frame, writer, items, first_item, item_count } = in
+    const { source } = in
+    const { writer, item_count } = source
 
     const plan = policy({
-        kind: in.kind,
-        layout: in.layout,
-        state_active: in.state_active,
-        selected: in.selected
+        kind: source.kind,
+        layout: source.layout,
+        state_active: source.state_active,
+        selected: source.selected
     })
 
-    const values: u32[] = []
-    const spans: StatementSpan[] = []
+    const expressions = in.values
 
-    const evaluated = loop({
-        index: 0,
-        values,
-        spans
-    }, {
-        while: state => state.index < item_count,
-        next: state => {
-            const item = items[first_item + state.index]
-            const value = host.lowerExpression(frame, item, false, null, null, null)
-
-            const bound = publishOperand({
-                frame,
-                writer,
-                value
-            })
-
-            state.spans = state.spans.push(bound.span)[0]
-
-            if (plan.element == Element.Pointer) {
-                const converted = convertStateValue(
-                    writer,
-                    in.expression_types[integers.widen(item)],
-                    bound.root,
-                    StateValueMode.Pointer,
-                    false,
-                    null
-                )
-
-                state.spans = state.spans.concat(converted.parts)[0]
-                state.spans = state.spans.push(converted.last)[0]
-                state.values = state.values.push(converted.root)[0]
-            } else {
-                state.values = state.values.push(bound.root)[0]
-            }
-
-            state.index += 1
-        },
-        return: state => ({
-            expressions: state.values,
-            spans: state.spans
-        })
-    })
-
-    const { expressions } = evaluated
+    const evaluated = {
+        expressions,
+        spans: in.spans
+    }
 
     if (plan.result == Result.Tuple || plan.result == Result.LayoutTuple) {
-        if (in.unboxed && item_count == 1) {
+        if (source.unboxed && item_count == 1) {
             return {
                 result: plan.result,
                 root: expressions[0],

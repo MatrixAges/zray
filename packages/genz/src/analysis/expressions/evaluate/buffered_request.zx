@@ -1,0 +1,40 @@
+import { LowerTerm } from "lowering_host"
+
+import { Route } from "../../iteration/evaluation/model"
+
+import type { Output as Plan } from "../../iteration/evaluation/model"
+import type { Request } from "./buffered_model"
+
+export type Input = [Plan, u32]
+
+export type Output = Request?
+
+export default function (in: Input): Output {
+    const [plan, id] = in
+
+    if (plan.route == Route.Fallback || plan.route == Route.Binary) {
+        return {
+            regular: plan.probe
+        }
+    }
+
+    const term: LowerTerm? = match plan.route {
+        Route.Aggregate => LowerTerm.BufferedAggregate,
+        Route.List => LowerTerm.BufferedList,
+        Route.Collection => LowerTerm.BufferedCollection,
+        Route.Scope => LowerTerm.BufferedScope,
+        Route.Match => LowerTerm.Match,
+        _ => null
+    }
+
+    if (term == null) {
+        return null
+    }
+
+    return {
+        term: {
+            id,
+            operation: term
+        }
+    }
+}

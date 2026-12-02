@@ -1,16 +1,110 @@
 <Module>
     <Type from="model" as="Execution" />
 
-    <Args in={Execution.Input} out={Execution.Published} />
+    <Args in={Execution.Request} out={Execution.Outcome} />
 
-    <Call fn="schedule_input" in={$in} />
+    <If on={$in.flat != null && $in.stack != null}>
+        <If on={$in.rows != null}>
+            <Call
+                module="flat_rows"
+                in={{
+                    flat: $in.flat,
+                    stack: $in.stack.pick([
+                        "state_base",
+                        "stack_base"
+                    ]),
+                    rows: {
+                        ...$in.rows,
+                        work: null,
+                        receipt: $in.receipt
+                    }
+                }}
+            />
+
+            <Return value={$ctx.flat_rows} />
+        </If>
+
+        <Call
+            module="flat"
+            in={{
+                ...$in.flat,
+                stack: $in.stack
+            }}
+        />
+
+        <Return value={$ctx.flat} />
+    </If>
+
+    <If on={$in.walk != null}>
+        <If
+            on={$in.walk.work != null && $in.receipt != null &&
+                $in.receipt.expression != null}
+        >
+            <Call
+                module="walk"
+                in={{
+                    ...$in.walk,
+                    waiting: false,
+                    work: null,
+                    operand: $in.receipt.expression
+                }}
+            />
+
+            <Return value={$ctx.walk} />
+        </If>
+
+        <If on={$in.walk.rows != null}>
+            <Call
+                module="walk"
+                in={{
+                    ...$in.walk,
+                    waiting: false,
+                    rows: {
+                        ...$in.walk.rows,
+                        work: null,
+                        receipt: $in.receipt
+                    }
+                }}
+            />
+
+            <Return value={$ctx.walk} />
+        </If>
+
+        <If on={$in.stack != null}>
+            <Call
+                module="resume_scope"
+                in={{
+                    cursor: $in.walk,
+                    stack: $in.stack
+                }}
+            />
+
+            <Call module="walk" />
+
+            <Return value={$ctx.walk} />
+        </If>
+
+        <Call
+            module="walk"
+            in={{
+                ...$in.walk,
+                waiting: false,
+                close: null,
+                binding: null
+            }}
+        />
+
+        <Return value={$ctx.walk} />
+    </If>
+
+    <Call fn="schedule_input" in={$in.source} />
 
     <Call module="../build" />
 
     <Call
         module="planned"
         in={{
-            ...$in,
+            ...$in.source,
             plan: $ctx.build,
             effects: {
                 uses_context: false,

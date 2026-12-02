@@ -1,0 +1,106 @@
+<Module>
+    <Type from="model" as="Execution" />
+
+    <Args in={Execution.Step} out={Execution.StepResult} />
+
+    <If on={$in.pending_action != null}>
+        <If on={$in.pending_action.literal == true}>
+            <Call
+                fn="apply_case"
+                in={{
+                    step: $in,
+                    literal: $in.operand
+                }}
+            />
+
+            <Return value={$ctx.apply_case} />
+        </If>
+
+        <If on={$in.pending_action.comparison != null && $in.operand != null}>
+            <If on={$in.pending_action.left == null}>
+                <Return
+                    value={{
+                        ...$in.pick([
+                            "state",
+                            "child"
+                        ]),
+                        ok: true,
+                        work: {
+                            id: $in.pending_action.comparison.right_ir,
+                            layout: false
+                        },
+                        pending_action: {
+                            ...$in.pending_action,
+                            left: $in.operand
+                        }
+                    }}
+                />
+            </If>
+
+            <Call
+                module="../../../expressions/evaluate/binary/resolved"
+                in={{
+                    source: $in.pending_action.comparison,
+                    left: $in.pending_action.left ?? 0,
+                    right: $in.operand
+                }}
+            />
+
+            <Call
+                fn="apply_case"
+                in={{
+                    step: $in,
+                    comparison: $ctx.resolved
+                }}
+            />
+
+            <Return value={$ctx.apply_case} />
+        </If>
+    </If>
+
+    <Call fn="case_plan" in={$in} />
+
+    <If on={$ctx.case_plan.comparison != null}>
+        <Return
+            value={{
+                ...$in.pick([
+                    "state",
+                    "child"
+                ]),
+                ok: true,
+                work: {
+                    id: $ctx.case_plan.comparison.left_ir,
+                    layout: false
+                },
+                pending_action: $ctx.case_plan
+            }}
+        />
+    </If>
+
+    <If on={$ctx.case_plan.literal == true}>
+        <Return
+            value={{
+                ...$in.pick([
+                    "state",
+                    "child"
+                ]),
+                ok: true,
+                work: {
+                    id: $in.first,
+                    layout: false,
+                    checked_regular: true
+                },
+                pending_action: $ctx.case_plan
+            }}
+        />
+    </If>
+
+    <Call
+        fn="apply_case"
+        in={{
+            step: $in
+        }}
+    />
+
+    <Return value={$ctx.apply_case} />
+</Module>

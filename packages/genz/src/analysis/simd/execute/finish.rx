@@ -1,0 +1,46 @@
+<Module>
+    <Type from="model" as="SIMD" />
+
+    <Args in={SIMD.Emit} out={u32} />
+
+    <Call fn="literal_operands" in={$in} />
+
+    <Call module="../emit/build" />
+
+    <Call
+        module="../../node_headers/publication/dense"
+        in={{
+            ...$ctx.build.omit(["root"]),
+            writer: $in.input.writer
+        }}
+    />
+
+    <If on={$in.input.analysis.consumer == null}>
+        <Call fn="../../state/list/selected" in={$in.input.list_selection} />
+
+        <If on={$ctx.selected}>
+            <Call
+                module="../../state/list/emit"
+                in={{
+                    lower: $in.input.frame,
+                    writer: $in.input.writer,
+                    type_id: $in.input.result_type,
+                    operation: SIMD.Operation.Wrap,
+                    value: $ctx.build.root,
+                    known: {
+                        condition: null,
+                        unique: null
+                    },
+                    condition: 0,
+                    unique: 0,
+                    storage: SIMD.Storage.Plain,
+                    flag: false
+                }}
+            />
+
+            <Return value={$ctx.emit} />
+        </If>
+    </If>
+
+    <Return value={$ctx.build.root} />
+</Module>

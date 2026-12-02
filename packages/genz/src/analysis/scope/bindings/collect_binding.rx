@@ -3,6 +3,18 @@
 
     <Args in={Collect.Cursor} out={Collect.Cursor} />
 
+    <If on={$in.binding != null}>
+        <Call
+            module="execute_binding"
+            in={{
+                cursor: $in,
+                request: $in.binding
+            }}
+        />
+
+        <Return value={$ctx.execute_binding} />
+    </If>
+
     <Call
         fn="next"
         in={[
@@ -34,28 +46,51 @@
         />
 
         <If on={$ctx.select_reuse != null}>
-            <Call
-                module="reuse"
-                in={{
-                    ...$in.source.pick([
-                        "frame",
-                        "writer",
-                        "types"
-                    ]),
-                    change: $ctx.select_reuse
+            <If on={$in.receipt != null && $in.receipt.expression != null}>
+                <Call
+                    module="reuse"
+                    in={{
+                        ...$in.source.pick([
+                            "frame",
+                            "writer",
+                            "types"
+                        ]),
+                        change: $ctx.select_reuse,
+                        value: $in.receipt.expression
+                    }}
+                />
+
+                <Call
+                    fn="advance"
+                    in={[
+                        {
+                            ...$in,
+                            receipt: null
+                        },
+                        $ctx.next.position,
+                        $ctx.reuse
+                    ]}
+                />
+
+                <Return
+                    value={{
+                        ...$ctx.advance,
+                        reused: $ctx.select_reuse.previous
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    ...$in,
+                    work: {
+                        expression: {
+                            id: $ctx.select_reuse.value,
+                            layout: false
+                        }
+                    }
                 }}
             />
-
-            <Call
-                fn="advance"
-                in={[
-                    $in,
-                    $ctx.next.position,
-                    $ctx.reuse
-                ]}
-            />
-
-            <Return value={$ctx.advance} />
         </If>
     </If>
 
@@ -68,18 +103,31 @@
             ]}
         />
 
-        <Call module="../../tasks/start/execute/run" />
+        <If on={$in.receipt != null && $in.receipt.task != null}>
+            <Call
+                fn="advance"
+                in={[
+                    {
+                        ...$in,
+                        receipt: null,
+                        work: null
+                    },
+                    $ctx.next.position,
+                    $in.receipt.task.span
+                ]}
+            />
 
-        <Call
-            fn="advance"
-            in={[
-                $in,
-                $ctx.next.position,
-                $ctx.run.span
-            ]}
+            <Return value={$ctx.advance} />
+        </If>
+
+        <Return
+            value={{
+                ...$in,
+                work: {
+                    task: $ctx.task_input
+                }
+            }}
         />
-
-        <Return value={$ctx.advance} />
     </If>
 
     <Call
@@ -90,34 +138,13 @@
         ]}
     />
 
-    <Call module="execute" />
-
-    <If on={$ctx.execute.publication != null}>
-        <Call
-            module="../../binding/execute/write_binding"
-            in={$ctx.execute.publication}
-        />
-
-        <Call
-            fn="advance"
-            in={[
-                $in,
-                $ctx.next.position,
-                $ctx.write_binding
-            ]}
-        />
-
-        <Return value={$ctx.advance} />
-    </If>
-
     <Call
-        fn="advance"
-        in={[
-            $in,
-            $ctx.next.position,
-            0
-        ]}
+        module="execute_binding"
+        in={{
+            cursor: $in,
+            request: $ctx.binding_request
+        }}
     />
 
-    <Return value={$ctx.advance} />
+    <Return value={$ctx.execute_binding} />
 </Module>

@@ -1,0 +1,16 @@
+import integers from "std:integer"
+
+import type { Body as Output } from "../traversal/execute/statement_plan"
+import type { Input } from "./model"
+
+export default function (in: Input): Output {
+    const { context, statement } = in
+
+    const payload = integers.widen(context.control.statement_payloads[statement])
+
+    return {
+        id: context.control.evaluations[payload],
+        forced_capture: false,
+        discard: true
+    }
+}

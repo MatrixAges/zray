@@ -1,0 +1,30 @@
+import type { Operand, Prepared } from "./model"
+import type { Cursor as Path } from "./path"
+
+export type Cursor = {
+    source: Prepared,
+    path?: Path,
+    index_target?: u32,
+    raw?: bool
+}
+
+export type Input = {
+    cursor: Cursor,
+    value?: u32
+}
+
+export type Work = {
+    cursor: Cursor,
+    operand: Operand
+}
+
+export type Receipt = {
+    cursor: Cursor,
+    value: u32
+}
+
+export type Outcome = {
+    expression?: u32,
+    convert?: bool,
+    work?: Work
+}

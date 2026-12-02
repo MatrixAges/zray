@@ -1,0 +1,24 @@
+<Module>
+    <Type from="model" as="Read" />
+
+    <Args in={Read.Cursor} out={Read.Result} />
+
+    <Loop on={$in.index != 0 && $in.child == null}>
+        <Call module="read_row" in={$in} />
+    </Loop>
+
+    <If on={$ctx.read_row.child != null}>
+        <Return
+            value={{
+                child: $ctx.read_row.child,
+                cursor: $ctx.read_row
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            root: $ctx.read_row.state
+        }}
+    />
+</Module>

@@ -1,13 +1,12 @@
 import { Step } from "./operation"
 
+import type { State } from "./operation"
 import type { BodyRequest as Input } from "./operation"
 
-export type Output = void
+export type Output = State
 
-export default function (in: Input, {
-    $store
-}): Output {
-    $store.emission.operation = {
+export default function (in: Input): Output {
+    return {
         step: Step.Body,
         queued_ids: [],
         queued_forms: [],

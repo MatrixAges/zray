@@ -1,27 +1,17 @@
 <Module>
     <Type from="model" as="Workflow" />
+    <Type from="operation" as="Operation" />
 
-    <Args in={Workflow.Finish} out={void} />
-
-    <Store from="emission" as="emission" />
+    <Args in={[Workflow.Finish, Operation.State]} out={Operation.State} />
 
     <Call module="suffix" in={$in} />
 
-    <Task name="auxiliary">
-        <Call
-            fn="submit"
-            in={Workflow.Step.Auxiliary}
-            setter={[$store.emission.operation]}
-        />
-    </Task>
+    <Call fn="submit" in={Workflow.Step.Auxiliary} />
 
-    <Call
-        fn="publish_output_span"
-        in={[
-            $store.emission.operation,
-            $ctx.suffix,
-            null
-        ]}
-        setter={[$store.emission.operation]}
+    <Return
+        value={{
+            ...$ctx.submit,
+            suffix: $ctx.suffix
+        }}
     />
 </Module>

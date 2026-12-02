@@ -1,7 +1,8 @@
 import type {
+    Cursor,
     Resources,
-    Output as Resolved
-} from "../../resources/projection"
+    Values as Resolved
+} from "../../resources/projection_model"
 import type { State as History } from "../../transfer/history/model"
 import type { Input as Projection, Plan } from "../model"
 
@@ -17,4 +18,20 @@ export type Output = {
 export type Project = Input & {
     history: History,
     value: u32
+}
+
+export type Progress = {
+    project: Project,
+    cursor: Cursor
+}
+
+export type Advance = {
+    progress: Progress,
+    value?: u32
+}
+
+export type Result = {
+    root?: u32,
+    progress?: Progress,
+    child?: u32
 }

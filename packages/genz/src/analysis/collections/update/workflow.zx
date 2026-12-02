@@ -1,7 +1,7 @@
 import type { Expressions as TableExpressions } from "core/expression_table/model"
 import type { State as Cache } from "core/integer/map/model"
 import type { Table } from "core/type_table/model"
-import type { Ast } from "../workflow/model"
+import type { Ast, BoundTarget, BoundValue, Spans } from "../workflow/model"
 
 export type Evaluation = {
     ast: Ast,
@@ -72,4 +72,26 @@ export type Evaluated = {
     element: u32
 }
 
-export { lowerExpression } from "lowering_host"
+export type Cursor = {
+    source: Evaluation,
+    buffer: BufferPlan,
+    target?: BoundTarget,
+    index?: BoundValue
+}
+
+export type Receipt = {
+    cursor: Cursor,
+    value: u32
+}
+
+export type Dispatch = {
+    cursor?: Cursor,
+    child?: u32,
+    expression?: u32
+}
+
+export type Completed = {
+    source: Evaluation,
+    buffer: BufferPlan,
+    evaluated: Evaluated & Spans
+}

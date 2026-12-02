@@ -9,17 +9,16 @@ export type Input = {
     frame: Lowering,
     writer: AstWriter,
     id: u32,
-    types: u32[]
+    types: u32[],
+    value: u32
 }
 
 export type Output = u32
 
 export default function (in: Input): Output {
     return readList([
-        in.frame,
         in.writer,
-        in.id,
         in.types[integers.widen(in.id)],
-        null
+        in.value
     ])
 }

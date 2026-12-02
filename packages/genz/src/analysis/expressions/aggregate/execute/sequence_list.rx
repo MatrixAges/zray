@@ -3,16 +3,12 @@
 
     <Args in={Sequence.Cursor} out={u32} />
 
-    <Loop on={$in.index < $in.source.item_count}>
-        <Call module="list_operand" in={$in} />
-    </Loop>
-
     <Call
         fn="../../../state/elements/materialize_type"
         in={{
             frame: $in.source.frame,
             source: {
-                ...$in.source.conversion.pick([
+                ...$in.conversion.pick([
                     "types",
                     "selected",
                     "element_storage"
@@ -28,7 +24,7 @@
     <Call
         module="../../../aggregate/list/build"
         in={{
-            values: $ctx.list_operand.values,
+            values: $in.values,
             element: $ctx.materialize_type,
             base: $ctx.origin.expression_base,
             capture: $ctx.origin.capture
@@ -51,7 +47,7 @@
             writer: $in.source.writer,
             type_id: $in.source.type_id,
             state_active: $in.source.state_active,
-            represented: $in.source.conversion.selected,
+            represented: $in.conversion.selected,
             type_kinds: $in.source.types.kinds,
             value: $ctx.publish_sequence_list
         }}
@@ -63,7 +59,7 @@
             frame: $in.source.frame,
             writer: $in.source.writer,
             value: $ctx.wrap,
-            spans: $ctx.list_operand.spans
+            spans: $in.spans
         }}
     />
 

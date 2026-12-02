@@ -1,6 +1,7 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type { Wrapper } from "../../../module/workflow/execute/operation"
+import type { Sequence } from "../../../node_headers/block/sequence/model"
 
 export type Target = {
     writer: AstWriter,
@@ -40,3 +41,17 @@ export { default as publishExpressions } from "../../../../ast/rows/publish"
 export { default as publishFields } from "../../../../ast/rows/publish"
 export { default as publishStatements } from "../../../../ast/rows/publish"
 export { default as publishCall } from "../../../../ast/rows/publish"
+
+export type Prepared = {
+    source: Input,
+    body: Sequence,
+    root: u32,
+    layout: u32,
+    parameter_base: u32,
+    parameter_count: u64
+}
+
+export type Publication = {
+    view: Prepared,
+    references: u64[]
+}

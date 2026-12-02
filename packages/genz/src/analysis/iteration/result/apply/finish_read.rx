@@ -1,0 +1,40 @@
+<Module>
+    <Type from="model" as="Flow" />
+
+    <Args in={Flow.CompleteRead} out={Flow.ReadCursor} />
+
+    <If on={$in.result.work != null}>
+        <Return
+            value={{
+                ...$in.cursor,
+                pending: $in.result.work
+            }}
+        />
+    </If>
+
+    <Call fn="../../../expressions/require_row" in={$in.result.value} />
+    <Call fn="read_id" in={$in.cursor} />
+
+    <Call
+        fn="../../../../ast/rows/publish"
+        in={[
+            $in.cursor.writer,
+            {
+                expression_binding: {
+                    id: $ctx.read_id,
+                    value: $ctx.require_row
+                }
+            }
+        ]}
+    />
+
+    <Call
+        fn="advance_read"
+        in={{
+            ...$in.cursor,
+            pending: null
+        }}
+    />
+
+    <Return value={$ctx.advance_read} />
+</Module>

@@ -1,14 +1,22 @@
 <Module>
     <Type from="model" as="Collection" />
 
-    <Args in={Collection.BoundOperand} out={u32} />
+    <Args in={Collection.BoundOperand & Collection.Spans} out={Collection.BoundValue} />
 
-    <Call fn="../../aggregate/execute/publish_operand" in={$in} />
+    <Call fn="../../aggregate/execute/publish_operand" in={$in.omit(["spans"])} />
 
     <Call
-        module="record_spans"
-        in={[$ctx.publish_operand.span]}
+        fn="append_spans"
+        in={[
+            $in.spans,
+            [$ctx.publish_operand.span]
+        ]}
     />
 
-    <Return value={$ctx.publish_operand.root} />
+    <Return
+        value={{
+            root: $ctx.publish_operand.root,
+            spans: $ctx.append_spans
+        }}
+    />
 </Module>

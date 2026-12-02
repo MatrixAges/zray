@@ -1,0 +1,17 @@
+<Module>
+    <Type from="model" as="Parallel" />
+
+    <Args in={Parallel.Resolved} out={Parallel.Outcome} />
+
+    <Call module="branch" in={$in} />
+
+    <Call
+        module="branches"
+        in={{
+            ...$in.pending.active,
+            cursor: $ctx.branch
+        }}
+    />
+
+    <Return value={$ctx.branches} />
+</Module>

@@ -1,16 +1,12 @@
 import bind from "../../aggregate/execute/publish_operand"
-import { lowerExpression } from "./update_model"
 
-import type { Input as Update } from "./update_model"
+import type { Initial as Output, Input as Update } from "./update_model"
+
+export type { Initial as Output } from "./update_model"
 
 export type Input = Update.Pick("frame", "writer", "selected") & {
-    reference: u32,
+    value: u32,
     in_place: bool
-}
-
-export type Output = {
-    root: u32,
-    span: u64
 }
 
 export default function (in: Input): Output {
@@ -21,7 +17,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const value = lowerExpression(in.frame, in.reference, false, null, null, null)
+    const value = in.value
 
     if (in.selected) {
         return {

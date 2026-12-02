@@ -1,0 +1,45 @@
+<Module>
+    <Type from="update_model" as="Update" />
+
+    <Args in={Update.Receipt} out={Update.Step} />
+
+    <Call
+        fn="initial"
+        in={{
+            ...$in.cursor.source.pick([
+                "frame",
+                "writer",
+                "selected"
+            ]),
+            in_place: $in.cursor.source.in_place &&
+                $in.cursor.boxes != null && $in.cursor.boxes.boxed == null,
+            value: $in.value
+        }}
+    />
+
+    <If
+        on={$in.cursor.source.selected && $in.cursor.source.change.positions.length == 0}
+    >
+        <Return
+            value={{
+                work: {
+                    cursor: {
+                        ...$in.cursor,
+                        initial: $ctx.initial
+                    },
+                    child: $in.cursor.source.change.field_value
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        module="update_suffix"
+        in={{
+            ...$in.cursor,
+            initial: $ctx.initial
+        }}
+    />
+
+    <Return value={$ctx.update_suffix} />
+</Module>

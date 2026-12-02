@@ -2,47 +2,24 @@
     <Type from="model" as="Function" />
     <Type from="phase" as="Phase" />
 
-    <Args in={Function.Input} out={Function.Output} />
-
-    <Store from="body" as="body" />
+    <Args in={Function.Input} out={Phase.Outcome} />
 
     <If on={$in.adapter != null}>
-        <Call module="prelude" in={$in} />
-
-        <Call
-            module="../../adapter/sections"
-            in={{
-                writer: $in.writer,
-                result: $in.adapter,
-                prelude: $ctx.prelude
+        <Return
+            value={{
+                state: {
+                    stage: Phase.Stage.Prelude,
+                    value: $in.value,
+                    errors: $in.prototype_errors,
+                    statements: 0,
+                    contract_index: 0,
+                    contract_spans: [],
+                    guards: 0,
+                    prelude: 0
+                },
+                read_prelude: true
             }}
         />
-
-        <Call
-            module="signature"
-            in={{
-                source: $in,
-                errors: $in.prototype_errors
-            }}
-        />
-
-        <Call
-            fn="join"
-            in={{
-                writer: $in.writer,
-                spans: $ctx.sections
-            }}
-        />
-
-        <Call
-            fn="function_result"
-            in={[
-                $ctx.signature,
-                $ctx.join
-            ]}
-        />
-
-        <Return value={$ctx.function_result} />
     </If>
 
     <Call fn="error_request" in={$in} />
@@ -66,40 +43,33 @@
             ]}
         />
 
-        <Return value={$ctx.function_result} />
+        <Return
+            value={{
+                result: $ctx.function_result
+            }}
+        />
     </If>
 
     <Call fn="placement_request" in={$in} />
 
     <Call module="placement" />
 
-    <Call
-        fn="submit"
-        in={[
-            Phase.Command.Prepare,
-            $ctx.placement,
-            $ctx.query
-        ]}
-        setter={[$store.body.phase]}
-    />
-
-    <Call module="sections" in={$in} />
-
-    <Call
-        module="signature"
-        in={{
-            source: $in,
-            errors: $ctx.query
+    <Return
+        value={{
+            state: {
+                stage: Phase.Stage.Statements,
+                value: $in.value,
+                errors: $ctx.query,
+                statements: 0,
+                contract_index: 0,
+                contract_spans: [],
+                guards: 0,
+                prelude: 0
+            },
+            prepare: {
+                placement: $ctx.placement,
+                errors: $ctx.query
+            }
         }}
     />
-
-    <Call
-        fn="function_result"
-        in={[
-            $ctx.signature,
-            $ctx.sections
-        ]}
-    />
-
-    <Return value={$ctx.function_result} />
 </Module>

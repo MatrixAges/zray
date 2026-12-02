@@ -2,16 +2,21 @@
     <Type from="signature/workflow" as="Signature" />
     <Type from="operation" as="Operation" />
 
-    <Args in={Signature.Input} out={bool} />
+    <Args in={Signature.Request} out={Signature.Output} />
 
-    <Store from="emission" as="emission" />
+    <If on={$in.resume != null}>
+        <Call module="signature/resume" in={$in.resume} />
+
+        <Return value={$ctx.resume} />
+    </If>
 
     <Call
         fn="../../../functions/signature/execute/run"
         in={$in.omit([
             "writer",
             "frame",
-            "native_signatures"
+            "native_signatures",
+            "resume"
         ])}
     />
 
@@ -21,7 +26,6 @@
         <Call
             fn="submit"
             in={Operation.Step.Types}
-            setter={[$store.emission.operation]}
         />
 
         <Call
@@ -34,12 +38,20 @@
             }}
         />
 
-        <Loop on={$in.running}>
-            <Call module="signature/next" />
-        </Loop>
-
-        <Return value={true} />
+        <Return
+            value={{
+                valid: true,
+                next: {
+                    state: $ctx.open,
+                    operation: $ctx.submit
+                }
+            }}
+        />
     </If>
 
-    <Return value={false} />
+    <Return
+        value={{
+            valid: false
+        }}
+    />
 </Module>

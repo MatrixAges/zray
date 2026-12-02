@@ -1,78 +1,41 @@
 <Module>
-    <Type from="update_model" as="Loop" />
-    <Type from="../../step/model" as="Step" />
+    <Type from="flow_model" as="Flow" />
 
-    <Args in={Loop.Evaluation} out={Loop.Evaluated} />
+    <Args in={[Flow.Step, u32]} out={Flow.Outcome} />
 
-    <Store from="state" as="loop_state" />
-
-    <Call
-        module="first_condition"
-        in={$in.pick([
-            "frame",
-            "schedule",
-            "name",
-            "seed_name"
-        ])}
-    />
-
-    <Call
-        fn="update_scope"
-        in={{
-            projected: $in.schedule.assignment == Step.Assignment.Projected,
-            delayed: $in.renewals.delayed
-        }}
-        setter={[$store.loop_state.update_scope]}
-    />
-
-    <Call
-        fn="index.lowerExpression"
-        in={[
-            $in.frame,
-            $in.schedule.condition,
-            false,
-            null,
-            null,
-            null
-        ]}
-    />
-
-    <If on={$in.schedule.thread}>
-        <Call
-            fn="clear_update_scope"
-            in={{}}
-            setter={[$store.loop_state.update_scope]}
-        />
-
+    <If on={$in[0].prepared.source.schedule.thread}>
         <Return
             value={{
-                condition: $ctx.lowerExpression,
-                value: 0,
-                first: $ctx.first_condition
+                next: {
+                    update: {
+                        delayed: false
+                    },
+                    continuation: {
+                        emit_value: {
+                            ...$in[0],
+                            condition: $in[1],
+                            value: 0
+                        }
+                    }
+                }
             }}
         />
     </If>
 
-    <Call
-        fn="evaluate_value"
-        in={{
-            frame: $in.frame,
-            step: $in.schedule.step,
-            by_value: $in.schedule.by_value
-        }}
-    />
-
-    <Call
-        fn="clear_update_scope"
-        in={{}}
-        setter={[$store.loop_state.update_scope]}
-    />
-
     <Return
         value={{
-            condition: $ctx.lowerExpression,
-            value: $ctx.evaluate_value,
-            first: $ctx.first_condition
+            next: {
+                child: {
+                    id: $in[0].prepared.source.schedule.step,
+                    layout: $in[0].prepared.source.schedule.by_value
+                },
+                continuation: {
+                    update: {
+                        ...$in[0],
+                        condition: $in[1]
+                    }
+                }
+            }
         }}
     />
 </Module>

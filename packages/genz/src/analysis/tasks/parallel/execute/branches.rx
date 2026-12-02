@@ -1,18 +1,24 @@
 <Module>
     <Type from="model" as="Parallel" />
 
-    <Args in={Parallel.Branches} out={Parallel.StartedBranches} />
+    <Args in={Parallel.Input} out={Parallel.Dispatch} />
 
-    <Call fn="start_branches" in={$in} />
-
-    <Loop on={$in.running}>
-        <Call module="branch" />
-    </Loop>
-
-    <Return
-        value={$ctx.branch.pick([
-            "futures",
-            "sequence"
+    <Call
+        fn="start_branches"
+        in={$in.pick([
+            "frame",
+            "writer",
+            "tasks"
         ])}
     />
+
+    <Call
+        module="branch"
+        in={{
+            source: $in,
+            cursor: $ctx.start_branches
+        }}
+    />
+
+    <Return value={$ctx.branch} />
 </Module>

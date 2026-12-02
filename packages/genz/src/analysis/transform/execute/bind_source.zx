@@ -7,20 +7,19 @@ import type { Ast } from "./model"
 export type Input = {
     ast: Ast,
     target: u32,
-    source_type: u32
+    source_type: u32,
+    value: u32
 }
 
 export type Output = StatementValue
 
 export default function (in: Input): Output {
-    const { ast, target } = in
+    const { ast } = in
 
     const value = readList([
-        ast.lower,
         ast.writer,
-        target,
         in.source_type,
-        null
+        in.value
     ])
 
     const bound = publishOperand({

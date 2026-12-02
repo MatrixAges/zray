@@ -1,0 +1,30 @@
+<Module>
+    <Type from="index_finish_model" as="Index" />
+    <Type from="../../state/elements/execute_model" as="Element" />
+
+    <Args in={Index.Input} out={u32} />
+
+    <Call
+        module="../../state/elements/execute"
+        in={{
+            source: $in.conversion,
+            list: $in.target_type,
+            operation: Element.Operation.Read,
+            active: true,
+            used: false,
+            value: $in.root,
+            name: []
+        }}
+    />
+
+    <Call
+        fn="finish_element"
+        in={{
+            frame: $in.frame,
+            writer: $in.writer,
+            element: $ctx.execute
+        }}
+    />
+
+    <Return value={$ctx.finish_element} />
+</Module>

@@ -4,19 +4,11 @@
     <Args in={Transform.Reduce} out={u32} />
 
     <Call
-        fn="reduce_initial"
-        in={{
-            lower: $in.ast.lower,
-            initial: $in.initial
-        }}
-    />
-
-    <Call
         fn="index.convertInitial"
         in={{
             writer: $in.ast.writer,
             result_type: $in.result_type,
-            value: $ctx.reduce_initial,
+            value: $in.initial_value,
             active: $in.state_active
         }}
     />

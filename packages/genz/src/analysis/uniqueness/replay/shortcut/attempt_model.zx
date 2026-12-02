@@ -1,13 +1,18 @@
+import type { Result } from "../../program/driver/effect"
 import type { Cursor as Position, Replacements } from "./model"
 
 export type Cursor = {
     position: Position,
     recovered?: u32,
-    batches: Replacements[],
-    running: bool
+    batches: Replacements[]
 }
 
 export type Collected = {
     batches: Replacements[],
     batch: Replacements
+}
+
+export type Scanned = {
+    cursor: Cursor,
+    reply: Result
 }

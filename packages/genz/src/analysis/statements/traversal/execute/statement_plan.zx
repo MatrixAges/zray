@@ -1,0 +1,34 @@
+import type { Pending } from "../../../parallel/emit/execute/model"
+
+export type Plan = {
+    prefix: u64,
+    parallel: bool,
+    uses_context: bool,
+    body?: Body,
+    invocations?: Pending,
+    store_write?: u32,
+    sparse?: Sparse
+}
+
+export type Body = {
+    id: u32,
+    name?: u8[],
+    forced_capture: bool,
+    discard: bool
+}
+
+export type SparseWrite = {
+    target: u32,
+    branch: u64,
+    result?: u32
+}
+
+export type SparseOperands = {
+    ids: u32[],
+    values: u32[]
+}
+
+export type Sparse = {
+    operands?: SparseOperands,
+    write?: SparseWrite
+}

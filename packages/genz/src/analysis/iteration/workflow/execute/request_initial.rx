@@ -1,0 +1,23 @@
+<Module>
+    <Type from="flow_model" as="Flow" />
+    <Type from="model" as="Loop" />
+    <Type from="../../initial/model" as="Initial" />
+
+    <Args in={Loop.Body} out={Flow.Outcome} />
+
+    <Return
+        value={{
+            next: {
+                initial_scope: $in.initial_plan.evaluation == Initial.Evaluation.Deep,
+                restore_initial: $in.initial_plan.evaluation == Initial.Evaluation.Deep,
+                child: {
+                    id: $in.initial,
+                    layout: $in.initial_plan.evaluation == Initial.Evaluation.Value
+                },
+                continuation: {
+                    seed: $in
+                }
+            }
+        }}
+    />
+</Module>

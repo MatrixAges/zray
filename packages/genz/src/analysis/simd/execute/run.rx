@@ -1,15 +1,43 @@
 <Module>
     <Type from="model" as="SIMD" />
 
-    <Args in={SIMD.Input} out={SIMD.Output} />
+    <Args in={SIMD.Request} out={SIMD.Response} />
 
-    <Call
-        module="scoped"
-        in={{
-            ...$in,
-            scratch: false
-        }}
-    />
+    <If on={$in.consumer != null}>
+        <Call module="../../consumer/execute/run" in={$in.consumer} />
 
-    <Return value={$ctx.scoped} />
+        <Return
+            value={{
+                consumer: $ctx.run
+            }}
+        />
+    </If>
+
+    <If on={$in.receipt != null}>
+        <Call module="resume" in={$in.receipt} />
+
+        <Return
+            value={{
+                ...$ctx.resume
+            }}
+        />
+    </If>
+
+    <If on={$in.simd != null}>
+        <Call
+            module="scoped"
+            in={{
+                ...$in.simd,
+                scratch: false
+            }}
+        />
+
+        <Return
+            value={{
+                ...$ctx.scoped
+            }}
+        />
+    </If>
+
+    <Return value={{}} />
 </Module>

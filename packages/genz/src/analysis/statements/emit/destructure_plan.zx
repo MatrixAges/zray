@@ -1,0 +1,50 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import effects from "../../../ast/rows/effects"
+import readAstOrigin from "../../../ast/rows/origin"
+import publishAstRows from "../../../ast/rows/publish"
+import retainText from "../../../ast/rows/retain_text"
+import destructureName from "../destructure/name"
+
+import type { Body as Output } from "../traversal/execute/statement_plan"
+import type { Input } from "./model"
+
+export default function (in: Input): Output {
+    const { context, statement } = in
+    const { control, writer } = context
+
+    const payload = integers.widen(control.statement_payloads[statement])
+    const value = control.destructure_values[payload]
+
+    const current = readAstOrigin(writer)
+
+    const generated = destructureName({
+        serial: current.serial
+    })
+
+    const retained = retainText([
+        writer,
+        generated.name
+    ])
+
+    const published_effects = publishAstRows([
+        writer,
+        {
+            effects: effects([
+                generated.serial,
+                false
+            ])
+        }
+    ])
+
+    const forced_capture = context.expressions.kinds[integers.widen(value)] ==
+        ExpressionKind.Capture
+
+    return {
+        name: retained,
+        id: value,
+        forced_capture,
+        discard: false
+    }
+}

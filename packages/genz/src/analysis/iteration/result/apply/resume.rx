@@ -1,0 +1,78 @@
+<Module>
+    <Type from="model" as="Application" />
+
+    <Args in={Application.Receipt} out={Application.Dispatch} />
+
+    <If on={$in.pending.final != null}>
+        <Call
+            fn="../../../../ast/rows/publish"
+            in={[
+                $in.pending.final.writer,
+                {
+                    scoped_bindings: []
+                }
+            ]}
+        />
+
+        <Return
+            value={{
+                applied: {
+                    value: $in.value,
+                    history: $in.pending.final.history
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.pending.progress != null}>
+        <Call
+            module="project_resume"
+            in={{
+                progress: $in.pending.progress,
+                value: $in.value
+            }}
+        />
+
+        <If on={$in.pending.direct != null}>
+            <Call
+                fn="direct_result"
+                in={[
+                    $in.pending.direct,
+                    $ctx.project_resume
+                ]}
+            />
+
+            <Return value={$ctx.direct_result} />
+        </If>
+
+        <If on={$in.pending.reads != null}>
+            <Call
+                module="finish_read"
+                in={{
+                    cursor: $in.pending.reads,
+                    result: $ctx.project_resume
+                }}
+            />
+
+            <Call module="read_rows" />
+
+            <Return value={$ctx.read_rows} />
+        </If>
+
+        <If on={$in.pending.transfers != null}>
+            <Call
+                module="finish_transfer"
+                in={{
+                    cursor: $in.pending.transfers,
+                    result: $ctx.project_resume
+                }}
+            />
+
+            <Call module="transfer_rows" />
+
+            <Return value={$ctx.transfer_rows} />
+        </If>
+    </If>
+
+    <Return value={{}} />
+</Module>

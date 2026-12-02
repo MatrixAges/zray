@@ -1,9 +1,7 @@
 <Module>
     <Type from="emission_model" as="Loop" />
 
-    <Args in={Loop.FieldValue} out={u32} />
-
-    <Store from="state" as="loop_state" />
+    <Args in={Loop.FieldValue} out={Loop.FieldResult} />
 
     <If on={$in.origin != null}>
         <Call
@@ -18,20 +16,21 @@
         />
 
         <Call
-            fn="record_spans"
-            in={{
-                state: $store.loop_state.state,
-                target: $in.destination,
-                spans: [$ctx.operand.span]
-            }}
-            setter={[$store.loop_state.state]}
+            fn="append_spans"
+            in={[
+                $in.spans,
+                {
+                    spans: [$ctx.operand.span]
+                }
+            ]}
         />
 
         <Call
             module="rebuild_field_value"
             in={{
                 ...$in,
-                value: $ctx.operand.root
+                value: $ctx.operand.root,
+                spans: $ctx.append_spans
             }}
         />
 
@@ -40,7 +39,7 @@
 
     <Call module="rebuild_field_value" in={$in} />
 
-    <If on={$ctx.rebuild_field_value != $in.value}>
+    <If on={$ctx.rebuild_field_value.value != $in.value}>
         <Call
             module="../../../aggregate/binding/operand"
             in={{
@@ -48,22 +47,27 @@
                     "frame",
                     "writer"
                 ]),
-                value: $ctx.rebuild_field_value
+                value: $ctx.rebuild_field_value.value
             }}
         />
 
         <Call
-            fn="record_spans"
-            in={{
-                state: $store.loop_state.state,
-                target: $in.destination,
-                spans: [$ctx.operand.span]
-            }}
-            setter={[$store.loop_state.state]}
+            fn="append_spans"
+            in={[
+                $ctx.rebuild_field_value.spans,
+                {
+                    spans: [$ctx.operand.span]
+                }
+            ]}
         />
 
-        <Return value={$ctx.operand.root} />
+        <Return
+            value={{
+                value: $ctx.operand.root,
+                spans: $ctx.append_spans
+            }}
+        />
     </If>
 
-    <Return value={$in.value} />
+    <Return value={$ctx.rebuild_field_value} />
 </Module>

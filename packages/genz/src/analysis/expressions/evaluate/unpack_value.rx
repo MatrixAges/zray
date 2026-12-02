@@ -1,9 +1,7 @@
 <Module>
     <Type from="unpack" as="Unpack" />
 
-    <Args in={Unpack.Bound} out={u32} />
-
-    <Store from="unpack_declarations" as="unpack" />
+    <Args in={Unpack.Bound} out={Unpack.Result} />
 
     <Call
         module="../../iteration/conversion/emit/operand"
@@ -14,14 +12,17 @@
     />
 
     <If on={$ctx.operand != null}>
-        <Call
-            fn="append_unpack_declarations"
-            in={$ctx.operand.span}
-            setter={[$store.unpack.declarations]}
+        <Return
+            value={{
+                root: $ctx.operand.root,
+                declarations: $ctx.operand.span
+            }}
         />
-
-        <Return value={$ctx.operand.root} />
     </If>
 
-    <Return value={$in.value} />
+    <Return
+        value={{
+            root: $in.value
+        }}
+    />
 </Module>

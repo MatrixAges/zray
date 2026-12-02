@@ -1,0 +1,45 @@
+import bytes from "std:bytes"
+import { ascii_close_paren, ascii_open_paren } from "core/ascii/const"
+
+import { Kind } from "../lex/model"
+import nextToken from "../lex/next"
+
+import type { Cursor as Input } from "../lex/model"
+
+export type Output = {
+    module: u8[],
+    end: u64
+}?
+
+export default function (in: Input): Output {
+    const { source } = in
+
+    const open = nextToken(in)
+
+    if (open.kind == Kind.End || source[open.start] != ascii_open_paren) {
+        return null
+    }
+
+    const path = nextToken({
+        source,
+        start: open.end
+    })
+
+    if (path.kind != Kind.String) {
+        return null
+    }
+
+    const close = nextToken({
+        source,
+        start: path.end
+    })
+
+    if (close.kind == Kind.End || source[close.start] != ascii_close_paren) {
+        return null
+    }
+
+    return {
+        module: bytes.slice(source, path.start + 1, path.end - 1),
+        end: close.end
+    }
+}

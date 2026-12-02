@@ -1,22 +1,11 @@
-import host from "lowering_host"
-
 import projectStateOwnership from "../../../ast/rows/project_ownership"
 import publishOperand from "../../aggregate/execute/publish_operand"
 
-import type { ConvertedValue, StatementSpan } from "ast_rows"
-import type { Target as Input } from "./model"
-
-export type Output = {
-    root: u32,
-    binding: StatementSpan,
-    body: StatementSpan,
-    span: StatementSpan
-}
+import type { ConvertedValue } from "ast_rows"
+import type { BoundTarget as Output, Target as Input } from "./model"
 
 export default function (in: Input): Output {
-    const { lower, writer, target, selected } = in
-
-    const raw = host.lowerExpression(lower, target, false, null, null, null)
+    const { lower, writer, target, raw, selected } = in
 
     const qualified: ConvertedValue = match selected {
         true => projectStateOwnership([

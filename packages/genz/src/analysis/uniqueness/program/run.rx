@@ -1,55 +1,43 @@
 <Module>
     <Type from="driver/model" as="Driver" />
-    <Type from="driver/effect" as="Effect" />
 
-    <Args in={Driver.Input} out={bool} />
+    <Args in={Driver.Run} out={Driver.ResultStep} />
 
-    <Store from="driver/execution" as="driver" />
-
-    <Call module="../replay/shortcut/attempt" in={$in.following} />
-
-    <If on={!$ctx.attempt}>
+    <If on={$in.progress != null}>
         <Call
-            module="open"
-            in={$in.pick([
-                "graph",
-                "dispatch"
-            ])}
-        />
-
-        <Call
-            fn="driver/submit"
+            module="driver/resume"
             in={{
-                step: Effect.Step.OpenRounds
-            }}
-            setter={[$store.driver.exchange]}
-        />
-
-        <Call
-            module="driver/convergence"
-            in={{
-                running: true,
-                source: $ctx.open
+                source: $in.source,
+                progress: $in.progress
             }}
         />
 
-        <Call
-            module="driver/round"
-            in={{
-                kind: Effect.Kind.Plan,
-                exhausted: false,
-                source: $ctx.open
+        <Return value={$ctx.resume} />
+    </If>
+
+    <If on={$in.source.following}>
+        <Call fn="../replay/shortcut/start_attempt" in={{}} />
+
+        <Call module="../replay/shortcut/attempt" />
+
+        <Return
+            value={{
+                pending: $ctx.attempt
             }}
         />
     </If>
 
     <Call
-        fn="driver/finish"
-        in={{
-            recording: $in.recording,
-            reused: $ctx.attempt
-        }}
+        module="driver/open_rounds"
+        in={$in.source.pick([
+            "graph",
+            "dispatch"
+        ])}
     />
 
-    <Return value={$ctx.finish} />
+    <Return
+        value={{
+            pending: $ctx.open_rounds
+        }}
+    />
 </Module>

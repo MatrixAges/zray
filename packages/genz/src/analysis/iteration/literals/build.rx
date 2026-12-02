@@ -1,11 +1,79 @@
 <Module>
     <Type from="evaluate_model" as="Literal" />
 
-    <Args in={Literal.Source} out={u32} />
+    <Args in={Literal.Request} out={Literal.Output} />
 
-    <Store from="../../aggregate/operands/observation" as="observation" />
+    <If on={$in.publication != null && $in.reads != null}>
+        <Call
+            module="publish_literal"
+            in={{
+                ...$in.publication,
+                reads: $in.reads
+            }}
+        />
 
-    <Call fn="select_literal" in={$in} />
+        <Return
+            value={{
+                root: $ctx.publish_literal
+            }}
+        />
+    </If>
+
+    <If on={$in.prepare != null && $in.receipt != null}>
+        <Call
+            module="finish_fields"
+            in={{
+                prepared: $in.prepare,
+                evaluated: $in.receipt.work.evaluated,
+                cursor: $in.receipt.work.cursor,
+                value: $in.receipt.value
+            }}
+        />
+
+        <Return value={$ctx.finish_fields} />
+    </If>
+
+    <If on={$in.prepare != null}>
+        <Call
+            module="../../aggregate/operands/evaluate"
+            in={{
+                source: {
+                    ...$in.prepare.literal.pick([
+                        "frame",
+                        "writer",
+                        "operands"
+                    ]),
+                    buffered: true,
+                    observe: $in.prepare.literal.mode == Literal.Mode.Object
+                },
+                progress: $in.operands
+            }}
+        />
+
+        <If on={$ctx.evaluate.complete != null}>
+            <Call
+                module="finish_fields"
+                in={{
+                    prepared: $in.prepare,
+                    evaluated: $ctx.evaluate.complete,
+                    cursor: {
+                        values: [],
+                        ids: $in.prepare.literal.fields
+                    }
+                }}
+            />
+
+            <Return value={$ctx.finish_fields} />
+        </If>
+
+        <Return
+            value={{
+                operands: $ctx.evaluate
+            }}
+        />
+    </If>
+
+    <Call fn="select_literal" in={$in.source} />
 
     <Call
         fn="prepare_layout"
@@ -17,58 +85,13 @@
         ])}
     />
 
-    <Call
-        module="../../aggregate/operands/evaluate"
-        in={{
-            ...$ctx.select_literal.pick([
-                "frame",
-                "writer",
-                "operands"
-            ]),
-            buffered: true,
-            observe: $ctx.select_literal.mode == Literal.Mode.Object
+    <Return
+        value={{
+            prepare: {
+                literal: $ctx.select_literal,
+                layout: $ctx.prepare_layout.layout,
+                element: $ctx.prepare_layout.element
+            }
         }}
     />
-
-    <Call
-        fn="../../expressions/aggregate/execute/iteration"
-        in={$ctx.select_literal.pick([
-            "frame",
-            "fields"
-        ])}
-    />
-
-    <Call
-        fn="layout"
-        in={{
-            frame: $ctx.select_literal.frame,
-            type_id: $ctx.select_literal.type_id,
-            prepared: $ctx.prepare_layout.layout
-        }}
-    />
-
-    <Call fn="../../../ast/rows/origin" in={$ctx.select_literal.writer} />
-
-    <Call
-        fn="../../aggregate/operands/record"
-        in={null}
-        setter={[$store.observation.cache]}
-    />
-
-    <Call
-        fn="publication_input"
-        in={[
-            $ctx.select_literal,
-            $ctx.evaluate,
-            $ctx.layout,
-            $ctx.prepare_layout.element,
-            $ctx.iteration,
-            $ctx.origin,
-            $store.observation.cache
-        ]}
-    />
-
-    <Call module="publish_literal" />
-
-    <Return value={$ctx.publish_literal} />
 </Module>

@@ -79,9 +79,26 @@ export type Member = {
     iteration: bool,
     projection?: Projection,
     members: Members,
-    splice: SpliceSource,
-    expressions: ReadExpressions.Pick("kinds", "payloads", "collection_kinds"),
     operand: u32,
     target_type: u32,
     index: u32
+}
+
+export type Operand = {
+    id: u32,
+    layout: bool
+}
+
+export type Prepared = {
+    frame: Lowering,
+    writer: AstWriter,
+    projection?: Projection,
+    members: Members,
+    action: ReadAction,
+    iteration: bool,
+    type_id: u32,
+    target_type: u32,
+    result_type?: u32,
+    operand: u32,
+    detail?: u32
 }

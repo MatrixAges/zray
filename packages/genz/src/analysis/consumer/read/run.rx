@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Read" />
 
-    <Args in={Read.Request} out={u32} />
+    <Args in={Read.Request} out={Read.Result} />
 
     <Call fn="walk" in={$in.source} />
 
@@ -23,9 +23,7 @@
         }}
     />
 
-    <Loop on={$in.index != 0}>
-        <Call module="read_row" />
-    </Loop>
+    <Call module="continue" />
 
-    <Return value={$ctx.read_row.state} />
+    <Return value={$ctx.continue} />
 </Module>

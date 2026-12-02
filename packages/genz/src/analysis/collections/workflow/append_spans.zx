@@ -4,14 +4,12 @@ import type { Sequence } from "../../node_headers/block/sequence/model"
 
 export type Input = [Sequence, u64[]]
 
-export type Output = void
+export type Output = Sequence
 
-export default function (in: Input, {
-    $store
-}): Output {
+export default function (in: Input): Output {
     const [before, spans] = in
 
-    const sequence = loop({
+    return loop({
         sequence: before,
         index: 0
     }, {
@@ -27,6 +25,4 @@ export default function (in: Input, {
         },
         return: state => state.sequence
     })
-
-    $store.work.pending = sequence
 }

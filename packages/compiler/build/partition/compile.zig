@@ -7,7 +7,7 @@ const rules = @import("partition_rules");
 ///     partition-objects <zig> <generated> <objects> <count> [<input directory>...] -- <build-obj arguments>
 ///
 /// A partition is recompiled only when its digest changes: the content hashes the generator's file manifest lists for
-/// its directory, `types.zig` and `signatures.zig`, the build-obj arguments, the Zig executable and every
+/// its directory (including the ABI view digest and local signatures), the build-obj arguments, the Zig executable and every
 /// input file or directory. One Zig process per changed partition replaces a cache check per partition. In the arguments,
 /// `%generated%`, `%objects%` and `%index%` stand for the tree, the object directory and the partition number.
 pub fn main(init: std.process.Init) !void {
@@ -28,8 +28,12 @@ pub fn main(init: std.process.Init) !void {
     const types = selected.types orelse return error.MissingGeneratedFile;
     const signatures = selected.signatures orelse return error.MissingGeneratedFile;
 
+    const sharded = for (selected.paths) |path| {
+        if (std.mem.eql(u8, path, "part_0/abi.hash")) break true;
+    } else false;
+
     const input: std.meta.Child(Driver.Input) = .{
-        .arguments = request.arguments,
+        .arguments = try compileArguments(allocator, request.arguments, sharded),
         .external = request.inputs,
         .generated = request.generated,
         .hashes = selected.hashes,
@@ -38,11 +42,28 @@ pub fn main(init: std.process.Init) !void {
         .offsets = selected.offsets,
         .paths = selected.paths,
         .modified = @bitCast(@as(i64, @truncate(executable.mtime.nanoseconds))),
-        .signatures = signatures,
+        .signatures = if (sharded) 0 else signatures,
         .size = executable.size,
-        .types = types,
+        .types = if (sharded) 0 else types,
         .zig = request.zig,
     };
 
     if (try Driver.execute(allocator, init.io, &input)) return error.PartitionCompileFailed;
+}
+
+fn compileArguments(allocator: std.mem.Allocator, arguments: []const []const u8, sharded: bool) ![]const []const u8 {
+    if (sharded) return arguments;
+
+    // Pinned stage0 generators can still publish the original single ABI and signature modules.
+    const compatible = try allocator.dupe([]const u8, arguments);
+
+    for (compatible) |*argument| {
+        if (std.mem.eql(u8, argument.*, "-Mzxc_abi=%generated%/part_%index%_abi.zig")) {
+            argument.* = "-Mzxc_abi=%generated%/types.zig";
+        } else if (std.mem.eql(u8, argument.*, "-Mzxc_signatures=%generated%/part_%index%/signatures.zig")) {
+            argument.* = "-Mzxc_signatures=%generated%/signatures.zig";
+        }
+    }
+
+    return compatible;
 }

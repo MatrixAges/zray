@@ -1,12 +1,9 @@
 import type { Project as Output } from "../../projection/prepare/model"
-import type { State as History } from "../../transfer/history/model"
-import type { Project } from "./model"
-
-export type Input = [Project, History]
+import type { Project as Input } from "./model"
 
 export default function (in: Input): Output {
-    const [project, history] = in
-    const [source, root] = project
+    const [source, root] = in
+    const { history } = source
 
     return {
         source: {

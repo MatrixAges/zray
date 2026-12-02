@@ -8,7 +8,7 @@ pub const Mode = enum { value, value_layout, row_value, pointer, layout, row_lay
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 
 pub fn convertStateValue(allocator: std.mem.Allocator, frame: *const Ast.AstWriter, type_id: ?u32, value_id: u32, mode: Ast.StateValueMode, bind: bool, ownership: ?*const Ast.OwnershipRequest) Lower.Error!*const Ast.StateConversion {
-    const self = @import("../expressions/evaluate.zig").borrow(frame.sink);
+    const self = Lower.borrowFrame(frame.sink);
     const result = try allocator.create(Ast.StateConversion);
 
     if (mode == .ProjectOwnership) {
@@ -150,6 +150,6 @@ pub const Origin = struct {
             .selected = self.state_plan.selected,
         };
 
-        return @import("../expressions/evaluate.zig").invokeBuffered(self, entry, &input, std.heap.page_size_min);
+        return @import("../expressions/evaluate.zig").invokeBuffered(self, entry, &input);
     }
 };

@@ -1,20 +1,21 @@
 <Module>
     <Type from="model" as="Transform" />
     <Type from="../publication/model" as="Publication" />
+    <Type from="run_model" as="Run" />
 
-    <Args in={Transform.Collection} out={u32} />
-
-    <Store from="effects" as="effects" />
+    <Args in={Transform.Collection} out={Run.CollectionTail} />
 
     <Call
         module="context"
-        in={$in.pick([
-            "ast",
-            "initial",
-            "context_used",
-            "context_name",
-            "context_type"
-        ])}
+        in={{
+            ...$in.pick([
+                "ast",
+                "context_used",
+                "context_name",
+                "context_type"
+            ]),
+            value: $in.context_value
+        }}
     />
 
     <Call
@@ -84,138 +85,16 @@
                 }
             ]}
         />
-
-        <Else>
-            <Call
-                fn="mark_element"
-                in={$in.element_symbol}
-                setter={[$store.effects.usage]}
-            />
-        </Else>
     </If>
 
-    <Call
-        module="store_collection"
-        in={{
-            ...$in.pick([
-                "ast",
-                "callback",
-                "result_type",
-                "element_name"
-            ]),
+    <Return
+        value={{
+            source: $in,
             map: $ctx.prepare_collection.map,
-            result: $ctx.prepare.id
+            name: $ctx.prepare_collection.name,
+            result: $ctx.prepare.id,
+            context: $ctx.context,
+            statements: $ctx.publish_span
         }}
     />
-
-    <Call
-        module="capture_element"
-        in={{
-            ast: $in.ast,
-            list: $in.source_type,
-            symbol: $in.element_symbol
-        }}
-    />
-
-    <Call
-        fn="index.outerBlock"
-        in={[
-            $in.ast.writer,
-            [],
-            [],
-            [
-                $in.source.span,
-                $ctx.context,
-                $ctx.publish_span,
-                $ctx.store_collection.outer
-            ],
-            0,
-            false,
-            false
-        ]}
-    />
-
-    <Call
-        fn="index.elementBlock"
-        in={[
-            $in.ast.writer,
-            [],
-            [],
-            [
-                $ctx.capture_element.binding,
-                $ctx.capture_element.body,
-                $ctx.store_collection.callback_binding,
-                $ctx.store_collection.element_binding,
-                $ctx.store_collection.element_body
-            ],
-            0,
-            false,
-            false
-        ]}
-    />
-
-    <Call fn="index.outerRange" in={$ctx.outerBlock} />
-    <Call fn="index.elementRange" in={$ctx.elementBlock} />
-    <Call fn="index.refreshAstOrigin" in={$in.ast.writer} />
-
-    <Call fn="index.finalBases" />
-
-    <Call
-        fn="collect_input"
-        in={[
-            $in,
-            $ctx.store_collection,
-            $ctx.finalBases,
-            $ctx.capture_element.name,
-            $ctx.prepare_collection.name,
-            $ctx.elementRange,
-            $ctx.outerRange
-        ]}
-    />
-
-    <Call module="../collect/publish" />
-
-    <Call
-        fn="collect_publication"
-        in={[
-            $in.ast.writer,
-            $ctx.publish,
-            $ctx.elementBlock,
-            $ctx.outerBlock
-        ]}
-    />
-
-    <Call module="../publication/append" />
-
-    <Call
-        fn="../../../ast/rows/effects"
-        in={[
-            null,
-            true
-        ]}
-    />
-
-    <Call
-        fn="../../../ast/rows/effects.publishAstRows"
-        in={[
-            $in.ast.writer,
-            {
-                effects: $ctx.effects
-            }
-        ]}
-    />
-
-    <Call
-        fn="finish_collection"
-        in={{
-            ast: $in.ast,
-            result_type: $in.result_type,
-            result_selected: $in.result_selected,
-            start: $ctx.publish.outer_start,
-            count: $ctx.publish.outer_count,
-            value: $ctx.publish.result
-        }}
-    />
-
-    <Return value={$ctx.finish_collection} />
 </Module>

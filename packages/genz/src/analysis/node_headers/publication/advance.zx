@@ -1,12 +1,14 @@
+import type { AstWriter } from "ast_rows"
 import type { Columns as Statements } from "../../../ast/statements/model"
 import type { StatementCursor as Output } from "./dense_model"
 
-export type Input = [Statements[], u64]
+export type Input = [AstWriter, Statements[], u64]
 
 export default function (in: Input): Output {
-    const [statements, row] = in
+    const [writer, statements, row] = in
 
     return {
+        writer,
         statements,
         row,
         running: row < statements.length

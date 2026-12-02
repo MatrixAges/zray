@@ -1,0 +1,36 @@
+import {
+    ascii_digit_first,
+    ascii_digit_last,
+    ascii_lower_first,
+    ascii_lower_last,
+    ascii_underscore,
+    ascii_upper_first,
+    ascii_upper_last
+} from "core/const"
+
+import type { Cursor as Input } from "./model"
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return loop({
+        end: in.start,
+        done: false
+    }, {
+        while: state => !state.done && state.end < in.source.length,
+        next: state => {
+            const byte = in.source[state.end]
+            const upper = byte >= ascii_upper_first && byte <= ascii_upper_last
+            const lower = byte >= ascii_lower_first && byte <= ascii_lower_last
+            const digit = byte >= ascii_digit_first && byte <= ascii_digit_last
+            const word = upper || lower || digit
+
+            if (word || byte == ascii_underscore) {
+                state.end += 1
+            } else {
+                state.done = true
+            }
+        },
+        return: state => state.end
+    })
+}

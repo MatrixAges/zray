@@ -1,9 +1,20 @@
 <Module>
     <Type from="model" as="Workflow" />
+    <Type from="entry_program" as="Program" />
 
-    <Args in={Workflow.Entry} out={void} />
+    <Args in={Program.Input} out={Program.Output} />
 
-    <Store from="emission" as="emission" />
+    <If on={$in.resume != null}>
+        <Call
+            module="entry_resume"
+            in={{
+                source: $in.omit(["resume"]),
+                resume: $in.resume
+            }}
+        />
+
+        <Return value={$ctx.entry_resume} />
+    </If>
 
     <Call fn="../../../../ast/rows/origin" in={$in.writer} />
 
@@ -28,106 +39,18 @@
         }}
     />
 
-    <Task name="types">
-        <Call
-            fn="submit"
-            in={Workflow.Step.Types}
-            setter={[$store.emission.operation]}
-        />
-    </Task>
+    <Call fn="submit" in={Workflow.Step.Types} />
 
-    <Call fn="export_inputs" in={$in} />
-
-    <Call module="../../exports/publish" />
-
-    <Call fn="constant_inputs" in={$in} />
-
-    <Call module="../../constants/run" />
-
-    <If on={!$in.type_only}>
-        <Call fn="shape_inputs" in={$in} />
-
-        <Call module="../../../shape/publish" />
-
-        <Call
-            module="../../exports/publish_contracts"
-            in={{
-                frame: $in.frame,
-                ...$in.shape.pick([
-                    "input",
-                    "output"
-                ]),
-                missing_input: $ctx.publish.input,
-                missing_output: $ctx.publish.output
-            }}
-        />
-
-        <Call
-            module="pending_store"
-            in={{
-                writer: $in.writer,
-                frame: $in.frame,
-                ids: $in.store_types,
-                name: $in.pending_name
-            }}
-        />
-
-        <Call
-            module="public_entries"
-            in={{
-                writer: $in.writer,
-                frame: $in.frame,
-                input_type: $in.shape.input,
-                output_type: $in.shape.output,
-                facts: $in.public,
-                environment: $in.forward.environment,
-                forward: {
-                    ...$in.forward.omit([
-                        "ownership",
-                        "environment"
-                    ]),
-                    ownership: {
-                        ...$in.forward.ownership,
-                        types: $in.shape.types
-                    },
-                    functions: {
-                        ...$in.native_signatures.pick([
-                            "input_types",
-                            "output_types"
-                        ]),
-                        stores: $in.function_stores
-                    },
-                    stores: $in.store_types.length
-                },
-                kinds: $in.shape.types.kinds
-            }}
-        />
-
-        <If on={$in.local}>
-            <Loop on={$in.running}>
-                <Call
-                    module="requests"
-                    in={{
-                        writer: $in.writer,
-                        frame: $in.frame,
-                        native_signatures: $in.native_signatures,
-                        native_types: $in.shape.types,
-                        function_stores: $in.function_stores,
-                        aliases: $ctx.import_modules,
-                        cursor: 0,
-                        running: true
-                    }}
-                />
-            </Loop>
-        </If>
-
-        <Call
-            module="finish"
-            in={{
-                frame: $in.frame,
-                writer: $in.writer,
-                function_file: false
-            }}
-        />
-    </If>
+    <Return
+        value={{
+            valid: true,
+            next: {
+                operation: $ctx.submit,
+                state: {
+                    phase: Program.Phase.Types,
+                    aliases: $ctx.import_modules
+                }
+            }
+        }}
+    />
 </Module>

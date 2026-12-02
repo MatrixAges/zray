@@ -1,9 +1,5 @@
 import bytes from "std:bytes"
-import integers from "std:integer"
 import { AstPayloadOwnership } from "ast_rows"
-import { ExpressionKind } from "core/expression_table/kinds"
-import { ExpressionAccess } from "lowering_host"
-import host from "lowering_host"
 import { requireAllocation } from "memory"
 
 import assignment from "../../../ast/context/assignment"
@@ -21,21 +17,22 @@ import resultPublish from "./result_publish"
 import type { Body, Input as Emit } from "./model"
 
 export type Input = Emit.Pick("context") & {
-    source?: u32
+    value?: u32,
+    object: bool
 }
 
 export type Output = Body
 
 export default function (in: Input): Output {
-    const { context, source } = in
-    const { frame, writer, expressions } = context
+    const { context, value } = in
+    const { frame, writer } = context
 
     const transaction = transactionMode([
         context.store_mode,
         context.store_count
     ])
 
-    if (source == null) {
+    if (value == null) {
         return {
             span: resultPublish({
                 frame,
@@ -48,40 +45,14 @@ export default function (in: Input): Output {
         }
     }
 
-    const row = integers.widen(source)
-    const kind = expressions.kinds[row]
-    const payload = integers.widen(expressions.payloads[row])
-
-    if (kind == ExpressionKind.Reference && expressions.references[payload] == 0) {
-        return {
-            span: resultPublish({
-                frame,
-                writer,
-                parts: [],
-                transaction,
-                value: null
-            }),
-            consumed_previous: false
-        }
-    }
-
-    if (kind == ExpressionKind.Object) {
-        const lowered = host.lowerExpression(
-            frame,
-            source,
-            false,
-            null,
-            ExpressionAccess.ThreadReturn,
-            null
-        )
-
+    if (in.object) {
         const span = publishSpan({
             writer,
             rows: {
                 ...emptyStatements({}),
                 tags: [StatementsKind.Discard],
                 offsets: [0],
-                discard: [lowered]
+                discard: [value]
             },
             variables: null,
             ownership: AstPayloadOwnership.Owned
@@ -98,15 +69,6 @@ export default function (in: Input): Output {
             consumed_previous: false
         }
     }
-
-    const lowered = host.lowerExpression(
-        frame,
-        source,
-        false,
-        null,
-        ExpressionAccess.Value,
-        null
-    )
 
     const bases = origin(writer)
 
@@ -131,7 +93,7 @@ export default function (in: Input): Output {
     const written = assignment({
         state: target.state,
         target: target.id,
-        value: lowered
+        value
     })
 
     requireAllocation(written.valid)

@@ -1,0 +1,103 @@
+<Module>
+    <Type from="model" as="Argument" />
+    <Type from="../borrow/model" as="Borrow" />
+
+    <Args in={Argument.Resolution} out={Argument.Outcome} />
+
+    <If on={$in.pending != null}>
+        <If on={$in.pending.existing != null}>
+            <Call
+                fn="existing"
+                in={{
+                    ...$in.pending.existing,
+                    value: $in.receipt.root
+                }}
+            />
+
+            <Return
+                value={{
+                    value: $ctx.existing
+                }}
+            />
+        </If>
+
+        <If on={$in.pending.fields != null}>
+            <Call
+                module="field_result"
+                in={{
+                    cursor: $in.pending.fields,
+                    value: $in.receipt.root
+                }}
+            />
+
+            <Return value={$ctx.field_result} />
+        </If>
+
+        <If on={$in.pending.object != null}>
+            <Call
+                module="observe_next"
+                in={[
+                    $in.pending.object,
+                    $in.receipt
+                ]}
+            />
+
+            <Call module="observe" />
+
+            <Return value={$ctx.observe} />
+        </If>
+
+        <If on={$in.pending.tuple != null}>
+            <Call
+                module="tuple_item"
+                in={[
+                    $in.pending.tuple,
+                    $in.receipt
+                ]}
+            />
+
+            <Call module="prepare_tuple" />
+
+            <Return value={$ctx.prepare_tuple} />
+        </If>
+
+        <If on={$in.pending.operand != null}>
+            <Call
+                fn="join_call"
+                in={[
+                    $in.pending.operand,
+                    $in.receipt
+                ]}
+            />
+
+            <Return
+                value={{
+                    value: $ctx.join_call
+                }}
+            />
+        </If>
+
+        <If on={$in.pending.call != null}>
+            <Return
+                value={{
+                    work: {
+                        mode: Borrow.Mode.BindCall,
+                        id: $in.pending.call.id,
+                        bound: $in.receipt.root
+                    },
+                    pending: {
+                        operand: $in.receipt
+                    }
+                }}
+            />
+        </If>
+    </If>
+
+    <Call fn="object_operand" in={$in.receipt} />
+
+    <Return
+        value={{
+            value: $ctx.object_operand
+        }}
+    />
+</Module>

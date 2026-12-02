@@ -2,39 +2,36 @@
     <Type from="model" as="Argument" />
     <Type from="../borrow/model" as="Borrow" />
 
-    <Args in={Argument.ObservationCursor} out={Argument.ObservationCursor} />
-
-    <Store from="../../../../expressions/cache/publication" as="cache" />
-
-    <Call
-        module="../borrow/materialize"
-        in={{
-            mode: Borrow.Mode.Auto,
-            id: $in.source.evaluation[$in.index]
-        }}
+    <Args
+        in={[Argument.ObservationCursor, Borrow.BorrowedOperand]}
+        out={Argument.ObservationCursor}
     />
 
     <Call
         fn="evaluation"
         in={[
-            $in,
-            $ctx.materialize
+            $in[0],
+            $in[1]
         ]}
     />
 
     <Call
-        fn="../../../../expressions/cache/publish"
-        in={{
-            id: $ctx.evaluation.id,
-            value: $ctx.evaluation.cached.root
-        }}
-        setter={[$store.cache.entry]}
+        fn="../../../../../ast/rows/publish"
+        in={[
+            $in[0].source.writer,
+            {
+                expression_binding: {
+                    id: $ctx.evaluation.id,
+                    value: $ctx.evaluation.cached.root
+                }
+            }
+        ]}
     />
 
     <Call
         fn="advance_observation"
         in={{
-            cursor: $in,
+            cursor: $in[0],
             operand: $ctx.evaluation
         }}
     />

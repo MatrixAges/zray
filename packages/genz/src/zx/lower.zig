@@ -35,6 +35,9 @@ native_names: []const []const u8 = &.{},
 used: []bool = &.{},
 cache_reads: []u64 = &.{},
 cache: @import("expression_map.zig").Map(ir.ExprId) = .empty,
+iteration_spans: ?*@import("../node/blocks.zig").Sequence = null,
+module_output: ?*@import("../node/blocks.zig").DeclarationSequence.Batch = null,
+scoped_bindings: ?*[]const u32 = null,
 plans: []const @import("uniqueness/root.zig").Plan = &.{},
 plan: @import("uniqueness/root.zig").Plan = .{ .flags = &.{} },
 placement: struct { scratch_sites: []const ?bool = &.{}, scratch_loops: []const u32 = &.{}, store_backed: []const bool = &.{}, ephemeral_getters: []const bool = &.{}, used: u32 = 0 } = .{},
@@ -84,10 +87,8 @@ local_regular_function: bool = false,
 function_requests: *@import("functions/requests.zig") = undefined,
 comparisons: *@import("collections/workflow.zig").Comparisons = undefined,
 task_declarations: *@import("auxiliary.zig") = undefined,
-pub fn recordEffects(self: *Self, effects: anytype) void {
-    self.uses_allocator = self.uses_allocator or effects.allocation;
-    self.uses_io = self.uses_io or effects.io;
-    self.uses_process = self.uses_process or effects.process;
+pub inline fn borrowFrame(frame: *anyopaque) *Self {
+    return @ptrCast(@alignCast(frame));
 }
 
 pub fn refreshEntry(self: *Self) Error!void {

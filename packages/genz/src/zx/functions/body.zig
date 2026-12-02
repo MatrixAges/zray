@@ -5,92 +5,72 @@ const Lower = @import("../lower.zig");
 const publication = @import("../construction/publication.zig");
 const Error = Lower.Error;
 const entry = @import("generated_lower_function_body");
-const BodyInput = std.meta.Child(entry.Input);
-
-fn Store(comptime name: []const u8) type {
-    return std.meta.Child(@FieldType(entry.zx_pending, name));
-}
-
-fn initial(comptime name: []const u8) Store(name) {
-    if (comptime @hasField(std.meta.Child(Store(name)), "row")) return &.{ .row = null };
-
-    return &.{
-        .command = null,
-        .value_scope = null,
-        .errors = null,
-        .span = 0,
-        .references = &.{},
-        .publication = null,
-        .scratch_sites = &.{},
-        .scratch_loops = &.{},
-        .store_backed = &.{},
-        .ephemeral_getters = &.{},
-        .uses_allocator = false,
-        .uses_scratch = 0,
-        .loop_scratch = false,
-        .uses_io = false,
-        .uses_process = false,
-        .uses_context = false,
-        .used_input = false,
-        .auxiliary_base = 0,
-    };
-}
+const Execution = std.meta.Child(entry.Input);
+const BodyInput = std.meta.Child(@FieldType(Execution, "source"));
+const Outcome = std.meta.Child(entry.Output);
+const Reply = std.meta.Child(@FieldType(Execution, "reply"));
+const PreludeState = std.meta.Child(@typeInfo(@FieldType(Reply, "prelude")).optional.child);
 
 const Host = struct {
     parent: *Lower,
     predicate: *Lower,
-    arena: std.mem.Allocator,
     value_scope: Value.Scope = .{},
-    store_0: *Store("store_0"),
-    store_1: *Store("store_1"),
-    pub fn commit(self: *@This(), pending: anytype) Error!void {
-        inline for (.{ "store_0", "store_1" }) |name| {
-            if (@field(pending, name)) |next| {
-                if (comptime @hasField(std.meta.Child(@TypeOf(next)), "row")) {
-                    try self.predicateScope(next.row);
+    fn run(self: *@This(), arena: std.mem.Allocator, input: *const BodyInput) Error!Result {
+        const body = self.parent;
+        const empty: Reply = .{ .statements = 0, .predicate = null, .prelude = null, .references = &.{} };
+        var reply = empty;
+        var request: Execution = .{ .source = input, .state = null, .reply = &reply };
+        var prelude_state: PreludeState = undefined;
 
-                    @field(self, name).* = next;
-                } else {
-                    const receipt = try self.arena.create(std.meta.Child(@TypeOf(next)));
-                    receipt.* = next.*;
+        while (true) {
+            const outcome = entry.executeIn(arena, &request) catch |err| return publication.failure(err);
 
-                    const body = self.parent;
+            if (outcome.result) |result| return result;
 
-                    switch (next.command.?) {
-                        .Prepare => {
-                            body.placement = .{ .scratch_sites = next.scratch_sites, .scratch_loops = next.scratch_loops, .store_backed = next.store_backed, .ephemeral_getters = next.ephemeral_getters };
+            reply = empty;
 
-                            try @import("context.zig").prepare(body, next.errors);
-                        },
-                        .OpenValue => {
-                            const value = next.value_scope.?;
+            if (outcome.open_value) |value| {
+                try self.value_scope.open(body, value.mode);
+                if (value.reset) @import("context.zig").reset(body, .Body);
+            } else if (outcome.prepare) |prepare| {
+                const placement = prepare.placement;
 
-                            try self.value_scope.open(body, value.mode);
-                            if (value.reset) @import("context.zig").reset(body, .Body);
-                        },
-                        .Statements => receipt.span = publication.packSpan(try body.statements(body.program.body.block())),
-                        .Prelude => {
-                            receipt.uses_allocator = body.uses_allocator;
-                            receipt.uses_scratch = body.placement.used;
-                            receipt.loop_scratch = body.placement.scratch_loops.len != 0;
-                            receipt.uses_io = body.uses_io;
-                            receipt.uses_process = body.uses_process;
-                            receipt.uses_context = body.uses_context;
-                            receipt.used_input = body.used[0];
-                            receipt.auxiliary_base = @intCast(body.task_declarations.count());
-                        },
-                        .PublishPrelude => {
-                            const prelude = next.publication.?;
+                body.placement = .{
+                    .scratch_sites = placement.sites,
+                    .scratch_loops = placement.iterations,
+                    .store_backed = placement.store_backed,
+                    .ephemeral_getters = placement.ephemeral_getters,
+                };
 
-                            _ = try body.task_declarations.appendConstants(body.allocator, prelude.declarations, true);
-                            body.uses_io = prelude.uses_io;
-                            receipt.references = body.reference_storage.items;
-                        },
-                    }
+                try @import("context.zig").prepare(body, prepare.errors);
+            } else if (outcome.statements != null) {
+                reply.statements = publication.packSpan(try body.statements(body.program.body.block()));
+            } else if (outcome.open_predicate) |predicate| {
+                try self.predicateScope(predicate.row);
 
-                    @field(self, name).* = receipt;
-                }
+                reply.predicate = @backingInt(try self.predicate.expr(@fromBackingInt(predicate.expression)));
+            } else if (outcome.close_predicate != null) {
+                try self.predicateScope(null);
+            } else if (outcome.read_prelude != null) {
+                prelude_state = .{
+                    .uses_allocator = body.uses_allocator,
+                    .uses_scratch = body.placement.used,
+                    .loop_scratch = body.placement.scratch_loops.len != 0,
+                    .uses_io = body.uses_io,
+                    .uses_process = body.uses_process,
+                    .uses_context = body.uses_context,
+                    .used_input = body.used[0],
+                    .auxiliary_base = @intCast(body.task_declarations.count()),
+                };
+
+                reply.prelude = &prelude_state;
+            } else if (outcome.publish) |prelude| {
+                _ = try body.task_declarations.appendConstants(body.allocator, prelude.declarations, true);
+                body.uses_io = prelude.uses_io;
+                reply.references = body.reference_storage.items;
             }
+
+            request.state = outcome.state;
         }
     }
     fn predicateScope(self: *@This(), index: ?u64) Error!void {
@@ -112,6 +92,8 @@ const Host = struct {
     }
 };
 
+pub const Result = @typeInfo(@FieldType(Outcome, "result")).optional.child;
+
 pub const Request = struct {
     name: []const u8,
     exported: bool = false,
@@ -121,7 +103,7 @@ pub const Request = struct {
     adapter: ?node.ExpressionId = null,
 };
 
-pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!entry.Output {
+pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!Result {
     const program = &self.program;
     const queries = self.state_plan.queries;
 
@@ -149,7 +131,6 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!e
     const ErrorSource = std.meta.Child(@FieldType(Input, "error_source"));
 
     const contracts: Contracts = .{
-        .predicate = @ptrCast(&predicate),
         .writer = @ptrCast(&writer),
         .kinds = zx.columns.slice(@FieldType(Contracts, "kinds"), self.program.contracts.kinds),
         .predicates = self.program.contracts.predicates,
@@ -205,13 +186,11 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!e
         self.placement = .{};
     };
 
-    var first = initial("store_0");
-    var second = initial("store_1");
-    var host: Host = .{ .parent = self, .predicate = &predicate, .arena = temporary, .store_0 = &first, .store_1 = &second };
+    var host: Host = .{ .parent = self, .predicate = &predicate };
 
     defer host.value_scope.close(self);
 
-    return entry.executeIn(temporary, &input, &host) catch |err| return publication.failure(err);
+    return host.run(temporary, &input);
 }
 
 pub fn prototype(self: *Lower, name: []const u8, exported: bool) Error!node.Function {

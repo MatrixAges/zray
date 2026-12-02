@@ -1,10 +1,7 @@
 <Module>
     <Type from="view_model" as="Entry" />
-    <Type from="../../../module/workflow/execute/operation" as="Operation" />
 
-    <Args in={Entry.Input} out={u64} />
-
-    <Store from="../../../module/workflow/execute/emission" as="emission" />
+    <Args in={Entry.Input} out={Entry.Prepared} />
 
     <Call
         fn="view_model.materializeInput"
@@ -135,30 +132,6 @@
     </Task>
 
     <Call
-        fn="../../../module/workflow/execute/submit"
-        in={Operation.Step.ViewReferences}
-        setter={[$store.emission.operation]}
-    />
-
-    <Call
-        fn="../../../module/workflow/execute/receipt"
-        in={$store.emission.operation}
-    />
-
-    <Call
-        fn="view_model.collectReferences"
-        in={[
-            $in.writer,
-            [],
-            [],
-            $ctx.receipt.references ?? [],
-            0,
-            false,
-            false
-        ]}
-    />
-
-    <Call
         fn="body_spans"
         in={[
             $ctx.task.input,
@@ -167,51 +140,14 @@
         ]}
     />
 
-    <Call
-        fn="view_model.collectBody"
-        in={[
-            $in.writer,
-            [],
-            [],
-            $ctx.body_spans.parts,
-            $ctx.body_spans.last,
-            false,
-            false
-        ]}
+    <Return
+        value={{
+            source: $in,
+            body: $ctx.body_spans,
+            root: $ctx.convertStateValue.root,
+            layout: $ctx.task.layout,
+            parameter_base: $ctx.task.parameters,
+            parameter_count: $ctx.prepare.parameters.name.length
+        }}
     />
-
-    <Call
-        fn="view_model.joinBody"
-        in={[
-            $in.writer,
-            [],
-            [],
-            [
-                $ctx.collectReferences,
-                $ctx.collectBody
-            ],
-            0,
-            true,
-            false
-        ]}
-    />
-
-    <Call
-        fn="view_publication"
-        in={[
-            $in.pick([
-                "writer",
-                "inner"
-            ]),
-            $ctx.convertStateValue.root,
-            $ctx.task.layout,
-            $ctx.task.parameters,
-            $ctx.prepare.parameters.name.length,
-            $ctx.joinBody
-        ]}
-    />
-
-    <Call module="publish_view" />
-
-    <Return value={$ctx.publish_view} />
 </Module>

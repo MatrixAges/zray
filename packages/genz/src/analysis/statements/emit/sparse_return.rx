@@ -1,93 +1,122 @@
 <Module>
     <Type from="model" as="Emit" />
     <Type from="sparse_setup" as="Sparse" />
+    <Type from="../traversal/execute/statement_plan" as="Plan" />
 
     <Args
-        in={Sparse.Input & {
-            fallthrough: bool
+        in={Sparse.Input.Omit("values") & {
+            fallthrough: bool,
+            pending?: Plan.Sparse,
+            value?: u32
         }}
-        out={Emit.Body}
+        out={Emit.ResultOutcome}
     />
 
-    <Call fn="sparse_setup" in={$in.omit(["fallthrough"])} />
-
-    <Call
-        fn="../../store/transaction/sparse_publish"
-        in={$ctx.sparse_setup.omit([
-            "scopes",
-            "enabled",
-            "available",
-            "matches",
-            "capture"
-        ])}
-    />
-
-    <Call
-        fn="sparse_finish"
-        in={{
-            writer: $in.context.writer,
-            setup: $ctx.sparse_setup,
-            edit: $ctx.sparse_publish
-        }}
-    />
-
-    <Call
-        fn="store_write"
-        in={{
-            ...$in.context.pick([
-                "frame",
-                "writer"
-            ]),
-            slot: $in.edit.slot,
-            value: $in.edit.candidate
-        }}
-    />
-
-    <If on={$in.fallthrough}>
+    <If on={$in.pending != null && $in.pending.write != null && $in.value != null}>
         <Call
-            fn="../../../ast/rows/collect_spans"
+            fn="apply_store_write"
             in={[
                 $in.context.writer,
-                [],
-                [],
-                [
-                    $ctx.sparse_finish,
-                    $ctx.store_write
-                ],
-                0,
-                true,
-                false
+                $in.pending.write.target,
+                $in.value
             ]}
+        />
+
+        <If on={$in.fallthrough}>
+            <Call
+                fn="../../../ast/rows/collect_spans"
+                in={[
+                    $in.context.writer,
+                    [],
+                    [],
+                    [
+                        $in.pending.write.branch,
+                        $ctx.apply_store_write
+                    ],
+                    0,
+                    true,
+                    false
+                ]}
+            />
+
+            <Return
+                value={{
+                    body: {
+                        span: $ctx.collect_spans,
+                        consumed_previous: false
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            fn="result_publish"
+            in={{
+                ...$in.context.pick([
+                    "frame",
+                    "writer"
+                ]),
+                transaction: true,
+                parts: [
+                    $in.pending.write.branch,
+                    $ctx.apply_store_write
+                ],
+                value: $in.pending.write.result
+            }}
         />
 
         <Return
             value={{
-                span: $ctx.collect_spans,
-                consumed_previous: false
+                body: {
+                    span: $ctx.result_publish,
+                    consumed_previous: true
+                }
             }}
         />
     </If>
 
+    <If on={$in.pending != null && $in.pending.operands != null && $in.value != null}>
+        <Call
+            fn="sparse_operand_result"
+            in={[
+                $in.pending.operands,
+                $in.value
+            ]}
+        />
+
+        <If
+            on={$ctx.sparse_operand_result.values.length ==
+                $ctx.sparse_operand_result.ids.length}
+        >
+            <Call
+                module="sparse_write"
+                in={{
+                    ...$in.pick([
+                        "context",
+                        "edit",
+                        "result"
+                    ]),
+                    values: $ctx.sparse_operand_result.values
+                }}
+            />
+
+            <Return value={$ctx.sparse_write} />
+        </If>
+
+        <Call fn="request_sparse" in={$ctx.sparse_operand_result} />
+
+        <Return value={$ctx.request_sparse} />
+    </If>
+
     <Call
-        fn="result_publish"
-        in={{
-            ...$in.context.pick([
-                "frame",
-                "writer"
-            ]),
-            transaction: true,
-            parts: [
-                $ctx.sparse_finish,
-                $ctx.store_write
-            ],
-            value: $ctx.sparse_setup.result
-        }}
+        fn="sparse_operands"
+        in={[
+            $in.edit,
+            $in.result
+        ]}
     />
 
-    <Return
-        value={{
-            span: $ctx.result_publish,
-            consumed_previous: true
-        }}
-    />
+    <Call fn="request_sparse" />
+
+    <Return value={$ctx.request_sparse} />
 </Module>

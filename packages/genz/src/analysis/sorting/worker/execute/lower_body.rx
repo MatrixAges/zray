@@ -1,0 +1,40 @@
+<Module>
+    <Type from="step_model" as="Step" />
+
+    <Args in={[Step.Prepared, u32]} out={Step.Lowered} />
+
+    <Call
+        fn="prepare_operands"
+        in={{
+            worker_writer: $in[0].source.worker_writer,
+            conversion: $in[0].source.conversion,
+            state_active: $in[0].source.state_active,
+            parameters: $in[0].source.parameters,
+            list_type: $in[0].source.list_type,
+            used_symbols: $in[0].used,
+            left: $in[0].left,
+            right: $in[0].right
+        }}
+    />
+
+    <Loop on={$in.running}>
+        <Call module="operand" />
+    </Loop>
+
+    <Call
+        fn="index.lowerType"
+        in={[
+            $in[0].source.lower,
+            $in[0].source.output_type,
+            false
+        ]}
+    />
+
+    <Return
+        value={{
+            value: $in[1],
+            output_type: $ctx.lowerType,
+            operands: $ctx.operand
+        }}
+    />
+</Module>

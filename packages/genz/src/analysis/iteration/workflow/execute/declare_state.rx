@@ -1,11 +1,8 @@
 <Module>
     <Type from="update_model" as="Loop" />
     <Type from="../../state/model" as="State" />
-    <Type from="spans" as="Statements" />
 
     <Args in={Loop.Declaration} out={State.Tracker?} />
-
-    <Store from="state" as="loop_state" />
 
     <Call
         fn="state_layout"
@@ -28,19 +25,22 @@
                 initial: $in.initial_state,
                 mutable: $in.mutable
             },
-            tracking: $store.loop_state.state.changed_name,
+            tracking: $in.changed_name,
             expression_base: $ctx.astExpressionCount
         }}
     />
 
     <Call
-        fn="record_spans"
-        in={{
-            state: $store.loop_state.state,
-            target: Statements.Target.Body,
-            spans: $ctx.build.spans
-        }}
-        setter={[$store.loop_state.state]}
+        fn="../../../../ast/rows/publish"
+        in={[
+            $in.writer,
+            {
+                iteration_spans: {
+                    parts: $ctx.build.spans,
+                    last: 0
+                }
+            }
+        ]}
     />
 
     <Return value={$ctx.build.mark} />

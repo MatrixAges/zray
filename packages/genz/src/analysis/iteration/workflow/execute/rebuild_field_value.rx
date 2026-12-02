@@ -2,9 +2,7 @@
     <Type from="emission_model" as="Loop" />
     <Type from="../../fields/projection/model" as="Projection" />
 
-    <Args in={Loop.FieldValue} out={u32} />
-
-    <Store from="state" as="loop_state" />
+    <Args in={Loop.FieldValue} out={Loop.FieldResult} />
 
     <Call fn="index.astExpressionCount" in={$in.writer} />
 
@@ -44,13 +42,13 @@
         />
 
         <Call
-            fn="record_spans"
-            in={{
-                state: $store.loop_state.state,
-                target: $in.destination,
-                spans: $ctx.execute.spans
-            }}
-            setter={[$store.loop_state.state]}
+            fn="append_spans"
+            in={[
+                $in.spans,
+                {
+                    spans: $ctx.execute.spans
+                }
+            ]}
         />
 
         <Call
@@ -77,8 +75,18 @@
             }}
         />
 
-        <Return value={$ctx.project_fields} />
+        <Return
+            value={{
+                value: $ctx.project_fields,
+                spans: $ctx.append_spans
+            }}
+        />
     </If>
 
-    <Return value={$in.value} />
+    <Return
+        value={{
+            value: $in.value,
+            spans: $in.spans
+        }}
+    />
 </Module>

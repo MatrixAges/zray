@@ -1,0 +1,49 @@
+<Module>
+    <Type from="model" as="Execution" />
+
+    <Args
+        in={{
+            cursor: Execution.ScheduleWalk,
+            stack: Execution.StackView & Execution.ScopeCheckpoint
+        }}
+        out={Execution.ScheduleWalk}
+    />
+
+    <Call fn="action_input" in={$in.cursor} />
+
+    <Call
+        fn="open_scope"
+        in={{
+            ...$ctx.action_input.pick([
+                "context",
+                "first",
+                "count"
+            ]),
+            stack: $in.stack
+        }}
+    />
+
+    <Call
+        fn="save_scope"
+        in={[
+            $ctx.action_input,
+            $ctx.open_scope
+        ]}
+    />
+
+    <Call
+        fn="advance"
+        in={[
+            {
+                ...$in.cursor,
+                waiting: false,
+                open: null
+            },
+            $ctx.save_scope.state,
+            $ctx.save_scope.child,
+            $ctx.save_scope.ok
+        ]}
+    />
+
+    <Return value={$ctx.advance} />
+</Module>

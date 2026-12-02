@@ -1,0 +1,63 @@
+<Module>
+    <Type from="flow_model" as="Flow" />
+    <Type from="spans" as="Spans" />
+
+    <Args in={[Flow.AwaitResult, Spans.Snapshot]} out={Flow.Outcome} />
+
+    <Call
+        fn="../../result/finish/execute/publish"
+        in={[
+            $in[0].ready.request,
+            $in[0].ready.value,
+            $in[1]
+        ]}
+    />
+
+    <If on={$in[0].source.projected && $in[0].source.update.first != null}>
+        <Return
+            value={{
+                next: {
+                    continuation: {
+                        skipped: {
+                            source: $in[0].source,
+                            value: $ctx.publish,
+                            history: $in[0].ready.history
+                        }
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in[0].source.projected}>
+        <Return
+            value={{
+                next: {
+                    drain: true,
+                    continuation: {
+                        outer: {
+                            source: $in[0].source,
+                            value: $ctx.publish
+                        }
+                    }
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="finish_value"
+        in={[
+            $in[0].source,
+            $ctx.publish,
+            null,
+            null
+        ]}
+    />
+
+    <Return
+        value={{
+            expression: $ctx.finish_value
+        }}
+    />
+</Module>

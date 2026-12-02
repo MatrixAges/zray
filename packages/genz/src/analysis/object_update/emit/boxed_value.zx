@@ -1,13 +1,13 @@
 import integers from "std:integer"
 import { convertStateValue, StateValueMode } from "ast_rows"
-import { lowerExpression } from "lowering_host"
 
 import bind from "../../aggregate/execute/publish_operand"
 
 import type { Input as Update } from "./update_model"
 
 export type Input = Update.Pick("frame", "writer", "expression_types") & {
-    expression: u32
+    expression: u32,
+    value: u32
 }
 
 export type Output = {
@@ -16,9 +16,7 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { frame, writer, expression } = in
-
-    const value = lowerExpression(frame, expression, false, null, null, null)
+    const { frame, writer, expression, value } = in
 
     const binding = bind({
         frame,

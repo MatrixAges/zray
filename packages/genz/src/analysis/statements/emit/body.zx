@@ -1,20 +1,14 @@
 import integers from "std:integer"
 
-import publishBasic from "../../../ast/statements/publish_basic"
-import lowerDiscarded from "../../expressions/evaluate/discard"
-import discard from "../basic/discard"
 import {
-    destructure_operation,
-    evaluate_operation,
     operation_mask,
     write_operation
 } from "../block/const"
-import destructure from "./destructure"
 import storeWrite from "./store_write"
 
-import type { Body, Input } from "./model"
+import type { Outcome as Result, Input } from "./model"
 
-export type Output = Body?
+export type Output = Result
 
 export default function (in: Input): Output {
     const { context, statement, route } = in
@@ -22,52 +16,24 @@ export default function (in: Input): Output {
     const operation = integers.andBits(integers.widenByte(route), operation_mask)
     const control = context.control
 
-    if (operation == integers.widenByte(evaluate_operation)) {
-        const value = control
-            .evaluations[integers.widen(
-                control.statement_payloads[statement]
-            )]
-
-        const lowered = lowerDiscarded({
-            frame: context.frame,
-            id: value,
-            kind: context.expressions.kinds[integers.widen(value)]
-        })
-
-        return {
-            span: publishBasic([
-                context.writer,
-                discard({
-                    value: lowered
-                })
-            ]),
-            consumed_previous: false
-        }
-    }
-
-    if (operation == integers.widenByte(destructure_operation)) {
-        return {
-            span: destructure({
-                context,
-                statement
-            }),
-            consumed_previous: false
-        }
-    }
-
     if (operation == integers.widenByte(write_operation)) {
         const payload = integers.widen(control.statement_payloads[statement])
 
+        const target = storeWrite({
+            writer: context.writer,
+            slot: control.setter_slots[payload]
+        })
+
         return {
-            span: storeWrite({
-                frame: context.frame,
-                writer: context.writer,
-                slot: control.setter_slots[payload],
-                value: control.setter_values[payload]
-            }),
-            consumed_previous: false
+            store_write: target,
+            work: {
+                expression: {
+                    id: control.setter_values[payload],
+                    layout: false
+                }
+            }
         }
     }
 
-    return null
+    return {}
 }

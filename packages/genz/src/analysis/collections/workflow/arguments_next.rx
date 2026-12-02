@@ -1,0 +1,31 @@
+<Module>
+    <Type from="run_model" as="Run" />
+
+    <Args in={Run.ArgumentsCursor} out={Run.Outcome} />
+
+    <Call fn="argument_request" in={$in} />
+
+    <If on={$ctx.argument_request != null}>
+        <Return
+            value={{
+                work: {
+                    progress: {
+                        arguments: $in
+                    },
+                    child: $ctx.argument_request
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        module="finish_operation"
+        in={{
+            bound: $in.operation,
+            header: $in.header,
+            arguments: $in.values
+        }}
+    />
+
+    <Return value={$ctx.finish_operation} />
+</Module>
