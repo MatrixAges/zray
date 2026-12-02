@@ -28,129 +28,9 @@ const Frame = struct {
     entry: []const u8,
     types: Types = undefined,
     binding: Binding.Window = undefined,
-    program: ir.Program = undefined,
 };
 
 const Rule = @import("generated_artifact_link_execute");
-
-fn stateType(comptime slot: []const u8) type {
-    return std.meta.Child(@FieldType(Rule.zx_pending, slot));
-}
-
-fn slotWith(comptime marker: []const u8) []const u8 {
-    inline for (@typeInfo(Rule.zx_pending).@"struct".field_names) |slot| {
-        if (@hasField(std.meta.Child(stateType(slot)), marker)) return slot;
-    }
-
-    @compileError("missing artifact link store for " ++ marker);
-}
-
-const stage_slot = slotWith("action");
-const rows_slot = slotWith("publication");
-
-const Host = struct {
-    const Stage = stateType(stage_slot);
-    const Rows = stateType(rows_slot);
-    const Registration = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(Stage), "registration")));
-    const Source = std.meta.Child(std.meta.Child(@FieldType(Registration, "modules")));
-    const Base = std.meta.Child(@FieldType(std.meta.Child(Rows), "base"));
-    const TypeTable = std.meta.Child(@FieldType(Base, "types"));
-    const Nominals = std.meta.Child(@FieldType(Base, "origins"));
-    const Publication = @import("../analysis/semantic/merging/publication/view.zig");
-    frame: *Frame,
-    stage: std.meta.Child(Stage),
-    registration: Registration = undefined,
-    target: Publication = undefined,
-    rows: std.meta.Child(Rows) = undefined,
-    base: Base = undefined,
-    types: TypeTable = undefined,
-    origins: Nominals = undefined,
-    store_0: *stateType("store_0"),
-    store_1: *stateType("store_1"),
-    pub fn commit(self: *Host, pending: Rule.zx_pending) Error!void {
-        const frame = self.frame;
-
-        if (@field(pending, stage_slot)) |step| switch (step.action) {
-            .Register => try self.open(step),
-            .Bind => {
-                const graph = step.graph.?;
-                const row: usize = @intCast(step.row.?);
-                const offsets = graph.offsets;
-                const targets = graph.targets[@intCast(offsets[row])..@intCast(offsets[row + 1])];
-
-                self.stage = step.*;
-                self.stage.linked = try frame.binding.bind(&frame.modules[row], row, graph.entry.? == row, targets, step);
-                self.stage.functions = null;
-                self.stage.mappings = null;
-
-                @field(self, stage_slot).* = &self.stage;
-            },
-            .Publish => {
-                const row: usize = @intCast(step.row.?);
-
-                frame.program = try publish(frame, row, step.mappings.?[row]);
-            },
-        };
-
-        if (@field(pending, rows_slot)) |row| {
-            try self.target.commit(row.publication.?);
-
-            self.refresh();
-        }
-    }
-    fn open(self: *Host, step: Stage) Error!void {
-        const frame = self.frame;
-        frame.types = try Types.init(frame.owned.allocator());
-        const allocator = frame.owned.allocator();
-        const scratch = frame.temporary.allocator();
-        const SourceRow = struct { value: Source, types: TypeTable, origins: Nominals };
-        const rows = try scratch.alloc(SourceRow, frame.modules.len);
-        const sources = try scratch.alloc(*const Source, rows.len);
-
-        for (frame.modules, rows, sources) |module, *row, *source| {
-            row.types = ir.TypeTable.borrow(TypeTable, module.types);
-            row.origins = Origins.Table.borrow(Nominals, module.nominal_types);
-            row.value = .{ .types = &row.types, .origins = &row.origins, .names = module.nominal_types.names };
-            source.* = &row.value;
-        }
-
-        self.target.init(.{
-            .allocator = allocator,
-            .payload = allocator,
-            .types = &frame.types.items,
-            .origins = &frame.types.origins.items,
-        });
-
-        const Limits = std.meta.Child(@FieldType(Registration, "limits"));
-        const limits: *Limits = try scratch.create(Limits);
-        limits.* = .{ .maximum_count = std.math.maxInt(u32), .scalar_count = std.enums.values(ir.Scalar).len };
-
-        self.registration = .{
-            .modules = sources,
-            .limits = limits,
-            .publication = zx.columns.pointer(@FieldType(Registration, "publication"), @as(*const Publication.Target, &self.target.target)),
-        };
-
-        self.refresh();
-
-        self.stage = step.*;
-        self.stage.registration = &self.registration;
-
-        @field(self, stage_slot).* = &self.stage;
-        frame.binding.init(frame.modules, &frame.workspace, &frame.owned);
-    }
-
-    fn refresh(self: *Host) void {
-        const types = &self.frame.types;
-
-        self.types = ir.TypeTable.borrow(TypeTable, types.items.view());
-        self.origins = Origins.Table.borrow(Nominals, types.origins.items.view());
-        self.base = .{ .types = &self.types, .origins = &self.origins };
-        self.rows = .{ .publication = null, .base = &self.base };
-
-        @field(self, rows_slot).* = &self.rows;
-    }
-};
 
 pub fn link(allocator: std.mem.Allocator, modules: []const model.Module, entry: []const u8) Error!Result {
     var frame: Frame = .{
@@ -188,35 +68,48 @@ fn execute(frame: *Frame) Error!ir.Program {
         .entry = frame.entry,
     };
 
-    var host: Host = .{
-        .frame = frame,
-        .stage = .{ .action = .Register, .graph = null, .row = null, .registration = null, .mappings = null, .functions = null, .linked = null },
-        .store_0 = undefined,
-        .store_1 = undefined,
-    };
+    const temporary = frame.temporary.allocator();
 
-    var stage_state: Host.Stage = &host.stage;
-    var rows_state: Host.Rows = &host.rows;
-
-    @field(host, stage_slot) = &stage_state;
-    @field(host, rows_slot) = &rows_state;
-
-    const status = Rule.executeIn(frame.temporary.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.ConflictingInterface => return error.ConflictingInterface,
-        error.MissingNominalOrigin => return error.MissingNominalOrigin,
-        error.ConflictingNominalType => return error.ConflictingNominalType,
-        error.InvalidAnalysis => return error.InvalidAnalysis,
-        error.InvalidIr => return error.InvalidIr,
-        error.MissingModule => return error.MissingModule,
-        error.CyclicDependency => return error.CyclicDependency,
+    const graph = Rule.executeIn(temporary, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => return error.InvalidModule,
     };
 
-    return switch (status) {
-        .Ready => frame.program,
-        inline else => |failure| @field(Error, @tagName(failure)),
-    };
+    switch (graph.status) {
+        .Ready => {},
+        .Missing => return error.MissingModule,
+        .Cycle => return error.CyclicDependency,
+        .Invalid => return error.InvalidModule,
+    }
+
+    frame.types = try Types.init(frame.owned.allocator());
+
+    const mappings = try temporary.alloc([]const u32, graph.paths.len);
+
+    @memset(mappings, &.{});
+
+    const functions = try temporary.alloc(?u32, graph.paths.len);
+
+    @memset(functions, null);
+
+    for (graph.registration) |row_u64| {
+        const row: usize = @intCast(row_u64);
+
+        mappings[row] = @ptrCast(try frame.types.append(temporary, frame.modules[row]));
+    }
+
+    frame.binding.init(frame.modules, &frame.workspace, &frame.owned);
+
+    for (graph.registration) |row_u64| {
+        const row: usize = @intCast(row_u64);
+        const targets = graph.targets[@intCast(graph.offsets[row])..@intCast(graph.offsets[row + 1])];
+
+        functions[row] = try frame.binding.bind(&frame.modules[row], row, graph.entry.? == row, targets, graph, mappings, functions);
+    }
+
+    const entry_row: usize = @intCast(graph.entry.?);
+
+    return publish(frame, entry_row, mappings[entry_row]);
 }
 
 fn publish(frame: *Frame, row: usize, mapping: []const u32) model.Error!ir.Program {

@@ -11,9 +11,7 @@ const Artifact = @import("../../artifact.zig");
 const Rule = if (generated) @import("generated_project_execute_entry") else void;
 const Input = if (generated) std.meta.Child(Rule.Input) else void;
 const CacheRule = if (generated) @import("generated_project_publish_entry_cache") else void;
-const Pending = if (generated) CacheRule.zx_pending else void;
-const CacheState = if (generated) std.meta.Child(@FieldType(Pending, "store_0")) else void;
-const CacheStatus = if (generated) std.meta.Child(@FieldType(std.meta.Child(CacheState), "status")) else void;
+const ExtractStatus = enum { Ready, MissingOrigin, Invalid };
 
 const Entry = struct {
     project: *Project,
@@ -83,79 +81,49 @@ pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Resu
     return state.result;
 }
 
-const Host = struct {
-    entry: *Entry,
-    cache_snapshot: *std.meta.Child(CacheState),
-    cache_install: std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(CacheState), "slot"))),
-    store_0: *CacheState,
-    pub fn commit(self: *Host, changes: Pending) std.mem.Allocator.Error!void {
-        const effect = changes.store_0 orelse return;
-        const state = self.entry;
-        const cache = state.project.semantic_cache.?;
-
-        switch (effect.cache_action) {
-            .Extract => {
-                const outcome = try extract(state, @intCast(effect.row.?));
-                self.cache_snapshot.* = effect.*;
-                self.cache_snapshot.status = outcome;
-
-                if (outcome == .Ready) {
-                    const pending = &state.pending.?;
-                    const value = &pending.value.?;
-                    const digest = effect.digest.?;
-                    value.context_digest = digest[0..value.context_digest.len].*;
-                    self.cache_install = pending.installView(@TypeOf(self.cache_install), value.result.value.path);
-                    self.cache_snapshot.slot = &self.cache_install;
-                }
-
-                self.store_0.* = self.cache_snapshot;
-            },
-            .Install => {
-                const pending = &state.pending.?;
-
-                if (effect.replacement == null) try pending.stage(effect.bucket.?);
-
-                pending.commit(effect.replacement);
-            },
-            .Uncacheable => cache.uncacheable += 1,
-        }
-    }
-};
-
 fn publishCache(state: *Entry) std.mem.Allocator.Error!void {
     const project = state.project;
-    const records = project.cache_records.items;
-
-    const record_column: zx.memory.ReadColumn = .{
-        .bytes = std.mem.sliceAsBytes(records),
-        .count = records.len,
-        .stride = @sizeOf(usize),
-        .offset = 0,
-    };
-
-    const request: std.meta.Child(CacheRule.Input) = .{
-        .records = @ptrCast(&record_column),
-        .count = records.len,
-        .root = if (project.cache_root) |row| row else null,
-        .root_digest = &project.cache_context.root,
-        .dependency_digest = &project.cache_context.dependency,
-    };
-
-    var snapshot = std.mem.zeroInit(std.meta.Child(CacheState), .{ .cache_action = .Extract });
-    var store: CacheState = &snapshot;
-    var host: Host = .{ .entry = state, .cache_snapshot = &snapshot, .cache_install = undefined, .store_0 = &store };
+    const cache = project.semantic_cache.?;
     var buffer: [512]u8 = undefined;
     var arena = std.heap.ArenaAllocator.init(project.arena.child_allocator);
-    var temporary = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
     defer arena.deinit();
 
-    const valid = CacheRule.executeIn(temporary.allocator(), &request, &host) catch |err| return switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-        else => unreachable,
-    };
+    for (project.cache_records.items) |row| {
+        if (!arena.reset(.retain_capacity)) return error.OutOfMemory;
 
-    if (!valid) state.result = .{ .arena = project.arena.*, .value = .{ .diagnostic = cache_publication.invalid } };
+        var temporary = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+
+        switch (try extract(state, row)) {
+            .Invalid => {
+                state.result = .{ .arena = project.arena.*, .value = .{ .diagnostic = cache_publication.invalid } };
+
+                return;
+            },
+            .MissingOrigin => {
+                cache.uncacheable += 1;
+
+                continue;
+            },
+            .Ready => {},
+        }
+
+        const pending = &state.pending.?;
+        const value = &pending.value.?;
+        const is_root = project.cache_root != null and row == project.cache_root.?;
+        const digest = if (is_root) project.cache_context.root else project.cache_context.dependency;
+        value.context_digest = digest[0..value.context_digest.len].*;
+        const slot_input = pending.installView(std.meta.Child(CacheRule.Input), value.result.value.path);
+
+        const plan = CacheRule.executeIn(temporary.allocator(), &slot_input) catch |err| return switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            else => unreachable,
+        };
+
+        if (plan.replacement == null) try pending.stage(plan.bucket);
+
+        pending.commit(plan.replacement);
+    }
 }
 
 fn seed(state: *Entry) std.mem.Allocator.Error!void {
@@ -199,7 +167,7 @@ fn validate(entry: *Entry) std.mem.Allocator.Error!bool {
     return true;
 }
 
-fn extract(entry: *Entry, index: usize) std.mem.Allocator.Error!CacheStatus {
+fn extract(entry: *Entry, index: usize) std.mem.Allocator.Error!ExtractStatus {
     const cache = entry.project.semantic_cache.?;
 
     defer entry.scratch.reset(std.math.maxInt(usize));

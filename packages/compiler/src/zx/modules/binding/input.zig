@@ -227,20 +227,13 @@ pub const Reexports = struct {
         rows: *std.ArrayList(Signature.Member),
         backing: std.mem.Allocator,
     };
-    rows: *std.ArrayList(Signature.Member),
-    signatures: []const Signature.Member,
     member_ports: FunctionImport.Readable,
     named: Named,
     fallback: Fallback,
     source: Source,
     facts: Facts,
-    backing: std.mem.Allocator,
-    owner: std.mem.Allocator,
-    written: usize,
     input: Rows,
-    pub fn init(self: *Self, list: List, owner: std.mem.Allocator) void {
-        self.rows = list.rows;
-        self.signatures = list.signatures;
+    pub fn init(self: *Self, list: List) void {
         self.member_ports = FunctionImport.Readable.borrowRows(list.bindings.named);
         self.named = self.member_ports.view(Named);
 
@@ -252,37 +245,11 @@ pub const Reexports = struct {
         };
 
         self.facts = Signature.bindingFacts(Facts, &self.source, list.stores);
-        self.backing = list.backing;
-        self.owner = owner;
-        self.written = 0;
 
         self.input = .{
-            .used = self.rows.items.len,
-            .capacity = self.rows.capacity,
-            .base = @max(1, std.atomic.cache_line / @sizeOf(Signature.Member)),
             .signatures = list.signatures.len,
             .facts = &self.facts,
             .kinds = &kinds,
         };
-    }
-
-    pub fn discard(self: *Self) void {
-        for (self.rows.unusedCapacitySlice()[0..self.written]) |row| self.owner.free(row.name);
-    }
-
-    pub fn settle(self: *Self, count: u64) void {
-        self.rows.items.len = @intCast(count);
-    }
-
-    pub fn commit(self: *Self, pending: anytype) std.mem.Allocator.Error!void {
-        if (pending.store_0) |row| {
-            if (row.action == .Reserve) {
-                return self.rows.ensureTotalCapacityPrecise(self.backing, @intCast(row.row));
-            }
-
-            try @import("../source_signature.zig").Publication.commit(self.owner, self.rows.allocatedSlice(), self.signatures, row);
-
-            self.written += 1;
-        }
     }
 };

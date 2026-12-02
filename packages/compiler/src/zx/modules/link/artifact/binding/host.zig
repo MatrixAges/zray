@@ -34,8 +34,8 @@ pub const Window = struct {
         self.native_modules = .{};
         self.entry = null;
     }
-    pub fn bind(self: *Window, module: *const Module, index: usize, entry: bool, targets: []const u64, stage: anytype) Error!?u32 {
-        self.view.borrow(self, module, index, entry, targets, stage);
+    pub fn bind(self: *Window, module: *const Module, index: usize, entry: bool, targets: []const u64, graph: anytype, mappings: []const []const u32, functions: []const ?u32) Error!?u32 {
+        self.view.borrow(self, module, index, entry, targets, graph, mappings, functions);
 
         var host: Host = .{ .view = &self.view, .window = self, .scratch = self.scratch.allocator() };
 
@@ -120,10 +120,9 @@ const View = struct {
     linked: Linked,
     registry: std.meta.Child(@FieldType(Input, "registry")),
     source: Source,
-    fn borrow(self: *View, window: *const Window, module: *const Module, index: usize, entry: bool, targets: []const u64, stage: anytype) void {
-        const graph = stage.graph.?;
+    fn borrow(self: *View, window: *const Window, module: *const Module, index: usize, entry: bool, targets: []const u64, graph: anytype, mappings: []const []const u32, functions: []const ?u32) void {
         const providers = &window.providers;
-        const types = stage.mappings.?[index];
+        const types = mappings[index];
 
         self.admission_view.init(module, types.len);
 
@@ -151,7 +150,7 @@ const View = struct {
         self.registry = .{ .keys = graph.paths, .buckets = graph.buckets, .values = &.{} };
         self.signatures = .{ .providers = &self.providers, .linked = &self.linked, .registry = &self.registry };
 
-        self.dependency_view.init(module, targets, &window.functions, providers.tables, stage.mappings.?, stage.functions.?);
+        self.dependency_view.init(module, targets, &window.functions, providers.tables, mappings, functions);
 
         self.input = .{
             .admission = &self.admission_view.input,

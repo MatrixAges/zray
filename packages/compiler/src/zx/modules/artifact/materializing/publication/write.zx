@@ -6,26 +6,18 @@ import signature from "../../../link/signature/publication/signature_row"
 import type { FunctionRow } from "memory/columns"
 import type { Payload } from "./model"
 
-export type Input = {
-    function: Payload,
-    row: u64
-}
+export type Input = Payload
 
-export type Output = {
-    function_row: FunctionRow,
-    index: u64
-}
+export type Output = FunctionRow
 
 export default function (in: Input): Output {
-    const { function: value, row } = in
-
     const fields = signature({
-        signature: value.pick([
+        signature: in.pick([
             "file",
             "ports",
             "external"
         ]),
-        flags: value.pick([
+        flags: in.pick([
             "ownership",
             "allocator_argument",
             "io_argument",
@@ -37,19 +29,16 @@ export default function (in: Input): Output {
     })
 
     return {
-        function_row: {
-            ...fields,
-            store_modes: match value.store_mode {
-                StoreMode.transaction => ColumnStoreMode.transaction,
-                _ => ColumnStoreMode.orchestration
-            },
-            roots: value.root,
-            symbols: value.symbols,
-            expressions: value.expressions,
-            contracts: value.contracts,
-            control: value.control,
-            stores: value.store_table
+        ...fields,
+        store_modes: match in.store_mode {
+            StoreMode.transaction => ColumnStoreMode.transaction,
+            _ => ColumnStoreMode.orchestration
         },
-        index: row
+        roots: in.root,
+        symbols: in.symbols,
+        expressions: in.expressions,
+        contracts: in.contracts,
+        control: in.control,
+        stores: in.store_table
     }
 }

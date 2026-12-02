@@ -16,7 +16,7 @@
 
         <If on={$in.reexports != null && $ctx.bind.function_names.length != 0}>
             <Call
-                module="../../project/exports/signatures/publish_reexports"
+                fn="../../project/exports/signatures/reexports"
                 in={{
                     rows: $in.reexports,
                     names: $ctx.bind.function_names,
@@ -32,7 +32,7 @@
                         "end"
                     ]),
                     ...$ctx.publish,
-                    reexports: $ctx.publish_reexports
+                    reexports: $ctx.reexports
                 }}
             />
         </If>
@@ -44,7 +44,8 @@
                     "start",
                     "end"
                 ]),
-                ...$ctx.publish
+                ...$ctx.publish,
+                reexports: []
             }}
         />
     </If>
@@ -58,7 +59,8 @@
             ]),
             aliases: [],
             constants: [],
-            functions: []
+            functions: [],
+            reexports: []
         }}
     />
 </Module>

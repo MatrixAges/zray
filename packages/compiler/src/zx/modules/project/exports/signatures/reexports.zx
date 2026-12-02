@@ -1,56 +1,64 @@
+import columns from "memory/columns"
+
 import fromBinding from "./from_binding"
-import { ChangeKind } from "./model"
-import write from "./write"
 
-import type { Change, Reexports } from "./model"
+import type { ReexportDelivery as Input, ReexportMember } from "./model"
 
-export type Input = Reexports & {
-    offset: u64
-}
-
-export type Output = Change?
+export type Output = ReexportMember[]
 
 export default function (in: Input): Output {
-    const { names, indices, rows, first, offset } = in
+    const { names, indices, rows } = in
     const { signatures, kinds, facts } = rows
 
-    const index = indices[offset]
-    const row = first + offset
-    const name = names[offset]
+    const empty: ReexportMember[] = []
 
-    if (signatures != 0) {
-        if (index >= signatures) {
-            return null
-        }
+    return loop({
+        offset: 0,
+        items: empty
+    }, {
+        while: cur => cur.offset < names.length,
+        next: cur => {
+            const index = indices[cur.offset]
+            const name = names[cur.offset]
 
-        return {
-            action: ChangeKind.Reexport,
-            row,
-            name,
-            source_row: index,
-            kind: 0,
-            input_type: 0,
-            output_type: 0,
-            has_store: false,
-            own_name: true
-        }
-    }
+            if (signatures != 0) {
+                if (index >= signatures) {
+                    columns.requireColumnBounds(false)
+                    cur.offset = names.length
+                } else {
+                    cur.items = cur.items.push({
+                        name,
+                        source_row: index,
+                        kind: 0,
+                        input_type: 0,
+                        output_type: 0,
+                        has_store: false
+                    })[0]
+                    cur.offset += 1
+                }
+            } else {
+                const signature = fromBinding({
+                    kinds,
+                    facts,
+                    index
+                })
 
-    const signature = fromBinding({
-        kinds,
-        facts,
-        index
+                if (signature == null) {
+                    columns.requireColumnBounds(false)
+                    cur.offset = names.length
+                } else {
+                    cur.items = cur.items.push({
+                        name,
+                        source_row: null,
+                        kind: signature.kind,
+                        input_type: signature.input_type,
+                        output_type: signature.output_type,
+                        has_store: signature.has_store
+                    })[0]
+                    cur.offset += 1
+                }
+            }
+        },
+        return: state => state.items
     })
-
-    if (signature == null) {
-        return null
-    }
-
-    return write([
-        signature.omit(["kind"]),
-        signature.kind,
-        name,
-        row,
-        true
-    ])
 }

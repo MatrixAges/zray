@@ -1,14 +1,6 @@
 import type { Row as Constant } from "../../../artifact/surface/constants"
 import type { Row as Member } from "../../../link/source/members/model"
 
-export enum Kind {
-    AllocateExports,
-    Export,
-    Alias,
-    AllocateInitializers,
-    Initializer
-}
-
 export type Type = {
     name: string,
     type_id: u32
@@ -25,13 +17,19 @@ export type Export = Header & {
     constants: Constant[]
 }
 
-export type Pending = {
-    kind: Kind,
-    row: u64,
+export type ExportItem = {
     text: string,
-    id?: u32,
-    version?: u32,
-    count?: u64,
     source?: u64,
     exported?: Export
+}
+
+export type InitializerItem = {
+    identity: string,
+    version: u32,
+    id: u32
+}
+
+export type Plan = {
+    exports: ExportItem[],
+    initializers: InitializerItem[]
 }

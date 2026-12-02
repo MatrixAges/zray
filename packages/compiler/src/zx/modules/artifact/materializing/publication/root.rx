@@ -4,8 +4,6 @@
 
     <Args in={Source.RootRequest} out={Source.Output} />
 
-    <Store from="progress" as="progress" />
-
     <Call fn="root_request" in={$in} />
 
     <Call module="link" />
@@ -16,21 +14,22 @@
             in={{
                 empty: $in.empty,
                 value: $ctx.link,
-                row: 0
+                rows: []
             }}
         />
 
-        <Call
-            fn="set_completed"
-            in={{
-                published: $ctx.append,
-                first: $in.first
+        <Return
+            value={{
+                status: Publication.PublicationStatus.Complete,
+                rows: $ctx.append
             }}
-            setter={[$store.progress.state]}
         />
-
-        <Return value={Publication.PublicationStatus.Complete} />
     </If>
 
-    <Return value={Publication.PublicationStatus.Invalid} />
+    <Return
+        value={{
+            status: Publication.PublicationStatus.Invalid,
+            rows: []
+        }}
+    />
 </Module>

@@ -3,33 +3,54 @@ import readU32 from "core/column_view/u32"
 import memory from "memory"
 
 import store from "../../identity/store"
-import { Kind } from "./publication"
 
-import type { InitializerStep as Input, Pending as Output } from "./publication"
+import type { InitializerList as Input } from "./publication"
+import type { InitializerItem } from "./rows"
+
+export type Output = InitializerItem[]
 
 export default function (in: Input): Output {
-    const { source, row, first, instance } = in
+    const { source, first, instance } = in
 
-    const id = readU32({
-        ...source.functions,
-        row
+    const empty: InitializerItem[] = []
+
+    return loop({
+        row: 0,
+        items: empty
+    }, {
+        while: cur => cur.row < source.count,
+        next: cur => {
+            const id = readU32({
+                ...source.functions,
+                row: cur.row
+            })
+
+            const function_id = integers.narrow(first + integers.widen(id))
+
+            const version = readU32({
+                ...source.versions,
+                row: cur.row
+            })
+
+            const identity = store({
+                instance,
+                value:
+                    (
+                        memory.readTextColumn(
+                            source.identities,
+                            cur.row,
+                            false
+                        ) ?? ""
+                    )
+            })
+
+            cur.items = cur.items.push({
+                identity,
+                version,
+                id: function_id
+            })[0]
+            cur.row += 1
+        },
+        return: state => state.items
     })
-
-    const function_id = integers.narrow(first + integers.widen(id))
-
-    const version = readU32({
-        ...source.versions,
-        row
-    })
-
-    return {
-        kind: Kind.Initializer,
-        row,
-        text: store({
-            instance,
-            value: (memory.readTextColumn(source.identities, row, false) ?? "")
-        }),
-        version,
-        id: function_id
-    }
 }

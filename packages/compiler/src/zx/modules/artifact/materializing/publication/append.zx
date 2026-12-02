@@ -1,24 +1,23 @@
 import write from "./write"
 
+import type { Row } from "./model"
 import type { Append as Input } from "./source_model"
-import type { Output as Publication } from "./write"
 
-export type Output = Publication
+export type Output = Row[]
 
 export default function (in: Input): Output {
-    const { value, empty, row } = in
+    const { value, empty, rows } = in
 
-    return write({
-        function: {
-            ...value.omit([
-                "stores",
-                "recursive",
-                "control",
-                "store_table"
-            ]),
-            control: value.control ?? empty.control,
-            store_table: value.store_table ?? empty.stores
-        },
-        row
+    const row = write({
+        ...value.omit([
+            "stores",
+            "recursive",
+            "control",
+            "store_table"
+        ]),
+        control: value.control ?? empty.control,
+        store_table: value.store_table ?? empty.stores
     })
+
+    return rows.push(row)[0]
 }

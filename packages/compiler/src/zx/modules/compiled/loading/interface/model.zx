@@ -1,17 +1,17 @@
 import type { TextColumn } from "memory"
 import type { Exports, Initializers, SelectionPlan } from "../../model"
+import type { ExportItem } from "./rows"
 
 export type Request = {
     exports: Exports,
     initializers: Initializers,
-    reuse_initializers: bool,
     selection?: SelectionPlan,
     mapping: u32[],
     first: u64,
     instance: string
 }
 
-export type ExportRequest = Request.Omit("initializers", "reuse_initializers")
+export type ExportRequest = Request.Omit("initializers")
 
 export type Row = ExportRequest.Omit("selection") & {
     row: u64
@@ -22,6 +22,7 @@ export type Traversal = {
     count: u64,
     names: TextColumn,
     output: u64,
+    rows: ExportItem[],
     running: bool
 }
 

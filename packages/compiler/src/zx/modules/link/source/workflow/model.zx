@@ -4,9 +4,7 @@ import type {
     Registration
 } from "../../../../analysis/semantic/merging/model"
 import type { Program } from "../../../../ir/canonical/validation/model"
-import type {
-    Input as Reservation
-} from "../../../artifact/materializing/publication/reserve"
+import type { Row } from "../../../artifact/materializing/publication/model"
 import type {
     Input as Batch,
     RootRequest
@@ -45,7 +43,6 @@ export type Write = {
 }
 
 export type Input = {
-    reserve?: Reservation,
     write?: Write
 }
 
@@ -58,5 +55,6 @@ export type Output = {
 
 export type Publication = {
     status: Status,
-    initializer?: Registered
+    initializer?: Registered,
+    rows: Row[]
 }

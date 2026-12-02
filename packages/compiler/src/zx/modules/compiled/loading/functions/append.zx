@@ -1,15 +1,9 @@
 import readAttributes from "../../../artifact/materializing/publication/attributes"
 import write from "../../../artifact/materializing/publication/write"
 
-import type {
-    Output as Publication
-} from "../../../artifact/materializing/publication/write"
 import type { Append as Input, Traversal } from "./batch_model"
 
-export type Output = {
-    publication: Publication,
-    next: Traversal
-}
+export type Output = Traversal
 
 export default function (in: Input): Output {
     const { state, owned } = in
@@ -17,35 +11,30 @@ export default function (in: Input): Output {
     const { row } = state
 
     const publication = write({
-        function: {
-            ...readAttributes({
-                source,
-                row
-            }),
-            file: owned.header.file,
-            ports: {
-                input: owned.header.input_type,
-                output: owned.header.output_type,
-                native_module: owned.header.native_module
-            },
-            external: owned.external,
-            symbols: owned.symbols,
-            expressions: owned.expressions,
-            contracts: owned.contracts,
-            control: owned.control,
-            store_table: owned.stores
+        ...readAttributes({
+            source,
+            row
+        }),
+        file: owned.header.file,
+        ports: {
+            input: owned.header.input_type,
+            output: owned.header.output_type,
+            native_module: owned.header.native_module
         },
-        row
+        external: owned.external,
+        symbols: owned.symbols,
+        expressions: owned.expressions,
+        contracts: owned.contracts,
+        control: owned.control,
+        store_table: owned.stores
     })
 
     const next = row + 1
 
     return {
-        publication,
-        next: {
-            ...state,
-            row: next,
-            running: next < source.files.length
-        }
+        ...state,
+        row: next,
+        rows: state.rows.push(publication)[0],
+        running: next < source.files.length
     }
 }

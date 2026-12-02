@@ -3,9 +3,11 @@ import type {
     Plan,
     Target as TypeTarget
 } from "../../../../analysis/semantic/merging/publication/model"
+import type { Row } from "../../../artifact/materializing/publication/model"
 import type { Input as Planning, Result } from "../../model"
 import type { Input as Functions } from "../functions/batch_model"
 import type { Request as Interface } from "../interface/model"
+import type { Plan as InterfacePlan } from "../interface/rows"
 
 export type Installation = {
     types: TypeTarget,
@@ -32,4 +34,9 @@ export type Execution = {
 export type Publication = {
     installation: Installation,
     plan: Result
+}
+
+export type Published = {
+    functions: Row[],
+    interface?: InterfacePlan
 }

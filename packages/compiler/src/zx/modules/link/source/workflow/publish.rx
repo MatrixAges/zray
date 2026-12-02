@@ -3,13 +3,6 @@
 
     <Args in={Source.Input} out={Source.Publication} />
 
-    <If on={$in.reserve != null}>
-        <Call
-            module="../../../artifact/materializing/publication/reserve_columns"
-            in={$in.reserve}
-        />
-    </If>
-
     <If on={$in.write != null}>
         <Call module="write" in={$in.write} />
 
@@ -18,7 +11,8 @@
 
     <Return
         value={{
-            status: Source.Status.Ready
+            status: Source.Status.Ready,
+            rows: []
         }}
     />
 </Module>

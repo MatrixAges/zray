@@ -1,10 +1,7 @@
 <Module>
-    <Type from="publication" as="Publication" />
     <Type from="model" as="Interface" />
 
     <Args in={Interface.Traversal} out={Interface.Traversal} />
-
-    <Store from="rows" as="rows" />
 
     <Call fn="export_row" in={$in} />
     <Call fn="export_name" in={$in} />
@@ -19,35 +16,25 @@
         />
 
         <Call
-            fn="stage"
+            fn="append_export"
             in={{
-                kind: Publication.Kind.Export,
-                row: $in.output,
+                state: $in,
                 text: $ctx.export_name,
                 exported: $ctx.row
             }}
-            setter={[$store.rows.pending]}
         />
 
-        <Else>
-            <Call
-                fn="stage"
-                in={{
-                    kind: Publication.Kind.Alias,
-                    row: $in.output,
-                    text: $ctx.export_name,
-                    source: $ctx.export_row.first
-                }}
-                setter={[$store.rows.pending]}
-            />
-        </Else>
+        <Return value={$ctx.append_export} />
     </If>
 
-    <Return
-        value={{
-            ...$in,
-            output: $in.output + 1,
-            running: $in.output + 1 < $in.count
+    <Call
+        fn="append_export"
+        in={{
+            state: $in,
+            text: $ctx.export_name,
+            source: $ctx.export_row.first
         }}
     />
+
+    <Return value={$ctx.append_export} />
 </Module>

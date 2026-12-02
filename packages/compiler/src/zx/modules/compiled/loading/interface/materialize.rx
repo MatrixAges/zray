@@ -1,23 +1,24 @@
 <Module>
     <Type from="model" as="Interface" />
+    <Type from="rows" as="Rows" />
 
-    <Args in={Interface.Request} out={void} />
+    <Args in={Interface.Request} out={Rows.Plan} />
 
-    <Call
-        module="exports"
-        in={$in.omit([
-            "initializers",
-            "reuse_initializers"
-        ])}
-    />
+    <Call module="exports" in={$in.omit(["initializers"])} />
 
     <Call
-        module="initializer_rows"
+        fn="initializers"
         in={{
             source: $in.initializers,
             first: $in.first,
-            instance: $in.instance,
-            reuse: $in.reuse_initializers
+            instance: $in.instance
+        }}
+    />
+
+    <Return
+        value={{
+            exports: $ctx.exports,
+            initializers: $ctx.initializers
         }}
     />
 </Module>

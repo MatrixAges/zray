@@ -9,40 +9,6 @@ const zx = @import("zx");
 const FunctionStorage = zx.ir.FunctionStorage;
 const native = @import("../../native.zig").Publication;
 const function_rows = @import("../../artifact.zig").FunctionPublication;
-const StoreState = std.meta.Child(@FieldType(generated.zx_pending, "store_0"));
-
-const StoreHost = struct {
-    store_0: *StoreState,
-    installation: *Installation,
-    storage: *FunctionStorage,
-    pub fn commit(self: *StoreHost, pending: anytype) std.mem.Allocator.Error!void {
-        inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |name| {
-            if (@field(pending, name)) |row| {
-                if (comptime function_rows.pendingType(@TypeOf(row))) {
-                    try function_rows.commit(self.storage, self.installation.owner, row);
-                } else {
-                    self.store_0.* = row;
-                }
-            }
-        }
-    }
-};
-
-const PublishStoreHost = struct {
-    visible: ?u64 = null,
-    storage: *FunctionStorage,
-    interface: *InterfacePublication,
-    allocator: std.mem.Allocator,
-    pub fn commit(self: *PublishStoreHost, pending: anytype) std.mem.Allocator.Error!void {
-        if (pending.store_0) |row| {
-            self.storage.publishColumns(row.function_row.?, @intCast(row.row));
-
-            self.visible = row.visible;
-        }
-
-        if (pending.store_1) |row| try self.interface.commit(self.allocator, row);
-    }
-};
 
 const Options = struct {
     seed: bool = false,
@@ -114,23 +80,18 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
     const graph = model.Graph{ .program = library.program, .exports = library.exports, .nominal_types = library.nominal_types, .store_initializers = library.store_initializers };
     var input: Input = undefined;
     var installation: Installation = undefined;
-    var state_value: std.meta.Child(StoreState) = .{ .preparing = false };
-    var state_ptr: StoreState = &state_value;
 
     input.init(&graph, library.instance, library.artifact, destination, options.seed, options.selected, options.export_buckets);
     installation.init(&allocator, &input, &library, destination, options.call_scratch, options.initializer_tail);
-
-    var host: StoreHost = .{ .store_0 = &state_ptr, .installation = &installation, .storage = destination.functions };
-    var publish_host: PublishStoreHost = .{ .storage = destination.functions, .interface = &installation.public, .allocator = installation.owner };
 
     const request: std.meta.Child(generated.Input) = .{
         .plan = &input.input,
         .installation = &installation.input,
     };
 
-    const result = generated.executeIn(temporary, &request, &host) catch |err| switch (@as(anyerror, err)) {
+    const result = generated.executeIn(temporary, &request) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-        else => return if (state_ptr.preparing) error.OutOfMemory else error.InvalidModule,
+        else => return error.InvalidModule,
     };
 
     const plan = result.plan;
@@ -153,6 +114,10 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
 
     if (result.native_rows) |rows| try native.publishRows(installation.native_allocator, installation.natives, rows);
 
+    const function_count = library.program.functions.count();
+
+    if (function_count != 0) try destination.functions.reserve(installation.owner, installation.first + function_count);
+
     const publication: std.meta.Child(generated_publish.Input) = .{
         .installation = &installation.input,
         .plan = plan,
@@ -160,14 +125,14 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
 
     errdefer if (installation.needs_interface) installation.public.release(installation.owner, plan.selection);
 
-    {
-        defer function_rows.publishLengths(destination.functions, publish_host.visible);
+    const published = generated_publish.executeIn(installation.owner, &publication) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => return error.InvalidModule,
+    };
 
-        generated_publish.executeIn(installation.owner, &publication, &publish_host) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => return error.InvalidModule,
-        };
-    }
+    for (published.functions, 0..) |row, index| destination.functions.publishColumns(row, index);
+    if (published.functions.len != 0) function_rows.publishLengths(destination.functions, installation.first + published.functions.len);
+    if (published.interface) |iface| try installation.public.apply(installation.owner, iface);
 
     types.publish();
 
@@ -261,50 +226,51 @@ const InterfacePublication = struct {
             .initializers = zx.columns.pointer(@FieldType(Request, "initializers"), &input.graph.initializers),
             .first = first,
             .instance = instance,
-            .reuse_initializers = self.borrowed_initializers,
         };
     }
-    fn commit(self: *InterfacePublication, allocator: std.mem.Allocator, entry: anytype) std.mem.Allocator.Error!void {
-        const row: usize = @intCast(entry.row);
+    fn apply(self: *InterfacePublication, allocator: std.mem.Allocator, plan: anytype) std.mem.Allocator.Error!void {
+        if (plan.exports.len != 0) {
+            self.exports = try allocator.alloc(model.Export, plan.exports.len);
 
-        switch (entry.kind) {
-            .AllocateExports => self.exports = try allocator.alloc(model.Export, @intCast(entry.count.?)),
-            .AllocateInitializers => self.initializers = try allocator.alloc(model.StoreInitializer, @intCast(entry.count.?)),
-            .Alias => {
-                const name = try allocator.dupe(u8, entry.text);
+            for (plan.exports, 0..) |entry, row| {
+                if (entry.exported) |payload| {
+                    var target: model.Export = .{
+                        .name = &.{},
+                        .path = payload.path,
+                        .function = if (payload.function) |id| @fromBackingInt(id) else null,
+                        .types = &.{},
+                    };
 
-                self.exports[row] = self.exports[@intCast(entry.source.?)];
-                self.exports[row].name = name;
+                    errdefer releaseExport(allocator, target);
+
+                    target.constants = try @import("../../artifact/surface.zig").Owned.takeConstants(allocator, payload.constants);
+                    target.name = try allocator.dupe(u8, entry.text);
+                    target.types = try ownRows(ir.Export, allocator, payload.types);
+                    target.members = try ownRows(@import("../../function_import.zig"), allocator, payload.members);
+                    self.exports[row] = target;
+                } else {
+                    const name = try allocator.dupe(u8, entry.text);
+
+                    self.exports[row] = self.exports[@intCast(entry.source.?)];
+                    self.exports[row].name = name;
+                }
+
                 self.exports_written = row + 1;
-            },
-            .Export => {
-                const payload = entry.exported.?;
+            }
+        }
 
-                var target: model.Export = .{
-                    .name = &.{},
-                    .path = payload.path,
-                    .function = if (payload.function) |id| @fromBackingInt(id) else null,
-                    .types = &.{},
-                };
+        if (plan.initializers.len != 0) {
+            if (!self.borrowed_initializers) self.initializers = try allocator.alloc(model.StoreInitializer, plan.initializers.len);
 
-                errdefer releaseExport(allocator, target);
-
-                target.constants = try @import("../../artifact/surface.zig").Owned.takeConstants(allocator, payload.constants);
-                target.name = try allocator.dupe(u8, entry.text);
-                target.types = try ownRows(ir.Export, allocator, payload.types);
-                target.members = try ownRows(@import("../../function_import.zig"), allocator, payload.members);
-                self.exports[row] = target;
-                self.exports_written = row + 1;
-            },
-            .Initializer => {
+            for (plan.initializers, 0..) |entry, row| {
                 self.initializers[row] = .{
-                    .identity = entry.text,
-                    .schema_version = entry.version.?,
-                    .function = @fromBackingInt(entry.id.?),
+                    .identity = entry.identity,
+                    .schema_version = entry.version,
+                    .function = @fromBackingInt(entry.id),
                 };
 
                 self.initializers_written = row + 1;
-            },
+            }
         }
     }
     fn release(self: *const InterfacePublication, allocator: std.mem.Allocator, selection: anytype) void {

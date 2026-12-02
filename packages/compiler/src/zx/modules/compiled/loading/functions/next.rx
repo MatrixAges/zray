@@ -3,8 +3,6 @@
 
     <Args in={Batch.Traversal} out={Batch.Traversal} />
 
-    <Store from="../../../artifact/materializing/publication/progress" as="progress" />
-
     <Call fn="remap_request" in={$in} />
 
     <Call module="remap" />
@@ -17,14 +15,5 @@
         }}
     />
 
-    <Call
-        fn="../../../artifact/materializing/publication/set_completed"
-        in={{
-            published: $ctx.append.publication,
-            first: $in.input.first
-        }}
-        setter={[$store.progress.state]}
-    />
-
-    <Return value={$ctx.append.next} />
+    <Return value={$ctx.append} />
 </Module>

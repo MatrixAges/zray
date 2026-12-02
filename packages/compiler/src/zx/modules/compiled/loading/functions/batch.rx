@@ -1,7 +1,8 @@
 <Module>
     <Type from="batch_model" as="Batch" />
+    <Type from="../../../artifact/materializing/publication/model" as="Rows" />
 
-    <Args in={Batch.Input} out={void} />
+    <Args in={Batch.Input} out={Rows.Row[]} />
 
     <Loop on={$in.running}>
         <Call
@@ -9,8 +10,11 @@
             in={{
                 input: $in,
                 row: 0,
+                rows: [],
                 running: $in.source.files.length != 0
             }}
         />
     </Loop>
+
+    <Return value={$ctx.next.rows} />
 </Module>

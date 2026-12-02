@@ -3,14 +3,6 @@
 
     <Args in={Install.Publication} out={Install.Prepared} />
 
-    <Store from="progress" as="progress" />
-
-    <Call
-        fn="set_preparing"
-        in={true}
-        setter={[$store.progress.state]}
-    />
-
     <Call
         module="../../../../analysis/semantic/merging/publication/write"
         in={{
@@ -18,22 +10,6 @@
             delta: $in.plan.types,
             origins: $in.plan.origins
         }}
-    />
-
-    <If on={$in.installation.functions.source.files.length != 0}>
-        <Call
-            module="../../../artifact/materializing/publication/reserve_columns"
-            in={{
-                current: $in.installation.functions.first,
-                count: $in.installation.functions.source.files.length
-            }}
-        />
-    </If>
-
-    <Call
-        fn="set_preparing"
-        in={false}
-        setter={[$store.progress.state]}
     />
 
     <If on={$in.plan.natives.specifiers.length != 0}>

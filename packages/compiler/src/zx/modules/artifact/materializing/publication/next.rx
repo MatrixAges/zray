@@ -3,8 +3,6 @@
 
     <Args in={Source.Traversal} out={Source.Traversal} />
 
-    <Store from="progress" as="progress" />
-
     <Call
         fn="read"
         in={[
@@ -23,22 +21,14 @@
             in={{
                 empty: $in.input.empty,
                 value: $ctx.link,
-                row: $in.row
+                rows: $in.rows
             }}
-        />
-
-        <Call
-            fn="set_completed"
-            in={{
-                published: $ctx.append,
-                first: $in.input.first
-            }}
-            setter={[$store.progress.state]}
         />
 
         <Return
             value={{
                 ...$in,
+                rows: $ctx.append,
                 row: $in.row + 1,
                 running: $in.row + 1 < $in.input.source.files.length
             }}

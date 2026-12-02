@@ -10,6 +10,7 @@
             in={{
                 input: $in,
                 row: 0,
+                rows: [],
                 valid: true,
                 running: $in.source.files.length != 0
             }}
@@ -17,8 +18,18 @@
     </Loop>
 
     <If on={$ctx.next.valid}>
-        <Return value={Publication.PublicationStatus.Complete} />
+        <Return
+            value={{
+                status: Publication.PublicationStatus.Complete,
+                rows: $ctx.next.rows
+            }}
+        />
     </If>
 
-    <Return value={Publication.PublicationStatus.Invalid} />
+    <Return
+        value={{
+            status: Publication.PublicationStatus.Invalid,
+            rows: []
+        }}
+    />
 </Module>

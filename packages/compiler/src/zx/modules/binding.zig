@@ -27,9 +27,7 @@ pub fn deliver(allocator: std.mem.Allocator, temporary: std.mem.Allocator, item:
 
     publisher.init(lists.types, lists.functions);
 
-    if (lists.reexports) |list| reexports.init(list, allocator);
-
-    errdefer if (lists.reexports != null) reexports.discard();
+    if (lists.reexports) |list| reexports.init(list);
 
     const input: Input = .{
         .request = storage.init(item, symbols),
@@ -37,7 +35,7 @@ pub fn deliver(allocator: std.mem.Allocator, temporary: std.mem.Allocator, item:
         .reexports = if (lists.reexports != null) &reexports.input else null,
     };
 
-    const result = rule.executeIn(temporary, &input, &reexports) catch |err|
+    const result = rule.executeIn(temporary, &input) catch |err|
         return bindingFailure(allocator, item.span, reporter, err);
 
     if (result.message.len != 0) return reporter.fail(
@@ -90,8 +88,40 @@ pub fn deliver(allocator: std.mem.Allocator, temporary: std.mem.Allocator, item:
         }
     }
 
-    if (lists.reexports != null) {
-        if (result.reexports) |count| reexports.settle(count);
+    if (lists.reexports) |list| {
+        if (result.reexports.len != 0) {
+            try list.rows.ensureUnusedCapacity(list.backing, result.reexports.len);
+
+            const first = list.rows.items.len;
+
+            errdefer {
+                for (list.rows.items[first..]) |row| allocator.free(row.name);
+
+                list.rows.shrinkRetainingCapacity(first);
+            }
+
+            for (result.reexports) |row| {
+                const name = try allocator.dupe(u8, row.name);
+
+                if (row.source_row) |src| {
+                    var member = list.signatures[@intCast(src)];
+
+                    member.name = name;
+
+                    list.rows.appendAssumeCapacity(member);
+                } else {
+                    list.rows.appendAssumeCapacity(.{
+                        .name = name,
+                        .kind = @fromBackingInt(row.kind),
+                        .ports = .{
+                            .input_type = @fromBackingInt(row.input_type),
+                            .output_type = @fromBackingInt(row.output_type),
+                        },
+                        .has_store = row.has_store,
+                    });
+                }
+            }
+        }
     }
 }
 

@@ -11,28 +11,7 @@ const native_publication = @import("../../../native.zig").Publication;
 const validation = @import("../../../../ir/validate.zig");
 const generated = @import("generated_source_link_publication");
 const preparation = @import("generated_source_link_preparation");
-
-const PublicationStoreHost = struct {
-    visible: ?u64 = null,
-    storage: *ir.FunctionStorage,
-    allocator: std.mem.Allocator,
-    pub fn commit(self: *PublicationStoreHost, pending: anytype) std.mem.Allocator.Error!void {
-        inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |name| {
-            if (@field(pending, name)) |row| {
-                if (comptime function_rows.pendingType(@TypeOf(row))) {
-                    try function_rows.commit(self.storage, self.allocator, row);
-                } else {
-                    self.storage.publishColumns(row.function_row.?, @intCast(row.row));
-
-                    self.visible = row.visible;
-                }
-            }
-        }
-    }
-};
-
 const Input = std.meta.Child(generated.Input);
-const Reservation = std.meta.Child(@typeInfo(@FieldType(Input, "reserve")).optional.child);
 const Check = std.meta.Child(preparation.Input);
 const Write = std.meta.Child(@typeInfo(@FieldType(Input, "write")).optional.child);
 const Batch = std.meta.Child(@typeInfo(@FieldType(Write, "batch")).optional.child);
@@ -240,21 +219,24 @@ fn execute(value: anytype, storage: *ir.FunctionStorage, owner: *const std.mem.A
     const batch = @TypeOf(value) == ir.FunctionTable;
     const InputRow = if (batch) Batch else Single;
     var input = TailStorage(InputRow).input();
-    var host: PublicationStoreHost = .{ .storage = storage, .allocator = owner.* };
-
-    defer function_rows.publishLengths(storage, host.visible);
-
     var root: if (batch) void else RootStorage = undefined;
     const input_rows = if (batch) zx.columns.view(View, value) else borrowRoot(value, &root, if (initializer) |entry| entry.identity else null);
     const count = if (batch) value.count() else 1;
+    const first = storage.count();
 
-    input.first = storage.count();
+    if (count != 0) try storage.reserve(owner.*, first + count);
+
+    input.first = first;
     input.source = &input_rows;
     input.mappings = mappings;
-    const reserve: Reservation = .{ .current = storage.count(), .count = count };
-    const write: Write = .{ .batch = if (batch) &input else null, .root = if (batch) null else &input, .initializer = initializer };
 
-    return generated.executeIn(allocator, &.{ .reserve = if (count != 0) &reserve else null, .write = if (count != 0) &write else null }, &host);
+    const write: Write = .{ .batch = if (batch) &input else null, .root = if (batch) null else &input, .initializer = initializer };
+    const result = try generated.executeIn(allocator, &.{ .write = if (count != 0) &write else null });
+
+    for (result.rows, 0..) |row, index| storage.publishColumns(row, index);
+    if (result.rows.len != 0) function_rows.publishLengths(storage, first + result.rows.len);
+
+    return result;
 }
 
 fn borrow(comptime Target: type, pointer: anytype) Target {

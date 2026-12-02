@@ -1,0 +1,28 @@
+import type { Traversal } from "./model"
+import type { Export } from "./rows"
+
+export type Input = {
+    state: Traversal,
+    text: string,
+    source?: u64,
+    exported?: Export
+}
+
+export type Output = Traversal
+
+export default function (in: Input): Output {
+    const { state, text, source, exported } = in
+
+    const next = state.output + 1
+
+    return {
+        ...state,
+        output: next,
+        rows: state.rows.push({
+            text,
+            source,
+            exported
+        })[0],
+        running: next < state.count
+    }
+}

@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Install" />
 
-    <Args in={Install.Publication} out={void} />
+    <Args in={Install.Publication} out={Install.Published} />
 
     <Call
         module="../functions/batch"
@@ -24,6 +24,19 @@
                     selection: $in.plan.selection
                 }}
             />
+
+            <Return
+                value={{
+                    functions: $ctx.batch,
+                    interface: $ctx.materialize
+                }}
+            />
         </If>
     </If>
+
+    <Return
+        value={{
+            functions: $ctx.batch
+        }}
+    />
 </Module>

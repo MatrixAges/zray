@@ -7,7 +7,7 @@
     <If on={$in.root != null}>
         <Call module="../../../artifact/materializing/publication/root" in={$in.root} />
 
-        <If on={$ctx.root == Rows.PublicationStatus.Complete}>
+        <If on={$ctx.root.status == Rows.PublicationStatus.Complete}>
             <If on={$in.initializer != null}>
                 <Call
                     fn="../../../compiled/initializer_registry/insert"
@@ -17,21 +17,24 @@
                 <Return
                     value={{
                         status: Source.Status.Ready,
-                        initializer: $ctx.insert
+                        initializer: $ctx.insert,
+                        rows: $ctx.root.rows
                     }}
                 />
             </If>
 
             <Return
                 value={{
-                    status: Source.Status.Ready
+                    status: Source.Status.Ready,
+                    rows: $ctx.root.rows
                 }}
             />
         </If>
 
         <Return
             value={{
-                status: Source.Status.Invalid
+                status: Source.Status.Invalid,
+                rows: []
             }}
         />
     </If>
@@ -42,10 +45,11 @@
             in={$in.batch}
         />
 
-        <If on={$ctx.source == Rows.PublicationStatus.Complete}>
+        <If on={$ctx.source.status == Rows.PublicationStatus.Complete}>
             <Return
                 value={{
-                    status: Source.Status.Ready
+                    status: Source.Status.Ready,
+                    rows: $ctx.source.rows
                 }}
             />
         </If>
@@ -53,7 +57,8 @@
 
     <Return
         value={{
-            status: Source.Status.Invalid
+            status: Source.Status.Invalid,
+            rows: []
         }}
     />
 </Module>
