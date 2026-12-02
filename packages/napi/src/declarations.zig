@@ -60,7 +60,7 @@ fn definition(writer: *std.Io.Writer, types: ir.TypeTable, value: ir.Type, incom
     const name = prefix(incoming);
 
     switch (value) {
-        .task, .native_reference => unreachable,
+        .task, .native_reference, .tagged_union => unreachable,
         .scalar => |scalar| try writer.writeAll(switch (scalar) {
             .void => "void",
             .bool => "boolean",

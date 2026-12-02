@@ -235,13 +235,14 @@ pub const Conditions = struct {
         fn execute(conditions: *Conditions, comptime rule: type) zx.Error!rule.Output {
             const program: *const zx.ir.Program = &conditions.program;
             const Input = std.meta.Child(rule.Input);
-            const types = zx.columns.borrow(std.meta.Child(@FieldType(Input, "types")), &program.types);
-            const merge_types = zx.columns.borrow(std.meta.Child(@FieldType(Input, "merge_types")), &program.types);
-            const layout = Value.layout(std.meta.Child(@FieldType(Input, "layout")));
+            const Entry = std.meta.Child(@FieldType(Input, "entry"));
+            const types = zx.columns.borrow(std.meta.Child(@FieldType(Entry, "types")), &program.types);
+            const merge_types = zx.columns.borrow(std.meta.Child(@FieldType(Entry, "merge_types")), &program.types);
+            const layout = Value.layout(std.meta.Child(@FieldType(Entry, "layout")));
             const block = program.body.block();
             const Control = std.meta.Child(@FieldType(ContractExecution.Scope, "control"));
             const control = zx.columns.borrow(Control, block.control);
-            const argument = (expression.Evaluation{ .value = conditions.input }).descriptor(std.meta.Child(@FieldType(Input, "argument")));
+            const argument = (expression.Evaluation{ .value = conditions.input }).descriptor(std.meta.Child(@FieldType(Entry, "argument")));
             const scope = ContractExecution.scope(conditions, &control, &layout, &argument);
             const path: ContractExecution.Path = .{ .path = "true", .violations = &.{} };
             const checkpoint = conditions.scratch.checkpoint();
