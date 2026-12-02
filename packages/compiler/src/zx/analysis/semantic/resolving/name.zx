@@ -184,6 +184,29 @@ export default function (in: Input): Output {
         return enumeration(entered)
     }
 
+    if (value.kind == NodeKind.TaggedUnion) {
+        const union_frame = frame({
+            operation: Operation.TaggedUnion,
+            name: {
+                text: "",
+                start: 0,
+                end: 0
+            },
+            reference: declared.value
+        })
+
+        return {
+            ...entered,
+            frames: entered.frames.push({
+                ...union_frame,
+                declaration: declared.name,
+                count: value.count,
+                children: entered.scratch.types.length,
+                fields: entered.scratch.names.length
+            })[0]
+        }
+    }
+
     const child = frame({
         operation: Operation.Node,
         name: {

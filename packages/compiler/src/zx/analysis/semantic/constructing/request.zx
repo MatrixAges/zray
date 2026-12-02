@@ -7,6 +7,8 @@ export default function (in: Input): Output {
 
     const child = kind == Kind.Optional || kind == Kind.List || kind == Kind.Task
 
+    const has_fields = kind == Kind.Object || kind == Kind.TaggedUnion
+
     return {
         tables: {
             base,
@@ -32,11 +34,11 @@ export default function (in: Input): Output {
             },
             fields: {
                 names: match {
-                    kind == Kind.Object => names,
+                    has_fields => names,
                     _ => []
                 },
                 types: match {
-                    kind == Kind.Object => types,
+                    has_fields => types,
                     _ => []
                 }
             },

@@ -11,7 +11,8 @@ export enum NodeKind {
     Enumeration,
     Application,
     Selection,
-    Intersection
+    Intersection,
+    TaggedUnion
 }
 
 export type Name = {
@@ -51,6 +52,11 @@ export type Entry = {
 
 export type NativeField = Field.Omit("next")
 
+export type NativeVariant = {
+    name: Name,
+    value?: Reference
+}
+
 export type NativeNode = {
     kind: NodeKind,
     name?: Name,
@@ -58,7 +64,8 @@ export type NativeNode = {
     right?: Reference,
     fields: NativeField[],
     items: Reference[],
-    names: Name[]
+    names: Name[],
+    variants: NativeVariant[]
 }
 
 export type Native = {
@@ -71,7 +78,8 @@ export type Indexed = {
     types: Tree,
     order: Order,
     declarations: Declaration[],
-    members: Span[]
+    members: Span[],
+    member_types: u64?[]
 }
 
 export type Source = {

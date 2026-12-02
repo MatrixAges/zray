@@ -4,6 +4,7 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import typed from "./typed"
+import unionControl from "./union_control"
 
 import type { Check } from "./model"
 
@@ -14,6 +15,12 @@ export type Output = bool
 export default function (in: Input): Output {
     const context = in.context
     const expressions = context.expressions
+
+    if (
+        in.kind == ExpressionKind.UnionValue || in.kind == ExpressionKind.UnionMatch
+    ) {
+        return unionControl(in)
+    }
 
     if (in.kind == ExpressionKind.Conditional) {
         return typed({

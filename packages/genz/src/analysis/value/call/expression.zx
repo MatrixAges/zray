@@ -29,7 +29,10 @@ export default function (in: Input): Output {
     }
 
     const target = kind(in.type_kind)
-    const product = target == Kind.Object || target == Kind.Tuple
+
+    const product =
+        target == Kind.Object || target == Kind.Tuple || target == Kind.TaggedUnion
+
     const fallback = product ? Expression.Dereference : Expression.Value
 
     if (in.renew) {
@@ -61,6 +64,8 @@ export default function (in: Input): Output {
         ExpressionKind.Scope => Expression.Scope,
         ExpressionKind.Iteration => Expression.Iteration,
         ExpressionKind.Match => Expression.Match,
+        ExpressionKind.UnionValue => Expression.UnionValue,
+        ExpressionKind.UnionMatch => Expression.UnionMatch,
         ExpressionKind.Conditional => Expression.Conditional,
         ExpressionKind.Call => in.value_function ? Expression.Invocation : fallback,
         _ => fallback

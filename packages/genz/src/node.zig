@@ -42,6 +42,7 @@ pub const Expression = union(enum) {
     many_pointer: ExpressionId,
     opaque_type,
     struct_type: []const Field,
+    union_type: []const Field,
     namespace_type: []const Declaration,
     container_type: struct { fields: []const Field, declarations: []const Declaration },
     field: struct { target: ExpressionId, name: []const u8 },

@@ -1,0 +1,38 @@
+import integers from "std:integer"
+
+import type { Child, Input } from "./model"
+
+export type Output = Child
+
+export default function (in: Input): Output {
+    const payload = integers.widen(in.expressions.payloads[in.expression])
+
+    if (in.index == 0) {
+        return {
+            found: true,
+            expression: integers.widen(
+                in.expressions.union_match_subjects[payload]
+            )
+        }
+    }
+
+    const index = in.index - 1
+    const count = integers.widen(in.expressions.union_match_count[payload])
+    const first = integers.widen(in.expressions.union_match_first[payload])
+
+    if (index < count) {
+        return {
+            found: true,
+            expression: integers.widen(
+                in.expressions.union_match_results[first + index]
+            )
+        }
+    }
+
+    const fallback = in.expressions.union_match_fallbacks[payload]
+
+    return {
+        found: index == count && fallback != null,
+        expression: fallback != null ? integers.widen(fallback) : 0
+    }
+}

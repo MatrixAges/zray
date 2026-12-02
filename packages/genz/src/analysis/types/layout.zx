@@ -28,7 +28,10 @@ export default function (in: Input): Output {
         next: current => {
             const index = current.index
             const target = kind(current.types.kinds[index])
-            const product = target == Kind.Object || target == Kind.Tuple
+            const product =
+                target == Kind.Object ||
+                target == Kind.Tuple ||
+                target == Kind.TaggedUnion
             const primitive = match target {
                 Kind.Scalar => true,
                 Kind.Enumeration => true,
@@ -56,7 +59,7 @@ export default function (in: Input): Output {
             const members = loop({
                 types: current.types,
                 values: current.values,
-                object: target == Kind.Object,
+                object: target == Kind.Object || target == Kind.TaggedUnion,
                 index: first,
                 end: first + integers.widen(current.types.second[index]),
                 valid: product

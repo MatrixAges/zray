@@ -216,6 +216,8 @@ fn lowerUncached(self: *Self, id: ir.ExprId) Error!node.ExpressionId {
         .unary => |unary| self.builder.expression(.{ .unary = .{ .operator = if (unary.operator == .not) .not else .negate, .operand = try self.expr(unary.operand) } }),
         .binary => |operation| self.binary(operation),
         .match_expr => |selection| @import("match/seed.zig").lower(self, selection),
+        .union_value => @import("tagged_union.zig").value(self, id, false),
+        .union_match => @import("tagged_union.zig").matchExpr(self, id, false),
         .conditional => |conditional| Conditional.lower(self, conditional),
         .object => |object| @import("aggregate.zig").object(self, id, object),
         .list, .tuple, .template => |items| @import("aggregate/binding_seed.zig").sequence(self, value, items, false),

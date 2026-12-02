@@ -4,6 +4,7 @@ import conditional from "./branches/conditional"
 import matchFlow from "./branches/match"
 import selection from "./branches/selection"
 import statement from "./branches/statement"
+import unionMatchFlow from "./branches/union_match"
 import family from "./family"
 import { Family } from "./model"
 
@@ -44,6 +45,10 @@ export default function (in: Input): Output {
                 WorkAction.MatchCondition => matchFlow(current),
                 WorkAction.MatchResult => matchFlow(current),
                 WorkAction.MatchFinish => matchFlow(current),
+                WorkAction.UnionMatchSubject => unionMatchFlow(current),
+                WorkAction.UnionMatchArm => unionMatchFlow(current),
+                WorkAction.UnionMatchResult => unionMatchFlow(current),
+                WorkAction.UnionMatchFinish => unionMatchFlow(current),
                 WorkAction.BinaryLeft => binary(current),
                 WorkAction.BinaryRight => binary(current),
                 WorkAction.ConditionalCondition => conditional(current),

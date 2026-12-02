@@ -20,6 +20,7 @@ export default function (in: Input): Output {
 
     const first = match source.kind {
         Kind.Object => integers.narrow(in.delta.field_types.length),
+        Kind.TaggedUnion => integers.narrow(in.delta.field_types.length),
         Kind.Tuple => integers.narrow(in.delta.children.length),
         Kind.ErrorSet => integers.narrow(in.delta.names.length),
         Kind.Enumeration => integers.narrow(in.delta.names.length),
@@ -47,7 +48,8 @@ export default function (in: Input): Output {
         Kind.ErrorSet => 5,
         Kind.Task => 6,
         Kind.Enumeration => 7,
-        _ => 8
+        Kind.NativeReference => 8,
+        _ => 9
     }
 
     const second = match {
@@ -62,6 +64,7 @@ export default function (in: Input): Output {
         (
             match source.kind {
                 Kind.Object => true,
+                Kind.TaggedUnion => true,
                 Kind.Tuple => true,
                 Kind.ErrorSet => true,
                 Kind.Enumeration => true,
@@ -80,7 +83,10 @@ export default function (in: Input): Output {
         next: current => {
             const index = current.source.offset + current.index
 
-            if (current.source.kind == Kind.Object) {
+            if (
+                current.source.kind == Kind.Object ||
+                    current.source.kind == Kind.TaggedUnion
+            ) {
                 current.delta.field_names =
                     current.delta.field_names.push(
                         current.source.field_names[index]

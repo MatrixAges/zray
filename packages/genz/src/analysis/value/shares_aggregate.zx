@@ -17,7 +17,9 @@ export type Output = bool
 export default function shared(in: Input): Output {
     const index = integers.widen(in.input)
     const target = kind(in.types.kinds[index])
-    const product = target == Kind.Object || target == Kind.Tuple
+
+    const product =
+        target == Kind.Object || target == Kind.Tuple || target == Kind.TaggedUnion
 
     if (product) {
         if (contains({
@@ -58,7 +60,8 @@ export default function shared(in: Input): Output {
             const position =
                 integers.widen(loop_scope.types.first[loop_scope.index]) + state.index
             const input = match {
-                loop_scope.target == Kind.Object =>
+                loop_scope.target == Kind.Object ||
+                    loop_scope.target == Kind.TaggedUnion =>
                     loop_scope.types.field_types[position],
                 _ => loop_scope.types.children[position]
             }

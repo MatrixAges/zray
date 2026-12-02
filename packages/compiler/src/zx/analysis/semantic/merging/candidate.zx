@@ -22,6 +22,9 @@ export default function (in: Input): Output {
     const first = integers.widen(in.source.first[in.index])
     const count = integers.widen(in.source.second[in.index])
 
+    const has_fields =
+        type_kind == Kind.Object || type_kind == Kind.TaggedUnion
+
     return {
         kind: type_kind,
         first: single ? in.references[0] : in.source.first[in.index],
@@ -34,16 +37,15 @@ export default function (in: Input): Output {
         fields: {
             names:
                 match {
-                    type_kind ==
-                        Kind.Object => in.source.field_names.splice(
-                            first,
-                            count,
-                            []
-                        )[1],
+                    has_fields => in.source.field_names.splice(
+                        first,
+                        count,
+                        []
+                    )[1],
                     _ => []
                 },
             types: match {
-                type_kind == Kind.Object => in.references,
+                has_fields => in.references,
                 _ => []
             }
         },

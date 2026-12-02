@@ -2,6 +2,7 @@ import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import matchChildren from "./match"
+import unionMatchChildren from "./union_match"
 
 import type { Child, Input } from "./model"
 
@@ -141,6 +142,10 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Match) {
         return matchChildren(in)
+    }
+
+    if (kind == ExpressionKind.UnionMatch) {
+        return unionMatchChildren(in)
     }
 
     return {

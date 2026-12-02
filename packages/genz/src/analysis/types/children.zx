@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { kind_object, kind_tagged_union } from "core/type_table/const"
 
 import type { Table } from "core/type_table/model"
 
@@ -26,13 +27,16 @@ export default function (in: Input): Output {
         return empty.push(in.types.first[index])[0]
     }
 
-    if (kind != 1 && kind != 4) {
+    const has_fields =
+        kind == kind_object || kind == 4 || kind == kind_tagged_union
+
+    if (!has_fields) {
         return empty
     }
 
     return loop({
         types: in.types,
-        object: kind == 1,
+        object: kind == kind_object || kind == kind_tagged_union,
         first: integers.widen(in.types.first[index]),
         count: integers.widen(in.types.second[index]),
         position: 0,

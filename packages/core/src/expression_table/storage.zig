@@ -92,6 +92,15 @@ object_field_values: column_storage.List(model.Table, "object_field_values") = .
 object_evaluation_first: column_storage.List(model.Table, "object_evaluation_first") = .empty,
 object_evaluation_count: column_storage.List(model.Table, "object_evaluation_count") = .empty,
 object_evaluation_values: column_storage.List(model.Table, "object_evaluation_values") = .empty,
+union_variants: column_storage.List(model.Table, "union_variants") = .empty,
+union_payloads: column_storage.List(model.Table, "union_payloads") = .empty,
+union_match_subjects: column_storage.List(model.Table, "union_match_subjects") = .empty,
+union_match_fallbacks: column_storage.List(model.Table, "union_match_fallbacks") = .empty,
+union_match_first: column_storage.List(model.Table, "union_match_first") = .empty,
+union_match_count: column_storage.List(model.Table, "union_match_count") = .empty,
+union_match_variants: column_storage.List(model.Table, "union_match_variants") = .empty,
+union_match_symbols: column_storage.List(model.Table, "union_match_symbols") = .empty,
+union_match_results: column_storage.List(model.Table, "union_match_results") = .empty,
 pub fn count(self: *const Self) usize {
     return self.kinds.items.len;
 }
@@ -216,6 +225,11 @@ pub const Capacity = struct {
                 try prepare(self, allocator, &.{ "match_conditions", "match_results" }, value.arms.len);
             },
             .object => |value| try objectPayload(self, allocator, value.fields.len, value.evaluation.len),
+            .union_value => try prepare(self, allocator, &.{ "union_variants", "union_payloads" }, 1),
+            .union_match => |value| {
+                try prepare(self, allocator, &.{ "union_match_subjects", "union_match_fallbacks", "union_match_first", "union_match_count" }, 1);
+                try prepare(self, allocator, &.{ "union_match_variants", "union_match_symbols", "union_match_results" }, value.arms.len);
+            },
         }
     }
     pub fn object(self: *Storage, allocator: std.mem.Allocator, fields: usize, evaluation: usize) std.mem.Allocator.Error!void {

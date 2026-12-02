@@ -1,6 +1,9 @@
 import integers from "std:integer"
+import row from "core/type_table/row"
 
 import { Phase, Action } from "../model"
+import unionArm from "./union_arm"
+import unionFinish from "./union_finish"
 
 import type { Work } from "../model"
 
@@ -13,6 +16,36 @@ export default function (in: Input): Output {
     const node = in.source.tree.nodes[frame.node]
 
     if (frame.index == frame.arms.length) {
+        if (frame.is_union && !node.flag) {
+            const target = row({
+                tables: {
+                    base: in.state.types.context.base,
+                    delta: in.state.types.delta
+                },
+                id: frame.subject_type
+            })
+
+            if (frame.variants.length < integers.widen(target.second)) {
+                return {
+                    ...in,
+                    state: {
+                        ...in.state,
+                        diagnostic: {
+                            code: "type_mismatch",
+                            message: "non-exhaustive match on tagged union",
+                            start: node.span.start,
+                            end: node.span.end
+                        }
+                    }
+                }
+            }
+
+            return unionFinish({
+                work: in,
+                fallback: null
+            })
+        }
+
         return {
             ...in,
             node: node.second,
@@ -23,6 +56,10 @@ export default function (in: Input): Output {
                 actions: in.frames.actions.push(Action.MatchFallback)[0]
             }
         }
+    }
+
+    if (frame.is_union) {
+        return unionArm(in)
     }
 
     const arm = in.source.tree.arms[frame.arms[frame.index]]

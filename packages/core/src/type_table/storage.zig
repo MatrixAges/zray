@@ -40,7 +40,12 @@ pub fn finish(self: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error
 }
 
 pub fn append(self: *Self, allocator: std.mem.Allocator, value: @import("root.zig").Rows.Value) Error!void {
-    const fields: model.Fields = if (value == .object) value.object else .{ .names = &.{}, .types = &.{}, .len = 0 };
+    const fields: model.Fields = switch (value) {
+        .object => |item| item,
+        .tagged_union => |item| item.variants,
+        else => .{ .names = &.{}, .types = &.{}, .len = 0 },
+    };
+
     const children: []const model.TypeId = if (value == .tuple) value.tuple else &.{};
 
     const names: []const []const u8 = switch (value) {
@@ -66,14 +71,14 @@ pub fn append(self: *Self, allocator: std.mem.Allocator, value: @import("root.zi
         .scalar => |item| @intCast(@backingInt(item)),
         .optional, .list => |child| @backingInt(child),
         .task => |task| @backingInt(task.result),
-        .object => @intCast(self.field_types.items.len),
+        .object, .tagged_union => @intCast(self.field_types.items.len),
         .tuple => @intCast(self.children.items.len),
         .error_set, .enumeration => @intCast(self.names.items.len),
         .native_reference => 0,
     };
 
     const second: u32 = switch (value) {
-        .object => @intCast(fields.len),
+        .object, .tagged_union => @intCast(fields.len),
         .tuple => @intCast(children.len),
         .error_set, .enumeration => @intCast(names.len),
         .task => |task| @backingInt(task.errors),
@@ -135,7 +140,7 @@ pub fn appendDelta(self: *Self, allocator: std.mem.Allocator, delta: Table) Erro
             const kind: model.Kind = @fromBackingInt(@intCast(code));
 
             destination.* = first + switch (kind) {
-                .object => field_offset,
+                .object, .tagged_union => field_offset,
                 .tuple => child_offset,
                 .error_set, .enumeration => name_offset,
                 else => @as(u32, 0),

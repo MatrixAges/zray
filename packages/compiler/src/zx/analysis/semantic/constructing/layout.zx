@@ -16,6 +16,7 @@ export type Output = Layout
 export default function (in: Input): Output {
     const first: u32 = match in.candidate.kind {
         Kind.Object => integers.narrow(in.table.field_types.length),
+        Kind.TaggedUnion => integers.narrow(in.table.field_types.length),
         Kind.Tuple => integers.narrow(in.table.children.length),
         Kind.ErrorSet => integers.narrow(in.table.names.length),
         Kind.Enumeration => integers.narrow(in.table.names.length),
@@ -24,6 +25,7 @@ export default function (in: Input): Output {
 
     const second: u32 = match in.candidate.kind {
         Kind.Object => integers.narrow(in.candidate.fields.names.length),
+        Kind.TaggedUnion => integers.narrow(in.candidate.fields.names.length),
         Kind.Tuple => integers.narrow(in.candidate.children.length),
         Kind.ErrorSet => integers.narrow(in.candidate.names.length),
         Kind.Enumeration => integers.narrow(in.candidate.names.length),

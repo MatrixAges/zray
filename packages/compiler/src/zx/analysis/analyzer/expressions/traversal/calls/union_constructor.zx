@@ -1,0 +1,178 @@
+import integers from "std:integer"
+import { scalar_void } from "core/type_table/const"
+import member from "core/type_table/member"
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import { ExprKind } from "../../../../../frontend/parser/expressions/state/model"
+import { NameKind } from "../../../source/model"
+import readName from "../../../source/name"
+import items from "../../items"
+import enumOwner from "../../projections/enum_owner"
+import { Phase, Action } from "../model"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = {
+    handled: bool,
+    work: Work
+}
+
+export default function (in: Input): Output {
+    const node = in.source.tree.nodes[in.node]
+    const callee = in.source.tree.nodes[node.first]
+
+    if (callee.kind != ExprKind.Field) {
+        return {
+            handled: false,
+            work: in
+        }
+    }
+
+    const owner = enumOwner({
+        state: in.state,
+        source: in.source,
+        expected: null,
+        node: callee.first
+    })
+
+    if (!owner.found) {
+        return {
+            handled: false,
+            work: in
+        }
+    }
+
+    const tables = {
+        base: in.state.types.context.base,
+        delta: in.state.types.delta
+    }
+
+    const target = row({
+        tables,
+        id: owner.id
+    })
+
+    if (target.kind == Kind.Enumeration) {
+        return {
+            handled: true,
+            work: {
+                ...in,
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: "enum members do not take payload arguments",
+                        start: node.span.start,
+                        end: node.span.end
+                    }
+                }
+            }
+        }
+    }
+
+    if (target.kind != Kind.TaggedUnion) {
+        return {
+            handled: false,
+            work: in
+        }
+    }
+
+    const table = target.delta ? tables.delta : tables.base
+    const first = integers.widen(target.first)
+
+    const variant_name = readName({
+        source: in.source,
+        kind: NameKind.Expression,
+        index: node.first
+    })
+
+    const found = member({
+        names: table.field_names,
+        first,
+        count: integers.widen(target.second),
+        name: variant_name.text
+    })
+
+    if (found == null) {
+        return {
+            handled: true,
+            work: {
+                ...in,
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "name",
+                        message: "unknown enum member",
+                        start: variant_name.start,
+                        end: variant_name.end
+                    }
+                }
+            }
+        }
+    }
+
+    const payload_type = table.field_types[first + found]
+
+    if (payload_type == scalar_void) {
+        return {
+            handled: true,
+            work: {
+                ...in,
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: "unit enum variant does not take a payload",
+                        start: node.span.start,
+                        end: node.span.end
+                    }
+                }
+            }
+        }
+    }
+
+    const arguments = items({
+        items: in.source.tree.items,
+        head: node.head
+    })
+
+    if (arguments.length != 1) {
+        return {
+            handled: true,
+            work: {
+                ...in,
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: "enum variant constructor requires 1 payload argument",
+                        start: node.span.start,
+                        end: node.span.end
+                    }
+                }
+            }
+        }
+    }
+
+    return {
+        handled: true,
+        work: {
+            ...in,
+            node: arguments[0],
+            expected: payload_type,
+            phase: Phase.Evaluate,
+            frames: {
+                ...in.frames,
+                actions: in.frames.actions.push(Action.UnionPayload)[0],
+                union_values: in.frames.union_values.push({
+                    node: in.node,
+                    type_id: owner.id,
+                    variant: integers.narrow(found)
+                })[0]
+            }
+        }
+    }
+}

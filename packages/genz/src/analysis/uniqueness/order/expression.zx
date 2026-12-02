@@ -29,6 +29,7 @@ export default function (in: Input): Output {
         ExpressionKind.TupleField => table.projection_targets[payload],
         ExpressionKind.Call => table.call_arguments[payload],
         ExpressionKind.Unary => table.unary_operands[payload],
+        ExpressionKind.UnionValue => table.union_payloads[payload],
         _ => null
     }
 
@@ -145,6 +146,7 @@ export default function (in: Input): Output {
         ExpressionKind.Transform => control(resolved),
         ExpressionKind.Conditional => control(resolved),
         ExpressionKind.Match => control(resolved),
+        ExpressionKind.UnionMatch => control(resolved),
         _ => in.stack
     }
 }

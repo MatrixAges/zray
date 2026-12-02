@@ -44,6 +44,7 @@ export default function (in: Input): Output {
                     match type_kind {
                         Kind.Tuple => true,
                         Kind.Object => true,
+                        Kind.TaggedUnion => true,
                         Kind.ErrorSet => true,
                         Kind.Enumeration => true,
                         _ => false
@@ -55,6 +56,7 @@ export default function (in: Input): Output {
             const offset = match type_kind {
                 Kind.Tuple => current.table.children.length,
                 Kind.Object => current.table.field_types.length,
+                Kind.TaggedUnion => current.table.field_types.length,
                 _ => current.table.names.length
             }
             const fixed_first = match {
@@ -105,7 +107,7 @@ export default function (in: Input): Output {
                                 current.plan.mapping[child] - 1
                             )
                         )[0]
-                } else if (type_kind == Kind.Object) {
+                } else if (type_kind == Kind.Object || type_kind == Kind.TaggedUnion) {
                     const child =
                         integers.widen(
                             current.source.field_types[source_index]

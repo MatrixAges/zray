@@ -1,9 +1,13 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
 import { ExprKind } from "../../../../frontend/parser/expressions/state/model"
 import constant from "../../../constants/lookup"
 import lookup from "../../bindings/lookup"
 import readBinding from "../../imports/read"
 import { NameKind } from "../../source/model"
 import readName from "../../source/name"
+import enumOwner from "../projections/enum_owner"
 
 import type { Context } from "./model"
 
@@ -26,6 +30,29 @@ export default function (in: Input): Output {
     const owner = field ? source.tree.nodes[callee.first] : callee
 
     if (owner.kind != ExprKind.Identifier) {
+        if (field) {
+            const qualified = enumOwner({
+                state: in.context.state,
+                source,
+                expected: null,
+                node: callee.first
+            })
+
+            if (qualified.found) {
+                const owner_row = row({
+                    tables: {
+                        base: in.context.state.types.context.base,
+                        delta: in.context.state.types.delta
+                    },
+                    id: qualified.id
+                })
+
+                if (owner_row.kind == Kind.TaggedUnion) {
+                    return qualified.id
+                }
+            }
+        }
+
         return null
     }
 
@@ -62,7 +89,7 @@ export default function (in: Input): Output {
     const namespace: string? = field ? root_name : null
     const missing: u32? = null
 
-    return loop({
+    const found = loop({
         imports: in.context.imports,
         namespace,
         name,
@@ -88,4 +115,29 @@ export default function (in: Input): Output {
         },
         return: state => state.result
     })
+
+    if (found != null || !field) {
+        return found
+    }
+
+    const union_owner = enumOwner({
+        state: in.context.state,
+        source,
+        expected: null,
+        node: callee.first
+    })
+
+    if (!union_owner.found) {
+        return null
+    }
+
+    const owner_row = row({
+        tables: {
+            base: in.context.state.types.context.base,
+            delta: in.context.state.types.delta
+        },
+        id: union_owner.id
+    })
+
+    return owner_row.kind == Kind.TaggedUnion ? union_owner.id : null
 }

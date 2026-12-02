@@ -1,0 +1,22 @@
+import { Expr } from "./types"
+
+import type { WrappedExpr } from "./types"
+
+export type Input = {
+    mode: u8,
+    scalar: u64
+}
+
+export type Output = WrappedExpr
+
+export default function (in: Input): Output {
+    const expr = match in.mode {
+        0 => Expr.Empty,
+        _ => Expr.Literal(in.scalar),
+    }
+
+    return {
+        tag: 5,
+        expr
+    }
+}

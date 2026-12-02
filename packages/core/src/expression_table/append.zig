@@ -189,6 +189,8 @@ pub fn expression(self: *Storage, allocator: std.mem.Allocator, input: ir.Expres
         .call => |value| .{ .Call, @import("append.zig").Aggregates.call(self, value) },
         .match_expr => |value| .{ .Match, @import("append.zig").Aggregates.match(self, value) },
         .object => |value| .{ .Object, @import("append.zig").Aggregates.object(self, value) },
+        .union_value => |value| .{ .UnionValue, @import("append.zig").Aggregates.unionValue(self, value) },
+        .union_match => |value| .{ .UnionMatch, @import("append.zig").Aggregates.unionMatch(self, value) },
     };
 
     return header(self, row[0], row[1], source.type_id, source.span);
@@ -330,6 +332,32 @@ pub const Aggregates = struct {
         self.object_count.appendAssumeCapacity(@intCast(fields));
         self.object_evaluation_first.appendAssumeCapacity(@intCast(self.object_evaluation_values.items.len));
         self.object_evaluation_count.appendAssumeCapacity(@intCast(evaluation));
+
+        return payload;
+    }
+
+    pub fn unionValue(self: *Storage, value: ir.UnionValue) usize {
+        const payload = self.union_variants.items.len;
+
+        self.union_variants.appendAssumeCapacity(value.variant);
+        self.union_payloads.appendAssumeCapacity(if (value.payload) |id| @backingInt(id) else null);
+
+        return payload;
+    }
+
+    pub fn unionMatch(self: *Storage, value: ir.UnionMatch) usize {
+        const payload = self.union_match_subjects.items.len;
+
+        self.union_match_subjects.appendAssumeCapacity(@backingInt(value.subject));
+        self.union_match_fallbacks.appendAssumeCapacity(if (value.fallback) |id| @backingInt(id) else null);
+        self.union_match_first.appendAssumeCapacity(@intCast(self.union_match_variants.items.len));
+        self.union_match_count.appendAssumeCapacity(@intCast(value.arms.len));
+
+        for (value.arms) |arm| {
+            self.union_match_variants.appendAssumeCapacity(arm.variant);
+            self.union_match_symbols.appendAssumeCapacity(if (arm.symbol) |id| @backingInt(id) else null);
+            self.union_match_results.appendAssumeCapacity(@backingInt(arm.result));
+        }
 
         return payload;
     }

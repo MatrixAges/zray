@@ -176,7 +176,12 @@ export default function visit(in: Input): Output {
     }
 
     const environment = in.environment
-    const results = expressions.match_results
+
+    const results = match dependency.union_arms {
+        true => expressions.union_match_results,
+        _ => expressions.match_results
+    }
+
     const first_arm = dependency.arms_first
     const arm_count = dependency.arms_count
     const slot = request.slot

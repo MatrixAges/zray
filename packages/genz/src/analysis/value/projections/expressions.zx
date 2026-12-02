@@ -68,6 +68,11 @@ export default function (in: Input): Output {
                     },
                     return: state => state.state
                 })
+            } else if (kind == ExpressionKind.UnionMatch) {
+                current.state = observe({
+                    state: current.state,
+                    id: readonly_expressions.union_match_subjects[payload]
+                })
             } else if (kind == ExpressionKind.Scope) {
                 current.state = loop({
                     state: observe({

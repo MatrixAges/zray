@@ -4,6 +4,7 @@ import imported from "../imported/enter"
 import iteration from "../iteration/enter"
 import { Phase, Action } from "../model"
 import parallel from "../parallel/enter"
+import unionConstructor from "./union_constructor"
 
 import type { Work } from "../model"
 
@@ -40,6 +41,12 @@ export default function (in: Input): Output {
     }
 
     if (result.route == Route.Method) {
+        const union = unionConstructor(work)
+
+        if (union.handled) {
+            return union.work
+        }
+
         const callee = work.source.tree
             .nodes[work.source.tree.nodes[work.node].first]
 

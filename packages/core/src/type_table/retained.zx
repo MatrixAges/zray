@@ -9,6 +9,7 @@ import {
     kind_object,
     kind_optional,
     kind_scalar,
+    kind_tagged_union,
     kind_task,
     kind_tuple,
     scalar_string
@@ -61,12 +62,16 @@ export default function (in: Input): Output {
             const end = first + length
 
             if (in.validate) {
-                const nominal = code == kind_enumeration || code == kind_native_reference
+                const nominal = code == kind_enumeration ||
+                    code == kind_native_reference ||
+                    code == kind_tagged_union
 
                 state.valid = nominal || in.table.labels[index] == ""
 
                 state.valid = state.valid && match code {
                     kind_object =>
+                        first == state.fields && end <= in.table.field_types.length,
+                    kind_tagged_union =>
                         first == state.fields && end <= in.table.field_types.length,
                     kind_tuple =>
                         first == state.children && end <= in.table.children.length,
@@ -87,6 +92,8 @@ export default function (in: Input): Output {
             if (state.valid) {
                 switch (code) {
                     case kind_object:
+                        state.fields = end > state.fields ? end : state.fields
+                    case kind_tagged_union:
                         state.fields = end > state.fields ? end : state.fields
                     case kind_tuple:
                         state.children = end > state.children ? end : state.children

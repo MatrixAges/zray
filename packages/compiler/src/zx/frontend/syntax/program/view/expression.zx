@@ -80,7 +80,8 @@ export type Output = {
     },
     match_expr?: {
         subject?: u64,
-        fallback: u64
+        fallback: u64,
+        has_fallback: bool
     }
 }
 
@@ -196,7 +197,8 @@ export default function (in: Input): Output {
             kind: Kind.match_expr,
             match_expr: {
                 subject: first == 0 ? null : first - 1,
-                fallback: second
+                fallback: second,
+                has_fallback: node.flag
             }
         },
         ExprKind.Object => {

@@ -72,7 +72,7 @@ pub fn same(expected: *const zx.ast.Type, actual: program.Output, index: u64) !v
 
             try std.testing.expectEqual(@as(u64, 0), head);
         },
-        .enumeration => return error.UnexpectedEnumerationType,
+        .enumeration, .tagged_union => return error.UnexpectedEnumerationType,
         .selection => |selection| {
             try std.testing.expectEqual(.Selection, node.kind);
             try sameName(selection.name, node.name);

@@ -16,6 +16,9 @@ export default function (in: Input): Output {
     const named =
         in.candidate.kind == Kind.ErrorSet || in.candidate.kind == Kind.Enumeration
 
+    const fields =
+        in.candidate.kind == Kind.Object || in.candidate.kind == Kind.TaggedUnion
+
     const row = layout({
         table: in.delta,
         candidate: in.candidate
@@ -36,18 +39,16 @@ export default function (in: Input): Output {
             },
         field_types:
             match {
-                in.candidate.kind ==
-                    Kind.Object => in.delta.field_types.concat(
-                        in.candidate.fields.types
-                    )[0],
+                fields => in.delta.field_types.concat(
+                    in.candidate.fields.types
+                )[0],
                 _ => in.delta.field_types
             },
         field_names:
             match {
-                in.candidate.kind ==
-                    Kind.Object => in.delta.field_names.concat(
-                        in.candidate.fields.names
-                    )[0],
+                fields => in.delta.field_names.concat(
+                    in.candidate.fields.names
+                )[0],
                 _ => in.delta.field_names
             },
         names: named ? in.delta.names.concat(in.candidate.names)[0] : in.delta.names

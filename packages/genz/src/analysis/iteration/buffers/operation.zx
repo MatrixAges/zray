@@ -69,8 +69,11 @@ export default function (in: Input): Output {
         }
     }
 
-    if (kind == ExpressionKind.Match) {
-        const subject = table.match_subjects[payload]
+    if (kind == ExpressionKind.Match || kind == ExpressionKind.UnionMatch) {
+        const subject = match kind {
+            ExpressionKind.Match => table.match_subjects[payload],
+            _ => table.union_match_subjects[payload]
+        }
 
         if (
             subject != null &&

@@ -109,11 +109,23 @@ export default function (in: Input): Output {
                         rows: request.exports.rows,
                         index: alias_index
                     })
-                    const allowed =
-                        request.reexport || request.kind == ImportKind.TypeOnly ||
-                        kind(request.type_kinds[integers.widen(
+                    const target_kind = kind(
+                        request.type_kinds[integers.widen(
                             type_id
-                        )]) == Kind.Enumeration
+                        )]
+                    )
+
+                    const type_only = request.kind == ImportKind.TypeOnly
+
+                    const enum_or_union =
+                        target_kind == Kind.Enumeration ||
+                        target_kind == Kind.TaggedUnion
+
+                    const allowed = (
+                        - request.reexport
+                        - or (type_only)
+                        - or (enum_or_union)
+                    )
 
                     if (allowed) {
                         current.alias_names = current.alias_names.push(local)[0]

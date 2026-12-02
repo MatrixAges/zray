@@ -13,6 +13,8 @@ import index from "core/expression_table/append/subscript"
 import task from "core/expression_table/append/task"
 import transform from "core/expression_table/append/transform"
 import unary from "core/expression_table/append/unary"
+import unionMatch from "core/expression_table/append/union_match"
+import unionValue from "core/expression_table/append/union_value"
 import update from "core/expression_table/append/update"
 import value from "core/expression_table/append/value"
 import { ExpressionKind } from "core/expression_table/kinds"
@@ -136,6 +138,64 @@ export default function (in: Input): Output {
             payload,
             mapped,
             offset
+        })
+    }
+
+    if (kind == ExpressionKind.UnionValue) {
+        return unionValue({
+            ...base,
+            variant: source.union_variants[payload],
+            payload: source.union_payloads[payload] == null ? null : mapped[0]
+        })
+    }
+
+    if (kind == ExpressionKind.UnionMatch) {
+        const count = integers.widen(source.union_match_count[payload])
+        const fallback = source.union_match_fallbacks[payload]
+
+        const raw_symbols = optionalRange({
+            items: source.union_match_symbols,
+            first: integers.widen(source.union_match_first[payload]),
+            count
+        })
+
+        const empty_symbols: u32?[] = []
+
+        const symbols = loop({
+            raw: raw_symbols,
+            items: empty_symbols,
+            offset: integers.narrow(offset),
+            index: 0
+        }, {
+            while: item => item.index < item.raw.length,
+            next: item => {
+                const sym = item.raw[item.index]
+
+                item.items = item.items.push(
+                    sym == null ? null : sym + item.offset
+                )[0]
+                item.index += 1
+            },
+            return: state => state.items
+        })
+
+        return unionMatch({
+            ...base,
+            subject: mapped[0],
+            fallback: fallback == null ? null : mapped[1 + count],
+            variants: range({
+                items: source.union_match_variants,
+                first: integers.widen(source.union_match_first[payload]),
+                count,
+                prefix: none
+            }),
+            symbols,
+            results: range({
+                items: mapped,
+                first: 1,
+                count,
+                prefix: none
+            })
         })
     }
 

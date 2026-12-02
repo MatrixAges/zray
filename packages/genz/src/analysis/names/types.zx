@@ -36,7 +36,10 @@ export default function (in: Input): Output {
         next: current => {
             const tag = kind(current.source.types.kinds[current.index])
             const position = current.positions[current.index]
-            const nominal = tag == Kind.Enumeration || tag == Kind.NativeReference
+            const nominal =
+                tag == Kind.Enumeration ||
+                tag == Kind.TaggedUnion ||
+                tag == Kind.NativeReference
 
             if (nominal && position == null) {
                 current.valid = false

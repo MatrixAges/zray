@@ -13,7 +13,14 @@ export type Output = bool
 export default function (in: Input): Output {
     const kind = in.table.kinds[integers.widen(in.id)]
 
-    if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
+    const fresh_value = match kind {
+        ExpressionKind.Object => true,
+        ExpressionKind.Tuple => true,
+        ExpressionKind.UnionValue => true,
+        _ => false
+    }
+
+    if (fresh_value) {
         return true
     }
 
@@ -22,6 +29,7 @@ export default function (in: Input): Output {
             ExpressionKind.Scope => false,
             ExpressionKind.Conditional => false,
             ExpressionKind.Match => false,
+            ExpressionKind.UnionMatch => false,
             _ => true
         }
     )
@@ -85,9 +93,39 @@ export default function (in: Input): Output {
                     },
                     return: state => state.pending
                 })
+            } else if (kind == ExpressionKind.UnionMatch) {
+                const fallback = current.table.union_match_fallbacks[payload]
+                const base = match {
+                    fallback == null => current.pending,
+                    _ => current.pending.push(fallback)[0]
+                }
+
+                current.pending = loop({
+                    table: current.table,
+                    pending: base,
+                    position:
+                        integers.widen(current.table.union_match_first[payload]),
+                    end: integers.widen(
+                        current.table.union_match_first[payload]
+                    ) +
+                        integers.widen(
+                            current.table.union_match_count[payload]
+                        )
+                }, {
+                    while: arms => arms.position < arms.end,
+                    next: arms => {
+                        arms.pending = arms.pending.push(
+                            arms.table.union_match_results[arms.position]
+                        )[0]
+                        arms.position += 1
+                    },
+                    return: state => state.pending
+                })
             } else {
                 current.valid =
-                    kind == ExpressionKind.Object || kind == ExpressionKind.Tuple
+                    kind == ExpressionKind.Object ||
+                    kind == ExpressionKind.Tuple ||
+                    kind == ExpressionKind.UnionValue
             }
         },
         return: state => state.valid

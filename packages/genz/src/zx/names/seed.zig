@@ -89,25 +89,13 @@ pub fn typeNamesIn(allocator: std.mem.Allocator, program: ir.Program, origins: a
         field(&hash, @tagName(value));
 
         switch (value) {
-            .task => |task| {
-                field(&hash, &digests[@backingInt(task.result)]);
-                field(&hash, &digests[@backingInt(task.errors)]);
-            },
+            .task => |task| { field(&hash, &digests[@backingInt(task.result)]); field(&hash, &digests[@backingInt(task.errors)]); },
             .scalar => |scalar| field(&hash, @tagName(scalar)),
             .optional, .list => |child| field(&hash, &digests[@backingInt(child)]),
-            .tuple => |children| for (0..children.len) |view_index| {
-                const child = children.at(view_index);
-
-                field(&hash, &digests[@backingInt(child)]);
-            },
-            .object => |fields| for (0..fields.len) |position| {
-                const item = fields.at(position);
-
-                field(&hash, item.name);
-                field(&hash, &digests[@backingInt(item.type_id)]);
-            },
+            .tuple => |children| for (0..children.len) |view_index| field(&hash, &digests[@backingInt(children.at(view_index))]),
+            .object => |fields| hashFields(&hash, fields, &digests),
             .error_set => |members| for (members) |member| field(&hash, member),
-            .enumeration, .native_reference => {
+            .enumeration, .tagged_union, .native_reference => {
                 const origin = nominal[index] orelse return error.MissingNominalOrigin;
 
                 field(&hash, @tagName(origin.origin));
@@ -124,6 +112,7 @@ pub fn typeNamesIn(allocator: std.mem.Allocator, program: ir.Program, origins: a
 
                 if (value == .native_reference and program.types.first[index] != 0) field(&hash, "mutable");
                 if (value == .enumeration) for (value.enumeration.members) |member| field(&hash, member);
+                if (value == .tagged_union) hashFields(&hash, value.tagged_union.variants, &digests);
             },
         }
 
@@ -133,4 +122,11 @@ pub fn typeNamesIn(allocator: std.mem.Allocator, program: ir.Program, origins: a
     }
 
     return type_names;
+}
+
+fn hashFields(hash: *Hash, fields: anytype, digests: []const [32]u8) void {
+    for (0..fields.len) |position| {
+        field(hash, fields.at(position).name);
+        field(hash, &digests[@backingInt(fields.at(position).type_id)]);
+    }
 }

@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { kind_native_reference } from "core/type_table/const"
+import { kind_tagged_union } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -86,17 +86,18 @@ export default function (in: Input): Output {
             const type_kind = kind(code)
 
             const unnamed = type_kind != Kind.Enumeration &&
-                type_kind != Kind.NativeReference
+                type_kind != Kind.NativeReference &&
+                type_kind != Kind.TaggedUnion
 
             const condition_2 = match {
-                code > kind_native_reference => true,
+                code > kind_tagged_union => true,
                 unnamed => current.table.labels[current.index] != "",
                 _ => false
             }
 
             if (condition_2) {
                 current.valid = false
-            } else if (type_kind == Kind.Object) {
+            } else if (type_kind == Kind.Object || type_kind == Kind.TaggedUnion) {
                 current.valid =
                     first == current.field_end &&
                     first <= current.table.field_types.length &&

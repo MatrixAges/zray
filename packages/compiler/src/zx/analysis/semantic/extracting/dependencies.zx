@@ -32,7 +32,16 @@ export default function (in: Input): Output {
             ids: pending.ids.push(integers.widen(in.table.first[in.index]))[0],
             ready: pending.ready.push(false)[0]
         }
-    } else if (type_kind == Kind.Tuple || type_kind == Kind.Object) {
+    }
+
+    const has_children = match type_kind {
+        Kind.Tuple => true,
+        Kind.Object => true,
+        Kind.TaggedUnion => true,
+        _ => false
+    }
+
+    if (has_children) {
         const values = type_kind == Kind.Tuple ? in.table.children : in.table.field_types
 
         return loop({

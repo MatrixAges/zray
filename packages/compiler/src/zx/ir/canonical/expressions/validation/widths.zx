@@ -203,5 +203,31 @@ export default function (in: Input): Output {
         return false
     }
 
+    if (in.union_variants.length != in.union_payloads.length) {
+        return false
+    }
+
+    const subj_len = in.union_match_subjects.length
+    const bad_fb = subj_len != in.union_match_fallbacks.length
+    const bad_first = subj_len != in.union_match_first.length
+    const bad_count = subj_len != in.union_match_count.length
+
+    const bad_match = (
+        - bad_fb
+        - or bad_first
+        - or bad_count
+    )
+
+    if (bad_match) {
+        return false
+    }
+
+    if (
+        in.union_match_variants.length != in.union_match_symbols.length ||
+            in.union_match_variants.length != in.union_match_results.length
+    ) {
+        return false
+    }
+
     return true
 }

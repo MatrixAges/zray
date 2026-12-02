@@ -529,10 +529,27 @@ const GrammarExpressions = struct {
             const result = try parse(parser, 0);
 
             try arms.append(parser.allocator, .{ .condition = condition, .result = result });
+            if (parser.at("}")) break;
             try parser.expect(",");
         }
 
+        if (subject != null and arms.items.len > 0 and variantArmsOnly(arms.items)) {
+            const slice = try arms.toOwnedSlice(parser.allocator);
+
+            return parser.make(start, .{ .match_expr = .{ .subject = subject, .arms = slice, .fallback = slice[slice.len - 1].result, .has_fallback = false } });
+        }
+
         return parser.reporter.fail(.syntax, parser.current().span, "match requires a final _ => result branch");
+    }
+
+    fn variantArmsOnly(arms: []const zx.ast.MatchArm) bool {
+        for (arms) |arm| switch (arm.condition.value) {
+            .field => {},
+            .call => |call| if (call.callee.value != .field) return false,
+            else => return false,
+        };
+
+        return true;
     }
 };
 
@@ -1363,17 +1380,46 @@ pub const Declarations = struct {
     const grammar = @import("../frontend.zig").grammar;
     const Name = grammar.reference(ast.Name, Parser.name);
     const Type = grammar.reference(*const ast.Type, Parser.typeNode);
+    const Variant = grammar.reference(ast.EnumVariant, enumVariant);
     const TypeDecl = grammar.sequence(.{ grammar.token("export"), grammar.token("type"), Name, grammar.required(grammar.token("="), "expected ="), Type, grammar.reference(void, Parser.endStatement) });
-    const EnumDecl = grammar.sequence(.{ grammar.token("export"), grammar.token("enum"), Name, grammar.required(grammar.token("{"), "expected {"), grammar.separated(Name, ",", "}"), grammar.required(grammar.token("}"), "expected }") });
+    const EnumDecl = grammar.sequence(.{ grammar.token("export"), grammar.token("enum"), Name, grammar.required(grammar.token("{"), "expected {"), grammar.separated(Variant, ",", "}"), grammar.required(grammar.token("}"), "expected }") });
     pub const Rule = grammar.choice(.{ grammar.map(TypeDecl, ast.Declaration, typeDeclaration), grammar.map(EnumDecl, ast.Declaration, enumDeclaration) });
 
+    fn enumVariant(parser: *Parser) zx.Error!ast.EnumVariant {
+        const variant_name = try Parser.name(parser);
+
+        const payload = if (parser.take("(")) blk: {
+            const value = try Parser.typeNode(parser);
+
+            try parser.expect(")");
+
+            break :blk value;
+        } else null;
+
+        return .{ .name = variant_name, .payload = payload };
+    }
     fn typeDeclaration(parser: *Parser, values: TypeDecl.Value) zx.Error!ast.Declaration {
         return .{ .name = values[2], .value = values[4], .span = parser.range(values[0].span.start) };
     }
     fn enumDeclaration(parser: *Parser, values: EnumDecl.Value) zx.Error!ast.Declaration {
         const value = try parser.allocator.create(ast.Type);
+        var has_payload = false;
 
-        value.* = .{ .enumeration = values[4] };
+        for (values[4]) |variant| if (variant.payload != null) {
+            has_payload = true;
+
+            break;
+        };
+
+        if (has_payload) {
+            value.* = .{ .tagged_union = values[4] };
+        } else {
+            const names = try parser.allocator.alloc(ast.Name, values[4].len);
+
+            for (values[4], 0..) |variant, index| names[index] = variant.name;
+
+            value.* = .{ .enumeration = names };
+        }
 
         return .{ .name = values[2], .value = value, .span = parser.range(values[0].span.start) };
     }

@@ -10,6 +10,7 @@ export type Output = Entry
 export default function (in: Input): Output {
     const count = match in.kind {
         Kind.Object => in.fields.names.length,
+        Kind.TaggedUnion => in.fields.names.length,
         Kind.Tuple => in.children.length,
         _ => in.names.length
     }

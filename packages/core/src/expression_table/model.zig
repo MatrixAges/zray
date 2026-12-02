@@ -38,6 +38,8 @@ pub const ExpressionKind = if (Layouts != void) Layouts.ExpressionKind else enum
     Conditional,
     Match,
     Object,
+    UnionValue,
+    UnionMatch,
 };
 
 pub const CollectionKind = if (Layouts != void) Layouts.CollectionKind else enum {
@@ -203,6 +205,15 @@ pub const Table = struct {
     types: []const u32 = &.{},
     unary_operands: []const u32 = &.{},
     unary_operators: []const UnaryOperator = &.{},
+    union_match_count: []const u32 = &.{},
+    union_match_fallbacks: []const ?u32 = &.{},
+    union_match_first: []const u32 = &.{},
+    union_match_results: []const u32 = &.{},
+    union_match_subjects: []const u32 = &.{},
+    union_match_symbols: []const ?u32 = &.{},
+    union_match_variants: []const u32 = &.{},
+    union_payloads: []const ?u32 = &.{},
+    union_variants: []const u32 = &.{},
     update_indices: []const u32 = &.{},
     update_targets: []const u32 = &.{},
     update_values: []const u32 = &.{},
@@ -265,6 +276,9 @@ pub const Validation = struct {
         if (table.match_conditions.len != table.match_results.len) return false;
         if (table.object_first.len != table.object_count.len or table.object_first.len != table.object_evaluation_first.len or table.object_first.len != table.object_evaluation_count.len) return false;
         if (table.object_field_indices.len != table.object_field_values.len) return false;
+        if (table.union_variants.len != table.union_payloads.len) return false;
+        if (table.union_match_subjects.len != table.union_match_fallbacks.len or table.union_match_subjects.len != table.union_match_first.len or table.union_match_subjects.len != table.union_match_count.len) return false;
+        if (table.union_match_variants.len != table.union_match_symbols.len or table.union_match_variants.len != table.union_match_results.len) return false;
 
         for (table.span_start, table.span_end) |start, end| {
             if (start > std.math.maxInt(usize) or end > std.math.maxInt(usize)) return false;
@@ -280,9 +294,10 @@ pub const Validation = struct {
         if (!segments(table.match_first, table.match_count, table.match_conditions.len)) return false;
         if (!segments(table.object_first, table.object_count, table.object_field_values.len)) return false;
         if (!segments(table.object_evaluation_first, table.object_evaluation_count, table.object_evaluation_values.len)) return false;
+        if (!segments(table.union_match_first, table.union_match_count, table.union_match_results.len)) return false;
 
-        var counts: [31]usize = @splat(0);
-        const lengths = [_]usize{ table.integers.len, table.negative_integers.len, table.floats.len, table.strings.len, table.booleans.len, table.some.len, table.captures.len, table.task_bodies.len, table.awaits.len, table.cancellations.len, table.parallel_first.len, table.optional_values.len, table.enumerations.len, table.errors.len, table.references.len, table.stores.len, table.projection_targets.len, table.index_targets.len, table.lengths.len, table.sequence_first.len, table.collection_kinds.len, table.transform_kinds.len, table.scope_results.len, table.iteration_initials.len, table.update_targets.len, table.call_functions.len, table.unary_operands.len, table.binary_left.len, table.conditional_conditions.len, table.match_subjects.len, table.object_first.len };
+        var counts: [33]usize = @splat(0);
+        const lengths = [_]usize{ table.integers.len, table.negative_integers.len, table.floats.len, table.strings.len, table.booleans.len, table.some.len, table.captures.len, table.task_bodies.len, table.awaits.len, table.cancellations.len, table.parallel_first.len, table.optional_values.len, table.enumerations.len, table.errors.len, table.references.len, table.stores.len, table.projection_targets.len, table.index_targets.len, table.lengths.len, table.sequence_first.len, table.collection_kinds.len, table.transform_kinds.len, table.scope_results.len, table.iteration_initials.len, table.update_targets.len, table.call_functions.len, table.unary_operands.len, table.binary_left.len, table.conditional_conditions.len, table.match_subjects.len, table.object_first.len, table.union_variants.len, table.union_match_subjects.len };
 
         for (table.kinds, table.payloads) |kind, payload| {
             const family: usize = switch (kind) {
@@ -322,6 +337,8 @@ pub const Validation = struct {
                 .Conditional => 28,
                 .Match => 29,
                 .Object => 30,
+                .UnionValue => 31,
+                .UnionMatch => 32,
             };
 
             if (payload != counts[family] or payload >= lengths[family]) return false;

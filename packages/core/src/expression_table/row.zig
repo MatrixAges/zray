@@ -41,6 +41,8 @@ pub const Expression = struct {
         conditional: @FieldType(Original, "conditional"),
         match_expr: struct { subject: ?ir.ExprId, arms: MatchArms, fallback: ir.ExprId },
         object: struct { fields: ObjectFields, evaluation: []const ir.ExprId },
+        union_value: @FieldType(Original, "union_value"),
+        union_match: struct { subject: ir.ExprId, arms: UnionMatchArms, fallback: ?ir.ExprId },
     },
 };
 
@@ -78,6 +80,20 @@ pub const ObjectFields = struct {
     len: usize,
     pub fn at(self: ObjectFields, index: usize) ir.ObjectField {
         return .{ .index = self.indices[index], .value = @fromBackingInt(self.values[index]) };
+    }
+};
+
+pub const UnionMatchArms = struct {
+    variants: []const u32,
+    symbols: []const ?u32,
+    results: []const u32,
+    len: usize,
+    pub fn at(self: UnionMatchArms, index: usize) ir.UnionMatchArm {
+        return .{
+            .variant = self.variants[index],
+            .symbol = if (self.symbols[index]) |id| @fromBackingInt(id) else null,
+            .result = @fromBackingInt(self.results[index]),
+        };
     }
 };
 
@@ -146,6 +162,27 @@ pub const Reader = struct {
                 const fields = @import("row.zig").ObjectFields{ .indices = table.object_field_indices[first..][0..count], .values = table.object_field_values[first..][0..count], .len = count };
 
                 break :blk .{ .object = .{ .fields = fields, .evaluation = ids(ir.ExprId, table.object_evaluation_values, table.object_evaluation_first[payload], table.object_evaluation_count[payload]) } };
+            },
+            .UnionValue => .{ .union_value = .{
+                .variant = table.union_variants[payload],
+                .payload = if (table.union_payloads[payload]) |id| @fromBackingInt(id) else null,
+            } },
+            .UnionMatch => blk: {
+                const first = table.union_match_first[payload];
+                const count = table.union_match_count[payload];
+
+                const arms = @import("row.zig").UnionMatchArms{
+                    .variants = table.union_match_variants[first..][0..count],
+                    .symbols = table.union_match_symbols[first..][0..count],
+                    .results = table.union_match_results[first..][0..count],
+                    .len = count,
+                };
+
+                break :blk .{ .union_match = .{
+                    .subject = @fromBackingInt(table.union_match_subjects[payload]),
+                    .arms = arms,
+                    .fallback = if (table.union_match_fallbacks[payload]) |id| @fromBackingInt(id) else null,
+                } };
             },
         };
 

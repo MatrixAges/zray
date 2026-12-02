@@ -35,7 +35,9 @@ export default function (in: Input): Output {
         return in.left.label == in.right.label && in.left.first == in.right.first
     }
 
-    if (kind == Kind.Enumeration && in.left.label != in.right.label) {
+    const nominal_enum = kind == Kind.Enumeration || kind == Kind.TaggedUnion
+
+    if (nominal_enum && in.left.label != in.right.label) {
         return false
     }
 
@@ -54,6 +56,9 @@ export default function (in: Input): Output {
                 index >= count => false,
                 _ => match kind {
                     Kind.Object =>
+                        in.left.field_names[a] == in.right.field_names[b] &&
+                        in.left.field_types[a] == in.right.field_types[b],
+                    Kind.TaggedUnion =>
                         in.left.field_names[a] == in.right.field_names[b] &&
                         in.left.field_types[a] == in.right.field_types[b],
                     Kind.Tuple => in.left.children[a] == in.right.children[b],

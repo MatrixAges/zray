@@ -27,7 +27,13 @@ export default function contains(in: Input): Output {
         })
     }
 
-    if (target != Kind.Object && target != Kind.Tuple) {
+    const non_product = (
+        - target != Kind.Object
+        - and target != Kind.Tuple
+        - and target != Kind.TaggedUnion
+    )
+
+    if (non_product) {
         return false
     }
 
@@ -49,7 +55,8 @@ export default function contains(in: Input): Output {
             const position =
                 integers.widen(loop_scope.types.first[loop_scope.index]) + state.index
             const parent = match {
-                loop_scope.target == Kind.Object =>
+                loop_scope.target == Kind.Object ||
+                    loop_scope.target == Kind.TaggedUnion =>
                     loop_scope.types.field_types[position],
                 _ => loop_scope.types.children[position]
             }

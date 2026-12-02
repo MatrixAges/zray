@@ -1,7 +1,10 @@
 import integers from "std:integer"
 import { ValueKind } from "core/expression_table/append/model"
+import appendUnion from "core/expression_table/append/union_value"
 import append from "core/expression_table/append/value"
+import { scalar_void } from "core/type_table/const"
 import member from "core/type_table/member"
+import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import type { Span } from "../../../../frontend/lexer/token_model"
@@ -31,11 +34,14 @@ export default function (in: Input): Output {
     })
 
     const table = target.delta ? tables.delta : tables.base
+    const tagged_union = target.kind == Kind.TaggedUnion
+    const first = integers.widen(target.first)
+    const count = integers.widen(target.second)
 
     const found = member({
-        names: table.names,
-        first: integers.widen(target.first),
-        count: integers.widen(target.second),
+        names: tagged_union ? table.field_names : table.names,
+        first,
+        count,
         name: in.name.text
     })
 
@@ -60,16 +66,43 @@ export default function (in: Input): Output {
         }
     }
 
-    const result = append({
-        table: in.state.local.expressions,
-        metadata: {
-            type_id: in.type_id,
-            span_start: in.span.start,
-            span_end: in.span.end
-        },
-        kind: in.error_member ? ValueKind.ErrorValue : ValueKind.EnumValue,
-        value: integers.narrow(found)
-    })
+    if (tagged_union && table.field_types[first + found] != scalar_void) {
+        return {
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message: "enum variant requires a payload argument",
+                    start: in.name.start,
+                    end: in.name.end
+                }
+            },
+            value: 0
+        }
+    }
+
+    const result = match {
+        tagged_union => appendUnion({
+            table: in.state.local.expressions,
+            metadata: {
+                type_id: in.type_id,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            variant: integers.narrow(found),
+            payload: null
+        }),
+        _ => append({
+            table: in.state.local.expressions,
+            metadata: {
+                type_id: in.type_id,
+                span_start: in.span.start,
+                span_end: in.span.end
+            },
+            kind: in.error_member ? ValueKind.ErrorValue : ValueKind.EnumValue,
+            value: integers.narrow(found)
+        })
+    }
 
     return {
         state: {

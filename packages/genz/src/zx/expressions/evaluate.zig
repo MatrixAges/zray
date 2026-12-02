@@ -300,6 +300,8 @@ pub const Native = struct {
 
         return @backingInt(switch (operation) {
             .Match, .ValueMatch => try lowerMatch(self, expression, operation == .ValueMatch),
+            .UnionValue, .ValueUnionValue => try @import("../tagged_union.zig").value(self, expression, operation == .ValueUnionValue),
+            .UnionMatch, .ValueUnionMatch => try @import("../tagged_union.zig").matchExpr(self, expression, operation == .ValueUnionMatch),
             .Object => try aggregate.object(self, expression, row.value.object),
             .ValueObject => try aggregate.objectValue(self, expression),
             .BufferedList, .BufferedAggregate => try Iteration.Literals.lower(self.iteration_value.?, expression, row),

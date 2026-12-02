@@ -36,6 +36,7 @@ export default function (in: Input): Output {
             count: match row.kind {
                 NodeKind.Object => row.fields.length,
                 NodeKind.Tuple => row.items.length,
+                NodeKind.TaggedUnion => row.variants.length,
                 _ => row.names.length
             },
             position: row.right == null ? 0 : row.right.index
@@ -43,8 +44,25 @@ export default function (in: Input): Output {
     }
 
     if (in.reference.enumeration) {
+        const declaration = in.source.indexed.declarations[in.reference.index]
+        const first = declaration.first
+        const count = declaration.count
+
+        const tagged = loop({
+            index: 0,
+            found: false
+        }, {
+            while: state => !state.found && state.index < count,
+            next: state => {
+                state.found =
+                    in.source.indexed.member_types[first + state.index] != null
+                state.index += 1
+            },
+            return: state => state.found
+        })
+
         return {
-            kind: NodeKind.Enumeration,
+            kind: tagged ? NodeKind.TaggedUnion : NodeKind.Enumeration,
             name: {
                 text: "",
                 start: 0,
@@ -54,7 +72,7 @@ export default function (in: Input): Output {
                 enumeration: false,
                 index: 0
             },
-            count: in.source.indexed.declarations[in.reference.index].count,
+            count,
             position: 0
         }
     }

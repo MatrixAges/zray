@@ -45,7 +45,9 @@ export default function (in: Input): Output {
             } else {
                 const index = current.type_index
 
-                if (kind(current.source.kinds[index]) == Kind.Object) {
+                const type_kind = kind(current.source.kinds[index])
+
+                if (type_kind == Kind.Object || type_kind == Kind.TaggedUnion) {
                     current.field_index = integers.widen(current.source.first[index])
                     current.field_end = current.field_index +
                         integers.widen(current.source.second[index])

@@ -19,13 +19,24 @@ export default function (in: Input): Output {
         })
     }
 
-    if (target != Kind.Object && target != Kind.Tuple) {
+    const non_product = (
+        - target != Kind.Object
+        - and target != Kind.Tuple
+        - and target != Kind.TaggedUnion
+    )
+
+    if (non_product) {
         return false
     }
 
     const first = integers.widen(in.types.first[index])
     const count = integers.widen(in.types.second[index])
-    const items = target == Kind.Object ? in.types.field_types : in.types.children
+
+    const items = match target {
+        Kind.Object => in.types.field_types,
+        Kind.TaggedUnion => in.types.field_types,
+        _ => in.types.children
+    }
 
     return loop({
         index: 0,

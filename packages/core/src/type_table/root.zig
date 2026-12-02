@@ -53,7 +53,7 @@ fn seedEnds(self: Self) Ends {
         const end = @as(usize, first) + @as(usize, second);
 
         switch (kind) {
-            .object => ends.fields = @max(ends.fields, end),
+            .object, .tagged_union => ends.fields = @max(ends.fields, end),
             .tuple => ends.children = @max(ends.children, end),
             .error_set, .enumeration => ends.names = @max(ends.names, end),
             else => {},
@@ -82,6 +82,11 @@ pub fn at(self: Self, index: usize) model.Type {
         .task => .{ .task = .{ .result = @fromBackingInt(@intCast(first)), .errors = @fromBackingInt(@intCast(second)) } },
         .enumeration => .{ .enumeration = .{ .name = self.labels[index], .members = self.names[first..][0..second] } },
         .native_reference => .{ .native_reference = self.labels[index] },
+        .tagged_union => .{ .tagged_union = .{ .name = self.labels[index], .variants = .{
+            .names = self.field_names[first..][0..second],
+            .types = self.field_types[first..][0..second],
+            .len = second,
+        } } },
     };
 }
 
@@ -100,10 +105,10 @@ pub fn validStructure(table: Self) bool {
     for (table.kinds, table.first, table.second, table.labels) |code, first, second, label| {
         const kind = std.enums.fromInt(model.Kind, code) orelse return false;
 
-        if (kind != .enumeration and kind != .native_reference and label.len != 0) return false;
+        if (kind != .enumeration and kind != .native_reference and kind != .tagged_union and label.len != 0) return false;
 
         switch (kind) {
-            .object => {
+            .object, .tagged_union => {
                 if (first != field_end or !range(first, second, table.field_types.len)) return false;
 
                 field_end += second;
@@ -182,6 +187,7 @@ pub const Rows = struct {
         task = 6,
         enumeration = 7,
         native_reference = 8,
+        tagged_union = 9,
     };
     pub const Field = struct { name: []const u8, type_id: TypeId };
 
@@ -211,9 +217,11 @@ pub const Rows = struct {
         task: struct { result: TypeId, errors: TypeId },
         enumeration: struct { name: []const u8, members: []const []const u8 },
         native_reference: []const u8,
+        tagged_union: struct { name: []const u8, variants: Fields },
         pub fn nominalName(self: Type) ?[]const u8 {
             return switch (self) {
                 .enumeration => |value| value.name,
+                .tagged_union => |value| value.name,
                 .native_reference => |name| name,
                 else => null,
             };
@@ -230,9 +238,11 @@ pub const Rows = struct {
         task: struct { result: TypeId, errors: TypeId },
         enumeration: struct { name: []const u8, members: []const []const u8 },
         native_reference: []const u8,
+        tagged_union: struct { name: []const u8, variants: Fields },
         pub fn nominalName(self: Value) ?[]const u8 {
             return switch (self) {
                 .enumeration => |value| value.name,
+                .tagged_union => |value| value.name,
                 .native_reference => |name| name,
                 else => null,
             };

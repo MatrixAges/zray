@@ -81,10 +81,14 @@ export default function (in: Input): Output {
                         mapping
                     })
 
-                    if (
-                        source.kind == Kind.Enumeration ||
-                            source.kind == Kind.NativeReference
-                    ) {
+                    const is_nominal = match source.kind {
+                        Kind.Enumeration => true,
+                        Kind.NativeReference => true,
+                        Kind.TaggedUnion => true,
+                        _ => false
+                    }
+
+                    if (is_nominal) {
                         current.origins = {
                             ids: current.origins.ids.push(id)[0],
                             kinds:

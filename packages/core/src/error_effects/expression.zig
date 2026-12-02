@@ -111,5 +111,17 @@ pub fn visit(self: *Effects, values: ir.ExpressionTable, value: ir.ExpressionRow
 
             try self.visit(values, match.fallback);
         },
+        .union_value => |union_value| {
+            if (union_value.payload) |payload| try self.visit(values, payload);
+        },
+        .union_match => |union_match| {
+            try self.visit(values, union_match.subject);
+
+            for (0..union_match.arms.len) |record_index| {
+                try self.visit(values, union_match.arms.at(record_index).result);
+            }
+
+            if (union_match.fallback) |fallback| try self.visit(values, fallback);
+        },
     }
 }

@@ -113,11 +113,17 @@ export default function (in: Input): Output {
             name: root.text
         })
 
+        const matched_kind = row({
+            tables,
+            id: type_id.id
+        }).kind
+
         return match {
-            type_id.found && row({
-                tables,
-                id: type_id.id
-            }).kind == Kind.Enumeration => type_id,
+            type_id.found &&
+                (
+                    matched_kind == Kind.Enumeration ||
+                        matched_kind == Kind.TaggedUnion
+                ) => type_id,
             _ => missing
         }
     }
@@ -150,14 +156,20 @@ export default function (in: Input): Output {
         }
     })
 
+    const candidate_kind = row({
+        tables,
+        id: candidate.id
+    }).kind
+
     return match {
-        candidate.found && row({
-            tables,
-            id: candidate.id
-        }).kind == Kind.Enumeration => {
-            found: true,
-            id: candidate.id
-        },
+        candidate.found &&
+            (
+                candidate_kind == Kind.Enumeration ||
+                    candidate_kind == Kind.TaggedUnion
+            ) => {
+                found: true,
+                id: candidate.id
+            },
         _ => missing
     }
 }

@@ -21,6 +21,27 @@ export default function (in: Input): Output {
     const kind = in.expressions.kinds[in.expression]
     const payload = integers.widen(in.expressions.payloads[in.expression])
 
+    if (kind == ExpressionKind.UnionMatch) {
+        const first = integers.widen(in.expressions.union_match_first[payload])
+        const count = integers.widen(in.expressions.union_match_count[payload])
+
+        if (in.index < count) {
+            return {
+                found: true,
+                expression: integers.widen(
+                    in.expressions.union_match_results[first + in.index]
+                )
+            }
+        }
+
+        const fallback = in.expressions.union_match_fallbacks[payload]
+
+        return {
+            found: in.index == count && fallback != null,
+            expression: fallback != null ? integers.widen(fallback) : 0
+        }
+    }
+
     if (kind == ExpressionKind.Match) {
         const first = integers.widen(in.expressions.match_first[payload])
         const count = integers.widen(in.expressions.match_count[payload])
@@ -213,6 +234,15 @@ export default function (in: Input): Output {
         return {
             found: true,
             expression: integers.widen(expression)
+        }
+    }
+
+    if (kind == ExpressionKind.UnionValue) {
+        const value = in.expressions.union_payloads[payload]
+
+        return {
+            found: value != null,
+            expression: value != null ? integers.widen(value) : 0
         }
     }
 

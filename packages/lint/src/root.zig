@@ -343,7 +343,7 @@ fn checkNestedExpression(expression: anytype, nested: bool, context: ExpressionC
                 if (checkNestedExpression(arm.condition, nested, context) orelse checkNestedExpression(arm.result, nested, context)) |issue| return issue;
             }
 
-            return checkNestedExpression(selection.fallback, nested, context);
+            return if (selection.has_fallback) checkNestedExpression(selection.fallback, nested, context) else null;
         },
         .object => |fields| for (0..fields.len) |field_index| {
             const field = syntax.item(fields, field_index);

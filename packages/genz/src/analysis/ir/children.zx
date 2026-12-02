@@ -200,5 +200,32 @@ export default function (in: Input): Output {
         })
     }
 
+    if (kind == ExpressionKind.UnionValue) {
+        const value = table.union_payloads[payload]
+
+        if (value == null) {
+            return empty
+        }
+
+        return [value]
+    }
+
+    if (kind == ExpressionKind.UnionMatch) {
+        const results = range({
+            items: table.union_match_results,
+            first: integers.widen(table.union_match_first[payload]),
+            count: integers.widen(table.union_match_count[payload]),
+            prefix: [table.union_match_subjects[payload]]
+        })
+
+        const fallback = table.union_match_fallbacks[payload]
+
+        if (fallback == null) {
+            return results
+        }
+
+        return results.push(fallback)[0]
+    }
+
     return empty
 }

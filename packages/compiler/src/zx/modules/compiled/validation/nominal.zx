@@ -56,11 +56,19 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index < current.table.kinds.length,
         next: current => {
             const type_kind = kind(current.table.kinds[current.index])
+            const is_enum = type_kind == Kind.Enumeration
+            const is_tagged = type_kind == Kind.TaggedUnion
+            const is_native = type_kind == Kind.NativeReference
+            const is_declared = current.declared[current.index]
 
-            current.valid =
-                (
-                    type_kind != Kind.Enumeration && type_kind != Kind.NativeReference
-                ) || current.declared[current.index]
+            const valid_nominal = (
+                - !is_enum
+                - and !is_tagged
+                - and !is_native
+                - or is_declared
+            )
+
+            current.valid = valid_nominal
             current.index += 1
         },
         return: state => state.valid

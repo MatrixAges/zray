@@ -25,7 +25,9 @@ export type Output = Search
 
 export default function (in: Input): Output {
     const nominal =
-        in.source.kind == Kind.Enumeration || in.source.kind == Kind.NativeReference
+        in.source.kind == Kind.Enumeration ||
+        in.source.kind == Kind.NativeReference ||
+        in.source.kind == Kind.TaggedUnion
 
     const count = match {
         nominal => in.origins.base.ids.length + in.origins.delta.ids.length,

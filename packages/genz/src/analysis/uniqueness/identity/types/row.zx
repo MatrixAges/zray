@@ -29,6 +29,17 @@ export default function (in: Input): Output {
         )
     }
 
+    if (target == Kind.TaggedUnion) {
+        return bytes.join(
+            bytes.fromText(""),
+            [
+                header,
+                frame(bytes.fromText(in.types.labels[in.index])),
+                fields(in)
+            ]
+        )
+    }
+
     if (target == Kind.Tuple) {
         return bytes.join(
             bytes.fromText(""),

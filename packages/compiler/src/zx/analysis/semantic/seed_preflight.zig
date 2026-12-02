@@ -61,48 +61,37 @@ fn sameType(left: ir.Type, right: ir.Type) bool {
         .scalar => |value| value == right.scalar,
         .native_reference => |name| std.mem.eql(u8, name, right.native_reference),
         .task => |task| task.result == right.task.result and task.errors == right.task.errors,
-        .error_set => |members| blk: {
-            if (members.len != right.error_set.len) break :blk false;
-
-            for (members, right.error_set) |left_name, right_name| {
-                if (!std.mem.eql(u8, left_name, right_name)) break :blk false;
-            }
-
-            break :blk true;
-        },
+        .error_set => |members| sameNames(members, right.error_set),
         .optional => |child| child == right.optional,
         .list => |child| child == right.list,
         .tuple => |children| blk: {
             if (children.len != right.tuple.len) break :blk false;
-
-            for (0..children.len) |position| {
-                const child = right.tuple.at(position);
-
-                if (children.at(position) != child) break :blk false;
-            }
+            for (0..children.len) |position| if (children.at(position) != right.tuple.at(position)) break :blk false;
 
             break :blk true;
         },
-        .object => |fields| blk: {
-            if (fields.len != right.object.len) break :blk false;
-
-            for (0..fields.len) |position| {
-                const a = fields.at(position);
-                const b = right.object.at(position);
-
-                if (a.type_id != b.type_id or !std.mem.eql(u8, a.name, b.name)) break :blk false;
-            }
-
-            break :blk true;
-        },
-        .enumeration => |value| blk: {
-            if (!std.mem.eql(u8, value.name, right.enumeration.name) or value.members.len != right.enumeration.members.len) break :blk false;
-
-            for (value.members, right.enumeration.members) |a, b| {
-                if (!std.mem.eql(u8, a, b)) break :blk false;
-            }
-
-            break :blk true;
-        },
+        .object => |fields| sameFields(fields, right.object),
+        .enumeration => |value| std.mem.eql(u8, value.name, right.enumeration.name) and sameNames(value.members, right.enumeration.members),
+        .tagged_union => |value| std.mem.eql(u8, value.name, right.tagged_union.name) and sameFields(value.variants, right.tagged_union.variants),
     };
+}
+
+pub fn sameNames(left: []const []const u8, right: []const []const u8) bool {
+    if (left.len != right.len) return false;
+    for (left, right) |a, b| if (!std.mem.eql(u8, a, b)) return false;
+
+    return true;
+}
+
+pub fn sameFields(left: anytype, right: anytype) bool {
+    if (left.len != right.len) return false;
+
+    for (0..left.len) |position| {
+        const a = left.at(position);
+        const b = right.at(position);
+
+        if (a.type_id != b.type_id or !std.mem.eql(u8, a.name, b.name)) return false;
+    }
+
+    return true;
 }

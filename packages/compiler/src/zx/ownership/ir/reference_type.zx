@@ -31,11 +31,14 @@ export default function (in: Input): Output {
 
     const valid_result = result.kind == Kind.Scalar && result.first == 10
 
+    const union_type = result.kind == Kind.TaggedUnion
+
     return (
         - result.kind == Kind.List
         - or result.kind == Kind.Object
         - or result.kind == Kind.Tuple
         - or result.kind == Kind.Task
+        - or (union_type)
         - or (valid_result)
     )
 }

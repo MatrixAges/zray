@@ -1,0 +1,274 @@
+import integers from "std:integer"
+
+import project from "../../../facts/project"
+import rewrite from "../../../facts/rewrite"
+import { RewriteAction } from "../../../facts/rewrite/model"
+import uniform from "../../../facts/uniform"
+import optionalId from "../../../ir/widen_optional"
+import { Operation, State } from "../../../places/model"
+import place from "../../place"
+import apply from "../../snapshots/apply"
+import drop from "../../snapshots/drop"
+import { Action, Capture } from "../../snapshots/model"
+import save from "../../snapshots/save"
+import update from "../../snapshots/update"
+import { WorkAction } from "../../work/model"
+import pop from "../../work/pop"
+import push from "../../work/push"
+import top from "../../work/top"
+
+import type { Machine } from "../model"
+
+export type Input = Machine
+
+export type Output = Machine
+
+export default function (in: Input): Output {
+    return loop(in, {
+        while: current => {
+            const actions = current.work.actions
+            const ready = (
+                - current.active
+                - and current.complete
+                - and !current.failed
+                - and actions.length != 0
+            )
+
+            return match {
+                ready => match actions[actions.length - 1] {
+                    WorkAction.UnionMatchSubject => true,
+                    WorkAction.UnionMatchArm => true,
+                    WorkAction.UnionMatchResult => true,
+                    WorkAction.UnionMatchFinish => true,
+                    _ => false
+                },
+                _ => false
+            }
+        },
+        next: current => {
+            const frame = top(current.work)
+
+            current.work = pop(current.work)
+
+            if (frame.action == WorkAction.UnionMatchSubject) {
+                const before = save({
+                    memory: current.memory,
+                    stack: current.snapshots,
+                    capture: Capture.States
+                })
+                const combined = save({
+                    memory: current.memory,
+                    stack: before.stack,
+                    capture: Capture.States
+                })
+
+                current.snapshots = combined.stack
+                current.values = current.values
+                    .push(current.value)[0]
+                    .push(
+                        uniform(
+                            State.Copy
+                        )
+                    )[0]
+                current.work = push({
+                    work: current.work,
+                    frame: {
+                        action: WorkAction.UnionMatchFinish,
+                        subject: frame.subject,
+                        moving: false,
+                        index: before.frame
+                    }
+                })
+                current.work = push({
+                    work: current.work,
+                    frame: {
+                        action: WorkAction.UnionMatchArm,
+                        subject: frame.subject,
+                        moving: frame.moving,
+                        index: 0
+                    }
+                })
+            } else if (frame.action == WorkAction.UnionMatchArm) {
+                const selection = integers.widen(
+                    current.program.expressions.payloads[frame.subject]
+                )
+                const count = integers.widen(
+                    current.program.expressions.union_match_count[selection]
+                )
+
+                if (frame.index >= count) {
+                    const fallback = optionalId(
+                        current.program.expressions.union_match_fallbacks[selection]
+                    )
+
+                    if (fallback != null) {
+                        current.work = push({
+                            work: current.work,
+                            frame: {
+                                action: WorkAction.Value,
+                                subject: fallback,
+                                moving: frame.moving,
+                                index: 0
+                            }
+                        })
+                    }
+                } else {
+                    const pos =
+                        integers.widen(
+                            current.program.expressions.union_match_first[selection]
+                        ) + frame.index
+                    const arm_symbol = optionalId(
+                        current.program.expressions.union_match_symbols[pos]
+                    )
+
+                    if (arm_symbol != null) {
+                        const subject_fact =
+                            current.values[current.values.length - 2]
+                        const variant = integers.widen(
+                            current.program.expressions.union_match_variants[pos]
+                        )
+                        const payload_type = integers.widen(
+                            current.program.symbols.types[arm_symbol]
+                        )
+
+                        const projected = project({
+                            forest: current.memory.forest,
+                            fact: subject_fact,
+                            index: variant,
+                            reference: current.references[payload_type]
+                        })
+
+                        current.memory = place({
+                            types: current.program.types,
+                            references: current.references,
+                            layout: current.layout.tree,
+                            memory: current.memory,
+                            id: arm_symbol,
+                            operation: Operation.Assign,
+                            fact: projected
+                        })
+                    }
+
+                    current.work = push({
+                        work: current.work,
+                        frame: {
+                            action: WorkAction.UnionMatchResult,
+                            subject: frame.subject,
+                            moving: frame.moving,
+                            index: frame.index
+                        }
+                    })
+                    current.work = push({
+                        work: current.work,
+                        frame: {
+                            action: WorkAction.Value,
+                            subject: integers.widen(
+                                current.program.expressions.union_match_results[pos]
+                            ),
+                            moving: frame.moving,
+                            index: 0
+                        }
+                    })
+                }
+            } else if (frame.action == WorkAction.UnionMatchResult) {
+                const joined = rewrite({
+                    types: current.program.types,
+                    references: current.references,
+                    forest: current.memory.forest,
+                    left: current.values[current.values.length - 1],
+                    right: current.value,
+                    action: RewriteAction.Join
+                })
+
+                current.memory = {
+                    ...current.memory,
+                    forest: joined.forest
+                }
+                current.values[current.values.length - 1] = joined.fact
+
+                const updated = update({
+                    types: current.program.types,
+                    references: current.references,
+                    layout: current.layout.tree,
+                    memory: current.memory,
+                    stack: current.snapshots,
+                    frame: current.snapshots.state_first.length - 1,
+                    merge: frame.index != 0
+                })
+
+                current.memory = updated.memory
+                current.snapshots = updated.snapshots
+                current.memory = apply({
+                    types: current.program.types,
+                    references: current.references,
+                    layout: current.layout.tree,
+                    memory: current.memory,
+                    stack: current.snapshots,
+                    frame: current.snapshots.state_first.length - 2,
+                    action: Action.RestoreStates
+                })
+                current.work = push({
+                    work: current.work,
+                    frame: {
+                        action: WorkAction.UnionMatchArm,
+                        subject: frame.subject,
+                        moving: frame.moving,
+                        index: frame.index + 1
+                    }
+                })
+            } else if (frame.action == WorkAction.UnionMatchFinish) {
+                const selection = integers.widen(
+                    current.program.expressions.payloads[frame.subject]
+                )
+                const count = integers.widen(
+                    current.program.expressions.union_match_count[selection]
+                )
+                const fallback = optionalId(
+                    current.program.expressions.union_match_fallbacks[selection]
+                )
+
+                if (count != 0) {
+                    current.memory = apply({
+                        types: current.program.types,
+                        references: current.references,
+                        layout: current.layout.tree,
+                        memory: current.memory,
+                        stack: current.snapshots,
+                        frame: frame.index + 1,
+                        action: match {
+                            fallback == null => Action.RestoreStates,
+                            _ => Action.MergeStates
+                        }
+                    })
+                }
+
+                current.snapshots = drop({
+                    stack: current.snapshots,
+                    frame: frame.index
+                })
+
+                const combined = match {
+                    fallback == null => {
+                        forest: current.memory.forest,
+                        fact: current.values[current.values.length - 1]
+                    },
+                    _ => rewrite({
+                        types: current.program.types,
+                        references: current.references,
+                        forest: current.memory.forest,
+                        left: current.values[current.values.length - 1],
+                        right: current.value,
+                        action: RewriteAction.Join
+                    })
+                }
+
+                current.memory = {
+                    ...current.memory,
+                    forest: combined.forest
+                }
+                current.value = combined.fact
+                current.values = current.values.pop()[0].pop()[0]
+            }
+        }
+    })
+}

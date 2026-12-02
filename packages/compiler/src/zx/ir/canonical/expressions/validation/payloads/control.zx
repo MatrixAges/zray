@@ -92,6 +92,20 @@ export default function (in: Input): Output {
                 in.payload < in.state.table.match_subjects.length,
             matches: in.state.matches + 1
         }
+        case ExpressionKind.UnionValue: return {
+            ...in.state,
+            valid:
+                in.payload == in.state.union_values &&
+                in.payload < in.state.table.union_variants.length,
+            union_values: in.state.union_values + 1
+        }
+        case ExpressionKind.UnionMatch: return {
+            ...in.state,
+            valid:
+                in.payload == in.state.union_matches &&
+                in.payload < in.state.table.union_match_subjects.length,
+            union_matches: in.state.union_matches + 1
+        }
         default: return in.state
     }
 }

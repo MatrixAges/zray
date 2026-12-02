@@ -64,20 +64,33 @@ export default function (in: Input): Output {
     const field_start = integers.widen(state.source.field_base) + state.field_count
     const field_end = field_start + integers.widen(in.count)
 
+    const start_value = integers.narrow(
+        match {
+            field_start <= integers.widen(max_u32) => field_start,
+            _ => 0
+        }
+    )
+
+    if (in.target == Kind.TaggedUnion) {
+        return {
+            ...state,
+            valid: state.valid && field_end <= integers.widen(max_u32),
+            tags: state.tags.push(ExpressionsKind.UnionType)[0],
+            offsets:
+                state.offsets.push(integers.narrow(state.union_type_start.length))[0],
+            union_type_start: state.union_type_start.push(start_value)[0],
+            union_type_len: state.union_type_len.push(in.count)[0],
+            field_count: state.field_count + integers.widen(in.count)
+        }
+    }
+
     return {
         ...state,
         valid: state.valid && field_end <= integers.widen(max_u32),
         tags: state.tags.push(ExpressionsKind.StructType)[0],
         offsets:
             state.offsets.push(integers.narrow(state.struct_type_start.length))[0],
-        struct_type_start: state.struct_type_start.push(
-            integers.narrow(
-                match {
-                    field_start <= integers.widen(max_u32) => field_start,
-                    _ => 0
-                }
-            )
-        )[0],
+        struct_type_start: state.struct_type_start.push(start_value)[0],
         struct_type_len: state.struct_type_len.push(in.count)[0],
         field_count: state.field_count + integers.widen(in.count)
     }

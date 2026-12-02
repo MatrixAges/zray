@@ -19,9 +19,7 @@ export default function (in: Input): Output {
             const index = in.control.opening_index
 
             return {
-                declarations: in.declarations,
-                members: in.members,
-                types: in.types,
+                ...in,
                 control: {
                     ...in.control,
                     phase: Phase.Done,
@@ -34,9 +32,7 @@ export default function (in: Input): Output {
 
         return consume({
             state: {
-                declarations: in.declarations,
-                members: in.members,
-                types: in.types,
+                ...in,
                 control: {
                     ...in.control,
                     enumeration: name
@@ -61,9 +57,7 @@ export default function (in: Input): Output {
 
         return consume({
             state: {
-                declarations: in.declarations,
-                members: in.members,
-                types: in.types,
+                ...in,
                 control: {
                     ...in.control,
                     name: types
@@ -112,10 +106,8 @@ export default function (in: Input): Output {
 
     return consume({
         state: {
-            declarations: in.declarations,
-            members: in.members,
-            types: return_input,
-            control: in.control
+            ...in,
+            types: return_input
         },
         phase: Phase.Value
     })

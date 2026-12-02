@@ -73,6 +73,54 @@ export default function (in: Input): Output {
         })
     }
 
+    if (in.action == Action.UnionMatch) {
+        const payload = integers.widen(table.payloads[index])
+        const first = integers.widen(table.union_match_first[payload])
+        const count = table.union_match_count[payload]
+        const fallback = table.union_match_fallbacks[payload]
+
+        const base = match {
+            fallback == null => in.stack,
+            _ => push({
+                stack: in.stack,
+                event: {
+                    action: Action.ValueArm,
+                    first: in.index,
+                    second: in.fork,
+                    third: count,
+                    fourth: fallback
+                }
+            })
+        }
+
+        return loop({
+            source: in,
+            stack: base,
+            first,
+            index: integers.widen(count)
+        }, {
+            while: current => current.index > 0,
+            next: current => {
+                current.index -= 1
+
+                const source = current.source
+                const pos = current.first + current.index
+
+                current.stack = push({
+                    stack: current.stack,
+                    event: {
+                        action: Action.ValueArm,
+                        first: source.index,
+                        second: source.fork,
+                        third: integers.narrow(current.index),
+                        fourth: source.source.expressions.union_match_results[pos]
+                    }
+                })
+            },
+            return: state => state.stack
+        })
+    }
+
     const selection = in.action == Action.Switch
     const payload = selection ? index : integers.widen(table.payloads[index])
 

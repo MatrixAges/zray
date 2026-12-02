@@ -179,6 +179,54 @@ export default function (in: Input): Output {
         }
     }
 
+    if (kind == ExpressionKind.UnionMatch) {
+        const first = integers.widen(expressions.union_match_first[payload])
+        const count = integers.widen(expressions.union_match_count[payload])
+
+        const queue = loop({
+            queue: in.state.queue,
+            body,
+            slot,
+            index: first,
+            end: first + count
+        }, {
+            while: state => state.index < state.end,
+            next: state => {
+                state.queue = push({
+                    queue: state.queue,
+                    first: state.body.prepared.first,
+                    point: {
+                        node: state.body.expressions.union_match_results[state.index],
+                        slot: state.slot
+                    }
+                })
+                state.index += 1
+            },
+            return: state => state.queue
+        })
+
+        const fallback = expressions.union_match_fallbacks[payload]
+
+        if (fallback == null) {
+            return {
+                ...in.state,
+                queue
+            }
+        }
+
+        return {
+            ...in.state,
+            queue: push({
+                queue,
+                first: body.prepared.first,
+                point: {
+                    node: fallback,
+                    slot
+                }
+            })
+        }
+    }
+
     if (kind == ExpressionKind.Call) {
         return invocation(in)
     }

@@ -48,6 +48,7 @@ export enum Action {
     Object,
     Imported,
     MethodTarget,
+    UnionPayload,
     ListArgument,
     Template,
     TaskValue,
@@ -103,11 +104,17 @@ export type Conditional = {
 export type Selection = {
     node: u64,
     subject?: u32,
+    subject_type: u32,
+    is_union: bool,
+    active_floor: u64,
+    arm_symbol?: u32,
     expected?: u32,
     arms: u64[],
     index: u64,
     conditions: u32[],
     results: u32[],
+    variants: u32[],
+    symbols: u32?[],
     mark: Mark,
     branch_mark: Mark
 }
@@ -143,6 +150,12 @@ export type Method = {
     node: u64,
     expected?: u32,
     target: u32
+}
+
+export type UnionValue = {
+    node: u64,
+    type_id: u32,
+    variant: u32
 }
 
 export type ListCall = {
@@ -198,6 +211,7 @@ export type Frames = {
     objects: Object[]
     imported: Imported[]
     methods: Method[]
+    union_values: UnionValue[]
     lists: ListCall[]
     templates: Template[]
     transforms: Frame[]

@@ -43,7 +43,11 @@ export default function (in: Input): Output {
         }
     }
 
-    const dynamic = type_kind == Kind.Tuple || type_kind == Kind.Object
+    const dynamic =
+        type_kind == Kind.Tuple ||
+        type_kind == Kind.Object ||
+        type_kind == Kind.TaggedUnion
+
     const values = type_kind == Kind.Tuple ? in.source.children : in.source.field_types
     const count = dynamic ? integers.widen(in.source.second[in.index]) : 0
     const first = integers.widen(in.source.first[in.index])

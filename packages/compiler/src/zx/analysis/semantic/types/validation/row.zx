@@ -61,13 +61,29 @@ export default function (in: Input): Output {
         return kind(in.table.kinds[first]) != Kind.Task
     }
 
-    if (type_kind == Kind.Tuple || type_kind == Kind.Object) {
+    const has_fields = match type_kind {
+        Kind.Tuple => true,
+        Kind.Object => true,
+        Kind.TaggedUnion => true,
+        _ => false
+    }
+
+    if (has_fields) {
+        const invalid_union =
+            type_kind == Kind.TaggedUnion &&
+            (in.table.labels[in.index] == "" || second == 0)
+
+        if (invalid_union) {
+            return false
+        }
+
         return children({
             table: in.table,
             index: in.index,
             first,
             count: second,
-            object: type_kind == Kind.Object
+            object: type_kind == Kind.Object,
+            tagged_union: type_kind == Kind.TaggedUnion
         })
     }
 

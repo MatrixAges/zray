@@ -90,6 +90,17 @@ export default function (in: Input): Output {
         }
     }
 
+    if (frame.phase == Phase.UnionDeclare) {
+        return declare({
+            program,
+            state,
+            symbol: frame.a,
+            type_id: integers.narrow(frame.c),
+            owner: frame.b,
+            mode: Declaration.Scope
+        })
+    }
+
     if (frame.phase == Phase.Declare || frame.phase == Phase.ScopeDeclare) {
         const ordinary = frame.phase == Phase.Declare
         const value = ordinary ? frame.b : frame.c

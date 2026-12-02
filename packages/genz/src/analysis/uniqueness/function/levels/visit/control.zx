@@ -47,6 +47,20 @@ export default function (in: Input): Output {
         }
     }
 
+    if (kind == ExpressionKind.UnionMatch) {
+        const first = integers.widen(expressions.union_match_first[payload])
+        const count = integers.widen(expressions.union_match_count[payload])
+        const fallback = expressions.union_match_fallbacks[payload]
+
+        return {
+            ...in.base,
+            child_node: fallback ?? expressions.union_match_results[first],
+            arms_first: fallback == null ? first + 1 : first,
+            arms_count: fallback == null ? count - 1 : count,
+            union_arms: true
+        }
+    }
+
     if (kind == ExpressionKind.Iteration) {
         return {
             ...in.base,

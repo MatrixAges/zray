@@ -1,0 +1,123 @@
+import integers from "std:integer"
+
+import { Phase } from "./model"
+import schedule from "./schedule"
+
+import type { Result, Step } from "./model"
+
+export type Input = Step
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const program = in.context.program
+    const expressions = program.body.expressions
+    const payload = integers.widen(expressions.payloads[in.frame.a])
+    const subject = expressions.union_match_subjects[payload]
+    const subject_type = integers.widen(expressions.types[integers.widen(subject)])
+    const variant_first = integers.widen(program.table.first[subject_type])
+    const fallback = expressions.union_match_fallbacks[payload]
+    const depth = in.frame.b + 1
+
+    const mark = {
+        activity: in.state.activity.changed_symbols.length,
+        nonnull: in.state.refinement.facts.nonnull.length,
+        captures: in.state.refinement.facts.capture_errors.length
+    }
+
+    const with_fallback = match {
+        fallback == null => in.state,
+        _ => schedule({
+            state: schedule({
+                state: in.state,
+                frame: {
+                    phase: Phase.Restore,
+                    a: mark.activity,
+                    b: mark.nonnull,
+                    c: mark.captures
+                }
+            }),
+            frame: {
+                phase: Phase.Expression,
+                a: integers.widen(fallback),
+                b: depth,
+                c: in.frame.c
+            }
+        })
+    }
+
+    const first = integers.widen(expressions.union_match_first[payload])
+    const count = integers.widen(expressions.union_match_count[payload])
+
+    const with_arms = loop({
+        state: with_fallback,
+        expressions,
+        table: program.table,
+        variant_first,
+        owner: in.frame.a,
+        first,
+        index: count,
+        depth,
+        flags: in.frame.c,
+        mark
+    }, {
+        while: current => current.index != 0,
+        next: current => {
+            current.index -= 1
+
+            const pos = current.first + current.index
+            const variant =
+                integers.widen(current.expressions.union_match_variants[pos])
+            const payload_type =
+                current.table.field_types[current.variant_first + variant]
+            const arm_symbol = current.expressions.union_match_symbols[pos]
+
+            current.state = schedule({
+                state: current.state,
+                frame: {
+                    phase: Phase.Restore,
+                    a: current.mark.activity,
+                    b: current.mark.nonnull,
+                    c: current.mark.captures
+                }
+            })
+            current.state = schedule({
+                state: current.state,
+                frame: {
+                    phase: Phase.Expression,
+                    a: integers.widen(
+                        current.expressions.union_match_results[pos]
+                    ),
+                    b: current.depth,
+                    c: current.flags
+                }
+            })
+
+            if (arm_symbol != null) {
+                current.state = schedule({
+                    state: current.state,
+                    frame: {
+                        phase: Phase.UnionDeclare,
+                        a: integers.widen(arm_symbol),
+                        b: current.owner,
+                        c: integers.widen(payload_type)
+                    }
+                })
+            }
+        },
+        return: state => state.state
+    })
+
+    return {
+        state: schedule({
+            state: with_arms,
+            frame: {
+                phase: Phase.Expression,
+                a: integers.widen(subject),
+                b: in.frame.b,
+                c: in.frame.c
+            }
+        }),
+        valid: true
+    }
+}

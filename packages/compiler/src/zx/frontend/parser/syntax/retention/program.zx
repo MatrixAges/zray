@@ -95,6 +95,10 @@ export default function (in: Input): Output {
                 layout.members
             ]) +
             rows([
+                syntax.member_types.length,
+                layout.member_types
+            ]) +
+            rows([
                 syntax.contracts.length,
                 layout.contracts
             ])
@@ -164,6 +168,7 @@ export default function (in: Input): Output {
                 value: item.value
             }))[0],
             members: syntax.members.map(span => copySpan(span))[0],
+            member_types: syntax.member_types.slice(),
             contracts: syntax.contracts.map(item => ({
                 ...item,
                 span: copySpan(item.span)

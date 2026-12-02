@@ -12,12 +12,14 @@ pub const Type = union(enum) {
     application: struct { name: Name, argument: *const Type },
     selection: struct { name: Name, base: *const Type, keys: []const Name },
     intersection: struct { left: *const Type, right: *const Type, span: Span },
+    tagged_union: []const EnumVariant,
 };
 
+pub const EnumVariant = struct { name: Name, payload: ?*const Type = null };
 pub const TypeField = struct { name: Name, value: *const Type };
 pub const Declaration = struct { name: Name, value: *const Type, span: Span };
 pub const Constant = struct { name: Name, annotation: *const Type, value: *const Expression, span: Span };
-pub const Match = struct { subject: ?*const Expression, arms: []const MatchArm, fallback: *const Expression };
+pub const Match = struct { subject: ?*const Expression, arms: []const MatchArm, fallback: *const Expression, has_fallback: bool = true };
 pub const MatchArm = struct { condition: *const Expression, result: *const Expression };
 
 pub const Expression = struct {

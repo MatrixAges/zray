@@ -6,6 +6,7 @@ import { Phase, FrameKind } from "../state/model"
 import takeFrame from "../state/take_frame"
 import beginBinary from "./begin_binary"
 import finish from "./match_finish"
+import variantArms from "./match_variant_arms"
 
 import type { ExprState, ExprControl } from "../state/model"
 
@@ -94,6 +95,29 @@ export default function (in: Input): Output {
     }
 
     if (taken.state.control.token.symbol == Symbol.CloseBrace) {
+        if (
+            variantArms({
+                nodes: taken.state.tree.nodes,
+                arms: taken.state.tree.arms,
+                head: taken.frame.head,
+                count: taken.frame.count,
+                first: taken.frame.first
+            })
+        ) {
+            const result = taken.state.tree.arms[taken.frame.head - 1].result
+
+            return finish({
+                state: {
+                    ...taken.state,
+                    control: {
+                        ...taken.state.control,
+                        result
+                    }
+                },
+                frame: taken.frame
+            })
+        }
+
         return fail({
             state: taken.state,
             code: "syntax",

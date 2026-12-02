@@ -23,6 +23,7 @@ export default function (in: Input): Output {
             const index = state.index
             const offset = match kind(in.kinds[index]) {
                 Kind.Object => in.fields,
+                Kind.TaggedUnion => in.fields,
                 Kind.Tuple => in.children,
                 Kind.ErrorSet => in.names,
                 Kind.Enumeration => in.names,

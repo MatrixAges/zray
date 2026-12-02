@@ -41,6 +41,28 @@ pub fn convertStateValue(allocator: std.mem.Allocator, frame: *const Ast.AstWrit
 
 pub const convert = @import("conversion_seed.zig").convert;
 
+pub fn convertPointer(self: *Lower, id: ir.TypeId, expr: node.ExpressionId) Lower.Error!node.ExpressionId {
+    if (@import("genz_options").generated) {
+        const conv = try Emission.lower(self, self.allocator, id, expr, .Pointer, true);
+
+        if (conv.parts.len == 0 and conv.last == 0) return @fromBackingInt(conv.root);
+
+        var seq: @import("../../node/blocks.zig").Sequence = .{ .storage = self.builder.nodes, .scratch = self.allocator, .last = conv.last };
+
+        try seq.parts.appendSlice(self.allocator, conv.parts);
+
+        const span = try seq.finish(self.allocator);
+
+        return @import("../aggregate.zig").finishStored(self, span, @fromBackingInt(conv.root), null);
+    }
+
+    var body: std.ArrayList(node.Statement) = .empty;
+    const bound = try @import("../aggregate.zig").bind(self, &body, expr);
+    const conv = try convert(self, &body, id, bound, .pointer);
+
+    return @import("../aggregate.zig").finish(self, &body, conv);
+}
+
 pub fn read(self: *Lower, id: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
     const aggregate = @import("../aggregate.zig");
     var body: std.ArrayList(node.Statement) = .empty;
@@ -59,7 +81,7 @@ pub const Emission = struct {
     pub const Types = std.meta.Child(@FieldType(Source, "types"));
     pub const Tables = std.meta.Child(@FieldType(Source, "tables"));
 
-    fn lower(self: *Lower, allocator: std.mem.Allocator, id: ir.TypeId, value: node.ExpressionId, mode: Ast.StateValueMode, bind: bool) Lower.Error!Ast.StateConversion {
+    pub fn lower(self: *Lower, allocator: std.mem.Allocator, id: ir.TypeId, value: node.ExpressionId, mode: Ast.StateValueMode, bind: bool) Lower.Error!Ast.StateConversion {
         var buffer: [std.heap.page_size_min]u8 = undefined;
         var buffered = std.heap.BufferFirstAllocator.init(&buffer, allocator);
         var types: Types = undefined;

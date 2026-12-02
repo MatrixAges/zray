@@ -1,0 +1,25 @@
+export enum Op {
+    Add,
+    Mul
+}
+
+export type Issue = {
+    line: u32,
+    code: u32
+}
+
+export enum Expr {
+    Empty,
+    Literal(u64),
+    Binary({
+        op: Op,
+        left: u32,
+        right: u32
+    }),
+    Diagnostic(Issue)
+}
+
+export type WrappedExpr = {
+    tag: u32,
+    expr: Expr
+}

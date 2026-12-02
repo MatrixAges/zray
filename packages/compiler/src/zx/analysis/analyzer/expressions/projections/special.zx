@@ -180,10 +180,15 @@ export default function (in: Input): Output {
         node: node.first
     })
 
-    if (type_id.found && row({
+    const owner_kind = row({
         tables,
         id: type_id.id
-    }).kind == Kind.Enumeration) {
+    }).kind
+
+    const enum_or_union =
+        owner_kind == Kind.Enumeration || owner_kind == Kind.TaggedUnion
+
+    if (type_id.found && enum_or_union) {
         return {
             handled: true,
             result: member({

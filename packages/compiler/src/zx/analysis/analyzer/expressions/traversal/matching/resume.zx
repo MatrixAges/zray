@@ -10,6 +10,7 @@ import { Phase, Action } from "../model"
 import conditional from "./conditional"
 import next from "./next"
 import prepare from "./prepare"
+import unionFinish from "./union_finish"
 
 import type { Work } from "../model"
 
@@ -39,15 +40,21 @@ export default function (in: Input): Output {
             id: type_id
         })
 
-        const valid_target =
-            target.kind != Kind.Scalar && target.kind != Kind.Enumeration &&
-            target.kind != Kind.ErrorSet
+        const is_scalar = target.kind == Kind.Scalar
+        const is_enum = target.kind == Kind.Enumeration
+        const is_error = target.kind == Kind.ErrorSet
+        const is_union = target.kind == Kind.TaggedUnion
+
+        const valid_target = (
+            - !is_scalar
+            - and !is_enum
+            - and !is_error
+            - and !is_union
+        )
 
         const condition = (
             - type_id == 0
-            - or (
-                valid_target
-            )
+            - or valid_target
         )
 
         if (condition) {
@@ -65,13 +72,30 @@ export default function (in: Input): Output {
             }
         }
 
+        if (!is_union && !node.flag) {
+            return {
+                ...work,
+                state: {
+                    ...work.state,
+                    diagnostic: {
+                        code: "syntax",
+                        message: "match requires a final _ => result branch",
+                        start: node.span.start,
+                        end: node.span.end
+                    }
+                }
+            }
+        }
+
         return prepare({
             ...work,
             frames: {
                 ...work.frames,
                 selections: work.frames.selections.splice(position, 1, [{
                     ...frame,
-                    subject: work.value
+                    subject: work.value,
+                    subject_type: type_id,
+                    is_union
                 }])[0]
             }
         })
@@ -142,12 +166,19 @@ export default function (in: Input): Output {
             results: frame.results.push(work.value)[0]
         }])[0]
 
+        const active = match {
+            frame.is_union =>
+                work.state.local.active.splice(0, frame.active_floor, [])[1],
+            _ => work.state.local.active
+        }
+
         return next({
             ...work,
             state: {
                 ...work.state,
                 local: {
                     ...work.state.local,
+                    active,
                     refinement
                 }
             },
@@ -155,6 +186,13 @@ export default function (in: Input): Output {
                 ...work.frames,
                 selections: selections
             }
+        })
+    }
+
+    if (frame.is_union) {
+        return unionFinish({
+            work,
+            fallback: work.value
         })
     }
 

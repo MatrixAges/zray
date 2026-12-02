@@ -80,7 +80,10 @@ export default function (in: Input): Output {
                 current.valid = false
             } else {
                 const tag = kind(current.source.types.kinds[target])
-                const nominal = tag == Kind.Enumeration || tag == Kind.NativeReference
+                const nominal =
+                    tag == Kind.Enumeration ||
+                    tag == Kind.TaggedUnion ||
+                    tag == Kind.NativeReference
 
                 current.valid = nominal &&
                     origins.names[current.index] == current.source.types.labels[target]

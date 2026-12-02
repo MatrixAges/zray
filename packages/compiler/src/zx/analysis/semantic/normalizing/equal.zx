@@ -50,7 +50,10 @@ export default function (in: Input): Output {
         return source.label == target.label && source.first == target.first
     }
 
-    if (source.kind == Kind.Enumeration && source.label != target.label) {
+    const nominal_enum =
+        source.kind == Kind.Enumeration || source.kind == Kind.TaggedUnion
+
+    if (nominal_enum && source.label != target.label) {
         return false
     }
 
@@ -71,6 +74,13 @@ export default function (in: Input): Output {
             const b = current.target.offset + current.index
             const equal = match current.source.kind {
                 Kind.Object =>
+                    current.source.field_names[a] ==
+                    current.target.field_names[b] &&
+                    reference({
+                        mapping: current.mapping,
+                        id: current.source.field_types[a]
+                    }) == current.target.field_types[b],
+                Kind.TaggedUnion =>
                     current.source.field_names[a] ==
                     current.target.field_names[b] &&
                     reference({

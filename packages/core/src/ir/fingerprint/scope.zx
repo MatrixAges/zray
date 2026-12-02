@@ -93,7 +93,7 @@ export default function (in: Input): Output {
                     postcondition
                 ]
             )
-        default:
+        case ExpressionKind.Match:
             const first = integers.widen(expressions.match_first[payload])
             const count = integers.widen(expressions.match_count[payload])
 
@@ -121,6 +121,41 @@ export default function (in: Input): Output {
                             expressions.match_fallbacks[payload]
                         )
                     ])
+                ]
+            )
+        default:
+            const first = integers.widen(expressions.union_match_first[payload])
+            const count = integers.widen(expressions.union_match_count[payload])
+
+            return bytes.join(
+                bytes.fromText(""),
+                [
+                    bytes.encodeU64Le(
+                        integers.widen(
+                            expressions.union_match_subjects[payload]
+                        )
+                    ),
+                    words(
+                        memory.borrowU32Range(
+                            expressions.union_match_variants,
+                            first,
+                            count
+                        )
+                    ),
+                    optionalWords({
+                        values: expressions.union_match_symbols,
+                        first,
+                        count
+                    }),
+                    words(
+                        memory.borrowU32Range(
+                            expressions.union_match_results,
+                            first,
+                            count
+                        )
+                    ),
+                    bytes.encodeU64Le(count),
+                    optionalWord(expressions.union_match_fallbacks[payload])
                 ]
             )
     }

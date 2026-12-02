@@ -24,6 +24,10 @@ export default function (in: Input): Output {
                 integers.widen(
                     in.expressions.transform_count[payload]
                 ),
+            ExpressionKind.UnionMatch =>
+                integers.widen(
+                    in.expressions.union_match_count[payload]
+                ),
             _ => 0
         }
 
@@ -50,6 +54,11 @@ export default function (in: Input): Output {
                     current.expressions
                     .scope_symbols[integers.widen(
                         current.expressions.scope_first[current.payload]
+                    ) + current.index],
+                ExpressionKind.UnionMatch =>
+                    current.expressions
+                    .union_match_symbols[integers.widen(
+                        current.expressions.union_match_first[current.payload]
                     ) + current.index],
                 _ =>
                     current.expressions

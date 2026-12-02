@@ -7,7 +7,8 @@ import {
     kind_error_set,
     kind_task,
     kind_enumeration,
-    kind_native_reference
+    kind_native_reference,
+    kind_tagged_union
 } from "./const"
 import { Kind } from "./model"
 
@@ -25,6 +26,7 @@ export default function (in: Input): Output {
         Kind.ErrorSet => kind_error_set,
         Kind.Task => kind_task,
         Kind.Enumeration => kind_enumeration,
-        _ => kind_native_reference
+        Kind.NativeReference => kind_native_reference,
+        _ => kind_tagged_union
     }
 }

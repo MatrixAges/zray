@@ -3,6 +3,7 @@ import consume from "../state/consume"
 import fail from "../state/fail"
 import { Phase, FrameKind } from "../state/model"
 import finish from "./match_finish"
+import variantArms from "./match_variant_arms"
 
 import type { ExprState, ExprFrame, ExprControl, Arm } from "../state/model"
 
@@ -82,7 +83,10 @@ export default function (in: Input): Output {
     }
 
     if (in.frame.kind == FrameKind.MatchResult) {
-        if (in.state.control.token.symbol != Symbol.Comma) {
+        const comma = in.state.control.token.symbol == Symbol.Comma
+        const close_brace = in.state.control.token.symbol == Symbol.CloseBrace
+
+        if (!comma && !close_brace) {
             return fail({
                 state: in.state,
                 code: "syntax",
@@ -116,6 +120,37 @@ export default function (in: Input): Output {
             parameters: in.state.tree.parameters,
             parts: in.state.tree.parts,
             arms
+        }
+
+        if (close_brace) {
+            if (
+                variantArms({
+                    nodes: tree.nodes,
+                    arms,
+                    head,
+                    count,
+                    first: in.frame.first
+                })
+            ) {
+                return finish({
+                    state: {
+                        ...in.state,
+                        tree
+                    },
+                    frame: {
+                        ...in.frame,
+                        head,
+                        count,
+                        maximum
+                    }
+                })
+            }
+
+            return fail({
+                state: in.state,
+                code: "syntax",
+                message: "match requires a final _ => result branch"
+            })
         }
 
         return consume({

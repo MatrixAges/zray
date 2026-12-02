@@ -117,6 +117,7 @@ fn indexedSource(comptime Layout: type, source: []const u8, storage: anytype, tr
         .order = storage.type_order,
         .declarations = if (@hasField(Data, "declarations")) zx.columns.slice(@FieldType(Layout, "declarations"), storage.declarations) else &.{},
         .members = if (include_members and @hasField(Data, "members")) zx.columns.slice(@FieldType(Layout, "members"), storage.members) else &.{},
+        .member_types = if (include_members and @hasField(Data, "member_types")) storage.member_types else &.{},
     };
 }
 
@@ -131,6 +132,7 @@ pub const Abi = struct {
     pub const Native = child(@typeInfo(@FieldType(Input, "native")).optional.child);
     pub const Node = child(child(@FieldType(Native, "nodes")));
     pub const Field = child(child(@FieldType(Node, "fields")));
+    pub const Variant = child(child(@FieldType(Node, "variants")));
     pub const Entry = child(child(@FieldType(Native, "declarations")));
     pub const Name = child(@typeInfo(@FieldType(Input, "name")).optional.child);
     pub const Reference = child(@FieldType(Input, "reference"));
@@ -201,7 +203,7 @@ const NativeInput = struct {
         const index = self.references.count();
         const found = try self.references.getOrPut(self.allocator, value);
 
-        if (!found.found_existing) found.value_ptr.* = try self.keep(Abi.Reference, .{ .index = index, .enumeration = value.* == .enumeration });
+        if (!found.found_existing) found.value_ptr.* = try self.keep(Abi.Reference, .{ .index = index, .enumeration = value.* == .enumeration or value.* == .tagged_union });
 
         return found.value_ptr.*;
     }
@@ -214,6 +216,7 @@ const NativeInput = struct {
             .fields = &.{},
             .items = &.{},
             .names = &.{},
+            .variants = &.{},
         };
 
         switch (source.*) {
@@ -251,6 +254,16 @@ const NativeInput = struct {
                 result.items = rows;
             },
             .enumeration => |members| result.names = try self.names(members),
+            .tagged_union => |variants| {
+                const rows = try self.allocator.alloc(*const Abi.Variant, variants.len);
+
+                for (variants, rows) |item, *slot| slot.* = try self.keep(Abi.Variant, .{
+                    .name = try self.keep(Abi.Name, sourceName(item.name)),
+                    .value = if (item.payload) |payload| try self.reference(payload) else null,
+                });
+
+                result.variants = rows;
+            },
         }
 
         return result;

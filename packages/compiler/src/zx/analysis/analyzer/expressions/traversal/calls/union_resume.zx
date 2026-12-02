@@ -1,0 +1,42 @@
+import append from "core/expression_table/append/union_value"
+
+import { Phase } from "../model"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const frame = in.frames.union_values[in.frames.union_values.length - 1]
+    const span = in.source.tree.nodes[frame.node].span
+
+    const result = append({
+        table: in.state.local.expressions,
+        metadata: {
+            type_id: frame.type_id,
+            span_start: span.start,
+            span_end: span.end
+        },
+        variant: frame.variant,
+        payload: in.value
+    })
+
+    return {
+        ...in,
+        state: {
+            ...in.state,
+            local: {
+                ...in.state.local,
+                expressions: result.table
+            }
+        },
+        value: result.id,
+        phase: Phase.Complete,
+        frames: {
+            ...in.frames,
+            union_values: in.frames.union_values.pop()[0]
+        }
+    }
+}

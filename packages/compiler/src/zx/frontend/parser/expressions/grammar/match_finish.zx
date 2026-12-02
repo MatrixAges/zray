@@ -1,6 +1,6 @@
 import consume from "../state/consume"
 import emit from "../state/emit"
-import { Phase, ExprKind } from "../state/model"
+import { Phase, ExprKind, FrameKind } from "../state/model"
 import node from "../state/node"
 
 import type { ExprState, ExprFrame } from "../state/model"
@@ -28,7 +28,8 @@ export default function (in: Input): Output {
         first: in.frame.first,
         second: in.state.control.result,
         head: in.frame.head,
-        count: in.frame.count
+        count: in.frame.count,
+        flag: in.frame.kind == FrameKind.MatchFallback
     }
 
     const depth = in.frame.depth

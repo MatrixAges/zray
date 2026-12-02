@@ -107,6 +107,18 @@ export default function (in: Input): Output {
                 integers.widen(expressions.binary_left[payload]),
                 integers.widen(expressions.binary_right[payload])
             ])
+        case ExpressionKind.UnionValue:
+            return bytes.join(
+                bytes.fromText(""),
+                [
+                    bytes.encodeU64Le(
+                        integers.widen(
+                            expressions.union_variants[payload]
+                        )
+                    ),
+                    optionalWord(expressions.union_payloads[payload])
+                ]
+            )
         default:
             return bytes.encodeU64sLe([
                 integers.widen(

@@ -95,6 +95,42 @@ export default function (in: Input): Output {
         })
     }
 
+    if (kind == ExpressionKind.UnionMatch) {
+        const fallback = in.table.union_match_fallbacks[payload]
+        const first = integers.widen(in.table.union_match_first[payload])
+        const count = integers.widen(in.table.union_match_count[payload])
+
+        const ok_subject = safe[integers.widen(
+            in.table.union_match_subjects[payload]
+        )]
+
+        const ok_fallback = fallback == null || safe[integers.widen(fallback)]
+
+        return ok_subject && ok_fallback && loop({
+            table: in.table,
+            safe,
+            index: first,
+            end: first + count,
+            valid: true
+        }, {
+            while: row => row.valid && row.index < row.end,
+            next: row => {
+                row.valid = row
+                    .safe[integers.widen(
+                        row.table.union_match_results[row.index]
+                    )]
+                row.index += 1
+            },
+            return: state => state.valid
+        })
+    }
+
+    if (kind == ExpressionKind.UnionValue) {
+        const value = in.table.union_payloads[payload]
+
+        return value == null || safe[integers.widen(value)]
+    }
+
     return match kind {
         ExpressionKind.Integer => true,
         ExpressionKind.NegativeInteger => true,

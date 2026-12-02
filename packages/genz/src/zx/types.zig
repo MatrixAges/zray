@@ -33,7 +33,7 @@ fn seedDefinitions(self: *Lower, output: *std.ArrayList(node.Declaration), expor
         if (value == .list) has_lists = true;
 
         self.types[index] = switch (value) {
-            .object, .tuple, .enumeration, .native_reference => blk: {
+            .object, .tuple, .enumeration, .tagged_union, .native_reference => blk: {
                 const name = try typeName(self, index);
 
                 const definition = switch (value) {
@@ -60,6 +60,16 @@ fn seedDefinitions(self: *Lower, output: *std.ArrayList(node.Declaration), expor
 
                         break :object try self.builder.expression(.{ .struct_type = items });
                     },
+                    .tagged_union => |tagged| tagged: {
+                        const items = try self.allocator.alloc(node.Field, tagged.variants.len);
+
+                        for (0..tagged.variants.len, 0..) |item_index, field_index| {
+                            const item = tagged.variants.at(item_index);
+                            items[field_index] = .{ .name = item.name, .value = self.types[@backingInt(item.type_id)] };
+                        }
+
+                        break :tagged try self.builder.expression(.{ .union_type = items });
+                    },
                     else => unreachable,
                 };
 
@@ -80,7 +90,7 @@ fn seedDefinitions(self: *Lower, output: *std.ArrayList(node.Declaration), expor
             else => try plain(self, value, self.types),
         };
 
-        if (value != .object and value != .tuple and value != .native_reference) self.layouts[index] = self.types[index];
+        if (value != .object and value != .tuple and value != .tagged_union and value != .native_reference) self.layouts[index] = self.types[index];
     }
 
     return has_lists;
@@ -186,7 +196,7 @@ fn abi(self: *Lower, index: usize) Lower.Error!void {
     const value = self.program.types.at(index);
 
     switch (value) {
-        .object, .tuple, .enumeration, .native_reference => {
+        .object, .tuple, .enumeration, .tagged_union, .native_reference => {
             const layout = try self.field(try self.builder.identifier("zx_abi"), try typeName(self, index));
 
             self.abi_layouts[index] = layout;
@@ -247,7 +257,7 @@ fn plain(self: *Lower, value: ir.Type, table: []const node.ExpressionId) Lower.E
         .task => |task| try self.call(try @import("intrinsics/seed.zig").standardField(self, &.{ "Io", "Future" }), &.{try self.builder.expression(.{ .error_union = .{ .errors = self.program.typeOf(task.errors).error_set, .payload = try get(self, table, task.result) } })}, false),
         .optional => |child| try self.builder.expression(.{ .optional_type = try get(self, table, child) }),
         .list => |child| try self.builder.expression(.{ .const_slice = try get(self, table, child) }),
-        .object, .tuple, .enumeration, .native_reference => unreachable,
+        .object, .tuple, .enumeration, .tagged_union, .native_reference => unreachable,
     };
 }
 
@@ -373,7 +383,7 @@ pub const ExportNames = struct {
         for (0..program.types.count(), base_names, 0..) |view_index, name, index| {
             const value = program.types.at(view_index);
 
-            if (value != .list and value != .object and value != .tuple and value != .enumeration and value != .native_reference) continue;
+            if (value != .list and value != .object and value != .tuple and value != .enumeration and value != .tagged_union and value != .native_reference) continue;
             if (value != .list and !(try type_set.getOrPut(owned, name)).found_existing) try type_names.append(owned, name);
 
             if (state_plan.selected[index]) {

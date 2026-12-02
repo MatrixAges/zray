@@ -162,5 +162,33 @@ export default function (in: Input): Output {
         return false
     }
 
+    if (!optional({
+        values: in.expressions.union_payloads,
+        count: in.expressions.kinds.length
+    })) {
+        return false
+    }
+
+    if (!required({
+        values: in.expressions.union_match_subjects,
+        count: in.expressions.kinds.length
+    })) {
+        return false
+    }
+
+    if (!optional({
+        values: in.expressions.union_match_fallbacks,
+        count: in.expressions.kinds.length
+    })) {
+        return false
+    }
+
+    if (!required({
+        values: in.expressions.union_match_results,
+        count: in.expressions.kinds.length
+    })) {
+        return false
+    }
+
     return true
 }

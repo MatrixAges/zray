@@ -128,6 +128,23 @@ export default function (in: Input): Output {
         return index == count * 2 ? in.table.match_fallbacks[payload] : null
     }
 
+    if (kind == ExpressionKind.UnionMatch) {
+        if (in.index == 0) {
+            return in.table.union_match_subjects[payload]
+        }
+
+        const index = in.index - 1
+        const count = integers.widen(in.table.union_match_count[payload])
+
+        if (index < count) {
+            const arm = integers.widen(in.table.union_match_first[payload]) + index
+
+            return in.table.union_match_results[arm]
+        }
+
+        return index == count ? in.table.union_match_fallbacks[payload] : null
+    }
+
     if (kind == ExpressionKind.Index) {
         return match in.index {
             0 => in.table.index_targets[payload],
@@ -187,6 +204,7 @@ export default function (in: Input): Output {
         ExpressionKind.TupleField => in.table.projection_targets[payload],
         ExpressionKind.Call => in.table.call_arguments[payload],
         ExpressionKind.Unary => in.table.unary_operands[payload],
+        ExpressionKind.UnionValue => in.table.union_payloads[payload],
         _ => null
     }
 }

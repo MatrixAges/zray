@@ -1,0 +1,206 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import construct from "./construct"
+import contains from "./contains"
+import current from "./current"
+import fail from "./fail"
+import frame from "./frame"
+import { Operation } from "./model"
+import replace from "./replace"
+import variant from "./source/variant"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const previous = current(in.frames)
+
+    if (previous.waiting) {
+        if (in.result == 0) {
+            return fail({
+                state: in,
+                code: "type_mismatch",
+                message: "enum variant payloads cannot have type void",
+                name: previous.name
+            })
+        }
+
+        const base_count = in.context.base.kinds.length
+        const id = integers.widen(in.result)
+
+        const payload_kind = match {
+            id < base_count => kind(in.context.base.kinds[id]),
+            _ => kind(in.delta.kinds[id - base_count])
+        }
+
+        if (payload_kind == Kind.Task) {
+            return fail({
+                state: in,
+                code: "type_mismatch",
+                message: "enum variant payloads cannot be tasks",
+                name: previous.name
+            })
+        }
+    }
+
+    const initial_state = match {
+        previous.waiting => replace({
+            state: {
+                ...in,
+                scratch: {
+                    types: in.scratch.types.push(in.result)[0],
+                    names: in.scratch.names.push(previous.name.text)[0]
+                }
+            },
+            frame: {
+                ...previous,
+                index: previous.index + 1,
+                waiting: false
+            }
+        }),
+        _ => in
+    }
+
+    const head = current(initial_state.frames)
+
+    if (head.count == 0) {
+        return fail({
+            state: initial_state,
+            code: "type_mismatch",
+            message: "an enum must have at least one member",
+            name: head.declaration
+        })
+    }
+
+    const stepped = loop({
+        state: initial_state,
+        done: false,
+        pushed_child: false
+    }, {
+        while: item => !item.done,
+        next: item => {
+            const top = current(item.state.frames)
+
+            if (top.index == top.count) {
+                item.done = true
+            } else {
+                const selected = variant({
+                    source: item.state.context.source,
+                    enumeration: top.reference.index,
+                    index: top.index
+                })
+
+                const seen = item.state.scratch.names.splice(
+                    top.fields,
+                    item.state.scratch.names.length - top.fields,
+                    []
+                )[1]
+
+                if (contains({
+                    names: seen,
+                    name: selected.name.text
+                })) {
+                    item.state = fail({
+                        state: item.state,
+                        code: "name",
+                        message: "duplicate enum member",
+                        name: selected.name
+                    })
+                    item.done = true
+                } else if (selected.value == null) {
+                    item.state = replace({
+                        state: {
+                            ...item.state,
+                            scratch: {
+                                types: item.state.scratch.types.push(0)[0],
+                                names:
+                                    item.state.scratch.names.push(
+                                        selected.name.text
+                                    )[0]
+                            }
+                        },
+                        frame: {
+                            ...top,
+                            index: top.index + 1
+                        }
+                    })
+                } else {
+                    const waiting = replace({
+                        state: item.state,
+                        frame: {
+                            ...top,
+                            name: selected.name,
+                            waiting: true
+                        }
+                    })
+                    const child = frame({
+                        operation: Operation.Node,
+                        name: {
+                            text: "",
+                            start: 0,
+                            end: 0
+                        },
+                        reference: selected.value
+                    })
+
+                    item.state = {
+                        ...waiting,
+                        frames: waiting.frames.push(child)[0]
+                    }
+                    item.pushed_child = true
+                    item.done = true
+                }
+            }
+        },
+        return: item => item
+    })
+
+    if (stepped.state.diagnostic.message != "" || stepped.pushed_child) {
+        return stepped.state
+    }
+
+    const resolved_state = stepped.state
+    const done_head = current(resolved_state.frames)
+
+    const types = resolved_state.scratch.types.splice(
+        done_head.children,
+        resolved_state.scratch.types.length - done_head.children,
+        []
+    )[1]
+
+    const names = resolved_state.scratch.names.splice(
+        done_head.fields,
+        resolved_state.scratch.names.length - done_head.fields,
+        []
+    )[1]
+
+    const constructed = construct({
+        state: resolved_state,
+        candidate: {
+            kind: Kind.TaggedUnion,
+            first: 0,
+            second: 0,
+            label: done_head.declaration.text,
+            children: [],
+            fields: {
+                names,
+                types
+            },
+            names: []
+        }
+    })
+
+    return {
+        ...constructed,
+        scratch: {
+            types: resolved_state.scratch.types.splice(0, done_head.children, [])[1],
+            names: resolved_state.scratch.names.splice(0, done_head.fields, [])[1]
+        },
+        frames: constructed.frames.pop()[0]
+    }
+}

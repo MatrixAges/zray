@@ -11,13 +11,15 @@ export type Input = {
     index: u64,
     first: u64,
     count: u64,
-    object: bool
+    object: bool,
+    tagged_union: bool
 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const values = in.object ? in.table.field_types : in.table.children
+    const values =
+        (in.object || in.tagged_union) ? in.table.field_types : in.table.children
 
     return loop({
         table: in.table,
@@ -26,6 +28,7 @@ export default function (in: Input): Output {
         first: in.first,
         count: in.count,
         object: in.object,
+        tagged_union: in.tagged_union,
         index: 0,
         valid: true
     }, {
@@ -51,6 +54,30 @@ export default function (in: Input): Output {
                         left: current.table.field_names[position - 1],
                         right: name
                     })
+                }
+            } else if (current.valid && current.tagged_union) {
+                const name = current.table.field_names[position]
+
+                if (name == "") {
+                    current.valid = false
+                } else {
+                    const prev = loop({
+                        names: current.table.field_names,
+                        first: current.first,
+                        limit: current.index,
+                        index: 0,
+                        unique: true,
+                        name
+                    }, {
+                        while: s => s.unique && s.index < s.limit,
+                        next: s => {
+                            s.unique = s.names[s.first + s.index] != s.name
+                            s.index += 1
+                        },
+                        return: s => s.unique
+                    })
+
+                    current.valid = prev
                 }
             }
 

@@ -294,8 +294,8 @@ pub fn expression(self: *Self, value: node.ExpressionId) Error!void {
             try self.write("}");
         },
         .opaque_type => try self.write("opaque {}"),
-        .struct_type => |fields| {
-            try self.write("struct {\n");
+        .struct_type, .union_type => |fields, tag| {
+            try self.write(if (tag == .union_type) "union(enum) {\n" else "struct {\n");
 
             self.depth += 1;
 

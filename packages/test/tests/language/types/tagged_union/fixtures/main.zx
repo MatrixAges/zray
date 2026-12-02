@@ -1,0 +1,54 @@
+import integers from "std:integer"
+
+import evalExpr from "./eval_expr"
+import makeWrapped from "./make_wrapped"
+import opScore from "./op_score"
+import { Expr, Op } from "./types"
+import wildcardScore from "./wildcard_score"
+
+export type Input = {
+    mode: u8,
+    scalar: u64,
+    left: u32,
+    right: u32,
+    use_mul: bool,
+    line: u32,
+    code: u32
+}
+
+export type Output = {
+    value: u64,
+    wildcard_score: u64,
+    kind_score: u32,
+    nested_value: u64
+}
+
+export default function (in: Input): Output {
+    const op = in.use_mul ? Op.Mul : Op.Add
+
+    const expr = match in.mode {
+        0 => Expr.Empty,
+        1 => Expr.Literal(in.scalar),
+        2 => Expr.Binary({
+            op,
+            left: in.left,
+            right: in.right
+        }),
+        _ => Expr.Diagnostic({
+            line: in.line,
+            code: in.code
+        }),
+    }
+
+    const wrapped = makeWrapped({
+        mode: in.mode,
+        scalar: in.scalar
+    })
+
+    return {
+        value: evalExpr(expr),
+        wildcard_score: wildcardScore(expr),
+        kind_score: opScore(op),
+        nested_value: evalExpr(wrapped.expr) + integers.widen(wrapped.tag)
+    }
+}

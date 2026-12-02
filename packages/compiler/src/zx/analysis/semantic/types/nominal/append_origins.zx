@@ -19,9 +19,14 @@ export default function (in: Input): Output {
         next: current => {
             const type_kind = kind(kinds[current.index])
 
-            if (
-                type_kind == Kind.Enumeration || type_kind == Kind.NativeReference
-            ) {
+            const is_nominal = match type_kind {
+                Kind.Enumeration => true,
+                Kind.NativeReference => true,
+                Kind.TaggedUnion => true,
+                _ => false
+            }
+
+            if (is_nominal) {
                 current.bindings = {
                     ids:
                         current.bindings.ids.push(

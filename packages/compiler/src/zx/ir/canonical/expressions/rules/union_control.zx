@@ -1,0 +1,171 @@
+import integers from "std:integer"
+import { type_id_void } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import typed from "./typed"
+
+import type { Check } from "./model"
+
+export type Input = Check
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const context = in.context
+    const expressions = context.expressions
+    const table = context.table
+
+    if (in.kind == ExpressionKind.UnionValue) {
+        if (in.target != Kind.TaggedUnion) {
+            return false
+        }
+
+        const type_index = integers.widen(in.type_id)
+        const variant = integers.widen(expressions.union_variants[in.payload])
+
+        if (variant >= integers.widen(table.second[type_index])) {
+            return false
+        }
+
+        const slot = integers.widen(table.first[type_index]) + variant
+        const payload_type = table.field_types[slot]
+        const payload_expr = expressions.union_payloads[in.payload]
+
+        if (payload_type == type_id_void) {
+            return payload_expr == null
+        }
+
+        if (payload_expr == null) {
+            return false
+        }
+
+        return typed({
+            expressions,
+            index: context.index,
+            id: payload_expr,
+            type_id: payload_type
+        })
+    }
+
+    const subject = expressions.union_match_subjects[in.payload]
+
+    if (integers.widen(subject) >= context.index) {
+        return false
+    }
+
+    const subject_type = integers.widen(expressions.types[integers.widen(subject)])
+
+    if (kind(table.kinds[subject_type]) != Kind.TaggedUnion) {
+        return false
+    }
+
+    const variant_first = integers.widen(table.first[subject_type])
+    const variant_count = integers.widen(table.second[subject_type])
+
+    if (variant_count == 0) {
+        return false
+    }
+
+    const fallback = expressions.union_match_fallbacks[in.payload]
+
+    if (
+        fallback != null &&
+            !typed({
+                expressions,
+                index: context.index,
+                id: fallback,
+                type_id: in.type_id
+            })
+    ) {
+        return false
+    }
+
+    const first = integers.widen(expressions.union_match_first[in.payload])
+    const count = integers.widen(expressions.union_match_count[in.payload])
+
+    if (count == 0 && fallback == null) {
+        return false
+    }
+
+    const empty: bool[] = []
+
+    const initial_seen = loop({
+        seen: empty,
+        remaining: variant_count
+    }, {
+        while: current => current.remaining != 0,
+        next: current => {
+            current.seen = current.seen.push(false)[0]
+            current.remaining -= 1
+        },
+        return: state => state.seen
+    })
+
+    const arms = loop({
+        context,
+        variant_first,
+        variant_count,
+        result_type: in.type_id,
+        first,
+        count,
+        index: 0,
+        seen: initial_seen,
+        valid: true
+    }, {
+        while: current => current.valid && current.index < current.count,
+        next: current => {
+            const ctx = current.context
+            const exps = ctx.expressions
+            const pos = current.first + current.index
+            const variant = integers.widen(exps.union_match_variants[pos])
+
+            if (variant >= current.variant_count || current.seen[variant]) {
+                current.valid = false
+            } else {
+                current.seen[variant] = true
+
+                const payload_type =
+                    ctx.table.field_types[current.variant_first + variant]
+                const sym = exps.union_match_symbols[pos]
+
+                const valid_symbol = match {
+                    sym == null => true,
+                    payload_type == type_id_void => false,
+                    _ => ctx.symbols.types[integers.widen(sym)] == payload_type
+                }
+
+                current.valid = valid_symbol &&
+                    typed({
+                        expressions: exps,
+                        index: ctx.index,
+                        id: exps.union_match_results[pos],
+                        type_id: current.result_type
+                    })
+                current.index += 1
+            }
+        }
+    })
+
+    if (!arms.valid) {
+        return false
+    }
+
+    if (fallback != null) {
+        return true
+    }
+
+    return loop({
+        seen: arms.seen,
+        index: 0,
+        all: true
+    }, {
+        while: current => current.all && current.index < current.seen.length,
+        next: current => {
+            current.all = current.seen[current.index]
+            current.index += 1
+        },
+        return: state => state.all
+    })
+}

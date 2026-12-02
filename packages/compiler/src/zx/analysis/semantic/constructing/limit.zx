@@ -19,7 +19,10 @@ export default function (in: Input): Output {
                 in.tables.base.children.length + in.tables.delta.children.length +
                     in.candidate.children.length
             )
-    } else if (in.candidate.kind == Kind.Object) {
+    } else if (
+        in.candidate.kind == Kind.Object ||
+            in.candidate.kind == Kind.TaggedUnion
+    ) {
         const field_types =
             integers.narrow(
                 in.tables.base.field_types.length + in.tables.delta.field_types.length +

@@ -23,11 +23,22 @@ export default function contains(in: Input): Output {
         })
     }
 
-    if (form != Kind.Object && form != Kind.Tuple) {
+    const non_product = (
+        - form != Kind.Object
+        - and form != Kind.Tuple
+        - and form != Kind.TaggedUnion
+    )
+
+    if (non_product) {
         return false
     }
 
-    const children = form == Kind.Object ? in.types.field_types : in.types.children
+    const children = match form {
+        Kind.Object => in.types.field_types,
+        Kind.TaggedUnion => in.types.field_types,
+        _ => in.types.children
+    }
+
     const start = integers.widen(in.types.first[row])
     const end = start + integers.widen(in.types.second[row])
 

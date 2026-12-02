@@ -1,6 +1,7 @@
 import asynchronous from "./asynchronous"
 import binary from "./binary"
 import target from "./calls/target"
+import unionPayload from "./calls/union_resume"
 import coercion from "./coercion"
 import conditional from "./conditional"
 import imported from "./imported/resume"
@@ -130,6 +131,10 @@ export default function (in: Input): Output {
 
     if (action == Action.MethodTarget) {
         return target(work)
+    }
+
+    if (action == Action.UnionPayload) {
+        return unionPayload(work)
     }
 
     if (action == Action.ListArgument) {

@@ -23,9 +23,7 @@ export default function (in: Input): Output {
         const index = in.state.control.index + 1
 
         return {
-            declarations: in.state.declarations,
-            members: in.state.members,
-            types: in.state.types,
+            ...in.state,
             control: {
                 ...in.state.control,
                 index: index
@@ -34,9 +32,7 @@ export default function (in: Input): Output {
     }
 
     const state = {
-        declarations: in.state.declarations,
-        members: in.state.members,
-        types: in.state.types,
+        ...in.state,
         control: {
             ...in.state.control,
             token: in.token
@@ -50,6 +46,8 @@ export default function (in: Input): Output {
         case Phase.Open: return header(state)
         case Phase.Value: return typed(state)
         case Phase.Member: return enumeration(state)
+        case Phase.MemberOpen: return enumeration(state)
+        case Phase.MemberPayload: return typed(state)
         case Phase.Separator: return enumeration(state)
         default: return state
     }

@@ -22,7 +22,8 @@ export default function (in: Input): Output {
     const position = integers.widen(target.first) + in.index
 
     return match {
-        target.kind == Kind.Object => table.field_types[position],
+        target.kind == Kind.Object ||
+            target.kind == Kind.TaggedUnion => table.field_types[position],
         _ => table.children[position]
     }
 }

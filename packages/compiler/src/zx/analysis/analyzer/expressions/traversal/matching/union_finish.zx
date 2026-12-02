@@ -1,0 +1,70 @@
+import integers from "std:integer"
+import append from "core/expression_table/append/union_match"
+
+import restore from "../../../../../ir/canonical/refinement/facts/restore"
+import { Phase } from "../model"
+
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    fallback?: u32
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+    const position = work.frames.selections.length - 1
+    const frame = work.frames.selections[position]
+    const node = work.source.tree.nodes[frame.node]
+
+    const type_id: u32 = match {
+        in.fallback != null => work.state.local.expressions
+            .types[integers.widen(
+                in.fallback
+            )],
+        frame.expected != null => frame.expected,
+        _ => work.state.local.expressions.types[integers.widen(
+            frame.results[0]
+        )]
+    }
+
+    const result = append({
+        table: work.state.local.expressions,
+        metadata: {
+            type_id,
+            span_start: node.span.start,
+            span_end: node.span.end
+        },
+        subject: frame.subject ?? 0,
+        fallback: in.fallback,
+        variants: frame.variants,
+        symbols: frame.symbols,
+        results: frame.results
+    })
+
+    return {
+        ...work,
+        state: {
+            ...work.state,
+            local: {
+                ...work.state.local,
+                expressions: result.table,
+                refinement: {
+                    ...work.state.local.refinement,
+                    facts: restore({
+                        facts: work.state.local.refinement.facts,
+                        mark: frame.mark
+                    })
+                }
+            }
+        },
+        value: result.id,
+        phase: Phase.Complete,
+        frames: {
+            ...work.frames,
+            selections: work.frames.selections.pop()[0]
+        }
+    }
+}

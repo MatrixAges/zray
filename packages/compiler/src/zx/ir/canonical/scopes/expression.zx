@@ -10,6 +10,7 @@ import { Phase } from "./model"
 import schedule from "./schedule"
 import scope from "./scope"
 import taskBody from "./task_body"
+import unionMatch from "./union_match"
 
 import type { Result, Step } from "./model"
 
@@ -160,12 +161,37 @@ export default function (in: Input): Output {
         }
     }
 
+    if (kind == ExpressionKind.UnionValue) {
+        const payload_expr = expressions.union_payloads[payload]
+
+        if (payload_expr == null) {
+            return {
+                state: in.state,
+                valid: true
+            }
+        }
+
+        return {
+            state: schedule({
+                state: in.state,
+                frame: {
+                    phase: Phase.Expression,
+                    a: integers.widen(payload_expr),
+                    b: frame.b,
+                    c: frame.c
+                }
+            }),
+            valid: true
+        }
+    }
+
     return match kind {
         ExpressionKind.Scope => scope(in),
         ExpressionKind.Task => taskBody(in),
         ExpressionKind.Binary => choice(in),
         ExpressionKind.Conditional => choice(in),
         ExpressionKind.Match => selection(in),
+        ExpressionKind.UnionMatch => unionMatch(in),
         ExpressionKind.ListUpdate => children(in),
         ExpressionKind.Field => children(in),
         ExpressionKind.TupleField => children(in),

@@ -79,6 +79,39 @@ export default function (in: Input): Output {
                     },
                     return: state => state.state
                 })
+            } else if (kind == ExpressionKind.UnionMatch) {
+                const fallback = readonly_expressions.union_match_fallbacks[payload]
+                const base = match {
+                    fallback == null => current.state,
+                    _ => observe({
+                        state: current.state,
+                        id: fallback
+                    })
+                }
+
+                current.state = loop({
+                    state: base,
+                    position:
+                        integers.widen(
+                            readonly_expressions.union_match_first[payload]
+                        ),
+                    end: integers.widen(
+                        readonly_expressions.union_match_first[payload]
+                    ) +
+                        integers.widen(
+                            readonly_expressions.union_match_count[payload]
+                        )
+                }, {
+                    while: row => row.position < row.end,
+                    next: row => {
+                        row.state = observe({
+                            state: row.state,
+                            id: readonly_expressions.union_match_results[row.position]
+                        })
+                        row.position += 1
+                    },
+                    return: state => state.state
+                })
             } else if (kind == ExpressionKind.Scope) {
                 current.state = observe({
                     state: current.state,

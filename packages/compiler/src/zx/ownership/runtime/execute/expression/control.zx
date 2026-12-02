@@ -15,6 +15,35 @@ export default function (in: Input): Output {
         return iteration(in)
     }
 
+    if (in.kind == ExpressionKind.UnionMatch) {
+        const subject = integers.widen(
+            in.machine.program.expressions.union_match_subjects[in.payload]
+        )
+
+        const work = push({
+            work: in.machine.work,
+            frame: {
+                action: WorkAction.UnionMatchSubject,
+                subject: in.frame.subject,
+                moving: in.frame.moving,
+                index: 0
+            }
+        })
+
+        return {
+            ...in.machine,
+            work: push({
+                work,
+                frame: {
+                    action: WorkAction.Value,
+                    subject,
+                    moving: false,
+                    index: 0
+                }
+            })
+        }
+    }
+
     if (in.kind == ExpressionKind.Match) {
         const subject =
             optionalId(

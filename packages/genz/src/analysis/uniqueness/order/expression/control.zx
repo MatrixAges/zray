@@ -151,5 +151,25 @@ export default function (in: Input): Output {
         }
     }
 
+    if (kind == ExpressionKind.UnionMatch) {
+        const pending = push({
+            stack: in.stack,
+            event: {
+                action: Action.UnionMatch,
+                first: in.id
+            }
+        })
+
+        return push({
+            stack: pending,
+            event: {
+                action: Action.Operand,
+                first: in.id,
+                second: table.union_match_subjects[payload],
+                role: Role.observe
+            }
+        })
+    }
+
     return in.stack
 }

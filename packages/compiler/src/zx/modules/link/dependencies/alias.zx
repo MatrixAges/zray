@@ -1,6 +1,6 @@
 import integers from "std:integer"
 import readByte from "core/column_view/byte"
-import { kind_enumeration } from "core/type_table/const"
+import { kind_enumeration, kind_tagged_union } from "core/type_table/const"
 
 import { Kind, Status } from "./model"
 import typeId from "./type_id"
@@ -35,13 +35,17 @@ export default function (in: Input): Output {
 
     const enumeration = dependency.kind == Kind.Enumeration
 
-    if (
+    const provider_kind = readByte({
+        column: provider.kinds,
+        row: export_id
+    })
+
+    const invalid_enum =
         enumeration &&
-            readByte({
-                column: provider.kinds,
-                row: export_id
-            }) != kind_enumeration
-    ) {
+        provider_kind != kind_enumeration &&
+        provider_kind != kind_tagged_union
+
+    if (invalid_enum) {
         return Status.Conflict
     }
 

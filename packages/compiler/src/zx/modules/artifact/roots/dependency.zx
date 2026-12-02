@@ -27,7 +27,11 @@ export default function (in: Input): Output {
         return in.edge == 0 ? in.table.first[in.index] : in.table.second[in.index]
     }
 
-    const aggregate = type_kind == Kind.Tuple || type_kind == Kind.Object
+    const aggregate = (
+        - type_kind == Kind.Tuple
+        - or type_kind == Kind.Object
+        - or type_kind == Kind.TaggedUnion
+    )
 
     const condition = match {
         aggregate => in.edge < integers.widen(in.table.second[in.index]),

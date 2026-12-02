@@ -90,6 +90,9 @@ pub const Transform = struct { kind: enum { map, filter, reduce, every, some, so
 pub const Projection = struct { target: ExprId, index: u32 };
 pub const Match = struct { subject: ?ExprId, arms: []const MatchArm, fallback: ExprId };
 pub const MatchArm = struct { condition: ExprId, result: ExprId };
+pub const UnionValue = struct { variant: u32, payload: ?ExprId = null };
+pub const UnionMatch = struct { subject: ExprId, arms: []const UnionMatchArm, fallback: ?ExprId = null };
+pub const UnionMatchArm = struct { variant: u32, symbol: ?SymbolId = null, result: ExprId };
 pub const ScopeBinding = struct { symbol: ?SymbolId, value: ExprId, borrow: bool = false };
 pub const Scope = struct { bindings: []const ScopeBinding, result: ExprId };
 pub const ListUpdate = struct { target: ExprId, index: ExprId, value: ExprId };
@@ -146,6 +149,8 @@ pub const Expression = struct {
         conditional: struct { condition: ExprId, yes: ExprId, no: ExprId },
         match_expr: Match,
         object: struct { fields: []const ObjectField, evaluation: []const ExprId },
+        union_value: UnionValue,
+        union_match: UnionMatch,
     },
 };
 

@@ -175,10 +175,39 @@ pub const NativeTree = struct {
         const declarations = try allocator.alloc(zx.ast.Declaration, header.declarations.len);
 
         for (header.declarations, declarations) |row, *value| {
-            const declared_type = if (row.enumeration) |names| blk: {
+            const declared_type = if (row.enumeration) |items| blk: {
+                var has_payload = false;
+
+                for (0..items.len) |index| {
+                    if (items[index].payload != null) {
+                        has_payload = true;
+
+                        break;
+                    }
+                }
+
                 const enumeration = try allocator.create(zx.ast.Type);
 
-                enumeration.* = .{ .enumeration = try materialize(context, []const zx.ast.Name, names) };
+                if (has_payload) {
+                    const variants = try allocator.alloc(zx.ast.EnumVariant, items.len);
+
+                    for (0..items.len) |index| {
+                        const item = items[index];
+
+                        variants[index] = .{
+                            .name = try materialize(context, zx.ast.Name, item.name),
+                            .payload = if (item.payload) |payload| context.typeValue(payload) else null,
+                        };
+                    }
+
+                    enumeration.* = .{ .tagged_union = variants };
+                } else {
+                    const names = try allocator.alloc(zx.ast.Name, items.len);
+
+                    for (0..items.len) |index| names[index] = try materialize(context, zx.ast.Name, items[index].name);
+
+                    enumeration.* = .{ .enumeration = names };
+                }
 
                 break :blk enumeration;
             } else context.typeValue(row.value);

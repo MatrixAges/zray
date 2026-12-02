@@ -1,0 +1,34 @@
+import integers from "std:integer"
+
+import { ExpressionKind } from "../kinds"
+import header from "./header"
+
+import type { Expressions } from "../model"
+import type { Metadata, Result } from "./model"
+
+export type Input = {
+    table: Expressions,
+    metadata: Metadata,
+    variant: u32,
+    payload?: u32
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const result = header({
+        table: in.table,
+        metadata: in.metadata,
+        kind: ExpressionKind.UnionValue,
+        payload: integers.narrow(in.table.union_variants.length)
+    })
+
+    return {
+        table: {
+            ...result.table,
+            union_variants: result.table.union_variants.push(in.variant)[0],
+            union_payloads: result.table.union_payloads.push(in.payload)[0]
+        },
+        id: result.id
+    }
+}

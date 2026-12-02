@@ -1,4 +1,5 @@
 import { Kind, Symbol } from "../../lexer/token_model"
+import typeInitial from "../types/initial"
 import consume from "./consume"
 import fail from "./fail"
 import { Phase } from "./model"
@@ -12,6 +13,56 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
+    if (in.control.phase == Phase.MemberOpen) {
+        if (in.control.token.symbol == Symbol.OpenParen) {
+            const index = in.control.index + 1
+
+            const initial = typeInitial({
+                start: index,
+                depth: in.control.depth
+            })
+
+            return consume({
+                state: {
+                    ...in,
+                    types: {
+                        tree: in.types.tree,
+                        frames: initial.frames,
+                        control: {
+                            ...initial.control,
+                            index
+                        }
+                    }
+                },
+                phase: Phase.MemberPayload
+            })
+        }
+
+        const updated: State = {
+            ...in,
+            member_types: in.member_types.push(null)[0]
+        }
+
+        if (updated.control.token.symbol == Symbol.CloseBrace) {
+            return publish(consume({
+                state: updated,
+                phase: Phase.Start
+            }))
+        }
+
+        if (updated.control.token.symbol != Symbol.Comma) {
+            return fail({
+                state: updated,
+                message: "expected }"
+            })
+        }
+
+        return consume({
+            state: updated,
+            phase: Phase.Member
+        })
+    }
+
     if (in.control.token.symbol == Symbol.CloseBrace) {
         return publish(consume({
             state: in,
@@ -51,14 +102,13 @@ export default function (in: Input): Output {
 
     return consume({
         state: {
-            declarations: in.declarations,
+            ...in,
             members: members,
-            types: in.types,
             control: {
                 ...in.control,
                 count
             }
         },
-        phase: Phase.Separator
+        phase: Phase.MemberOpen
     })
 }

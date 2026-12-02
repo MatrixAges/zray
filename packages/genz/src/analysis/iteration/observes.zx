@@ -45,8 +45,14 @@ export default function (in: Input): Output {
         })
     }
 
-    if (in.table.kinds[in.index] == ExpressionKind.Match) {
-        const subject = in.table.match_subjects[payload]
+    if (
+        in.table.kinds[in.index] == ExpressionKind.Match ||
+            in.table.kinds[in.index] == ExpressionKind.UnionMatch
+    ) {
+        const subject = match in.table.kinds[in.index] {
+            ExpressionKind.Match => in.table.match_subjects[payload],
+            _ => in.table.union_match_subjects[payload]
+        }
 
         if (subject != null) {
             const type_id = in.table.types[integers.widen(subject)]

@@ -313,7 +313,7 @@ pub const IndexedSyntax = struct {
                     binary: struct { operator: zx.syntax.Operator, left: Expression, right: Expression },
                     pipeline: struct { input: Expression, stage: Expression },
                     conditional: struct { condition: Expression, yes: Expression, no: Expression },
-                    match_expr: struct { subject: ?Expression, arms: Sequence(.arms), fallback: Expression },
+                    match_expr: struct { subject: ?Expression, arms: Sequence(.arms), fallback: Expression, has_fallback: bool },
                     object: Sequence(.fields),
                 };
 

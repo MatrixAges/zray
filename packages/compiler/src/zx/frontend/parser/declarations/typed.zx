@@ -2,6 +2,7 @@ import { Kind, Symbol } from "../../lexer/token_model"
 import typeDone from "../types/done"
 import typeStep from "../types/step"
 import begin from "./begin"
+import consume from "./consume"
 import fail from "./fail"
 import { Phase } from "./model"
 import publish from "./publish"
@@ -41,8 +42,7 @@ export default function (in: Input): Output {
     const done = typeDone(types.control.phase)
 
     const state = {
-        declarations: in.declarations,
-        members: in.members,
+        ...in,
         types,
         control: {
             ...in.control,
@@ -53,9 +53,7 @@ export default function (in: Input): Output {
 
     if (failed) {
         return {
-            declarations: state.declarations,
-            members: state.members,
-            types: state.types,
+            ...state,
             control: {
                 ...state.control,
                 phase: Phase.Done,
@@ -66,6 +64,23 @@ export default function (in: Input): Output {
 
     if (!done) {
         return state
+    }
+
+    if (state.control.phase == Phase.MemberPayload) {
+        if (state.control.token.symbol != Symbol.CloseParen) {
+            return fail({
+                state,
+                message: "expected )"
+            })
+        }
+
+        return consume({
+            state: {
+                ...state,
+                member_types: state.member_types.push(state.types.control.result)[0]
+            },
+            phase: Phase.Separator
+        })
     }
 
     if (state.control.token.symbol == Symbol.Semicolon) {

@@ -173,6 +173,14 @@ pub fn finish(self: *Lower, body: anytype, result: node.ExpressionId) Lower.Erro
     return finishStored(self, span, result, null);
 }
 
+pub fn discard(self: *Lower, name: []const u8, result: node.ExpressionId) Lower.Error!node.ExpressionId {
+    var body: std.ArrayList(node.Statement) = .empty;
+
+    try body.append(self.allocator, .{ .discard = try self.builder.identifier(name) });
+
+    return finish(self, &body, result);
+}
+
 pub fn finishGuarded(self: *Lower, body: anytype, condition: node.ExpressionId, value: node.ExpressionId, fallback: node.ExpressionId) Lower.Error!node.ExpressionId {
     const span = try self.builder.finishStatements(body);
 

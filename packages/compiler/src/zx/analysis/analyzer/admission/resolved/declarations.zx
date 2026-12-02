@@ -140,14 +140,23 @@ export default function (in: Input): Output {
                                 value != null => true,
                                 candidate == null => false,
                                 names.item.kind != ImportKind.Enumeration => true,
-                                _ => kind(
-                                    names.input.table
-                                        .kinds[
-                                            integers.widen(
-                                                candidate
-                                            )
-                                        ]
-                                ) == Kind.Enumeration
+                                _ =>
+                                    kind(
+                                        names.input.table
+                                            .kinds[
+                                                integers.widen(
+                                                    candidate
+                                                )
+                                            ]
+                                    ) == Kind.Enumeration ||
+                                    kind(
+                                        names.input.table
+                                            .kinds[
+                                                integers.widen(
+                                                    candidate
+                                                )
+                                            ]
+                                    ) == Kind.TaggedUnion
                             }
                         }
 

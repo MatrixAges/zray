@@ -155,6 +155,68 @@ export default function trace(in: Input): Output {
         })
     }
 
+    if (kind == ExpressionKind.UnionValue) {
+        const value = expressions.union_payloads[payload]
+
+        if (value == null) {
+            return working
+        }
+
+        return trace({
+            source: in.source,
+            working,
+            request: {
+                ...active,
+                node: value,
+                outer: null
+            }
+        })
+    }
+
+    if (kind == ExpressionKind.UnionMatch) {
+        const first = integers.widen(expressions.union_match_first[payload])
+        const count = integers.widen(expressions.union_match_count[payload])
+
+        const arms = loop({
+            working,
+            index: 0
+        }, {
+            while: state => state.index < count,
+            next: state => {
+                const child = state.working.context.body.expressions
+                    .union_match_results[first + state.index]
+
+                state.working = trace({
+                    source: in.source,
+                    working: state.working,
+                    request: {
+                        ...active,
+                        node: child,
+                        outer: null
+                    }
+                })
+                state.index += 1
+            },
+            return: state => state.working
+        })
+
+        const fallback = expressions.union_match_fallbacks[payload]
+
+        if (fallback == null) {
+            return arms
+        }
+
+        return trace({
+            source: in.source,
+            working: arms,
+            request: {
+                ...active,
+                node: fallback,
+                outer: null
+            }
+        })
+    }
+
     const paired = match kind {
         ExpressionKind.Conditional => true,
         ExpressionKind.Binary =>

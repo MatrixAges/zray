@@ -24,14 +24,22 @@ export default function (in: Input): Output {
         }
     })
 
+    const empty_symbol: u32? = null
+
     const frame: Selection = {
         node: in.node,
         subject: null,
+        subject_type: 0,
+        is_union: false,
+        active_floor: in.state.local.active.length,
+        arm_symbol: empty_symbol,
         expected: in.expected,
         arms: ordered.arms.reverse()[0],
         index: 0,
         conditions: [],
         results: [],
+        variants: [],
+        symbols: [],
         mark: mark(in.state.local.refinement.facts),
         branch_mark: mark(in.state.local.refinement.facts)
     }

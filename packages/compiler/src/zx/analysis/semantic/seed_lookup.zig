@@ -38,7 +38,7 @@ fn keyOf(value: Value) ?Key {
     const kind: u8 = @backingInt(std.meta.activeTag(value));
 
     return switch (value) {
-        .enumeration, .native_reference => null,
+        .enumeration, .tagged_union, .native_reference => null,
         .scalar => |scalar| .{ .kind = kind, .first = @backingInt(scalar) },
         .optional, .list => |child| .{ .kind = kind, .first = @backingInt(child) },
         .task => |task| .{ .kind = kind, .first = @backingInt(task.result), .second = @backingInt(task.errors) },
@@ -51,7 +51,7 @@ fn keyOf(value: Value) ?Key {
 fn matches(item: ir.Type, value: Value) bool {
     return switch (value) {
         .scalar => |scalar| item == .scalar and item.scalar == scalar,
-        .enumeration, .native_reference => false,
+        .enumeration, .tagged_union, .native_reference => false,
         .object => |fields| item == .object and equalFields(item.object, fields),
         .optional => |child| item == .optional and item.optional == child,
         .list => |child| item == .list and item.list == child,

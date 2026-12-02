@@ -2,6 +2,7 @@ import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import uniform from "../../../facts/uniform"
+import optionalId from "../../../ir/widen_optional"
 import projection from "../../../layout/projection"
 import { State } from "../../../places/model"
 import { WorkAction } from "../../work/model"
@@ -36,6 +37,45 @@ export default function (in: Input): Output {
         return {
             ...in.machine,
             value: uniform(State.Borrowed)
+        }
+    }
+
+    if (in.kind == ExpressionKind.UnionValue) {
+        const payload_expr = optionalId(
+            in.machine.program.expressions.union_payloads[in.payload]
+        )
+
+        if (payload_expr == null) {
+            return {
+                ...in.machine,
+                value: uniform(State.Copy)
+            }
+        }
+
+        const work = push({
+            work: in.machine.work,
+            frame: {
+                action: WorkAction.UnionResult,
+                subject: in.frame.subject,
+                moving: in.frame.moving,
+                index:
+                    integers.widen(
+                        in.machine.program.expressions.union_variants[in.payload]
+                    )
+            }
+        })
+
+        return {
+            ...in.machine,
+            work: push({
+                work,
+                frame: {
+                    action: WorkAction.Value,
+                    subject: payload_expr,
+                    moving: in.frame.moving,
+                    index: 0
+                }
+            })
         }
     }
 

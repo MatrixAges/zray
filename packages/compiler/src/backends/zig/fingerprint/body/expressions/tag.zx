@@ -36,7 +36,9 @@ import {
     expression_binary,
     expression_conditional,
     expression_match,
-    expression_object
+    expression_object,
+    expression_union_value,
+    expression_union_match
 } from "../const"
 
 export type Input = ExpressionKind
@@ -80,6 +82,8 @@ export default function (in: Input): Output {
         ExpressionKind.Binary => expression_binary,
         ExpressionKind.Conditional => expression_conditional,
         ExpressionKind.Match => expression_match,
+        ExpressionKind.UnionValue => expression_union_value,
+        ExpressionKind.UnionMatch => expression_union_match,
         _ => expression_object
     }
 }

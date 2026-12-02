@@ -1,0 +1,37 @@
+import text from "./text"
+
+import type { NativeVariant, Source } from "./model"
+
+export type Input = {
+    source: Source,
+    enumeration: u64,
+    index: u64
+}
+
+export type Output = NativeVariant
+
+export default function (in: Input): Output {
+    const native = in.source.native
+
+    if (native != null) {
+        return native.nodes[in.enumeration].variants[in.index]
+    }
+
+    const declaration = in.source.indexed.declarations[in.enumeration]
+    const slot = declaration.first + in.index
+    const payload = in.source.indexed.member_types[slot]
+
+    return {
+        name: text({
+            source: in.source.indexed.bytes,
+            span: in.source.indexed.members[slot]
+        }),
+        value: match {
+            payload == null => null,
+            _ => {
+                enumeration: false,
+                index: payload
+            }
+        }
+    }
+}

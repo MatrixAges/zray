@@ -38,6 +38,7 @@ export default function (in: Input): Output {
         paired: false,
         arms_first: 0,
         arms_count: 0,
+        union_arms: false,
         carried_node: null,
         iteration_owner: null,
         read_table: null,
@@ -143,6 +144,12 @@ export default function (in: Input): Output {
                 child_node: expressions.some[payload]
             }
 
+        case ExpressionKind.UnionValue:
+            return {
+                ...current,
+                child_node: expressions.union_payloads[payload]
+            }
+
         case ExpressionKind.Scope:
             return {
                 ...current,
@@ -154,6 +161,7 @@ export default function (in: Input): Output {
                 ExpressionKind.Binary => true,
                 ExpressionKind.Conditional => true,
                 ExpressionKind.Match => true,
+                ExpressionKind.UnionMatch => true,
                 ExpressionKind.Iteration => true,
                 ExpressionKind.Transform => true,
                 _ => false

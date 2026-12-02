@@ -53,6 +53,10 @@ pub const Native = struct {
     pub fn members(_: Self, value: Ref) Sequence(ast.Name) {
         return .{ .items = value.enumeration };
     }
+
+    pub fn variants(_: Self, value: Ref) Sequence(ast.EnumVariant) {
+        return .{ .items = value.tagged_union };
+    }
 };
 
 fn Sequence(comptime Item: type) type {
@@ -114,7 +118,15 @@ pub fn Indexed(comptime Storage: type) type {
         }
         pub fn kind(self: Self, value: Ref) std.meta.Tag(zx.ast.Type) {
             return switch (value) {
-                .enumeration => .enumeration,
+                .enumeration => |index| if (has_declarations and @hasField(@TypeOf(self.storage), "member_types")) blk: {
+                    const decl = self.storage.declarations[index];
+
+                    for (self.storage.member_types[@intCast(decl.first)..][0..@intCast(decl.count)]) |mt| {
+                        if (mt != null) break :blk .tagged_union;
+                    }
+
+                    break :blk .enumeration;
+                } else .enumeration,
                 .node => |index| switch (self.storage.types.nodes[index].kind) {
                     .Named => .named,
                     .Object => .object,
@@ -128,7 +140,6 @@ pub fn Indexed(comptime Storage: type) type {
                 },
             };
         }
-
         pub fn name(self: Self, value: Ref) zx.ast.Name {
             return self.named(self.storage.types.nodes[value.node].name);
         }
@@ -171,6 +182,41 @@ pub fn Indexed(comptime Storage: type) type {
 
             return .{ .view = self, .first = @intCast(declaration.first), .length = @intCast(declaration.count) };
         }
+        pub fn variants(self: Self, value: Ref) Variants {
+            if (comptime !has_declarations) return .{ .view = self, .first = 0, .length = 0 };
+
+            const declaration = self.storage.declarations[value.enumeration];
+
+            return .{ .view = self, .first = @intCast(declaration.first), .length = @intCast(declaration.count) };
+        }
+
+        const Variants = struct {
+            view: Self,
+            first: usize,
+            length: usize,
+            index: usize = 0,
+            pub fn count(self: @This()) usize {
+                return self.length;
+            }
+            pub fn iterator(self: @This()) @This() {
+                return self;
+            }
+            pub fn next(self: *@This()) ?struct { name: zx.ast.Name, payload: ?Ref } {
+                if (comptime !has_declarations) return null;
+                if (self.index == self.length) return null;
+
+                const slot = self.first + self.index;
+                self.index += 1;
+
+                const payload: ?Ref = if (@hasField(@TypeOf(self.view.storage), "member_types"))
+                    (if (self.view.storage.member_types[slot]) |p| .{ .node = @intCast(p) } else null)
+
+                else
+                    null;
+
+                return .{ .name = self.view.named(self.view.storage.members[slot]), .payload = payload };
+            }
+        };
         fn named(self: Self, position: anytype) zx.ast.Name {
             const span = zx.Span{ .start = @intCast(position.start), .end = @intCast(position.end) };
 

@@ -82,6 +82,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(@import("build/rx_task_output.zig").add(b, compiler, cli_dependency, target, optimize));
     test_step.dependOn(@import("build/typed_try.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/scalar_wrapper.zig").add(b, compiler, target, optimize));
+    test_step.dependOn(@import("build/tagged_union.zig").add(b, compiler, target, optimize));
 
     const native_reference_tests = @import("build/native_references.zig").add(b, compiler, target, optimize);
 
