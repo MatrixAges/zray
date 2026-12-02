@@ -1,19 +1,59 @@
-import type { ReadColumn } from "memory"
+import type { ListColumn, ReadColumn } from "memory"
+import type { Selection } from "./operation"
+import type { Input as EntryInput, Output as EntryOutput } from "./publication/entry"
+import type { ObservationBatch } from "./publication/observations/restore"
 import type { Rows } from "./schedule/dispatch/model"
 
 export type Input = {
     batch_ends: ReadColumn,
     length: u64,
     rows: Rows,
-    has_exports: bool,
     retain: bool
 }
 
-export type Cursor = Input.Omit("has_exports") & {
+export type Cursor = Input & {
     position: u64,
     limit: u64,
     end: u64,
     batch: u64,
     prepared_positions: u64[],
     prepared_cursor: u64
+}
+
+export type Prefetch = {
+    cursor: Cursor,
+    count: u64,
+    positions: u64[]
+}
+
+export type Dispatch = {
+    cursor: Cursor,
+    reused: u64
+}
+
+export type Observations = {
+    functions: ListColumn,
+    count: u64
+}
+
+export type Publish = {
+    entry: EntryInput,
+    observations?: Observations
+}
+
+export type Request = {
+    open?: Input,
+    batch?: Cursor,
+    prefetch?: Prefetch,
+    dispatch?: Dispatch,
+    publish?: Publish
+}
+
+export type Outcome = {
+    cursor?: Cursor,
+    end: u64,
+    batch: u64,
+    selection?: Selection,
+    entry?: EntryOutput,
+    observations: ObservationBatch[]
 }

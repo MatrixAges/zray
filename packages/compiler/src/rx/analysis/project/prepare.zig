@@ -322,9 +322,6 @@ pub const CallInputs = struct {
 const ModulePreparation = struct {
     const Self = @This();
     const Error = Loader.Error;
-    const entry = if (generated) @import("generated_rx_prepare_modules") else void;
-    const Slot = if (generated) std.meta.Child(@FieldType(entry.zx_pending, "store_0")) else void;
-
     loader: *Loader,
     store_memory: *std.heap.ArenaAllocator,
     modules: []const rx.ModuleSource,
@@ -332,20 +329,7 @@ const ModulePreparation = struct {
     definitions: []const Store.Definition,
     plans: []Module,
     local_calls: []bool,
-    store_0: if (generated) *Slot else void = undefined,
     pub fn load(self: *Self) Error!void {
-        if (comptime generated) {
-            const initial: std.meta.Child(Slot) = .{ .step = .Begin, .row = 0 };
-            var command: Slot = &initial;
-            self.store_0 = &command;
-
-            return @import("../project.zig").execution.run(entry, self.store_memory.child_allocator, &.{
-                .row = 0,
-                .count = self.modules.len,
-                .has_stores = self.definitions.len != 0,
-            }, self, loadError);
-        }
-
         for (0..self.modules.len) |row| {
             self.beginPreparedModule(row);
 
@@ -355,19 +339,6 @@ const ModulePreparation = struct {
             try self.publishPreparedModule(row);
         }
     }
-    pub fn commit(self: *Self, pending: if (generated) entry.zx_pending else void) Error!void {
-        const command = pending.store_0 orelse return;
-        const row: usize = @intCast(command.row);
-
-        switch (command.step) {
-            .Begin => self.beginPreparedModule(row),
-            .Stores => try self.prepareModuleStores(row),
-            .Flow => try self.prepareModuleFlow(row),
-            .Imports => try self.prepareModuleImports(row),
-            .Publish => try self.publishPreparedModule(row),
-        }
-    }
-
     fn beginPreparedModule(self: *const Self, index: usize) void {
         const loader = self.loader;
 

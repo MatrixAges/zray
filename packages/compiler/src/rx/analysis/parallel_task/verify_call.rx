@@ -1,18 +1,29 @@
 <Module>
-    <Type from="effect" as="Task" />
+    <Type from="model" as="Task" />
 
     <Args in={Task.CallScan} out={Task.CallScan} />
 
-    <Store from="compilation" as="task" />
+    <Call fn="read_purity" in={$in} />
 
-    <Call fn="check_call" in={$in} setter={[$store.task.effect]} />
+    <If on={$ctx.read_purity != null}>
+        <Call
+            module="../../../zx/ir/canonical/program_pure_check"
+            in={$ctx.read_purity}
+        />
 
-    <Call module="check_purity" />
+        <Return
+            value={{
+                ...$in,
+                row: $in.row + 1,
+                pure: $ctx.program_pure_check
+            }}
+        />
+    </If>
 
     <Return
         value={{
             ...$in,
-            row: $in.row + 1
+            pure: false
         }}
     />
 </Module>

@@ -1,16 +1,62 @@
 <Module>
     <Type from="model" as="Imports" />
 
-    <Args in={Imports.Input} out={Imports.Result} />
+    <Args in={Imports.Input} out={Imports.Outcome} />
 
-    <Loop on={$in.row < $in.count}>
-        <Call module="step" in={$in} />
-    </Loop>
+    <Call module="../../../../../zx/modules/binding/bind" in={$in.symbols} />
+
+    <If on={$ctx.bind.message != ""}>
+        <Return
+            value={{
+                functions: $in.functions,
+                published: $in.published,
+                message: $ctx.bind.message
+            }}
+        />
+    </If>
+
+    <If on={$ctx.bind.function_names.length != 0}>
+        <If on={$in.rows.exported}>
+            <Call
+                fn="publish"
+                in={[
+                    $ctx.bind,
+                    $in.rows,
+                    $in.published
+                ]}
+            />
+
+            <Return
+                value={{
+                    functions: $in.functions,
+                    published: $ctx.publish
+                }}
+            />
+
+            <Else>
+                <Call
+                    fn="publish"
+                    in={[
+                        $ctx.bind,
+                        $in.rows,
+                        $in.functions
+                    ]}
+                />
+
+                <Return
+                    value={{
+                        functions: $ctx.publish,
+                        published: $in.published
+                    }}
+                />
+            </Else>
+        </If>
+    </If>
 
     <Return
         value={{
-            functions: $ctx.step.functions,
-            published: $ctx.step.published
+            functions: $in.functions,
+            published: $in.published
         }}
     />
 </Module>

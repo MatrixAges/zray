@@ -10,9 +10,9 @@ const enabled = @import("rx_options").generated_graph and frontend.project.Parse
 const Parse = frontend.project.ParseCache.ModuleResult;
 const rule = if (enabled) @import("generated_rx_mixed_import_bindings") else void;
 const Input = if (enabled) std.meta.Child(rule.Input) else void;
-const StoreState = if (enabled) std.meta.Child(@FieldType(rule.zx_pending, "store_0")) else void;
-const Rows = if (enabled) std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(StoreState), "rows"))) else void;
+const Rows = if (enabled) std.meta.Child(@FieldType(Input, "rows")) else void;
 const PublishedMembers = if (enabled) std.meta.Child(@FieldType(Rows, "members")) else void;
+const FunctionRow = if (enabled) std.meta.Elem(@FieldType(Input, "functions")) else void;
 
 pub const Result = struct { functions: []const Binding, published: []const Binding };
 
@@ -111,57 +111,42 @@ const Bindings = struct {
     }
 };
 
-const StoreHost = if (enabled) struct {
-    bindings: *Bindings,
-    store_0: *StoreState,
-    snapshot: *std.meta.Child(StoreState),
-    pub fn commit(self: *StoreHost, pending: anytype) State.Error!void {
-        const effect = pending.store_0 orelse return;
-        const bindings = self.bindings;
-
-        if (effect.message) |message| return bindings.reject(@intCast(effect.row), message);
-
-        const index: usize = @intCast(effect.row);
-
-        const rows = switch (bindings.parsed.*) {
-            .native => |parsed| try bindings.open(nativeHeader(parsed), index),
-            .indexed => |*indexed| try bindings.open(indexed.header(), index),
-        };
-
-        self.snapshot.* = effect.*;
-        self.snapshot.rows = rows;
-        self.store_0.* = self.snapshot;
-    }
-} else void;
-
 fn collectSource(bindings: *Bindings, allocator: std.mem.Allocator, signature: *const Signature) State.Error!Result {
     var scratch = std.heap.ArenaAllocator.init(bindings.state.scratch.child_allocator);
 
     defer scratch.deinit();
 
     const symbols: *const @TypeOf(bindings.request.input) = &bindings.request.input;
+    var functions: []const FunctionRow = &.{};
+    var published: []const FunctionRow = &.{};
 
-    const input: Input = .{
-        .count = bindings.edges.len,
-        .row = 0,
-        .functions = &.{},
-        .published = &.{},
-        .symbols = &.{zx.columns.pointer(std.meta.Elem(@FieldType(Input, "symbols")), symbols)},
-    };
+    for (0..bindings.edges.len) |row| {
+        const rows = switch (bindings.parsed.*) {
+            .native => |parsed| try bindings.open(nativeHeader(parsed), row),
+            .indexed => |*indexed| try bindings.open(indexed.header(), row),
+        } orelse continue;
 
-    var snapshot: std.meta.Child(StoreState) = .{ .row = 0, .message = null, .rows = null };
-    var store: StoreState = &snapshot;
-    var host: StoreHost = .{ .bindings = bindings, .store_0 = &store, .snapshot = &snapshot };
+        const input: Input = .{
+            .functions = functions,
+            .published = published,
+            .rows = rows,
+            .symbols = zx.columns.pointer(@FieldType(Input, "symbols"), symbols),
+        };
 
-    const result = rule.executeIn(scratch.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
-        error.InvalidSourceGraph => return error.InvalidSourceGraph,
-        else => unreachable,
-    };
+        const outcome = rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        if (outcome.message) |message| return bindings.reject(row, message);
+
+        functions = outcome.functions;
+        published = outcome.published;
+    }
 
     return .{
-        .functions = try retain(allocator, signature.function_imports, result.functions),
-        .published = try retain(allocator, signature.reexport_functions, result.published),
+        .functions = try retain(allocator, signature.function_imports, functions),
+        .published = try retain(allocator, signature.reexport_functions, published),
     };
 }
 

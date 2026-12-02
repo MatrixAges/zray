@@ -1,107 +1,115 @@
 <Module>
     <Type from="model" as="Walk" />
     <Type from="../unification/application/model" as="Application" />
-    <Type from="../unification/model" as="Admission" />
 
-    <Args in={Walk.Cursor} out={Walk.Cursor} />
+    <Args in={Walk.Cursor} out={Walk.Outcome} />
+
+    <If on={$in.frames.length == 0}>
+        <Return
+            value={{
+                action: Walk.MergeAction.Done,
+                position: 0,
+                length: 0,
+                additions: []
+            }}
+        />
+    </If>
 
     <Call fn="scan" in={$in} />
 
     <If on={$ctx.scan.step == Application.Step.Publish}>
-        <Call
-            module="publish"
-            in={{
-                row: $in.frames[$in.frames.length - 1],
-                view: $in.view
-            }}
-        />
+        <If
+            on={$in.frames[$in.frames.length - 1].snapshot.action ==
+                Application.Action.Object &&
+                $in.frames[$in.frames.length - 1].alignment != null}
+        >
+            <Return
+                value={{
+                    action: Walk.MergeAction.DescribeFields,
+                    cursor: $in,
+                    frame: $in.frames[$in.frames.length - 1].snapshot,
+                    position: 0,
+                    length: 0,
+                    additions: []
+                }}
+            />
+        </If>
+
+        <If
+            on={$in.frames[$in.frames.length - 1].snapshot.action !=
+                Application.Action.Object}
+        >
+            <Call
+                module="commit"
+                in={{
+                    frame: $in.frames[$in.frames.length - 1].snapshot,
+                    view: $in.view,
+                    members: $in.frames[$in.frames.length - 1].snapshot.members
+                }}
+            />
+
+            <Call fn="pop_cursor" in={$in} />
+
+            <Return
+                value={{
+                    action: Walk.MergeAction.Publish,
+                    cursor: $ctx.pop_cursor,
+                    position: 0,
+                    publish: $ctx.commit,
+                    length: 0,
+                    additions: []
+                }}
+            />
+        </If>
 
         <Call fn="pop_cursor" in={$in} />
 
-        <Return value={$ctx.pop_cursor} />
+        <Return
+            value={{
+                action: Walk.MergeAction.Step,
+                cursor: $ctx.pop_cursor,
+                position: 0,
+                length: 0,
+                additions: []
+            }}
+        />
     </If>
 
     <Call fn="reject_child" in={$ctx.scan.step} />
 
     <If on={$ctx.reject_child != null}>
-        <Call
-            fn="fail_cursor"
-            in={[
-                $in,
-                $ctx.reject_child
-            ]}
+        <Return
+            value={{
+                action: Walk.MergeAction.Reject,
+                position: 0,
+                length: 0,
+                additions: [],
+                diagnostic: $ctx.reject_child
+            }}
         />
+    </If>
 
-        <Return value={$ctx.fail_cursor} />
+    <If on={$ctx.scan.step == Application.Step.MergeKnown}>
+        <Return
+            value={{
+                action: Walk.MergeAction.Intern,
+                cursor: $in,
+                position: 0,
+                scan: $ctx.scan,
+                length: 0,
+                additions: []
+            }}
+        />
     </If>
 
     <Call
         module="child"
-        in={[
-            $in,
-            $ctx.scan
-        ]}
+        in={{
+            cursor: $in,
+            scan: $ctx.scan,
+            right: $ctx.scan.right
+        }}
     />
 
-    <If on={$ctx.child.route == Admission.Route.Same}>
-        <Call
-            fn="update_cursor"
-            in={[
-                $in,
-                $ctx.scan.position,
-                null
-            ]}
-        />
-
-        <Return value={$ctx.update_cursor} />
-    </If>
-
-    <Call fn="diagnose" in={$ctx.child.route} />
-
-    <If on={$ctx.diagnose != null}>
-        <Call
-            fn="fail_cursor"
-            in={[
-                $in,
-                $ctx.diagnose
-            ]}
-        />
-
-        <Return value={$ctx.fail_cursor} />
-    </If>
-
-    <If on={$ctx.child.action == Application.Action.Adopt}>
-        <Call
-            module="commit"
-            in={{
-                frame: $ctx.child,
-                view: $in.view,
-                members: $ctx.child.members
-            }}
-        />
-
-        <Call
-            fn="update_cursor"
-            in={[
-                $in,
-                $ctx.scan.position,
-                null
-            ]}
-        />
-
-        <Return value={$ctx.update_cursor} />
-    </If>
-
-    <Call module="push" in={$ctx.child} />
-
-    <Call
-        fn="update_cursor"
-        in={[
-            $in,
-            $ctx.scan.position,
-            $ctx.push
-        ]}
-    />
-
-    <Return value={$ctx.update_cursor} />
+    <Return value={$ctx.child} />
 </Module>

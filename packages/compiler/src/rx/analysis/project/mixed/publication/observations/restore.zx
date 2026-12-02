@@ -1,25 +1,44 @@
 import capture from "./capture"
 
-import type { Input as Capture } from "./capture"
+import type { ListColumn } from "memory"
 
-export type Input = Capture.Omit("shared_functions")
-
-export type Output = {
-    cursor: Input,
+export type ObservationBatch = {
+    first: u64,
+    end: u64,
     shared: bool
 }
 
-export default function (in: Input): Output {
-    const range = capture({
-        ...in,
-        shared_functions: 0
-    })
+export type Input = {
+    functions: ListColumn,
+    count: u64
+}
 
-    return {
-        cursor: {
-            ...in,
-            first: range.end
+export type Output = ObservationBatch[]
+
+export default function (in: Input): Output {
+    const batches: ObservationBatch[] = []
+
+    return loop({
+        first: 0,
+        batches
+    }, {
+        while: state => state.first < in.count,
+        next: state => {
+            const range = capture({
+                functions: in.functions,
+                count: in.count,
+                first: state.first,
+                shared_functions: 0
+            })
+
+            state.batches = state.batches.push({
+                first: state.first,
+                end: range.end,
+                shared: range.shared
+            })[0]
+
+            state.first = range.end
         },
-        shared: range.shared
-    }
+        return: state => state.batches
+    })
 }

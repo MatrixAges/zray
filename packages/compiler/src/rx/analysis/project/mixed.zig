@@ -70,111 +70,176 @@ const Transaction = struct {
     fn execute(self: *Transaction) Error!void {
         if (comptime generated) {
             const entry = @import("generated_rx_execute_mixed");
+            const Request = std.meta.Child(entry.Input);
+            const Cursor = std.meta.Child(@typeInfo(@FieldType(Request, "batch")).optional.child);
+            const Publish = std.meta.Child(@typeInfo(@FieldType(Request, "publish")).optional.child);
+            const Observations = std.meta.Child(@typeInfo(@FieldType(Publish, "observations")).optional.child);
             const memory = @import("zx").memory;
+            const state = self.state;
             const graph = &self.derived.dependencies;
             const batch_ends = memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(History.Word, std.mem.sliceAsBytes(graph.batch_ends)));
             const order = memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(History.Word, std.mem.sliceAsBytes(graph.order)));
+            var scratch = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
 
-            const input: std.meta.Child(entry.Input) = .{
-                .batch_ends = @ptrCast(&batch_ends),
-                .length = graph.order.len,
-                .rows = &.{
-                    .order = @ptrCast(&order),
-                    .sources = &.{ .zx_count = graph.sources.zx_count, .rx_end = graph.sources.rx_end },
-                    .signatures = self.state.signature_indices,
+            defer scratch.deinit();
+
+            const temp = scratch.allocator();
+
+            var cursor: *const Cursor = (runMixed(entry, temp, &.{
+                .open = &.{
+                    .batch_ends = @ptrCast(&batch_ends),
+                    .length = graph.order.len,
+                    .rows = &.{
+                        .order = @ptrCast(&order),
+                        .sources = &.{ .zx_count = graph.sources.zx_count, .rx_end = graph.sources.rx_end },
+                        .signatures = state.signature_indices,
+                    },
+                    .retain = self.keep_skipped,
                 },
-                .has_exports = self.exports.len != 0,
-                .retain = self.keep_skipped,
-            };
+                .batch = null,
+                .prefetch = null,
+                .dispatch = null,
+                .publish = null,
+            }) catch |err| return mixedError(err)).cursor.?;
 
-            const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
+            while (cursor.position < graph.order.len) {
+                if (cursor.position == cursor.limit) {
+                    const batch = runMixed(entry, temp, &.{
+                        .open = null,
+                        .batch = cursor,
+                        .prefetch = null,
+                        .dispatch = null,
+                        .publish = null,
+                    }) catch |err| return mixedError(err);
 
-            var snapshot = @import("../project.zig").execution.snapshot(std.meta.Child(Store), .{
-                .step = @as(@FieldType(std.meta.Child(Store), "step"), .SelectOwner),
-                .positions = @as([]const u64, &.{}),
-                .count = 0,
-                .accepted = false,
-                .entry_present = false,
-                .entry_natives = @as([]const ?u32, &.{}),
-                .entry_rx = false,
-                .entry_members = false,
-            });
+                    const count = try self.prefetch(.{ .first = @intCast(cursor.position), .end = @intCast(batch.end) });
 
-            var store: Store = &snapshot;
-
-            const Host = struct {
-                transaction: *Transaction,
-                snapshot: *std.meta.Child(Store),
-                store_0: *Store,
-                observation_functions: @import("zx").memory.ListColumn = undefined,
-                pub fn commit(host: *@This(), pending: anytype) Error!void {
-                    const effect = pending.store_0 orelse return;
-                    const current = host.transaction;
-                    const state = current.state;
-
-                    switch (effect.step) {
-                        .Prefetch => {
-                            host.snapshot.count = try current.prefetch(.{ .first = @intCast(effect.first.?), .end = @intCast(effect.end.?) });
-                            host.snapshot.positions = current.ahead.items.items(.position);
-                        },
-                        .RestorePrefix => host.snapshot.count = try current.reuse.reuse(state, @intCast(effect.first.?), @intCast(effect.end.?)),
-                        .SelectOwner => state.owner = @intCast(effect.row.?),
-                        .Reject => return current.reject(@intCast(effect.selection.?.index)),
-                        .PreparedZX => host.snapshot.prepared = current.ahead.zxRow(if (effect.row) |row| @intCast(row) else null),
-                        .AcceptZX => host.snapshot.accepted = current.ahead.acceptsZX(state, @intCast(effect.row.?)),
-                        .RetireZX => current.ahead.retireZX(@intCast(effect.row.?)),
-                        .LinkZX => try current.ahead.linkZX(state, @intCast(effect.row.?), @intCast(effect.selection.?.index)),
-                        .AnalyzeZX => try current.analyzeAtTurn(@intCast(effect.selection.?.index)),
-                        .AcceptedRX => host.snapshot.prepared = current.ahead.acceptedRX(state, if (effect.row) |row| @intCast(row) else null),
-                        .LinkRX => if (try current.ahead.linkRX(state, @intCast(effect.row.?))) |metadata| {
-                            current.entry = metadata;
-                        },
-                        .LowerRX => try current.lowerAtTurn(@intCast(effect.selection.?.index)),
-                        .Record => {
-                            const selected = effect.selection.?;
-
-                            try current.reuse.analyzed(state, @intCast(selected.index), @intCast(selected.position));
-                        },
-                        .ReadEntry => {
-                            const publication = state.openEntry(current.output);
-                            const id = if (publication.loaded != null) state.finished.function(state.owner) else null;
-                            host.snapshot.entry_present = publication.loaded != null;
-                            host.snapshot.entry_function = if (id) |function| @backingInt(function) else null;
-                            host.snapshot.entry_natives = publication.table.native_modules;
-                            host.snapshot.entry_rx = state.graph.sources.at(state.owner) == .rx;
-                            host.snapshot.entry_members = if (publication.loaded) |loaded| loaded.members.len != 0 else false;
-                        },
-                        .RejectEntry => return state.openEntry(current.output).reject(effect.message.?),
-                        .PublishType => state.openEntry(current.output).installType(@intCast(effect.visible.?)),
-                        .PublishFunction => {
-                            const entry_id = if (effect.entry) |id| @as(?@import("zx").ir.FunctionId, @fromBackingInt(id)) else null;
-
-                            try state.openEntry(current.output).installFunction(@fromBackingInt(effect.function.?), @intCast(effect.visible.?), entry_id);
-                        },
-                        .ReadObservations => {
-                            host.snapshot.observed_functions = null;
-                            host.snapshot.count = 0;
-
-                            if (current.entry) |observed| {
-                                host.observation_functions = Metadata.functionRows(observed.calls);
-                                host.snapshot.observed_functions = @ptrCast(&host.observation_functions);
-                                host.snapshot.count = observed.calls.len;
-                            }
-                        },
-                        .RestoreObservations => try current.restoreObservations(@intCast(effect.first.?), @intCast(effect.end.?), effect.shared),
-                        .Observations => current.publishObservations(),
-                        .Exports => try current.publishExports(),
-                        .Retain => current.reuse.finish(state, current.selected, current.sources),
-                    }
+                    cursor = (runMixed(entry, temp, &.{
+                        .open = null,
+                        .batch = null,
+                        .prefetch = &.{ .cursor = cursor, .count = count, .positions = self.ahead.items.items(.position) },
+                        .dispatch = null,
+                        .publish = null,
+                    }) catch |err| return mixedError(err)).cursor.?;
                 }
-            };
 
-            var host: Host = .{ .transaction = self, .snapshot = &snapshot, .store_0 = &store };
+                const reused = try self.reuse.reuse(state, @intCast(cursor.position), @intCast(cursor.limit));
 
-            return Body.run(entry, self.state.scratch.child_allocator, &input, &host);
+                const step = runMixed(entry, temp, &.{
+                    .open = null,
+                    .batch = null,
+                    .prefetch = null,
+                    .dispatch = &.{ .cursor = cursor, .reused = reused },
+                    .publish = null,
+                }) catch |err| return mixedError(err);
+
+                if (step.selection) |selection| {
+                    const index: usize = @intCast(selection.index);
+                    const prepared_row: ?usize = if (selection.prepared_row) |row| @intCast(row) else null;
+
+                    state.owner = index;
+
+                    switch (selection.action) {
+                        .Skip => {},
+                        .MissingSignature => return self.reject(index),
+                        .AnalyzeZX => try self.analyzeMixedZX(index, prepared_row),
+                        .LowerRX => try self.lowerMixedRX(index, prepared_row),
+                    }
+
+                    if (self.keep_skipped) try self.reuse.analyzed(state, index, @intCast(selection.position));
+                }
+
+                cursor = step.cursor.?;
+            }
+
+            const publication = state.openEntry(self.output);
+            const id = if (publication.loaded != null) state.finished.function(state.owner) else null;
+            var observation_functions: memory.ListColumn = undefined;
+            var observations_input: Observations = undefined;
+
+            if (self.entry) |observed| {
+                observation_functions = Metadata.functionRows(observed.calls);
+
+                observations_input = .{
+                    .functions = @ptrCast(&observation_functions),
+                    .count = observed.calls.len,
+                };
+            }
+
+            const published = runMixed(entry, temp, &.{
+                .open = null,
+                .batch = null,
+                .prefetch = null,
+                .dispatch = null,
+                .publish = &.{
+                    .entry = &.{
+                        .present = publication.loaded != null,
+                        .function = if (id) |function| @backingInt(function) else null,
+                        .natives = publication.table.native_modules,
+                        .rx = state.graph.sources.at(state.owner) == .rx,
+                        .has_exports = self.exports.len != 0,
+                        .has_members = if (publication.loaded) |loaded| loaded.members.len != 0 else false,
+                    },
+                    .observations = if (self.entry != null) &observations_input else null,
+                },
+            }) catch |err| return mixedError(err);
+
+            const entry_outcome = published.entry.?;
+
+            if (entry_outcome.message) |message| {
+                return state.openEntry(self.output).reject(message);
+            } else if (entry_outcome.function) |function| {
+                const entry_id = if (entry_outcome.entry) |entry_fn| @as(?@import("zx").ir.FunctionId, @fromBackingInt(entry_fn)) else null;
+
+                try state.openEntry(self.output).installFunction(@fromBackingInt(function), @intCast(entry_outcome.visible), entry_id);
+            } else {
+                state.openEntry(self.output).installType(@intCast(entry_outcome.visible));
+            }
+
+            for (published.observations) |obs| {
+                try self.restoreObservations(@intCast(obs.first), @intCast(obs.end), obs.shared);
+            }
+
+            self.publishObservations();
+
+            if (self.exports.len != 0) try self.publishExports();
+            if (self.keep_skipped) self.reuse.finish(state, self.selected, self.sources);
+
+            return;
         }
 
         return self.executeSeed();
+    }
+    fn runMixed(comptime entry: type, allocator: std.mem.Allocator, input: *const std.meta.Child(entry.Input)) anyerror!@typeInfo(@TypeOf(entry.executeIn(allocator, input))).error_union.payload {
+        return entry.executeIn(allocator, input);
+    }
+    fn mixedError(err: anyerror) Error {
+        return switch (err) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            else => unreachable,
+        };
+    }
+    fn analyzeMixedZX(self: *Transaction, index: usize, prepared_row: ?usize) Error!void {
+        if (self.ahead.zxRow(prepared_row)) |row| {
+            if (self.ahead.acceptsZX(self.state, row)) {
+                return self.ahead.linkZX(self.state, row, index);
+            }
+
+            self.ahead.retireZX(row);
+        }
+
+        try self.analyzeAtTurn(index);
+    }
+    fn lowerMixedRX(self: *Transaction, index: usize, prepared_row: ?usize) Error!void {
+        if (self.ahead.acceptedRX(self.state, prepared_row)) |row| {
+            if (try self.ahead.linkRX(self.state, row)) |metadata| {
+                self.entry = metadata;
+            }
+
+            return;
+        }
+
+        try self.lowerAtTurn(index);
     }
     fn executeSeed(self: *Transaction) Error!void {
         const state = self.state;
@@ -345,34 +410,6 @@ pub const Body = struct {
     const zx = @import("zx");
     const Finished = @import("mixed/state.zig").Finished;
     pub const Action = enum { Skip, MissingSignature, AnalyzeZX, LowerRX };
-
-    pub fn run(comptime rule: type, backing: std.mem.Allocator, input: *const std.meta.Child(rule.Input), host: anytype) State.Error!void {
-        var scratch = std.heap.ArenaAllocator.init(backing);
-
-        defer scratch.deinit();
-
-        return rule.executeIn(scratch.allocator(), input, host) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-            error.InvalidSourceGraph => error.InvalidSourceGraph,
-            else => unreachable,
-        };
-    }
-
-    pub fn effect(comptime rule: type) type {
-        return std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-    }
-
-    pub fn snapshot(comptime Store: type) std.meta.Child(Store) {
-        return .{
-            .step = .OpenZX,
-            .checked = null,
-            .entry = null,
-            .message = null,
-            .ready = false,
-            .declared = false,
-            .slots = 0,
-        };
-    }
 
     pub fn admitSeed(state: *const State, index: usize) Action {
         return switch (state.graph.sources.at(index)) {

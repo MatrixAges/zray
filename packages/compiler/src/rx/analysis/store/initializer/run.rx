@@ -1,98 +1,57 @@
 <Module>
     <Type from="workflow" as="Initializer" />
-    <Type from="effect" as="Effect" />
 
-    <Args in={Initializer.Request} out={void} />
+    <Args in={Initializer.Request} out={Initializer.Outcome} />
 
-    <Store from="initializer" as="initializer" />
-
-    <Call
-        module="fields/plan"
-        in={{
-            layout: $in.layout,
-            first: $in.first
-        }}
-    />
-
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.Prepare,
-            index: $ctx.plan.count
-        }}
-        setter={[$store.initializer.effect]}
-    />
-
-    <Call
-        fn="fields/open_scan"
-        in={[
-            $in,
-            $ctx.plan
-        ]}
-    />
-
-    <Loop on={$in.valid && ($in.row < $in.end || $in.next != null)}>
-        <Call module="fields/step" />
-    </Loop>
-
-    <If on={$ctx.step.valid}>
+    <If on={$in.collect != null}>
         <Call
-            fn="stage"
+            module="fields/plan"
             in={{
-                step: Effect.Step.Resolve
+                layout: $in.collect.layout,
+                first: $in.collect.first
             }}
-            setter={[$store.initializer.effect]}
         />
 
-        <If on={$ctx.step.invalid_link}>
-            <Call
-                fn="stage"
-                in={{
-                    step: Effect.Step.InvalidLink
-                }}
-                setter={[$store.initializer.effect]}
-            />
-        </If>
+        <Call
+            fn="fields/collect"
+            in={[
+                $in.collect.layout,
+                $in.collect.fields,
+                $ctx.plan
+            ]}
+        />
 
-        <Call fn="read_names" in={$store.initializer.effect} />
+        <Return
+            value={{
+                fields: $ctx.collect
+            }}
+        />
+    </If>
 
+    <If on={$in.resolve != null}>
         <Call
             fn="../layout/field_positions"
-            in={$ctx.read_names.omit(["target"])}
+            in={$in.resolve.pick([
+                "source",
+                "canonical"
+            ])}
         />
 
         <Call
             fn="object_rows"
             in={[
-                $ctx.read_names.target,
+                $in.resolve.target,
                 $ctx.field_positions,
-                $ctx.step.evaluation
+                $in.resolve.evaluation
             ]}
         />
 
-        <Call
-            fn="stage"
-            in={{
-                step: Effect.Step.Finish,
-                object_rows: $ctx.object_rows
+        <Return
+            value={{
+                rows: $ctx.object_rows
             }}
-            setter={[$store.initializer.effect]}
-        />
-
-        <Call
-            fn="stage"
-            in={{
-                step: Effect.Step.AnalyzeOwnership
-            }}
-            setter={[$store.initializer.effect]}
-        />
-
-        <Call
-            fn="stage"
-            in={{
-                step: Effect.Step.Verify
-            }}
-            setter={[$store.initializer.effect]}
         />
     </If>
+
+    <Return value={{}} />
 </Module>

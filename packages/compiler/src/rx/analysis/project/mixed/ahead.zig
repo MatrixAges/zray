@@ -187,88 +187,119 @@ const Preparation = struct {
 fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.mem.Allocator.Error!usize {
     const collect_plan = @import("generated_rx_mixed_collect");
     const Input = std.meta.Child(collect_plan.Input);
+    const Selection = std.meta.Child(@FieldType(Input, "selection"));
     const state = frame.state;
     const graph = &state.graph;
     const order = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(History.Word, std.mem.sliceAsBytes(graph.order)));
     const previous = if (reuse.aligned) reuse.prefix else null;
-    const Store = std.meta.Child(@FieldType(collect_plan.zx_pending, "store_0"));
-    var snapshot: std.meta.Child(Store) = .{ .action = .ClearResults, .row = 0, .count = 0, .ready = false };
-    var store: Store = &snapshot;
 
-    const Host = struct {
-        frame: *Preparation,
-        snapshot: *std.meta.Child(Store),
-        store_0: *Store,
-        pub fn commit(host: *@This(), pending: anytype) std.mem.Allocator.Error!void {
-            const request = pending.store_0 orelse return;
-            const work = host.frame;
-            const row: usize = @intCast(request.row);
+    if (frame.ahead.items.len != 0) {
+        const rows = frame.ahead.items.len;
 
-            switch (request.action) {
-                .ClearResults => work.ahead.clearResults(),
-                .ResetWorker => _ = work.ahead.arenas[row].reset(.{ .retain_with_limit = 1 << 20 }),
-                .ResetBindings => work.ahead.resetBindings(),
-                .Reserve => {
-                    try work.ahead.initArenas(work.state.allocator);
+        frame.ahead.clearResults();
 
-                    host.snapshot.count = work.ahead.arenas.len;
-                },
-                .Open => work.open(row),
-                .PrepareZX => {
-                    host.snapshot.ready = false;
-
-                    const prepared = work.prepareZX(row) catch |err| switch (err) {
-                        error.OutOfMemory => return error.OutOfMemory,
-                        error.InvalidSourceGraph => return,
-                    };
-
-                    work.candidate = .{ .zx = .{ .prepared = prepared } };
-                    host.snapshot.ready = true;
-                },
-                .PrepareRX => {
-                    host.snapshot.ready = false;
-
-                    const prepared = work.prepareRX(row) catch |err| switch (err) {
-                        error.OutOfMemory => return error.OutOfMemory,
-                        error.InvalidSourceGraph => return,
-                    };
-
-                    work.candidate = .{ .rx = .{ .prepared = prepared } };
-                    host.snapshot.ready = true;
-                },
-                .Record => try work.append(request.row, &work.candidate),
-                .RestoreDiagnostic => work.restore(),
-                .Execute => work.ahead.execute(work.state, row),
-            }
+        for (0..@min(rows, frame.ahead.arenas.len)) |row| {
+            _ = frame.ahead.arenas[row].reset(.{ .retain_with_limit = 1 << 20 });
         }
-    };
+    }
 
-    var host: Host = .{ .frame = frame, .snapshot = &snapshot, .store_0 = &store };
+    frame.ahead.resetBindings();
 
-    const input: Input = .{
-        .selection = &.{
-            .order = @ptrCast(&order),
-            .start = window.first,
-            .end = window.end,
-            .entry = graph.entry,
-            .signatures = state.signature_indices,
-            .local_calls = frame.derived.loaded.local_calls,
-            .compiled_dependencies = graph.modules.items(.compiled_dependency),
-            .history = if (previous) |prefix| &prefix.history else null,
-        },
-        .prior = &.{ .rows = frame.ahead.items.len, .workers = frame.ahead.arenas.len },
+    const selection: Selection = .{
+        .order = @ptrCast(&order),
+        .start = window.first,
+        .end = window.end,
+        .entry = graph.entry,
+        .signatures = state.signature_indices,
+        .local_calls = frame.derived.loaded.local_calls,
+        .compiled_dependencies = graph.modules.items(.compiled_dependency),
+        .history = if (previous) |prefix| &prefix.history else null,
     };
 
     var scratch = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
 
     defer scratch.deinit();
 
-    const consumed = collect_plan.executeIn(scratch.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+    var step = runCollect(collect_plan, scratch.allocator(), &.{
+        .selection = &selection,
+        .workers = frame.ahead.arenas.len,
+        .cursor = null,
+        .ready = null,
+    }) catch |err| return collectError(err);
+
+    if (step.reserve) {
+        try frame.ahead.initArenas(state.allocator);
+
+        step = runCollect(collect_plan, scratch.allocator(), &.{
+            .selection = &selection,
+            .workers = frame.ahead.arenas.len,
+            .cursor = null,
+            .ready = null,
+        }) catch |err| return collectError(err);
+    }
+
+    while (!step.done) {
+        const candidate = step.candidate.?;
+        const row: usize = @intCast(candidate.index);
+
+        frame.open(row);
+
+        const ready = if (candidate.zx) ready_zx: {
+            if (frame.prepareZX(row)) |prepared| {
+                frame.candidate = .{ .zx = .{ .prepared = prepared } };
+
+                break :ready_zx true;
+            } else |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.InvalidSourceGraph => {
+                    frame.restore();
+
+                    break :ready_zx false;
+                },
+            }
+        } else ready_rx: {
+            if (frame.prepareRX(row)) |prepared| {
+                frame.candidate = .{ .rx = .{ .prepared = prepared } };
+
+                break :ready_rx true;
+            } else |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.InvalidSourceGraph => {
+                    frame.restore();
+
+                    break :ready_rx false;
+                },
+            }
+        };
+
+        if (ready) try frame.append(candidate.position, &frame.candidate);
+
+        step = runCollect(collect_plan, scratch.allocator(), &.{
+            .selection = &selection,
+            .workers = frame.ahead.arenas.len,
+            .cursor = step.cursor,
+            .ready = ready,
+        }) catch |err| return collectError(err);
+    }
+
+    if (step.participants != 0) {
+        frame.ahead.execute(state, @intCast(step.participants));
+    } else if (step.recorded != 0) {
+        frame.ahead.clearResults();
+    }
+
+    return @intCast(step.consumed);
+}
+
+fn runCollect(comptime collect_plan: type, allocator: std.mem.Allocator, input: *const std.meta.Child(collect_plan.Input)) anyerror!@typeInfo(@TypeOf(collect_plan.executeIn(allocator, input))).error_union.payload {
+    return collect_plan.executeIn(allocator, input);
+}
+
+fn collectError(err: anyerror) std.mem.Allocator.Error {
+    return switch (err) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
         else => unreachable,
     };
-
-    return @intCast(consumed);
 }
 
 pub fn zxRow(self: *const Self, selected: ?usize) ?usize {

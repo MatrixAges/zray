@@ -174,7 +174,6 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
                 addSubtree(run, tracked[0], "rx/analysis/project/prepare/invocation");
                 addSubtree(run, tracked[0], "rx/analysis/call");
                 addSubtree(run, tracked[0], "rx/analysis/program/linking");
-                addSubtree(run, tracked[0], "rx/analysis/project/prepare/modules");
                 addSubtree(run, tracked[0], "rx/analysis/project/prepare/selection");
                 addSubtree(run, tracked[0], "rx/schema/tree");
                 addSubtree(run, tracked[0], "rx/syntax/document");

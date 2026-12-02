@@ -501,111 +501,138 @@ pub const ParallelTask = struct {
         if (comptime generated) {
             const entry = @import("generated_rx_compile_parallel_task");
             const Input = std.meta.Child(entry.Input);
-            const Tables = std.meta.Child(@FieldType(Input, "tables"));
+            const Prepare = std.meta.Child(@typeInfo(@FieldType(Input, "prepare")).optional.child);
+            const Tables = std.meta.Child(@FieldType(Prepare, "tables"));
             const Table = std.meta.Child(@FieldType(Tables, "base"));
-            const base = ir.TypeTable.borrow(Table, parent.types);
-            const delta = ir.TypeTable.borrow(Table, .{});
-            const input: Input = .{ .label = &.{ .parent = parent.owner, .task = branch.id.? }, .result_types = @ptrCast(parent.results.types), .tables = &.{ .base = &base, .delta = &delta }, .names = work.environment.names, .children = @ptrCast(work.environment.types), .facts = parent.nonnull.items, .verify_internal = frontend.checks_internal_ir };
-            const Store = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
-            const CaptureInput = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(Store), "capture")));
-            const Purity = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(Store), "purity")));
+            const CaptureInput = std.meta.Child(@typeInfo(@FieldType(Input, "capture")).optional.child);
+            const ProgramInput = std.meta.Child(@typeInfo(@FieldType(Input, "program")).optional.child);
+            const Purity = std.meta.Child(@FieldType(ProgramInput, "purity"));
             const Functions = std.meta.Child(@FieldType(Purity, "functions"));
 
-            var snapshot = @import("project.zig").execution.snapshot(std.meta.Child(Store), .{
-                .step = .CompileBody,
-                .result_row = 0,
-                .call_count = 0,
-                .id = 0,
-            });
-
-            var store: Store = &snapshot;
-
-            const Host = struct {
-                work: *Work,
-                snapshot: *std.meta.Child(Store),
-                store_0: *Store,
-                capture: CaptureInput = undefined,
+            const PurityBind = struct {
                 purity: Purity = undefined,
                 prefix: Functions = undefined,
                 tail: Functions = undefined,
-                fn bindPurity(host: *@This(), program: *const ir.Program, suffix: ?*const ir.FunctionTable) *const Purity {
-                    host.prefix = zx.columns.view(Functions, program.functions);
+                fn bind(self: *@This(), program: *const ir.Program, suffix: ?*const ir.FunctionTable) *const Purity {
+                    self.prefix = zx.columns.view(Functions, program.functions);
 
-                    host.purity = .{
-                        .functions = &host.prefix,
+                    self.purity = .{
+                        .functions = &self.prefix,
                         .suffix = if (suffix) |table| tail: {
-                            host.tail = zx.columns.view(Functions, table.*);
+                            self.tail = zx.columns.view(Functions, table.*);
 
-                            break :tail &host.tail;
+                            break :tail &self.tail;
                         } else null,
                         .stores = zx.columns.pointer(@FieldType(Purity, "stores"), &program.stores),
                         .expressions = zx.columns.pointer(@FieldType(Purity, "expressions"), &program.expressions),
                     };
 
-                    return &host.purity;
-                }
-                pub fn commit(host: *@This(), pending: anytype) Error!void {
-                    const effect = pending.store_0 orelse return;
-                    const task = host.work;
-
-                    switch (effect.step) {
-                        .Bind => try task.bind(@ptrCast(effect.scope_types.?)),
-                        .RejectCapture => return task.rejectCapture(),
-                        .ReadCaptures => {
-                            task.types.items = try task.nested.takeTypeStorage();
-
-                            host.capture = .{
-                                .remaining = task.captures.remaining,
-                                .types = @ptrCast(task.environment.types),
-                                .parameters = @ptrCast(task.nested.bindings.items(.type_id)),
-                                .marked = task.captures.marked.items,
-                            };
-
-                            host.snapshot.capture = &host.capture;
-                        },
-                        .CompileBody => {
-                            try compileBody(task);
-
-                            host.snapshot.result_row = task.parent.next_binding;
-                            host.snapshot.call_count = task.nested.calls.items.len;
-                        },
-                        .CheckCall => {
-                            const compiled = &task.nested.calls.items[@intCast(effect.row.?)];
-                            host.snapshot.purity = if (compiled.getters.len == 0) host.bindPurity(&compiled.callee, compiled.callee_suffix) else null;
-                            compiled.callee.types = task.nested.types;
-                            compiled.argument.types = task.nested.types;
-                        },
-                        .Capture => {
-                            const layout: Layout = if (effect.layout) |result| .{
-                                .positions = result.positions,
-                                .source_types = @ptrCast(result.source_types),
-                                .parameter_types = @ptrCast(result.parameter_types),
-                                .optional_count = @intCast(result.optional_count),
-                            } else .{};
-
-                            try resolveCaptures(task, layout);
-                        },
-                        .Lower => try lowerProgram(task, effect.owner.?),
-                        .CheckProgram => host.snapshot.purity = host.bindPurity(&task.program, task.suffix),
-                        .RejectEffects => return task.rejectEffects(),
-                        .Ownership => try analyzeOwnership(task),
-                        .Validate => try validateProgram(task),
-                        .Argument => try buildArgument(task),
-                        .Publish => host.snapshot.id = try task.publish(task.parent.selectedResult(effect.row.?, effect.visible.?)),
-                    }
+                    return &self.purity;
                 }
             };
 
-            var host: Host = .{ .work = &work, .snapshot = &snapshot, .store_0 = &store };
+            const temp = scratch.allocator();
+            const base = ir.TypeTable.borrow(Table, parent.types);
+            const delta = ir.TypeTable.borrow(Table, .{});
 
-            return entry.executeIn(scratch.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-                error.InvalidFlow => error.InvalidFlow,
-                else => unreachable,
+            const prepared = executeTask(entry, temp, &.{
+                .prepare = &.{
+                    .label = &.{ .parent = parent.owner, .task = branch.id.? },
+                    .tables = &.{ .base = &base, .delta = &delta },
+                    .names = work.environment.names,
+                    .children = @ptrCast(work.environment.types),
+                    .facts = parent.nonnull.items,
+                },
+                .calls = null,
+                .capture = null,
+                .program = null,
+            }) catch |err| return taskError(err);
+
+            if (!prepared.admitted) return work.rejectCapture();
+            try work.bind(@ptrCast(prepared.scope_types));
+            try compileBody(&work);
+
+            if (work.nested.calls.items.len != 0) {
+                const binds = try temp.alloc(PurityBind, work.nested.calls.items.len);
+                const purities = try temp.alloc(?*const Purity, work.nested.calls.items.len);
+
+                for (work.nested.calls.items, binds, purities) |*compiled, *bind_slot, *slot| {
+                    compiled.callee.types = work.nested.types;
+                    compiled.argument.types = work.nested.types;
+                    slot.* = if (compiled.getters.len == 0) bind_slot.bind(&compiled.callee, compiled.callee_suffix) else null;
+                }
+
+                const checked_calls = executeTask(entry, temp, &.{
+                    .prepare = null,
+                    .calls = &.{ .purities = purities },
+                    .capture = null,
+                    .program = null,
+                }) catch |err| return taskError(err);
+
+                if (!checked_calls.pure) return work.rejectEffects();
+            }
+
+            work.types.items = try work.nested.takeTypeStorage();
+
+            const capture_input: CaptureInput = .{
+                .remaining = work.captures.remaining,
+                .types = @ptrCast(work.environment.types),
+                .parameters = @ptrCast(work.nested.bindings.items(.type_id)),
+                .marked = work.captures.marked.items,
             };
+
+            const captured = executeTask(entry, temp, &.{
+                .prepare = null,
+                .calls = null,
+                .capture = &capture_input,
+                .program = null,
+            }) catch |err| return taskError(err);
+
+            const layout: Layout = if (captured.layout) |result| .{
+                .positions = result.positions,
+                .source_types = @ptrCast(result.source_types),
+                .parameter_types = @ptrCast(result.parameter_types),
+                .optional_count = @intCast(result.optional_count),
+            } else .{};
+
+            try resolveCaptures(&work, layout);
+            try lowerProgram(&work, prepared.owner);
+
+            var program_purity: PurityBind = .{};
+
+            const checked_program = executeTask(entry, temp, &.{
+                .prepare = null,
+                .calls = null,
+                .capture = null,
+                .program = &.{
+                    .purity = program_purity.bind(&work.program, task_suffix(&work)),
+                    .result_row = work.parent.next_binding,
+                    .result_types = @ptrCast(parent.results.types),
+                },
+            }) catch |err| return taskError(err);
+
+            if (!checked_program.pure) return work.rejectEffects();
+            try analyzeOwnership(&work);
+            if (frontend.checks_internal_ir) try validateProgram(&work);
+            try buildArgument(&work);
+
+            return try work.publish(work.parent.selectedResult(checked_program.result_row, checked_program.visible));
         }
 
         unreachable;
+    }
+
+    fn executeTask(comptime entry: type, allocator: std.mem.Allocator, input: *const std.meta.Child(entry.Input)) anyerror!@typeInfo(@TypeOf(entry.executeIn(allocator, input))).error_union.payload {
+        return entry.executeIn(allocator, input);
+    }
+    fn task_suffix(work: *const Work) ?*const ir.FunctionTable {
+        return work.suffix;
+    }
+    fn taskError(err: anyerror) Error {
+        return switch (err) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            else => unreachable,
+        };
     }
     fn compileBody(work: *Work) Error!void {
         _ = work.nested.root(work.branch.body) catch |err| {

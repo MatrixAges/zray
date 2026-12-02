@@ -1,0 +1,56 @@
+import attributes from "./attributes"
+import run from "./run"
+
+import type { Fields } from "./attributes"
+import type { Layout, Plan } from "./model"
+
+export type Item = {
+    index: u64,
+    name: u8[],
+    value: u8[]
+}
+
+export type Input = [Layout, Fields, Plan]
+
+export type Output = Item[]
+
+export default function (in: Input): Output {
+    const [layout, fields, plan] = in
+
+    const items: Item[] = []
+
+    return loop({
+        row: plan.first,
+        end: plan.end,
+        next: plan.next,
+        items
+    }, {
+        while: state => state.row < state.end || state.next != null,
+        next: state => {
+            if (state.row == state.end) {
+                const range = run({
+                    layout,
+                    first: state.next
+                })
+
+                state.row = range.first
+                state.end = range.end
+                state.next = range.next
+            } else {
+                const pair = attributes([
+                    fields,
+                    state.row
+                ])
+
+                state.items = state.items.push({
+                    index: state.row,
+                    name: pair.first ?? [],
+                    value: pair.second ?? []
+                })[0]
+
+                state.row += 1
+            }
+        },
+        return: state => state.items
+    })
+}

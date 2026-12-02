@@ -1,8 +1,12 @@
 import type { Input as Purity } from "../../../zx/ir/canonical/program_purity"
-import type { Effect as Input } from "./effect"
+import type { CallScan as Input } from "./model"
 
 export type Output = Purity?
 
 export default function (in: Input): Output {
-    return in.purity
+    if (in.row >= in.purities.length) {
+        return null
+    }
+
+    return in.purities[in.row]
 }

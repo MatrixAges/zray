@@ -3,10 +3,10 @@ import { parallel_minimum } from "./preparation"
 import type { Cursor as Output, Collect as Input } from "./preparation"
 
 export default function (in: Input): Output {
-    const [request, initial, workers] = in
+    const [selection, initial, workers] = in
 
     return {
-        selection: request.selection,
+        selection,
         limit: workers >= parallel_minimum ? workers : parallel_minimum,
         cursor: 0,
         scan: initial.next,

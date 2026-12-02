@@ -1,73 +1,114 @@
 <Module>
     <Type from="preparation" as="Preparation" />
-    <Type from="../ahead/operation" as="Operation" />
 
-    <Args in={Preparation.Request} out={u64} />
+    <Args in={Preparation.Request} out={Preparation.Outcome} />
 
-    <Store from="../ahead/workspace" as="workspace" />
+    <If on={$in.cursor == null}>
+        <Call fn="start" in={$in.selection} />
 
-    <Call module="../ahead/recycle" in={$in.prior} />
+        <If on={$ctx.start != null}>
+            <If on={$in.workers == 0}>
+                <Return
+                    value={{
+                        done: false,
+                        reserve: true,
+                        consumed: 0,
+                        participants: 0,
+                        recorded: 0
+                    }}
+                />
+            </If>
 
-    <Call fn="start" in={$in} />
+            <Call
+                fn="open_candidates"
+                in={[
+                    $in.selection,
+                    $ctx.start,
+                    $in.workers
+                ]}
+            />
 
-    <If on={$ctx.start != null}>
+            <Call fn="candidate_source" />
+
+            <Return
+                value={{
+                    done: false,
+                    reserve: false,
+                    consumed: 0,
+                    participants: 0,
+                    recorded: 0,
+                    cursor: $ctx.open_candidates,
+                    candidate: $ctx.candidate_source
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                done: true,
+                reserve: false,
+                consumed: $in.selection.end - $in.selection.start,
+                participants: 0,
+                recorded: 0
+            }}
+        />
+    </If>
+
+    <If on={$in.cursor != null}>
         <Call
-            fn="../ahead/stage"
+            fn="advance"
             in={[
-                Operation.Action.Reserve,
-                0
+                $in.cursor,
+                $in.ready ?? false
             ]}
-            setter={[$store.workspace.effect]}
         />
 
-        <Call fn="../ahead/read_count" in={$store.workspace.effect} />
+        <If
+            on={$ctx.advance.count < $ctx.advance.limit &&
+                $ctx.advance.positions.length != 0}
+        >
+            <Call fn="candidate_source" in={$ctx.advance} />
 
-        <Call
-            module="collect"
-            in={[
-                $in,
-                $ctx.start,
-                $ctx.read_count
-            ]}
-        />
+            <Return
+                value={{
+                    done: false,
+                    reserve: false,
+                    consumed: 0,
+                    participants: 0,
+                    recorded: 0,
+                    cursor: $ctx.advance,
+                    candidate: $ctx.candidate_source
+                }}
+            />
+        </If>
 
         <Call
             fn="prepared"
             in={[
-                $in,
-                $ctx.collect,
-                $ctx.read_count
+                $in.selection,
+                $ctx.advance,
+                $in.workers
             ]}
         />
 
-        <If on={$ctx.prepared.participants != 0}>
-            <Call
-                fn="../ahead/stage"
-                in={[
-                    Operation.Action.Execute,
-                    $ctx.prepared.participants
-                ]}
-                setter={[$store.workspace.effect]}
-            />
-
-            <Else>
-                <If on={$ctx.collect.count != 0}>
-                    <Call
-                        fn="../ahead/stage"
-                        in={[
-                            Operation.Action.ClearResults,
-                            0
-                        ]}
-                        setter={[$store.workspace.effect]}
-                    />
-                </If>
-            </Else>
-        </If>
-
-        <Return value={$ctx.prepared.consumed} />
-
-        <Else>
-            <Return value={$in.selection.end - $in.selection.start} />
-        </Else>
+        <Return
+            value={{
+                done: true,
+                reserve: false,
+                consumed: $ctx.prepared.consumed,
+                participants: $ctx.prepared.participants,
+                recorded: $ctx.advance.count
+            }}
+        />
     </If>
+
+    <Return
+        value={{
+            done: true,
+            reserve: false,
+            consumed: 0,
+            participants: 0,
+            recorded: 0
+        }}
+    />
 </Module>

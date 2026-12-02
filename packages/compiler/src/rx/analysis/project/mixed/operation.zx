@@ -1,32 +1,4 @@
-import type { ListColumn } from "memory"
 import type { Action } from "./body/model"
-
-export type { ListColumn } from "memory"
-
-export enum Step {
-    Prefetch,
-    RestorePrefix,
-    SelectOwner,
-    Reject,
-    PreparedZX,
-    AcceptZX,
-    RetireZX,
-    LinkZX,
-    AnalyzeZX,
-    AcceptedRX,
-    LinkRX,
-    LowerRX,
-    Record,
-    ReadEntry,
-    RejectEntry,
-    PublishType,
-    PublishFunction,
-    Observations,
-    Exports,
-    Retain,
-    ReadObservations,
-    RestoreObservations
-}
 
 export type Selection = {
     action: Action,
@@ -34,30 +6,4 @@ export type Selection = {
     position: u64,
     following: u64,
     prepared_row?: u64
-}
-
-export type Command = {
-    step: Step,
-    first?: u64,
-    end?: u64,
-    row?: u64,
-    selection?: Selection,
-    visible?: u64,
-    function?: u32,
-    entry?: u32,
-    message?: string,
-    shared?: bool
-}
-
-export type Effect = Command & {
-    count: u64,
-    positions: u64[],
-    prepared?: u64,
-    accepted: bool,
-    entry_present: bool,
-    entry_function?: u32,
-    entry_natives: u32?[],
-    entry_rx: bool,
-    entry_members: bool,
-    observed_functions?: ListColumn
 }

@@ -3,18 +3,12 @@ import { max_u32 } from "core/const"
 import memory from "memory"
 
 import type { Input as Capture } from "../task_captures/layout/model"
-import type { Effect as Input } from "./effect"
+import type { Capture as Input } from "./model"
 
 export type Output = Capture?
 
 export default function (in: Input): Output {
-    const capture = in.capture
-
-    if (capture == null) {
-        return null
-    }
-
-    const count = capture.types.length - capture.remaining
+    const count = in.types.length - in.remaining
 
     if (count == 0) {
         return null
@@ -26,7 +20,7 @@ export default function (in: Input): Output {
     memory.requireAllocation(count <= limit)
 
     return {
-        ...capture.omit(["remaining"]),
+        ...in.omit(["remaining"]),
         count
     }
 }

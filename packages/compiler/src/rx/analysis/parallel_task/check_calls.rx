@@ -1,9 +1,15 @@
 <Module>
-    <Type from="effect" as="Task" />
+    <Type from="model" as="Task" />
 
-    <Args in={Task.CallScan} out={void} />
+    <Args in={Task.CallScan} out={bool} />
 
-    <Loop on={$in.row < $in.count}>
+    <If on={$in.purities.length == 0}>
+        <Return value={true} />
+    </If>
+
+    <Loop on={$in.pure && $in.row < $in.purities.length}>
         <Call module="verify_call" in={$in} />
     </Loop>
+
+    <Return value={$ctx.verify_call.pure} />
 </Module>

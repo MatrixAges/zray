@@ -10,20 +10,17 @@ export type Result = {
     published: FunctionRow[]
 }
 
-export type Input = Result & {
-    count: u64,
-    symbols: Symbols[],
-    row: u64
-}
-
 export type Rows = {
     members: Members,
     namespaces: TextColumn,
     exported: bool
 }
 
-export type Effect = {
-    row: u64,
-    message?: string,
-    rows?: Rows
+export type Input = Result & {
+    rows: Rows,
+    symbols: Symbols
+}
+
+export type Outcome = Result & {
+    message?: string
 }

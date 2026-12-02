@@ -1,46 +1,132 @@
 <Module>
     <Type from="model" as="Walk" />
+    <Type from="../unification/model" as="Admission" />
     <Type from="../unification/application/model" as="Application" />
-    <Type from="effect" as="Unification" />
 
-    <Args in={Walk.Child} out={Walk.Frame} />
-
-    <Store from="unification" as="unification" />
-
-    <If on={$in[1].step == Application.Step.MergeKnown}>
-        <Call
-            fn="stage"
-            in={{
-                step: Unification.Step.Intern,
-                type_id: $in[1].right
-            }}
-            setter={[$store.unification.effect]}
-        />
-
-        <Call fn="read_id" in={$store.unification.effect} />
-
-        <Call
-            fn="child_request"
-            in={[
-                $in,
-                $ctx.read_id
-            ]}
-        />
-
-        <Call module="prepare" />
-
-        <Return value={$ctx.prepare} />
-    </If>
+    <Args in={Walk.ChildInput} out={Walk.Outcome} />
 
     <Call
         fn="child_request"
         in={[
-            $in,
-            $in[1].right
+            [
+                $in.cursor,
+                $in.scan
+            ],
+            $in.right
         ]}
     />
 
     <Call module="prepare" />
 
-    <Return value={$ctx.prepare} />
+    <Call fn="diagnose" in={$ctx.prepare.route} />
+
+    <If on={$ctx.diagnose != null}>
+        <Return
+            value={{
+                action: Walk.MergeAction.Reject,
+                position: 0,
+                length: 0,
+                additions: [],
+                diagnostic: $ctx.diagnose
+            }}
+        />
+    </If>
+
+    <If on={$ctx.prepare.route == Admission.Route.Same}>
+        <Call
+            fn="update_cursor"
+            in={[
+                $in.cursor,
+                $in.scan.position,
+                null
+            ]}
+        />
+
+        <Return
+            value={{
+                action: Walk.MergeAction.Step,
+                cursor: $ctx.update_cursor,
+                position: 0,
+                length: 0,
+                additions: []
+            }}
+        />
+    </If>
+
+    <If on={$ctx.prepare.action == Application.Action.Adopt}>
+        <Call
+            module="commit"
+            in={{
+                frame: $ctx.prepare,
+                view: $in.cursor.view,
+                members: $ctx.prepare.members
+            }}
+        />
+
+        <Call
+            fn="update_cursor"
+            in={[
+                $in.cursor,
+                $in.scan.position,
+                null
+            ]}
+        />
+
+        <Return
+            value={{
+                action: Walk.MergeAction.Publish,
+                cursor: $ctx.update_cursor,
+                position: 0,
+                publish: $ctx.commit,
+                length: 0,
+                additions: []
+            }}
+        />
+    </If>
+
+    <If
+        on={$ctx.prepare.action == Application.Action.Object ||
+            $ctx.prepare.action == Application.Action.KnownObject}
+    >
+        <Call fn="alignment_request" in={$ctx.prepare} />
+
+        <Return
+            value={{
+                action: Walk.MergeAction.PushAlignment,
+                cursor: $in.cursor,
+                frame: $ctx.prepare,
+                position: $in.scan.position,
+                alignment: $ctx.alignment_request,
+                length: 0,
+                additions: []
+            }}
+        />
+    </If>
+
+    <Call
+        fn="frame_row"
+        in={[
+            $ctx.prepare,
+            null
+        ]}
+    />
+
+    <Call
+        fn="update_cursor"
+        in={[
+            $in.cursor,
+            $in.scan.position,
+            $ctx.frame_row
+        ]}
+    />
+
+    <Return
+        value={{
+            action: Walk.MergeAction.Step,
+            cursor: $ctx.update_cursor,
+            position: 0,
+            length: 0,
+            additions: []
+        }}
+    />
 </Module>

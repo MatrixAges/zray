@@ -1,166 +1,157 @@
 <Module>
     <Type from="model" as="Task" />
-    <Type from="effect" as="Effect" />
 
-    <Args in={Task.Input} out={u32} />
+    <Args in={Task.Input} out={Task.Output} />
 
-    <Store from="compilation" as="task" />
-
-    <Call
-        fn="admission"
-        in={$in.pick([
-            "tables",
-            "children"
-        ])}
-    />
-
-    <If on={!$ctx.admission}>
+    <If on={$in.prepare != null}>
         <Call
-            fn="stage"
-            in={{
-                step: Effect.Step.RejectCapture
-            }}
-            setter={[$store.task.effect]}
-        />
-    </If>
-
-    <Call
-        fn="scope"
-        in={$in.pick([
-            "tables",
-            "names",
-            "children",
-            "facts"
-        ])}
-    />
-
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.Bind,
-            scope_types: $ctx.scope
-        }}
-        setter={[$store.task.effect]}
-    />
-
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.CompileBody
-        }}
-        setter={[$store.task.effect]}
-    />
-
-    <Call
-        module="check_calls"
-        in={{
-            row: 0,
-            count: $store.task.effect.call_count
-        }}
-    />
-
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.ReadCaptures
-        }}
-        setter={[$store.task.effect]}
-    />
-
-    <Call fn="read_capture" in={$store.task.effect} />
-
-    <If on={$ctx.read_capture != null}>
-        <Call
-            module="../task_captures/layout/plan"
-            in={$ctx.read_capture}
+            fn="admission"
+            in={$in.prepare.pick([
+                "tables",
+                "children"
+            ])}
         />
 
-        <Call
-            fn="stage"
-            in={{
-                step: Effect.Step.Capture,
-                layout: $ctx.plan
-            }}
-            setter={[$store.task.effect]}
-        />
-
-        <Else>
-            <Call
-                fn="stage"
-                in={{
-                    step: Effect.Step.Capture
+        <If on={!$ctx.admission}>
+            <Return
+                value={{
+                    admitted: false,
+                    scope_types: [],
+                    owner: "",
+                    pure: false,
+                    result_row: 0,
+                    visible: false
                 }}
-                setter={[$store.task.effect]}
             />
-        </Else>
-    </If>
+        </If>
 
-    <Call fn="label" in={$in.label} />
-
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.Lower,
-            owner: $ctx.label
-        }}
-        setter={[$store.task.effect]}
-    />
-
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.CheckProgram
-        }}
-        setter={[$store.task.effect]}
-    />
-
-    <Call module="check_purity" />
-
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.Ownership
-        }}
-        setter={[$store.task.effect]}
-    />
-
-    <If on={$in.verify_internal}>
         <Call
-            fn="stage"
-            in={{
-                step: Effect.Step.Validate
+            fn="scope"
+            in={$in.prepare.pick([
+                "tables",
+                "names",
+                "children",
+                "facts"
+            ])}
+        />
+
+        <Call fn="label" in={$in.prepare.label} />
+
+        <Return
+            value={{
+                admitted: true,
+                scope_types: $ctx.scope,
+                owner: $ctx.label,
+                pure: true,
+                result_row: 0,
+                visible: false
             }}
-            setter={[$store.task.effect]}
         />
     </If>
 
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.Argument
+    <If on={$in.calls != null}>
+        <Call
+            module="check_calls"
+            in={{
+                purities: $in.calls.purities,
+                row: 0,
+                pure: true
+            }}
+        />
+
+        <Return
+            value={{
+                admitted: true,
+                scope_types: [],
+                owner: "",
+                pure: $ctx.check_calls,
+                result_row: 0,
+                visible: false
+            }}
+        />
+    </If>
+
+    <If on={$in.capture != null}>
+        <Call fn="read_capture" in={$in.capture} />
+
+        <If on={$ctx.read_capture != null}>
+            <Call
+                module="../task_captures/layout/plan"
+                in={$ctx.read_capture}
+            />
+
+            <Return
+                value={{
+                    admitted: true,
+                    scope_types: [],
+                    owner: "",
+                    pure: true,
+                    layout: $ctx.plan,
+                    result_row: 0,
+                    visible: false
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                admitted: true,
+                scope_types: [],
+                owner: "",
+                pure: true,
+                result_row: 0,
+                visible: false
+            }}
+        />
+    </If>
+
+    <If on={$in.program != null}>
+        <Call
+            module="../../../zx/ir/canonical/program_pure_check"
+            in={$in.program.purity}
+        />
+
+        <If on={!$ctx.program_pure_check}>
+            <Return
+                value={{
+                    admitted: true,
+                    scope_types: [],
+                    owner: "",
+                    pure: false,
+                    result_row: 0,
+                    visible: false
+                }}
+            />
+        </If>
+
+        <Call
+            fn="select_result"
+            in={[
+                $in.program.result_row,
+                $in.program.result_types
+            ]}
+        />
+
+        <Return
+            value={{
+                admitted: true,
+                scope_types: [],
+                owner: "",
+                pure: true,
+                result_row: $ctx.select_result.row,
+                visible: $ctx.select_result.visible
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            admitted: false,
+            scope_types: [],
+            owner: "",
+            pure: false,
+            result_row: 0,
+            visible: false
         }}
-        setter={[$store.task.effect]}
     />
-
-    <Call
-        fn="select_result"
-        in={[
-            $store.task.effect.result_row,
-            $in.result_types
-        ]}
-    />
-
-    <Call
-        fn="stage"
-        in={{
-            step: Effect.Step.Publish,
-            row: $ctx.select_result.row,
-            visible: $ctx.select_result.visible
-        }}
-        setter={[$store.task.effect]}
-    />
-
-    <Call fn="read_id" in={$store.task.effect} />
-
-    <Return value={$ctx.read_id} />
 </Module>

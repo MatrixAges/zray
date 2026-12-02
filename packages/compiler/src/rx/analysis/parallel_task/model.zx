@@ -1,16 +1,56 @@
 import type { Tables } from "core/type_table/model"
+import type { Input as Purity } from "../../../zx/ir/canonical/program_purity"
+import type { Output as CaptureLayout } from "../task_captures/layout/model"
 
 export type Label = {
     parent: string,
     task: u32
 }
 
-export type Input = {
+export type Prepare = {
     label: Label,
-    result_types: u32[],
     tables: Tables,
     names: string[],
     children: u32[],
-    facts: string[],
-    verify_internal: bool
+    facts: string[]
+}
+
+export type Calls = {
+    purities: (Purity?)[]
+}
+
+export type CallScan = {
+    purities: (Purity?)[],
+    row: u64,
+    pure: bool
+}
+
+export type Capture = {
+    remaining: u64,
+    types: u32[],
+    parameters: u32[],
+    marked: bool[]
+}
+
+export type Program = {
+    purity: Purity,
+    result_row: u64,
+    result_types: u32[]
+}
+
+export type Input = {
+    prepare?: Prepare,
+    calls?: Calls,
+    capture?: Capture,
+    program?: Program
+}
+
+export type Output = {
+    admitted: bool,
+    scope_types: u32[],
+    owner: string,
+    pure: bool,
+    layout?: CaptureLayout,
+    result_row: u64,
+    visible: bool
 }

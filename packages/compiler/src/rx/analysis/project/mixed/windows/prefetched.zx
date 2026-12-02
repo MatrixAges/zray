@@ -1,17 +1,17 @@
-import type { Effect } from "../operation"
-import type { Cursor as Output } from "../windows"
+import type { Cursor as Output, Prefetch } from "../windows"
 import type { Output as Batch } from "./batch_end"
 
-export type Input = [Output, Batch, Effect]
+export type Input = [Prefetch, Batch]
 
 export default function (in: Input): Output {
-    const [cursor, batch, effect] = in
+    const [prefetch, batch] = in
+    const { cursor } = prefetch
 
     return {
         ...cursor,
         ...batch,
-        limit: cursor.position + effect.count,
-        prepared_positions: effect.positions,
+        limit: cursor.position + prefetch.count,
+        prepared_positions: prefetch.positions,
         prepared_cursor: 0
     }
 }

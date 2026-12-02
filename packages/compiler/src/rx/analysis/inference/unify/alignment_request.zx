@@ -1,22 +1,22 @@
 import { Action } from "../unification/application/model"
-import { Step } from "./effect"
 
-import type { Command as Output } from "./effect"
-import type { Frame as Input } from "./model"
+import type { AlignmentRequest as Output, Frame as Input } from "./model"
 
 export default function (in: Input): Output {
-    if (in.action == Action.KnownObject) {
+    const closed = in.action == Action.KnownObject
+
+    if (closed) {
         return {
-            step: Step.ReadAlignment,
             existing_names: in.declared,
             existing_values: in.right_members,
-            incoming_values: in.left_members
+            incoming_values: in.left_members,
+            closed
         }
     }
 
     return {
-        step: Step.ReadAlignment,
         existing_values: in.left_members,
-        incoming_values: in.right_members
+        incoming_values: in.right_members,
+        closed
     }
 }

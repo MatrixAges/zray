@@ -1,19 +1,43 @@
-import type { Output as Alignment } from "../unification/fields/model"
-import type { Input as Output } from "../unification/fields/publish"
-import type { Effect } from "./effect"
+import type { Input as Publish } from "../unification/fields/publish"
+import type { FieldsInput, Row } from "./model"
 
-export type Input = [Effect, Alignment]
+export type Input = [FieldsInput, Row]
+
+export type Output = {
+    publish: Publish,
+    length: u64
+}
 
 export default function (in: Input): Output {
-    const [layout, alignment] = in
+    const [fields, row] = in
+
+    const alignment = row.alignment
+
+    if (alignment == null) {
+        return {
+            publish: {
+                names: fields.field_names,
+                values: fields.field_values,
+                positions: [],
+                prefix: fields.prefix,
+                length: 0,
+                capacity: fields.field_capacity,
+                published: fields.published
+            },
+            length: 0
+        }
+    }
 
     return {
-        names: layout.field_names,
-        values: layout.field_values,
-        positions: alignment.positions,
-        prefix: layout.prefix,
-        length: alignment.length,
-        capacity: layout.field_capacity,
-        published: layout.published
+        publish: {
+            names: fields.field_names,
+            values: fields.field_values,
+            positions: alignment.positions,
+            prefix: fields.prefix,
+            length: alignment.length,
+            capacity: fields.field_capacity,
+            published: fields.published
+        },
+        length: alignment.length
     }
 }

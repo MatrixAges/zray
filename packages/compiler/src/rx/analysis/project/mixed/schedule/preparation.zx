@@ -1,4 +1,3 @@
-import type { Input as PriorBatch } from "../ahead/reset"
 import type { Input as Preview, Output as Selected } from "./preview"
 
 export const preview_capacity: u64 = 8
@@ -6,18 +5,39 @@ export const preview_capacity: u64 = 8
 // Waking other cores costs more than analyzing two or three modules in order.
 export const parallel_minimum: u64 = 4
 
-export type Request = {
-    selection: Preview.Omit("capacity"),
-    prior: PriorBatch
+export type Selection = Preview.Omit("capacity")
+
+export type Candidate = {
+    index: u64,
+    position: u64,
+    zx: bool
 }
 
-export type Collect = [Request, Selected, u64]
-
-export type Cursor = Request.Pick("selection") & {
+export type Cursor = {
+    selection: Selection,
     limit: u64,
     cursor: u64,
     scan: u64,
     positions: u64[],
     count: u64,
     last: u64
+}
+
+export type Collect = [Selection, Selected, u64]
+
+export type Request = {
+    selection: Selection,
+    workers: u64,
+    cursor?: Cursor,
+    ready?: bool
+}
+
+export type Outcome = {
+    done: bool,
+    reserve: bool,
+    consumed: u64,
+    participants: u64,
+    recorded: u64,
+    cursor?: Cursor,
+    candidate?: Candidate
 }

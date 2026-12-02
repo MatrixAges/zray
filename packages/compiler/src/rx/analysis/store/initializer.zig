@@ -33,102 +33,103 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, options
 const Declarations = @import("../project/prepare.zig").Declarations;
 const entry = @import("generated_rx_compile_store_initializer");
 const Request = std.meta.Child(entry.Input);
+const Collect = std.meta.Child(@typeInfo(@FieldType(Request, "collect")).optional.child);
+const Fields = std.meta.Child(@FieldType(Collect, "fields"));
+const FieldLayout = std.meta.Child(@FieldType(Fields, "layout"));
+const Resolve = std.meta.Child(@typeInfo(@FieldType(Request, "resolve")).optional.child);
+const ObjectTarget = std.meta.Child(@FieldType(Resolve, "target"));
 const Error = std.mem.Allocator.Error;
-const StoreState = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
-const ObjectTarget = std.meta.Child(@FieldType(std.meta.Child(StoreState), "target"));
-
-const Frame = struct {
-    state: *State,
-    store_0: *StoreState,
-    snapshot: *std.meta.Child(StoreState),
-    target: *ObjectTarget,
-    pub fn commit(frame: *Frame, pending: anytype) zx.Error!void {
-        const effect = pending.store_0 orelse return;
-        const state = frame.state;
-
-        switch (effect.step) {
-            .Prepare => try state.prepare(@intCast(effect.index.?), false),
-            .Compile => {
-                try state.openField(@intCast(effect.index.?), Declarations.attribute(effect.name.?), Declarations.attribute(effect.value.?));
-
-                frame.snapshot.* = effect.*;
-                frame.snapshot.valid = try state.compileField();
-                frame.store_0.* = frame.snapshot;
-            },
-            .PublishField => {
-                defer state.releaseField();
-
-                try state.recordField(@intCast(effect.position.?), false);
-
-                frame.snapshot.* = effect.*;
-                frame.snapshot.valid = true;
-                frame.snapshot.expression = if (effect.link.?) try state.linkExpression() else null;
-                frame.store_0.* = frame.snapshot;
-            },
-            .Resolve => {
-                try state.resolveType();
-
-                frame.snapshot.* = effect.*;
-                frame.snapshot.source = state.names;
-                frame.snapshot.canonical = state.table.?.get(state.output).object.names;
-                const storage = &state.builder.expressions;
-
-                frame.target.* = .{
-                    .expression = storage.count(),
-                    .object = storage.object_first.items.len,
-                    .fields = storage.object_field_indices.items.len,
-                    .evaluation = storage.object_evaluation_values.items.len,
-                    .type_id = @backingInt(state.output),
-                };
-
-                frame.snapshot.target = frame.target;
-                frame.store_0.* = frame.snapshot;
-            },
-            .InvalidLink => return state.invalidLink(),
-            .Finish => try state.finishObject(effect.object_rows.?),
-            .AnalyzeOwnership => try state.analyzeOwnership(),
-            .Verify => try state.verifyProgram(),
-        }
-    }
-};
 
 fn run(state: *State) Error!Value {
     const options = state.options;
-    const Fields = std.meta.Child(@FieldType(Request, "fields"));
-    const FieldLayout = std.meta.Child(@FieldType(Fields, "layout"));
-    const Execution = @import("../project.zig").execution;
-    var target: ObjectTarget = .{ .expression = 0, .object = 0, .fields = 0, .evaluation = 0, .type_id = 0 };
-
-    var snapshot = Execution.snapshot(std.meta.Child(StoreState), .{
-        .step = .Prepare,
-        .valid = false,
-        .source = @as([]const []const u8, &.{}),
-        .canonical = @as([]const []const u8, &.{}),
-        .target = &target,
-    });
-
-    var store: StoreState = &snapshot;
-    var frame: Frame = .{ .state = state, .store_0 = &store, .snapshot = &snapshot, .target = &target };
-
-    const input: Request = .{
-        .layout = &.{ .offsets = options.layout.offsets, .next = options.layout.next },
-        .fields = &.{
-            .nodes = options.layout.fields,
-            .layout = &comptime rx.astLayout(FieldLayout),
-        },
-        .first = options.first,
-    };
-
     var buffer: [4096]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, state.temporary);
+    const allocator = scratch.allocator();
 
-    entry.executeIn(scratch.allocator(), &input, &frame) catch |err| switch (@as(anyerror, err)) {
+    const collected = entry.executeIn(allocator, &.{
+        .collect = &.{
+            .layout = &.{ .offsets = options.layout.offsets, .next = options.layout.next },
+            .fields = &.{
+                .nodes = options.layout.fields,
+                .layout = &comptime rx.astLayout(FieldLayout),
+            },
+            .first = options.first,
+        },
+        .resolve = null,
+    }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-        error.InvalidSource => return .{ .diagnostic = try state.report() },
         else => unreachable,
     };
 
+    const items = collected.fields.?;
+
+    try state.prepare(items.len, false);
+
+    const evaluation = try allocator.alloc(u32, items.len);
+    var invalid_link = false;
+
+    for (items, 0..) |item, position| {
+        try state.openField(@intCast(item.index), Declarations.attribute(item.name), Declarations.attribute(item.value));
+
+        const valid = try state.compileField();
+
+        if (!valid) {
+            state.releaseField();
+
+            return .{ .diagnostic = state.diagnostic.? };
+        }
+
+        defer state.releaseField();
+
+        try state.recordField(position, false);
+
+        if (!invalid_link) {
+            if (try state.linkExpression()) |id| {
+                evaluation[position] = id;
+            } else {
+                invalid_link = true;
+            }
+        }
+    }
+
+    finishRun(state, allocator, evaluation, invalid_link) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.InvalidSource => return .{ .diagnostic = try state.report() },
+    };
+
     return if (state.diagnostic) |issue| .{ .diagnostic = issue } else .{ .program = state.program };
+}
+
+fn finishRun(state: *State, allocator: std.mem.Allocator, evaluation: []const u32, invalid_link: bool) zx.Error!void {
+    try state.resolveType();
+    if (invalid_link) return state.invalidLink();
+
+    const storage = &state.builder.expressions;
+
+    const target: ObjectTarget = .{
+        .expression = storage.count(),
+        .object = storage.object_first.items.len,
+        .fields = storage.object_field_indices.items.len,
+        .evaluation = storage.object_evaluation_values.items.len,
+        .type_id = @backingInt(state.output),
+    };
+
+    const resolved = entry.executeIn(allocator, &.{
+        .collect = null,
+        .resolve = &.{
+            .source = state.names,
+            .canonical = state.table.?.get(state.output).object.names,
+            .target = &target,
+            .evaluation = evaluation,
+        },
+    }) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    try state.finishObject(resolved.rows.?);
+    try state.analyzeOwnership();
+    try state.verifyProgram();
 }
 
 pub const Layout = struct {

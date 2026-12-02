@@ -2,6 +2,7 @@ import type { State as KnownTypes } from "core/integer/map/model"
 import type { Rooted } from "../unification/admission/model"
 import type { Action, Operands, Step } from "../unification/application/model"
 import type { Output as Alignment } from "../unification/fields/model"
+import type { Addition } from "../unification/fields/publish"
 import type { Kind, Route } from "../unification/model"
 
 export type View = Rooted.Omit("left", "right") & {
@@ -58,13 +59,6 @@ export type Request = Merge & {
     forest: Forest
 }
 
-export type Start = [Request, Frame]
-
-export type MergeInput = Request & {
-    left: u32,
-    right: u32
-}
-
 export type Cursor = Request & {
     frames: Row[],
     diagnostic?: Diagnostic
@@ -79,12 +73,86 @@ export type Scan = {
 
 export type Child = [Cursor, Scan]
 
-export type Publish = {
-    row: Row,
-    view: View
-}
-
 export type Diagnostic = {
     message: string,
     depth: bool
+}
+
+export enum MergeAction {
+    Done,
+    Reject,
+    PushAlignment,
+    DescribeFields,
+    PublishFields,
+    Publish,
+    Intern,
+    Step
+}
+
+export type PublishEffect = {
+    parent: u32,
+    child: u32,
+    kind: Kind,
+    argument: u32,
+    members: u32[],
+    allowed?: u16,
+    fallback?: u8,
+    message?: string
+}
+
+export type AlignmentRequest = {
+    existing_names?: string[],
+    existing_values: u32[],
+    incoming_values: u32[],
+    closed: bool
+}
+
+export type StartInput = Request & {
+    left: u32,
+    right: u32
+}
+
+export type PushInput = {
+    frame: Frame,
+    position: u64,
+    existing: string[],
+    incoming: string[]
+}
+
+export type FieldsInput = {
+    left_names: string[],
+    field_names: string[],
+    field_values: u32[],
+    prefix: u64,
+    field_capacity: u64,
+    published: u64
+}
+
+export type ChildInput = {
+    cursor: Cursor,
+    scan: Scan,
+    right: u32
+}
+
+export type MergeInput = Request & {
+    left?: u32,
+    right?: u32,
+    cursor?: Cursor,
+    push?: PushInput,
+    fields?: FieldsInput,
+    child?: ChildInput.Pick("scan", "right")
+}
+
+export type Outcome = {
+    action: MergeAction,
+    cursor?: Cursor,
+    frame?: Frame,
+    position: u64,
+    scan?: Scan,
+    alignment?: AlignmentRequest,
+    publish?: PublishEffect,
+    length: u64,
+    capacity?: u64,
+    additions: Addition[],
+    diagnostic?: Diagnostic
 }

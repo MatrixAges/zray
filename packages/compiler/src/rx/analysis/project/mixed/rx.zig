@@ -44,41 +44,9 @@ pub fn compile(state: *State, cache: *frontend.project.ParseCache, sources: []co
 
     defer if (work.ids) |ids| work.temporary.free(ids);
 
-    if (comptime generated) {
-        const rule = @import("generated_rx_compile_mixed_rx");
-        const Store = Body.effect(rule);
-        var snapshot = Body.snapshot(Store);
-        var store: Store = &snapshot;
-
-        const Host = struct {
-            work: *Serial,
-            store_0: *Store,
-            snapshot: *std.meta.Child(Store),
-            pub fn commit(host: *@This(), pending: anytype) State.Error!void {
-                const effect = pending.store_0 orelse return;
-                const serial = host.work;
-
-                switch (effect.step) {
-                    .BindRX => try serial.bind(),
-                    .LowerRX => {
-                        host.snapshot.* = effect.*;
-                        host.snapshot.ready = try serial.run(effect.entry.?);
-                    },
-                    .ReportRX => return serial.report(),
-                    .LinkRX => try serial.finish(),
-                    else => unreachable,
-                }
-            }
-        };
-
-        var host: Host = .{ .work = &work, .store_0 = &store, .snapshot = &snapshot };
-
-        try Body.run(rule, state.scratch.child_allocator, &.{ .index = index, .entry = state.graph.entry }, &host);
-    } else {
-        try work.bind();
-        if (!try work.run(index == state.graph.entry)) return work.report();
-        try work.finish();
-    }
+    try work.bind();
+    if (!try work.run(index == state.graph.entry)) return work.report();
+    try work.finish();
 
     return work.metadata;
 }
@@ -211,99 +179,88 @@ pub const Callees = struct {
 
         const rule = @import("generated_rx_mixed_callees");
         const Input = std.meta.Child(rule.Input);
+        const Reply = std.meta.Child(@typeInfo(@FieldType(Input, "reply")).optional.child);
+        const Imported = std.meta.Child(@typeInfo(@FieldType(Reply, "library")).optional.child);
+        const Member = std.meta.Child(@typeInfo(@FieldType(Imported, "member")).optional.child);
+        const Bindings = @import("../../call/library_bindings.zig");
         const graph = &state.graph;
         const targets = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(@import("../history.zig").Word, std.mem.sliceAsBytes(module.calls.items(.target))));
         const references = zx.memory.borrowReferencedTextColumn("value", module.calls.items(.name_source));
         const members = @import("../../call.zig").named.MemberColumns.borrow(&.{"members"}, state.finished.surfaces);
         const Published = std.meta.Child(@FieldType(Input, "published"));
-
-        const input: Input = .{
-            .calls = &.{ .kinds = module.calls.items(.target_kind), .rows = @ptrCast(&targets), .references = @ptrCast(&references) },
-            .published = &.{ .present = state.finished.present, .functions = state.finished.functions, .members = &members.view(std.meta.Child(@FieldType(Published, "members"))) },
-            .zx_count = graph.sources.zx_count,
-            .rx_end = graph.sources.rx_end,
-            .function_count = state.functions.count(),
-        };
-
         var scratch = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
 
         defer scratch.deinit();
 
-        var host: Delivery = .{ .state = state, .cache = cache, .sources = sources, .calls = module.calls, .owner = state.owner };
-        host.store_0 = &host.library;
-        host.store_1 = &host.setter;
+        const owner = state.owner;
+        var position: u64 = 0;
+        var required_functions: u64 = 0;
+        var ids: []const u32 = &.{};
+        var reply_val: Reply = undefined;
+        var reply: ?*const Reply = null;
+        var imported: Imported = undefined;
+        var member: Member = undefined;
 
-        const ids = rule.executeIn(scratch.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            error.InvalidSourceGraph => return error.InvalidSourceGraph,
-            else => unreachable,
-        };
+        while (true) {
+            const input: Input = .{
+                .calls = &.{ .kinds = module.calls.items(.target_kind), .rows = @ptrCast(&targets), .references = @ptrCast(&references) },
+                .published = &.{ .present = state.finished.present, .functions = state.finished.functions, .members = &members.view(std.meta.Child(@FieldType(Published, "members"))) },
+                .zx_count = graph.sources.zx_count,
+                .rx_end = graph.sources.rx_end,
+                .position = position,
+                .function_count = state.functions.count(),
+                .required_functions = required_functions,
+                .ids = ids,
+                .reply = reply,
+            };
 
-        return allocator.dupe(ir.FunctionId, @ptrCast(ids));
-    }
-    const Delivery = struct {
-        const Rule = @import("generated_rx_mixed_callees");
-        const Library = std.meta.Child(@FieldType(Rule.zx_pending, "store_0"));
-        const Setter = std.meta.Child(@FieldType(Rule.zx_pending, "store_1"));
-        const Imported = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(Library), "value")));
-        const Member = std.meta.Child(std.meta.Child(@FieldType(Imported, "member")));
-        const Bindings = @import("../../call/library_bindings.zig");
+            const out = rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+                else => unreachable,
+            };
 
-        state: *State,
-        cache: *frontend.project.ParseCache,
-        sources: []const frontend.project.Source,
-        calls: Loading.Calls.Slice,
-        owner: usize,
-        library: Library = &.{ .position = 0, .target = null, .value = null, .function_count = 0 },
-        setter: Setter = &.{ .position = 0, .target = null, .value = null, .function_count = 0 },
-        store_0: *Library = undefined,
-        store_1: *Setter = undefined,
-        library_reply: std.meta.Child(Library) = undefined,
-        setter_reply: std.meta.Child(Setter) = undefined,
-        imported: Imported = undefined,
-        member: Member = undefined,
-        pub fn commit(self: *Delivery, pending: Rule.zx_pending) State.Error!void {
-            const state = self.state;
+            ids = out.ids;
+            required_functions = out.required_functions;
+            position = out.effect.position;
 
-            if (pending.store_0) |request| {
-                const row: usize = @intCast(request.position);
-                const edge = state.graph.modules.items(.dependencies)[self.owner][@intCast(request.target.?)].target.compiled;
-                const export_ = try state.loadLibrary(edge, self.calls.items(.node)[row].location, "");
-                const index = if (export_.function) |id| @backingInt(id) else null;
+            switch (out.effect.kind) {
+                .Done => return allocator.dupe(ir.FunctionId, @ptrCast(ids)),
+                .ImportLibrary => {
+                    const row: usize = @intCast(position);
+                    const edge = state.graph.modules.items(.dependencies)[owner][@intCast(out.effect.target.?)].target.compiled;
+                    const export_ = try state.loadLibrary(edge, module.calls.items(.node)[row].location, "");
+                    const index = if (export_.function) |id| @backingInt(id) else null;
 
-                if (export_.function) |id| self.member = Bindings.bindMember(Member, id, &state.functions);
+                    if (export_.function) |id| member = Bindings.bindMember(Member, id, &state.functions);
 
-                self.imported = .{
-                    .function_id = index,
-                    .setter = self.calls.items(.setter)[row] != null,
-                    .member = if (index != null) &self.member else null,
-                };
+                    imported = .{
+                        .function_id = index,
+                        .setter = module.calls.items(.setter)[row] != null,
+                        .member = if (index != null) &member else null,
+                    };
 
-                self.library_reply = request.*;
-                self.library_reply.value = &self.imported;
-                self.library_reply.function_count = state.functions.count();
-                self.library = &self.library_reply;
-            }
+                    reply_val = .{ .library = &imported, .setter = null };
+                    reply = &reply_val;
+                },
+                .CompileSetter => {
+                    const setter = module.calls.items(.setter)[@intCast(position)].?;
+                    const id = try compileAuthorized(state, cache, sources, @intCast(out.effect.target.?), setter);
 
-            if (pending.store_1) |request| {
-                const setter = self.calls.items(.setter)[@intCast(request.position)].?;
-                const id = try compileAuthorized(state, self.cache, self.sources, @intCast(request.target.?), setter);
+                    state.owner = owner;
+                    reply_val = .{ .library = null, .setter = id };
+                    reply = &reply_val;
+                },
+                .Reject => {
+                    const row: usize = @intCast(position);
+                    const location = if (out.effect.name orelse false) module.calls.items(.name_source)[row].value_location else module.calls.items(.node)[row].location;
 
-                state.owner = self.owner;
-                self.setter_reply = request.*;
-                self.setter_reply.value = id;
-                self.setter_reply.function_count = state.functions.count();
-                self.setter = &self.setter_reply;
-            }
-
-            if (pending.store_2) |request| {
-                const row: usize = @intCast(request.position orelse return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, outside_functions));
-                const location = if (request.name) self.calls.items(.name_source)[row].value_location else self.calls.items(.node)[row].location;
-
-                return state.fail(location, request.message.?);
+                    return state.fail(location, out.effect.message.?);
+                },
+                .OutsideFunctions => return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, outside_functions),
             }
         }
-    };
+    }
+
     fn compileSetter(state: *State, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, owner: usize, index: usize, setter: @import("../../call/target.zig").Setter, location: rx.ast.Location) State.Error!ir.FunctionId {
         const function = try compileAuthorized(state, cache, sources, index, setter);
 

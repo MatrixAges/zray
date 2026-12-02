@@ -470,7 +470,10 @@ const Unification = struct {
     const View = std.meta.Child(@FieldType(Input, "view"));
     const Forest = std.meta.Child(@FieldType(Input, "forest"));
     const KnownTypes = std.meta.Child(@FieldType(Forest, "known"));
-    const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
+    const Cursor = std.meta.Child(@typeInfo(@FieldType(Input, "cursor")).optional.child);
+    const PushInput = std.meta.Child(@typeInfo(@FieldType(Input, "push")).optional.child);
+    const FieldsInput = std.meta.Child(@typeInfo(@FieldType(Input, "fields")).optional.child);
+    const ChildInput = std.meta.Child(@typeInfo(@FieldType(Input, "child")).optional.child);
 
     graph: *Self,
     span: zx.Span,
@@ -479,8 +482,6 @@ const Unification = struct {
     nodes: std.meta.Child(@FieldType(View, "graph")) = undefined,
     types: std.meta.Child(@FieldType(View, "types")) = undefined,
     known_types: KnownTypes = undefined,
-    reply: *std.meta.Child(Store),
-    store_0: *Store,
     fn bind(self: *Unification) void {
         const graph = self.graph;
         const rows = graph.nodes.slice();
@@ -508,83 +509,116 @@ const Unification = struct {
         };
     }
     fn run(graph: *Self, left: Id, right: Id, span: zx.Span) zx.Error!void {
-        const execution = @import("../project.zig").execution;
-
-        var reply = execution.snapshot(std.meta.Child(Store), .{
-            .step = .ReadAlignment,
-            .id = @as(u32, 0),
-            .merged = @as([]const u32, &.{}),
-            .left_names = @as([]const []const u8, &.{}),
-            .field_names = @as([]const []const u8, &.{}),
-            .field_values = @as([]const u32, &.{}),
-            .prefix = @as(u64, 0),
-            .field_capacity = @as(u64, 0),
-            .published = @as(u64, 0),
-        });
-
-        var store: Store = &reply;
-        var work: Unification = .{ .graph = graph, .span = span, .reply = &reply, .store_0 = &store };
+        var work: Unification = .{ .graph = graph, .span = span };
 
         work.bind();
 
-        try execution.run(rule, graph.scratch, &.{
+        var input: Input = .{
+            .depth = 0,
+            .view = &work.view,
+            .forest = &work.forest,
             .left = @backingInt(left),
             .right = @backingInt(right),
-            .forest = &work.forest,
-            .view = &work.view,
-            .depth = 0,
-        }, &work, @import("frontend").project.executionError);
-    }
-    pub fn commit(self: *Unification, pending: rule.zx_pending) zx.Error!void {
-        const effect = pending.store_0 orelse return;
-        const graph = self.graph;
-        const reply = self.reply;
+            .cursor = null,
+            .push = null,
+            .fields = null,
+            .child = null,
+        };
 
-        switch (effect.step) {
-            .Reject => return graph.reporter.fail(if (effect.depth.?) .unsupported else .type_mismatch, self.span, effect.message.?),
-            .ReadAlignment => {
-                reply.left_names = effect.existing_names orelse graph.mutableFields(effect.existing_values.?).view().names;
-                reply.field_names = graph.mutableFields(effect.incoming_values.?).view().names;
-            },
-            .DescribeFields => {
-                const left = graph.mutableFields(effect.existing_values.?);
-                const right = graph.mutableFields(effect.incoming_values.?).view();
-                reply.field_names = right.names;
-                reply.field_values = @ptrCast(right.values);
-                reply.prefix = left.len;
-                reply.field_capacity = if (left.buffer) |buffer| buffer.rows.len else 0;
-                reply.published = if (left.buffer) |buffer| buffer.published else 0;
-            },
-            .PublishFields => {
-                const left = graph.mutableFields(effect.existing_values.?);
-                reply.merged = @ptrCast(try publishFields(graph, left, effect.length.?, effect.capacity, effect.additions.?));
-            },
-            .Publish => {
-                const rows = graph.nodes.slice();
-                const parent = effect.parent.?;
-                const child = effect.child.?;
+        var push_buf: PushInput = undefined;
+        var fields_buf: FieldsInput = undefined;
+        var child_buf: ChildInput = undefined;
+        var cursor: ?*const Cursor = null;
 
-                rows.items(.kind)[parent] = @fromBackingInt(@intCast(@backingInt(effect.kind.?)));
-                rows.items(.argument)[parent] = effect.argument.?;
-                rows.items(.members)[parent] = effect.members.?;
+        while (true) {
+            const out = rule.executeIn(graph.scratch, &input) catch |err| return @import("frontend").project.executionError(err);
 
-                if (parent != child) graph.parents()[child] = parent;
+            cursor = out.cursor;
+            input.left = null;
+            input.right = null;
+            input.push = null;
+            input.fields = null;
+            input.child = null;
+            input.cursor = cursor;
 
-                rows.items(.fallback)[parent] = effect.fallback;
+            switch (out.action) {
+                .Done => {
+                    if (out.publish) |effect| try publishNode(graph, span, effect, effect.members);
 
-                if (effect.allowed) |mask| rows.items(.allowed)[parent] = mask;
+                    return;
+                },
+                .Reject => {
+                    const issue = out.diagnostic.?;
 
-                graph.revision += 1;
-                graph.object_revision += 1;
+                    return graph.reporter.fail(if (issue.depth) .unsupported else .type_mismatch, span, issue.message);
+                },
+                .PushAlignment => {
+                    const alignment = out.alignment.?;
 
-                if (effect.message) |message| return graph.reporter.fail(.type_mismatch, self.span, message);
-            },
-            .Intern => {
-                reply.id = @backingInt(try graph.known(@fromBackingInt(effect.type_id.?), self.span));
+                    push_buf = .{
+                        .frame = out.frame.?,
+                        .position = out.position,
+                        .existing = alignment.existing_names orelse graph.mutableFields(alignment.existing_values).view().names,
+                        .incoming = graph.mutableFields(alignment.incoming_values).view().names,
+                    };
 
-                self.bind();
-            },
+                    input.push = &push_buf;
+                },
+                .DescribeFields => {
+                    const frame = out.frame.?;
+                    const left_fields = graph.mutableFields(frame.left_members);
+                    const right_fields = graph.mutableFields(frame.right_members).view();
+
+                    fields_buf = .{
+                        .left_names = left_fields.view().names,
+                        .field_names = right_fields.names,
+                        .field_values = @ptrCast(right_fields.values),
+                        .prefix = left_fields.len,
+                        .field_capacity = if (left_fields.buffer) |buffer| buffer.rows.len else 0,
+                        .published = if (left_fields.buffer) |buffer| buffer.published else 0,
+                    };
+
+                    input.fields = &fields_buf;
+                },
+                .PublishFields => {
+                    const left_fields = graph.mutableFields(out.frame.?.left_members);
+                    const merged = try publishFields(graph, left_fields, out.length, out.capacity, out.additions);
+
+                    try publishNode(graph, span, out.publish.?, @ptrCast(merged));
+                },
+                .Publish => try publishNode(graph, span, out.publish.?, out.publish.?.members),
+                .Intern => {
+                    const scan = out.scan.?;
+                    const id = @backingInt(try graph.known(@fromBackingInt(scan.right), span));
+
+                    work.bind();
+
+                    child_buf = .{ .scan = scan, .right = id };
+                    input.child = &child_buf;
+                },
+                .Step => {},
+            }
         }
+    }
+    fn publishNode(graph: *Self, span: zx.Span, effect: anytype, members: []const u32) zx.Error!void {
+        const rows = graph.nodes.slice();
+        const parent = effect.parent;
+        const child = effect.child;
+
+        rows.items(.kind)[parent] = @fromBackingInt(@intCast(@backingInt(effect.kind)));
+        rows.items(.argument)[parent] = effect.argument;
+        rows.items(.members)[parent] = members;
+
+        if (parent != child) graph.parents()[child] = parent;
+
+        rows.items(.fallback)[parent] = effect.fallback;
+
+        if (effect.allowed) |mask| rows.items(.allowed)[parent] = mask;
+
+        graph.revision += 1;
+        graph.object_revision += 1;
+
+        if (effect.message) |message| return graph.reporter.fail(.type_mismatch, span, message);
     }
     fn publishFields(graph: *Self, left: Fields, length: u64, reserved: ?u64, additions: anytype) std.mem.Allocator.Error![]const Id {
         if (length == left.len) return left.view().values;

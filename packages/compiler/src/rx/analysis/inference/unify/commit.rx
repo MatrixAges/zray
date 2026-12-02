@@ -1,19 +1,14 @@
 <Module>
     <Type from="model" as="Walk" />
-    <Type from="effect" as="Unification" />
 
-    <Args in={Walk.Publication} out={void} />
-
-    <Store from="unification" as="unification" />
+    <Args in={Walk.Publication} out={Walk.PublishEffect} />
 
     <Call fn="commit_input" in={$in} />
 
     <Call module="../unification/commit" />
 
-    <Call
-        fn="stage"
-        in={{
-            step: Unification.Step.Publish,
+    <Return
+        value={{
             parent: $in.frame.parent,
             child: $in.frame.child,
             kind: $in.frame.kind,
@@ -21,6 +16,5 @@
             members: $in.members,
             ...$ctx.commit
         }}
-        setter={[$store.unification.effect]}
     />
 </Module>

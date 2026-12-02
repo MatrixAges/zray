@@ -1,8 +1,8 @@
 import { parallel_minimum } from "./preparation"
 
-import type { Cursor, Request } from "./preparation"
+import type { Cursor, Selection } from "./preparation"
 
-export type Input = [Request, Cursor, u64]
+export type Input = [Selection, Cursor, u64]
 
 export type Output = {
     consumed: u64,
@@ -10,9 +10,8 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [request, accepted, workers] = in
+    const [selection, accepted, workers] = in
     const { count, last } = accepted
-    const { selection } = request
 
     const limit = workers >= parallel_minimum ? workers : parallel_minimum
 

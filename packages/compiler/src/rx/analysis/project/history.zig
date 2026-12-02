@@ -231,57 +231,44 @@ fn checkBodyEdits(history: *const History, earlier: *const Retained, current: []
     const Input = std.meta.Child(rule.Input);
     const Pair = std.meta.Child(@FieldType(Input, "sources"));
     const View = std.meta.Child(@FieldType(Pair, "earlier"));
-    const Store = std.meta.Child(@FieldType(rule.zx_pending, "store_0"));
-    const Snapshot = std.meta.Child(Store);
     const before = zx.memory.borrowReadFields(source_fields, earlier.sources);
     const after = zx.memory.borrowReadFields(source_fields, current);
-    var snapshot: Snapshot = .{ .row = 0, .opening = null };
-    var store: Store = &snapshot;
+    const paths = earlier.derived.dependencies.modules.items(.path)[0..earlier.sources.len];
     var arena = std.heap.ArenaAllocator.init(cache.allocator);
 
     defer arena.deinit();
 
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+    var row: u64 = 0;
+    var opening: ?u64 = null;
 
-    const Host = struct {
-        cache: *frontend.project.ParseCache,
-        paths: []const []const u8,
-        sources: []const frontend.project.Source,
-        store_0: *Store,
-        snapshot: *Snapshot,
-        pub fn commit(self: *@This(), pending: rule.zx_pending) std.mem.Allocator.Error!void {
-            const effect = pending.store_0 orelse return;
-            const row: usize = @intCast(effect.row);
-            const parsed = try self.cache.getModule(self.sources[row].source, self.paths[row]);
+    while (true) {
+        const input: Input = .{
+            .identity = &.{
+                .earlier = &earlier.frame,
+                .current = &history.frame,
+            },
+            .sources = &.{
+                .earlier = &before.bind(View),
+                .current = &after.bind(View),
+            },
+            .row = row,
+            .opening = opening,
+        };
 
-            self.snapshot.* = .{ .row = effect.row, .opening = parsed.bodyStart() };
-        }
-    };
+        const outcome = rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => unreachable,
+        };
 
-    var host: Host = .{
-        .cache = cache,
-        .paths = earlier.derived.dependencies.modules.items(.path)[0..earlier.sources.len],
-        .sources = current,
-        .store_0 = &store,
-        .snapshot = &snapshot,
-    };
+        const next_row = outcome.next_row orelse return outcome.admitted;
+        const index: usize = @intCast(next_row);
+        const parsed = try cache.getModule(current[index].source, paths[index]);
 
-    const input: Input = .{
-        .identity = &.{
-            .earlier = &earlier.frame,
-            .current = &history.frame,
-        },
-        .sources = &.{
-            .earlier = &before.bind(View),
-            .current = &after.bind(View),
-        },
-    };
-
-    return rule.executeIn(scratch.allocator(), &input, &host) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-        else => unreachable,
-    };
+        row = next_row;
+        opening = parsed.bodyStart();
+    }
 }
 
 fn sameSignatures(history: *const History, earlier: *const Retained, sources: []const frontend.project.Source, after: *const Graph, rows: []const u64) bool {

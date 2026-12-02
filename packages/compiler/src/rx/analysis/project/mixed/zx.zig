@@ -55,70 +55,39 @@ pub fn compile(state: *State, cache: *frontend.project.ParseCache, sources: []co
         .destination = destination,
     };
 
-    if (comptime generated) {
-        const rule = @import("generated_rx_compile_mixed_zx");
-        const Store = Body.effect(rule);
-        var snapshot = Body.snapshot(Store);
-        var store: Store = &snapshot;
+    try work.preparation.open();
+    try work.preparation.check();
+    try work.preparation.bind(true);
+    if (!try work.run()) return work.report();
 
-        const Host = struct {
-            work: *Serial,
-            store_0: *Store,
-            snapshot: *std.meta.Child(Store),
-            pub fn commit(host: *@This(), pending: anytype) State.Error!void {
-                const effect = pending.store_0 orelse return;
-                const serial = host.work;
+    if (setter != null) {
+        if (comptime generated) {
+            const rule = @import("generated_rx_compile_mixed_zx");
+            var empty = std.heap.FixedBufferAllocator.init(&.{});
 
-                switch (effect.step) {
-                    .AnalyzeZX => {
-                        host.snapshot.* = effect.*;
-                        host.snapshot.ready = try serial.run();
+            const message = rule.executeIn(empty.allocator(), &.{
+                .declared = work.preparation.signature.signature.has_store,
+                .slots = work.outcome.analyzed.result.value.ir.stores.count(),
+            }) catch unreachable;
 
-                        if (host.snapshot.ready) {
-                            host.snapshot.declared = serial.preparation.signature.signature.has_store;
-                            host.snapshot.slots = serial.outcome.analyzed.result.value.ir.stores.count();
-                        }
-                    },
-                    .ReportZX => return serial.report(),
-                    .RejectSetter => return serial.preparation.state.fail(.{ .offset = 0, .line = 1, .column = 1 }, effect.message.?),
-                    .InstallSetter => try serial.installSetter(),
-                    .LinkZX => try serial.finish(),
-                    else => try serial.preparation.commit(pending),
-                }
-            }
-        };
-
-        var host: Host = .{ .work = &work, .store_0 = &store, .snapshot = &snapshot };
-
-        try Body.run(rule, state.scratch.child_allocator, &.{ .setter = setter != null }, &host);
-    } else {
-        try work.preparation.open();
-        try work.preparation.check();
-        try work.preparation.bind(true);
-        if (!try work.run()) return work.report();
-
-        if (setter != null) {
-            if (!work.preparation.signature.signature.has_store or work.outcome.analyzed.result.value.ir.stores.count() != 1) return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "Store setter requires its declared authorized slot");
-            try work.installSetter();
+            if (message) |text| return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, text);
+        } else if (!work.preparation.signature.signature.has_store or work.outcome.analyzed.result.value.ir.stores.count() != 1) {
+            return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "Store setter requires its declared authorized slot");
         }
 
-        try work.finish();
+        try work.installSetter();
     }
+
+    try work.finish();
 }
 
 /// Reads the parse of `index` and binds its imports; the shared tables must hold every module it depends on.
 pub fn prepare(state: *State, bindings: std.mem.Allocator, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, index: usize, checking: bool) State.Error!Prepared {
     var preparation: Preparation = .{ .state = state, .allocator = bindings, .cache = cache, .sources = sources, .index = index };
 
-    if (comptime generated) {
-        const rule = @import("generated_rx_prepare_mixed_zx");
-
-        try Body.run(rule, state.scratch.child_allocator, &.{ .check = checking }, &preparation);
-    } else {
-        try preparation.open();
-        if (checking) try preparation.check();
-        try preparation.bind(checking);
-    }
+    try preparation.open();
+    if (checking) try preparation.check();
+    try preparation.bind(checking);
 
     return preparation.result;
 }
@@ -133,14 +102,6 @@ const Preparation = struct {
     parsed: *const Parse = undefined,
     signature: Signature = undefined,
     result: Prepared = undefined,
-    pub fn commit(self: *Preparation, pending: anytype) State.Error!void {
-        if (pending.store_0) |effect| switch (effect.step) {
-            .OpenZX => try self.open(),
-            .CheckZX => try self.check(),
-            .BindZX => try self.bind(effect.checked.?),
-            else => unreachable,
-        };
-    }
     fn open(self: *Preparation) State.Error!void {
         const state = self.state;
         const index = self.index;
@@ -150,7 +111,6 @@ const Preparation = struct {
         self.signature = state.signature(index) orelse return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "source module signature is missing");
         self.parsed = try self.cache.getModule(self.source, path);
     }
-
     fn check(self: *Preparation) State.Error!void {
         if (try self.parsed.check(self.allocator)) |issue| return diagnostic(self.state, self.source, issue);
     }

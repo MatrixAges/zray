@@ -1,45 +1,103 @@
 <Module>
     <Type from="model" as="Edit" />
 
-    <Args in={Edit.Admission} out={bool} />
+    <Args in={Edit.Admission} out={Edit.Outcome} />
+
+    <If on={$in.opening == null}>
+        <Call
+            fn="../inputs"
+            in={[
+                $in.identity,
+                $in.sources.earlier.paths.count,
+                $in.sources.current.paths.count
+            ]}
+        />
+
+        <If on={!$ctx.inputs}>
+            <Return
+                value={{
+                    admitted: false
+                }}
+            />
+        </If>
+
+        <Call
+            fn="../source"
+            in={[
+                $in.sources,
+                0
+            ]}
+        />
+
+        <If on={$ctx.source == null}>
+            <Return
+                value={{
+                    admitted: false
+                }}
+            />
+        </If>
+
+        <If on={$ctx.source == $in.sources.current.paths.count}>
+            <Return
+                value={{
+                    admitted: true
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                admitted: false,
+                next_row: $ctx.source
+            }}
+        />
+    </If>
 
     <Call
-        fn="../inputs"
+        fn="header"
         in={[
-            $in.identity,
-            $in.sources.earlier.paths.count,
-            $in.sources.current.paths.count
+            $in.sources,
+            $in.row,
+            $in.opening
         ]}
     />
 
-    <If on={!$ctx.inputs}>
-        <Return value={false} />
+    <If on={!$ctx.header}>
+        <Return
+            value={{
+                admitted: false
+            }}
+        />
     </If>
 
     <Call
         fn="../source"
         in={[
             $in.sources,
-            0
+            $in.row + 1
         ]}
     />
 
-    <If on={$ctx.source != null}>
-        <Call
-            fn="cursor"
-            in={[
-                $in.sources,
-                0,
-                $ctx.source
-            ]}
+    <If on={$ctx.source == null}>
+        <Return
+            value={{
+                admitted: false
+            }}
         />
-
-        <Loop on={$in.admitted && $in.row < $in.sources.current.paths.count}>
-            <Call module="advance" />
-        </Loop>
-
-        <Return value={$ctx.advance.admitted} />
     </If>
 
-    <Return value={false} />
+    <If on={$ctx.source == $in.sources.current.paths.count}>
+        <Return
+            value={{
+                admitted: true
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            admitted: false,
+            next_row: $ctx.source
+        }}
+    />
 </Module>

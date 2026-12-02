@@ -1,13 +1,136 @@
 <Module>
     <Type from="windows" as="Windows" />
 
-    <Args in={Windows.Input} out={void} />
+    <Args in={Windows.Request} out={Windows.Outcome} />
 
-    <Call fn="windows/open" in={$in} />
+    <If on={$in.open != null}>
+        <Call fn="windows/open" in={$in.open} />
 
-    <Loop on={$in.position < $in.length}>
-        <Call module="windows/advance" />
-    </Loop>
+        <Return
+            value={{
+                cursor: $ctx.open,
+                end: 0,
+                batch: 0,
+                observations: []
+            }}
+        />
+    </If>
 
-    <Call module="publication/run" in={$in} />
+    <If on={$in.batch != null}>
+        <Call fn="windows/batch_end" in={$in.batch} />
+
+        <Return
+            value={{
+                end: $ctx.batch_end.end,
+                batch: $ctx.batch_end.batch,
+                observations: []
+            }}
+        />
+    </If>
+
+    <If on={$in.prefetch != null}>
+        <Call fn="windows/batch_end" in={$in.prefetch.cursor} />
+
+        <Call
+            fn="windows/prefetched"
+            in={[
+                $in.prefetch,
+                $ctx.batch_end
+            ]}
+        />
+
+        <Return
+            value={{
+                cursor: $ctx.prefetched,
+                end: 0,
+                batch: 0,
+                observations: []
+            }}
+        />
+    </If>
+
+    <If on={$in.dispatch != null}>
+        <Call
+            fn="windows/dispatch_input"
+            in={[
+                $in.dispatch.cursor,
+                $in.dispatch.reused
+            ]}
+        />
+
+        <Call module="schedule/dispatch/plan" />
+
+        <If on={$ctx.plan.selection != null}>
+            <Call
+                fn="windows/resume"
+                in={[
+                    $in.dispatch.cursor,
+                    $ctx.plan.selection.following,
+                    $ctx.plan.prepared_next
+                ]}
+            />
+
+            <Return
+                value={{
+                    cursor: $ctx.resume,
+                    end: 0,
+                    batch: 0,
+                    selection: $ctx.plan.selection,
+                    observations: []
+                }}
+            />
+        </If>
+
+        <Call
+            fn="windows/resume"
+            in={[
+                $in.dispatch.cursor,
+                $in.dispatch.cursor.limit,
+                $ctx.plan.prepared_next
+            ]}
+        />
+
+        <Return
+            value={{
+                cursor: $ctx.resume,
+                end: 0,
+                batch: 0,
+                observations: []
+            }}
+        />
+    </If>
+
+    <If on={$in.publish != null}>
+        <Call fn="publication/entry" in={$in.publish.entry} />
+
+        <If on={$in.publish.observations != null}>
+            <Call fn="publication/observations/restore" in={$in.publish.observations} />
+
+            <Return
+                value={{
+                    end: 0,
+                    batch: 0,
+                    entry: $ctx.entry,
+                    observations: $ctx.restore
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                end: 0,
+                batch: 0,
+                entry: $ctx.entry,
+                observations: []
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            end: 0,
+            batch: 0,
+            observations: []
+        }}
+    />
 </Module>

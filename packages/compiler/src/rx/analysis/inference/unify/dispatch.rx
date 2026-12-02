@@ -3,42 +3,111 @@
     <Type from="../unification/model" as="Admission" />
     <Type from="../unification/application/model" as="Application" />
 
-    <Args in={Walk.MergeInput} out={Walk.Diagnostic?} />
+    <Args in={Walk.StartInput} out={Walk.Outcome} />
 
-    <Call fn="merge_request" in={$in} />
-
-    <Call module="prepare" in={$ctx.merge_request.prepare} />
+    <Call
+        module="prepare"
+        in={{
+            ...$in.pick([
+                "view",
+                "left",
+                "right",
+                "depth"
+            ]),
+            rooted: false
+        }}
+    />
 
     <Call fn="diagnose" in={$ctx.prepare.route} />
 
     <If on={$ctx.diagnose != null}>
-        <Return value={$ctx.diagnose} />
+        <Return
+            value={{
+                action: Walk.MergeAction.Reject,
+                position: 0,
+                length: 0,
+                additions: [],
+                diagnostic: $ctx.diagnose
+            }}
+        />
     </If>
 
-    <If on={$ctx.prepare.route != Admission.Route.Same}>
-        <If on={$ctx.prepare.action == Application.Action.Adopt}>
-            <Call
-                module="commit"
-                in={{
-                    frame: $ctx.prepare,
-                    view: $in.view,
-                    members: $ctx.prepare.members
-                }}
-            />
-        </If>
-
-        <If on={$ctx.prepare.action != Application.Action.Adopt}>
-            <Call
-                module="run"
-                in={[
-                    $ctx.merge_request.walk,
-                    $ctx.prepare
-                ]}
-            />
-
-            <Return value={$ctx.run} />
-        </If>
+    <If on={$ctx.prepare.route == Admission.Route.Same}>
+        <Return
+            value={{
+                action: Walk.MergeAction.Done,
+                position: 0,
+                length: 0,
+                additions: []
+            }}
+        />
     </If>
 
-    <Return value={null} />
+    <If on={$ctx.prepare.action == Application.Action.Adopt}>
+        <Call
+            module="commit"
+            in={{
+                frame: $ctx.prepare,
+                view: $in.view,
+                members: $ctx.prepare.members
+            }}
+        />
+
+        <Return
+            value={{
+                action: Walk.MergeAction.Done,
+                position: 0,
+                publish: $ctx.commit,
+                length: 0,
+                additions: []
+            }}
+        />
+    </If>
+
+    <If
+        on={$ctx.prepare.action == Application.Action.Object ||
+            $ctx.prepare.action == Application.Action.KnownObject}
+    >
+        <Call fn="alignment_request" in={$ctx.prepare} />
+
+        <Return
+            value={{
+                action: Walk.MergeAction.PushAlignment,
+                frame: $ctx.prepare,
+                position: 0,
+                alignment: $ctx.alignment_request,
+                length: 0,
+                additions: []
+            }}
+        />
+    </If>
+
+    <Call
+        fn="frame_row"
+        in={[
+            $ctx.prepare,
+            null
+        ]}
+    />
+
+    <Call
+        fn="open_cursor"
+        in={[
+            $in.omit([
+                "left",
+                "right"
+            ]),
+            $ctx.frame_row
+        ]}
+    />
+
+    <Return
+        value={{
+            action: Walk.MergeAction.Step,
+            cursor: $ctx.open_cursor,
+            position: 0,
+            length: 0,
+            additions: []
+        }}
+    />
 </Module>
