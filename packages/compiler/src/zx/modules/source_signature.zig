@@ -153,12 +153,6 @@ pub const Project = struct {
     pub fn runGenerated(state: *@import("project.zig").Project, entries: Entries, registered: bool, modules: []Module) std.mem.Allocator.Error!?zx.Diagnostic {
         const rule = @import("generated_project_signatures_batch");
         const Walk = @import("project/load/host.zig").Walk;
-        var snapshot: Walk.Effect = undefined;
-        var context: Walk.StateView = undefined;
-        var walk = Walk.init(state, .signature, &snapshot, &context);
-
-        defer walk.paths.deinit();
-
         var arena = std.heap.ArenaAllocator.init(state.arena.child_allocator);
 
         defer arena.deinit();
@@ -176,9 +170,8 @@ pub const Project = struct {
             .index = &.{ .keys = index.keys, .buckets = @ptrCast(&index.buckets), .capacity = index.buckets.len },
         };
 
-        const loaded = rule.executeIn(scratch.allocator(), &input, &walk) catch |err| switch (@as(anyerror, err)) {
+        const loaded = rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            error.InvalidSource => return diagnostic(state),
             else => unreachable,
         };
 
@@ -186,6 +179,12 @@ pub const Project = struct {
 
         for (loaded.items, modules) |source, *module| {
             const row: usize = @intCast(source);
+
+            Walk.run(state, row, .signature) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+                error.InvalidSource => return diagnostic(state),
+                else => unreachable,
+            };
 
             module.* = Module.fromUnit(&state.units[row], row);
         }

@@ -1,3 +1,5 @@
+import type { Frame as AdmitFrame } from "../../load/model"
+
 export type Frame = {
     row: u64,
     base: u64,
@@ -18,7 +20,13 @@ export enum Action {
     Push,
     Close,
     Cycle,
-    Depth
+    Depth,
+    Skip
+}
+
+export type StepInput = {
+    admit?: AdmitFrame,
+    cursor?: Cursor
 }
 
 export type Effect = {

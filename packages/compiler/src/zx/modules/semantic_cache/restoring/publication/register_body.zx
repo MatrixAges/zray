@@ -1,0 +1,31 @@
+import row from "../../../link/result/publication/row"
+
+import type { Stores } from "core/store_table/model"
+import type { FunctionBodyRow } from "memory/columns"
+import type { BodyColumns } from "../../../link/signature/publication/model"
+import type { Entry } from "./model"
+
+export type Input = {
+    entry: Entry,
+    file: string,
+    stores: Stores,
+    empty: BodyColumns
+}
+
+export type Output = FunctionBodyRow?
+
+export default function (in: Input): Output {
+    const { entry, file, stores, empty } = in
+
+    if (entry.recursive == null || entry.body == null) {
+        return null
+    }
+
+    return row({
+        ports: entry.ports,
+        body: entry.body,
+        file,
+        stores,
+        empty
+    })
+}

@@ -1,13 +1,21 @@
-import type { Action, Effect as Output } from "./model"
+import { Admission } from "../../load/model"
+import { Action } from "./model"
 
-export type Input = [Action, u64?]
+import type { Effect as Output } from "./model"
+
+export type Input = [Admission, u64]
 
 export default function (in: Input): Output {
-    const [action, row] = in
+    const [admission, row] = in
 
     return {
-        action,
-        row,
+        action: match admission {
+            Admission.Push => Action.Push,
+            Admission.Skip => Action.Skip,
+            Admission.Cycle => Action.Cycle,
+            _ => Action.Depth
+        },
+        row: admission == Admission.Push ? row : null,
         first: 0,
         parents: []
     }

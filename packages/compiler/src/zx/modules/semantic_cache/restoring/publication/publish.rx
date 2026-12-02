@@ -59,21 +59,15 @@
         }}
     />
 
-    <If on={$ctx.entry.recursive != null && $ctx.entry.body != null}>
-        <Call
-            module="../../../link/result/publication/register"
-            in={{
-                destination: $in.views.functions,
-                entry: {
-                    ports: $ctx.entry.ports,
-                    body: $ctx.entry.body
-                },
-                file: $in.views.path,
-                stores: $ctx.stores,
-                empty: $in.views.empty
-            }}
-        />
-    </If>
+    <Call
+        fn="register_body"
+        in={{
+            entry: $ctx.entry,
+            file: $in.views.path,
+            stores: $ctx.stores,
+            empty: $in.views.empty
+        }}
+    />
 
     <Call
         fn="../../../artifact/validation/complete_program"
@@ -92,7 +86,8 @@
             ...$ctx.complete_program,
             recursive: $ctx.entry.recursive,
             surface: $ctx.owned,
-            publication: $ctx.types
+            publication: $ctx.types,
+            function_body: $ctx.register_body
         }}
     />
 </Module>

@@ -7,72 +7,122 @@
 
     <Args in={Binding.Input} out={Binding.Output} />
 
-    <Call module="admission/check" in={$in.admission} />
+    <If on={$in.phase == Binding.Phase.Prepare}>
+        <Call module="admission/check" in={$in.admission} />
 
-    <If on={!$ctx.check}>
+        <If on={!$ctx.check}>
+            <Return
+                value={{
+                    status: Binding.Status.Invalid
+                }}
+            />
+        </If>
+
+        <Call
+            module="bind_native"
+            in={{
+                source: $in.admission.layout.native_modules,
+                base: $in.native_base,
+                types: $in.types
+            }}
+        />
+
+        <If on={$ctx.bind_native.failure != null}>
+            <Switch on={$ctx.bind_native.failure}>
+                <Case value={Native.Status.Conflict}>
+                    <Return
+                        value={{
+                            status: Binding.Status.Conflict
+                        }}
+                    />
+                </Case>
+
+                <Case value={Native.Status.Full}>
+                    <Return
+                        value={{
+                            status: Binding.Status.Full
+                        }}
+                    />
+                </Case>
+
+                <Default>
+                    <Return
+                        value={{
+                            status: Binding.Status.Invalid
+                        }}
+                    />
+                </Default>
+            </Switch>
+        </If>
+
         <Return
             value={{
-                status: Binding.Status.Invalid
+                status: Binding.Status.Ready,
+                native_ids: $ctx.bind_native.ids,
+                native_rows: $ctx.bind_native.published
             }}
         />
     </If>
 
-    <Call
-        module="bind_native"
-        in={{
-            source: $in.admission.layout.native_modules,
-            base: $in.native_base,
-            types: $in.types
-        }}
-    />
+    <If on={$in.phase == Binding.Phase.Signature}>
+        <Call fn="signatures" in={$in} />
 
-    <If on={$ctx.bind_native.failure != null}>
-        <Switch on={$ctx.bind_native.failure}>
-            <Case value={Native.Status.Conflict}>
-                <Return
-                    value={{
-                        status: Binding.Status.Conflict
-                    }}
-                />
-            </Case>
-
-            <Case value={Native.Status.Full}>
-                <Return
-                    value={{
-                        status: Binding.Status.Full
-                    }}
-                />
-            </Case>
-
-            <Default>
-                <Return
-                    value={{
-                        status: Binding.Status.Invalid
-                    }}
-                />
-            </Default>
-        </Switch>
-    </If>
-
-    <Call fn="signatures" in={$in} />
-
-    <Call
-        module="../signature/batch"
-        in={{
-            source: $ctx.signatures,
-            native_ids: $ctx.bind_native.ids
-        }}
-    />
-
-    <If on={$ctx.batch.status == Signature.Status.Conflict}>
-        <Return
-            value={{
-                status: Binding.Status.Conflict
+        <Call
+            fn="../signature/batch_request"
+            in={{
+                source: $ctx.signatures,
+                native_ids: $in.native_ids,
+                index: $in.signature_row
             }}
         />
-    </If>
 
-    <If on={$ctx.batch.status != Signature.Status.Reuse}>
+        <Call module="../signature/bind" />
+
+        <If on={$ctx.bind.status == Signature.Status.Reuse}>
+            <Call fn="body/slot" in={$ctx.bind.row} />
+
+            <Return
+                value={{
+                    status: Binding.Status.Ready,
+                    linked_row: $ctx.slot
+                }}
+            />
+        </If>
+
+        <If on={$ctx.bind.status == Signature.Status.Insert}>
+            <Call
+                module="../signature/publication/publish"
+                in={{
+                    source: $in.admission.layout.signatures,
+                    row: $in.signature_row,
+                    empty: $in.empty,
+                    ports: {
+                        input: $ctx.bind.input_type,
+                        output: $ctx.bind.output_type,
+                        native_module: $ctx.bind.native_id
+                    }
+                }}
+            />
+
+            <Call fn="body/slot" in={$ctx.bind.row} />
+
+            <Return
+                value={{
+                    status: Binding.Status.Ready,
+                    linked_row: $ctx.slot,
+                    signature_row: $ctx.publish
+                }}
+            />
+        </If>
+
+        <If on={$ctx.bind.status == Signature.Status.Conflict}>
+            <Return
+                value={{
+                    status: Binding.Status.Conflict
+                }}
+            />
+        </If>
+
         <Return
             value={{
                 status: Binding.Status.Invalid
@@ -93,7 +143,7 @@
                 },
                 native_specifiers: $in.admission.layout.native_modules.specifiers
             },
-            functions: $ctx.batch.ids
+            functions: $in.signature_ids
         }}
     />
 
@@ -131,8 +181,7 @@
     <If on={$ctx.prepare == Body.Placement.Absent}>
         <Return
             value={{
-                status: Binding.Status.Ready,
-                native_rows: $ctx.bind_native.published
+                status: Binding.Status.Ready
             }}
         />
     </If>
@@ -148,8 +197,8 @@
                     source: $in.source,
                     types: $in.types,
                     max_offset: $in.max_offset,
-                    functions: $ctx.batch.ids,
-                    natives: $ctx.bind_native.ids,
+                    functions: $in.signature_ids,
+                    natives: $in.native_ids,
                     first: $in.dependencies.walk.checks.linked.files.length,
                     append: $ctx.prepare == Body.Placement.Append
                 }}
@@ -169,7 +218,7 @@
                         status: Binding.Status.Ready,
                         entry: $ctx.publish.entry,
                         linked: $ctx.publish.linked,
-                        native_rows: $ctx.bind_native.published
+                        body: $ctx.publish.body
                     }}
                 />
             </If>

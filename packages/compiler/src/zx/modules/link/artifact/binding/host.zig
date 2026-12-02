@@ -5,7 +5,6 @@ pub const Error = artifact.Error || error{ConflictingInterface};
 const memory = zx.memory;
 const native = @import("../../../native.zig").Publication;
 const function_destination = @import("../../../artifact.zig").FunctionPublication.Descriptors;
-const function_rows = @import("../../../artifact.zig").FunctionPublication;
 const Input = std.meta.Child(@FieldType(Binding, "signatures"));
 const SignatureBody = std.meta.Child(@FieldType(Binding, "empty"));
 const signature_body = function_destination.emptyBody(SignatureBody);
@@ -37,24 +36,62 @@ pub const Window = struct {
     pub fn bind(self: *Window, module: *const Module, index: usize, entry: bool, targets: []const u64, graph: anytype, mappings: []const []const u32, functions: []const ?u32) Error!?u32 {
         self.view.borrow(self, module, index, entry, targets, graph, mappings, functions);
 
-        var host: Host = .{ .view = &self.view, .window = self, .scratch = self.scratch.allocator() };
-
-        const bound = binding_entry.executeIn(self.owned.allocator(), &self.view.input, &host) catch |err| switch (@as(anyerror, err)) {
+        const prepared = binding_entry.executeIn(self.owned.allocator(), &self.view.input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => return error.InvalidModule,
         };
 
-        switch (bound.status) {
-            .Ready => {},
-            .Invalid => return error.InvalidModule,
-            .Conflict => return error.ConflictingInterface,
-            .Full => return error.OutOfMemory,
-        }
+        try checkBindingStatus(prepared.status);
 
-        if (bound.native_rows) |rows| {
+        if (prepared.native_rows) |rows| {
             try native.publishRows(self.owned.allocator(), &self.native_modules, rows);
 
             self.view.native_base = zx.columns.columns(NativeBase, self.native_modules.view());
+        }
+
+        const native_ids = prepared.native_ids.?;
+        const signature_count = module.functions.count();
+        const signature_ids = try self.scratch.allocator().alloc(?u32, signature_count);
+
+        for (0..signature_count) |row| {
+            self.view.input.phase = .Signature;
+            self.view.input.native_ids = native_ids;
+            self.view.input.signature_row = row;
+
+            const sig = binding_entry.executeIn(self.owned.allocator(), &self.view.input) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+                else => return error.InvalidModule,
+            };
+
+            try checkBindingStatus(sig.status);
+
+            signature_ids[row] = sig.linked_row;
+
+            if (sig.signature_row) |pub_row| {
+                try self.functions.reserve(self.owned.allocator(), self.functions.count() + 1);
+
+                self.functions.publishColumns(pub_row, null);
+
+                self.view.linked = zx.columns.view(Linked, self.functions.view());
+                self.view.dependency_view.refreshLinked(&self.functions);
+            }
+        }
+
+        self.view.input.phase = .Finalize;
+        self.view.input.native_ids = native_ids;
+        self.view.input.signature_ids = signature_ids;
+
+        const bound = binding_entry.executeIn(self.owned.allocator(), &self.view.input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => return error.InvalidModule,
+        };
+
+        try checkBindingStatus(bound.status);
+
+        if (bound.body) |body| {
+            try self.functions.reserve(self.owned.allocator(), self.functions.count() + 1);
+
+            self.functions.publishBody(body);
         }
 
         if (bound.entry) |retained| self.entry = retained;
@@ -66,6 +103,15 @@ pub const Window = struct {
         return bound.linked;
     }
 };
+
+fn checkBindingStatus(status: anytype) Error!void {
+    switch (status) {
+        .Ready => {},
+        .Invalid => return error.InvalidModule,
+        .Conflict => return error.ConflictingInterface,
+        .Full => return error.OutOfMemory,
+    }
+}
 
 const Natives = std.meta.Child(@FieldType(Layout, "native_modules"));
 const Signatures = std.meta.Child(@FieldType(Layout, "signatures"));
@@ -153,6 +199,10 @@ const View = struct {
         self.dependency_view.init(module, targets, &window.functions, providers.tables, mappings, functions);
 
         self.input = .{
+            .phase = .Prepare,
+            .signature_row = 0,
+            .native_ids = &.{},
+            .signature_ids = &.{},
             .admission = &self.admission_view.input,
             .empty = &signature_body,
             .native_base = &self.native_base,
@@ -165,28 +215,6 @@ const View = struct {
             .dependencies = &self.dependency_view.input,
             .source = if (module.function != null) &self.source else null,
         };
-    }
-};
-
-const Host = struct {
-    view: *View,
-    window: *Window,
-    scratch: std.mem.Allocator,
-    pub fn zxScratchBacking(self: *const Host) std.mem.Allocator {
-        return self.scratch;
-    }
-    pub fn commit(self: *Host, pending: anytype) Error!void {
-        inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |name| {
-            if (@field(pending, name)) |publication| {
-                if (comptime function_rows.pendingType(@TypeOf(publication))) {
-                    try function_rows.commit(&self.window.functions, self.window.owned.allocator(), publication);
-                } else {
-                    self.window.functions.publishColumns(publication.function_row.?, null);
-                    self.view.linked = zx.columns.view(Linked, self.window.functions.view());
-                    self.view.dependency_view.refreshLinked(&self.window.functions);
-                }
-            }
-        }
     }
 };
 

@@ -3,8 +3,6 @@
 
     <Args in={Publication.Input} out={Publication.Output?} />
 
-    <Store from="../../../artifact/materializing/publication/columns" as="columns" />
-
     <If on={$in.signature != null}>
         <Call
             fn="own_signature"
@@ -42,16 +40,12 @@
                     }}
                 />
 
-                <Call
-                    fn="../../../artifact/materializing/publication/stage_body"
-                    setter={[$store.columns.pending]}
-                />
-
                 <Call fn="slot" in={$in.request.append} />
 
                 <Return
                     value={{
-                        linked: $ctx.slot
+                        linked: $ctx.slot,
+                        body: $ctx.row
                     }}
                 />
             </If>

@@ -148,9 +148,14 @@ pub const Walk = struct {
     const owner = @import("../../project.zig");
     const Project = owner.Project;
     const entry = @import("generated_project_execute_load");
-    pub const StateView = std.meta.Child(@FieldType(entry.zx_pending, "store_0"));
-    pub const Effect = std.meta.Child(StateView);
-    const Cursor = std.meta.Child(@typeInfo(@FieldType(Effect, "cursor")).optional.child);
+
+    const Cursor = struct {
+        row: u64,
+        base: u64,
+        depth: u64,
+        count: u64,
+        child: ?u64,
+    };
 
     const Header = union(enum) {
         native: zx.syntax.header.Native,
@@ -162,30 +167,22 @@ pub const Walk = struct {
     base: usize,
     header: Header = undefined,
     cursor: Cursor = undefined,
-    store_0: *StateView,
-    snapshot: *Effect,
     pub fn active(self: *Walk) *owner.LoadFrame {
         const frames = self.project.load_frames.items;
 
         return &frames[frames.len - 1];
     }
-    pub fn init(project: *Project, phase: Phase, snapshot: *Effect, state: *StateView) Walk {
-        snapshot.* = .{ .action = .Push, .row = null, .first = 0, .completed = null, .cursor = null, .parents = &.{} };
-        state.* = snapshot;
-
+    pub fn init(project: *Project, phase: Phase) Walk {
         return .{
             .project = project,
             .phase = phase,
             .paths = .init(project.arena.child_allocator),
             .base = project.load_frames.items.len,
-            .store_0 = state,
-            .snapshot = snapshot,
         };
     }
     pub fn run(project: *Project, index: usize, phase: Phase) zx.Error!void {
-        var snapshot: Effect = undefined;
-        var state: StateView = undefined;
-        var walk = init(project, phase, &snapshot, &state);
+        const delivery = @import("../execution/delivery/frame.zig");
+        var walk = init(project, phase);
 
         defer walk.paths.deinit();
 
@@ -193,50 +190,91 @@ pub const Walk = struct {
 
         defer arena.deinit();
 
-        const input: std.meta.Child(entry.Input) = .{
-            .states = std.mem.sliceAsBytes(project.load_states),
-            .row = index,
-            .depth = walk.base,
-        };
-
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-        entry.executeIn(scratch.allocator(), &input, &walk) catch |err| return owner.executionError(err);
-    }
-    pub fn commit(self: *Walk, pending: anytype) zx.Error!void {
-        const effect = pending.store_0 orelse return;
-        const delivery = @import("../execution/delivery/frame.zig");
+        const initial = entry.executeIn(scratch.allocator(), &.{
+            .admit = &.{
+                .states = std.mem.sliceAsBytes(project.load_states),
+                .row = index,
+                .depth = walk.base,
+            },
+            .cursor = null,
+        }) catch |err| return owner.executionError(err);
 
-        self.snapshot.* = effect.*;
-
-        switch (effect.action) {
-            .Cycle => return self.project.dependencyCycle(),
-            .Depth => return self.project.dependencyDepth(),
+        switch (initial.action) {
+            .Skip => return,
+            .Cycle => return project.dependencyCycle(),
+            .Depth => return project.dependencyDepth(),
             .Push => {
-                const row: usize = @intCast(effect.row.?);
-                self.project.load_states[row] = .Visiting;
-                _ = self.paths.reset(.free_all);
+                project.load_states[index] = .Visiting;
+                _ = walk.paths.reset(.free_all);
 
-                try self.project.pushFrame(row);
+                try project.pushFrame(index);
 
-                self.readCursor();
+                walk.readCursor();
             },
-            .Resume => {
-                _ = try delivery.run(self, @intCast(effect.row.?), effect.completed);
-                self.snapshot.cursor = &self.cursor;
-            },
-            .Visit => {
-                self.cursor.child = try delivery.run(self, @intCast(effect.row.?), null);
-                self.snapshot.cursor = &self.cursor;
-            },
-            .Close => {
-                try self.finish();
-                if (effect.completed != null) self.readCursor();
-            },
+            else => unreachable,
         }
 
-        self.store_0.* = self.snapshot;
+        var first: u64 = 0;
+        var completed: ?u64 = null;
+        var parents: []const u64 = &.{};
+
+        while (walk.cursor.depth > walk.base) {
+            const effect = entry.executeIn(scratch.allocator(), &.{
+                .admit = null,
+                .cursor = &.{
+                    .row = walk.cursor.row,
+                    .base = walk.cursor.base,
+                    .depth = walk.cursor.depth,
+                    .count = walk.cursor.count,
+                    .child = walk.cursor.child,
+                    .parents = parents,
+                    .first = first,
+                    .completed = completed,
+                },
+            }) catch |err| return owner.executionError(err);
+
+            first = effect.first;
+            parents = effect.parents;
+
+            switch (effect.action) {
+                .Cycle => return project.dependencyCycle(),
+                .Depth => return project.dependencyDepth(),
+                .Skip => break,
+                .Push => {
+                    const row: usize = @intCast(effect.row.?);
+                    project.load_states[row] = .Visiting;
+                    _ = walk.paths.reset(.free_all);
+
+                    try project.pushFrame(row);
+
+                    walk.readCursor();
+
+                    completed = null;
+                },
+                .Resume => {
+                    _ = try delivery.run(&walk, @intCast(effect.row.?), effect.completed);
+                    completed = null;
+                },
+                .Visit => {
+                    walk.cursor.child = try delivery.run(&walk, @intCast(effect.row.?), null);
+                    completed = null;
+                },
+                .Close => {
+                    try walk.finish();
+
+                    if (effect.completed) |row| {
+                        walk.readCursor();
+
+                        completed = row;
+                    } else {
+                        break;
+                    }
+                },
+            }
+        }
     }
     fn readCursor(self: *Walk) void {
         const frame = self.active();
@@ -267,10 +305,7 @@ pub const Walk = struct {
             .count = count,
             .child = null,
         };
-
-        self.snapshot.cursor = &self.cursor;
     }
-
     fn finish(self: *Walk) zx.Error!void {
         const project = self.project;
         const frame = self.active();

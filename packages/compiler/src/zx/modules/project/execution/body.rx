@@ -1,119 +1,91 @@
 <Module>
     <Type from="model" as="Execution" />
-    <Type from="body_effect" as="Effect" />
 
     <Args in={Execution.Body} out={Execution.BodyResult} />
 
-    <Store from="body_work" as="body" />
-    <Store from="body_metrics" as="metrics" />
-    <Store from="../../artifact/materializing/publication/columns" as="columns" />
-
     <If on={$in.cache != null}>
-        <Call module="cache/restore" in={$in.cache} />
+        <Call module="cache/context" in={$in.cache} />
 
         <Call
-            fn="cache/publish"
+            fn="cache/current"
             in={{
-                analyzed: $ctx.restore ? 0 : 1,
-                reused: $ctx.restore ? 1 : 0
+                request: $in.cache,
+                context: $ctx.context.context
             }}
-            setter={[$store.metrics.delta]}
         />
 
-        <If on={!$ctx.restore}>
-            <Call
-                fn="body_stage"
-                in={{
-                    step: Effect.Step.Analyze
-                }}
-                setter={[$store.body.effect]}
-            />
-        </If>
-
-        <Else>
-            <Call
-                fn="body_stage"
-                in={{
-                    step: Effect.Step.Analyze
-                }}
-                setter={[$store.body.effect]}
-            />
-        </Else>
-    </If>
-
-    <Call
-        fn="body_plan"
-        in={[
-            $store.body.effect,
-            $in.options
-        ]}
-    />
-
-    <Call module="../publication/plan" in={$ctx.body_plan.request} />
-
-    <If on={$ctx.plan.append}>
-        <Call
-            module="../../artifact/materializing/publication/reserve_columns"
-            in={$ctx.body_plan.reserve}
-        />
-
-        <Call
-            fn="body_stage"
-            in={{
-                step: Effect.Step.Materialize
-            }}
-            setter={[$store.body.effect]}
-        />
-
-        <Call
-            fn="../../artifact/materializing/publication/stage_body"
-            in={$in.installation.function}
-            setter={[$store.columns.pending]}
-        />
-    </If>
-
-    <Call
-        module="body_exports/publish"
-        in={{
-            ...$in.exports,
-            entry: $ctx.plan.id
-        }}
-    />
-
-    <If on={$ctx.publish.duplicate != null}>
         <Return
             value={{
-                duplicate: $ctx.publish.duplicate
+                fingerprint: $ctx.context.fingerprint,
+                cache_row: $ctx.current,
+                append: false
             }}
         />
     </If>
 
-    <Call
-        fn="body_install/register_cache"
-        in={[
-            $in.installation.records.used,
-            $ctx.plan.publish_artifact
-        ]}
-    />
+    <If on={$in.facts != null && $in.options != null}>
+        <If on={$in.exports != null && $in.installation != null}>
+            <Call
+                fn="body_plan"
+                in={[
+                    $in.facts,
+                    $in.options
+                ]}
+            />
 
-    <Call
-        fn="body_install/capacity"
-        in={{
-            records: $in.installation.records,
-            cache: $ctx.register_cache != null ? $in.installation.cache : null
+            <Call module="../publication/plan" />
+
+            <Call
+                module="body_exports/publish"
+                in={{
+                    ...$in.exports,
+                    entry: $ctx.plan.id
+                }}
+            />
+
+            <If on={$ctx.publish.duplicate != null}>
+                <Return
+                    value={{
+                        duplicate: $ctx.publish.duplicate,
+                        append: false
+                    }}
+                />
+            </If>
+
+            <Call
+                fn="body_install/register_cache"
+                in={[
+                    $in.installation.records.used,
+                    $ctx.plan.publish_artifact
+                ]}
+            />
+
+            <Call
+                fn="body_install/capacity"
+                in={{
+                    records: $in.installation.records,
+                    cache: $ctx.register_cache != null ? $in.installation.cache : null
+                }}
+            />
+
+            <Call
+                fn="body_result"
+                in={[
+                    $ctx.plan,
+                    $ctx.publish.entry,
+                    $ctx.register_cache,
+                    $in.options.entry,
+                    $ctx.capacity
+                ]}
+            />
+
+            <Return value={$ctx.body_result} />
+        </If>
+    </If>
+
+    <Return
+        value={{
+            append: false
         }}
     />
-
-    <Call
-        fn="body_result"
-        in={[
-            $ctx.plan,
-            $ctx.publish.entry,
-            $ctx.register_cache,
-            $in.options.entry,
-            $ctx.capacity
-        ]}
-    />
-
-    <Return value={$ctx.body_result} />
 </Module>

@@ -42,8 +42,6 @@ const Frame = struct {
 
         self.publication.bind(self);
 
-        var host: surface_view.FunctionHost = .{ .functions = &current.functions, .allocator = current.allocator, .scratch = self.workspace };
-
         const input: Input = .{
             .cached = cached,
             .destination = destination,
@@ -55,12 +53,19 @@ const Frame = struct {
             .publication = &self.publication.input,
         };
 
-        const published = generated.executeIn(self.payload, &input, &host) catch |err| switch (Artifact.publicationError(err)) {
+        const published = generated.executeIn(self.payload, &input) catch |err| switch (Artifact.publicationError(err)) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return null,
         };
 
         const plan = published orelse return null;
+
+        if (plan.function_body) |body| {
+            try current.functions.reserve(current.allocator, current.functions.count() + 1);
+
+            current.functions.publishBody(body);
+        }
+
         var types_pending = try self.publication.types.stage(plan.publication);
 
         defer if (!committed) types_pending.release();
@@ -149,7 +154,6 @@ pub const PublicationView = struct {
     const Body = std.meta.Child(@typeInfo(@FieldType(PublicationInput, "body")).optional.child);
     const Stores = std.meta.Child(@FieldType(PublicationInput, "stores"));
     const Table = std.meta.Child(@typeInfo(@FieldType(PublicationInput, "scalars")).optional.child);
-    const Destination = std.meta.Child(@FieldType(PublicationInput, "functions"));
     const Empty = std.meta.Child(@FieldType(PublicationInput, "empty"));
     const Self = @This();
     offsets: TypeTail.Offsets,
@@ -158,7 +162,6 @@ pub const PublicationView = struct {
     body: Body,
     stores: Stores,
     surface: Surface(std.meta.Child(@FieldType(PublicationInput, "surface"))),
-    functions: Destination,
     empty: Empty,
     input: PublicationInput,
     pub fn bind(self: *Self, frame: *Frame) void {
@@ -193,7 +196,6 @@ pub const PublicationView = struct {
         if (empty_types) self.scalars = ir.TypeTable.borrow(Table, scalar_rows);
 
         self.stores = zx.columns.columns(Stores, module.stores);
-        self.functions = .{ .current = target.functions.count() };
         self.empty = destination.emptyBody(Empty);
 
         self.input = .{
@@ -203,7 +205,6 @@ pub const PublicationView = struct {
             .scalars = if (empty_types) &self.scalars else null,
             .reuse_store_types = if (source) |value| sameColumn(module.stores.types, value.stores.types) else false,
             .surface = &self.surface.input,
-            .functions = &self.functions,
             .empty = &self.empty,
             .path = target.units[frame.load.index].path,
         };

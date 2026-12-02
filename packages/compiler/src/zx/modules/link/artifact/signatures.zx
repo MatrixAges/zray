@@ -1,14 +1,10 @@
 import type { Batch } from "../signature/model"
 import type { Input } from "./binding"
 
-export type Output = Batch?
+export type Output = Batch
 
 export default function (in: Input): Output {
     const { admission, signatures } = in
-
-    if (admission.layout.signatures.files.length == 0) {
-        return null
-    }
 
     return {
         ...signatures,

@@ -1,0 +1,28 @@
+import row from "./row"
+
+import type { FunctionBodyRow } from "memory/columns"
+import type { BodyColumns } from "../../signature/publication/model"
+import type { Retained } from "./model"
+
+export type Input = {
+    retained?: Retained,
+    empty: BodyColumns
+}
+
+export type Output = FunctionBodyRow?
+
+export default function (in: Input): Output {
+    const { retained, empty } = in
+
+    if (retained == null || retained.recursive == null) {
+        return null
+    }
+
+    return row({
+        ports: retained.ports,
+        body: retained.body,
+        file: retained.file,
+        stores: retained.stores,
+        empty
+    })
+}

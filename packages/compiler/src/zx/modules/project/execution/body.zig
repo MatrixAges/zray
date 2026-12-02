@@ -8,7 +8,6 @@ const LoadFrame = project_api.LoadFrame;
 const Unit = project_api.Unit;
 const indexed = @import("../../parse_cache.zig").indexed_enabled;
 const publication = @import("../publication/host.zig");
-const function_rows = @import("../../artifact.zig").FunctionPublication;
 const exports = @import("../../public_exports.zig");
 const restore = @import("../../semantic_cache/restoring/run.zig");
 const CacheEntry = @import("../../semantic_cache/entries.zig").Entry;
@@ -16,18 +15,6 @@ const SemanticCache = @import("../../semantic_cache.zig");
 const errorSet = project_api.executionError;
 const generated = @import("parser_options").generated_parser;
 const entry = if (generated) @import("generated_project_execute_body") else void;
-const EffectSlot = if (generated) bodyEffectSlot() else "";
-const StoreState = if (generated) std.meta.Child(@FieldType(entry.zx_pending, EffectSlot)) else void;
-
-fn bodyEffectSlot() []const u8 {
-    inline for (@typeInfo(entry.zx_pending).@"struct".field_names) |name| {
-        const State = std.meta.Child(std.meta.Child(@FieldType(entry.zx_pending, name)));
-
-        if (@hasField(State, "step")) return name;
-    }
-
-    unreachable;
-}
 
 const Body = struct {
     project: *Project,
@@ -41,74 +28,6 @@ const Body = struct {
     program: ir.Program = undefined,
     installation: if (generated) @import("body.zig").Installation else void = undefined,
     exports: if (generated) @import("body.zig").ExportView else void = undefined,
-};
-
-const StoreHost = struct {
-    body: *Body,
-    snapshot: if (generated) *std.meta.Child(StoreState) else void,
-    store_0: if (std.mem.eql(u8, EffectSlot, "store_0")) *StoreState else void = undefined,
-    store_1: if (std.mem.eql(u8, EffectSlot, "store_1")) *StoreState else void = undefined,
-    store_2: if (std.mem.eql(u8, EffectSlot, "store_2")) *StoreState else void = undefined,
-    pub fn commit(host: *StoreHost, pending: anytype) zx.Error!void {
-        const body = host.body;
-
-        if (@field(pending, EffectSlot)) |effect| switch (effect.step) {
-            .Restore => {
-                const cache = body.project.semantic_cache.?;
-                const candidate = cache.entries.values.items[@intCast(effect.cache_row.?)];
-
-                body.restored = try restore.run(candidate, body.project, body.frame);
-
-                if (body.restored) |*value| {
-                    body.program = value.program;
-
-                    host.publishPlan(effect);
-                }
-            },
-            .Analyze => {
-                try analyzeParsed(body);
-
-                host.publishPlan(effect);
-            },
-            .Materialize => try body.installation.ownFunction(body.project.allocator, &body.program),
-        };
-
-        inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |name| {
-            if (comptime !std.mem.eql(u8, name, EffectSlot)) {
-                if (@field(pending, name)) |row| {
-                    if (comptime function_rows.pendingType(@TypeOf(row))) {
-                        try function_rows.commit(&body.project.functions, body.project.allocator, row);
-                    } else {
-                        const cache = body.project.semantic_cache.?;
-
-                        if (row.fingerprint) |fingerprint| {
-                            const digests = &body.project.cache_context;
-                            const target = if (fingerprint.root) &digests.root else &digests.dependency;
-
-                            target.* = fingerprint.bytes[0..target.len].*;
-
-                            if (!fingerprint.root) digests.dependency_ready = true;
-                        }
-
-                        cache.reused += @intCast(row.reused);
-                        cache.analyzed += @intCast(row.analyzed);
-                    }
-                }
-            }
-        }
-    }
-    fn publishPlan(host: *StoreHost, effect: StoreState) void {
-        const body = host.body;
-        const restored_function = if (body.restored) |value| value.recursive else null;
-        host.snapshot.* = effect.*;
-        host.snapshot.type_only = body.program.type_only;
-        host.snapshot.restored = body.restored != null;
-        host.snapshot.restored_function = if (restored_function) |id| @backingInt(id) else null;
-        host.snapshot.linked_count = body.project.functions.count();
-        host.snapshot.calls = body.program.expressions.call_functions;
-
-        body.exports.bind(&body.program, body.frame);
-    }
 };
 
 pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
@@ -165,45 +84,88 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
             };
 
             context.bind(if (body.entry) project.options.context else .{});
+
+            const probe_request: Input = .{
+                .cache = &.{
+                    .root = body.entry,
+                    .context = &context.input,
+                    .dependency = if (project.cache_context.dependency_ready) &project.cache_context.dependency else null,
+                    .entries = &entries,
+                    .path = unit.path,
+                    .source = &frame.parsed.digest,
+                },
+                .facts = null,
+                .options = null,
+                .exports = null,
+                .installation = null,
+            };
+
+            const probe = entry.executeIn(scratch.allocator(), &probe_request) catch |err| return switch (@as(anyerror, err)) {
+                error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+                else => errorSet(err),
+            };
+
+            if (probe.fingerprint) |fingerprint| {
+                const digests = &project.cache_context;
+                const target = if (fingerprint.root) &digests.root else &digests.dependency;
+
+                target.* = fingerprint.bytes[0..target.len].*;
+
+                if (!fingerprint.root) digests.dependency_ready = true;
+            }
+
+            if (probe.cache_row) |row| {
+                const candidate = store.entries.values.items[@intCast(row)];
+
+                body.restored = try restore.run(candidate, project, frame);
+            }
+
+            if (body.restored) |value| {
+                body.program = value.program;
+                store.reused += 1;
+            } else {
+                store.analyzed += 1;
+
+                try analyzeParsed(&body);
+            }
+        } else {
+            try analyzeParsed(&body);
         }
 
-        const request: Input = .{
-            .cache = if (cache != null) &.{
-                .root = body.entry,
-                .context = &context.input,
-                .dependency = if (project.cache_context.dependency_ready) &project.cache_context.dependency else null,
-                .entries = &entries,
-                .path = unit.path,
-                .source = &frame.parsed.digest,
-            } else null,
-            .options = &.{
-                .entry = body.entry,
-                .declared = body.declared,
-                .cache = cache != null,
-            },
+        body.exports.bind(&body.program, body.frame);
+
+        const restored_function = if (body.restored) |value| value.recursive else null;
+        const Facts = std.meta.Child(@typeInfo(@FieldType(Input, "facts")).optional.child);
+        const Options = std.meta.Child(@typeInfo(@FieldType(Input, "options")).optional.child);
+
+        const facts: Facts = .{
+            .type_only = body.program.type_only,
+            .restored = body.restored != null,
+            .restored_function = if (restored_function) |id| @backingInt(id) else null,
+            .linked_count = project.functions.count(),
+            .calls = body.program.expressions.call_functions,
+        };
+
+        const options: Options = .{
+            .entry = body.entry,
+            .declared = body.declared,
+            .cache = cache != null,
+        };
+
+        const finalize_request: Input = .{
+            .cache = null,
+            .facts = &facts,
+            .options = &options,
             .exports = &body.exports.input,
             .installation = &body.installation.input,
         };
 
-        var response: std.meta.Child(StoreState) = .{
-            .step = .Analyze,
-            .cache_row = null,
-            .type_only = false,
-            .restored = false,
-            .restored_function = null,
-            .linked_count = 0,
-            .calls = &.{},
-        };
-
-        var slot: StoreState = &response;
-        var host: StoreHost = .{ .body = &body, .snapshot = &response };
-
-        @field(host, EffectSlot) = &slot;
-
-        const outcome = entry.executeIn(scratch.allocator(), &request, &host) catch |err| return switch (@as(anyerror, err)) {
+        const outcome = entry.executeIn(scratch.allocator(), &finalize_request) catch |err| return switch (@as(anyerror, err)) {
             error.IntegerOverflow, error.Overflow => error.OutOfMemory,
             else => errorSet(err),
         };
+
+        if (outcome.append) try project.functions.append(project.allocator, @import("../../function_body.zig").value(body.program));
 
         if (outcome.reservation) |reserve| {
             if (reserve.cache) |count| try project.cache_records.ensureTotalCapacityPrecise(project.arena.child_allocator, @intCast(count));
@@ -361,11 +323,9 @@ fn retainEntry(body: *Body) void {
 }
 
 pub const Installation = struct {
-    const Input = std.meta.Child(@FieldType(std.meta.Child(entry.Input), "installation"));
-    const Function = std.meta.Child(@FieldType(Input, "function"));
+    const Input = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(entry.Input), "installation")).optional.child);
     const Rows = std.meta.Child(@FieldType(Input, "records"));
     const Self = @This();
-    function: Function,
     record_rows: Rows,
     cache_rows: Rows,
     input: Input,
@@ -374,30 +334,10 @@ pub const Installation = struct {
         self.cache_rows = capacity(project.cache_records);
 
         self.input = .{
-            .function = &self.function,
             .records = &self.record_rows,
             .cache = &self.cache_rows,
         };
     }
-
-    pub fn ownFunction(self: *Self, allocator: std.mem.Allocator, program: *const ir.Program) std.mem.Allocator.Error!void {
-        const owned = try ir.FunctionStorage.ownDescriptors(allocator, @import("../../function_body.zig").value(program.*));
-
-        self.function = .{
-            .files = program.file_name,
-            .input_types = @backingInt(program.input_type),
-            .output_types = @backingInt(program.output_type),
-            .ownership = @fromBackingInt(@intCast(@backingInt(program.output_ownership))),
-            .store_modes = @fromBackingInt(@intCast(@backingInt(program.store_mode))),
-            .contracts = zx.columns.pointer(@FieldType(Function, "contracts"), owned.contracts),
-            .symbols = zx.columns.pointer(@FieldType(Function, "symbols"), owned.symbols),
-            .expressions = zx.columns.pointer(@FieldType(Function, "expressions"), owned.expressions),
-            .control = zx.columns.pointer(@FieldType(Function, "control"), program.body.control),
-            .roots = if (program.body.root) |id| @backingInt(id) else null,
-            .stores = zx.columns.pointer(@FieldType(Function, "stores"), owned.stores.?),
-        };
-    }
-
     fn capacity(list: anytype) Rows {
         const Row = std.meta.Elem(@TypeOf(list.items));
 
@@ -412,7 +352,7 @@ pub const Installation = struct {
 };
 
 const ExportView = struct {
-    const Input = std.meta.Child(@FieldType(std.meta.Child(entry.Input), "exports"));
+    const Input = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(entry.Input), "exports")).optional.child);
     const Names = std.meta.Child(@FieldType(Input, "names"));
     const memory = zx.memory;
     columns: [5]memory.TextColumn,

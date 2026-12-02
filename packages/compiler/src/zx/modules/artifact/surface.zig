@@ -108,22 +108,6 @@ pub fn Publication(comptime Input: type) type {
     };
 }
 
-pub const FunctionHost = struct {
-    functions: *ir.FunctionStorage,
-    allocator: std.mem.Allocator,
-    scratch: ?std.mem.Allocator = null,
-    pub fn zxScratchBacking(self: *const FunctionHost) ?std.mem.Allocator {
-        return self.scratch;
-    }
-    pub fn commit(self: *FunctionHost, pending: anytype) std.mem.Allocator.Error!void {
-        const publication = @import("../artifact.zig").FunctionPublication;
-
-        inline for (@typeInfo(@TypeOf(pending)).@"struct".field_names) |name| {
-            if (@field(pending, name)) |row| try publication.commit(self.functions, self.allocator, row);
-        }
-    }
-};
-
 pub fn RetainedEntry(comptime Entry: type) type {
     const Candidate = std.meta.Child(std.meta.Child(@FieldType(Entry, "candidate")));
     const Body = std.meta.Child(@FieldType(Candidate, "source"));

@@ -3,21 +3,13 @@
 
     <Args in={Result.Input} out={Result.Output?} />
 
-    <If on={$in.retained != null && $in.retained.recursive != null}>
-        <Call
-            module="register"
-            in={{
-                destination: $in.destination,
-                entry: $in.retained.pick([
-                    "ports",
-                    "body"
-                ]),
-                file: $in.retained.file,
-                stores: $in.retained.stores,
-                empty: $in.empty
-            }}
-        />
-    </If>
+    <Call
+        fn="register"
+        in={{
+            retained: $in.retained,
+            empty: $in.empty
+        }}
+    />
 
     <Call
         module="../../../artifact/materializing/stores/remap"
@@ -60,7 +52,8 @@
             value={{
                 ...$ctx.complete_program,
                 path: $ctx.surface.path,
-                surface: $ctx.surface.surface
+                surface: $ctx.surface.surface,
+                function_body: $ctx.register
             }}
         />
     </If>

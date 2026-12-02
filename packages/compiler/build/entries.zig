@@ -500,7 +500,7 @@ pub const execution = [_]Entry{
     .{ .path = "zx/modules/project/state/open.rx", .name = "project_state_open" },
     .{ .path = "zx/modules/project/execution/load.rx", .name = "project_execute_load" },
     .{ .path = "zx/modules/project/execution/delivery/run.rx", .name = "project_import_delivery" },
-    .{ .path = "zx/modules/project/execution/signatures/run.rx", .name = "project_signatures_batch" },
+    .{ .path = "zx/modules/project/execution/signatures/modules.zx", .name = "project_signatures_batch" },
     .{ .path = "zx/modules/project/execution/body.rx", .name = "project_execute_body" },
     .{ .path = "zx/modules/project/execution/entry.rx", .name = "project_execute_entry" },
     .{ .path = "zx/modules/semantic_cache/slot/install.rx", .name = "project_publish_entry_cache" },

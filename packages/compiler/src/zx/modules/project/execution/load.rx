@@ -1,68 +1,40 @@
 <Module>
-    <Type from="../load/model" as="Load" />
     <Type from="load/model" as="Walk" />
 
-    <Args in={Load.Frame} out={void} />
+    <Args in={Walk.StepInput} out={Walk.Effect} />
 
-    <Store from="load/walk" as="walk" />
+    <If on={$in.admit != null}>
+        <Call
+            fn="../load/admit"
+            in={[
+                $in.admit.states,
+                $in.admit.row,
+                $in.admit.depth
+            ]}
+        />
 
-    <Call
-        fn="../load/admit"
-        in={[
-            $in.states,
-            $in.row,
-            $in.depth
-        ]}
+        <Call
+            fn="load/initial_effect"
+            in={[
+                $ctx.admit,
+                $in.admit.row
+            ]}
+        />
+
+        <Return value={$ctx.initial_effect} />
+    </If>
+
+    <If on={$in.cursor != null}>
+        <Call fn="walk" in={$in.cursor} />
+
+        <Return value={$ctx.walk} />
+    </If>
+
+    <Return
+        value={{
+            action: Walk.Action.Skip,
+            first: 0,
+            parents: []
+        }}
     />
-
-    <If on={$ctx.admit == Load.Admission.Cycle}>
-        <Call
-            fn="load/initial_effect"
-            in={[
-                Walk.Action.Cycle,
-                null
-            ]}
-        />
-
-        <Call
-            fn="load/commit"
-            setter={[$store.walk.effect]}
-        />
-    </If>
-
-    <If on={$ctx.admit == Load.Admission.Depth}>
-        <Call
-            fn="load/initial_effect"
-            in={[
-                Walk.Action.Depth,
-                null
-            ]}
-        />
-
-        <Call
-            fn="load/commit"
-            setter={[$store.walk.effect]}
-        />
-    </If>
-
-    <If on={$ctx.admit == Load.Admission.Push}>
-        <Call
-            fn="load/initial_effect"
-            in={[
-                Walk.Action.Push,
-                $in.row
-            ]}
-        />
-
-        <Call
-            fn="load/commit"
-            setter={[$store.walk.effect]}
-        />
-
-        <Call fn="load/cursor" in={$store.walk.effect} />
-
-        <Loop on={$in.depth > $in.base}>
-            <Call module="load/advance" />
-        </Loop>
-    </If>
 </Module>

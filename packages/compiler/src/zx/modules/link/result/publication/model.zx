@@ -1,16 +1,9 @@
 import type { Stores } from "core/store_table/model"
+import type { FunctionBodyRow } from "memory/columns"
 import type { Input as ArtifactSurface, Owned } from "../../../artifact/surface/model"
 import type { Body, Complete, Unit } from "../../../artifact/validation/body"
 import type { Output as Wrapper } from "../../../forward_entry/model"
-import type { BodyColumns, Destination } from "../../signature/publication/model"
-
-export type Registration = {
-    destination: Destination,
-    entry: Entry,
-    file: string,
-    stores?: Stores,
-    empty: BodyColumns
-}
+import type { BodyColumns } from "../../signature/publication/model"
 
 export type Entry = Unit.Omit("body") & {
     body: Body
@@ -30,7 +23,6 @@ export type Surface = {
 
 export type Input = Surface & {
     store_source: Stores,
-    destination: Destination,
     empty: BodyColumns
 }
 
@@ -47,5 +39,6 @@ export type Selection = {
 
 export type Output = Complete & {
     surface: Owned,
-    path: string
+    path: string,
+    function_body?: FunctionBodyRow
 }

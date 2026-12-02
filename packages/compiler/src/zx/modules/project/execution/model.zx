@@ -3,20 +3,25 @@ import type { FunctionBodyRow } from "memory/columns"
 import type { FunctionColumns } from "../../entry_body/model"
 import type { Update } from "../../entry_body/publication/model"
 import type { Publication, Request } from "../publication/model"
+import type { PlanFacts } from "./body_effect"
 import type { Input as BodyExports } from "./body_exports/model"
 import type { Installation, Reservation } from "./body_install/model"
-import type { Request as BodyCache } from "./cache/model"
+import type { Fingerprint, Request as BodyCache } from "./cache/model"
 
 export type Body = {
     cache?: BodyCache,
-    options: BodyOptions,
-    exports: BodyExports,
-    installation: Installation
+    facts?: PlanFacts,
+    options?: BodyOptions,
+    exports?: BodyExports,
+    installation?: Installation
 }
 
 export type BodyOptions = Request.Pick("entry", "declared", "cache")
 
 export type BodyResult = {
+    fingerprint?: Fingerprint,
+    cache_row?: u64,
+    append: bool,
     duplicate?: string,
     cache_root?: u64,
     record?: RecordedBody,

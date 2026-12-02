@@ -5,15 +5,6 @@
 
     <Call module="place" in={$in.omit(["control"])} />
 
-    <If on={$ctx.place == Body.Placement.Append}>
-        <Call
-            module="../../signature/publication/reserve_columns"
-            in={{
-                current: $in.first
-            }}
-        />
-    </If>
-
     <If on={$ctx.place == Body.Placement.Invalid}>
         <Return value={$ctx.place} />
     </If>

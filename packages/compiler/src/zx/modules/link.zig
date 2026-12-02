@@ -135,7 +135,6 @@ const EntryPublication = struct {
     const rule = @import("generated_artifact_program_publication");
     const Input = std.meta.Child(rule.Input);
     const Store = std.meta.Child(@FieldType(Input, "store_source"));
-    const Destination = std.meta.Child(@FieldType(Input, "destination"));
     const Empty = std.meta.Child(@FieldType(Input, "empty"));
     const Entry = @typeInfo(@FieldType(Input, "retained")).optional.child;
     const empty = destination.emptyBody(Empty);
@@ -151,7 +150,6 @@ const EntryPublication = struct {
 
         surface.init(module.exports, module.constant_exports, .{ .mapped = mapping });
 
-        const target: Destination = .{ .current = state.functions.count() };
         var arena = std.heap.ArenaAllocator.init(temporary);
 
         defer arena.deinit();
@@ -162,14 +160,18 @@ const EntryPublication = struct {
             .store_source = &source_stores,
             .surface = &surface.input,
             .path = module.path,
-            .destination = &target,
             .empty = &empty,
             .retained = if (function) |value| zx.columns.pointer(Entry, value) else null,
         };
 
-        var host: surface_view.FunctionHost = .{ .functions = state.functions, .allocator = allocator };
-        const outcome = rule.executeIn(allocator, &request, &host) catch |err| return model.publicationError(err);
+        const outcome = rule.executeIn(allocator, &request) catch |err| return model.publicationError(err);
         const published = outcome orelse return error.InvalidModule;
+
+        if (published.function_body) |body| {
+            try state.functions.reserve(allocator, state.functions.count() + 1);
+
+            state.functions.publishBody(body);
+        }
 
         const tables: result.Tables = .{
             .types = state.types,
