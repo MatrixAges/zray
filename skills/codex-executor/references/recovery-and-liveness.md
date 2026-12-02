@@ -26,26 +26,19 @@ Interpret the layered fields together:
 - **`ALIVE=no` while slot file exists**: abnormal process death; inspect `RUN_DIR`
   before retrying. (OS `flock` releases automatically once the process exits.)
 
-## 2. Local Watchdog First (Avoid LLM Polling Wakeups)
+## 2. Reactive Checkpoint Supervision (Avoid Tight Polling)
 
-Prefer [run_codex_batch.py](../scripts/run_codex_batch.py) over raw `run_codex.sh` +
-`schedule` polling loops:
+Run each Codex worker via [run_codex.sh](../scripts/run_codex.sh) as an individual background `run_command` (`NotificationTimeoutSeconds: 600`–`900`) and wait reactively for completion notifications instead of setting `schedule` polling loops:
 
-- `run_codex_batch.py` supervises 1–4 workers locally every 30s at **zero LLM token
-  cost** (tracking `events.jsonl` growth and active `zig`/`zxc`/CPU descendants),
-  terminates genuinely stalled workers after `--stall-sec`, and wakes the
-  Orchestrator **once** when the entire batch completes (or stalls).
 - Avoid waking a 200K–500K-context Orchestrator every 10–15 minutes via `schedule`
   just to run `--list-active`: after Prompt Cache TTL expires (~5m), every poll
   triggers a full uncached context re-prefill.
-- When supervising a raw non-watchdog command where a `NotificationTimeoutSeconds`
-  wakeup does fire, treat it as **a checkpoint, not proof of failure**:
+- When a `NotificationTimeoutSeconds` checkpoint fires on a running `run_codex.sh` task, treat it as **a checkpoint, not proof of failure**:
     - **Do NOT kill** a running task merely because one timeout elapsed.
     - **Do NOT launch a duplicate worker** on the same `-t <topic>` or `--owns <path>`
       without positive proof the previous process has exited (`ALIVE=no` or task `DONE`/`FAILED`).
       `run_codex.sh` enforces this with topic, session, and ownership locks (exit code `3`).
-    - If the worker is still legitimately progressing (`ALIVE=yes`, active child test/build),
-      wait or set a bounded follow-up checkpoint.
+    - Inspect `manage_task(status)` + `--list-active` + `--inspect <slot>`; if the worker is still legitimately progressing (`ALIVE=yes`, active child test/build), wait or set a bounded follow-up checkpoint.
 
 ## 3. Failure Triage & 3-Failure Circuit Breaker
 

@@ -16,8 +16,8 @@ description: 当 AGENTS.md 中 CODEX_DELEGATION=off 时启用 Antigravity 原生
 
 ## 2. 与 Codex 脚本彻底解耦
 
-- 本 Swarm 流程与 `skills/codex-executor/` 下的 Codex 执行器脚本与规范（`run_codex.sh`、`run_codex_batch.py`、`ORCHESTRATOR.md`、`RULES.md`、`SKILL.md`）**完全无关**。
-- 在 Swarm 模式下，**不要**读取上述 Codex 调度文档，也**不要**调用 `run_codex.sh` / `run_codex_batch.py` 或任何 `codex-cli` 队列逻辑。
+- 本 Swarm 流程与 `skills/codex-executor/` 下的 Codex 执行器脚本与规范（`run_codex.sh`、`ORCHESTRATOR.md`、`RULES.md`、`SKILL.md`）**完全无关**。
+- 在 Swarm 模式下，**不要**读取上述 Codex 调度文档，也**不要**调用 `run_codex.sh` 或任何 `codex-cli` 调度逻辑。
 - 仓库级门禁审计脚本（`audit_wave.py`）与波次会话接力脚本（`relay_goal_session.py`）仍按 `AGENTS.md` 独立使用，与是否启用 Swarm 正交。
 
 ## 3. Orchestrator 自主调度权

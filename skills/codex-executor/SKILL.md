@@ -69,7 +69,7 @@ independent verification, and completion accounting.
       **Forbidden** for routine coding, mechanical refactors, boilerplate, or
       standard verification because it consumes significantly more tokens; always
       reuse its `-t <topic>` session and keep briefs tightly scoped.
-- **Wrapper & shared rulebook**: [run_codex.sh](./scripts/run_codex.sh), [run_codex_batch.py](./scripts/run_codex_batch.py), [ORCHESTRATOR.md](./ORCHESTRATOR.md), and [RULES.md](./RULES.md). Always keep task briefs concise: reference `skills/codex-executor/RULES.md` by path instead of repeating shared boilerplate (parallel/solo gates, `ZXC_RESIDENT_GENERATOR=0`, repo gotchas, 7-step closeout checklist, `OUTCOME` format) in every prompt.
+- **Wrapper & shared rulebook**: [run_codex.sh](./scripts/run_codex.sh), [ORCHESTRATOR.md](./ORCHESTRATOR.md), and [RULES.md](./RULES.md). Always keep task briefs concise: reference `skills/codex-executor/RULES.md` by path instead of repeating shared boilerplate (parallel/solo gates, `ZXC_RESIDENT_GENERATOR=0`, repo gotchas, 7-step closeout checklist, `OUTCOME` format) in every prompt.
 - **Concurrency cap**: read automatically from `CODEX_CONCURRENT` in `AGENTS.md` (currently **6 concurrent executor sessions**),
   enforced via slot/topic/session/ownership `flock` locks.
 - **Full-delegation safety redlines (no leaked daemons / infinite waits / no concurrent heavy runs)**:
@@ -122,59 +122,19 @@ Every initial task brief references [RULES.md](./RULES.md) by path and passes on
 
 Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return formatting is defined in [RULES.md](./RULES.md).
 
-## Canonical Wave Loop (Low-Token Batch Mode, Up to `CODEX_CONCURRENT` Sessions)
+## Canonical Wave Loop (Individual Per-Task `run_codex.sh`, Up to `CODEX_CONCURRENT` Sessions)
 
 1. **Pre-flight**: inspect `--list-sessions -C <workdir>` and `--list-active`.
-2. **Dispatch wave via `run_codex_batch.py` (preferred — dynamic queue, local watchdog, append-only `status.md`)**:
-   Launch 1–24 queued tasks (default `--concurrency` reads `CODEX_CONCURRENT` from
-   `AGENTS.md`, currently `6`, automatically backfilling freed slots as soon as any
-   worker finishes without waiting for stragglers, while respecting topic and `--owns`
-   disjointness) inside a **single** background `run_command` using
-   [run_codex_batch.py](./scripts/run_codex_batch.py).
-   **Upfront PoW task sizing (substantive workload + absolute floors)**: size the wave queue
-   _before_ dispatching so the batch clears `EFF_RX_ZX >= +1500`, `PROD_ZIG_NET <= -1000`,
-   and `DELETED_PROD_ZIG >= 2` with genuine self-hosting direction (evaluated on absolute
-   deliverables and substantive progress by the Orchestrator rather than a rigid add/del
-   ratio — neither padding lines nor under-delivering; typically **6–8 balanced disjoint tasks**
-   saturating `CODEX_CONCURRENT` slots). Set
-   `WaitMsBeforeAsync: 5000` and `NotificationTimeoutSeconds` to the batch ceiling
-   (`2700` for parallel waves, `5400` for solo full closeout) — **do NOT set 10–15m
-   `schedule` LLM polls**:
+2. **Dispatch independent workers individually in parallel**: launch 1–`CODEX_CONCURRENT` (read from `AGENTS.md`, currently `6`) independent tasks as separate background `run_command` calls using distinct `-t <topic>` and strictly disjoint `--owns <path>` flags (`WaitMsBeforeAsync: 5000`, `NotificationTimeoutSeconds: 600`–`900`):
     ```bash
-    # Option A: Event-driven append-only status.md queue (real-time delta notice, zero prefix break)
-    python3 skills/codex-executor/scripts/run_codex_batch.py start \
-      -C /path/to/repo --stall-sec 900 --max-sec 2700 \
-      --status-md /tmp/wave138_queue.md \
-      --job 'topic=worker-a,prompt=/tmp/brief_a.md,owns=src/auth:src/session' \
-      --job 'topic=worker-b,prompt=/tmp/brief_b.md,owns=src/billing' \
-      --job 'topic=worker-c,prompt=/tmp/brief_c.md,owns=src/cli' \
-      --job 'topic=worker-d,prompt=/tmp/brief_d.md,owns=src/cache'
-
-    # Background waiter (exits with 4-line tail notice + READ_LINES=L1-L2 on state change)
-    # Use --on change (each completion/fail, coalesced 15s) or --on fail-or-done (min wakeups)
-    python3 skills/codex-executor/scripts/run_codex_batch.py wait \
-      --queue-dir /tmp/codex-q-... --after-seq 2 --on change --coalesce-sec 15
-
-    # Dynamically append a follow-up/fix job while other slots keep running:
-    python3 skills/codex-executor/scripts/run_codex_batch.py enqueue \
-      --queue-dir /tmp/codex-q-... --job 'topic=worker-e,prompt=/tmp/brief_e.md,owns=src/lint'
-
-    # Option B: Direct one-shot dynamic queue (1 wakeup when all finish; concurrency from AGENTS.md)
-    python3 skills/codex-executor/scripts/run_codex_batch.py \
-      -C /path/to/repo --stall-sec 900 --max-sec 2700 \
-      --job 'topic=worker-a,prompt=/tmp/brief_a.md,owns=src/auth:src/session' \
-      --job 'topic=worker-b,prompt=/tmp/brief_b.md,owns=src/billing'
-
-    # Solo full-wave closeout (1 worker, 25m stall guard, 90m hard cap)
-    python3 skills/codex-executor/scripts/run_codex_batch.py \
-      -C /path/to/repo --stall-sec 1500 --max-sec 5400 \
-      --job 'topic=wave-close,prompt=/tmp/close_brief.md'
+    skills/codex-executor/scripts/run_codex.sh \
+      -C /path/to/repo -t worker-a --owns src/auth -p /tmp/brief_a.md
     ```
-    Only read `LAST_MESSAGE_FILE` or `RECEIPT_FILE` on demand when a worker fails or needs detail.
-3. **Timeout / Stall Recovery**: if `run_codex_batch.py` reports a killed/failed worker
-   (or a raw `run_codex.sh` call hits timeout), inspect `run_codex.sh --list-active`
-   and `--inspect <slot|RUN_DIR>` before deciding to retry or resume. Never launch a
-   duplicate editor on the same files while a slot is active.
+    End your turn to wait reactively for completion notifications; never poll in a tight loop or set 10–15m `schedule` timers. Backfill freed slots one by one if queued follow-up tasks exist and their `--owns` paths are uncontended.
+3. **Checkpoint on timeout**: a timeout is a checkpoint, not proof of failure.
+   Inspect `manage_task(status)` + `run_codex.sh --list-active` +
+   `run_codex.sh --inspect <slot>` before deciding to wait, kill, or resume.
+   Never launch a duplicate editor on the same files while a slot is active.
 4. **Self-Hosting Compliance & Proof-of-Work Release Gate (不达标不放行)**: run the
    persistent compact auditor instead of pasting inline `python3 -c` snippets:
     ```bash
@@ -184,16 +144,18 @@ Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return f
     # Mandatory pre-closeout & pre-commit release gate (MUST return AUDIT=PASS POW=PASS):
     python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --wave-gate --check-serve
     ```
-    `--wave-gate` enforces `MAX_SINGLE <= +50`, `SEED_NET <= 0`, zero new escapes,
-    **effective RX/ZX PoW floor (`EFF_RX_ZX >= +1500` net, `unref=0`)**,
+    `--wave-gate` enforces the 4 architecture anti-regression hard blocks
+    (`commit_fn <= 0`, `compiler`/`genz` `.store.rx <= 0`, `op_switch <= 0`,
+    `entries.zig <= 0`), `MAX_SINGLE <= +50` (with monolith exemption),
+    `SEED_NET <= 0`, zero new escapes, `unref=0`,
     **`PROD_ZIG_NET <= -1000`**, and **whole-file retirement (`DELETED_PROD_ZIG >= 2`,
-    exempt only for monolith assault `PROD_ZIG_NET <= -1800` & `EFF_RX_ZX >= +1500`)**
-    (add/del ratio is observational only; the Orchestrator qualitatively verifies substantive
-    workload and positive migration direction). Prioritise whole-file `.zig` retirement per worker
-    jobs in `run_codex_batch.py` (`--concurrency 4`) instead of peeling 20 lines across
-    60 files. If any gate fails or compile errors appear, **never let the Orchestrator
-    hand-debug via dozens of `edit_file`/`zig build` turns** — dispatch/enqueue a focused
-    Codex worker until `--wave-gate` passes 100%.
+    exempt only for monolith assault `PROD_ZIG_NET <= -1800`)**
+    (compact pure RX/ZX absorption and substantive deliverables are evaluated directly
+    rather than an `EFF_RX_ZX` line floor). Prioritise whole-file `.zig` retirement
+    per worker task instead of peeling 20 lines across 60 files. If any gate fails
+    or compile errors appear, dispatch a targeted Codex rework task (respecting
+    max 1 reuse per session) until `--wave-gate` passes 100%, then run Orchestrator
+    closeout (`wNNN` verification, docs, cleanup).
 5. **Fixed 1-Wave `/goal` Session Relay (`HANDOFF.md`)**: after committing and pushing
    the wave (overwriting `docs/自举执行计划/HANDOFF.md`, clean git working tree, 0
    unpushed commits, 0 active Codex slots, 0 `--serve` processes), launch a fresh
@@ -208,7 +170,6 @@ Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return f
 
 ```bash
 S=skills/codex-executor/scripts/run_codex.sh
-B=skills/codex-executor/scripts/run_codex_batch.py
 A=skills/codex-executor/scripts/audit_wave.py
 R=skills/codex-executor/scripts/relay_goal_session.py
 
@@ -216,24 +177,25 @@ R=skills/codex-executor/scripts/relay_goal_session.py
 "$S" --list-sessions -C /path/to/repo
 "$S" --list-active [--json]
 
-# Preferred: zero-token local watchdog batch (1-4 workers, compact summary)
-python3 "$B" -C /path/to/repo --stall-sec 900 --max-sec 2700 \
-  --job 'topic=w-a,prompt=/tmp/a.md,owns=packages/genz/src/foo' \
-  --job 'topic=w-b,prompt=/tmp/b.md,owns=packages/compiler/src/bar'
+# Individual worker dispatch or auto-resume with ownership guard (default gpt-6.2-sol, high, default tier)
+"$S" -C /path/to/repo -t auth-fix --owns src/auth -p /tmp/brief.md
 
 # Compact wave compliance audit (replaces inline python3 -c)
 python3 "$A" --base HEAD --check-serve
+python3 "$A" --base HEAD --wave-gate --check-serve
 
-# Fixed 2-wave /goal session relay (clean repo & 0 active slots required)
-python3 "$R" --waves "wave A + wave B" --next-hint "next subsystem"
-
-# Single direct run or auto-resume (when interactive output is needed)
-"$S" -C /path/to/repo -t auth-fix --owns src/auth -p /tmp/brief.md
+# Fixed 1-wave /goal session relay (clean repo & 0 active slots required)
+python3 "$R"
 
 # High-order thinking / deep research ONLY (gpt-6.2-astra, high, default tier — high token cost)
 "$S" -C /path/to/repo -t arch-research --research -p /tmp/research_brief.md
 
-# Inspect live slot (1-4) or completed RUN_DIR
+# Delta resume via stdin
+"$S" -C /path/to/repo -t auth-fix --owns src/auth <<'EOF'
+Test foo_test failed with <error>. Fix and re-run zig build test.
+EOF
+
+# Inspect live slot (1-6) or completed RUN_DIR
 "$S" --inspect 1
 "$S" --inspect /tmp/codex-executor-runs/20261127-120000-12345 [--json]
 

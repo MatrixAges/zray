@@ -20,29 +20,23 @@
 
 ---
 
-## 2. 本机动态队列 + Append-Only 状态 `.md` 事件推送（额度节流）
+## 2. 按任务分个并发调用（`run_codex.sh`）
 
-派发 Codex worker 统一经 [run_codex_batch.py](scripts/run_codex_batch.py)（优先）或 [run_codex.sh](scripts/run_codex.sh) 执行，内置动态多槽位队列（默认自动读取 `CODEX_CONCURRENT=6`，支持最多 24 个排队任务，任一槽位提前完成本机立刻零延迟补上下一个不冲突任务，消除木桶效应）、本机看门狗与**严格 Append-Only 临时状态 `.md`**（默认 `/tmp/codex-q-.../status.md` 或 `--status-md /tmp/<wave>_queue.md`，只追加新事件行、永不改写旧行）：
+派发 Codex worker 统一为每个独立任务单独调用 [run_codex.sh](scripts/run_codex.sh)（受 `AGENTS.md` 中的 `CODEX_CONCURRENT=6` 槽位与互斥 `--owns` 锁保护）：
 
-1. **实时事件通知模式（需中途观察或动态加单时）**：
-    - 先运行 `run_codex_batch.py start ...` 启动有限期队列管理器（队列清空或超 `--max-sec` 自动退出）；
-    - 再用后台命令 `run_codex_batch.py wait --queue-dir <DIR> --after-seq <N> --on change|fail-or-done --coalesce-sec 15` 零 token 阻塞等待；
-    - 状态变更时 `wait` 立即退出并仅输出 4 行尾部摘要及新增行号范围（`STATUS_MD=... READ_LINES=L1-L2`）；主控用 `read_file(StartLine=L1, EndLine=L2)` **只读新增行**（不破坏前缀缓存），可按需 `enqueue` 补单或继续 `wait --after-seq <NEW_SEQ>`。
-2. **整批单次收口模式（简单批或串行收口）**：
-    - 直接单条后台 `run_codex_batch.py -C ... --job ...` 运行，整批完成或异常卡死时仅唤醒主控 1 次并输出精简汇总 + `STATUS_MD`。
-3. **防卡死看门狗与轮询禁令**：
-    - 启动前核查 `manage_task(list)`、`run_codex.sh --list-active` 与残留 `zxc-bootstrap --serve`，同一槽位未退出不得重复派发或盲杀；
-    - 合理设置看门狗参数：并发波次 `--stall-sec 900`–`1200` / `--max-sec 2700`，串行全量收口 `--stall-sec 1500` / `--max-sec 5400`；`run_command` 的 `NotificationTimeoutSeconds` 设在对应上限附近（并发 `2400`–`2700`s、串行收口 `3600`–`5400`s）；
-    - **严禁为受看门狗托管的 Codex 批次设置 10–15 分钟 `schedule` 定时轮询**，也避免把 4 个并发拆成 4 个独立后台任务错峰反复唤醒；
-    - 纯 Codex 编排期减少无意义的 `enter_plan_mode`/`exit_plan_mode` 频繁往返切换，且上下文 >200K 时切勿切换高成本模型（如 Opus）做常规调度。
+1. **并行分个派单**：在单轮内分别为 1–`CODEX_CONCURRENT` 个互不重叠的任务各自发起一条后台 `run_command`（`WaitMsBeforeAsync: 5000`，`NotificationTimeoutSeconds: 600`–`900`）：
+    - `skills/codex-executor/scripts/run_codex.sh -C /path/to/repo -t <topic> --owns <path> -p /tmp/brief.md`
+    - 发起后直接结束本轮，等待系统在每个后台任务结束或到达检查点时自动唤醒；**严禁紧循环轮询**，也**严禁设置 10–15 分钟 `schedule` 定时空轮询**。
+2. **超时检查点与防卡死**：当某条 `run_codex.sh` 的 `NotificationTimeoutSeconds` 到点唤醒时，将其视为检查点而非失败证据——先结合 `manage_task(status)`、`run_codex.sh --list-active` 与 `run_codex.sh --inspect <slot>` 核查进程活性与事件流后再决定继续等待、终止或恢复；同一 `--owns` / `-t <topic>` 未退出前不得重复派发或盲杀。
+3. **上下文控制**：纯 Codex 编排期减少无意义的 `enter_plan_mode`/`exit_plan_mode` 频繁往返切换，且上下文 >200K 时切勿切换高成本模型（如 Opus）做常规调度。
 
 ---
 
-## 3. 按绝对工作量底线与正确方向前置排单及主控验收闭环
+## 3. 架构防退化、绝对工作量评估与主控验收闭环
 
-1. **整文件清零优先 + 前置倒推排单 + 大步均摊验证成本**：
+1. **整文件清零优先 + 前置排单 + 实质交付评估**：
     - 严禁“把 A.zig 拼进 B.zig”的假删文件配额，同时也**禁止把全部槽位分散到几十个大文件各抽 20 行导致整波 `0` 个 `.zig` 文件彻底退役**；每个并发 worker 启动提示词必须优先锁定 **1–3 个可彻底端到端迁入 RX/ZX 并 `git rm` 物理删除的目标 `.zig` 文件或完整子目录**（同时保留 1 条主攻轨道持续拆解 `analyzer`/`parser`/`uniqueness` 等千行核心大文件）。
-    - 在**波次规划与派单时即按 `EFF_RX_ZX >= +1,500`（绝对值防过少底线）、`PROD_ZIG_NET <= -1,000`、`DELETED_PROD_ZIG >= 2` 倒推任务量**（不以 `add/del` 增删比一刀切否决深水区有效迁移；由主控结合各轨道实质迁移内容评估工作量是否充实、方向是否正确，做到既不为了凑多而注水，也不浅尝辄止交付过少）。
+    - 在波次规划与派单时即对齐 `AGENTS.md` 中的硬门禁与实质交付标准：**4 条架构防退化硬阻断**（`commit_fn <= 0`、`compiler`/`genz` `.store.rx <= 0`、`op_switch <= 0`、`entries.zig <= 0`）、**`PROD_ZIG_NET <= -1,000`** 与 **`DELETED_PROD_ZIG >= 2`**（主攻千行核心大文件时需 `PROD_ZIG_NET <= -1,800`；废除 `EFF_RX_ZX >= +1,500` 机械下限，由主控以紧凑纯值吸收与实质交付评估为准）。
 2. **禁半途早停与先改后查 + 退出前自格式化**：执行者必须先一次性完成枚举清单中所有无阻塞目标的 RX/ZX 迁移，退出前自跑 `zig ast-check`、per-file `zxc fmt --write` 与 `zxc lint`，不得把简单排版返工留给串行收口。
 3. **主控独立审核与分层收口（Tier 1 快验 + 每 5 波 Tier 2 全验）**：
     - 每轮 Codex 产出后及进入串行收口前，**禁止轻信执行者自报 `OUTCOME`**，必须运行 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --wave-gate --check-serve` 并抽查 `.zig`/`.rx`/`.zx` diff（禁止粘贴内联 `python3 -c` 审计代码）；

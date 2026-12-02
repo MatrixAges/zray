@@ -39,7 +39,7 @@
 ## 4. 自举执行与验收
 
 - **Codex 委托执行配置**：
-    - `CODEX_DELEGATION=off`（`on` / `off`；**仅当设为 `on` 时**，执行任务前必须先阅读 [Codex 委托编排指南](skills/codex-executor/ORCHESTRATOR.md) 及配套 [SKILL.md](skills/codex-executor/SKILL.md) / [RULES.md](skills/codex-executor/RULES.md) 并按其全权委托本机 Codex 执行，且禁止读取 Swarm 指南或调用 `swarm`；设为 `off` 时跳过且不要读取或调用任何 `skills/codex-executor/` 文档与脚本）
+    - `CODEX_DELEGATION=on`（`on` / `off`；**仅当设为 `on` 时**，执行任务前必须先阅读 [Codex 委托编排指南](skills/codex-executor/ORCHESTRATOR.md) 及配套 [SKILL.md](skills/codex-executor/SKILL.md) / [RULES.md](skills/codex-executor/RULES.md) 并按其全权委托本机 Codex 执行，且禁止读取 Swarm 指南或调用 `swarm`；设为 `off` 时跳过且不要读取或调用任何 `skills/codex-executor/` 文档与脚本）
     - `CODEX_SPEED_TIER=default`（`fast` / `default`；常规 `gpt-6.2-sol` 执行速度档位，`--research` 的 `gpt-6.2-astra` 保持 `default`；脚本自动读取本声明）
     - `CODEX_CONCURRENT=6`（最大并发执行槽位数，脚本自动读取本声明）
     - **Swarm 编排（仅 `CODEX_DELEGATION` 为 `off` 时生效）**：当 `CODEX_DELEGATION` 设为 `off` 时，开启 Antigravity 原生 `swarm`（3 个子执行者，使用 `hydrogen high`），须先阅读 [Swarm 编排指南](skills/swarm-orchestrator/SKILL.md) 并按其调用内置 `swarm` 工具；该模式与 `skills/codex-executor/` 下的 Codex 执行器脚本完全无关，具体如何调度由 Orchestrator 自主决定。
