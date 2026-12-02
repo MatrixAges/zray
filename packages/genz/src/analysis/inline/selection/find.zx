@@ -1,7 +1,11 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import { single_use_inline_budget, small_inline_budget } from "../../../const"
+import {
+    loop_inline_budget,
+    single_use_inline_budget,
+    small_inline_budget
+} from "../../../const"
 import children from "../../ir/children"
 import consume from "../consume"
 import iteration from "../iteration"
@@ -117,6 +121,61 @@ export default function (in: Input): Output {
                             bindings.position += 1
                         },
                         return: state => state.marks
+                    })
+                }
+
+                if (kind == ExpressionKind.Iteration) {
+                    const payload = integers.widen(table.payloads[id])
+                    const initial = table.iteration_initials[payload]
+                    const body = table.iteration_bodies[payload]
+                    const cond = table.iteration_conditions[payload]
+                    const loop_targets = [
+                        body,
+                        cond
+                    ]
+
+                    current.finds = current.finds.push(initial)[0]
+
+                    current.calls = loop({
+                        calls: current.calls,
+                        targets: loop_targets,
+                        pos: 0,
+                        table,
+                        costs: in.costs,
+                        call_counts: in.call_counts
+                    }, {
+                        while: scan => scan.pos < scan.targets.length,
+                        next: scan => {
+                            const call_node = scan.targets[scan.pos]
+                            const tid = integers.widen(call_node)
+
+                            if (
+                                scan.table.kinds[tid] == ExpressionKind.Call
+                            ) {
+                                const tp =
+                                    integers.widen(scan.table.payloads[tid])
+                                const callee =
+                                    integers.widen(scan.table.call_functions[tp])
+                                const cost = scan.costs[callee]
+
+                                if (cost != 0) {
+                                    const single_loop =
+                                        scan.call_counts[callee] == 1 &&
+                                        cost <= loop_inline_budget
+                                    const small_call =
+                                        cost <= small_inline_budget &&
+                                        scan.table.kinds.length <= 256
+
+                                    if (single_loop || small_call) {
+                                        scan.calls =
+                                            scan.calls.push(call_node)[0]
+                                    }
+                                }
+                            }
+
+                            scan.pos += 1
+                        },
+                        return: state => state.calls
                     })
                 }
 

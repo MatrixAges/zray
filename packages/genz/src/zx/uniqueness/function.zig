@@ -82,32 +82,57 @@ pub fn initialize(allocator: std.mem.Allocator, unit: Unit, passes: PassesRef, s
 }
 
 fn close(self: *Self) std.mem.Allocator.Error!void {
+    @memset(self.levels, .unknown);
+
+    if (self.order.repeated.items.len == 0) return;
+
+    const Entry = struct { id: ir.ExprId, state: @TypeOf(self.carriedState(undefined).?), values: []Level };
+    var items: std.ArrayList(Entry) = .empty;
+
+    defer items.deinit(self.allocator);
+
     for (self.order.repeated.items) |id| {
         const state = self.carriedState(id) orelse continue;
-        const values = try self.allocator.alloc(Level, self.slots.count(self.row(id).type_id));
+
+        const values = self.carried.get(id) orelse blk: {
+            const fresh = try self.allocator.alloc(Level, self.slots.count(self.row(id).type_id));
+
+            try self.carried.put(self.allocator, id, fresh);
+
+            break :blk fresh;
+        };
 
         for (values, 0..) |*value, slot| value.* = .{
             .headered = true,
             .unique = self.sites.linear(Sites.symbolRoot(state.parameter), @intCast(slot)) and (state.condition == null or self.sites.observed(Sites.symbolRoot(state.condition.?), @intCast(slot))),
         };
 
-        try self.carried.put(self.allocator, id, values);
+        try items.append(self.allocator, .{ .id = id, .state = state, .values = values });
     }
 
+    const bottom: Level = .{ .headered = false, .unique = false, .deferred = true };
     var changed = true;
+    var round: usize = 0;
 
     while (changed) {
         changed = false;
 
-        @memset(self.levels, .unknown);
+        if (round != 0) @memset(self.levels, .unknown);
 
-        var entries = self.carried.iterator();
+        for (items.items) |item| {
+            for (item.values, 0..) |*value, slot| {
+                if (round != 0 and value.* == bottom) continue;
 
-        while (entries.next()) |entry| {
-            const state = self.carriedState(entry.key_ptr.*).?;
+                const after_start = value.meet(self.entering(item.id, item.state.initial, @intCast(slot)));
 
-            for (entry.value_ptr.*, 0..) |*value, slot| {
-                const next = value.meet(self.entering(entry.key_ptr.*, state.initial, @intCast(slot))).meet(self.level(state.body, @intCast(slot)));
+                if (round != 0 and after_start == bottom) {
+                    value.* = bottom;
+                    changed = true;
+
+                    continue;
+                }
+
+                const next = after_start.meet(self.level(item.state.body, @intCast(slot)));
 
                 if (next == value.*) continue;
 
@@ -115,6 +140,8 @@ fn close(self: *Self) std.mem.Allocator.Error!void {
                 changed = true;
             }
         }
+
+        round += 1;
     }
 }
 
@@ -132,25 +159,19 @@ pub const Demand = struct {
 /// Retained results go to owner. Worklist notifications last for this analysis.
 pub fn settle(self: *Self, owner: std.mem.Allocator, count: usize) std.mem.Allocator.Error!Settlement {
     var changed: std.ArrayList(u64) = .empty;
-    var passed: std.ArrayList(Contribution) = .empty;
     const values = try owner.alloc(Level, count);
 
     errdefer owner.free(values);
 
-    errdefer {
-        for (passed.items) |item| owner.free(item.levels);
-
-        passed.deinit(owner);
-    }
-
     try self.close();
-    try self.arguments(owner, &changed, &passed);
+
+    const passed = try self.arguments(owner, &changed);
 
     self.output(values);
 
     return .{
         .changed = changed.items,
-        .passed = try passed.toOwnedSlice(owner),
+        .passed = passed,
         .output = values,
     };
 }
@@ -165,7 +186,31 @@ fn output(self: *Self, values: []Level) void {
 
 /// Meets what each call in this body passes into every callee input summary; lists the callees that weakened.
 /// Lists every contribution in `passed`, in the order it was met, so a later analysis of the same state can replay it.
-fn arguments(self: *Self, owner: std.mem.Allocator, changed: *std.ArrayList(u64), passed: *std.ArrayList(Contribution)) std.mem.Allocator.Error!void {
+fn arguments(self: *Self, owner: std.mem.Allocator, changed: *std.ArrayList(u64)) std.mem.Allocator.Error![]const Contribution {
+    var call_count: usize = 0;
+    var total_levels: usize = 0;
+
+    for (self.operations) |id| {
+        const invocation = switch (self.row(id).value) {
+            .call => |invocation| invocation,
+            else => continue,
+        };
+
+        call_count += 1;
+        total_levels += self.summaries.input[@backingInt(invocation.function)].len;
+    }
+
+    const passed = try owner.alloc(Contribution, call_count);
+
+    errdefer owner.free(passed);
+
+    const flat_levels = try owner.alloc(Level, total_levels);
+
+    errdefer owner.free(flat_levels);
+
+    var out_idx: usize = 0;
+    var cursor: usize = 0;
+
     for (self.operations) |id| {
         const invocation = switch (self.row(id).value) {
             .call => |invocation| invocation,
@@ -173,9 +218,10 @@ fn arguments(self: *Self, owner: std.mem.Allocator, changed: *std.ArrayList(u64)
         };
 
         const callee = @backingInt(invocation.function);
-        const levels = try owner.alloc(Level, self.summaries.input[callee].len);
+        const len = self.summaries.input[callee].len;
+        const levels = flat_levels[cursor .. cursor + len];
 
-        errdefer owner.free(levels);
+        cursor += len;
 
         for (levels, 0..) |*value, slot| {
             value.* = self.level(invocation.argument, @intCast(slot));
@@ -183,8 +229,11 @@ fn arguments(self: *Self, owner: std.mem.Allocator, changed: *std.ArrayList(u64)
             try meet(self.allocator, self.summaries, @intCast(callee), @intCast(slot), value.*, changed);
         }
 
-        try passed.append(owner, .{ .callee = @intCast(callee), .levels = levels });
+        passed[out_idx] = .{ .callee = @intCast(callee), .levels = levels };
+        out_idx += 1;
     }
+
+    return passed;
 }
 
 /// One summary level an analysis read.

@@ -14,11 +14,12 @@ export type Output = u64
 export default function (in: Input): Output {
     const { source, offset, little_endian } = in
 
-    const first = integers.widen(bytes.readU32(source, offset, little_endian))
-    const second = integers.widen(bytes.readU32(source, offset + 4, little_endian))
-
-    return match {
-        little_endian => second * u32_word_range + first,
-        _ => first * u32_word_range + second
+    if (little_endian) {
+        return bytes.readU64Le(source, offset)
     }
+
+    const first = integers.widen(bytes.readU32(source, offset, false))
+    const second = integers.widen(bytes.readU32(source, offset + 4, false))
+
+    return first * u32_word_range + second
 }

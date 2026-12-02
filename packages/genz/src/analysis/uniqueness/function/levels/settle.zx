@@ -3,15 +3,21 @@ import integers from "std:integer"
 import entering from "./entering"
 import invalidate from "./invalidate"
 import meet from "./meet"
+import { Knowledge } from "./model"
 import query from "./query"
 
 import type { Settlement as Input } from "./closure_model"
 import type { State as Output } from "./model"
 
 export default function (in: Input): Output {
+    if (in.repetitions.length == 0) {
+        return in.state
+    }
+
     const result = loop({
         state: in.state,
-        changed: true
+        changed: true,
+        first: true
     }, {
         while: current => current.changed,
         next: current => {
@@ -36,74 +42,102 @@ export default function (in: Input): Output {
                     const slots_scope = {
                         context: in.context,
                         repetition,
-                        size: row.length
+                        size: row.length,
+                        first: current.first
                     }
 
                     const slots = loop(slots_initial, {
                         while: item => item.slot < slots_scope.size,
                         next: item => {
                             const slot = integers.narrow(item.slot)
-                            const before = query({
-                                context: slots_scope.context,
-                                state: item.state,
-                                request: {
-                                    node: slots_scope.repetition.initial,
-                                    slot,
-                                    raw: false
+                            const owner =
+                                integers.widen(slots_scope.repetition.owner)
+                            const previous =
+                                item.state.carried[owner][item.slot]
+
+                            if (
+                                slots_scope.first ||
+                                    previous != Knowledge.Deferred
+                            ) {
+                                const before = query({
+                                    context: slots_scope.context,
+                                    state: item.state,
+                                    request: {
+                                        node: slots_scope.repetition.initial,
+                                        slot,
+                                        raw: false
+                                    }
+                                })
+
+                                const before_state = {
+                                    known: before.known,
+                                    carried: item.state.carried,
+                                    reads: before.reads
                                 }
-                            })
 
-                            const before_state = {
-                                known: before.known,
-                                carried: item.state.carried,
-                                reads: before.reads
-                            }
-
-                            const start = entering({
-                                context: slots_scope.context,
-                                owner: slots_scope.repetition.owner,
-                                slot,
-                                value: before.value
-                            })
-
-                            const body = query({
-                                context: slots_scope.context,
-                                state: before_state,
-                                request: {
-                                    node: slots_scope.repetition.body,
+                                const start = entering({
+                                    context: slots_scope.context,
+                                    owner: slots_scope.repetition.owner,
                                     slot,
-                                    raw: false
-                                }
-                            })
+                                    value: before.value
+                                })
 
-                            const owner = integers.widen(slots_scope.repetition.owner)
-                            const previous = item.state.carried[owner][item.slot]
-                            const next = meet({
-                                left: meet({
+                                const after_start = meet({
                                     left: previous,
                                     right: start
-                                }),
-                                right: body.value
-                            })
+                                })
 
-                            item.state = {
-                                known: body.known,
-                                carried: before_state.carried,
-                                reads: body.reads
-                            }
-
-                            if (next != previous) {
-                                item.state = {
-                                    ...item.state,
-                                    carried: item.state.carried.with(
-                                        owner,
-                                        item.state.carried[owner].with(
-                                            item.slot,
-                                            next
+                                if (
+                                    !slots_scope.first &&
+                                        after_start == Knowledge.Deferred
+                                ) {
+                                    item.state = {
+                                        ...before_state,
+                                        carried: before_state.carried.with(
+                                            owner,
+                                            before_state.carried[owner].with(
+                                                item.slot,
+                                                Knowledge.Deferred
+                                            )
                                         )
-                                    )
+                                    }
+                                    item.changed = true
+                                } else {
+                                    const body = query({
+                                        context: slots_scope.context,
+                                        state: before_state,
+                                        request: {
+                                            node: slots_scope.repetition.body,
+                                            slot,
+                                            raw: false
+                                        }
+                                    })
+
+                                    const next = meet({
+                                        left: after_start,
+                                        right: body.value
+                                    })
+
+                                    item.state = {
+                                        known: body.known,
+                                        carried: before_state.carried,
+                                        reads: body.reads
+                                    }
+
+                                    if (next != previous) {
+                                        item.state = {
+                                            ...item.state,
+                                            carried: item.state.carried.with(
+                                                owner,
+                                                item.state.carried[owner].with(
+                                                    item.slot,
+                                                    next
+                                                )
+                                            )
+                                        }
+                                        item.changed = true
+                                    }
                                 }
-                                item.changed = true
                             }
 
                             item.slot += 1
@@ -124,6 +158,7 @@ export default function (in: Input): Output {
                 _ => round.state
             }
             current.changed = round.changed
+            current.first = false
         }
     })
 
