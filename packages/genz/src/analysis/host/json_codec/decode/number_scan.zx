@@ -1,0 +1,167 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import boolean from "../../../../ast/context/boolean"
+import constSlice from "../../../../ast/context/const_slice"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import integer from "../../../../ast/context/integer"
+import primitive from "../../../../ast/context/primitive"
+import undefinedValue from "../../../../ast/context/undefined"
+import binding from "../../../../ast/statements/builder/binding"
+import branch from "../../../../ast/statements/builder/branch"
+import open from "../../../../ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsPrimitive as P
+} from "../../../../printer/model/expressions"
+import { err_number, len_name, var_prefix } from "./const"
+import scanAllowString from "./number_scan_string"
+import scanUnquoted from "./number_scan_unquoted"
+import expectEof from "./util/expect_eof"
+import fail from "./util/fail"
+import fresh from "./util/fresh"
+import skipWs from "./util/skip_ws"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    allow_string: bool
+}
+
+export type Output = {
+    state: State,
+    slice_id: u32,
+    has_frac: u32
+}
+
+export default function (in: Input): Output {
+    const ws = skipWs(in.state)
+    const eof_ok = expectEof(ws)
+
+    const n_sl = fresh({
+        state: eof_ok,
+        prefix: var_prefix
+    })
+
+    const n_hf = fresh({
+        state: n_sl.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_hf.state
+
+    const u8_t = primitive({
+        state: st0.context,
+        value: P.U8
+    })
+
+    const slice_t = constSlice({
+        state: u8_t.state,
+        value: u8_t.id
+    })
+
+    const undef = undefinedValue(slice_t.state)
+
+    const false_lit = boolean({
+        state: undef.state,
+        value: false
+    })
+
+    const true_lit = boolean({
+        state: false_lit.state,
+        value: true
+    })
+
+    const zero = integer({
+        state: true_lit.state,
+        value: 0
+    })
+
+    const sl_id = identifier({
+        state: zero.state,
+        name: n_sl.name
+    })
+
+    const hf_id = identifier({
+        state: sl_id.state,
+        name: n_hf.name
+    })
+
+    const b_sl = binding({
+        state: st0.statements,
+        name: n_sl.name,
+        type_expr: slice_t.id,
+        value: undef.id,
+        mutable: true
+    })
+
+    const b_hf = binding({
+        state: b_sl,
+        name: n_hf.name,
+        value: false_lit.id,
+        mutable: true
+    })
+
+    const st_base = {
+        ...st0,
+        context: hf_id.state,
+        statements: b_hf
+    }
+
+    const st_scanned = match {
+        !in.allow_string => scanUnquoted({
+            state: st_base,
+            sl_id: sl_id.id,
+            hf_id: hf_id.id
+        }),
+        _ => scanAllowString({
+            state: st_base,
+            sl_id: sl_id.id,
+            hf_id: hf_id.id,
+            true_lit: true_lit.id
+        })
+    }
+
+    const sl_len = field({
+        state: st_scanned.context,
+        target: sl_id.id,
+        name: bytes.fromText(len_name)
+    })
+
+    const is_empty = binary({
+        state: sl_len.state,
+        operator: B.Equal,
+        left: sl_len.id,
+        right: zero.id
+    })
+
+    const emp_sc = open(st_scanned.statements)
+
+    const emp_fl = fail({
+        state: {
+            ...st_scanned,
+            context: is_empty.state,
+            statements: emp_sc.state
+        },
+        error: err_number
+    })
+
+    const final_stmts = branch({
+        scope: {
+            ...emp_sc,
+            state: emp_fl.statements
+        },
+        condition: is_empty.id
+    })
+
+    return {
+        state: {
+            ...emp_fl,
+            statements: final_stmts
+        },
+        slice_id: sl_id.id,
+        has_frac: hf_id.id
+    }
+}

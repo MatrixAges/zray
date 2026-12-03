@@ -1,0 +1,138 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import get from "core/bytes/index/get"
+
+import { ExpressionsKind } from "../../../../../genz/printer/model/expressions"
+import pushExpr from "./push_expr"
+import walkDecl from "./walk_decl"
+import walkStmt from "./walk_stmt"
+
+import type { Index } from "core/bytes/index/model"
+import type { Ast } from "../../../../../genz/printer/model"
+import type { Edges as Output, Work } from "./model"
+
+export type Input = {
+    ast: Ast,
+    rows: u32[],
+    index: Index
+}
+
+export default function (in: Input): Output {
+    const empty_u64: u64[] = []
+    const empty_u32: u32[] = []
+    const empty_shadows: u8[][] = []
+
+    return loop({
+        row: 0,
+        dep_targets: empty_u64,
+        dep_starts: empty_u64,
+        dep_counts: empty_u64
+    }, {
+        while: state => state.row < in.rows.length,
+        next: state => {
+            const self_row = state.row
+            const initial: Work = {
+                exprs: empty_u32,
+                decls: [in.rows[self_row]],
+                stmts: empty_u32,
+                shadows: empty_shadows
+            }
+
+            const found = loop({
+                work: initial,
+                targets: empty_u64
+            }, {
+                while: cur => cur.work.decls.length != 0 ||
+                    cur.work.stmts.length != 0 ||
+                    cur.work.exprs.length != 0,
+                next: cur => {
+                    if (cur.work.decls.length != 0) {
+                        const popped = cur.work.decls.pop()
+
+                        cur.work = walkDecl({
+                            ast: in.ast,
+                            decl_row: popped[1] ?? 0,
+                            work: {
+                                ...cur.work,
+                                decls: popped[0]
+                            }
+                        })
+                    } else if (cur.work.stmts.length != 0) {
+                        const popped = cur.work.stmts.pop()
+
+                        cur.work = walkStmt({
+                            ast: in.ast,
+                            stmt_row: popped[1] ?? 0,
+                            work: {
+                                ...cur.work,
+                                stmts: popped[0]
+                            }
+                        })
+                    } else {
+                        const popped = cur.work.exprs.pop()
+                        const id = popped[1] ?? 0
+                        const idx = integers.widen(id)
+                        const tag = in.ast.expressions.tags[idx]
+
+                        if (tag == ExpressionsKind.Identifier) {
+                            const slot =
+                                integers.widen(in.ast.expressions.offsets[idx])
+                            const name = in.ast.expressions.identifier[slot]
+                            const shadowed = cur.work.shadows.some(
+                                item => bytes.equals(item, name)
+                            )
+
+                            if (!shadowed) {
+                                const target = get({
+                                    index: in.index,
+                                    key: name
+                                })
+
+                                if (
+                                    target != null &&
+                                        integers.widen(target) != self_row
+                                ) {
+                                    cur.targets = cur.targets.push(
+                                        integers.widen(
+                                            target
+                                        )
+                                    )[0]
+                                }
+                            }
+
+                            cur.work = {
+                                ...cur.work,
+                                exprs: popped[0]
+                            }
+                        } else {
+                            cur.work = pushExpr({
+                                ast: in.ast,
+                                id,
+                                work: {
+                                    ...cur.work,
+                                    exprs: popped[0]
+                                }
+                            })
+                        }
+                    }
+                },
+                return: cur => cur.targets
+            })
+
+            const sorted = found.sort()[0]
+            const distinct = sorted.filter(
+                (target, pos) => pos == 0 || target != sorted[pos - 1]
+            )[0]
+
+            state.dep_starts = state.dep_starts.push(state.dep_targets.length)[0]
+            state.dep_counts = state.dep_counts.push(distinct.length)[0]
+            state.dep_targets = state.dep_targets.concat(distinct)[0]
+            state.row += 1
+        },
+        return: state => state.pick([
+            "dep_targets",
+            "dep_starts",
+            "dep_counts"
+        ])
+    })
+}

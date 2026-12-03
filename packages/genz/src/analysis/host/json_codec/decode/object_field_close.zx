@@ -1,0 +1,32 @@
+import assignment from "../../../../ast/statements/builder/assignment"
+import branch from "../../../../ast/statements/builder/branch"
+
+import type { State } from "./model"
+import type { Output as FieldOpened } from "./object_field_open"
+
+export type Input = {
+    field: FieldOpened,
+    state: State,
+    value: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const set_v = assignment({
+        state: in.state.statements,
+        target: in.field.val_id,
+        value: in.value
+    })
+
+    return {
+        ...in.state,
+        statements: branch({
+            scope: {
+                ...in.field.scope,
+                state: set_v
+            },
+            condition: in.field.cond
+        })
+    }
+}

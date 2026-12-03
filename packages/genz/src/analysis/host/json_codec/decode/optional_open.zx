@@ -1,0 +1,104 @@
+import identifier from "../../../../ast/context/identifier"
+import nullValue from "../../../../ast/context/null_value"
+import undefinedValue from "../../../../ast/context/undefined"
+import assignment from "../../../../ast/statements/builder/assignment"
+import binding from "../../../../ast/statements/builder/binding"
+import close from "../../../../ast/statements/builder/close"
+import open from "../../../../ast/statements/builder/open"
+import { null_text, var_prefix } from "./const"
+import advancePos from "./util/advance_pos"
+import childType from "./util/child_type"
+import expectEof from "./util/expect_eof"
+import fresh from "./util/fresh"
+import matchLiteral from "./util/match_literal"
+import skipWs from "./util/skip_ws"
+
+import type { Scope } from "../../../../ast/statements/builder/model"
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    type_expr: u32
+}
+
+export type Output = {
+    state: State,
+    scope: Scope,
+    is_null: u32,
+    yes_first: u32,
+    yes_count: u32,
+    res_id: u32,
+    inner_type_expr: u32
+}
+
+export default function (in: Input): Output {
+    const ws = skipWs(in.state)
+    const eof_ok = expectEof(ws)
+
+    const n_res = fresh({
+        state: eof_ok,
+        prefix: var_prefix
+    })
+
+    const st0 = n_res.state
+
+    const undef = undefinedValue(st0.context)
+
+    const res_id = identifier({
+        state: undef.state,
+        name: n_res.name
+    })
+
+    const nil = nullValue(res_id.state)
+
+    const is_null = matchLiteral({
+        source: st0.source,
+        context: nil.state,
+        literal: null_text
+    })
+
+    const inner_t = childType({
+        state: is_null.state,
+        target: in.type_expr
+    })
+
+    const b_res = binding({
+        state: st0.statements,
+        name: n_res.name,
+        type_expr: in.type_expr,
+        value: undef.id,
+        mutable: true
+    })
+
+    const null_sc = open(b_res)
+
+    const adv = advancePos({
+        state: {
+            ...st0,
+            context: inner_t.state,
+            statements: null_sc.state
+        },
+        delta: 4
+    })
+
+    const set_null = assignment({
+        state: adv.statements,
+        target: res_id.id,
+        value: nil.id
+    })
+
+    const null_cl = close(set_null)
+
+    return {
+        state: {
+            ...adv,
+            statements: null_cl.state
+        },
+        scope: null_sc,
+        is_null: is_null.id,
+        yes_first: null_cl.first,
+        yes_count: null_cl.count,
+        res_id: res_id.id,
+        inner_type_expr: inner_t.id
+    }
+}

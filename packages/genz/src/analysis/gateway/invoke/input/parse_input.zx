@@ -1,32 +1,30 @@
-import standard from "../../../../ast/context/standard"
 import branch from "../../../../ast/statements/builder/branch"
 import close from "../../../../ast/statements/builder/close"
 import open from "../../../../ast/statements/builder/open"
 import result from "../../../../ast/statements/builder/result"
+import decode from "../../../host/json_codec/decode"
 import { bad_request_name } from "../../const"
 import caught from "../catch"
-import { json_name, parse_name, invalid_input_message, err_name } from "../const"
+import { invalid_input_message, err_name } from "../const"
 import response from "../error_response"
 
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    const parsed = standard({
-        state: in.context,
-        path: [
-            json_name,
-            parse_name
-        ],
-        arguments: [
-            in.types.input,
-            in.symbols.allocator,
-            in.symbols.body,
-            in.symbols.empty
-        ],
-        fallible: false
+    const decoded = decode({
+        types: in.source.types,
+        type_id: in.source.input_type,
+        type_expr: in.types.input,
+        source_expr: in.symbols.body,
+        allocator: in.symbols.allocator,
+        context: in.context,
+        statements: in.statements,
+        loops: in.fors,
+        breaks: in.breaks,
+        fields: in.fields
     })
 
-    const outer = open(in.statements)
+    const outer = open(decoded.statements)
     const scope = open(outer.state)
 
     const propagate = result({
@@ -45,7 +43,10 @@ export default function (in: Input): Output {
     const sent = response({
         state: {
             ...in,
-            context: parsed.state
+            context: decoded.context,
+            fors: decoded.loops,
+            breaks: decoded.breaks,
+            fields: decoded.fields
         },
         status: bad_request_name,
         message: invalid_input_message
@@ -65,7 +66,7 @@ export default function (in: Input): Output {
                 root_offsets: outer.parent_offsets
             }
         },
-        value: parsed.id,
+        value: decoded.id,
         capture: err_name,
         first: body.first,
         count: body.count

@@ -1,0 +1,33 @@
+import builtin from "../../../../../ast/context/builtin"
+import text from "../../../../../ast/context/text"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K
+} from "../../../../../printer/model/expressions"
+
+import type { State, Node } from "../../../../../ast/context/model"
+
+export type Input = {
+    state: State,
+    target: u32,
+    name: u8[]
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const field_name = text({
+        state: in.state,
+        kind: K.String,
+        value: in.name
+    })
+
+    return builtin({
+        state: field_name.state,
+        name: Builtin.FieldType,
+        arguments: [
+            in.target,
+            field_name.id
+        ]
+    })
+}

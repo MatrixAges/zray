@@ -1,0 +1,46 @@
+import { CompareOp } from "./model"
+import traits from "./traits"
+
+import type { WideInt } from "./model"
+
+export type Input = {
+    op: CompareOp,
+    left: WideInt,
+    right: WideInt
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { op, left, right } = in
+
+    const eq_lo = left.width == right.width && left.l0 == right.l0
+    const eq_mid = left.l1 == right.l1 && left.l2 == right.l2
+    const is_eq = eq_lo && eq_mid && left.l3 == right.l3
+
+    if (op == CompareOp.Eql) {
+        return is_eq
+    }
+
+    const u_lt = match {
+        left.l3 != right.l3 => left.l3 < right.l3,
+        left.l2 != right.l2 => left.l2 < right.l2,
+        left.l1 != right.l1 => left.l1 < right.l1,
+        _ => left.l0 < right.l0
+    }
+
+    const sa = traits(left).sign_bit
+    const sb = traits(right).sign_bit
+    const s_lt = sa != sb ? sa : u_lt
+
+    return match op {
+        CompareOp.Ult => u_lt,
+        CompareOp.Ule => u_lt || is_eq,
+        CompareOp.Ugt => !u_lt && !is_eq,
+        CompareOp.Uge => !u_lt,
+        CompareOp.Slt => s_lt,
+        CompareOp.Sle => s_lt || is_eq,
+        CompareOp.Sgt => !s_lt && !is_eq,
+        _ => !s_lt
+    }
+}

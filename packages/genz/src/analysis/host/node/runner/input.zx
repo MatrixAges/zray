@@ -11,10 +11,11 @@ import index from "../../../../ast/context/subscript"
 import binding from "../../../../ast/statements/builder/binding"
 import { ExpressionsBinaryOperator as B } from "../../../../printer/model/expressions"
 import invoke from "../../tree/invoke"
-import { env_name, arena_name } from "../context/const"
+import { env_name, arena_name, sync_arena_name } from "../context/const"
 import { arguments_name } from "../enqueue/const"
 import {
     napi_name,
+    context_name,
     request_name,
     input_name,
     allocator_name,
@@ -28,7 +29,10 @@ export default function (in: Input): Output {
     const storage_path = match in.tree.ast.stateful { true => [
         request_name,
         arena_name
-    ], _ => [arena_name] }
+    ], _ => [
+        context_name,
+        sync_arena_name
+    ] }
 
     const arena = path({
         state: in.tree.ast.context,

@@ -1,0 +1,86 @@
+import call from "../../../../ast/context/call"
+import identifier from "../../../../ast/context/identifier"
+import standardField from "../../../../ast/context/standard_field"
+import assignment from "../../../../ast/statements/builder/assignment"
+import close from "../../../../ast/statements/builder/close"
+import elseBranch from "../../../../ast/statements/builder/else_branch"
+import open from "../../../../ast/statements/builder/open"
+import { cast_name, err_overflow, math_name, var_prefix } from "./const"
+import fail from "./util/fail"
+import fresh from "./util/fresh"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    type_expr: u32,
+    val: u32,
+    result: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const n_ok = fresh({
+        state: in.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_ok.state
+
+    const ok_id = identifier({
+        state: st0.context,
+        name: n_ok.name
+    })
+
+    const cast_fn = standardField({
+        state: ok_id.state,
+        path: [
+            math_name,
+            cast_name
+        ]
+    })
+
+    const cast_call = call({
+        state: cast_fn.state,
+        callee: cast_fn.id,
+        arguments: [
+            in.type_expr,
+            in.val
+        ],
+        fallible: false
+    })
+
+    const yes_sc = open(st0.statements)
+
+    const set_r = assignment({
+        state: yes_sc.state,
+        target: in.result,
+        value: ok_id.id
+    })
+
+    const yes_cl = close(set_r)
+
+    const no_fl = fail({
+        state: {
+            ...st0,
+            context: cast_call.state,
+            statements: yes_cl.state
+        },
+        error: err_overflow
+    })
+
+    return {
+        ...no_fl,
+        statements: elseBranch({
+            scope: {
+                ...yes_sc,
+                state: no_fl.statements
+            },
+            condition: cast_call.id,
+            capture: n_ok.name,
+            yes_first: yes_cl.first,
+            yes_count: yes_cl.count
+        })
+    }
+}

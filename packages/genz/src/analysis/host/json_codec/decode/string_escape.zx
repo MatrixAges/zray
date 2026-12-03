@@ -1,0 +1,758 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import boolean from "../../../../ast/context/boolean"
+import call from "../../../../ast/context/call"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import integer from "../../../../ast/context/integer"
+import primitive from "../../../../ast/context/primitive"
+import slice from "../../../../ast/context/slice"
+import standardField from "../../../../ast/context/standard_field"
+import subscript from "../../../../ast/context/subscript"
+import text from "../../../../ast/context/text"
+import unary from "../../../../ast/context/unary"
+import unit from "../../../../ast/context/unit"
+import block from "../../../../ast/expressions/block"
+import assignment from "../../../../ast/statements/builder/assignment"
+import binding from "../../../../ast/statements/builder/binding"
+import branch from "../../../../ast/statements/builder/branch"
+import breakValue from "../../../../ast/statements/builder/break_value"
+import close from "../../../../ast/statements/builder/close"
+import elseBranch from "../../../../ast/statements/builder/else_branch"
+import evaluate from "../../../../ast/statements/builder/evaluate"
+import forLoop from "../../../../ast/statements/builder/for_loop"
+import open from "../../../../ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P,
+    ExpressionsUnaryOperator as U
+} from "../../../../printer/model/expressions"
+import {
+    append_name,
+    append_slice_name,
+    byte_b,
+    byte_backslash,
+    byte_bs,
+    byte_cr,
+    byte_f,
+    byte_ff,
+    byte_lf,
+    byte_n,
+    byte_quote,
+    byte_r,
+    byte_slash,
+    byte_t,
+    byte_tab,
+    byte_u,
+    discard_name,
+    empty_name,
+    err_eof,
+    err_oom,
+    err_syntax,
+    items_name,
+    len_name,
+    loop_prefix,
+    unicode_name,
+    utf8_validate_name,
+    var_prefix
+} from "./const"
+import stringUnicode from "./string_unicode"
+import arrayListType from "./util/array_list_type"
+import catchBreak from "./util/catch_break"
+import fail from "./util/fail"
+import fresh from "./util/fresh"
+import range from "./util/range"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    start: u32,
+    p: u32,
+    non_ascii: u32,
+    result: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const label = in.state.source.label
+
+    const n_buf = fresh({
+        state: in.state,
+        prefix: var_prefix
+    })
+
+    const n_lp = fresh({
+        state: n_buf.state,
+        prefix: loop_prefix
+    })
+
+    const n_ch = fresh({
+        state: n_lp.state,
+        prefix: var_prefix
+    })
+
+    const n_ec = fresh({
+        state: n_ch.state,
+        prefix: var_prefix
+    })
+
+    const n_ok = fresh({
+        state: n_ec.state,
+        prefix: var_prefix
+    })
+
+    const n_eb = fresh({
+        state: n_ok.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_eb.state
+
+    const u8_t = primitive({
+        state: st0.context,
+        value: P.U8
+    })
+
+    const list_t = arrayListType({
+        state: u8_t.state,
+        target: u8_t.id
+    })
+
+    const empty_lit = text({
+        state: list_t.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText(empty_name)
+    })
+
+    const buf_id = identifier({
+        state: empty_lit.state,
+        name: n_buf.name
+    })
+
+    const prefix_slice = slice({
+        state: buf_id.state,
+        target: st0.source.src,
+        start: in.start,
+        end: in.p
+    })
+
+    const app_slice_fn = field({
+        state: prefix_slice.state,
+        target: buf_id.id,
+        name: bytes.fromText(append_slice_name)
+    })
+
+    const app_pre_raw = call({
+        state: app_slice_fn.state,
+        callee: app_slice_fn.id,
+        arguments: [
+            st0.source.allocator,
+            prefix_slice.id
+        ],
+        fallible: false
+    })
+
+    const app_pre = catchBreak({
+        state: app_pre_raw.state,
+        value: app_pre_raw.id,
+        label,
+        error: err_oom
+    })
+
+    const b_buf = binding({
+        state: st0.statements,
+        name: n_buf.name,
+        type_expr: list_t.id,
+        value: empty_lit.id,
+        mutable: true
+    })
+
+    const st_pre = evaluate({
+        state: b_buf,
+        value: app_pre.id,
+        discard: false
+    })
+
+    const len = field({
+        state: app_pre.state,
+        target: st0.source.src,
+        name: bytes.fromText(len_name)
+    })
+
+    const zero = integer({
+        state: len.state,
+        value: 0
+    })
+
+    const iter = range({
+        state: zero.state,
+        start: zero.id,
+        end: len.id
+    })
+
+    const one = integer({
+        state: iter.state,
+        value: 1
+    })
+
+    const void_val = unit(one.state)
+
+    const at_eof = binary({
+        state: void_val.state,
+        operator: B.GreaterEqual,
+        left: in.p,
+        right: len.id
+    })
+
+    const ch_expr = subscript({
+        state: at_eof.state,
+        target: st0.source.src,
+        index: in.p
+    })
+
+    const ch_id = identifier({
+        state: ch_expr.state,
+        name: n_ch.name
+    })
+
+    const qt = integer({
+        state: ch_id.state,
+        value: byte_quote
+    })
+
+    const bs = integer({
+        state: qt.state,
+        value: byte_backslash
+    })
+
+    const ctrl = integer({
+        state: bs.state,
+        value: 32
+    })
+
+    const hi_lim = integer({
+        state: ctrl.state,
+        value: 128
+    })
+
+    const true_lit = boolean({
+        state: hi_lim.state,
+        value: true
+    })
+
+    const false_lit = boolean({
+        state: true_lit.state,
+        value: false
+    })
+
+    const is_qt = binary({
+        state: false_lit.state,
+        operator: B.Equal,
+        left: ch_id.id,
+        right: qt.id
+    })
+
+    const is_bs = binary({
+        state: is_qt.state,
+        operator: B.Equal,
+        left: ch_id.id,
+        right: bs.id
+    })
+
+    const is_ctrl = binary({
+        state: is_bs.state,
+        operator: B.Less,
+        left: ch_id.id,
+        right: ctrl.id
+    })
+
+    const is_hi = binary({
+        state: is_ctrl.state,
+        operator: B.GreaterEqual,
+        left: ch_id.id,
+        right: hi_lim.id
+    })
+
+    const p_plus1 = binary({
+        state: is_hi.state,
+        operator: B.Add,
+        left: in.p,
+        right: one.id
+    })
+
+    const outer = open(st_pre)
+    const lp_sc = open(outer.state)
+    const eof_sc = open(lp_sc.state)
+
+    const eof_fl = fail({
+        state: {
+            ...st0,
+            context: p_plus1.state,
+            statements: eof_sc.state
+        },
+        error: err_eof
+    })
+
+    const s_eof = branch({
+        scope: {
+            ...eof_sc,
+            state: eof_fl.statements
+        },
+        condition: at_eof.id
+    })
+
+    const s_ch = binding({
+        state: s_eof,
+        name: n_ch.name,
+        value: ch_expr.id,
+        mutable: false
+    })
+
+    const qt_sc = open(s_ch)
+
+    const qt_adv = assignment({
+        state: qt_sc.state,
+        target: in.p,
+        value: p_plus1.id
+    })
+
+    const qt_brk = breakValue({
+        state: qt_adv,
+        columns: eof_fl.breaks,
+        label: n_lp.name,
+        value: void_val.id
+    })
+
+    const qt_cl = close(qt_brk.state)
+    const bs_sc = open(qt_cl.state)
+
+    const bs_adv = assignment({
+        state: bs_sc.state,
+        target: in.p,
+        value: p_plus1.id
+    })
+
+    const eof2_sc = open(bs_adv)
+
+    const eof2_fl = fail({
+        state: {
+            ...eof_fl,
+            statements: eof2_sc.state,
+            breaks: qt_brk.columns
+        },
+        error: err_eof
+    })
+
+    const s_eof2 = branch({
+        scope: {
+            ...eof2_sc,
+            state: eof2_fl.statements
+        },
+        condition: at_eof.id
+    })
+
+    const ec_expr = subscript({
+        state: eof2_fl.context,
+        target: st0.source.src,
+        index: in.p
+    })
+
+    const ec_id = identifier({
+        state: ec_expr.state,
+        name: n_ec.name
+    })
+
+    const ok_id = identifier({
+        state: ec_id.state,
+        name: n_ok.name
+    })
+
+    const eb_id = identifier({
+        state: ok_id.state,
+        name: n_eb.name
+    })
+
+    const s_ec = binding({
+        state: s_eof2,
+        name: n_ec.name,
+        value: ec_expr.id,
+        mutable: false
+    })
+
+    const s_ok = binding({
+        state: s_ec,
+        name: n_ok.name,
+        value: false_lit.id,
+        mutable: true
+    })
+
+    const s_eb = binding({
+        state: s_ok,
+        name: n_eb.name,
+        type_expr: u8_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const simple_keys: u64[] = [
+        byte_quote,
+        byte_backslash,
+        byte_slash,
+        byte_b,
+        byte_f,
+        byte_n,
+        byte_r,
+        byte_t
+    ]
+
+    const simple_vals: u64[] = [
+        byte_quote,
+        byte_backslash,
+        byte_slash,
+        byte_bs,
+        byte_ff,
+        byte_lf,
+        byte_cr,
+        byte_tab
+    ]
+
+    const matched_simple = loop({
+        state: {
+            ...eof2_fl,
+            context: eb_id.state,
+            statements: s_eb
+        },
+        idx: 0
+    }, {
+        while: cur => cur.idx < simple_keys.length,
+        next: cur => {
+            const kl = integer({
+                state: cur.state.context,
+                value: simple_keys[cur.idx]
+            })
+            const vl = integer({
+                state: kl.state,
+                value: simple_vals[cur.idx]
+            })
+            const eq = binary({
+                state: vl.state,
+                operator: B.Equal,
+                left: ec_id.id,
+                right: kl.id
+            })
+            const sc = open(cur.state.statements)
+            const a1 = assignment({
+                state: sc.state,
+                target: eb_id.id,
+                value: vl.id
+            })
+            const a2 = assignment({
+                state: a1,
+                target: ok_id.id,
+                value: true_lit.id
+            })
+            cur.state = {
+                ...cur.state,
+                context: eq.state,
+                statements: branch({
+                    scope: {
+                        ...sc,
+                        state: a2
+                    },
+                    condition: eq.id
+                })
+            }
+            cur.idx += 1
+        },
+        return: cur => cur.state
+    })
+
+    const app_fn = field({
+        state: matched_simple.context,
+        target: buf_id.id,
+        name: bytes.fromText(append_name)
+    })
+
+    const app_eb_raw = call({
+        state: app_fn.state,
+        callee: app_fn.id,
+        arguments: [
+            st0.source.allocator,
+            eb_id.id
+        ],
+        fallible: false
+    })
+
+    const app_eb = catchBreak({
+        state: app_eb_raw.state,
+        value: app_eb_raw.id,
+        label,
+        error: err_oom
+    })
+
+    const u_lit = integer({
+        state: app_eb.state,
+        value: byte_u
+    })
+
+    const is_u = binary({
+        state: u_lit.state,
+        operator: B.Equal,
+        left: ec_id.id,
+        right: u_lit.id
+    })
+
+    const ok_sc = open(matched_simple.statements)
+
+    const ok_s1 = evaluate({
+        state: ok_sc.state,
+        value: app_eb.id,
+        discard: false
+    })
+
+    const ok_s2 = assignment({
+        state: ok_s1,
+        target: in.p,
+        value: p_plus1.id
+    })
+
+    const ok_cl = close(ok_s2)
+
+    const u_sc = open(ok_cl.state)
+
+    const u_done = stringUnicode({
+        state: {
+            ...matched_simple,
+            context: is_u.state,
+            statements: u_sc.state
+        },
+        p: in.p,
+        buf: buf_id.id
+    })
+
+    const u_cl = close(u_done.statements)
+
+    const bad_esc = fail({
+        state: {
+            ...u_done,
+            statements: u_cl.state
+        },
+        error: err_syntax
+    })
+
+    const u_or_bad = elseBranch({
+        scope: {
+            ...u_sc,
+            state: bad_esc.statements
+        },
+        condition: is_u.id,
+        yes_first: u_cl.first,
+        yes_count: u_cl.count
+    })
+
+    const esc_done = elseBranch({
+        scope: {
+            ...ok_sc,
+            state: u_or_bad
+        },
+        condition: ok_id.id,
+        yes_first: ok_cl.first,
+        yes_count: ok_cl.count
+    })
+
+    const bs_cl = close(esc_done)
+
+    const ctrl_sc = open(bs_cl.state)
+
+    const ctrl_fl = fail({
+        state: {
+            ...bad_esc,
+            statements: ctrl_sc.state
+        },
+        error: err_syntax
+    })
+
+    const after_ctrl = branch({
+        scope: {
+            ...ctrl_sc,
+            state: ctrl_fl.statements
+        },
+        condition: is_ctrl.id
+    })
+
+    const hi_sc = open(after_ctrl)
+
+    const hi_set = assignment({
+        state: hi_sc.state,
+        target: in.non_ascii,
+        value: true_lit.id
+    })
+
+    const after_hi = branch({
+        scope: {
+            ...hi_sc,
+            state: hi_set
+        },
+        condition: is_hi.id
+    })
+
+    const app_ch_raw = call({
+        state: ctrl_fl.context,
+        callee: app_fn.id,
+        arguments: [
+            st0.source.allocator,
+            ch_id.id
+        ],
+        fallible: false
+    })
+
+    const app_ch = catchBreak({
+        state: app_ch_raw.state,
+        value: app_ch_raw.id,
+        label,
+        error: err_oom
+    })
+
+    const s_app_ch = evaluate({
+        state: after_hi,
+        value: app_ch.id,
+        discard: false
+    })
+
+    const s_adv_ch = assignment({
+        state: s_app_ch,
+        target: in.p,
+        value: p_plus1.id
+    })
+
+    const bs_or_ord = elseBranch({
+        scope: {
+            ...bs_sc,
+            state: s_adv_ch
+        },
+        condition: is_bs.id,
+        yes_first: bs_cl.first,
+        yes_count: bs_cl.count
+    })
+
+    const qt_or_rest = elseBranch({
+        scope: {
+            ...qt_sc,
+            state: bs_or_ord
+        },
+        condition: is_qt.id,
+        yes_first: qt_cl.first,
+        yes_count: qt_cl.count
+    })
+
+    const looped = forLoop({
+        scope: {
+            ...lp_sc,
+            state: qt_or_rest
+        },
+        columns: ctrl_fl.loops,
+        iterable: iter.id,
+        capture: bytes.fromText(discard_name)
+    })
+
+    const body = close(looped.state)
+
+    const blk = block({
+        table: app_ch.state.expressions,
+        base: app_ch.state.source.expression_base,
+        label: n_lp.name,
+        start: body.first,
+        count: body.count
+    })
+
+    const restored = {
+        ...body.state,
+        root_tags: outer.parent_tags,
+        root_offsets: outer.parent_offsets
+    }
+
+    const after_lp = evaluate({
+        state: restored,
+        value: blk.id,
+        discard: false
+    })
+
+    const items_expr = field({
+        state: {
+            ...app_ch.state,
+            expressions: blk.table,
+            valid: app_ch.state.valid && blk.valid
+        },
+        target: buf_id.id,
+        name: bytes.fromText(items_name)
+    })
+
+    const val_fn = standardField({
+        state: items_expr.state,
+        path: [
+            unicode_name,
+            utf8_validate_name
+        ]
+    })
+
+    const is_valid = call({
+        state: val_fn.state,
+        callee: val_fn.id,
+        arguments: [items_expr.id],
+        fallible: false
+    })
+
+    const not_valid = unary({
+        state: is_valid.state,
+        operator: U.Not,
+        operand: is_valid.id
+    })
+
+    const bad_utf8 = binary({
+        state: not_valid.state,
+        operator: B.LogicalAnd,
+        left: in.non_ascii,
+        right: not_valid.id
+    })
+
+    const u8_sc = open(after_lp)
+
+    const u8_fl = fail({
+        state: {
+            ...ctrl_fl,
+            context: bad_utf8.state,
+            statements: u8_sc.state,
+            loops: looped.columns
+        },
+        error: err_syntax
+    })
+
+    const after_u8 = branch({
+        scope: {
+            ...u8_sc,
+            state: u8_fl.statements
+        },
+        condition: bad_utf8.id
+    })
+
+    const set_pos = assignment({
+        state: after_u8,
+        target: st0.source.pos,
+        value: in.p
+    })
+
+    const set_res = assignment({
+        state: set_pos,
+        target: in.result,
+        value: items_expr.id
+    })
+
+    return {
+        ...u8_fl,
+        statements: set_res
+    }
+}

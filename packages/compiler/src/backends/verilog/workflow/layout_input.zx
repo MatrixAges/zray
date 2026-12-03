@@ -1,13 +1,24 @@
+import hasWideDiv from "../layout/has_wide_div"
+import sanitize from "../layout/sanitize"
+
 import type { Module as Output } from "../layout/model"
 import type { Input } from "./model"
 
 export default function (in: Input): Output {
     const { inputs, outputs, safe } = in.circuit
 
+    const names = sanitize(in.module_name)
+    const allow_fsm = in.multi_cycle_div ?? true
+    const use_fsm = in.clocked && allow_fsm && hasWideDiv(in.circuit)
+
     return {
         inputs,
         outputs,
         safe,
-        clocked: in.clocked
+        clocked: in.clocked,
+        core_name: names.core_name,
+        kernel_name: names.kernel_name,
+        skid_buffer: in.skid_buffer ?? false,
+        use_fsm
     }
 }

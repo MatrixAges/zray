@@ -1,0 +1,154 @@
+import integers from "std:integer"
+
+import { ExpressionsKind } from "../../../../../genz/printer/model/expressions"
+import pushDecls from "./push_decls"
+import pushExprExtra from "./push_expr_extra"
+import pushFields from "./push_fields"
+
+import type { Ast } from "../../../../../genz/printer/model"
+import type { Work } from "./model"
+
+export type Input = {
+    ast: Ast,
+    id: u32,
+    work: Work
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const { ast, work } = in
+
+    const index = integers.widen(in.id)
+    const tag = ast.expressions.tags[index]
+    const slot = integers.widen(ast.expressions.offsets[index])
+    const exprs = ast.expressions
+
+    if (tag == ExpressionsKind.EnumType) {
+        const base = exprs.enum_type_base[slot]
+
+        return match {
+            base == null => work,
+            _ => {
+                ...work,
+                exprs: work.exprs.push(base)[0]
+            }
+        }
+    }
+
+    return match tag {
+        ExpressionsKind.Field => {
+            ...work,
+            exprs: work.exprs.push(exprs.field_target[slot])[0]
+        },
+        ExpressionsKind.OptionalType => {
+            ...work,
+            exprs: work.exprs.push(exprs.optional_type[slot])[0]
+        },
+        ExpressionsKind.Pointer => {
+            ...work,
+            exprs: work.exprs.push(exprs.pointer[slot])[0]
+        },
+        ExpressionsKind.ConstPointer => {
+            ...work,
+            exprs: work.exprs.push(exprs.const_pointer[slot])[0]
+        },
+        ExpressionsKind.ConstSlice => {
+            ...work,
+            exprs: work.exprs.push(exprs.const_slice[slot])[0]
+        },
+        ExpressionsKind.MutableSlice => {
+            ...work,
+            exprs: work.exprs.push(exprs.mutable_slice[slot])[0]
+        },
+        ExpressionsKind.ManyPointer => {
+            ...work,
+            exprs: work.exprs.push(exprs.many_pointer[slot])[0]
+        },
+        ExpressionsKind.AddressOf => {
+            ...work,
+            exprs: work.exprs.push(exprs.address_of[slot])[0]
+        },
+        ExpressionsKind.Dereference => {
+            ...work,
+            exprs: work.exprs.push(exprs.dereference[slot])[0]
+        },
+        ExpressionsKind.OptionalUnwrap => {
+            ...work,
+            exprs: work.exprs.push(exprs.optional_unwrap[slot])[0]
+        },
+        ExpressionsKind.ErrorUnion => {
+            ...work,
+            exprs: work.exprs.push(exprs.error_union_payload[slot])[0]
+        },
+        ExpressionsKind.FixedArrayType => {
+            ...work,
+            exprs: work.exprs.push(exprs.fixed_array_type_length[slot])[0].push(
+                exprs.fixed_array_type_element[slot]
+            )[0]
+        },
+        ExpressionsKind.TupleType => {
+            ...work,
+            exprs: work.exprs.concat(exprs.tuple_type[slot])[0]
+        },
+        ExpressionsKind.StructType => {
+            ...work,
+            exprs: pushFields({
+                ast,
+                start: exprs.struct_type_start[slot],
+                len: exprs.struct_type_len[slot],
+                exprs: work.exprs
+            })
+        },
+        ExpressionsKind.UnionType => {
+            ...work,
+            exprs: pushFields({
+                ast,
+                start: exprs.union_type_start[slot],
+                len: exprs.union_type_len[slot],
+                exprs: work.exprs
+            })
+        },
+        ExpressionsKind.NamespaceType => pushDecls({
+            ast,
+            start: exprs.namespace_type_start[slot],
+            len: exprs.namespace_type_len[slot],
+            work
+        }),
+        ExpressionsKind.ContainerType => pushDecls({
+            ast,
+            start: exprs.container_type_declarations_start[slot],
+            len: exprs.container_type_declarations_len[slot],
+            work: {
+                ...work,
+                exprs: pushFields({
+                    ast,
+                    start: exprs.container_type_fields_start[slot],
+                    len: exprs.container_type_fields_len[slot],
+                    exprs: work.exprs
+                })
+            }
+        }),
+        ExpressionsKind.Call => {
+            ...work,
+            exprs: work.exprs.push(exprs.call_callee[slot])[0].concat(
+                exprs.call_arguments[slot]
+            )[0]
+        },
+        ExpressionsKind.Builtin => {
+            ...work,
+            exprs: work.exprs.concat(exprs.builtin_arguments[slot])[0]
+        },
+        ExpressionsKind.Binary => {
+            ...work,
+            exprs: work.exprs.push(exprs.binary_left[slot])[0].push(
+                exprs.binary_right[slot]
+            )[0]
+        },
+        ExpressionsKind.Unary => {
+            ...work,
+            exprs: work.exprs.push(exprs.unary_operand[slot])[0]
+        },
+        _ => pushExprExtra(in)
+    }
+}

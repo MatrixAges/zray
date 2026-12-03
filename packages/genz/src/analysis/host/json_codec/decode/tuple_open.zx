@@ -1,0 +1,64 @@
+import binary from "../../../../ast/context/binary"
+import integer from "../../../../ast/context/integer"
+import subscript from "../../../../ast/context/subscript"
+import branch from "../../../../ast/statements/builder/branch"
+import open from "../../../../ast/statements/builder/open"
+import { ExpressionsBinaryOperator as B } from "../../../../printer/model/expressions"
+import { byte_open_bracket } from "./const"
+import advancePos from "./util/advance_pos"
+import expectEof from "./util/expect_eof"
+import failStarter from "./util/fail_starter"
+import skipWs from "./util/skip_ws"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const ws = skipWs(in)
+    const eof = expectEof(ws)
+
+    const ch = subscript({
+        state: eof.context,
+        target: eof.source.src,
+        index: eof.source.pos
+    })
+
+    const ob = integer({
+        state: ch.state,
+        value: byte_open_bracket
+    })
+
+    const not_ob = binary({
+        state: ob.state,
+        operator: B.NotEqual,
+        left: ch.id,
+        right: ob.id
+    })
+
+    const sc = open(eof.statements)
+
+    const fl = failStarter({
+        ...eof,
+        context: not_ob.state,
+        statements: sc.state
+    })
+
+    const checked = branch({
+        scope: {
+            ...sc,
+            state: fl.statements
+        },
+        condition: not_ob.id
+    })
+
+    return advancePos({
+        state: {
+            ...fl,
+            statements: checked
+        },
+        delta: 1
+    })
+}

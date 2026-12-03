@@ -1,0 +1,62 @@
+import integers from "std:integer"
+
+import mask from "./mask"
+import { full_word } from "./model"
+import traits from "./traits"
+
+import type { WideInt } from "./model"
+
+export type Input = {
+    value: WideInt,
+    extra: u16,
+    signed: bool
+}
+
+export type Output = WideInt
+
+export default function (in: Input): Output {
+    const { value, extra, signed } = in
+
+    const next_width = value.width + extra
+
+    const wide = mask({
+        width: next_width,
+        l0: value.l0,
+        l1: value.l1,
+        l2: value.l2,
+        l3: value.l3
+    })
+
+    const needs_sext = signed && extra != 0
+
+    if (!needs_sext || !traits(value).sign_bit) {
+        return wide
+    }
+
+    const old_mask = mask({
+        width: value.width,
+        l0: full_word,
+        l1: full_word,
+        l2: full_word,
+        l3: full_word
+    })
+
+    const full_mask = mask({
+        width: next_width,
+        l0: full_word,
+        l1: full_word,
+        l2: full_word,
+        l3: full_word
+    })
+
+    return mask({
+        width: next_width,
+        l0: integers.orBits(wide.l0, integers.xorBits(full_mask.l0, old_mask.l0)),
+        l1: integers.orBits(wide.l1, integers.xorBits(full_mask.l1, old_mask.l1)),
+        l2: integers.orBits(wide.l2, integers.xorBits(full_mask.l2, old_mask.l2)),
+        l3: integers.orBits(
+            wide.l3,
+            integers.xorBits(full_mask.l3, old_mask.l3)
+        )
+    })
+}

@@ -1,0 +1,130 @@
+import integers from "std:integer"
+
+import { Operator } from "../../binary/model"
+import binary from "../dag/binary"
+import constant from "../dag/constant"
+import { ValueKind } from "./model"
+
+import type { NodeOrigin } from "../workflow/model"
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    left_id: u32,
+    right_id: u32,
+    origin?: NodeOrigin
+}
+
+export type Output = {
+    state: State,
+    node: u32
+}
+
+export type Pair = {
+    left_id: u32,
+    right_id: u32
+}
+
+export default function (in: Input): Output {
+    const { origin } = in
+
+    const t = constant({
+        builder: in.state.builder,
+        width: 1,
+        boolean: true,
+        value: {
+            width: 1,
+            l0: 1,
+            l1: 0,
+            l2: 0,
+            l3: 0
+        }
+    })
+
+    const init_stack: Pair[] = [
+        {
+            left_id: in.left_id,
+            right_id: in.right_id
+        }
+    ]
+
+    return loop({
+        st: {
+            ...in.state,
+            builder: t.builder
+        },
+        acc: t.id,
+        stack: init_stack
+    }, {
+        while: s => s.st.valid && s.stack.length > 0,
+        next: s => {
+            const pair = s.stack[s.stack.length - 1]
+
+            s.stack = s.stack.pop()[0]
+            const lv = s.st.values[integers.widen(pair.left_id)]
+            const rv = s.st.values[integers.widen(pair.right_id)]
+
+            if (lv.kind == ValueKind.Scalar) {
+                if (rv.kind != ValueKind.Scalar) {
+                    s.st = {
+                        ...s.st,
+                        valid: false,
+                        message: "mismatched equality scalar values"
+                    }
+                } else {
+                    const eq = binary({
+                        builder: s.st.builder,
+                        op: Operator.equal,
+                        left: lv.node,
+                        right: rv.node,
+                        origin
+                    })
+                    const comb = binary({
+                        builder: eq.builder,
+                        op: Operator.logical_and,
+                        left: s.acc,
+                        right: eq.id,
+                        origin
+                    })
+
+                    s.st = {
+                        ...s.st,
+                        builder: comb.builder
+                    }
+                    s.acc = comb.id
+                }
+            } else if (lv.kind == ValueKind.Aggregate) {
+                if (rv.kind != ValueKind.Aggregate || lv.count != rv.count) {
+                    s.st = {
+                        ...s.st,
+                        valid: false,
+                        message: "mismatched equality aggregate values"
+                    }
+                } else {
+                    const count = integers.widen(lv.count)
+                    const lf = integers.widen(lv.first)
+                    const rf = integers.widen(rv.first)
+
+                    s.stack = loop({
+                        i: 0,
+                        arr: s.stack
+                    }, {
+                        while: p => p.i < count,
+                        next: p => {
+                            p.arr = p.arr.push({
+                                left_id: s.st.children[lf + p.i],
+                                right_id: s.st.children[rf + p.i]
+                            })[0]
+                            p.i += 1
+                        },
+                        return: p => p.arr
+                    })
+                }
+            }
+        },
+        return: s => {
+            state: s.st,
+            node: s.acc
+        }
+    })
+}

@@ -1,6 +1,14 @@
-import type { Row } from "../scanning/model"
+import bytes from "std:bytes"
+import integers from "std:integer"
+import get from "core/bytes/index/get"
 
-export type Input = Row[]
+import type { Index } from "core/bytes/index/model"
+
+export type Input = {
+    imports: string[][],
+    variants: string[][],
+    index: Index
+}
 
 export type Output = {
     top_callees: u32[][],
@@ -8,20 +16,62 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const top_callees: u32[][] = []
-    const top_variants: u8[][][] = []
+    const empty_callees: u32[][] = []
+    const empty_variants: u8[][][] = []
+    const empty_row_callees: u32[] = []
+    const empty_row_variants: u8[][] = []
 
     return loop({
         row: 0,
-        top_callees,
-        top_variants
+        top_callees: empty_callees,
+        top_variants: empty_variants
     }, {
-        while: state => state.row < in.length,
+        while: state => state.row < in.imports.length,
         next: state => {
-            const scanned = in[state.row]
+            const row_imports = in.imports[state.row]
 
-            state.top_callees = state.top_callees.push(scanned.callees)[0]
-            state.top_variants = state.top_variants.push(scanned.variants)[0]
+            const resolved = loop({
+                pos: 0,
+                callees: empty_row_callees,
+                variants: empty_row_variants
+            }, {
+                while: cursor => cursor.pos < row_imports.length,
+                next: cursor => {
+                    const callee = get({
+                        index: in.index,
+                        key: bytes.fromText(row_imports[cursor.pos])
+                    })
+
+                    if (callee != null) {
+                        const callee_variants = in.variants[integers.widen(callee)]
+
+                        const added = loop({
+                            v: 0,
+                            callees: cursor.callees,
+                            variants: cursor.variants
+                        }, {
+                            while: item => item.v < callee_variants.length,
+                            next: item => {
+                                item.callees = item.callees.push(callee)[0]
+                                item.variants = item.variants.push(
+                                    bytes.fromText(
+                                        callee_variants[item.v]
+                                    )
+                                )[0]
+                                item.v += 1
+                            }
+                        })
+
+                        cursor.callees = added.callees
+                        cursor.variants = added.variants
+                    }
+
+                    cursor.pos += 1
+                }
+            })
+
+            state.top_callees = state.top_callees.push(resolved.callees)[0]
+            state.top_variants = state.top_variants.push(resolved.variants)[0]
             state.row += 1
         },
         return: state => state.pick([

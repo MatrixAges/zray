@@ -1,0 +1,193 @@
+import integers from "std:integer"
+
+import { ExpressionsKind } from "../../../../../genz/printer/model/expressions"
+import pushFields from "./push_fields"
+
+import type { Ast } from "../../../../../genz/printer/model"
+import type { Work } from "./model"
+
+export type Input = {
+    ast: Ast,
+    id: u32,
+    work: Work
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const { ast, work } = in
+
+    const index = integers.widen(in.id)
+    const tag = ast.expressions.tags[index]
+    const slot = integers.widen(ast.expressions.offsets[index])
+    const exprs = ast.expressions
+
+    if (tag == ExpressionsKind.ReturnValue) {
+        const val = exprs.return_value[slot]
+
+        return match {
+            val == null => work,
+            _ => {
+                ...work,
+                exprs: work.exprs.push(val)[0]
+            }
+        }
+    }
+
+    if (tag == ExpressionsKind.Block) {
+        const start = integers.widen(exprs.block_statements_start[slot])
+        const end = start + integers.widen(exprs.block_statements_len[slot])
+
+        return {
+            ...work,
+            stmts: loop({
+                row: start,
+                items: work.stmts
+            }, {
+                while: s => s.row < end,
+                next: s => {
+                    s.items = s.items.push(integers.narrow(s.row))[0]
+                    s.row += 1
+                },
+                return: s => s.items
+            })
+        }
+    }
+
+    if (tag == ExpressionsKind.CatchScope) {
+        const start = integers.widen(exprs.catch_scope_body_start[slot])
+        const end = start + integers.widen(exprs.catch_scope_body_len[slot])
+
+        return {
+            ...work,
+            exprs: work.exprs.push(exprs.catch_scope_value[slot])[0],
+            stmts: loop({
+                row: start,
+                items: work.stmts
+            }, {
+                while: s => s.row < end,
+                next: s => {
+                    s.items = s.items.push(integers.narrow(s.row))[0]
+                    s.row += 1
+                },
+                return: s => s.items
+            })
+        }
+    }
+
+    if (tag == ExpressionsKind.Slice) {
+        const start = exprs.slice_start[slot]
+        const end = exprs.slice_end[slot]
+        const with_target = work.exprs.push(exprs.slice_target[slot])[0]
+
+        const with_start = match {
+            start == null => with_target,
+            _ => with_target.push(start)[0]
+        }
+
+        const with_end = match {
+            end == null => with_start,
+            _ => with_start.push(end)[0]
+        }
+
+        return {
+            ...work,
+            exprs: with_end
+        }
+    }
+
+    if (tag == ExpressionsKind.Selection) {
+        const start = integers.widen(exprs.selection_arms_start[slot])
+        const end = start + integers.widen(exprs.selection_arms_len[slot])
+
+        const with_arms = loop({
+            row: start,
+            items: work.exprs.push(exprs.selection_subject[slot])[0]
+        }, {
+            while: s => s.row < end,
+            next: s => {
+                const val = ast.arms.value[s.row]
+
+                if (val != null) {
+                    s.items = s.items.push(val)[0]
+                }
+
+                s.items = s.items.push(ast.arms.result[s.row])[0]
+                s.row += 1
+            },
+            return: s => s.items
+        })
+
+        return {
+            ...work,
+            exprs: with_arms
+        }
+    }
+
+    if (tag == ExpressionsKind.Object) {
+        const type_expr = exprs.object_type_expr[slot]
+
+        const with_type = match {
+            type_expr == null => work.exprs,
+            _ => work.exprs.push(type_expr)[0]
+        }
+
+        return {
+            ...work,
+            exprs: pushFields({
+                ast,
+                start: exprs.object_fields_start[slot],
+                len: exprs.object_fields_len[slot],
+                exprs: with_type
+            })
+        }
+    }
+
+    return match tag {
+        ExpressionsKind.TryValue => {
+            ...work,
+            exprs: work.exprs.push(exprs.try_value[slot])[0]
+        },
+        ExpressionsKind.ComptimeValue => {
+            ...work,
+            exprs: work.exprs.push(exprs.comptime_value[slot])[0]
+        },
+        ExpressionsKind.CatchValue => {
+            ...work,
+            exprs: work.exprs.push(exprs.catch_value_value[slot])[0].push(
+                exprs.catch_value_result[slot]
+            )[0]
+        },
+        ExpressionsKind.Index => {
+            ...work,
+            exprs: work.exprs.push(exprs.index_target[slot])[0].push(
+                exprs.index_index[slot]
+            )[0]
+        },
+        ExpressionsKind.Range => {
+            ...work,
+            exprs: work.exprs.push(exprs.range_start[slot])[0].push(
+                exprs.range_end[slot]
+            )[0]
+        },
+        ExpressionsKind.Array => {
+            ...work,
+            exprs: work.exprs.push(exprs.array_element_type[slot])[0].concat(
+                exprs.array_values[slot]
+            )[0]
+        },
+        ExpressionsKind.Tuple => {
+            ...work,
+            exprs: work.exprs.concat(exprs.tuple[slot])[0]
+        },
+        ExpressionsKind.Conditional => {
+            ...work,
+            exprs: work.exprs.push(exprs.conditional_condition[slot])[0].push(
+                exprs.conditional_yes[slot]
+            )[0].push(
+                exprs.conditional_no[slot]
+            )[0]
+        },
+        _ => work
+    }
+}

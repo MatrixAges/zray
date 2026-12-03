@@ -1,0 +1,697 @@
+import bytes from "std:bytes"
+
+import address from "../../../../ast/context/address"
+import binary from "../../../../ast/context/binary"
+import builtin from "../../../../ast/context/builtin"
+import call from "../../../../ast/context/call"
+import field from "../../../../ast/context/field"
+import fixedArray from "../../../../ast/context/fixed_array"
+import identifier from "../../../../ast/context/identifier"
+import integer from "../../../../ast/context/integer"
+import primitive from "../../../../ast/context/primitive"
+import slice from "../../../../ast/context/slice"
+import standardField from "../../../../ast/context/standard_field"
+import subscript from "../../../../ast/context/subscript"
+import undefinedValue from "../../../../ast/context/undefined"
+import assignment from "../../../../ast/statements/builder/assignment"
+import binding from "../../../../ast/statements/builder/binding"
+import branch from "../../../../ast/statements/builder/branch"
+import close from "../../../../ast/statements/builder/close"
+import elseBranch from "../../../../ast/statements/builder/else_branch"
+import evaluate from "../../../../ast/statements/builder/evaluate"
+import open from "../../../../ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P
+} from "../../../../printer/model/expressions"
+import {
+    append_slice_name,
+    byte_backslash,
+    byte_u,
+    err_eof,
+    err_oom,
+    err_syntax,
+    fmt_name,
+    len_name,
+    parse_int_name,
+    unicode_name,
+    utf8_encode_name,
+    var_prefix
+} from "./const"
+import catchBreak from "./util/catch_break"
+import fail from "./util/fail"
+import fresh from "./util/fresh"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    p: u32,
+    buf: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const label = in.state.source.label
+
+    const n_cp1 = fresh({
+        state: in.state,
+        prefix: var_prefix
+    })
+
+    const n_cp = fresh({
+        state: n_cp1.state,
+        prefix: var_prefix
+    })
+
+    const n_cp2 = fresh({
+        state: n_cp.state,
+        prefix: var_prefix
+    })
+
+    const n_enc = fresh({
+        state: n_cp2.state,
+        prefix: var_prefix
+    })
+
+    const n_elen = fresh({
+        state: n_enc.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_elen.state
+
+    const len = field({
+        state: st0.context,
+        target: st0.source.src,
+        name: bytes.fromText(len_name)
+    })
+
+    const one = integer({
+        state: len.state,
+        value: 1
+    })
+
+    const five = integer({
+        state: one.state,
+        value: 5
+    })
+
+    const six = integer({
+        state: five.state,
+        value: 6
+    })
+
+    const two = integer({
+        state: six.state,
+        value: 2
+    })
+
+    const radix = integer({
+        state: two.state,
+        value: 16
+    })
+
+    const u16_t = primitive({
+        state: radix.state,
+        value: P.U16
+    })
+
+    const u32_t = primitive({
+        state: u16_t.state,
+        value: P.U32
+    })
+
+    const u8_t = primitive({
+        state: u32_t.state,
+        value: P.U8
+    })
+
+    const p1 = binary({
+        state: u8_t.state,
+        operator: B.Add,
+        left: in.p,
+        right: one.id
+    })
+
+    const p5 = binary({
+        state: p1.state,
+        operator: B.Add,
+        left: in.p,
+        right: five.id
+    })
+
+    const need5 = binary({
+        state: p5.state,
+        operator: B.Greater,
+        left: p5.id,
+        right: len.id
+    })
+
+    const eof_sc = open(st0.statements)
+
+    const eof_fl = fail({
+        state: {
+            ...st0,
+            context: need5.state,
+            statements: eof_sc.state
+        },
+        error: err_eof
+    })
+
+    const st1_stmts = branch({
+        scope: {
+            ...eof_sc,
+            state: eof_fl.statements
+        },
+        condition: need5.id
+    })
+
+    const hex1 = slice({
+        state: eof_fl.context,
+        target: st0.source.src,
+        start: p1.id,
+        end: p5.id
+    })
+
+    const parse_fn = standardField({
+        state: hex1.state,
+        path: [
+            fmt_name,
+            parse_int_name
+        ]
+    })
+
+    const parse1_raw = call({
+        state: parse_fn.state,
+        callee: parse_fn.id,
+        arguments: [
+            u16_t.id,
+            hex1.id,
+            radix.id
+        ],
+        fallible: false
+    })
+
+    const parse1 = catchBreak({
+        state: parse1_raw.state,
+        value: parse1_raw.id,
+        label,
+        error: err_syntax
+    })
+
+    const cp1_id = identifier({
+        state: parse1.state,
+        name: n_cp1.name
+    })
+
+    const cp_id = identifier({
+        state: cp1_id.state,
+        name: n_cp.name
+    })
+
+    const b_cp1 = binding({
+        state: st1_stmts,
+        name: n_cp1.name,
+        value: parse1.id,
+        mutable: false
+    })
+
+    const adv5 = assignment({
+        state: b_cp1,
+        target: in.p,
+        value: p5.id
+    })
+
+    const b_cp = binding({
+        state: adv5,
+        name: n_cp.name,
+        type_expr: u32_t.id,
+        value: cp1_id.id,
+        mutable: true
+    })
+
+    const d800 = integer({
+        state: cp_id.state,
+        value: 55296
+    })
+
+    const dbff = integer({
+        state: d800.state,
+        value: 56319
+    })
+
+    const dc00 = integer({
+        state: dbff.state,
+        value: 56320
+    })
+
+    const dfff = integer({
+        state: dc00.state,
+        value: 57343
+    })
+
+    const hi_ge = binary({
+        state: dfff.state,
+        operator: B.GreaterEqual,
+        left: cp1_id.id,
+        right: d800.id
+    })
+
+    const hi_le = binary({
+        state: hi_ge.state,
+        operator: B.LessEqual,
+        left: cp1_id.id,
+        right: dbff.id
+    })
+
+    const is_hi = binary({
+        state: hi_le.state,
+        operator: B.LogicalAnd,
+        left: hi_ge.id,
+        right: hi_le.id
+    })
+
+    const lo_ge = binary({
+        state: is_hi.state,
+        operator: B.GreaterEqual,
+        left: cp1_id.id,
+        right: dc00.id
+    })
+
+    const lo_le = binary({
+        state: lo_ge.state,
+        operator: B.LessEqual,
+        left: cp1_id.id,
+        right: dfff.id
+    })
+
+    const is_lo = binary({
+        state: lo_le.state,
+        operator: B.LogicalAnd,
+        left: lo_ge.id,
+        right: lo_le.id
+    })
+
+    const p6 = binary({
+        state: is_lo.state,
+        operator: B.Add,
+        left: in.p,
+        right: six.id
+    })
+
+    const p2 = binary({
+        state: p6.state,
+        operator: B.Add,
+        left: in.p,
+        right: two.id
+    })
+
+    const p_plus1 = binary({
+        state: p2.state,
+        operator: B.Add,
+        left: in.p,
+        right: one.id
+    })
+
+    const need6 = binary({
+        state: p_plus1.state,
+        operator: B.Greater,
+        left: p6.id,
+        right: len.id
+    })
+
+    const ch0 = subscript({
+        state: need6.state,
+        target: st0.source.src,
+        index: in.p
+    })
+
+    const ch1 = subscript({
+        state: ch0.state,
+        target: st0.source.src,
+        index: p_plus1.id
+    })
+
+    const bs_lit = integer({
+        state: ch1.state,
+        value: byte_backslash
+    })
+
+    const u_lit = integer({
+        state: bs_lit.state,
+        value: byte_u
+    })
+
+    const not_bs = binary({
+        state: u_lit.state,
+        operator: B.NotEqual,
+        left: ch0.id,
+        right: bs_lit.id
+    })
+
+    const not_u = binary({
+        state: not_bs.state,
+        operator: B.NotEqual,
+        left: ch1.id,
+        right: u_lit.id
+    })
+
+    const bad_prefix = binary({
+        state: not_u.state,
+        operator: B.LogicalOr,
+        left: not_bs.id,
+        right: not_u.id
+    })
+
+    const bad_pair_hdr = binary({
+        state: bad_prefix.state,
+        operator: B.LogicalOr,
+        left: need6.id,
+        right: bad_prefix.id
+    })
+
+    const hi_scope = open(b_cp)
+    const hdr_scope = open(hi_scope.state)
+
+    const hdr_fail = fail({
+        state: {
+            ...eof_fl,
+            context: bad_pair_hdr.state,
+            statements: hdr_scope.state
+        },
+        error: err_syntax
+    })
+
+    const after_hdr = branch({
+        scope: {
+            ...hdr_scope,
+            state: hdr_fail.statements
+        },
+        condition: bad_pair_hdr.id
+    })
+
+    const hex2 = slice({
+        state: hdr_fail.context,
+        target: st0.source.src,
+        start: p2.id,
+        end: p6.id
+    })
+
+    const parse2_raw = call({
+        state: hex2.state,
+        callee: parse_fn.id,
+        arguments: [
+            u16_t.id,
+            hex2.id,
+            radix.id
+        ],
+        fallible: false
+    })
+
+    const parse2 = catchBreak({
+        state: parse2_raw.state,
+        value: parse2_raw.id,
+        label,
+        error: err_syntax
+    })
+
+    const cp2_id = identifier({
+        state: parse2.state,
+        name: n_cp2.name
+    })
+
+    const b_cp2 = binding({
+        state: after_hdr,
+        name: n_cp2.name,
+        value: parse2.id,
+        mutable: false
+    })
+
+    const cp2_lt = binary({
+        state: cp2_id.state,
+        operator: B.Less,
+        left: cp2_id.id,
+        right: dc00.id
+    })
+
+    const cp2_gt = binary({
+        state: cp2_lt.state,
+        operator: B.Greater,
+        left: cp2_id.id,
+        right: dfff.id
+    })
+
+    const bad_lo = binary({
+        state: cp2_gt.state,
+        operator: B.LogicalOr,
+        left: cp2_lt.id,
+        right: cp2_gt.id
+    })
+
+    const lo_chk_sc = open(b_cp2)
+
+    const lo_chk_fl = fail({
+        state: {
+            ...hdr_fail,
+            context: bad_lo.state,
+            statements: lo_chk_sc.state
+        },
+        error: err_syntax
+    })
+
+    const after_lo_chk = branch({
+        scope: {
+            ...lo_chk_sc,
+            state: lo_chk_fl.statements
+        },
+        condition: bad_lo.id
+    })
+
+    const hi_off = binary({
+        state: lo_chk_fl.context,
+        operator: B.Subtract,
+        left: cp1_id.id,
+        right: d800.id
+    })
+
+    const hi_u32 = builtin({
+        state: hi_off.state,
+        name: Builtin.As,
+        arguments: [
+            u32_t.id,
+            hi_off.id
+        ]
+    })
+
+    const sh10 = integer({
+        state: hi_u32.state,
+        value: 10
+    })
+
+    const hi_shifted = binary({
+        state: sh10.state,
+        operator: B.ShiftLeft,
+        left: hi_u32.id,
+        right: sh10.id
+    })
+
+    const lo_off = binary({
+        state: hi_shifted.state,
+        operator: B.Subtract,
+        left: cp2_id.id,
+        right: dc00.id
+    })
+
+    const lo_u32 = builtin({
+        state: lo_off.state,
+        name: Builtin.As,
+        arguments: [
+            u32_t.id,
+            lo_off.id
+        ]
+    })
+
+    const base_10000 = integer({
+        state: lo_u32.state,
+        value: 65536
+    })
+
+    const comb1 = binary({
+        state: base_10000.state,
+        operator: B.Add,
+        left: base_10000.id,
+        right: hi_shifted.id
+    })
+
+    const comb2 = binary({
+        state: comb1.state,
+        operator: B.Add,
+        left: comb1.id,
+        right: lo_u32.id
+    })
+
+    const set_cp = assignment({
+        state: after_lo_chk,
+        target: cp_id.id,
+        value: comb2.id
+    })
+
+    const adv6 = assignment({
+        state: set_cp,
+        target: in.p,
+        value: p6.id
+    })
+
+    const hi_closed = close(adv6)
+
+    const lone_sc = open(hi_closed.state)
+
+    const lone_fl = fail({
+        state: {
+            ...lo_chk_fl,
+            context: comb2.state,
+            statements: lone_sc.state
+        },
+        error: err_syntax
+    })
+
+    const lone_br = branch({
+        scope: {
+            ...lone_sc,
+            state: lone_fl.statements
+        },
+        condition: is_lo.id
+    })
+
+    const after_surr = elseBranch({
+        scope: {
+            ...hi_scope,
+            state: lone_br
+        },
+        condition: is_hi.id,
+        yes_first: hi_closed.first,
+        yes_count: hi_closed.count
+    })
+
+    const four = integer({
+        state: lone_fl.context,
+        value: 4
+    })
+
+    const arr4 = fixedArray({
+        state: four.state,
+        length: four.id,
+        element: u8_t.id
+    })
+
+    const undef = undefinedValue(arr4.state)
+
+    const enc_id = identifier({
+        state: undef.state,
+        name: n_enc.name
+    })
+
+    const enc_ptr = address({
+        state: enc_id.state,
+        value: enc_id.id
+    })
+
+    const cp_cast = builtin({
+        state: enc_ptr.state,
+        name: Builtin.IntCast,
+        arguments: [cp_id.id]
+    })
+
+    const enc_fn = standardField({
+        state: cp_cast.state,
+        path: [
+            unicode_name,
+            utf8_encode_name
+        ]
+    })
+
+    const enc_raw = call({
+        state: enc_fn.state,
+        callee: enc_fn.id,
+        arguments: [
+            cp_cast.id,
+            enc_ptr.id
+        ],
+        fallible: false
+    })
+
+    const enc_res = catchBreak({
+        state: enc_raw.state,
+        value: enc_raw.id,
+        label,
+        error: err_syntax
+    })
+
+    const elen_id = identifier({
+        state: enc_res.state,
+        name: n_elen.name
+    })
+
+    const zero = integer({
+        state: elen_id.state,
+        value: 0
+    })
+
+    const enc_slice = slice({
+        state: zero.state,
+        target: enc_id.id,
+        start: zero.id,
+        end: elen_id.id
+    })
+
+    const app_fn = field({
+        state: enc_slice.state,
+        target: in.buf,
+        name: bytes.fromText(append_slice_name)
+    })
+
+    const app_raw = call({
+        state: app_fn.state,
+        callee: app_fn.id,
+        arguments: [
+            st0.source.allocator,
+            enc_slice.id
+        ],
+        fallible: false
+    })
+
+    const app_ok = catchBreak({
+        state: app_raw.state,
+        value: app_raw.id,
+        label,
+        error: err_oom
+    })
+
+    const b_enc = binding({
+        state: after_surr,
+        name: n_enc.name,
+        type_expr: arr4.id,
+        value: undef.id,
+        mutable: true
+    })
+
+    const b_elen = binding({
+        state: b_enc,
+        name: n_elen.name,
+        value: enc_res.id,
+        mutable: false
+    })
+
+    return {
+        ...lone_fl,
+        context: app_ok.state,
+        statements: evaluate({
+            state: b_elen,
+            value: app_ok.id,
+            discard: false
+        })
+    }
+}

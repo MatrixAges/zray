@@ -1,4 +1,5 @@
 const std = @import("std");
+const fast = @import("bytes_backend");
 const resolve = @import("../../path/resolve.zig");
 const syntax = @import("../../path/syntax.zig");
 const host = @import("../host/root.zig");
@@ -7,7 +8,7 @@ const parser = @import("../parser/root.zig");
 const serialize = @import("../serialize.zig");
 
 pub fn fromPath(allocator: std.mem.Allocator, input: []const u8, windows: bool, cwd: []const u8) ![]const u8 {
-    if (!std.unicode.utf8ValidateSlice(input)) return error.InvalidFilePath;
+    if (!fast.isValidUtf8(input)) return error.InvalidFilePath;
 
     var arena = std.heap.ArenaAllocator.init(allocator);
 

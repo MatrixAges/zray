@@ -1,0 +1,903 @@
+import integers from "std:integer"
+import { StatementKind } from "core/control_table/model"
+
+import { Operator } from "../../binary/model"
+import binary from "../dag/binary"
+import constant from "../dag/constant"
+import select from "../dag/select"
+import equalValues from "./equal"
+import lowerExpr from "./expr"
+import { ValueKind } from "./model"
+import muxValues from "./mux"
+
+import type { Program } from "../workflow/model"
+import type { State, BlockResult } from "./model"
+
+export type Input = {
+    program: Program,
+    state: State,
+    block_id: u32,
+    start_safe: u32
+}
+
+export type Output = BlockResult
+
+export type Frame = {
+    block_id: u32,
+    stmt: u64,
+    safe: u32,
+    stage: u32,
+    cond_node: u32,
+    guard_safe: u32,
+    yes_ret: bool,
+    yes_val: u32,
+    yes_safe: u32,
+    yes_env: u32[],
+    saved_env: u32[],
+    sw_payload: u64,
+    sw_idx: u64,
+    sw_subj: u32
+}
+
+export type Res = {
+    returned: bool,
+    value: u32,
+    safe: u32,
+    env: u32[]
+}
+
+export default function (in: Input): Output {
+    const { program } = in
+
+    const ctrl = program.control
+    const empty_u32: u32[] = []
+
+    const init_stack: Frame[] = [
+        {
+            block_id: in.block_id,
+            stmt: 0,
+            safe: in.start_safe,
+            stage: 0,
+            cond_node: 0,
+            guard_safe: 0,
+            yes_ret: false,
+            yes_val: 0,
+            yes_safe: 0,
+            yes_env: empty_u32,
+            saved_env: empty_u32,
+            sw_payload: 0,
+            sw_idx: 0,
+            sw_subj: 0
+        }
+    ]
+
+    const init_res: Res[] = []
+
+    const walk = loop({
+        st: in.state,
+        stack: init_stack,
+        results: init_res
+    }, {
+        while: s => s.st.valid && s.stack.length > 0,
+        next: s => {
+            const top = s.stack.length - 1
+            const f = s.stack[top]
+
+            if (f.stage == 0) {
+                const b_idx = integers.widen(f.block_id)
+                const first = integers.widen(ctrl.block_first[b_idx])
+                const count = integers.widen(ctrl.block_count[b_idx])
+
+                if (f.stmt >= count) {
+                    s.stack = s.stack.pop()[0]
+                    s.results = s.results.push({
+                        returned: false,
+                        value: 0,
+                        safe: f.safe,
+                        env: s.st.env
+                    })[0]
+                } else {
+                    const slot = first + f.stmt
+                    const kind = ctrl.statement_kinds[slot]
+                    const payload = integers.widen(ctrl.statement_payloads[slot])
+
+                    if (kind == StatementKind.Evaluate) {
+                        const res = lowerExpr({
+                            program,
+                            state: s.st,
+                            expr_id: ctrl.evaluations[payload]
+                        })
+
+                        if (!res.state.valid) {
+                            s.st = res.state
+                        } else {
+                            const comb = binary({
+                                builder: res.state.builder,
+                                op: Operator.logical_and,
+                                left: f.safe,
+                                right: res.safe,
+                                origin: null
+                            })
+
+                            s.st = {
+                                ...res.state,
+                                builder: comb.builder
+                            }
+                            s.stack[top] = {
+                                ...f,
+                                stmt: f.stmt + 1,
+                                safe: comb.id
+                            }
+                        }
+                    } else if (kind == StatementKind.Constant) {
+                        const res = lowerExpr({
+                            program,
+                            state: s.st,
+                            expr_id: ctrl.constant_values[payload]
+                        })
+
+                        if (!res.state.valid) {
+                            s.st = res.state
+                        } else {
+                            const comb = binary({
+                                builder: res.state.builder,
+                                op: Operator.logical_and,
+                                left: f.safe,
+                                right: res.safe,
+                                origin: null
+                            })
+                            const sym = integers.widen(ctrl.constant_symbols[payload])
+                            const next_env = loop({
+                                i: 0,
+                                arr: empty_u32
+                            }, {
+                                while: p => p.i < res.state.env.length,
+                                next: p => {
+                                    const entry = match p.i == sym {
+                                        true => res.value,
+                                        _ => res.state.env[p.i]
+                                    }
+
+                                    p.arr = p.arr.push(entry)[0]
+                                    p.i += 1
+                                },
+                                return: p => p.arr
+                            })
+
+                            s.st = {
+                                ...res.state,
+                                builder: comb.builder,
+                                env: next_env
+                            }
+                            s.stack[top] = {
+                                ...f,
+                                stmt: f.stmt + 1,
+                                safe: comb.id
+                            }
+                        }
+                    } else if (kind == StatementKind.Destructure) {
+                        const res = lowerExpr({
+                            program,
+                            state: s.st,
+                            expr_id: ctrl.destructure_values[payload]
+                        })
+
+                        if (!res.state.valid) {
+                            s.st = res.state
+                        } else {
+                            const agg = res.state.values[integers.widen(res.value)]
+
+                            if (agg.kind != ValueKind.Aggregate) {
+                                s.st = {
+                                    ...res.state,
+                                    valid: false,
+                                    message: "destructure requires aggregate value"
+                                }
+                            } else {
+                                const d_first =
+                                    integers.widen(ctrl.destructure_first[payload])
+                                const d_count =
+                                    integers.widen(ctrl.destructure_count[payload])
+                                const next_env = loop({
+                                    i: 0,
+                                    env: res.state.env
+                                }, {
+                                    while: p => p.i < d_count,
+                                    next: p => {
+                                        const sym =
+                                            ctrl.destructure_symbols[d_first + p.i]
+
+                                        if (sym != null) {
+                                            p.env[integers.widen(sym)] =
+                                                res.state
+                                                .children[integers.widen(
+                                                    agg.first
+                                                ) + p.i]
+                                        }
+
+                                        p.i += 1
+                                    },
+                                    return: p => p.env
+                                })
+                                const comb = binary({
+                                    builder: res.state.builder,
+                                    op: Operator.logical_and,
+                                    left: f.safe,
+                                    right: res.safe,
+                                    origin: null
+                                })
+
+                                s.st = {
+                                    ...res.state,
+                                    builder: comb.builder,
+                                    env: next_env
+                                }
+                                s.stack[top] = {
+                                    ...f,
+                                    stmt: f.stmt + 1,
+                                    safe: comb.id
+                                }
+                            }
+                        }
+                    } else if (kind == StatementKind.Result) {
+                        s.stack = s.stack.pop()[0]
+                        const opt_expr = ctrl.results[payload]
+
+                        if (opt_expr == null) {
+                            const vid = integers.narrow(s.st.values.length)
+
+                            s.st = {
+                                ...s.st,
+                                values: s.st.values.push({
+                                    kind: ValueKind.Unit,
+                                    node: 0,
+                                    first: 0,
+                                    count: 0
+                                })[0]
+                            }
+                            s.results = s.results.push({
+                                returned: true,
+                                value: vid,
+                                safe: f.safe,
+                                env: s.st.env
+                            })[0]
+                        } else {
+                            const res = lowerExpr({
+                                program,
+                                state: s.st,
+                                expr_id: opt_expr
+                            })
+
+                            if (!res.state.valid) {
+                                s.st = res.state
+                            } else {
+                                const comb = binary({
+                                    builder: res.state.builder,
+                                    op: Operator.logical_and,
+                                    left: f.safe,
+                                    right: res.safe,
+                                    origin: null
+                                })
+
+                                s.st = {
+                                    ...res.state,
+                                    builder: comb.builder
+                                }
+                                s.results = s.results.push({
+                                    returned: true,
+                                    value: res.value,
+                                    safe: comb.id,
+                                    env: s.st.env
+                                })[0]
+                            }
+                        }
+                    } else if (kind == StatementKind.Branch) {
+                        const c_res = lowerExpr({
+                            program,
+                            state: s.st,
+                            expr_id: ctrl.branch_conditions[payload]
+                        })
+
+                        if (!c_res.state.valid) {
+                            s.st = c_res.state
+                        } else {
+                            const cv = c_res.state
+                                .values[integers.widen(c_res.value)]
+                            const g_safe = binary({
+                                builder: c_res.state.builder,
+                                op: Operator.logical_and,
+                                left: f.safe,
+                                right: c_res.safe,
+                                origin: null
+                            })
+                            const t = constant({
+                                builder: g_safe.builder,
+                                width: 1,
+                                boolean: true,
+                                value: {
+                                    width: 1,
+                                    l0: 1,
+                                    l1: 0,
+                                    l2: 0,
+                                    l3: 0
+                                }
+                            })
+                            const saved = loop({
+                                i: 0,
+                                arr: empty_u32
+                            }, {
+                                while: p => p.i < c_res.state.env.length,
+                                next: p => {
+                                    p.arr = p.arr.push(c_res.state.env[p.i])[0]
+                                    p.i += 1
+                                },
+                                return: p => p.arr
+                            })
+
+                            s.st = {
+                                ...c_res.state,
+                                builder: t.builder,
+                                env: saved
+                            }
+                            s.stack[top] = {
+                                ...f,
+                                stage: 1,
+                                cond_node: cv.node,
+                                guard_safe: g_safe.id,
+                                saved_env: saved,
+                                sw_payload: payload
+                            }
+                            s.stack = s.stack.push({
+                                block_id: ctrl.branch_yes[payload],
+                                stmt: 0,
+                                safe: t.id,
+                                stage: 0,
+                                cond_node: 0,
+                                guard_safe: 0,
+                                yes_ret: false,
+                                yes_val: 0,
+                                yes_safe: 0,
+                                yes_env: empty_u32,
+                                saved_env: empty_u32,
+                                sw_payload: 0,
+                                sw_idx: 0,
+                                sw_subj: 0
+                            })[0]
+                        }
+                    } else if (kind == StatementKind.Switch) {
+                        const subj = lowerExpr({
+                            program,
+                            state: s.st,
+                            expr_id: ctrl.selection_subjects[payload]
+                        })
+
+                        if (!subj.state.valid) {
+                            s.st = subj.state
+                        } else {
+                            const g_safe = binary({
+                                builder: subj.state.builder,
+                                op: Operator.logical_and,
+                                left: f.safe,
+                                right: subj.safe,
+                                origin: null
+                            })
+                            const saved = loop({
+                                i: 0,
+                                arr: empty_u32
+                            }, {
+                                while: p => p.i < subj.state.env.length,
+                                next: p => {
+                                    p.arr = p.arr.push(subj.state.env[p.i])[0]
+                                    p.i += 1
+                                },
+                                return: p => p.arr
+                            })
+
+                            s.st = {
+                                ...subj.state,
+                                builder: g_safe.builder
+                            }
+                            s.stack[top] = {
+                                ...f,
+                                stage: 10,
+                                guard_safe: g_safe.id,
+                                saved_env: saved,
+                                sw_payload: payload,
+                                sw_idx: 0,
+                                sw_subj: subj.value
+                            }
+                        }
+                    } else {
+                        s.st = {
+                            ...s.st,
+                            valid: false,
+                            message: "unsupported hardware statement"
+                        }
+                    }
+                }
+            } else if (f.stage == 1) {
+                const y = s.results[s.results.length - 1]
+
+                s.results = s.results.pop()[0]
+                const t = constant({
+                    builder: s.st.builder,
+                    width: 1,
+                    boolean: true,
+                    value: {
+                        width: 1,
+                        l0: 1,
+                        l1: 0,
+                        l2: 0,
+                        l3: 0
+                    }
+                })
+
+                s.st = {
+                    ...s.st,
+                    builder: t.builder,
+                    env: f.saved_env
+                }
+                s.stack[top] = {
+                    ...f,
+                    stage: 2,
+                    yes_ret: y.returned,
+                    yes_val: y.value,
+                    yes_safe: y.safe,
+                    yes_env: y.env
+                }
+                s.stack = s.stack.push({
+                    block_id: ctrl.branch_no[f.sw_payload],
+                    stmt: 0,
+                    safe: t.id,
+                    stage: 0,
+                    cond_node: 0,
+                    guard_safe: 0,
+                    yes_ret: false,
+                    yes_val: 0,
+                    yes_safe: 0,
+                    yes_env: empty_u32,
+                    saved_env: empty_u32,
+                    sw_payload: 0,
+                    sw_idx: 0,
+                    sw_subj: 0
+                })[0]
+            } else if (f.stage == 2) {
+                const n = s.results[s.results.length - 1]
+
+                s.results = s.results.pop()[0]
+
+                if (f.yes_ret && n.returned) {
+                    s.stack = s.stack.pop()[0]
+                    const mv = muxValues({
+                        state: s.st,
+                        cond: f.cond_node,
+                        yes_id: f.yes_val,
+                        no_id: n.value,
+                        origin: null
+                    })
+                    const bs = select({
+                        builder: mv.state.builder,
+                        condition: f.cond_node,
+                        yes: f.yes_safe,
+                        no: n.safe,
+                        origin: null
+                    })
+                    const total = binary({
+                        builder: bs.builder,
+                        op: Operator.logical_and,
+                        left: f.guard_safe,
+                        right: bs.id,
+                        origin: null
+                    })
+
+                    s.st = {
+                        ...mv.state,
+                        builder: total.builder,
+                        env: f.saved_env
+                    }
+                    s.results = s.results.push({
+                        returned: true,
+                        value: mv.value,
+                        safe: total.id,
+                        env: f.saved_env
+                    })[0]
+                } else if (f.yes_ret && !n.returned) {
+                    s.st = {
+                        ...s.st,
+                        env: n.env
+                    }
+                    s.stack[top] = {
+                        ...f,
+                        stage: 3
+                    }
+                    s.stack = s.stack.push({
+                        block_id: f.block_id,
+                        stmt: f.stmt + 1,
+                        safe: n.safe,
+                        stage: 0,
+                        cond_node: 0,
+                        guard_safe: 0,
+                        yes_ret: false,
+                        yes_val: 0,
+                        yes_safe: 0,
+                        yes_env: empty_u32,
+                        saved_env: empty_u32,
+                        sw_payload: 0,
+                        sw_idx: 0,
+                        sw_subj: 0
+                    })[0]
+                } else if (!f.yes_ret && n.returned) {
+                    s.st = {
+                        ...s.st,
+                        env: f.yes_env
+                    }
+                    s.stack[top] = {
+                        ...f,
+                        stage: 4,
+                        yes_val: n.value,
+                        yes_safe: n.safe
+                    }
+                    s.stack = s.stack.push({
+                        block_id: f.block_id,
+                        stmt: f.stmt + 1,
+                        safe: f.yes_safe,
+                        stage: 0,
+                        cond_node: 0,
+                        guard_safe: 0,
+                        yes_ret: false,
+                        yes_val: 0,
+                        yes_safe: 0,
+                        yes_env: empty_u32,
+                        saved_env: empty_u32,
+                        sw_payload: 0,
+                        sw_idx: 0,
+                        sw_subj: 0
+                    })[0]
+                } else {
+                    const bs = select({
+                        builder: s.st.builder,
+                        condition: f.cond_node,
+                        yes: f.yes_safe,
+                        no: n.safe,
+                        origin: null
+                    })
+                    const total = binary({
+                        builder: bs.builder,
+                        op: Operator.logical_and,
+                        left: f.guard_safe,
+                        right: bs.id,
+                        origin: null
+                    })
+
+                    s.st = {
+                        ...s.st,
+                        builder: total.builder,
+                        env: f.saved_env
+                    }
+                    s.stack[top] = {
+                        ...f,
+                        stmt: f.stmt + 1,
+                        safe: total.id,
+                        stage: 0
+                    }
+                }
+            } else if (f.stage == 3 || f.stage == 4) {
+                const cont = s.results[s.results.length - 1]
+
+                s.results = s.results.pop()[0]
+                s.stack = s.stack.pop()[0]
+
+                if (!cont.returned) {
+                    s.st = {
+                        ...s.st,
+                        valid: false,
+                        message: "missing return on branch continuation"
+                    }
+                } else {
+                    const yv = f.stage == 3 ? f.yes_val : cont.value
+                    const nv = f.stage == 3 ? cont.value : f.yes_val
+                    const ys = f.stage == 3 ? f.yes_safe : cont.safe
+                    const ns = f.stage == 3 ? cont.safe : f.yes_safe
+                    const mv = muxValues({
+                        state: s.st,
+                        cond: f.cond_node,
+                        yes_id: yv,
+                        no_id: nv,
+                        origin: null
+                    })
+                    const bs = select({
+                        builder: mv.state.builder,
+                        condition: f.cond_node,
+                        yes: ys,
+                        no: ns,
+                        origin: null
+                    })
+                    const total = binary({
+                        builder: bs.builder,
+                        op: Operator.logical_and,
+                        left: f.guard_safe,
+                        right: bs.id,
+                        origin: null
+                    })
+
+                    s.st = {
+                        ...mv.state,
+                        builder: total.builder,
+                        env: f.saved_env
+                    }
+                    s.results = s.results.push({
+                        returned: true,
+                        value: mv.value,
+                        safe: total.id,
+                        env: f.saved_env
+                    })[0]
+                }
+            } else if (f.stage == 10) {
+                const first = integers.widen(ctrl.selection_first[f.sw_payload])
+                const count = integers.widen(ctrl.selection_count[f.sw_payload])
+
+                if (f.sw_idx >= count) {
+                    s.st = {
+                        ...s.st,
+                        env: f.saved_env
+                    }
+                    s.stack[top] = {
+                        ...f,
+                        stmt: f.stmt + 1,
+                        safe: f.guard_safe,
+                        stage: 0
+                    }
+                } else {
+                    const slot = first + f.sw_idx
+                    const c_val = ctrl.case_values[slot]
+                    const c_body = ctrl.case_bodies[slot]
+                    const t = constant({
+                        builder: s.st.builder,
+                        width: 1,
+                        boolean: true,
+                        value: {
+                            width: 1,
+                            l0: 1,
+                            l1: 0,
+                            l2: 0,
+                            l3: 0
+                        }
+                    })
+
+                    if (c_val == null) {
+                        s.st = {
+                            ...s.st,
+                            builder: t.builder,
+                            env: f.saved_env
+                        }
+                        s.stack[top] = {
+                            ...f,
+                            stage: 11
+                        }
+                        s.stack = s.stack.push({
+                            block_id: c_body,
+                            stmt: 0,
+                            safe: t.id,
+                            stage: 0,
+                            cond_node: 0,
+                            guard_safe: 0,
+                            yes_ret: false,
+                            yes_val: 0,
+                            yes_safe: 0,
+                            yes_env: empty_u32,
+                            saved_env: empty_u32,
+                            sw_payload: 0,
+                            sw_idx: 0,
+                            sw_subj: 0
+                        })[0]
+                    } else {
+                        const pat = lowerExpr({
+                            program,
+                            state: {
+                                ...s.st,
+                                builder: t.builder,
+                                env: f.saved_env
+                            },
+                            expr_id: c_val
+                        })
+
+                        if (!pat.state.valid) {
+                            s.st = pat.state
+                        } else {
+                            const eq = equalValues({
+                                state: pat.state,
+                                left_id: f.sw_subj,
+                                right_id: pat.value,
+                                origin: null
+                            })
+
+                            if (!eq.state.valid) {
+                                s.st = eq.state
+                            } else {
+                                const step_safe = binary({
+                                    builder: eq.state.builder,
+                                    op: Operator.logical_and,
+                                    left: f.guard_safe,
+                                    right: pat.safe,
+                                    origin: null
+                                })
+
+                                s.st = {
+                                    ...eq.state,
+                                    builder: step_safe.builder,
+                                    env: f.saved_env
+                                }
+                                s.stack[top] = {
+                                    ...f,
+                                    stage: 12,
+                                    cond_node: eq.node,
+                                    guard_safe: step_safe.id
+                                }
+                                s.stack = s.stack.push({
+                                    block_id: c_body,
+                                    stmt: 0,
+                                    safe: t.id,
+                                    stage: 0,
+                                    cond_node: 0,
+                                    guard_safe: 0,
+                                    yes_ret: false,
+                                    yes_val: 0,
+                                    yes_safe: 0,
+                                    yes_env: empty_u32,
+                                    saved_env: empty_u32,
+                                    sw_payload: 0,
+                                    sw_idx: 0,
+                                    sw_subj: 0
+                                })[0]
+                            }
+                        }
+                    }
+                }
+            } else if (f.stage == 11) {
+                const res = s.results[s.results.length - 1]
+
+                s.results = s.results.pop()[0]
+                const comb = binary({
+                    builder: s.st.builder,
+                    op: Operator.logical_and,
+                    left: f.guard_safe,
+                    right: res.safe,
+                    origin: null
+                })
+
+                s.st = {
+                    ...s.st,
+                    builder: comb.builder
+                }
+
+                if (res.returned) {
+                    s.stack = s.stack.pop()[0]
+                    s.results = s.results.push({
+                        returned: true,
+                        value: res.value,
+                        safe: comb.id,
+                        env: f.saved_env
+                    })[0]
+                } else {
+                    s.stack[top] = {
+                        ...f,
+                        stmt: f.stmt + 1,
+                        safe: comb.id,
+                        stage: 0
+                    }
+                }
+            } else if (f.stage == 12) {
+                const y = s.results[s.results.length - 1]
+
+                s.results = s.results.pop()[0]
+                const t = constant({
+                    builder: s.st.builder,
+                    width: 1,
+                    boolean: true,
+                    value: {
+                        width: 1,
+                        l0: 1,
+                        l1: 0,
+                        l2: 0,
+                        l3: 0
+                    }
+                })
+
+                s.st = {
+                    ...s.st,
+                    builder: t.builder,
+                    env: f.saved_env
+                }
+                s.stack[top] = {
+                    ...f,
+                    stage: 13,
+                    yes_ret: y.returned,
+                    yes_val: y.value,
+                    yes_safe: y.safe
+                }
+                s.stack = s.stack.push({
+                    block_id: f.block_id,
+                    stmt: f.stmt,
+                    safe: t.id,
+                    stage: 10,
+                    cond_node: 0,
+                    guard_safe: t.id,
+                    yes_ret: false,
+                    yes_val: 0,
+                    yes_safe: 0,
+                    yes_env: empty_u32,
+                    saved_env: f.saved_env,
+                    sw_payload: f.sw_payload,
+                    sw_idx: f.sw_idx + 1,
+                    sw_subj: f.sw_subj
+                })[0]
+            } else {
+                const n = s.results[s.results.length - 1]
+
+                s.results = s.results.pop()[0]
+                s.stack = s.stack.pop()[0]
+
+                if (!f.yes_ret || !n.returned) {
+                    s.st = {
+                        ...s.st,
+                        valid: false,
+                        message: "switch statement must return consistently"
+                    }
+                } else {
+                    const mv = muxValues({
+                        state: s.st,
+                        cond: f.cond_node,
+                        yes_id: f.yes_val,
+                        no_id: n.value,
+                        origin: null
+                    })
+                    const bs = select({
+                        builder: mv.state.builder,
+                        condition: f.cond_node,
+                        yes: f.yes_safe,
+                        no: n.safe,
+                        origin: null
+                    })
+                    const total = binary({
+                        builder: bs.builder,
+                        op: Operator.logical_and,
+                        left: f.guard_safe,
+                        right: bs.id,
+                        origin: null
+                    })
+
+                    s.st = {
+                        ...mv.state,
+                        builder: total.builder,
+                        env: f.saved_env
+                    }
+                    s.results = s.results.push({
+                        returned: true,
+                        value: mv.value,
+                        safe: total.id,
+                        env: f.saved_env
+                    })[0]
+                }
+            }
+        },
+        return: s => s
+    })
+
+    if (!walk.st.valid || walk.results.length == 0) {
+        return {
+            state: walk.st,
+            returned: false,
+            value: 0,
+            safe: 0
+        }
+    }
+
+    const r = walk.results[0]
+
+    return {
+        state: walk.st,
+        returned: r.returned,
+        value: r.value,
+        safe: r.safe
+    }
+}

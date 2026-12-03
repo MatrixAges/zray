@@ -1,0 +1,198 @@
+import integers from "std:integer"
+
+import select from "../dag/select"
+import { ValueKind } from "./model"
+
+import type { NodeOrigin } from "../workflow/model"
+import type { State, ValueResult } from "./model"
+
+export type Input = {
+    state: State,
+    cond: u32,
+    yes_id: u32,
+    no_id: u32,
+    origin?: NodeOrigin
+}
+
+export type Output = ValueResult
+
+export type Frame = {
+    yes_id: u32,
+    no_id: u32,
+    entered: bool,
+    y_first: u64,
+    n_first: u64,
+    count: u64,
+    next: u64,
+    elems: u32[]
+}
+
+export default function (in: Input): Output {
+    const { cond, origin } = in
+
+    const empty_elems: u32[] = []
+
+    const init_stack: Frame[] = [
+        {
+            yes_id: in.yes_id,
+            no_id: in.no_id,
+            entered: false,
+            y_first: 0,
+            n_first: 0,
+            count: 0,
+            next: 0,
+            elems: empty_elems
+        }
+    ]
+
+    const init_res: u32[] = []
+
+    const walk = loop({
+        st: in.state,
+        stack: init_stack,
+        results: init_res
+    }, {
+        while: s => s.st.valid && s.stack.length > 0,
+        next: s => {
+            const top = s.stack.length - 1
+            const frame = s.stack[top]
+
+            if (!frame.entered) {
+                const yv = s.st.values[integers.widen(frame.yes_id)]
+                const nv = s.st.values[integers.widen(frame.no_id)]
+
+                if (yv.kind == ValueKind.Unit) {
+                    s.stack = s.stack.pop()[0]
+                    const vid = integers.narrow(s.st.values.length)
+
+                    s.st = {
+                        ...s.st,
+                        values: s.st.values.push({
+                            kind: ValueKind.Unit,
+                            node: 0,
+                            first: 0,
+                            count: 0
+                        })[0]
+                    }
+                    s.results = s.results.push(vid)[0]
+                } else if (yv.kind == ValueKind.Scalar) {
+                    s.stack = s.stack.pop()[0]
+
+                    if (nv.kind != ValueKind.Scalar) {
+                        s.st = {
+                            ...s.st,
+                            valid: false,
+                            message: "mismatched branch scalar values"
+                        }
+                    } else {
+                        const sel = select({
+                            builder: s.st.builder,
+                            condition: cond,
+                            yes: yv.node,
+                            no: nv.node,
+                            origin
+                        })
+                        const vid = integers.narrow(s.st.values.length)
+
+                        s.st = {
+                            ...s.st,
+                            builder: sel.builder,
+                            values: s.st.values.push({
+                                kind: ValueKind.Scalar,
+                                node: sel.id,
+                                first: 0,
+                                count: 0
+                            })[0]
+                        }
+                        s.results = s.results.push(vid)[0]
+                    }
+                } else if (nv.kind != ValueKind.Aggregate || yv.count != nv.count) {
+                    s.st = {
+                        ...s.st,
+                        valid: false,
+                        message: "mismatched branch aggregate values"
+                    }
+                } else {
+                    s.stack[top] = {
+                        ...frame,
+                        entered: true,
+                        y_first: integers.widen(yv.first),
+                        n_first: integers.widen(nv.first),
+                        count: integers.widen(yv.count),
+                        next: 0
+                    }
+                }
+            } else {
+                const has_child = frame.next > 0
+                const cv = has_child ? s.results[s.results.length - 1] : 0
+
+                if (has_child) {
+                    s.results = s.results.pop()[0]
+                }
+
+                const elems = has_child ? frame.elems.push(cv)[0] : frame.elems
+
+                if (frame.next < frame.count) {
+                    const yc = s.st.children[frame.y_first + frame.next]
+                    const nc = s.st.children[frame.n_first + frame.next]
+
+                    s.stack[top] = {
+                        ...frame,
+                        next: frame.next + 1,
+                        elems
+                    }
+                    s.stack = s.stack.push({
+                        yes_id: yc,
+                        no_id: nc,
+                        entered: false,
+                        y_first: 0,
+                        n_first: 0,
+                        count: 0,
+                        next: 0,
+                        elems: empty_elems
+                    })[0]
+                } else {
+                    s.stack = s.stack.pop()[0]
+                    const first = integers.narrow(s.st.children.length)
+                    const children = loop({
+                        i: 0,
+                        arr: s.st.children
+                    }, {
+                        while: p => p.i < elems.length,
+                        next: p => {
+                            p.arr = p.arr.push(elems[p.i])[0]
+                            p.i += 1
+                        },
+                        return: p => p.arr
+                    })
+                    const vid = integers.narrow(s.st.values.length)
+
+                    s.st = {
+                        ...s.st,
+                        children,
+                        values: s.st.values.push({
+                            kind: ValueKind.Aggregate,
+                            node: 0,
+                            first,
+                            count: integers.narrow(elems.length)
+                        })[0]
+                    }
+                    s.results = s.results.push(vid)[0]
+                }
+            }
+        },
+        return: s => s
+    })
+
+    if (!walk.st.valid || walk.results.length == 0) {
+        return {
+            state: walk.st,
+            value: 0
+        }
+    }
+
+    return {
+        state: walk.st,
+        value: walk.results[0]
+    }
+}

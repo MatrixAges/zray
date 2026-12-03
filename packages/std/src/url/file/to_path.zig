@@ -1,4 +1,5 @@
 const std = @import("std");
+const fast = @import("bytes_backend");
 const Url = @import("../model.zig").Url;
 const serialize = @import("../serialize.zig");
 const percent = @import("../percent.zig");
@@ -43,7 +44,7 @@ fn convert(allocator: std.mem.Allocator, url: Url, windows: bool, text: bool) ![
 
     const decoded = try percent.decode(temporary, path);
 
-    if (text and !std.unicode.utf8ValidateSlice(decoded)) return error.InvalidFileUrlPath;
+    if (text and !fast.isValidUtf8(decoded)) return error.InvalidFileUrlPath;
     if (!windows) return allocator.dupe(u8, decoded);
 
     if (host.len != 0) {

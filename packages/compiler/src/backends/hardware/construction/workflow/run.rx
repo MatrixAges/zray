@@ -3,48 +3,23 @@
 
     <Args in={Hardware.Program} out={Hardware.Result} />
 
-    <If on={$in.model.merged != null && $in.model.definitions != null}>
-        <If on={$in.model.merged.failure != null}>
-            <Return
-                value={{
-                    diagnostic: {
-                        message: "unsupported hardware symbolic model",
-                        unsupported: true
-                    }
-                }}
-            />
-        </If>
+    <Call fn="prepare" in={$in} />
 
-        <If on={$in.model.merged.nodes != null && $in.model.merged.name != null}>
-            <Call
-                module="construct"
-                in={{
-                    types: $in.types,
-                    inputs: $in.inputs,
-                    rows: $in.model.definitions,
-                    output_type: $in.output,
-                    output: $in.model.merged.nodes,
-                    value_layout: $in.layout,
-                    safety: $in.model.merged.name
-                }}
-            />
-
-            <If on={$ctx.construct != null}>
-                <Return
-                    value={{
-                        graph: $ctx.construct
-                    }}
-                />
-            </If>
-        </If>
-    </If>
-
-    <Return
-        value={{
-            diagnostic: {
-                message: "invalid or oversized typed hardware expression",
-                unsupported: true
-            }
+    <Call
+        fn="execute"
+        in={{
+            program: $in,
+            state: $ctx.prepare
         }}
     />
+
+    <Call
+        fn="finish"
+        in={{
+            program: $in,
+            executed: $ctx.execute
+        }}
+    />
+
+    <Return value={$ctx.finish} />
 </Module>

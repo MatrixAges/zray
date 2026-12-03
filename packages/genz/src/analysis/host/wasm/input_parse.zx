@@ -1,16 +1,11 @@
-import integers from "std:integer"
-
-import object from "../../../ast/context/object"
 import path from "../../../ast/context/path"
-import invoke from "../tree/invoke"
+import tryValue from "../../../ast/context/try_value"
+import decode from "../json_codec/decode"
 import {
-    std_name,
     application_name,
     input_name,
     allocator_name,
-    input_type,
-    json_name,
-    parse_name
+    input_type
 } from "./const"
 
 import type { State as Input, State as Output } from "./model"
@@ -34,36 +29,22 @@ export default function (in: Input): Output {
         path: [input_name]
     })
 
-    const options_first = integers.narrow(in.tree.ast.fields.name.length)
-
-    const options = object({
-        state: input_value.state,
-        type_expr: null,
-        first: options_first,
-        count: 0
+    const decoded = decode({
+        types: in.source.types,
+        type_id: in.source.input_type,
+        type_expr: input_type_node.id,
+        source_expr: input_value.id,
+        allocator: allocator.id,
+        context: input_value.state,
+        statements: in.tree.ast.statements,
+        loops: in.loops,
+        breaks: in.breaks,
+        fields: in.tree.ast.fields
     })
 
-    const parsed = invoke({
-        state: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: options.state
-            },
-            extra: in.tree.extra
-        },
-        path: [
-            std_name,
-            json_name,
-            parse_name
-        ],
-        arguments: [
-            input_type_node.id,
-            allocator.id,
-            input_value.id,
-            options.id
-        ],
-        fallible: true
+    const parsed = tryValue({
+        state: decoded.context,
+        value: decoded.id
     })
 
     return {
@@ -72,10 +53,14 @@ export default function (in: Input): Output {
             ...in.tree,
             ast: {
                 ...in.tree.ast,
-                context: parsed.state.ast.context
+                context: parsed.state,
+                statements: decoded.statements,
+                fields: decoded.fields
             },
             extra: in.tree.extra
         },
+        loops: decoded.loops,
+        breaks: decoded.breaks,
         parsed_input: parsed.id
     }
 }

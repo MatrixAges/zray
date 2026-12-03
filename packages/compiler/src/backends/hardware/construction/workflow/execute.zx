@@ -1,0 +1,67 @@
+import constant from "../dag/constant"
+import lowerBlock from "../lower/block"
+
+import type { State, BlockResult } from "../lower/model"
+import type { Program } from "./model"
+
+export type Input = {
+    program: Program,
+    state: State
+}
+
+export type Output = BlockResult
+
+export default function (in: Input): Output {
+    const { program, state } = in
+
+    if (!state.valid || program.root_block == null) {
+        return {
+            state,
+            returned: false,
+            value: 0,
+            safe: 0
+        }
+    }
+
+    const t = constant({
+        builder: state.builder,
+        width: 1,
+        boolean: true,
+        value: {
+            width: 1,
+            l0: 1,
+            l1: 0,
+            l2: 0,
+            l3: 0
+        }
+    })
+
+    const res = lowerBlock({
+        program,
+        state: {
+            ...state,
+            builder: t.builder
+        },
+        block_id: program.root_block,
+        start_safe: t.id
+    })
+
+    if (!res.state.valid) {
+        return res
+    }
+
+    if (!res.returned) {
+        return {
+            state: {
+                ...res.state,
+                valid: false,
+                message: "hardware entry function must return on all paths"
+            },
+            returned: false,
+            value: 0,
+            safe: 0
+        }
+    }
+
+    return res
+}

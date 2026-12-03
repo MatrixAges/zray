@@ -48,6 +48,14 @@
             <Return value={$ctx.fields} />
         </Case>
 
+        <Case value={Codec.Kind.TaggedUnion}>
+            <Call fn="write_record" in={$in} />
+
+            <Call fn="write_union" />
+
+            <Return value={$ctx.write_union} />
+        </Case>
+
         <Default>
             <Call fn="unsupported" in={$in} />
 

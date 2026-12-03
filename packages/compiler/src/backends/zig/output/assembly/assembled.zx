@@ -1,16 +1,20 @@
-import type { OriginalFunctions } from "../inventory/model"
+import type { Grouped, OriginalFunctions } from "../inventory/model"
 import type { File, Output, PublicOutput, Sections } from "./model"
 
-export type Input = [PublicOutput, Sections, File[], File[], OriginalFunctions?]
+export type Input = [PublicOutput, Sections, File[], Grouped, OriginalFunctions?]
 
 export default function (in: Input): Output {
-    const [public, sections, files, functions, original] = in
+    const [public, sections, files, grouped, original] = in
 
     return {
         modules: public.modules,
         sections,
         files,
-        functions,
+        functions: grouped.functions,
+        function_imports: grouped.function_imports,
+        function_variants: grouped.function_variants,
+        function_inline_names: grouped.function_inline_names,
+        support_imports: grouped.support_imports.concat(public.public_imports)[0],
         original
     }
 }

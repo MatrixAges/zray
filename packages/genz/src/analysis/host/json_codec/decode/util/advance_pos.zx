@@ -1,0 +1,37 @@
+import binary from "../../../../../ast/context/binary"
+import integer from "../../../../../ast/context/integer"
+import assignment from "../../../../../ast/statements/builder/assignment"
+import { ExpressionsBinaryOperator as B } from "../../../../../printer/model/expressions"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    delta: u64
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const step = integer({
+        state: in.state.context,
+        value: in.delta
+    })
+
+    const next = binary({
+        state: step.state,
+        operator: B.Add,
+        left: in.state.source.pos,
+        right: step.id
+    })
+
+    return {
+        ...in.state,
+        context: next.state,
+        statements: assignment({
+            state: in.state.statements,
+            target: in.state.source.pos,
+            value: next.id
+        })
+    }
+}

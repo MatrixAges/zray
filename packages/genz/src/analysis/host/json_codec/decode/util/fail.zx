@@ -1,0 +1,36 @@
+import bytes from "std:bytes"
+
+import text from "../../../../../ast/context/text"
+import breakValue from "../../../../../ast/statements/builder/break_value"
+import { ExpressionsKind as K } from "../../../../../printer/model/expressions"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    error: string
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const failure = text({
+        state: in.state.context,
+        kind: K.ErrorValue,
+        value: bytes.fromText(in.error)
+    })
+
+    const exited = breakValue({
+        state: in.state.statements,
+        columns: in.state.breaks,
+        label: in.state.source.label,
+        value: failure.id
+    })
+
+    return {
+        ...in.state,
+        context: failure.state,
+        statements: exited.state,
+        breaks: exited.columns
+    }
+}

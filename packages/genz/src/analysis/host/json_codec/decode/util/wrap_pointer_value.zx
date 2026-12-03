@@ -1,0 +1,157 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../../ast/context/binary"
+import builtin from "../../../../../ast/context/builtin"
+import call from "../../../../../ast/context/call"
+import conditional from "../../../../../ast/context/conditional"
+import dereference from "../../../../../ast/context/dereference"
+import field from "../../../../../ast/context/field"
+import identifier from "../../../../../ast/context/identifier"
+import text from "../../../../../ast/context/text"
+import block from "../../../../../ast/expressions/block"
+import assignment from "../../../../../ast/statements/builder/assignment"
+import binding from "../../../../../ast/statements/builder/binding"
+import breakValue from "../../../../../ast/statements/builder/break_value"
+import close from "../../../../../ast/statements/builder/close"
+import open from "../../../../../ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K
+} from "../../../../../printer/model/expressions"
+import { err_oom, loop_prefix, var_prefix } from "../const"
+import catchBreak from "./catch_break"
+import fresh from "./fresh"
+
+import type { State, Result } from "../model"
+
+export type Input = {
+    state: State,
+    target_type: u32,
+    value_type: u32,
+    value: u32
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const n_blk = fresh({
+        state: in.state,
+        prefix: loop_prefix
+    })
+
+    const n_ptr = fresh({
+        state: n_blk.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_ptr.state
+
+    const info = builtin({
+        state: st0.context,
+        name: Builtin.TypeInfo,
+        arguments: [in.target_type]
+    })
+
+    const ptr_tag = text({
+        state: info.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("pointer")
+    })
+
+    const is_ptr = binary({
+        state: ptr_tag.state,
+        operator: B.Equal,
+        left: info.id,
+        right: ptr_tag.id
+    })
+
+    const create_fn = field({
+        state: is_ptr.state,
+        target: st0.source.allocator,
+        name: bytes.fromText("create")
+    })
+
+    const create_raw = call({
+        state: create_fn.state,
+        callee: create_fn.id,
+        arguments: [in.value_type],
+        fallible: false
+    })
+
+    const create_ok = catchBreak({
+        state: create_raw.state,
+        value: create_raw.id,
+        label: st0.source.label,
+        error: err_oom
+    })
+
+    const ptr_id = identifier({
+        state: create_ok.state,
+        name: n_ptr.name
+    })
+
+    const ptr_deref = dereference({
+        state: ptr_id.state,
+        value: ptr_id.id
+    })
+
+    const outer = open(st0.statements)
+
+    const b_ptr = binding({
+        state: outer.state,
+        name: n_ptr.name,
+        value: create_ok.id,
+        mutable: false
+    })
+
+    const set_v = assignment({
+        state: b_ptr,
+        target: ptr_deref.id,
+        value: in.value
+    })
+
+    const brk = breakValue({
+        state: set_v,
+        columns: st0.breaks,
+        label: n_blk.name,
+        value: ptr_id.id
+    })
+
+    const body = close(brk.state)
+
+    const blk = block({
+        table: ptr_deref.state.expressions,
+        base: ptr_deref.state.source.expression_base,
+        label: n_blk.name,
+        start: body.first,
+        count: body.count
+    })
+
+    const ctx1 = {
+        ...ptr_deref.state,
+        expressions: blk.table,
+        valid: ptr_deref.state.valid && blk.valid
+    }
+
+    const wrapped = conditional({
+        state: ctx1,
+        condition: is_ptr.id,
+        yes: blk.id,
+        no: in.value
+    })
+
+    return {
+        state: {
+            ...st0,
+            context: wrapped.state,
+            statements: {
+                ...body.state,
+                root_tags: outer.parent_tags,
+                root_offsets: outer.parent_offsets
+            },
+            breaks: brk.columns
+        },
+        value: wrapped.id
+    }
+}

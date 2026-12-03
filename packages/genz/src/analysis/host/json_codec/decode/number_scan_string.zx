@@ -1,0 +1,86 @@
+import binary from "../../../../ast/context/binary"
+import integer from "../../../../ast/context/integer"
+import subscript from "../../../../ast/context/subscript"
+import assignment from "../../../../ast/statements/builder/assignment"
+import close from "../../../../ast/statements/builder/close"
+import elseBranch from "../../../../ast/statements/builder/else_branch"
+import open from "../../../../ast/statements/builder/open"
+import { ExpressionsBinaryOperator as B } from "../../../../printer/model/expressions"
+import { byte_quote } from "./const"
+import scanUnquoted from "./number_scan_unquoted"
+import decodeString from "./string"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    sl_id: u32,
+    hf_id: u32,
+    true_lit: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const ch0 = subscript({
+        state: in.state.context,
+        target: in.state.source.src,
+        index: in.state.source.pos
+    })
+
+    const qt = integer({
+        state: ch0.state,
+        value: byte_quote
+    })
+
+    const is_qt = binary({
+        state: qt.state,
+        operator: B.Equal,
+        left: ch0.id,
+        right: qt.id
+    })
+
+    const qt_sc = open(in.state.statements)
+
+    const str_res = decodeString({
+        ...in.state,
+        context: is_qt.state,
+        statements: qt_sc.state
+    })
+
+    const set_sl = assignment({
+        state: str_res.state.statements,
+        target: in.sl_id,
+        value: str_res.value
+    })
+
+    const set_hf = assignment({
+        state: set_sl,
+        target: in.hf_id,
+        value: in.true_lit
+    })
+
+    const qt_cl = close(set_hf)
+
+    const scan_done = scanUnquoted({
+        state: {
+            ...str_res.state,
+            statements: qt_cl.state
+        },
+        sl_id: in.sl_id,
+        hf_id: in.hf_id
+    })
+
+    return {
+        ...scan_done,
+        statements: elseBranch({
+            scope: {
+                ...qt_sc,
+                state: scan_done.statements
+            },
+            condition: is_qt.id,
+            yes_first: qt_cl.first,
+            yes_count: qt_cl.count
+        })
+    }
+}

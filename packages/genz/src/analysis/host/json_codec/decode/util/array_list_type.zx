@@ -1,0 +1,26 @@
+import call from "../../../../../ast/context/call"
+import standardField from "../../../../../ast/context/standard_field"
+import { array_list_name } from "../const"
+
+import type { State, Node } from "../../../../../ast/context/model"
+
+export type Input = {
+    state: State,
+    target: u32
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const callee = standardField({
+        state: in.state,
+        path: [array_list_name]
+    })
+
+    return call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: [in.target],
+        fallible: false
+    })
+}

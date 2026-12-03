@@ -1,0 +1,36 @@
+<Module>
+    <Type from="model" as="Source" />
+
+    <Args in={Source.AstSource} out={Source.Source} />
+
+    <Call fn="collect" in={$in} />
+
+    <Call
+        fn="ast_deps"
+        in={{
+            ast: $in.ast,
+            rows: $ctx.collect.rows,
+            index: $ctx.collect.index
+        }}
+    />
+
+    <Call
+        fn="render_decls"
+        in={{
+            ast: $in.ast,
+            rows: $ctx.collect.rows
+        }}
+    />
+
+    <Return
+        value={{
+            names: $ctx.collect.names,
+            sources: $ctx.render_decls,
+            exported: $ctx.collect.exported,
+            dep_targets: $ctx.ast_deps.dep_targets,
+            dep_starts: $ctx.ast_deps.dep_starts,
+            dep_counts: $ctx.ast_deps.dep_counts,
+            index: $ctx.collect.index
+        }}
+    />
+</Module>

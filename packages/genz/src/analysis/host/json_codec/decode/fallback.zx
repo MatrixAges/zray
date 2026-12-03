@@ -1,0 +1,112 @@
+import bytes from "std:bytes"
+
+import emptyObject from "../../../../ast/context/empty_object"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import slice from "../../../../ast/context/slice"
+import standard from "../../../../ast/context/standard"
+import catching from "../../../../ast/expressions/catch"
+import assignment from "../../../../ast/statements/builder/assignment"
+import binding from "../../../../ast/statements/builder/binding"
+import {
+    err_capture,
+    json_name,
+    len_name,
+    parse_leaky_name,
+    var_prefix
+} from "./const"
+import fresh from "./util/fresh"
+
+import type { State, Result } from "./model"
+
+export type Input = {
+    state: State,
+    type_expr: u32
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const n_val = fresh({
+        state: in.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_val.state
+    const opts = emptyObject(st0.context)
+
+    const rest = slice({
+        state: opts.state,
+        target: st0.source.src,
+        start: st0.source.pos
+    })
+
+    const len = field({
+        state: rest.state,
+        target: st0.source.src,
+        name: bytes.fromText(len_name)
+    })
+
+    const parsed = standard({
+        state: len.state,
+        path: [
+            json_name,
+            parse_leaky_name
+        ],
+        arguments: [
+            in.type_expr,
+            st0.source.allocator,
+            rest.id,
+            opts.id
+        ],
+        fallible: false
+    })
+
+    const err_id = identifier({
+        state: parsed.state,
+        name: bytes.fromText(err_capture)
+    })
+
+    const caught = catching({
+        table: err_id.state.expressions,
+        base: err_id.state.source.expression_base,
+        value: parsed.id,
+        capture: bytes.fromText(err_capture),
+        label: st0.source.label,
+        result: err_id.id
+    })
+
+    const ctx1 = {
+        ...err_id.state,
+        expressions: caught.table,
+        valid: err_id.state.valid && caught.valid
+    }
+
+    const val_id = identifier({
+        state: ctx1,
+        name: n_val.name
+    })
+
+    const b_val = binding({
+        state: st0.statements,
+        name: n_val.name,
+        type_expr: in.type_expr,
+        value: caught.id,
+        mutable: false
+    })
+
+    const adv = assignment({
+        state: b_val,
+        target: st0.source.pos,
+        value: len.id
+    })
+
+    return {
+        state: {
+            ...st0,
+            context: val_id.state,
+            statements: adv
+        },
+        value: val_id.id
+    }
+}

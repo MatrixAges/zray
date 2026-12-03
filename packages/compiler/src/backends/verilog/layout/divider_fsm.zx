@@ -1,0 +1,226 @@
+import integers from "std:integer"
+import strings from "std:string"
+import readU16 from "core/column_view/u16"
+import memory from "memory"
+
+import { wire_input, reg_output, end_file } from "./const"
+import ports from "./ports"
+
+import type { Interface as Input } from "./model"
+
+export type Output = string
+
+export default function (in: Input): Output {
+    const { inputs, outputs, core_name, kernel_name } = in
+
+    const head = strings.join("", [
+        `module ${kernel_name}(\n`,
+        "    input wire clk,\n",
+        "    input wire reset,\n",
+        "    input wire input_valid,\n",
+        "    output wire input_ready,\n",
+        "    output reg output_valid,\n",
+        "    input wire output_ready,\n",
+        ports({
+            ports: inputs,
+            prefix: wire_input
+        }),
+        ports({
+            ports: outputs,
+            prefix: reg_output
+        }),
+        "    output reg fault\n);\n\n",
+        "localparam [1:0] ST_IDLE = 2'd0;\n",
+        "localparam [1:0] ST_BUSY = 2'd1;\n",
+        "localparam [1:0] ST_DONE = 2'd2;\n\n",
+        "reg [1:0] fsm_state;\n",
+        "reg [5:0] radix4_step;\n",
+        "wire core_fault;\n"
+    ])
+
+    const with_in_regs = loop({
+        row: 0,
+        parts: [head]
+    }, {
+        while: s => s.row < inputs.count,
+        next: s => {
+            const w = integers.widenShort(readU16({
+                ...inputs.widths,
+                row: s.row
+            }))
+            const name = (memory.readTextColumn(inputs.names, s.row, false) ?? "")
+
+            s.parts = s.parts.push(`reg [${w - 1}:0] latched_${name};\n`)[0]
+            s.row += 1
+        },
+        return: s => s.parts
+    })
+
+    const with_out_wires = loop({
+        row: 0,
+        parts: with_in_regs
+    }, {
+        while: s => s.row < outputs.count,
+        next: s => {
+            const w = integers.widenShort(readU16({
+                ...outputs.widths,
+                row: s.row
+            }))
+            const name = (memory.readTextColumn(outputs.names, s.row, false) ?? "")
+
+            s.parts = s.parts.push(`wire [${w - 1}:0] core_${name};\n`)[0]
+            s.row += 1
+        },
+        return: s => s.parts
+    })
+
+    const with_inst_in = loop({
+        row: 0,
+        parts: with_out_wires.push(`\n${core_name} core(\n`)[0]
+    }, {
+        while: s => s.row < inputs.count,
+        next: s => {
+            const name = (memory.readTextColumn(inputs.names, s.row, false) ?? "")
+
+            s.parts = s.parts.push(`    .${name}(latched_${name}),\n`)[0]
+            s.row += 1
+        },
+        return: s => s.parts
+    })
+
+    const with_inst_out = loop({
+        row: 0,
+        parts: with_inst_in
+    }, {
+        while: s => s.row < outputs.count,
+        next: s => {
+            const name = (memory.readTextColumn(outputs.names, s.row, false) ?? "")
+
+            s.parts = s.parts.push(`    .${name}(core_${name}),\n`)[0]
+            s.row += 1
+        },
+        return: s => s.parts
+    })
+
+    const reset_head = strings.join("", [
+        "    .fault(core_fault)\n);\n\n",
+        "assign input_ready = !reset && (fsm_state == ST_IDLE);\n\n",
+        "always @(posedge clk) begin\n",
+        "    if (reset) begin\n",
+        "        fsm_state <= ST_IDLE;\n",
+        "        radix4_step <= 6'd0;\n",
+        "        output_valid <= 1'b0;\n",
+        "        fault <= 1'b0;\n"
+    ])
+
+    const with_reset_in = loop({
+        row: 0,
+        parts: with_inst_out.push(reset_head)[0]
+    }, {
+        while: s => s.row < inputs.count,
+        next: s => {
+            const w = integers.widenShort(readU16({
+                ...inputs.widths,
+                row: s.row
+            }))
+            const name = (memory.readTextColumn(inputs.names, s.row, false) ?? "")
+
+            s.parts = s.parts.push(`        latched_${name} <= ${w}'d0;\n`)[0]
+            s.row += 1
+        },
+        return: s => s.parts
+    })
+
+    const with_reset_out = loop({
+        row: 0,
+        parts: with_reset_in
+    }, {
+        while: s => s.row < outputs.count,
+        next: s => {
+            const w = integers.widenShort(readU16({
+                ...outputs.widths,
+                row: s.row
+            }))
+            const name = (memory.readTextColumn(outputs.names, s.row, false) ?? "")
+
+            s.parts = s.parts.push(`        ${name} <= ${w}'d0;\n`)[0]
+            s.row += 1
+        },
+        return: s => s.parts
+    })
+
+    const idle_head = strings.join("", [
+        "    end else begin\n",
+        "        case (fsm_state)\n",
+        "            ST_IDLE: begin\n",
+        "                output_valid <= 1'b0;\n",
+        "                if (input_valid) begin\n",
+        "                    fsm_state <= ST_BUSY;\n",
+        "                    radix4_step <= 6'd31;\n"
+    ])
+
+    const with_latch = loop({
+        row: 0,
+        parts: with_reset_out.push(idle_head)[0]
+    }, {
+        while: s => s.row < inputs.count,
+        next: s => {
+            const name = (memory.readTextColumn(inputs.names, s.row, false) ?? "")
+
+            s.parts =
+                s.parts.push(`                    latched_${name} <= ${name};\n`)[0]
+            s.row += 1
+        },
+        return: s => s.parts
+    })
+
+    const busy_head = strings.join("", [
+        "                end\n",
+        "            end\n",
+        "            ST_BUSY: begin\n",
+        "                if (radix4_step == 6'd0) begin\n",
+        "                    fsm_state <= ST_DONE;\n",
+        "                    output_valid <= 1'b1;\n",
+        "                    fault <= core_fault;\n",
+        "                    if (!core_fault) begin\n"
+    ])
+
+    const with_done = loop({
+        row: 0,
+        parts: with_latch.push(busy_head)[0]
+    }, {
+        while: s => s.row < outputs.count,
+        next: s => {
+            const name = (memory.readTextColumn(outputs.names, s.row, false) ?? "")
+
+            s.parts =
+                s.parts.push(`                        ${name} <= core_${name};\n`)[0]
+            s.row += 1
+        },
+        return: s => s.parts
+    })
+
+    const tail = strings.join("", [
+        "                    end\n",
+        "                end else begin\n",
+        "                    radix4_step <= radix4_step - 6'd1;\n",
+        "                end\n",
+        "            end\n",
+        "            ST_DONE: begin\n",
+        "                if (output_ready) begin\n",
+        "                    output_valid <= 1'b0;\n",
+        "                    fsm_state <= ST_IDLE;\n",
+        "                end\n",
+        "            end\n",
+        "            default: begin\n",
+        "                fsm_state <= ST_IDLE;\n",
+        "                output_valid <= 1'b0;\n",
+        "            end\n",
+        "        endcase\n",
+        "    end\n",
+        "end\n\nendmodule\n",
+        end_file
+    ])
+
+    return strings.join("", with_done.push(tail)[0])
+}

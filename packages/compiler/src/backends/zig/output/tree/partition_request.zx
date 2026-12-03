@@ -5,8 +5,18 @@ import type { Partition } from "./model"
 export type Input = [File[], File[], Partition]
 
 export default function (in: Input): Output {
-    const [head, functions, partition] = in
-    const { count, sizes, paths, names, support } = partition
+    const [, functions, partition] = in
+
+    const {
+        count,
+        sizes,
+        paths,
+        names,
+        function_imports,
+        function_variants,
+        function_inline_names,
+        support_imports
+    } = partition
 
     return {
         count,
@@ -16,9 +26,9 @@ export default function (in: Input): Output {
             names,
             bodies: functions
         },
-        support: {
-            ...support,
-            sources: head
-        }
+        function_imports,
+        function_variants,
+        function_inline_names,
+        support_imports
     }
 }

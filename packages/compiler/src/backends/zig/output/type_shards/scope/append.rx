@@ -3,14 +3,23 @@
 
     <Args in={Partition.Input} out={Partition.Output} />
 
-    <Call fn="../source/parse" in={$in.signatures} />
+    <Call
+        module="../source/resolve"
+        in={{
+            raw: $in.signatures,
+            ast: $in.signatures_ast
+        }}
+    />
 
-    <If on={$ctx.parse != null}>
+    <If on={$ctx.resolve != null}>
         <Call
             fn="group"
             in={{
-                ...$in.omit(["signatures"]),
-                signatures: $ctx.parse
+                ...$in.omit([
+                    "signatures",
+                    "signatures_ast"
+                ]),
+                signatures: $ctx.resolve
             }}
         />
 

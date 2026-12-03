@@ -3,44 +3,45 @@
 
     <Args in={Shards.PrepareInput} out={Shards.Prepared?} />
 
-    <Call fn="head_sources" in={$in.head} />
+    <Call
+        module="source/resolve"
+        in={{
+            raw: $in.types,
+            ast: $in.ast
+        }}
+    />
 
-    <If on={$ctx.head_sources.types != null}>
-        <Call fn="source/parse" in={$ctx.head_sources.types} />
+    <If on={$ctx.resolve != null}>
+        <Call
+            fn="components"
+            in={$ctx.resolve.pick([
+                "dep_targets",
+                "dep_starts",
+                "dep_counts"
+            ])}
+        />
 
-        <If on={$ctx.parse != null}>
-            <Call
-                fn="components"
-                in={$ctx.parse.pick([
+        <Call
+            fn="buckets"
+            in={{
+                components: $ctx.components,
+                types: $ctx.resolve.pick([
+                    "names",
+                    "exported",
                     "dep_targets",
                     "dep_starts",
                     "dep_counts"
-                ])}
-            />
+                ])
+            }}
+        />
 
-            <Call
-                fn="buckets"
-                in={{
-                    components: $ctx.components,
-                    types: $ctx.parse.pick([
-                        "names",
-                        "exported",
-                        "dep_targets",
-                        "dep_starts",
-                        "dep_counts"
-                    ])
-                }}
-            />
-
-            <Return
-                value={{
-                    types: $ctx.parse.omit(["index"]),
-                    index: $ctx.parse.index,
-                    buckets: $ctx.buckets,
-                    signatures: $ctx.head_sources.signatures
-                }}
-            />
-        </If>
+        <Return
+            value={{
+                types: $ctx.resolve.omit(["index"]),
+                index: $ctx.resolve.index,
+                buckets: $ctx.buckets
+            }}
+        />
     </If>
 
     <Return value={null} />

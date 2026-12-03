@@ -1,0 +1,607 @@
+import integers from "std:integer"
+
+import { Operator } from "../../binary/model"
+import addOp from "../wide/add"
+import mask from "../wide/mask"
+import { ArithOp, full_word } from "../wide/model"
+import traits from "../wide/traits"
+import constant from "./constant"
+
+import type { WideInt } from "../wide/model"
+import type { Builder, EmitResult } from "./model"
+
+export type Input = {
+    builder: Builder,
+    op: Operator,
+    left: u32,
+    right: u32,
+    res_width: u16
+}
+
+export type Output = {
+    hit: bool,
+    result: EmitResult,
+    rewrite?: {
+        op: Operator,
+        left: u32,
+        right: u32
+    }
+}
+
+export default function (in: Input): Output {
+    const { builder, op, left, right, res_width } = in
+
+    const zero_w: WideInt = {
+        width: res_width,
+        l0: 0,
+        l1: 0,
+        l2: 0,
+        l3: 0
+    }
+
+    const one_w: WideInt = {
+        width: res_width,
+        l0: 1,
+        l1: 0,
+        l2: 0,
+        l3: 0
+    }
+
+    const all_w = mask({
+        width: res_width,
+        l0: full_word,
+        l1: full_word,
+        l2: full_word,
+        l3: full_word
+    })
+
+    const true_w: WideInt = {
+        width: 1,
+        l0: 1,
+        l1: 0,
+        l2: 0,
+        l3: 0
+    }
+
+    const false_w: WideInt = {
+        width: 1,
+        l0: 0,
+        l1: 0,
+        l2: 0,
+        l3: 0
+    }
+
+    if (left == right) {
+        const is_true = match op {
+            Operator.equal => true,
+            Operator.unsigned_less_equal => true,
+            Operator.unsigned_greater_equal => true,
+            Operator.signed_less_equal => true,
+            Operator.signed_greater_equal => true,
+            _ => false
+        }
+
+        if (is_true) {
+            return {
+                hit: true,
+                result: constant({
+                    builder,
+                    width: 1,
+                    boolean: true,
+                    value: true_w
+                }),
+                rewrite: null
+            }
+        }
+
+        const is_false = match op {
+            Operator.unsigned_less => true,
+            Operator.unsigned_greater => true,
+            Operator.signed_less => true,
+            Operator.signed_greater => true,
+            _ => false
+        }
+
+        if (is_false) {
+            return {
+                hit: true,
+                result: constant({
+                    builder,
+                    width: 1,
+                    boolean: true,
+                    value: false_w
+                }),
+                rewrite: null
+            }
+        }
+
+        if (op == Operator.subtract || op == Operator.bit_xor) {
+            return {
+                hit: true,
+                result: constant({
+                    builder,
+                    width: res_width,
+                    boolean: false,
+                    value: zero_w
+                }),
+                rewrite: null
+            }
+        }
+
+        const keep = match op {
+            Operator.logical_and => true,
+            Operator.logical_or => true,
+            Operator.bit_and => true,
+            Operator.bit_or => true,
+            _ => false
+        }
+
+        if (keep) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: left
+                },
+                rewrite: null
+            }
+        }
+    }
+
+    const lc = builder.nodes[integers.widen(left)].wide
+    const rc = builder.nodes[integers.widen(right)].wide
+
+    if (op == Operator.logical_and) {
+        if (lc != null) {
+            const res = match traits(lc).is_zero {
+                true => constant({
+                    builder,
+                    width: 1,
+                    boolean: true,
+                    value: false_w
+                }),
+                _ => {
+                    builder,
+                    id: right
+                }
+            }
+
+            return {
+                hit: true,
+                result: res,
+                rewrite: null
+            }
+        }
+
+        if (rc != null) {
+            const res = match traits(rc).is_zero {
+                true => constant({
+                    builder,
+                    width: 1,
+                    boolean: true,
+                    value: false_w
+                }),
+                _ => {
+                    builder,
+                    id: left
+                }
+            }
+
+            return {
+                hit: true,
+                result: res,
+                rewrite: null
+            }
+        }
+    }
+
+    if (op == Operator.logical_or) {
+        if (lc != null) {
+            const res = match !traits(lc).is_zero {
+                true => constant({
+                    builder,
+                    width: 1,
+                    boolean: true,
+                    value: true_w
+                }),
+                _ => {
+                    builder,
+                    id: right
+                }
+            }
+
+            return {
+                hit: true,
+                result: res,
+                rewrite: null
+            }
+        }
+
+        if (rc != null) {
+            const res = match !traits(rc).is_zero {
+                true => constant({
+                    builder,
+                    width: 1,
+                    boolean: true,
+                    value: true_w
+                }),
+                _ => {
+                    builder,
+                    id: left
+                }
+            }
+
+            return {
+                hit: true,
+                result: res,
+                rewrite: null
+            }
+        }
+    }
+
+    if (op == Operator.add) {
+        if (lc != null && traits(lc).is_zero) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: right
+                },
+                rewrite: null
+            }
+        }
+
+        if (rc != null && traits(rc).is_zero) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: left
+                },
+                rewrite: null
+            }
+        }
+    }
+
+    if (op == Operator.subtract && rc != null) {
+        if (traits(rc).is_zero) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: left
+                },
+                rewrite: null
+            }
+        }
+    }
+
+    if (op == Operator.multiply) {
+        if (lc != null) {
+            const lt = traits(lc)
+
+            if (lt.is_zero) {
+                return {
+                    hit: true,
+                    result: constant({
+                        builder,
+                        width: res_width,
+                        boolean: false,
+                        value: zero_w
+                    }),
+                    rewrite: null
+                }
+            }
+
+            if (lt.is_one) {
+                return {
+                    hit: true,
+                    result: {
+                        builder,
+                        id: right
+                    },
+                    rewrite: null
+                }
+            }
+
+            if (lt.is_pow2) {
+                const sh = constant({
+                    builder,
+                    width: res_width,
+                    boolean: false,
+                    value: {
+                        width: res_width,
+                        l0: lt.trailing_zeros,
+                        l1: 0,
+                        l2: 0,
+                        l3: 0
+                    }
+                })
+
+                return {
+                    hit: true,
+                    result: sh,
+                    rewrite: {
+                        op: Operator.shift_left,
+                        left: right,
+                        right: sh.id
+                    }
+                }
+            }
+        }
+
+        if (rc != null) {
+            const rt = traits(rc)
+
+            if (rt.is_zero) {
+                return {
+                    hit: true,
+                    result: constant({
+                        builder,
+                        width: res_width,
+                        boolean: false,
+                        value: zero_w
+                    }),
+                    rewrite: null
+                }
+            }
+
+            if (rt.is_one) {
+                return {
+                    hit: true,
+                    result: {
+                        builder,
+                        id: left
+                    },
+                    rewrite: null
+                }
+            }
+
+            if (rt.is_pow2) {
+                const sh = constant({
+                    builder,
+                    width: res_width,
+                    boolean: false,
+                    value: {
+                        width: res_width,
+                        l0: rt.trailing_zeros,
+                        l1: 0,
+                        l2: 0,
+                        l3: 0
+                    }
+                })
+
+                return {
+                    hit: true,
+                    result: sh,
+                    rewrite: {
+                        op: Operator.shift_left,
+                        left,
+                        right: sh.id
+                    }
+                }
+            }
+        }
+    }
+
+    if (op == Operator.unsigned_divide && rc != null) {
+        const rt = traits(rc)
+
+        if (rt.is_one) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: left
+                },
+                rewrite: null
+            }
+        }
+
+        if (rt.is_pow2) {
+            const sh = constant({
+                builder,
+                width: res_width,
+                boolean: false,
+                value: {
+                    width: res_width,
+                    l0: rt.trailing_zeros,
+                    l1: 0,
+                    l2: 0,
+                    l3: 0
+                }
+            })
+
+            return {
+                hit: true,
+                result: sh,
+                rewrite: {
+                    op: Operator.unsigned_shift_right,
+                    left,
+                    right: sh.id
+                }
+            }
+        }
+    }
+
+    if (op == Operator.signed_divide && rc != null) {
+        if (traits(rc).is_one) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: left
+                },
+                rewrite: null
+            }
+        }
+    }
+
+    if (op == Operator.unsigned_remainder && rc != null) {
+        const rt = traits(rc)
+
+        if (rt.is_one) {
+            return {
+                hit: true,
+                result: constant({
+                    builder,
+                    width: res_width,
+                    boolean: false,
+                    value: zero_w
+                }),
+                rewrite: null
+            }
+        }
+
+        if (rt.is_pow2) {
+            const m = constant({
+                builder,
+                width: res_width,
+                boolean: false,
+                value: addOp({
+                    op: ArithOp.Sub,
+                    left: rc,
+                    right: one_w
+                })
+            })
+
+            return {
+                hit: true,
+                result: m,
+                rewrite: {
+                    op: Operator.bit_and,
+                    left,
+                    right: m.id
+                }
+            }
+        }
+    }
+
+    if (op == Operator.signed_remainder && rc != null) {
+        if (traits(rc).is_one) {
+            return {
+                hit: true,
+                result: constant({
+                    builder,
+                    width: res_width,
+                    boolean: false,
+                    value: zero_w
+                }),
+                rewrite: null
+            }
+        }
+    }
+
+    if (op == Operator.bit_and) {
+        const l_zero = lc != null && traits(lc).is_zero
+        const r_zero = rc != null && traits(rc).is_zero
+
+        if (l_zero || r_zero) {
+            return {
+                hit: true,
+                result: constant({
+                    builder,
+                    width: res_width,
+                    boolean: false,
+                    value: zero_w
+                }),
+                rewrite: null
+            }
+        }
+
+        if (lc != null && traits(lc).is_all_ones) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: right
+                },
+                rewrite: null
+            }
+        }
+
+        if (rc != null && traits(rc).is_all_ones) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: left
+                },
+                rewrite: null
+            }
+        }
+    }
+
+    if (op == Operator.bit_or) {
+        const l_ones = lc != null && traits(lc).is_all_ones
+        const r_ones = rc != null && traits(rc).is_all_ones
+
+        if (l_ones || r_ones) {
+            return {
+                hit: true,
+                result: constant({
+                    builder,
+                    width: res_width,
+                    boolean: false,
+                    value: all_w
+                }),
+                rewrite: null
+            }
+        }
+
+        if (lc != null && traits(lc).is_zero) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: right
+                },
+                rewrite: null
+            }
+        }
+
+        if (rc != null && traits(rc).is_zero) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: left
+                },
+                rewrite: null
+            }
+        }
+    }
+
+    if (op == Operator.bit_xor) {
+        if (lc != null && traits(lc).is_zero) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: right
+                },
+                rewrite: null
+            }
+        }
+
+        if (rc != null && traits(rc).is_zero) {
+            return {
+                hit: true,
+                result: {
+                    builder,
+                    id: left
+                },
+                rewrite: null
+            }
+        }
+    }
+
+    return {
+        hit: false,
+        result: {
+            builder,
+            id: 0
+        },
+        rewrite: null
+    }
+}

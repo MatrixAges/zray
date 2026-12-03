@@ -1,0 +1,185 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import primitive from "../../../ast/context/primitive"
+import block from "../../../ast/expressions/block"
+import binding from "../../../ast/statements/builder/binding"
+import branch from "../../../ast/statements/builder/branch"
+import breakValue from "../../../ast/statements/builder/break_value"
+import close from "../../../ast/statements/builder/close"
+import open from "../../../ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsPrimitive as P
+} from "../../../printer/model/expressions"
+import {
+    decode_label,
+    err_syntax,
+    len_name,
+    pos_name,
+    src_name
+} from "./decode/const"
+import fail from "./decode/util/fail"
+import skipWs from "./decode/util/skip_ws"
+import decodeValue from "./decode/value"
+
+import type { Table } from "core/type_table/model"
+import type { State as Context } from "../../../ast/context/model"
+import type { Columns as Fields } from "../../../ast/fields/model"
+import type { Columns as Breaks } from "../../../ast/statements/builder/break_value"
+import type { Columns as Loops } from "../../../ast/statements/builder/for_loop"
+import type { State as Statements } from "../../../ast/statements/builder/model"
+
+export type Input = {
+    types: Table,
+    type_id: u32,
+    type_expr: u32,
+    source_expr: u32,
+    allocator: u32,
+    context: Context,
+    statements: Statements,
+    loops: Loops,
+    breaks: Breaks,
+    fields: Fields
+}
+
+export type Output = {
+    context: Context,
+    statements: Statements,
+    loops: Loops,
+    breaks: Breaks,
+    fields: Fields,
+    id: u32
+}
+
+export default function decode(in: Input): Output {
+    const label = bytes.fromText(decode_label)
+
+    const usize_t = primitive({
+        state: in.context,
+        value: P.Usize
+    })
+
+    const zero = integer({
+        state: usize_t.state,
+        value: 0
+    })
+
+    const src_id = identifier({
+        state: zero.state,
+        name: bytes.fromText(src_name)
+    })
+
+    const pos_id = identifier({
+        state: src_id.state,
+        name: bytes.fromText(pos_name)
+    })
+
+    const outer = open(in.statements)
+
+    const b_src = binding({
+        state: outer.state,
+        name: bytes.fromText(src_name),
+        value: in.source_expr,
+        mutable: false
+    })
+
+    const b_pos = binding({
+        state: b_src,
+        name: bytes.fromText(pos_name),
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const decoded = decodeValue({
+        state: {
+            source: {
+                types: in.types,
+                src: src_id.id,
+                pos: pos_id.id,
+                allocator: in.allocator,
+                label
+            },
+            context: pos_id.state,
+            statements: b_pos,
+            loops: in.loops,
+            breaks: in.breaks,
+            fields: in.fields,
+            sequence: 0
+        },
+        type_id: in.type_id,
+        type_expr: in.type_expr
+    })
+
+    const trailing = skipWs(decoded.state)
+
+    const len = field({
+        state: trailing.context,
+        target: src_id.id,
+        name: bytes.fromText(len_name)
+    })
+
+    const has_more = binary({
+        state: len.state,
+        operator: B.NotEqual,
+        left: pos_id.id,
+        right: len.id
+    })
+
+    const tr_sc = open(trailing.statements)
+
+    const tr_fl = fail({
+        state: {
+            ...trailing,
+            context: has_more.state,
+            statements: tr_sc.state
+        },
+        error: err_syntax
+    })
+
+    const checked = branch({
+        scope: {
+            ...tr_sc,
+            state: tr_fl.statements
+        },
+        condition: has_more.id
+    })
+
+    const exited = breakValue({
+        state: checked,
+        columns: tr_fl.breaks,
+        label,
+        value: decoded.value
+    })
+
+    const body = close(exited.state)
+
+    const blk = block({
+        table: tr_fl.context.expressions,
+        base: tr_fl.context.source.expression_base,
+        label,
+        start: body.first,
+        count: body.count
+    })
+
+    return {
+        context: {
+            ...tr_fl.context,
+            expressions: blk.table,
+            valid: tr_fl.context.valid && blk.valid
+        },
+        statements: {
+            ...body.state,
+            root_tags: outer.parent_tags,
+            root_offsets: outer.parent_offsets
+        },
+        loops: tr_fl.loops,
+        breaks: exited.columns,
+        fields: tr_fl.fields,
+        id: blk.id
+    }
+}

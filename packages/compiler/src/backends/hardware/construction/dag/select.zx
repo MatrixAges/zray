@@ -1,0 +1,137 @@
+import integers from "std:integer"
+import { Kind } from "hardware_graph_host"
+
+import { Operator } from "../../binary/model"
+import traits from "../wide/traits"
+import binary from "./binary"
+import insert from "./insert"
+import lookup from "./lookup"
+import { UnaryKind } from "./model"
+import unary from "./unary"
+
+import type { NodeOrigin } from "../workflow/model"
+import type { Builder, EmitResult } from "./model"
+
+export type Input = {
+    builder: Builder,
+    condition: u32,
+    yes: u32,
+    no: u32,
+    origin?: NodeOrigin
+}
+
+export type Output = EmitResult
+
+export default function (in: Input): Output {
+    const { builder, condition, yes, no, origin } = in
+
+    if (yes == no) {
+        return {
+            builder,
+            id: yes
+        }
+    }
+
+    const cond_entry = builder.nodes[integers.widen(condition)]
+
+    if (cond_entry.wide != null) {
+        return {
+            builder,
+            id: traits(cond_entry.wide).is_zero ? no : yes
+        }
+    }
+
+    const flipped = cond_entry.node.kind == Kind.Invert
+    const c = flipped ? integers.narrow(cond_entry.node.first) : condition
+    const t = flipped ? no : yes
+    const f = flipped ? yes : no
+
+    const t_entry = builder.nodes[integers.widen(t)]
+    const f_entry = builder.nodes[integers.widen(f)]
+
+    if (t_entry.node.boolean) {
+        if (t_entry.wide != null && f_entry.wide != null) {
+            if (!traits(t_entry.wide).is_zero && traits(f_entry.wide).is_zero) {
+                return {
+                    builder,
+                    id: c
+                }
+            }
+
+            if (traits(t_entry.wide).is_zero && !traits(f_entry.wide).is_zero) {
+                return unary({
+                    builder,
+                    kind: UnaryKind.Invert,
+                    operand: c,
+                    signed: false,
+                    extra: 0,
+                    origin
+                })
+            }
+        }
+
+        if (t_entry.wide != null && !traits(t_entry.wide).is_zero) {
+            return binary({
+                builder,
+                op: Operator.logical_or,
+                left: c,
+                right: f,
+                origin
+            })
+        }
+
+        if (f_entry.wide != null && traits(f_entry.wide).is_zero) {
+            return binary({
+                builder,
+                op: Operator.logical_and,
+                left: c,
+                right: t,
+                origin
+            })
+        }
+    }
+
+    const key = `s:${c}:${t}:${f}`
+
+    const existing = lookup({
+        builder,
+        key
+    })
+
+    if (existing != null) {
+        return {
+            builder,
+            id: existing
+        }
+    }
+
+    const id = integers.narrow(builder.nodes.length)
+
+    const nodes = builder.nodes.push({
+        node: {
+            kind: Kind.Select,
+            width: t_entry.node.width,
+            boolean: t_entry.node.boolean,
+            first: integers.widen(c),
+            second: t,
+            third: f,
+            operator: 0,
+            extra: 0,
+            signed: false
+        },
+        origin,
+        wide: null
+    })[0]
+
+    return {
+        builder: insert({
+            builder: {
+                ...builder,
+                nodes
+            },
+            key,
+            id
+        }),
+        id
+    }
+}

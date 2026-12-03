@@ -3,8 +3,9 @@ import invoke from "../../tree/invoke"
 import {
     arena_type,
     std_name,
+    api_name,
     heap_name,
-    page_allocator_name,
+    host_allocator_name,
     state_field
 } from "../context/const"
 import { context_name, request_name, init_name } from "../task/const"
@@ -28,9 +29,8 @@ export default function (in: Input): Output {
     const allocator = path({
         state: in.ast.context,
         path: [
-            std_name,
-            heap_name,
-            page_allocator_name
+            api_name,
+            host_allocator_name
         ]
     })
 

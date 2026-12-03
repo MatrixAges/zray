@@ -1,4 +1,5 @@
 const std = @import("std");
+const fast = @import("bytes_backend");
 const ipv4 = @import("ipv4.zig");
 const ipv6 = @import("ipv6.zig");
 const idna = @import("idna/root.zig");
@@ -17,7 +18,7 @@ pub fn parse(allocator: std.mem.Allocator, input: []const u8, is_opaque: bool) !
     }
 
     if (is_opaque) {
-        if (!std.unicode.utf8ValidateSlice(input)) return error.InvalidHost;
+        if (!fast.isValidUtf8(input)) return error.InvalidHost;
 
         for (input) |byte| {
             if (forbidden(byte)) return error.InvalidHost;

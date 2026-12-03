@@ -1,7 +1,7 @@
 import type { Index } from "core/bytes/index/model"
 import type { File } from "../../assembly/model"
 import type { Catalog } from "../model"
-import type { Source } from "../source/model"
+import type { AstSource, RawSource, Source } from "../source/model"
 
 export type Selection = {
     used: bool[],
@@ -31,7 +31,8 @@ export type Partitions = {
 
 export type Input = {
     catalog: Catalog,
-    signatures: string,
+    signatures?: RawSource,
+    signatures_ast?: AstSource,
     files: File[],
     functions: File[],
     partitions: u32

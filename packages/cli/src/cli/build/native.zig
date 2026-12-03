@@ -311,8 +311,8 @@ fn json(allocator: std.mem.Allocator, value: anytype) ![]const u8 {
 fn runnerSource(allocator: std.mem.Allocator, signature: BundleSignature, stateful: bool, runner: @import("cli_abi").native.@"zig:native_build_host".RunnerKind) ![]const u8 {
     return switch (runner) {
         .Node => compiler.zig.host.node.runner(allocator, stateful),
-        .Wasm => compiler.zig.host.wasm(allocator, stateful, .{ .types = signature.types, .id = signature.output }),
-        .Cli => compiler.zig.host.cli(allocator, stateful, .{ .types = signature.types, .id = signature.output }),
+        .Wasm => compiler.zig.host.wasm(allocator, stateful, .{ .types = signature.types, .input = signature.input, .id = signature.output }),
+        .Cli => compiler.zig.host.cli(allocator, stateful, .{ .types = signature.types, .input = signature.input, .id = signature.output }),
     };
 }
 

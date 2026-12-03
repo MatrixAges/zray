@@ -1,0 +1,40 @@
+import fromCode from "../../hardware/binary/from_code"
+import { Operator } from "../../hardware/binary/model"
+import { Kind } from "../../hardware/graph/model"
+import readNode from "../../hardware/graph/read_node"
+
+import type { Scan as Input } from "../../hardware/graph/model"
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { count, nodes } = in
+
+    return loop({
+        index: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.index < count,
+        next: s => {
+            const node = readNode({
+                nodes,
+                index: s.index
+            })
+
+            if (node.kind == Kind.Binary && node.width >= 64) {
+                const op = fromCode(node.operator)
+
+                s.found = match op {
+                    Operator.unsigned_divide => true,
+                    Operator.signed_divide => true,
+                    Operator.unsigned_remainder => true,
+                    Operator.signed_remainder => true,
+                    _ => false
+                }
+            }
+
+            s.index += 1
+        },
+        return: s => s.found
+    })
+}

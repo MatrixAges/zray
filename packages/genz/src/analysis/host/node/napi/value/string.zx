@@ -1,27 +1,20 @@
-import address from "../../../../../ast/context/address"
 import constSlice from "../../../../../ast/context/const_slice"
-import integer from "../../../../../ast/context/integer"
 import path from "../../../../../ast/context/path"
 import primitive from "../../../../../ast/context/primitive"
-import slice from "../../../../../ast/context/slice"
 import result from "../../../../../ast/statements/builder/result"
 import { ExpressionsPrimitive as P } from "../../../../../printer/model/expressions"
 import errorUnion from "../../../tree/error_union"
+import invoke from "../../../tree/invoke"
 import method from "../../../tree/method"
 import { std_name, api_name, env_name, env_type } from "../../context/const"
 import {
-    len_name,
-    ptr_name,
     value_type,
     allocator_name,
     value_name
 } from "../../task/const"
-import check from "./check_call"
 import {
     string_name,
-    size_name,
-    bytes_name,
-    get_string,
+    read_string_name,
     mem_name,
     allocator_type
 } from "./const"
@@ -29,8 +22,13 @@ import {
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const env = path({
+    const allocator = path({
         state: in.tree.ast.context,
+        path: [allocator_name]
+    })
+
+    const env = path({
+        state: allocator.state,
         path: [env_name]
     })
 
@@ -39,74 +37,33 @@ export default function (in: Input): Output {
         path: [value_name]
     })
 
-    const pointer = path({
-        state: value.state,
-        path: [
-            bytes_name,
-            ptr_name
-        ]
-    })
-
-    const length = path({
-        state: pointer.state,
-        path: [
-            bytes_name,
-            len_name
-        ]
-    })
-
-    const size = path({
-        state: length.state,
-        path: [size_name]
-    })
-
-    const address = address({
-        state: size.state,
-        value: size.id
-    })
-
-    const read = check({
+    const read = invoke({
         state: {
             ...in.tree,
             ast: {
                 ...in.tree.ast,
-                context: address.state
+                context: value.state
             }
         },
-        name: get_string,
+        path: [
+            api_name,
+            read_string_name
+        ],
         arguments: [
+            allocator.id,
             env.id,
-            value.id,
-            pointer.id,
-            length.id,
-            address.id
-        ]
-    })
-
-    const buffer = path({
-        state: read.ast.context,
-        path: [bytes_name]
-    })
-
-    const zero = integer({
-        state: buffer.state,
-        value: 0
-    })
-
-    const slice = slice({
-        state: zero.state,
-        target: buffer.id,
-        start: zero.id,
-        end: size.id
+            value.id
+        ],
+        fallible: false
     })
 
     const returned = result({
-        state: read.ast.statements,
-        value: slice.id
+        state: in.tree.ast.statements,
+        value: read.id
     })
 
     const allocator_type_node = path({
-        state: slice.state,
+        state: read.state.ast.context,
         path: [
             std_name,
             mem_name,
@@ -148,7 +105,7 @@ export default function (in: Input): Output {
                 context: bytes_type.state,
                 statements: returned
             },
-            extra: read.extra
+            extra: read.state.extra
         },
         payload: bytes_type.id,
         inferred: false

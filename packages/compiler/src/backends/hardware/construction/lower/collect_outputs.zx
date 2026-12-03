@@ -1,0 +1,169 @@
+import integers from "std:integer"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { ValueKind } from "./model"
+import scalarInfo from "./scalar_info"
+
+import type { Table as Types } from "core/type_table/model"
+import type { Port } from "../workflow/model"
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    types: Types,
+    type_id: u32,
+    value_id: u32,
+    path: string
+}
+
+export type Output = {
+    state: State,
+    ports: Port[]
+}
+
+export type Frame = {
+    type_id: u32,
+    value_id: u32,
+    path: string,
+    entered: bool,
+    is_obj: bool,
+    first: u64,
+    val_first: u64,
+    count: u64,
+    next: u64
+}
+
+export default function (in: Input): Output {
+    const { types } = in
+
+    const init_ports: Port[] = []
+
+    const init_stack: Frame[] = [
+        {
+            type_id: in.type_id,
+            value_id: in.value_id,
+            path: in.path,
+            entered: false,
+            is_obj: false,
+            first: 0,
+            val_first: 0,
+            count: 0,
+            next: 0
+        }
+    ]
+
+    return loop({
+        st: in.state,
+        ports: init_ports,
+        stack: init_stack
+    }, {
+        while: s => s.st.valid && s.stack.length > 0,
+        next: s => {
+            const top_idx = s.stack.length - 1
+            const frame = s.stack[top_idx]
+
+            if (!frame.entered) {
+                const row = integers.widen(frame.type_id)
+                const k = typeKind(types.kinds[row])
+
+                if (k == Kind.Object || k == Kind.Tuple) {
+                    const val = s.st.values[integers.widen(frame.value_id)]
+                    const count = integers.widen(types.second[row])
+
+                    if (
+                        val.kind != ValueKind.Aggregate ||
+                            integers.widen(val.count) != count
+                    ) {
+                        s.st = {
+                            ...s.st,
+                            valid: false,
+                            message: "output aggregate shape mismatch"
+                        }
+                    } else {
+                        s.stack[top_idx] = {
+                            ...frame,
+                            entered: true,
+                            is_obj: k == Kind.Object,
+                            first: integers.widen(types.first[row]),
+                            val_first: integers.widen(val.first),
+                            count,
+                            next: 0
+                        }
+                    }
+                } else {
+                    s.stack = s.stack.pop()[0]
+                    const info = scalarInfo({
+                        types,
+                        type_id: frame.type_id,
+                        allow_enum: false
+                    })
+
+                    if (!info.valid) {
+                        s.st = {
+                            ...s.st,
+                            valid: false,
+                            message: "unsupported hardware output port type"
+                        }
+                    } else if (!info.is_void) {
+                        const val = s.st.values[integers.widen(frame.value_id)]
+
+                        if (val.kind != ValueKind.Scalar) {
+                            s.st = {
+                                ...s.st,
+                                valid: false,
+                                message: "output scalar value mismatch"
+                            }
+                        } else {
+                            const name = `output_${s.ports.length}`
+
+                            s.ports = s.ports.push({
+                                name,
+                                path: frame.path,
+                                node: val.node,
+                                sort: {
+                                    width: info.width,
+                                    boolean: info.boolean
+                                },
+                                signed: info.signed
+                            })[0]
+                        }
+                    }
+                }
+            } else if (frame.next < frame.count) {
+                const slot = frame.first + frame.next
+                const c_type = match frame.is_obj {
+                    true => types.field_types[slot],
+                    _ => types.children[slot]
+                }
+                const c_path = match frame.is_obj {
+                    true => `${frame.path}.${types.field_names[slot]}`,
+                    _ => `${frame.path}[${frame.next}]`
+                }
+                const c_val = s.st.children[frame.val_first + frame.next]
+
+                s.stack[top_idx] = {
+                    ...frame,
+                    next: frame.next + 1
+                }
+                s.stack = s.stack.push({
+                    type_id: c_type,
+                    value_id: c_val,
+                    path: c_path,
+                    entered: false,
+                    is_obj: false,
+                    first: 0,
+                    val_first: 0,
+                    count: 0,
+                    next: 0
+                })[0]
+            } else {
+                s.stack = s.stack.pop()[0]
+            }
+        },
+        return: s => {
+            state: s.st,
+            ports: s.ports
+        }
+    })
+}

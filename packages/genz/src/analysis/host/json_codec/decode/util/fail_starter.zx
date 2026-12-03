@@ -1,0 +1,274 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../../ast/context/binary"
+import field from "../../../../../ast/context/field"
+import integer from "../../../../../ast/context/integer"
+import subscript from "../../../../../ast/context/subscript"
+import close from "../../../../../ast/statements/builder/close"
+import elseBranch from "../../../../../ast/statements/builder/else_branch"
+import open from "../../../../../ast/statements/builder/open"
+import { ExpressionsBinaryOperator as B } from "../../../../../printer/model/expressions"
+import {
+    byte_minus,
+    byte_nine,
+    byte_open_brace,
+    byte_open_bracket,
+    byte_quote,
+    byte_zero,
+    err_eof,
+    err_syntax,
+    err_token,
+    false_text,
+    len_name,
+    null_text,
+    true_text
+} from "../const"
+import fail from "./fail"
+import matchLiteral from "./match_literal"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const ch = subscript({
+        state: in.context,
+        target: in.source.src,
+        index: in.source.pos
+    })
+
+    const len = field({
+        state: ch.state,
+        target: in.source.src,
+        name: bytes.fromText(len_name)
+    })
+
+    const one = integer({
+        state: len.state,
+        value: 1
+    })
+
+    const qt = integer({
+        state: one.state,
+        value: byte_quote
+    })
+
+    const ob = integer({
+        state: qt.state,
+        value: byte_open_brace
+    })
+
+    const oq = integer({
+        state: ob.state,
+        value: byte_open_bracket
+    })
+
+    const mn = integer({
+        state: oq.state,
+        value: byte_minus
+    })
+
+    const d0 = integer({
+        state: mn.state,
+        value: byte_zero
+    })
+
+    const d9 = integer({
+        state: d0.state,
+        value: byte_nine
+    })
+
+    const is_qt = binary({
+        state: d9.state,
+        operator: B.Equal,
+        left: ch.id,
+        right: qt.id
+    })
+
+    const p1 = binary({
+        state: is_qt.state,
+        operator: B.Add,
+        left: in.source.pos,
+        right: one.id
+    })
+
+    const qt_eof1 = binary({
+        state: p1.state,
+        operator: B.GreaterEqual,
+        left: p1.id,
+        right: len.id
+    })
+
+    const qt_eof = binary({
+        state: qt_eof1.state,
+        operator: B.LogicalAnd,
+        left: is_qt.id,
+        right: qt_eof1.id
+    })
+
+    const is_ob = binary({
+        state: qt_eof.state,
+        operator: B.Equal,
+        left: ch.id,
+        right: ob.id
+    })
+
+    const is_oq = binary({
+        state: is_ob.state,
+        operator: B.Equal,
+        left: ch.id,
+        right: oq.id
+    })
+
+    const is_mn = binary({
+        state: is_oq.state,
+        operator: B.Equal,
+        left: ch.id,
+        right: mn.id
+    })
+
+    const ge0 = binary({
+        state: is_mn.state,
+        operator: B.GreaterEqual,
+        left: ch.id,
+        right: d0.id
+    })
+
+    const le9 = binary({
+        state: ge0.state,
+        operator: B.LessEqual,
+        left: ch.id,
+        right: d9.id
+    })
+
+    const is_dig = binary({
+        state: le9.state,
+        operator: B.LogicalAnd,
+        left: ge0.id,
+        right: le9.id
+    })
+
+    const is_t = matchLiteral({
+        source: in.source,
+        context: is_dig.state,
+        literal: true_text
+    })
+
+    const is_f = matchLiteral({
+        source: in.source,
+        context: is_t.state,
+        literal: false_text
+    })
+
+    const is_n = matchLiteral({
+        source: in.source,
+        context: is_f.state,
+        literal: null_text
+    })
+
+    const or1 = binary({
+        state: is_n.state,
+        operator: B.LogicalOr,
+        left: is_qt.id,
+        right: is_ob.id
+    })
+
+    const or2 = binary({
+        state: or1.state,
+        operator: B.LogicalOr,
+        left: or1.id,
+        right: is_oq.id
+    })
+
+    const or3 = binary({
+        state: or2.state,
+        operator: B.LogicalOr,
+        left: or2.id,
+        right: is_mn.id
+    })
+
+    const or4 = binary({
+        state: or3.state,
+        operator: B.LogicalOr,
+        left: or3.id,
+        right: is_dig.id
+    })
+
+    const or5 = binary({
+        state: or4.state,
+        operator: B.LogicalOr,
+        left: or4.id,
+        right: is_t.id
+    })
+
+    const or6 = binary({
+        state: or5.state,
+        operator: B.LogicalOr,
+        left: or5.id,
+        right: is_f.id
+    })
+
+    const is_starter = binary({
+        state: or6.state,
+        operator: B.LogicalOr,
+        left: or6.id,
+        right: is_n.id
+    })
+
+    const eof_sc = open(in.statements)
+
+    const eof_fl = fail({
+        state: {
+            ...in,
+            context: is_starter.state,
+            statements: eof_sc.state
+        },
+        error: err_eof
+    })
+
+    const eof_cl = close(eof_fl.statements)
+    const yes_sc = open(eof_cl.state)
+
+    const yes_fl = fail({
+        state: {
+            ...eof_fl,
+            statements: yes_sc.state
+        },
+        error: err_token
+    })
+
+    const yes_cl = close(yes_fl.statements)
+
+    const no_fl = fail({
+        state: {
+            ...yes_fl,
+            statements: yes_cl.state
+        },
+        error: err_syntax
+    })
+
+    const tok_or_syn = elseBranch({
+        scope: {
+            ...yes_sc,
+            state: no_fl.statements
+        },
+        condition: is_starter.id,
+        yes_first: yes_cl.first,
+        yes_count: yes_cl.count
+    })
+
+    return {
+        ...no_fl,
+        statements: elseBranch({
+            scope: {
+                ...eof_sc,
+                state: tok_or_syn
+            },
+            condition: qt_eof.id,
+            yes_first: eof_cl.first,
+            yes_count: eof_cl.count
+        })
+    }
+}

@@ -1,0 +1,70 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../../ast/context/binary"
+import conditional from "../../../../../ast/context/conditional"
+import identifier from "../../../../../ast/context/identifier"
+import text from "../../../../../ast/context/text"
+import catching from "../../../../../ast/expressions/catch"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsKind as K
+} from "../../../../../printer/model/expressions"
+import { err_capture } from "../const"
+
+import type { State, Node } from "../../../../../ast/context/model"
+
+export type Input = {
+    state: State,
+    value: u32,
+    label: u8[],
+    error: string
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const cap_bytes = bytes.fromText(err_capture)
+
+    const err_id = identifier({
+        state: in.state,
+        name: cap_bytes
+    })
+
+    const failure = text({
+        state: err_id.state,
+        kind: K.ErrorValue,
+        value: bytes.fromText(in.error)
+    })
+
+    const eq = binary({
+        state: failure.state,
+        operator: B.Equal,
+        left: err_id.id,
+        right: failure.id
+    })
+
+    const used = conditional({
+        state: eq.state,
+        condition: eq.id,
+        yes: failure.id,
+        no: failure.id
+    })
+
+    const caught = catching({
+        table: used.state.expressions,
+        base: used.state.source.expression_base,
+        value: in.value,
+        capture: cap_bytes,
+        label: in.label,
+        result: used.id
+    })
+
+    return {
+        id: caught.id,
+        state: {
+            ...used.state,
+            expressions: caught.table,
+            valid: used.state.valid && caught.valid
+        }
+    }
+}

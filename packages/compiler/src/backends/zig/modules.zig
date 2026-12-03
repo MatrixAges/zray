@@ -14,6 +14,8 @@ pub const File = struct {
     imports: []const []const u8,
     name: []const u8,
     source: []const u8,
+    variants: []const []const u8 = &.{},
+    inline_names: []const []const u8 = &.{},
     pub fn jsonStringify(self: @This(), writer: anytype) !void {
         try writer.write(.{ .name = self.name, .source = self.source, .imports = self.imports });
     }
@@ -163,16 +165,58 @@ pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: [
     if (!result.valid) return error.ConflictingFunction;
 
     const output = try owned.alloc(File, result.files.len);
+    const meta = try buildUnitMeta(scratch.allocator(), batch, units);
 
     for (result.files, 0..) |item, i| {
+        const info = if (i >= initializers.len) meta.get(item.name) else null;
+
         output[i] = .{
             .name = item.name,
             .source = item.source,
             .imports = if (item.imports.len == 0) &.{} else try owned.dupe([]const u8, item.imports),
+            .variants = if (info) |m| m.variants else &.{},
+            .inline_names = if (info) |m| m.inline_names else &.{},
         };
     }
 
     return output;
+}
+
+const UnitMeta = struct { variants: []const []const u8, inline_names: []const []const u8 };
+
+fn buildUnitMeta(scratch: std.mem.Allocator, batch: *const Batch, units: []const generating.FunctionUnit) std.mem.Allocator.Error!std.StringHashMapUnmanaged(UnitMeta) {
+    var map: std.StringHashMapUnmanaged(UnitMeta) = .empty;
+    const functions = &batch.program.functions;
+    const values = batch.analysis.value.value.values;
+
+    try map.ensureTotalCapacity(scratch, @intCast(units.len));
+
+    for (units) |u| {
+        const idx = @backingInt(u.id);
+        const variants: []const []const u8 = if (!values[idx]) &.{"call"} else if (u.regular) &.{ "call", "callValue" } else &.{"callValue"};
+
+        const is_inlined = functions.stores[idx].count() > 0 or blk: {
+            if (functions.native_modules[idx] != null or functions.expressions[idx].kinds.len > 192 or functions.contracts[idx].kinds.len != 0) break :blk false;
+
+            var view = batch.program;
+            view.symbols = functions.symbols[idx].*;
+            view.expressions = functions.expressions[idx].*;
+            view.body = functions.controlAt(idx);
+            view.input_type = @fromBackingInt(functions.input_types[idx]);
+            view.output_type = @fromBackingInt(functions.output_types[idx]);
+            view.stores = functions.stores[idx].*;
+            view.store_mode = functions.store_modes[idx];
+            view.contracts = functions.contracts[idx].*;
+            const a = batch.analysis.value;
+            const flags = try generating.Analysis.Entry.analyze(scratch, view, .{ .self_function = u.id, .local = a.value.local, .pure = a.value.pure, .io = a.io, .process = a.process, .tasks = a.tasks });
+
+            break :blk flags.inlined;
+        };
+
+        map.putAssumeCapacity(batch.names.functions[idx], .{ .variants = variants, .inline_names = if (is_inlined) variants else &.{} });
+    }
+
+    return map;
 }
 
 pub fn typeNamesAnalyzed(owned: std.mem.Allocator, workspace: std.mem.Allocator, program: @import("zx").ir.Program, identities: generating.Names, state_plan: @import("genz").zx.state_value.Analysis) std.mem.Allocator.Error![]const []const u8 {
@@ -811,12 +855,12 @@ pub const state = struct {
 
         defer scratch.deinit();
 
-        const input: Input = .{
-            .valid_ir = valid_ir,
-            .store_count = count,
-            .modules = try zx.columns.pointers(@FieldType(Input, "modules"), scratch.allocator(), bundle.modules),
-        };
+        const Row = std.meta.Child(std.meta.Elem(@FieldType(Input, "modules")));
+        const rows = try scratch.allocator().alloc(Row, bundle.modules.len);
 
+        for (bundle.modules, rows) |item, *slot| slot.* = .{ .name = item.name, .source = item.source, .imports = item.imports };
+
+        const input: Input = .{ .valid_ir = valid_ir, .store_count = count, .modules = try zx.columns.pointers(@FieldType(Input, "modules"), scratch.allocator(), rows) };
         const status = entry.executeIn(scratch.allocator(), &input) catch |err| return failure(err);
 
         return switch (status) {

@@ -10,8 +10,9 @@ import binding from "../../../../ast/statements/builder/binding"
 import invoke from "../../tree/invoke"
 import {
     std_name,
+    api_name,
     heap_name,
-    page_allocator_name,
+    host_allocator_name,
     task_name,
     task_capture,
     arena_name,
@@ -37,9 +38,8 @@ export default function (in: Input): Output {
             }
         },
         path: [
-            std_name,
-            heap_name,
-            page_allocator_name,
+            api_name,
+            host_allocator_name,
             create_name
         ],
         arguments: [task_type.id],
@@ -78,9 +78,8 @@ export default function (in: Input): Output {
     const allocator = path({
         state: context.state,
         path: [
-            std_name,
-            heap_name,
-            page_allocator_name
+            api_name,
+            host_allocator_name
         ]
     })
 

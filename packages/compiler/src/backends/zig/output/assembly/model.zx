@@ -1,4 +1,4 @@
-import type { TextColumn } from "memory"
+import type { ReadColumn, TextColumn } from "memory"
 import type { Module } from "../../../../genz/analysis/partition/root/model"
 import type { File, Input as Inventory, OriginalFunctions } from "../inventory/model"
 
@@ -24,7 +24,8 @@ export type Sources = {
 
 export type Public = Sources & {
     names: TextColumn,
-    companions: TextColumn
+    companions: TextColumn,
+    imports: ReadColumn
 }
 
 export type Headers = {
@@ -41,6 +42,7 @@ export type Partition = {
 export type PublicOutput = {
     adapters: File[],
     public_files: File[],
+    public_imports: string[][],
     modules: Module[]
 }
 
@@ -57,6 +59,10 @@ export type Output = {
     sections: Sections,
     files: File[],
     functions: File[],
+    function_imports: string[][],
+    function_variants: string[][],
+    function_inline_names: string[][],
+    support_imports: string[][],
     modules: Module[],
     original?: OriginalFunctions
 }

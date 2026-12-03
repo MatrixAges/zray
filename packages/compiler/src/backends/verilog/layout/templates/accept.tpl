@@ -3,3 +3,5 @@
 
         if (input_valid) begin
             fault <= core_fault;
+
+            if (!core_fault) begin

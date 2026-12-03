@@ -1,8 +1,11 @@
-import type { TextColumn } from "memory"
+import type { ReadColumn, TextColumn } from "memory"
 
 export type Input = {
     names: TextColumn,
-    bodies: TextColumn
+    bodies: TextColumn,
+    imports: ReadColumn,
+    variants: ReadColumn,
+    inline_names: ReadColumn
 }
 
 export type File = {
@@ -12,7 +15,11 @@ export type File = {
 
 export type Grouped = {
     functions: File[],
-    support: File[]
+    support: File[],
+    function_imports: string[][],
+    function_variants: string[][],
+    function_inline_names: string[][],
+    support_imports: string[][]
 }
 
 export type Originals = {

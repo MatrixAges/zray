@@ -1,0 +1,236 @@
+import integers from "std:integer"
+
+import addOp from "./add"
+import compareOp from "./compare"
+import mask from "./mask"
+import { ArithOp, CompareOp, DivOp, sign_clear_mask } from "./model"
+import traits from "./traits"
+
+import type { WideInt } from "./model"
+
+export type Input = {
+    op: DivOp,
+    left: WideInt,
+    right: WideInt
+}
+
+export type Output = WideInt?
+
+export default function (in: Input): Output {
+    const { op, left, right } = in
+
+    if (traits(right).is_zero) {
+        return null
+    }
+
+    const width = left.width
+    const is_signed = op == DivOp.Sdiv || op == DivOp.Srem
+    const na = is_signed && traits(left).sign_bit
+    const nb = is_signed && traits(right).sign_bit
+
+    const ua = match na {
+        true => addOp({
+            op: ArithOp.Neg,
+            left,
+            right: left
+        }),
+        _ => left
+    }
+
+    const ub = match nb {
+        true => addOp({
+            op: ArithOp.Neg,
+            left: right,
+            right
+        }),
+        _ => right
+    }
+
+    const w = integers.widenShort(width)
+
+    const zero_val: WideInt = {
+        width,
+        l0: 0,
+        l1: 0,
+        l2: 0,
+        l3: 0
+    }
+
+    const res = match w <= 64 {
+        true => {
+            quot: mask({
+                width,
+                l0: ua.l0 / ub.l0,
+                l1: 0,
+                l2: 0,
+                l3: 0
+            }),
+            rem: mask({
+                width,
+                l0: ua.l0 % ub.l0,
+                l1: 0,
+                l2: 0,
+                l3: 0
+            })
+        },
+        _ => loop({
+            quot: zero_val,
+            rem: zero_val,
+            bit: w
+        }, {
+            while: s => s.bit > 0,
+            next: s => {
+                s.bit -= 1
+                const c0 = integers.shiftRight(s.rem.l0, 63)
+                const c1 = integers.shiftRight(s.rem.l1, 63)
+                const c2 = integers.shiftRight(s.rem.l2, 63)
+                const limb = match {
+                    s.bit < 64 => ua.l0,
+                    s.bit < 128 => ua.l1,
+                    s.bit < 192 => ua.l2,
+                    _ => ua.l3
+                }
+                const bit_set =
+                    integers.andBits(limb, integers.bitMask(s.bit % 64)) != 0
+                const next_l0 = integers.orBits(
+                    integers.shiftLeft(
+                        integers.andBits(
+                            s.rem.l0,
+                            sign_clear_mask
+                        ),
+                        1
+                    ),
+                    bit_set ? 1 : 0
+                )
+
+                s.rem = mask({
+                    width,
+                    l0: next_l0,
+                    l1: integers.orBits(
+                        integers.shiftLeft(
+                            integers.andBits(
+                                s.rem.l1,
+                                sign_clear_mask
+                            ),
+                            1
+                        ),
+                        c0
+                    ),
+                    l2: integers.orBits(
+                        integers.shiftLeft(
+                            integers.andBits(
+                                s.rem.l2,
+                                sign_clear_mask
+                            ),
+                            1
+                        ),
+                        c1
+                    ),
+                    l3: integers.orBits(
+                        integers.shiftLeft(
+                            integers.andBits(
+                                s.rem.l3,
+                                sign_clear_mask
+                            ),
+                            1
+                        ),
+                        c2
+                    )
+                })
+
+                const qc0 = integers.shiftRight(s.quot.l0, 63)
+                const qc1 = integers.shiftRight(s.quot.l1, 63)
+                const qc2 = integers.shiftRight(s.quot.l2, 63)
+                const ge = compareOp({
+                    op: CompareOp.Uge,
+                    left: s.rem,
+                    right: ub
+                })
+
+                s.quot = mask({
+                    width,
+                    l0: integers.orBits(
+                        integers.shiftLeft(
+                            integers.andBits(
+                                s.quot.l0,
+                                sign_clear_mask
+                            ),
+                            1
+                        ),
+                        ge ? 1 : 0
+                    ),
+                    l1: integers.orBits(
+                        integers.shiftLeft(
+                            integers.andBits(
+                                s.quot.l1,
+                                sign_clear_mask
+                            ),
+                            1
+                        ),
+                        qc0
+                    ),
+                    l2: integers.orBits(
+                        integers.shiftLeft(
+                            integers.andBits(
+                                s.quot.l2,
+                                sign_clear_mask
+                            ),
+                            1
+                        ),
+                        qc1
+                    ),
+                    l3: integers.orBits(
+                        integers.shiftLeft(
+                            integers.andBits(
+                                s.quot.l3,
+                                sign_clear_mask
+                            ),
+                            1
+                        ),
+                        qc2
+                    )
+                })
+
+                if (ge) {
+                    s.rem = addOp({
+                        op: ArithOp.Sub,
+                        left: s.rem,
+                        right: ub
+                    })
+                }
+            },
+            return: s => {
+                quot: s.quot,
+                rem: s.rem
+            }
+        })
+    }
+
+    if (op == DivOp.Udiv) {
+        return res.quot
+    }
+
+    if (op == DivOp.Urem) {
+        return res.rem
+    }
+
+    if (op == DivOp.Sdiv) {
+        return match na != nb {
+            true => addOp({
+                op: ArithOp.Neg,
+                left: res.quot,
+                right: res.quot
+            }),
+            _ => res.quot
+        }
+    }
+
+    return match na {
+        true => addOp({
+            op: ArithOp.Neg,
+            left: res.rem,
+            right: res.rem
+        }),
+        _ => res.rem
+    }
+}

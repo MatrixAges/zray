@@ -1,0 +1,45 @@
+import integers from "std:integer"
+
+import { full_word } from "./model"
+
+import type { WideInt } from "./model"
+
+export type Input = WideInt
+
+export type Output = WideInt
+
+export default function (in: Input): Output {
+    const w = integers.widenShort(in.width)
+
+    const m0 = match {
+        w == 0 => 0,
+        w >= 64 => full_word,
+        _ => integers.bitMask(w) - 1
+    }
+
+    const m1 = match {
+        w <= 64 => 0,
+        w >= 128 => full_word,
+        _ => integers.bitMask(w - 64) - 1
+    }
+
+    const m2 = match {
+        w <= 128 => 0,
+        w >= 192 => full_word,
+        _ => integers.bitMask(w - 128) - 1
+    }
+
+    const m3 = match {
+        w <= 192 => 0,
+        w >= 256 => full_word,
+        _ => integers.bitMask(w - 192) - 1
+    }
+
+    return {
+        width: in.width,
+        l0: integers.andBits(in.l0, m0),
+        l1: integers.andBits(in.l1, m1),
+        l2: integers.andBits(in.l2, m2),
+        l3: integers.andBits(in.l3, m3)
+    }
+}

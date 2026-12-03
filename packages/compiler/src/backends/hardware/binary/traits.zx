@@ -30,7 +30,13 @@ import {
     rtl_less,
     rtl_less_equal,
     rtl_greater,
-    rtl_greater_equal
+    rtl_greater_equal,
+    rtl_bit_and,
+    rtl_bit_or,
+    rtl_bit_xor,
+    rtl_shift_left,
+    rtl_shift_right,
+    rtl_arith_shift_right
 } from "./const"
 import { Operator, Family, Rendering } from "./model"
 
@@ -142,10 +148,46 @@ export default function (in: Input): Output {
             family: Family.Comparison,
             rendering: Rendering.Signed
         },
-        _ => {
+        Operator.signed_greater_equal => {
             smt: smt_bvsge,
             token: rtl_greater_equal,
             family: Family.Comparison,
+            rendering: Rendering.Signed
+        },
+        Operator.bit_and => {
+            smt: "bvand",
+            token: rtl_bit_and,
+            family: Family.Arithmetic,
+            rendering: Rendering.Plain
+        },
+        Operator.bit_or => {
+            smt: "bvor",
+            token: rtl_bit_or,
+            family: Family.Arithmetic,
+            rendering: Rendering.Plain
+        },
+        Operator.bit_xor => {
+            smt: "bvxor",
+            token: rtl_bit_xor,
+            family: Family.Arithmetic,
+            rendering: Rendering.Plain
+        },
+        Operator.shift_left => {
+            smt: "bvshl",
+            token: rtl_shift_left,
+            family: Family.Arithmetic,
+            rendering: Rendering.Plain
+        },
+        Operator.unsigned_shift_right => {
+            smt: "bvlshr",
+            token: rtl_shift_right,
+            family: Family.Arithmetic,
+            rendering: Rendering.Plain
+        },
+        _ => {
+            smt: "bvashr",
+            token: rtl_arith_shift_right,
+            family: Family.Arithmetic,
             rendering: Rendering.Signed
         }
     }

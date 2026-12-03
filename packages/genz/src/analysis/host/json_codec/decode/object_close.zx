@@ -1,0 +1,257 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import object from "../../../../ast/context/object"
+import unary from "../../../../ast/context/unary"
+import block from "../../../../ast/expressions/block"
+import appendField from "../../../../ast/fields/append"
+import branch from "../../../../ast/statements/builder/branch"
+import breakValue from "../../../../ast/statements/builder/break_value"
+import close from "../../../../ast/statements/builder/close"
+import elseBranch from "../../../../ast/statements/builder/else_branch"
+import evaluate from "../../../../ast/statements/builder/evaluate"
+import forLoop from "../../../../ast/statements/builder/for_loop"
+import open from "../../../../ast/statements/builder/open"
+import { ExpressionsUnaryOperator as U } from "../../../../printer/model/expressions"
+import {
+    discard_name,
+    err_missing,
+    err_syntax,
+    err_unknown
+} from "./const"
+import advancePos from "./util/advance_pos"
+import expectEof from "./util/expect_eof"
+import fail from "./util/fail"
+import skipWs from "./util/skip_ws"
+import wrapPointerValue from "./util/wrap_pointer_value"
+
+import type { State, Result } from "./model"
+import type { Output as Opened } from "./object_open"
+
+export type Input = {
+    opened: Opened,
+    state: State
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const not_mat = unary({
+        state: in.state.context,
+        operator: U.Not,
+        operand: in.opened.matched_id
+    })
+
+    const unk_sc = open(in.state.statements)
+
+    const unk_fl = fail({
+        state: {
+            ...in.state,
+            context: not_mat.state,
+            statements: unk_sc.state
+        },
+        error: err_unknown
+    })
+
+    const s_unk = branch({
+        scope: {
+            ...unk_sc,
+            state: unk_fl.statements
+        },
+        condition: not_mat.id
+    })
+
+    const ws_sep = expectEof(skipWs({
+        ...unk_fl,
+        statements: s_unk
+    }))
+
+    const cm_sc = open(ws_sep.statements)
+
+    const cm_adv = advancePos({
+        state: {
+            ...ws_sep,
+            statements: cm_sc.state
+        },
+        delta: 1
+    })
+
+    const cm_cl = close(cm_adv.statements)
+    const cb_sc = open(cm_cl.state)
+
+    const cb_adv = advancePos({
+        state: {
+            ...cm_adv,
+            statements: cb_sc.state
+        },
+        delta: 1
+    })
+
+    const cb_brk = breakValue({
+        state: cb_adv.statements,
+        columns: cb_adv.breaks,
+        label: in.opened.lp_name,
+        value: in.opened.void_val
+    })
+
+    const cb_cl = close(cb_brk.state)
+
+    const sep_fl = fail({
+        state: {
+            ...cb_adv,
+            statements: cb_cl.state,
+            breaks: cb_brk.columns
+        },
+        error: err_syntax
+    })
+
+    const cb_br = elseBranch({
+        scope: {
+            ...cb_sc,
+            state: sep_fl.statements
+        },
+        condition: in.opened.is_cb,
+        yes_first: cb_cl.first,
+        yes_count: cb_cl.count
+    })
+
+    const sep_br = elseBranch({
+        scope: {
+            ...cm_sc,
+            state: cb_br
+        },
+        condition: in.opened.is_cm,
+        yes_first: cm_cl.first,
+        yes_count: cm_cl.count
+    })
+
+    const looped = forLoop({
+        scope: {
+            ...in.opened.lp_sc,
+            state: sep_br
+        },
+        columns: sep_fl.loops,
+        iterable: in.opened.iter,
+        capture: bytes.fromText(discard_name)
+    })
+
+    const body = close(looped.state)
+
+    const blk = block({
+        table: sep_fl.context.expressions,
+        base: sep_fl.context.source.expression_base,
+        label: in.opened.lp_name,
+        start: body.first,
+        count: body.count
+    })
+
+    const restored = {
+        ...body.state,
+        root_tags: in.opened.outer.parent_tags,
+        root_offsets: in.opened.outer.parent_offsets
+    }
+
+    const after_lp = evaluate({
+        state: restored,
+        value: blk.id,
+        discard: false
+    })
+
+    const after_obj = elseBranch({
+        scope: {
+            ...in.opened.emp_sc,
+            state: after_lp
+        },
+        condition: in.opened.is_cb,
+        yes_first: in.opened.emp_first,
+        yes_count: in.opened.emp_count
+    })
+
+    const ctx1 = {
+        ...sep_fl.context,
+        expressions: blk.table,
+        valid: sep_fl.context.valid && blk.valid
+    }
+
+    const checked = loop({
+        state: {
+            ...sep_fl,
+            context: ctx1,
+            statements: after_obj,
+            loops: looped.columns
+        },
+        idx: 0
+    }, {
+        while: cur => cur.idx < in.opened.count,
+        next: cur => {
+            const not_seen = unary({
+                state: cur.state.context,
+                operator: U.Not,
+                operand: in.opened.seen_ids[cur.idx]
+            })
+            const ms_sc = open(cur.state.statements)
+            const ms_fl = fail({
+                state: {
+                    ...cur.state,
+                    context: not_seen.state,
+                    statements: ms_sc.state
+                },
+                error: err_missing
+            })
+            cur.state = {
+                ...ms_fl,
+                statements: branch({
+                    scope: {
+                        ...ms_sc,
+                        state: ms_fl.statements
+                    },
+                    condition: not_seen.id
+                })
+            }
+            cur.idx += 1
+        },
+        return: cur => cur.state
+    })
+
+    const fields_first =
+        checked.context.source.field_base + integers.narrow(checked.fields.name.length)
+
+    const filled = loop({
+        fields: checked.fields,
+        idx: 0
+    }, {
+        while: cur => cur.idx < in.opened.count,
+        next: cur => {
+            cur.fields = appendField({
+                table: cur.fields,
+                name:
+                    bytes.fromText(
+                        checked.source.types.field_names[in.opened.first +
+                            cur.idx]
+                    ),
+                value: in.opened.val_ids[cur.idx],
+                comptime_parameter: false
+            })
+            cur.idx += 1
+        },
+        return: cur => cur.fields
+    })
+
+    const obj = object({
+        state: checked.context,
+        type_expr: in.opened.value_type,
+        first: fields_first,
+        count: integers.narrow(in.opened.count)
+    })
+
+    return wrapPointerValue({
+        state: {
+            ...checked,
+            context: obj.state,
+            fields: filled
+        },
+        target_type: in.opened.type_expr,
+        value_type: in.opened.value_type,
+        value: obj.id
+    })
+}

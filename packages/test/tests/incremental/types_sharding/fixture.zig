@@ -44,7 +44,44 @@ pub fn create(allocator: std.mem.Allocator, edit: Edit, partitions: usize) !Tree
 
     if (edit == .legacy) return .{ .head = try allocator.dupe(*const File, head), .functions = functions };
 
+    const RawSource = std.meta.Child(@FieldType(Input, "types"));
+    const unrelated_src: []const u8 = if (edit == .unrelated) "pub const Unrelated = u32;" else "pub const Unrelated = u64;";
+    const weight_src: []const u8 = if (edit == .transitive) "pub const Weight = u16;" else "pub const Weight = u32;";
+
+    const structured_types: RawSource = .{
+        .names = &.{ "CoincidentLayout", "Edge", "NativeValue", "Node", "Unrelated", "Weight", "layouts", "native" },
+        .sources = &.{
+            "pub const CoincidentLayout = struct { back: ?*const Node };",
+            "pub const Edge = struct {\n    back: ?*const Node,\n};",
+            "const NativeValue = struct { value: u16 };",
+            "pub const Node = struct {\n    next: ?*const Edge,\n    weight: Weight,\n};",
+            unrelated_src,
+            weight_src,
+            "pub const layouts = struct {\n    pub const sample = native.sample;\n};",
+            "pub const native = struct {\n    pub const sample = struct {\n        pub const Value = NativeValue;\n    };\n};",
+        },
+        .exported = &.{ true, true, false, true, true, true, true, true },
+        .dep_targets = &.{ 3, 3, 1, 5, 7, 2 },
+        .dep_starts = &.{ 0, 1, 2, 2, 4, 4, 4, 5 },
+        .dep_counts = &.{ 1, 1, 0, 2, 0, 0, 1, 1 },
+    };
+
+    const structured_signatures: RawSource = .{
+        .names = &.{ "arity", "unused", "used" },
+        .sources = &.{
+            "const arity = @import(\"zxc_abi\");",
+            "pub const unused = struct {\n    pub const call = fn (arity.Unrelated) void;\n};",
+            "pub const used = struct {\n    pub const call = fn (arity.Node) u32;\n};",
+        },
+        .exported = &.{ false, true, true },
+        .dep_targets = &.{ 0, 0 },
+        .dep_starts = &.{ 0, 0, 1 },
+        .dep_counts = &.{ 0, 1, 1 },
+    };
+
     const published = try shards.executeIn(allocator, &.{
+        .types = &structured_types,
+        .signatures = &structured_signatures,
         .head = head,
         .functions = functions,
         .partitions = @intCast(partitions),

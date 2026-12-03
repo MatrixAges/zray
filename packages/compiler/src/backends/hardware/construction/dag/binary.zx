@@ -1,0 +1,167 @@
+import integers from "std:integer"
+import { Kind } from "hardware_graph_host"
+
+import { Operator } from "../../binary/model"
+import constant from "./constant"
+import fold from "./fold"
+import insert from "./insert"
+import lookup from "./lookup"
+import simplify from "./simplify"
+
+import type { NodeOrigin } from "../workflow/model"
+import type { Builder, EmitResult } from "./model"
+
+export type Input = {
+    builder: Builder,
+    op: Operator,
+    left: u32,
+    right: u32,
+    origin?: NodeOrigin
+}
+
+export type Output = EmitResult
+
+export default function (in: Input): Output {
+    const { builder, op, origin } = in
+
+    const comm = match op {
+        Operator.logical_and => true,
+        Operator.logical_or => true,
+        Operator.equal => true,
+        Operator.add => true,
+        Operator.multiply => true,
+        Operator.bit_and => true,
+        Operator.bit_or => true,
+        Operator.bit_xor => true,
+        _ => false
+    }
+
+    const swap = comm && in.left > in.right
+    const left = swap ? in.right : in.left
+    const right = swap ? in.left : in.right
+
+    const l_entry = builder.nodes[integers.widen(left)]
+    const r_entry = builder.nodes[integers.widen(right)]
+
+    const is_bool = match op {
+        Operator.logical_and => true,
+        Operator.logical_or => true,
+        Operator.equal => true,
+        Operator.unsigned_less => true,
+        Operator.unsigned_less_equal => true,
+        Operator.unsigned_greater => true,
+        Operator.unsigned_greater_equal => true,
+        Operator.signed_less => true,
+        Operator.signed_less_equal => true,
+        Operator.signed_greater => true,
+        Operator.signed_greater_equal => true,
+        _ => false
+    }
+
+    const res_width: u16 = is_bool ? 1 : l_entry.node.width
+
+    if (l_entry.wide != null && r_entry.wide != null) {
+        const folded = fold({
+            op,
+            left: l_entry.wide,
+            right: r_entry.wide
+        })
+
+        if (folded != null) {
+            return constant({
+                builder,
+                width: res_width,
+                boolean: is_bool,
+                value: folded
+            })
+        }
+    }
+
+    const simp = simplify({
+        builder,
+        op,
+        left,
+        right,
+        res_width
+    })
+
+    if (simp.hit && simp.rewrite == null) {
+        return simp.result
+    }
+
+    const cur_builder = simp.hit ? simp.result.builder : builder
+    const cur_op = simp.rewrite != null ? simp.rewrite.op : op
+    const cur_left = simp.rewrite != null ? simp.rewrite.left : left
+    const cur_right = simp.rewrite != null ? simp.rewrite.right : right
+
+    const code: u8 = match cur_op {
+        Operator.logical_and => 0,
+        Operator.logical_or => 1,
+        Operator.equal => 2,
+        Operator.add => 3,
+        Operator.subtract => 4,
+        Operator.multiply => 5,
+        Operator.unsigned_divide => 6,
+        Operator.signed_divide => 7,
+        Operator.unsigned_remainder => 8,
+        Operator.signed_remainder => 9,
+        Operator.unsigned_less => 10,
+        Operator.unsigned_less_equal => 11,
+        Operator.unsigned_greater => 12,
+        Operator.unsigned_greater_equal => 13,
+        Operator.signed_less => 14,
+        Operator.signed_less_equal => 15,
+        Operator.signed_greater => 16,
+        Operator.signed_greater_equal => 17,
+        Operator.bit_and => 18,
+        Operator.bit_or => 19,
+        Operator.bit_xor => 20,
+        Operator.shift_left => 21,
+        Operator.unsigned_shift_right => 22,
+        _ => 23
+    }
+
+    const key = `b:${code}:${cur_left}:${cur_right}`
+
+    const existing = lookup({
+        builder: cur_builder,
+        key
+    })
+
+    if (existing != null) {
+        return {
+            builder: cur_builder,
+            id: existing
+        }
+    }
+
+    const id = integers.narrow(cur_builder.nodes.length)
+
+    const nodes = cur_builder.nodes.push({
+        node: {
+            kind: Kind.Binary,
+            width: res_width,
+            boolean: is_bool,
+            first: integers.widen(cur_left),
+            second: cur_right,
+            third: 0,
+            operator: code,
+            extra: 0,
+            signed: false
+        },
+        origin,
+        wide: null
+    })[0]
+
+    return {
+        builder: insert({
+            builder: {
+                ...cur_builder,
+                nodes
+            },
+            key,
+            id
+        }),
+        id
+    }
+}

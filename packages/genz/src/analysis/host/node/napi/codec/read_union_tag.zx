@@ -1,0 +1,183 @@
+import bytes from "std:bytes"
+
+import address from "../../../../../ast/context/address"
+import nullValue from "../../../../../ast/context/null_value"
+import path from "../../../../../ast/context/path"
+import text from "../../../../../ast/context/text"
+import binding from "../../../../../ast/statements/builder/binding"
+import { ExpressionsKind as K } from "../../../../../printer/model/expressions"
+import invoke from "../../../tree/invoke"
+import { api_name, env_name } from "../../context/const"
+import {
+    value_name,
+    value_type,
+    allocator_name,
+    name_name
+} from "../../task/const"
+import deferValue from "../../task/defer_value"
+import check from "../value/check_call"
+import {
+    string_name,
+    free_name,
+    get_property,
+    tag_field_name,
+    tag_value_name
+} from "./const"
+import recordGuard from "./record_guard"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const env = path({
+        state: in.tree.ast.context,
+        path: [env_name]
+    })
+
+    const value = path({
+        state: env.state,
+        path: [value_name]
+    })
+
+    const guarded = recordGuard({
+        state: {
+            ...in.tree,
+            ast: {
+                ...in.tree.ast,
+                context: value.state
+            }
+        },
+        tuple: false,
+        count: 0,
+        env: env.id,
+        value: value.id
+    })
+
+    const nil = nullValue(guarded.ast.context)
+
+    const value_type_node = path({
+        state: nil.state,
+        path: [
+            api_name,
+            value_type
+        ]
+    })
+
+    const declared_tag = binding({
+        state: guarded.ast.statements,
+        name: bytes.fromText(tag_value_name),
+        value: nil.id,
+        mutable: true,
+        type_expr: value_type_node.id
+    })
+
+    const tag_var = path({
+        state: value_type_node.state,
+        path: [tag_value_name]
+    })
+
+    const pointer = address({
+        state: tag_var.state,
+        value: tag_var.id
+    })
+
+    const key = text({
+        state: pointer.state,
+        kind: K.String,
+        value: bytes.fromText(tag_field_name)
+    })
+
+    const read_tag = check({
+        state: {
+            ...in.tree,
+            ast: {
+                ...in.tree.ast,
+                context: key.state,
+                statements: declared_tag
+            },
+            extra: guarded.extra
+        },
+        name: get_property,
+        arguments: [
+            env.id,
+            value.id,
+            key.id,
+            pointer.id
+        ]
+    })
+
+    const allocator = path({
+        state: read_tag.ast.context,
+        path: [allocator_name]
+    })
+
+    const name = invoke({
+        state: {
+            ...read_tag,
+            ast: {
+                ...read_tag.ast,
+                context: allocator.state
+            }
+        },
+        path: [string_name],
+        arguments: [
+            allocator.id,
+            env.id,
+            tag_var.id
+        ],
+        fallible: true
+    })
+
+    const declared_name = binding({
+        state: read_tag.ast.statements,
+        name: bytes.fromText(name_name),
+        value: name.id,
+        mutable: false
+    })
+
+    const name_value = path({
+        state: name.state.ast.context,
+        path: [name_name]
+    })
+
+    const free = invoke({
+        state: {
+            ...read_tag,
+            ast: {
+                ...read_tag.ast,
+                context: name_value.state,
+                statements: declared_name
+            }
+        },
+        path: [
+            allocator_name,
+            free_name
+        ],
+        arguments: [name_value.id],
+        fallible: false
+    })
+
+    const deferred = deferValue({
+        state: {
+            ...read_tag,
+            ast: {
+                ...read_tag.ast,
+                context: free.state.ast.context,
+                statements: declared_name
+            }
+        },
+        id: free.id
+    })
+
+    return {
+        ...in,
+        tree: {
+            ...in.tree,
+            ast: {
+                ...in.tree.ast,
+                context: deferred.ast.context,
+                statements: deferred.ast.statements
+            },
+            extra: deferred.extra
+        }
+    }
+}

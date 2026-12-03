@@ -1,0 +1,1072 @@
+import integers from "std:integer"
+import decodeU64 from "core/expression_table/decode/u64"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Operator } from "../../binary/model"
+import binary from "../dag/binary"
+import constant from "../dag/constant"
+import select from "../dag/select"
+import addOp from "../wide/add"
+import mask from "../wide/mask"
+import { ArithOp } from "../wide/model"
+import lowerBinary from "./binary"
+import equalValues from "./equal"
+import { ValueKind, unset_binding, none_id } from "./model"
+import muxValues from "./mux"
+import scalarInfo from "./scalar_info"
+import lowerUnary from "./unary"
+
+import type { Program } from "../workflow/model"
+import type { State, ExprResult } from "./model"
+
+export type Input = {
+    program: Program,
+    state: State,
+    expr_id: u32
+}
+
+export type Output = ExprResult
+
+export type Frame = {
+    expr_id: u32,
+    stage: u32,
+    val_a: u32,
+    safe_a: u32,
+    val_b: u32,
+    safe_b: u32,
+    items: u32[],
+    saved_env: u32[]
+}
+
+export default function (in: Input): Output {
+    const { program } = in
+
+    const empty_u32: u32[] = []
+
+    const init_stack: Frame[] = [
+        {
+            expr_id: in.expr_id,
+            stage: 0,
+            val_a: 0,
+            safe_a: 0,
+            val_b: 0,
+            safe_b: 0,
+            items: empty_u32,
+            saved_env: empty_u32
+        }
+    ]
+
+    const init_vals: u32[] = []
+    const init_safes: u32[] = []
+
+    const walk = loop({
+        st: in.state,
+        stack: init_stack,
+        res_vals: init_vals,
+        res_safes: init_safes
+    }, {
+        while: s => s.st.valid && s.stack.length > 0,
+        next: s => {
+            const top = s.stack.length - 1
+            const f = s.stack[top]
+            const idx = integers.widen(f.expr_id)
+            const kind = program.expressions.kinds[idx]
+            const type_id = program.expressions.types[idx]
+            const lhs = program.expressions.lhs[idx]
+            const rhs = program.expressions.rhs[idx]
+            const origin = {
+                file: program.file_name,
+                span: {
+                    start: program.expressions.spans[idx * 2],
+                    end: program.expressions.spans[idx * 2 + 1]
+                }
+            }
+
+            if (f.stage == 0) {
+                if (kind == ExpressionKind.Unit) {
+                    s.stack = s.stack.pop()[0]
+                    const t = constant({
+                        builder: s.st.builder,
+                        width: 1,
+                        boolean: true,
+                        value: {
+                            width: 1,
+                            l0: 1,
+                            l1: 0,
+                            l2: 0,
+                            l3: 0
+                        }
+                    })
+                    const vid = integers.narrow(s.st.values.length)
+
+                    s.st = {
+                        ...s.st,
+                        builder: t.builder,
+                        values: s.st.values.push({
+                            kind: ValueKind.Unit,
+                            node: 0,
+                            first: 0,
+                            count: 0
+                        })[0]
+                    }
+                    s.res_vals = s.res_vals.push(vid)[0]
+                    s.res_safes = s.res_safes.push(t.id)[0]
+                } else if (kind == ExpressionKind.Boolean) {
+                    s.stack = s.stack.pop()[0]
+                    const t = constant({
+                        builder: s.st.builder,
+                        width: 1,
+                        boolean: true,
+                        value: {
+                            width: 1,
+                            l0: 1,
+                            l1: 0,
+                            l2: 0,
+                            l3: 0
+                        }
+                    })
+                    const b = constant({
+                        builder: t.builder,
+                        width: 1,
+                        boolean: true,
+                        value: {
+                            width: 1,
+                            l0: lhs != 0 ? 1 : 0,
+                            l1: 0,
+                            l2: 0,
+                            l3: 0
+                        }
+                    })
+                    const vid = integers.narrow(s.st.values.length)
+
+                    s.st = {
+                        ...s.st,
+                        builder: b.builder,
+                        values: s.st.values.push({
+                            kind: ValueKind.Scalar,
+                            node: b.id,
+                            first: 0,
+                            count: 0
+                        })[0]
+                    }
+                    s.res_vals = s.res_vals.push(vid)[0]
+                    s.res_safes = s.res_safes.push(t.id)[0]
+                } else if (
+                    kind == ExpressionKind.Integer ||
+                        kind == ExpressionKind.NegativeInteger
+                ) {
+                    s.stack = s.stack.pop()[0]
+                    const info = scalarInfo({
+                        types: program.types,
+                        type_id,
+                        allow_enum: true
+                    })
+
+                    if (!info.valid || info.is_void) {
+                        s.st = {
+                            ...s.st,
+                            valid: false,
+                            message: "invalid integer literal type"
+                        }
+                    } else {
+                        const t = constant({
+                            builder: s.st.builder,
+                            width: 1,
+                            boolean: true,
+                            value: {
+                                width: 1,
+                                l0: 1,
+                                l1: 0,
+                                l2: 0,
+                                l3: 0
+                            }
+                        })
+                        const mag = decodeU64({
+                            lo: lhs,
+                            hi: rhs
+                        })
+                        const raw = mask({
+                            width: info.width,
+                            l0: mag,
+                            l1: 0,
+                            l2: 0,
+                            l3: 0
+                        })
+                        const wval = match kind == ExpressionKind.NegativeInteger {
+                            true => addOp({
+                                op: ArithOp.Neg,
+                                left: raw,
+                                right: raw
+                            }),
+                            _ => raw
+                        }
+                        const c = constant({
+                            builder: t.builder,
+                            width: info.width,
+                            boolean: false,
+                            value: wval
+                        })
+                        const vid = integers.narrow(s.st.values.length)
+
+                        s.st = {
+                            ...s.st,
+                            builder: c.builder,
+                            values: s.st.values.push({
+                                kind: ValueKind.Scalar,
+                                node: c.id,
+                                first: 0,
+                                count: 0
+                            })[0]
+                        }
+                        s.res_vals = s.res_vals.push(vid)[0]
+                        s.res_safes = s.res_safes.push(t.id)[0]
+                    }
+                } else if (kind == ExpressionKind.EnumValue) {
+                    s.stack = s.stack.pop()[0]
+                    const info = scalarInfo({
+                        types: program.types,
+                        type_id,
+                        allow_enum: true
+                    })
+                    const t = constant({
+                        builder: s.st.builder,
+                        width: 1,
+                        boolean: true,
+                        value: {
+                            width: 1,
+                            l0: 1,
+                            l1: 0,
+                            l2: 0,
+                            l3: 0
+                        }
+                    })
+                    const c = constant({
+                        builder: t.builder,
+                        width: info.width,
+                        boolean: false,
+                        value: {
+                            width: info.width,
+                            l0: integers.widen(lhs),
+                            l1: 0,
+                            l2: 0,
+                            l3: 0
+                        }
+                    })
+                    const vid = integers.narrow(s.st.values.length)
+
+                    s.st = {
+                        ...s.st,
+                        builder: c.builder,
+                        values: s.st.values.push({
+                            kind: ValueKind.Scalar,
+                            node: c.id,
+                            first: 0,
+                            count: 0
+                        })[0]
+                    }
+                    s.res_vals = s.res_vals.push(vid)[0]
+                    s.res_safes = s.res_safes.push(t.id)[0]
+                } else if (kind == ExpressionKind.Reference) {
+                    s.stack = s.stack.pop()[0]
+                    const val = s.st.env[integers.widen(lhs)]
+
+                    if (val == unset_binding) {
+                        s.st = {
+                            ...s.st,
+                            valid: false,
+                            message: "unbound hardware symbol"
+                        }
+                    } else {
+                        const t = constant({
+                            builder: s.st.builder,
+                            width: 1,
+                            boolean: true,
+                            value: {
+                                width: 1,
+                                l0: 1,
+                                l1: 0,
+                                l2: 0,
+                                l3: 0
+                            }
+                        })
+
+                        s.st = {
+                            ...s.st,
+                            builder: t.builder
+                        }
+                        s.res_vals = s.res_vals.push(val)[0]
+                        s.res_safes = s.res_safes.push(t.id)[0]
+                    }
+                } else if (
+                    kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
+                ) {
+                    s.stack[top] = {
+                        ...f,
+                        stage: 1
+                    }
+                    s.stack = s.stack.push({
+                        expr_id: lhs,
+                        stage: 0,
+                        val_a: 0,
+                        safe_a: 0,
+                        val_b: 0,
+                        safe_b: 0,
+                        items: empty_u32,
+                        saved_env: empty_u32
+                    })[0]
+                } else if (kind == ExpressionKind.Unary) {
+                    s.stack[top] = {
+                        ...f,
+                        stage: 1
+                    }
+                    s.stack = s.stack.push({
+                        expr_id: lhs,
+                        stage: 0,
+                        val_a: 0,
+                        safe_a: 0,
+                        val_b: 0,
+                        safe_b: 0,
+                        items: empty_u32,
+                        saved_env: empty_u32
+                    })[0]
+                } else if (kind == ExpressionKind.Binary) {
+                    const first = integers.widen(lhs)
+
+                    s.stack[top] = {
+                        ...f,
+                        stage: 1
+                    }
+                    s.stack = s.stack.push({
+                        expr_id: program.expressions.extra[first],
+                        stage: 0,
+                        val_a: 0,
+                        safe_a: 0,
+                        val_b: 0,
+                        safe_b: 0,
+                        items: empty_u32,
+                        saved_env: empty_u32
+                    })[0]
+                } else if (kind == ExpressionKind.Conditional) {
+                    s.stack[top] = {
+                        ...f,
+                        stage: 1
+                    }
+                    s.stack = s.stack.push({
+                        expr_id: rhs,
+                        stage: 0,
+                        val_a: 0,
+                        safe_a: 0,
+                        val_b: 0,
+                        safe_b: 0,
+                        items: empty_u32,
+                        saved_env: empty_u32
+                    })[0]
+                } else if (
+                    kind == ExpressionKind.Object || kind == ExpressionKind.Tuple
+                ) {
+                    const count = integers.widen(rhs)
+                    const t = constant({
+                        builder: s.st.builder,
+                        width: 1,
+                        boolean: true,
+                        value: {
+                            width: 1,
+                            l0: 1,
+                            l1: 0,
+                            l2: 0,
+                            l3: 0
+                        }
+                    })
+                    const slots = loop({
+                        i: 0,
+                        arr: empty_u32
+                    }, {
+                        while: p => p.i < count,
+                        next: p => {
+                            p.arr = p.arr.push(0)[0]
+                            p.i += 1
+                        },
+                        return: p => p.arr
+                    })
+
+                    s.st = {
+                        ...s.st,
+                        builder: t.builder
+                    }
+
+                    if (count == 0) {
+                        s.stack = s.stack.pop()[0]
+                        const vid = integers.narrow(s.st.values.length)
+
+                        s.st = {
+                            ...s.st,
+                            values: s.st.values.push({
+                                kind: ValueKind.Aggregate,
+                                node: 0,
+                                first: integers.narrow(s.st.children.length),
+                                count: 0
+                            })[0]
+                        }
+                        s.res_vals = s.res_vals.push(vid)[0]
+                        s.res_safes = s.res_safes.push(t.id)[0]
+                    } else {
+                        const first = integers.widen(lhs)
+                        const is_obj = kind == ExpressionKind.Object
+                        const c_expr = match is_obj {
+                            true => program.expressions.extra[first + 1 + count],
+                            _ => program.expressions.extra[first]
+                        }
+
+                        s.stack[top] = {
+                            ...f,
+                            stage: 1,
+                            safe_a: t.id,
+                            items: slots
+                        }
+                        s.stack = s.stack.push({
+                            expr_id: c_expr,
+                            stage: 0,
+                            val_a: 0,
+                            safe_a: 0,
+                            val_b: 0,
+                            safe_b: 0,
+                            items: empty_u32,
+                            saved_env: empty_u32
+                        })[0]
+                    }
+                } else if (kind == ExpressionKind.Scope) {
+                    const first = integers.widen(lhs)
+                    const count = integers.widen(rhs)
+                    const t = constant({
+                        builder: s.st.builder,
+                        width: 1,
+                        boolean: true,
+                        value: {
+                            width: 1,
+                            l0: 1,
+                            l1: 0,
+                            l2: 0,
+                            l3: 0
+                        }
+                    })
+                    const saved = loop({
+                        i: 0,
+                        arr: empty_u32
+                    }, {
+                        while: p => p.i < s.st.env.length,
+                        next: p => {
+                            p.arr = p.arr.push(s.st.env[p.i])[0]
+                            p.i += 1
+                        },
+                        return: p => p.arr
+                    })
+
+                    s.st = {
+                        ...s.st,
+                        builder: t.builder
+                    }
+
+                    if (count == 0) {
+                        s.stack[top] = {
+                            ...f,
+                            stage: 1,
+                            safe_a: t.id,
+                            saved_env: saved
+                        }
+                        s.stack = s.stack.push({
+                            expr_id: program.expressions.extra[first],
+                            stage: 0,
+                            val_a: 0,
+                            safe_a: 0,
+                            val_b: 0,
+                            safe_b: 0,
+                            items: empty_u32,
+                            saved_env: empty_u32
+                        })[0]
+                    } else {
+                        s.stack[top] = {
+                            ...f,
+                            stage: 1,
+                            safe_a: t.id,
+                            saved_env: saved
+                        }
+                        s.stack = s.stack.push({
+                            expr_id: program.expressions.extra[first + 1 + count],
+                            stage: 0,
+                            val_a: 0,
+                            safe_a: 0,
+                            val_b: 0,
+                            safe_b: 0,
+                            items: empty_u32,
+                            saved_env: empty_u32
+                        })[0]
+                    }
+                } else if (kind == ExpressionKind.Match) {
+                    const first = integers.widen(lhs)
+                    const subj_id = program.expressions.extra[first]
+                    const fb_id = program.expressions.extra[first + 1]
+                    const t = constant({
+                        builder: s.st.builder,
+                        width: 1,
+                        boolean: true,
+                        value: {
+                            width: 1,
+                            l0: 1,
+                            l1: 0,
+                            l2: 0,
+                            l3: 0
+                        }
+                    })
+
+                    s.st = {
+                        ...s.st,
+                        builder: t.builder
+                    }
+
+                    if (subj_id != none_id) {
+                        s.stack[top] = {
+                            ...f,
+                            stage: 1,
+                            safe_a: t.id
+                        }
+                        s.stack = s.stack.push({
+                            expr_id: subj_id,
+                            stage: 0,
+                            val_a: 0,
+                            safe_a: 0,
+                            val_b: 0,
+                            safe_b: 0,
+                            items: empty_u32,
+                            saved_env: empty_u32
+                        })[0]
+                    } else {
+                        s.stack[top] = {
+                            ...f,
+                            stage: 2,
+                            safe_a: t.id
+                        }
+                        s.stack = s.stack.push({
+                            expr_id: fb_id,
+                            stage: 0,
+                            val_a: 0,
+                            safe_a: 0,
+                            val_b: 0,
+                            safe_b: 0,
+                            items: empty_u32,
+                            saved_env: empty_u32
+                        })[0]
+                    }
+                } else {
+                    s.st = {
+                        ...s.st,
+                        valid: false,
+                        message: "unsupported hardware expression"
+                    }
+                }
+            } else {
+                const c_val = s.res_vals[s.res_vals.length - 1]
+                const c_safe = s.res_safes[s.res_safes.length - 1]
+
+                s.res_vals = s.res_vals.pop()[0]
+                s.res_safes = s.res_safes.pop()[0]
+
+                if (
+                    kind == ExpressionKind.Field || kind == ExpressionKind.TupleField
+                ) {
+                    s.stack = s.stack.pop()[0]
+                    const tv = s.st.values[integers.widen(c_val)]
+
+                    if (tv.kind != ValueKind.Aggregate) {
+                        s.st = {
+                            ...s.st,
+                            valid: false,
+                            message: "projection on non-aggregate"
+                        }
+                    } else {
+                        const field_val =
+                            s.st
+                            .children[integers.widen(tv.first) + integers.widen(rhs)]
+
+                        s.res_vals = s.res_vals.push(field_val)[0]
+                        s.res_safes = s.res_safes.push(c_safe)[0]
+                    }
+                } else if (kind == ExpressionKind.Unary) {
+                    s.stack = s.stack.pop()[0]
+                    const res = lowerUnary({
+                        state: s.st,
+                        op_code: rhs,
+                        operand_val: c_val,
+                        operand_safe: c_safe,
+                        origin
+                    })
+
+                    s.st = res.state
+                    s.res_vals = s.res_vals.push(res.value)[0]
+                    s.res_safes = s.res_safes.push(res.safe)[0]
+                } else if (kind == ExpressionKind.Binary) {
+                    const first = integers.widen(lhs)
+
+                    if (f.stage == 1) {
+                        s.stack[top] = {
+                            ...f,
+                            stage: 2,
+                            val_a: c_val,
+                            safe_a: c_safe
+                        }
+                        s.stack = s.stack.push({
+                            expr_id: program.expressions.extra[first + 1],
+                            stage: 0,
+                            val_a: 0,
+                            safe_a: 0,
+                            val_b: 0,
+                            safe_b: 0,
+                            items: empty_u32,
+                            saved_env: empty_u32
+                        })[0]
+                    } else {
+                        s.stack = s.stack.pop()[0]
+                        const left_expr = program.expressions.extra[first]
+                        const res = lowerBinary({
+                            types: program.types,
+                            state: s.st,
+                            op_code: rhs,
+                            left_type:
+                                program.expressions.types[integers.widen(
+                                    left_expr
+                                )],
+                            left_val: f.val_a,
+                            left_safe: f.safe_a,
+                            right_val: c_val,
+                            right_safe: c_safe,
+                            origin
+                        })
+
+                        s.st = res.state
+                        s.res_vals = s.res_vals.push(res.value)[0]
+                        s.res_safes = s.res_safes.push(res.safe)[0]
+                    }
+                } else if (kind == ExpressionKind.Conditional) {
+                    const first = integers.widen(lhs)
+
+                    if (f.stage == 1) {
+                        s.stack[top] = {
+                            ...f,
+                            stage: 2,
+                            val_a: c_val,
+                            safe_a: c_safe
+                        }
+                        s.stack = s.stack.push({
+                            expr_id: program.expressions.extra[first],
+                            stage: 0,
+                            val_a: 0,
+                            safe_a: 0,
+                            val_b: 0,
+                            safe_b: 0,
+                            items: empty_u32,
+                            saved_env: empty_u32
+                        })[0]
+                    } else if (f.stage == 2) {
+                        s.stack[top] = {
+                            ...f,
+                            stage: 3,
+                            val_b: c_val,
+                            safe_b: c_safe
+                        }
+                        s.stack = s.stack.push({
+                            expr_id: program.expressions.extra[first + 1],
+                            stage: 0,
+                            val_a: 0,
+                            safe_a: 0,
+                            val_b: 0,
+                            safe_b: 0,
+                            items: empty_u32,
+                            saved_env: empty_u32
+                        })[0]
+                    } else {
+                        s.stack = s.stack.pop()[0]
+                        const cv = s.st.values[integers.widen(f.val_a)]
+                        const mv = muxValues({
+                            state: s.st,
+                            cond: cv.node,
+                            yes_id: f.val_b,
+                            no_id: c_val,
+                            origin
+                        })
+                        const bs = select({
+                            builder: mv.state.builder,
+                            condition: cv.node,
+                            yes: f.safe_b,
+                            no: c_safe,
+                            origin
+                        })
+                        const total = binary({
+                            builder: bs.builder,
+                            op: Operator.logical_and,
+                            left: f.safe_a,
+                            right: bs.id,
+                            origin
+                        })
+
+                        s.st = {
+                            ...mv.state,
+                            builder: total.builder
+                        }
+                        s.res_vals = s.res_vals.push(mv.value)[0]
+                        s.res_safes = s.res_safes.push(total.id)[0]
+                    }
+                } else if (
+                    kind == ExpressionKind.Object || kind == ExpressionKind.Tuple
+                ) {
+                    const first = integers.widen(lhs)
+                    const count = integers.widen(rhs)
+                    const is_obj = kind == ExpressionKind.Object
+                    const prev_i = integers.widen(f.stage) - 1
+                    const target_slot = match is_obj {
+                        true => integers.widen(
+                            program.expressions.extra[first + 1 + prev_i]
+                        ),
+                        _ => prev_i
+                    }
+                    const comb = binary({
+                        builder: s.st.builder,
+                        op: Operator.logical_and,
+                        left: f.safe_a,
+                        right: c_safe,
+                        origin
+                    })
+                    const next_items = loop({
+                        i: 0,
+                        arr: empty_u32
+                    }, {
+                        while: p => p.i < f.items.length,
+                        next: p => {
+                            p.arr =
+                                p.arr.push(
+                                    p.i == target_slot ? c_val : f.items[p.i]
+                                )[0]
+                            p.i += 1
+                        },
+                        return: p => p.arr
+                    })
+
+                    s.st = {
+                        ...s.st,
+                        builder: comb.builder
+                    }
+
+                    const next_i = prev_i + 1
+
+                    if (next_i < count) {
+                        const c_expr = match is_obj {
+                            true =>
+                                program.expressions.extra[first + 1 + count + next_i],
+                            _ => program.expressions.extra[first + next_i]
+                        }
+
+                        s.stack[top] = {
+                            ...f,
+                            stage: f.stage + 1,
+                            safe_a: comb.id,
+                            items: next_items
+                        }
+                        s.stack = s.stack.push({
+                            expr_id: c_expr,
+                            stage: 0,
+                            val_a: 0,
+                            safe_a: 0,
+                            val_b: 0,
+                            safe_b: 0,
+                            items: empty_u32,
+                            saved_env: empty_u32
+                        })[0]
+                    } else {
+                        s.stack = s.stack.pop()[0]
+                        const c_first = integers.narrow(s.st.children.length)
+                        const children = loop({
+                            i: 0,
+                            arr: s.st.children
+                        }, {
+                            while: p => p.i < next_items.length,
+                            next: p => {
+                                p.arr = p.arr.push(next_items[p.i])[0]
+                                p.i += 1
+                            },
+                            return: p => p.arr
+                        })
+                        const vid = integers.narrow(s.st.values.length)
+
+                        s.st = {
+                            ...s.st,
+                            children,
+                            values: s.st.values.push({
+                                kind: ValueKind.Aggregate,
+                                node: 0,
+                                first: c_first,
+                                count: integers.narrow(next_items.length)
+                            })[0]
+                        }
+                        s.res_vals = s.res_vals.push(vid)[0]
+                        s.res_safes = s.res_safes.push(comb.id)[0]
+                    }
+                } else if (kind == ExpressionKind.Scope) {
+                    const first = integers.widen(lhs)
+                    const count = integers.widen(rhs)
+                    const comb = binary({
+                        builder: s.st.builder,
+                        op: Operator.logical_and,
+                        left: f.safe_a,
+                        right: c_safe,
+                        origin
+                    })
+                    const step = integers.widen(f.stage) - 1
+
+                    if (step < count) {
+                        const sym = program.expressions.extra[first + 1 + step]
+                        const next_env = loop({
+                            i: 0,
+                            arr: empty_u32
+                        }, {
+                            while: p => p.i < s.st.env.length,
+                            next: p => {
+                                const hit = sym != none_id && p.i == integers.widen(sym)
+
+                                p.arr = p.arr.push(hit ? c_val : s.st.env[p.i])[0]
+                                p.i += 1
+                            },
+                            return: p => p.arr
+                        })
+
+                        s.st = {
+                            ...s.st,
+                            builder: comb.builder,
+                            env: next_env
+                        }
+                        const next_step = step + 1
+                        const next_expr = match next_step < count {
+                            true =>
+                                program.expressions
+                                .extra[first + 1 + count + next_step],
+                            _ => program.expressions.extra[first]
+                        }
+
+                        s.stack[top] = {
+                            ...f,
+                            stage: f.stage + 1,
+                            safe_a: comb.id
+                        }
+                        s.stack = s.stack.push({
+                            expr_id: next_expr,
+                            stage: 0,
+                            val_a: 0,
+                            safe_a: 0,
+                            val_b: 0,
+                            safe_b: 0,
+                            items: empty_u32,
+                            saved_env: empty_u32
+                        })[0]
+                    } else {
+                        s.stack = s.stack.pop()[0]
+                        s.st = {
+                            ...s.st,
+                            builder: comb.builder,
+                            env: f.saved_env
+                        }
+                        s.res_vals = s.res_vals.push(c_val)[0]
+                        s.res_safes = s.res_safes.push(comb.id)[0]
+                    }
+                } else if (kind == ExpressionKind.Match) {
+                    const first = integers.widen(lhs)
+                    const count = integers.widen(rhs)
+                    const subj_id = program.expressions.extra[first]
+
+                    if (f.stage == 1) {
+                        const fb_id = program.expressions.extra[first + 1]
+
+                        s.stack[top] = {
+                            ...f,
+                            stage: 2,
+                            val_a: c_val,
+                            safe_a: c_safe
+                        }
+                        s.stack = s.stack.push({
+                            expr_id: fb_id,
+                            stage: 0,
+                            val_a: 0,
+                            safe_a: 0,
+                            val_b: 0,
+                            safe_b: 0,
+                            items: empty_u32,
+                            saved_env: empty_u32
+                        })[0]
+                    } else if (f.stage == 2) {
+                        if (count == 0) {
+                            s.stack = s.stack.pop()[0]
+                            const total = binary({
+                                builder: s.st.builder,
+                                op: Operator.logical_and,
+                                left: f.safe_a,
+                                right: c_safe,
+                                origin
+                            })
+
+                            s.st = {
+                                ...s.st,
+                                builder: total.builder
+                            }
+                            s.res_vals = s.res_vals.push(c_val)[0]
+                            s.res_safes = s.res_safes.push(total.id)[0]
+                        } else {
+                            const arm_idx = count - 1
+                            const cond_expr =
+                                program.expressions.extra[first + 2 + arm_idx]
+
+                            s.stack[top] = {
+                                ...f,
+                                stage: 3,
+                                val_b: c_val,
+                                safe_b: c_safe
+                            }
+                            s.stack = s.stack.push({
+                                expr_id: cond_expr,
+                                stage: 0,
+                                val_a: 0,
+                                safe_a: 0,
+                                val_b: 0,
+                                safe_b: 0,
+                                items: empty_u32,
+                                saved_env: empty_u32
+                            })[0]
+                        }
+                    } else {
+                        const rel = integers.widen(f.stage) - 3
+                        const is_cond = rel % 2 == 0
+                        const step = rel / 2
+                        const arm_idx = count - 1 - step
+
+                        if (is_cond) {
+                            const cond_node = match subj_id != none_id {
+                                true => equalValues({
+                                    state: s.st,
+                                    left_id: f.val_a,
+                                    right_id: c_val,
+                                    origin
+                                }),
+                                _ => {
+                                    state: s.st,
+                                    node: s.st.values[integers.widen(
+                                        c_val
+                                    )].node
+                                }
+                            }
+
+                            s.st = cond_node.state
+                            const res_expr =
+                                program.expressions.extra[first + 2 + count + arm_idx]
+
+                            s.stack[top] = {
+                                ...f,
+                                stage: f.stage + 1,
+                                items: [
+                                    cond_node.node,
+                                    c_safe
+                                ]
+                            }
+                            s.stack = s.stack.push({
+                                expr_id: res_expr,
+                                stage: 0,
+                                val_a: 0,
+                                safe_a: 0,
+                                val_b: 0,
+                                safe_b: 0,
+                                items: empty_u32,
+                                saved_env: empty_u32
+                            })[0]
+                        } else {
+                            const cond_n = f.items[0]
+                            const cond_s = f.items[1]
+                            const mv = muxValues({
+                                state: s.st,
+                                cond: cond_n,
+                                yes_id: c_val,
+                                no_id: f.val_b,
+                                origin
+                            })
+                            const bs = select({
+                                builder: mv.state.builder,
+                                condition: cond_n,
+                                yes: c_safe,
+                                no: f.safe_b,
+                                origin
+                            })
+                            const cs = binary({
+                                builder: bs.builder,
+                                op: Operator.logical_and,
+                                left: cond_s,
+                                right: bs.id,
+                                origin
+                            })
+
+                            s.st = {
+                                ...mv.state,
+                                builder: cs.builder
+                            }
+
+                            if (arm_idx == 0) {
+                                s.stack = s.stack.pop()[0]
+                                const total = binary({
+                                    builder: s.st.builder,
+                                    op: Operator.logical_and,
+                                    left: f.safe_a,
+                                    right: cs.id,
+                                    origin
+                                })
+
+                                s.st = {
+                                    ...s.st,
+                                    builder: total.builder
+                                }
+                                s.res_vals = s.res_vals.push(mv.value)[0]
+                                s.res_safes = s.res_safes.push(total.id)[0]
+                            } else {
+                                const next_cond =
+                                    program.expressions.extra[first + 2 + arm_idx - 1]
+
+                                s.stack[top] = {
+                                    ...f,
+                                    stage: f.stage + 1,
+                                    val_b: mv.value,
+                                    safe_b: cs.id
+                                }
+                                s.stack = s.stack.push({
+                                    expr_id: next_cond,
+                                    stage: 0,
+                                    val_a: 0,
+                                    safe_a: 0,
+                                    val_b: 0,
+                                    safe_b: 0,
+                                    items: empty_u32,
+                                    saved_env: empty_u32
+                                })[0]
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        return: s => s
+    })
+
+    if (!walk.st.valid || walk.res_vals.length == 0) {
+        return {
+            state: walk.st,
+            value: 0,
+            safe: 0
+        }
+    }
+
+    return {
+        state: walk.st,
+        value: walk.res_vals[0],
+        safe: walk.res_safes[0]
+    }
+}

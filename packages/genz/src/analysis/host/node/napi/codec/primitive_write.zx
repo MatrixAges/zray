@@ -3,20 +3,22 @@ import {
     scalar_void,
     scalar_bool,
     scalar_string,
+    scalar_u8,
+    scalar_u16,
+    scalar_u32,
+    scalar_i32,
     scalar_u64,
-    scalar_i64,
-    scalar_f32,
-    scalar_f64
+    scalar_i64
 } from "core/type_table/const"
 
-import builtin from "../../../../../ast/context/builtin"
 import field from "../../../../../ast/context/field"
 import evaluate from "../../../../../ast/statements/builder/evaluate"
-import { ExpressionsBuiltinName as B } from "../../../../../printer/model/expressions"
 import { get_undefined, create_string, ptr_name, len_name } from "../../task/const"
 import check from "../value/check_call"
 import {
     create_bool,
+    create_int32,
+    create_uint32,
     create_double,
     create_bigint_i64,
     create_bigint_u64
@@ -85,45 +87,23 @@ export default function (in: Input): Output {
         })
     }
 
-    const direct = (
-        - in.scalar == scalar_bool
-        - or in.scalar == scalar_u64
-        - or in.scalar == scalar_i64
-        - or in.scalar == scalar_f32
-        - or in.scalar == scalar_f64
-    )
-
-    const value = match direct {
-        true => {
-            state: in.state.ast.context,
-            id: in.value
-        },
-        _ => builtin({
-            state: in.state.ast.context,
-            name: B.FloatFromInt,
-            arguments: [in.value]
-        })
-    }
-
     const name = match in.scalar {
         scalar_bool => create_bool,
+        scalar_u8 => create_uint32,
+        scalar_u16 => create_uint32,
+        scalar_u32 => create_uint32,
+        scalar_i32 => create_int32,
         scalar_i64 => create_bigint_i64,
         scalar_u64 => create_bigint_u64,
         _ => create_double
     }
 
     return check({
-        state: {
-            ...in.state,
-            ast: {
-                ...in.state.ast,
-                context: value.state
-            }
-        },
+        state: in.state,
         name,
         arguments: [
             in.env,
-            value.id,
+            in.value,
             in.address
         ]
     })

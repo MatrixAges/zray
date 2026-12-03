@@ -3,6 +3,18 @@
 
     <Args in={Circuit.Interface} out={string} />
 
+    <If on={$in.use_fsm}>
+        <Call fn="divider_fsm" in={$in} />
+
+        <Return value={$ctx.divider_fsm} />
+    </If>
+
+    <If on={$in.skid_buffer}>
+        <Call fn="skid" in={$in} />
+
+        <Return value={$ctx.skid} />
+    </If>
+
     <Call fn="kernel" in={$in} />
     <Call fn="connections" in={$in} />
     <Call fn="registers" in={$in} />

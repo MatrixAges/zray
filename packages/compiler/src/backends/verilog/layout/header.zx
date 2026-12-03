@@ -1,6 +1,6 @@
 import strings from "std:string"
 
-import { core_header, kernel_header, wire_input, wire_output, core_fault } from "./const"
+import { wire_input, wire_output, core_fault } from "./const"
 import ports from "./ports"
 
 import type { Module as Input } from "./model"
@@ -8,9 +8,10 @@ import type { Module as Input } from "./model"
 export type Output = string
 
 export default function (in: Input): Output {
-    const { inputs, outputs, clocked } = in
+    const { inputs, outputs, clocked, core_name, kernel_name } = in
 
-    const header = clocked ? core_header : kernel_header
+    const name = clocked ? core_name : kernel_name
+    const header = `\`default_nettype none\n\nmodule ${name}(\n`
 
     return strings.join("", [
         header,

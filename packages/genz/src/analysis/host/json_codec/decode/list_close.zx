@@ -1,0 +1,194 @@
+import bytes from "std:bytes"
+
+import call from "../../../../ast/context/call"
+import field from "../../../../ast/context/field"
+import block from "../../../../ast/expressions/block"
+import breakValue from "../../../../ast/statements/builder/break_value"
+import close from "../../../../ast/statements/builder/close"
+import elseBranch from "../../../../ast/statements/builder/else_branch"
+import evaluate from "../../../../ast/statements/builder/evaluate"
+import forLoop from "../../../../ast/statements/builder/for_loop"
+import open from "../../../../ast/statements/builder/open"
+import {
+    append_name,
+    discard_name,
+    err_oom,
+    err_syntax,
+    items_name
+} from "./const"
+import advancePos from "./util/advance_pos"
+import catchBreak from "./util/catch_break"
+import expectEof from "./util/expect_eof"
+import fail from "./util/fail"
+import skipWs from "./util/skip_ws"
+
+import type { Output as Opened } from "./list_open"
+import type { State, Result } from "./model"
+
+export type Input = {
+    opened: Opened,
+    state: State,
+    value: u32
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const app_fn = field({
+        state: in.state.context,
+        target: in.opened.buf_id,
+        name: bytes.fromText(append_name)
+    })
+
+    const app_raw = call({
+        state: app_fn.state,
+        callee: app_fn.id,
+        arguments: [
+            in.state.source.allocator,
+            in.value
+        ],
+        fallible: false
+    })
+
+    const app_ok = catchBreak({
+        state: app_raw.state,
+        value: app_raw.id,
+        label: in.state.source.label,
+        error: err_oom
+    })
+
+    const s_app = evaluate({
+        state: in.state.statements,
+        value: app_ok.id,
+        discard: false
+    })
+
+    const ws_sep = expectEof(skipWs({
+        ...in.state,
+        context: app_ok.state,
+        statements: s_app
+    }))
+
+    const cm_sc = open(ws_sep.statements)
+
+    const cm_adv = advancePos({
+        state: {
+            ...ws_sep,
+            statements: cm_sc.state
+        },
+        delta: 1
+    })
+
+    const cm_cl = close(cm_adv.statements)
+    const cb_sc = open(cm_cl.state)
+
+    const cb_adv = advancePos({
+        state: {
+            ...cm_adv,
+            statements: cb_sc.state
+        },
+        delta: 1
+    })
+
+    const cb_brk = breakValue({
+        state: cb_adv.statements,
+        columns: cb_adv.breaks,
+        label: in.opened.lp_name,
+        value: in.opened.void_val
+    })
+
+    const cb_cl = close(cb_brk.state)
+
+    const sep_fl = fail({
+        state: {
+            ...cb_adv,
+            statements: cb_cl.state,
+            breaks: cb_brk.columns
+        },
+        error: err_syntax
+    })
+
+    const cb_br = elseBranch({
+        scope: {
+            ...cb_sc,
+            state: sep_fl.statements
+        },
+        condition: in.opened.is_cb,
+        yes_first: cb_cl.first,
+        yes_count: cb_cl.count
+    })
+
+    const sep_br = elseBranch({
+        scope: {
+            ...cm_sc,
+            state: cb_br
+        },
+        condition: in.opened.is_cm,
+        yes_first: cm_cl.first,
+        yes_count: cm_cl.count
+    })
+
+    const looped = forLoop({
+        scope: {
+            ...in.opened.lp_sc,
+            state: sep_br
+        },
+        columns: sep_fl.loops,
+        iterable: in.opened.iter,
+        capture: bytes.fromText(discard_name)
+    })
+
+    const body = close(looped.state)
+
+    const blk = block({
+        table: sep_fl.context.expressions,
+        base: sep_fl.context.source.expression_base,
+        label: in.opened.lp_name,
+        start: body.first,
+        count: body.count
+    })
+
+    const restored = {
+        ...body.state,
+        root_tags: in.opened.outer.parent_tags,
+        root_offsets: in.opened.outer.parent_offsets
+    }
+
+    const after_lp = evaluate({
+        state: restored,
+        value: blk.id,
+        discard: false
+    })
+
+    const final_stmts = elseBranch({
+        scope: {
+            ...in.opened.emp_sc,
+            state: after_lp
+        },
+        condition: in.opened.is_cb,
+        yes_first: in.opened.emp_first,
+        yes_count: in.opened.emp_count
+    })
+
+    const ctx_fin = {
+        ...sep_fl.context,
+        expressions: blk.table,
+        valid: sep_fl.context.valid && blk.valid
+    }
+
+    const items = field({
+        state: ctx_fin,
+        target: in.opened.buf_id,
+        name: bytes.fromText(items_name)
+    })
+
+    return {
+        state: {
+            ...sep_fl,
+            context: items.state,
+            statements: final_stmts,
+            loops: looped.columns
+        },
+        value: items.id
+    }
+}

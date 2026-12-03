@@ -1,0 +1,132 @@
+import integers from "std:integer"
+import decodeUnary from "core/expression_table/decode/unary_operator"
+import { UnaryOperator } from "core/expression_table/kinds"
+
+import { Operator } from "../../binary/model"
+import binary from "../dag/binary"
+import constant from "../dag/constant"
+import { UnaryKind } from "../dag/model"
+import unary from "../dag/unary"
+import minSigned from "../wide/min_signed"
+import { ValueKind } from "./model"
+
+import type { NodeOrigin } from "../workflow/model"
+import type { State, ExprResult } from "./model"
+
+export type Input = {
+    state: State,
+    op_code: u32,
+    operand_val: u32,
+    operand_safe: u32,
+    origin?: NodeOrigin
+}
+
+export type Output = ExprResult
+
+export default function (in: Input): Output {
+    const { state, op_code, operand_val, operand_safe, origin } = in
+
+    const v = state.values[integers.widen(operand_val)]
+
+    if (v.kind != ValueKind.Scalar) {
+        return {
+            state: {
+                ...state,
+                valid: false,
+                message: "unary operator requires scalar operand"
+            },
+            value: 0,
+            safe: 0
+        }
+    }
+
+    const op = decodeUnary(op_code)
+
+    if (op == UnaryOperator.Not) {
+        const inv = unary({
+            builder: state.builder,
+            kind: UnaryKind.Invert,
+            operand: v.node,
+            signed: false,
+            extra: 0,
+            origin
+        })
+
+        const vid = integers.narrow(state.values.length)
+
+        return {
+            state: {
+                ...state,
+                builder: inv.builder,
+                values: state.values.push({
+                    kind: ValueKind.Scalar,
+                    node: inv.id,
+                    first: 0,
+                    count: 0
+                })[0]
+            },
+            value: vid,
+            safe: operand_safe
+        }
+    }
+
+    const width = state.builder.nodes[integers.widen(v.node)].node.width
+
+    const neg_node = unary({
+        builder: state.builder,
+        kind: UnaryKind.Negate,
+        operand: v.node,
+        signed: false,
+        extra: 0,
+        origin
+    })
+
+    const min_c = constant({
+        builder: neg_node.builder,
+        width,
+        boolean: false,
+        value: minSigned(width)
+    })
+
+    const is_min = binary({
+        builder: min_c.builder,
+        op: Operator.equal,
+        left: v.node,
+        right: min_c.id,
+        origin
+    })
+
+    const fits = unary({
+        builder: is_min.builder,
+        kind: UnaryKind.Invert,
+        operand: is_min.id,
+        signed: false,
+        extra: 0,
+        origin
+    })
+
+    const safe = binary({
+        builder: fits.builder,
+        op: Operator.logical_and,
+        left: operand_safe,
+        right: fits.id,
+        origin
+    })
+
+    const vid = integers.narrow(state.values.length)
+
+    return {
+        state: {
+            ...state,
+            builder: safe.builder,
+            values: state.values.push({
+                kind: ValueKind.Scalar,
+                node: neg_node.id,
+                first: 0,
+                count: 0
+            })[0]
+        },
+        value: vid,
+        safe: safe.id
+    }
+}

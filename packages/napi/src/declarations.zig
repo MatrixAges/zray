@@ -49,7 +49,7 @@ fn hasUnsupportedType(types: ir.TypeTable, seen: []const bool) bool {
         if (!reachable) continue;
 
         switch (types.at(index)) {
-            .task, .native_reference, .tagged_union => return true,
+            .task, .native_reference => return true,
             else => {},
         }
     }
@@ -77,7 +77,25 @@ fn definition(writer: *std.Io.Writer, types: ir.TypeTable, value: ir.Type, incom
     const name = prefix(incoming);
 
     switch (value) {
-        .task, .native_reference, .tagged_union => unreachable,
+        .task, .native_reference => unreachable,
+        .tagged_union => |tagged| {
+            if (tagged.variants.len == 0) try writer.writeAll("never");
+
+            for (0..tagged.variants.len) |position| {
+                const variant = tagged.variants.at(position);
+                const payload = types.at(@backingInt(variant.type_id));
+
+                if (position != 0) try writer.writeAll(" | ");
+                try writer.writeAll("{ readonly tag: ");
+                try std.json.Stringify.value(variant.name, .{}, writer);
+
+                if (payload == .scalar and payload.scalar == .void) {
+                    try writer.writeAll(" }");
+                } else {
+                    try writer.print("; readonly value{s}: {s}{d} }}", .{ if (incoming and payload == .optional) "?" else "", name, @backingInt(variant.type_id) });
+                }
+            }
+        },
         .scalar => |scalar| try writer.writeAll(switch (scalar) {
             .void => "void",
             .bool => "boolean",

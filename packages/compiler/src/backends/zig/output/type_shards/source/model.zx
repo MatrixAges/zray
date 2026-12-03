@@ -1,19 +1,51 @@
 import type { Index } from "core/bytes/index/model"
+import type { Ast } from "../../../../../genz/printer/model"
 
-export type Bounds = {
-    name: u8[],
-    first: u64,
-    body: u64,
-    end: u64,
-    exported: bool
+export type AstSource = {
+    ast: Ast,
+    range_starts: u32[],
+    range_lens: u32[]
 }
 
-export type Source = {
+export type RawSource = {
     names: string[],
     sources: string[],
     exported: bool[],
     dep_targets: u64[],
     dep_starts: u64[],
-    dep_counts: u64[],
+    dep_counts: u64[]
+}
+
+export type Source = RawSource & {
     index: Index
+}
+
+export type ResolveInput = {
+    raw?: RawSource,
+    ast?: AstSource
+}
+
+export type Collected = {
+    rows: u32[],
+    names: string[],
+    exported: bool[],
+    index: Index
+}
+
+export type Edges = {
+    dep_targets: u64[],
+    dep_starts: u64[],
+    dep_counts: u64[]
+}
+
+export type RenderInput = {
+    ast: Ast,
+    rows: u32[]
+}
+
+export type Work = {
+    exprs: u32[],
+    decls: u32[],
+    stmts: u32[],
+    shadows: u8[][]
 }

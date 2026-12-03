@@ -48,7 +48,9 @@ pub const Bundle = struct {
     arena: std.heap.ArenaAllocator,
     public_modules: []const PublicModule,
     types: []const u8,
+    type_declarations: ?@import("output.zig").tree.RawSource = null,
     signatures: ?[]const u8 = null,
+    signature_declarations: ?@import("output.zig").tree.RawSource = null,
     modules: []const modules.File,
     type_names: []const []const u8,
     native_modules: @import("zx").ir.NativeModuleTable,
@@ -138,7 +140,9 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const public_batches = entries.batches;
     const graph = try references.plan(workspace, allocator, program.functions, entries.roots, publication.member_ids);
     const units = try modules.publishFunctionUnits(workspace, graph, publication.regular, batch.analysis.value.value.values);
-    const type_source = try batch.emit(owned, .types);
+    const type_ast = if (file_imports) try @import("genz").zx.modules.typeDeclarations(workspace, batch.backing, program, identities, batch.analysis.value) else null;
+    const type_decls = if (type_ast) |*a| try @import("output.zig").tree.extractRawSource(owned, a) else null;
+    const type_source = if (type_ast) |a| try owned.dupe(u8, a.text) else try batch.emit(owned, .types);
 
     for (public_modules, public_batches) |*facade, *entry_batch| {
         facade.file.source = try entry_batch.emit(owned, .entry);
@@ -161,12 +165,16 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
     const native_modules = try modules.nativeModules(owned, program);
     const files = try modules.functionFilesFrom(owned, &batch, units, native_modules.import_names, support.items);
+    const sig_ast = if (options.signatures) try @import("genz").zx.modules.functionSignatureDeclarations(workspace, batch.backing, program, identities, batch.analysis.value, units) else null;
+    const sig_decls = if (sig_ast) |*a| try @import("output.zig").tree.extractRawSource(owned, a) else null;
 
     return .{
         .arena = arena,
         .public_modules = public_modules,
         .types = type_source,
-        .signatures = if (options.signatures) try @import("genz").zx.modules.functionSignatures(owned, batch.backing, program, identities, batch.analysis.value, units) else null,
+        .type_declarations = type_decls,
+        .signatures = if (sig_ast) |a| try owned.dupe(u8, a.text) else null,
+        .signature_declarations = sig_decls,
         .modules = files,
         .type_names = if (options.type_names) try modules.typeNamesAnalyzed(owned, batch.backing, program, identities, batch.analysis.value.value.state) else &.{},
         .native_modules = native_modules,
@@ -388,11 +396,11 @@ pub const InitializerPublication = struct {
         view.file_name = published.module;
         const source = try modules.emitBacked(output, backing, view, names, .entry, cache);
 
-        return result(published, version, source, names.types[@backingInt(view.output_type)]);
+        return result(published, version, source, &.{}, names.types[@backingInt(view.output_type)]);
     }
-    fn result(published: Identity, version: u32, source: []const u8, type_name: []const u8) @This() {
+    fn result(published: Identity, version: u32, source: []const u8, imports: []const []const u8, type_name: []const u8) @This() {
         return .{
-            .file = .{ .name = published.module, .source = source, .imports = &.{} },
+            .file = .{ .name = published.module, .source = source, .imports = imports },
             .entry = .{ .identity = published.identity, .schema_version = version, .module_name = published.module, .type_name = type_name },
         };
     }
@@ -481,8 +489,9 @@ pub const InitializerPublication = struct {
         try batch.analysis.value.reentry(scratch.allocator(), batch.backing, batch.program);
 
         const source = try batch.emit(allocator, .entry);
+        const imports = if (batch.program.expressions.kinds.len == 0 and batch.program.contracts.expressions.len == 0) &.{} else try references.imports(allocator, batch.backing, batch.program.expressions, batch.program.contracts, batch.names.functions, &.{});
 
-        return result(identity, version, source, batch.names.types[@backingInt(batch.program.output_type)]);
+        return result(identity, version, source, imports, batch.names.types[@backingInt(batch.program.output_type)]);
     }
 };
 
@@ -616,11 +625,13 @@ pub const Gateway = struct {
             else => unreachable,
         };
 
-        const files = try zx.columns.bridge([]const File, owned, published.modules);
+        const files = try owned.alloc(File, published.modules.len);
+
+        for (published.modules, files) |item, *slot| slot.* = .{ .name = item.name, .source = item.source, .imports = item.imports };
 
         return .{
             .arena = arena.*,
-            .entry = zx.columns.view(File, published.entry),
+            .entry = .{ .name = published.entry.name, .source = published.entry.source, .imports = published.entry.imports },
             .modules = files,
             .types = if (bundle) |value| value.types else "",
             .type_names = if (bundle) |value| value.type_names else &.{},
@@ -642,6 +653,7 @@ pub const Gateway = struct {
         const functions = zx.columns.borrow(Functions, &library.program.functions);
         const export_names = memory.borrowTextColumn("name", library.exports);
         const facade_names = memory.borrowTextColumn("name", bundle.public_modules);
+        const facade_file_names = memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, bundle.public_modules);
         const facade_functions = memory.borrowOptionalU32Column("function", library.exports);
         const facade_io = memory.borrowReadColumn(IoRequirement, "io_requirement", bundle.public_modules);
         const facade_process = memory.borrowReadColumn(bool, "requires_process", bundle.public_modules);
@@ -649,6 +661,7 @@ pub const Gateway = struct {
         const members: Members = .{
             .export_names = @ptrCast(&export_names),
             .names = @ptrCast(&facade_names),
+            .file_names = zx.columns.pointer(@FieldType(Members, "file_names"), &facade_file_names),
             .functions = @ptrCast(&facade_functions),
             .io_requirement = @ptrCast(&facade_io),
             .requires_process = @ptrCast(&facade_process),

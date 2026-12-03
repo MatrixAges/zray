@@ -4,15 +4,17 @@ import { execute, executeAsync } from './addon.cjs'
 import { execute as noInput, executeAsync as noInputAsync } from './void.cjs'
 import { execute as produce, executeAsync as produceAsync } from './no_input.cjs'
 import { execute as discard, executeAsync as discardAsync } from './no_output.cjs'
+import type { Input as TaggedInput, Output as TaggedOutput } from './tagged_union.cjs'
+import { execute as taggedUnion, executeAsync as taggedUnionAsync } from './tagged_union.cjs'
 
 const input: Input = {
-	name: 'typed',
-	bytes: [0, 255] as const,
-	count: 1n,
-	pair: [true, 0.5] as const,
-	mode: 'Read',
-	values: [0n, 1n] as const,
-	nested: [{ value: 'x' }] as const
+    name: 'typed',
+    bytes: [0, 255] as const,
+    count: 1n,
+    pair: [true, 0.5] as const,
+    mode: 'Read',
+    values: [0n, 1n] as const,
+    nested: [{ value: 'x' }] as const
 }
 const output: Output = execute(input)
 const bytes: Buffer = output.bytes
@@ -100,4 +102,31 @@ discardAsync()
 // @ts-expect-error Async void output does not return the input.
 const async_wrong: Promise<bigint> = discardAsync(1n)
 
-export { bytes, note, empty, produced, discarded, async_bytes, async_empty, async_produced, async_discarded }
+const tagged_empty: TaggedOutput = taggedUnion({ tag: 'Empty' })
+const tagged_count: TaggedOutput = taggedUnion({ tag: 'Count', value: 42 })
+const tagged_note: TaggedOutput = taggedUnion({ tag: 'Note' })
+const tagged_input: TaggedInput = { tag: 'Pair', value: [true, 7] as const }
+const tagged_async: Promise<TaggedOutput> = taggedUnionAsync(tagged_input)
+
+// @ts-expect-error Unknown tagged union variant is rejected.
+taggedUnion({ tag: 'Missing' })
+// @ts-expect-error Non-void tagged union variant requires value.
+taggedUnion({ tag: 'Count' })
+// @ts-expect-error Tagged union payload type must match.
+taggedUnion({ tag: 'Count', value: 'bad' })
+
+export {
+    bytes,
+    note,
+    empty,
+    produced,
+    discarded,
+    async_bytes,
+    async_empty,
+    async_produced,
+    async_discarded,
+    tagged_empty,
+    tagged_count,
+    tagged_note,
+    tagged_async
+}

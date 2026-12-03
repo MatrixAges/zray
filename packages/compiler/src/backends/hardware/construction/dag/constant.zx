@@ -1,0 +1,251 @@
+import integers from "std:integer"
+import { Kind } from "hardware_graph_host"
+
+import mask from "../wide/mask"
+import traits from "../wide/traits"
+import insert from "./insert"
+import lookup from "./lookup"
+import { op_add, op_multiply, shift32_factor } from "./model"
+
+import type { WideInt } from "../wide/model"
+import type { Builder, EmitResult } from "./model"
+
+export type Input = {
+    builder: Builder,
+    width: u16,
+    boolean: bool,
+    value: WideInt
+}
+
+export type Output = EmitResult
+
+export default function (in: Input): Output {
+    const { builder, width, boolean } = in
+
+    const value = mask({
+        width,
+        l0: in.value.l0,
+        l1: in.value.l1,
+        l2: in.value.l2,
+        l3: in.value.l3
+    })
+
+    const b_flag = boolean ? 1 : 0
+    const key = `c:${width}:${b_flag}:${value.l0}:${value.l1}:${value.l2}:${value.l3}`
+
+    const existing = lookup({
+        builder,
+        key
+    })
+
+    if (existing != null) {
+        return {
+            builder,
+            id: existing
+        }
+    }
+
+    if (traits(value).fits_u64) {
+        const id = integers.narrow(builder.nodes.length)
+
+        const nodes = builder.nodes.push({
+            node: {
+                kind: Kind.Constant,
+                width,
+                boolean,
+                first: value.l0,
+                second: 0,
+                third: 0,
+                operator: 0,
+                extra: 0,
+                signed: false
+            },
+            origin: null,
+            wide: value
+        })[0]
+
+        return {
+            builder: insert({
+                builder: {
+                    ...builder,
+                    nodes
+                },
+                key,
+                id
+            }),
+            id
+        }
+    }
+
+    const limbs = [
+        value.l0,
+        value.l1,
+        value.l2,
+        value.l3
+    ]
+
+    const top = match {
+        value.l3 != 0 => 3,
+        value.l2 != 0 => 2,
+        _ => 1
+    }
+
+    const scale_id = integers.narrow(builder.nodes.length)
+
+    const n1 = builder.nodes.push({
+        node: {
+            kind: Kind.Constant,
+            width,
+            boolean: false,
+            first: shift32_factor,
+            second: 0,
+            third: 0,
+            operator: 0,
+            extra: 0,
+            signed: false
+        },
+        origin: null,
+        wide: mask({
+            width,
+            l0: shift32_factor,
+            l1: 0,
+            l2: 0,
+            l3: 0
+        })
+    })[0]
+
+    const acc_id = integers.narrow(n1.length)
+
+    const n2 = n1.push({
+        node: {
+            kind: Kind.Constant,
+            width,
+            boolean: false,
+            first: limbs[top],
+            second: 0,
+            third: 0,
+            operator: 0,
+            extra: 0,
+            signed: false
+        },
+        origin: null,
+        wide: mask({
+            width,
+            l0: limbs[top],
+            l1: 0,
+            l2: 0,
+            l3: 0
+        })
+    })[0]
+
+    const built = loop({
+        nodes: n2,
+        acc: acc_id,
+        idx: top
+    }, {
+        while: s => s.idx > 0,
+        next: s => {
+            s.idx -= 1
+            const m1_id = integers.narrow(s.nodes.length)
+
+            s.nodes = s.nodes.push({
+                node: {
+                    kind: Kind.Binary,
+                    width,
+                    boolean: false,
+                    first: integers.widen(s.acc),
+                    second: scale_id,
+                    third: 0,
+                    operator: op_multiply,
+                    extra: 0,
+                    signed: false
+                },
+                origin: null,
+                wide: null
+            })[0]
+
+            const m2_id = integers.narrow(s.nodes.length)
+
+            s.nodes = s.nodes.push({
+                node: {
+                    kind: Kind.Binary,
+                    width,
+                    boolean: false,
+                    first: integers.widen(m1_id),
+                    second: scale_id,
+                    third: 0,
+                    operator: op_multiply,
+                    extra: 0,
+                    signed: false
+                },
+                origin: null,
+                wide: null
+            })[0]
+
+            const limb = limbs[s.idx]
+
+            if (limb != 0) {
+                const lo_id = integers.narrow(s.nodes.length)
+
+                s.nodes = s.nodes.push({
+                    node: {
+                        kind: Kind.Constant,
+                        width,
+                        boolean: false,
+                        first: limb,
+                        second: 0,
+                        third: 0,
+                        operator: 0,
+                        extra: 0,
+                        signed: false
+                    },
+                    origin: null,
+                    wide: null
+                })[0]
+
+                const sum_id = integers.narrow(s.nodes.length)
+
+                s.nodes = s.nodes.push({
+                    node: {
+                        kind: Kind.Binary,
+                        width,
+                        boolean: false,
+                        first: integers.widen(m2_id),
+                        second: lo_id,
+                        third: 0,
+                        operator: op_add,
+                        extra: 0,
+                        signed: false
+                    },
+                    origin: null,
+                    wide: s.idx == 0 ? value : null
+                })[0]
+                s.acc = sum_id
+            } else {
+                s.acc = m2_id
+
+                if (s.idx == 0) {
+                    const last = integers.widen(m2_id)
+
+                    s.nodes[last] = {
+                        ...s.nodes[last],
+                        wide: value
+                    }
+                }
+            }
+        },
+        return: s => s
+    })
+
+    return {
+        builder: insert({
+            builder: {
+                ...builder,
+                nodes: built.nodes
+            },
+            key,
+            id: built.acc
+        }),
+        id: built.acc
+    }
+}

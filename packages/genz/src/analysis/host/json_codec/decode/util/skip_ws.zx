@@ -1,0 +1,245 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../../ast/context/binary"
+import field from "../../../../../ast/context/field"
+import integer from "../../../../../ast/context/integer"
+import subscript from "../../../../../ast/context/subscript"
+import unit from "../../../../../ast/context/unit"
+import block from "../../../../../ast/expressions/block"
+import assignment from "../../../../../ast/statements/builder/assignment"
+import branch from "../../../../../ast/statements/builder/branch"
+import breakValue from "../../../../../ast/statements/builder/break_value"
+import close from "../../../../../ast/statements/builder/close"
+import elseBranch from "../../../../../ast/statements/builder/else_branch"
+import evaluate from "../../../../../ast/statements/builder/evaluate"
+import forLoop from "../../../../../ast/statements/builder/for_loop"
+import open from "../../../../../ast/statements/builder/open"
+import { ExpressionsBinaryOperator as B } from "../../../../../printer/model/expressions"
+import {
+    byte_cr,
+    byte_lf,
+    byte_space,
+    byte_tab,
+    discard_name,
+    len_name,
+    ws_prefix
+} from "../const"
+import fresh from "./fresh"
+import range from "./range"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const named = fresh({
+        state: in,
+        prefix: ws_prefix
+    })
+
+    const label = named.name
+    const state = named.state
+
+    const len = field({
+        state: state.context,
+        target: state.source.src,
+        name: bytes.fromText(len_name)
+    })
+
+    const zero = integer({
+        state: len.state,
+        value: 0
+    })
+
+    const iter = range({
+        state: zero.state,
+        start: zero.id,
+        end: len.id
+    })
+
+    const at_eof = binary({
+        state: iter.state,
+        operator: B.GreaterEqual,
+        left: state.source.pos,
+        right: len.id
+    })
+
+    const void_val = unit(at_eof.state)
+
+    const ch = subscript({
+        state: void_val.state,
+        target: state.source.src,
+        index: state.source.pos
+    })
+
+    const sp = integer({
+        state: ch.state,
+        value: byte_space
+    })
+
+    const tb = integer({
+        state: sp.state,
+        value: byte_tab
+    })
+
+    const cr = integer({
+        state: tb.state,
+        value: byte_cr
+    })
+
+    const lf = integer({
+        state: cr.state,
+        value: byte_lf
+    })
+
+    const eq_sp = binary({
+        state: lf.state,
+        operator: B.Equal,
+        left: ch.id,
+        right: sp.id
+    })
+
+    const eq_tb = binary({
+        state: eq_sp.state,
+        operator: B.Equal,
+        left: ch.id,
+        right: tb.id
+    })
+
+    const eq_cr = binary({
+        state: eq_tb.state,
+        operator: B.Equal,
+        left: ch.id,
+        right: cr.id
+    })
+
+    const eq_lf = binary({
+        state: eq_cr.state,
+        operator: B.Equal,
+        left: ch.id,
+        right: lf.id
+    })
+
+    const ws1 = binary({
+        state: eq_lf.state,
+        operator: B.LogicalOr,
+        left: eq_sp.id,
+        right: eq_tb.id
+    })
+
+    const ws2 = binary({
+        state: ws1.state,
+        operator: B.LogicalOr,
+        left: eq_cr.id,
+        right: eq_lf.id
+    })
+
+    const is_ws = binary({
+        state: ws2.state,
+        operator: B.LogicalOr,
+        left: ws1.id,
+        right: ws2.id
+    })
+
+    const one = integer({
+        state: is_ws.state,
+        value: 1
+    })
+
+    const next_pos = binary({
+        state: one.state,
+        operator: B.Add,
+        left: state.source.pos,
+        right: one.id
+    })
+
+    const outer = open(state.statements)
+    const loop_scope = open(outer.state)
+    const eof_scope = open(loop_scope.state)
+
+    const eof_brk = breakValue({
+        state: eof_scope.state,
+        columns: state.breaks,
+        label,
+        value: void_val.id
+    })
+
+    const after_eof = branch({
+        scope: {
+            ...eof_scope,
+            state: eof_brk.state
+        },
+        condition: at_eof.id
+    })
+
+    const yes_scope = open(after_eof)
+
+    const bumped = assignment({
+        state: yes_scope.state,
+        target: state.source.pos,
+        value: next_pos.id
+    })
+
+    const yes_closed = close(bumped)
+
+    const no_brk = breakValue({
+        state: yes_closed.state,
+        columns: eof_brk.columns,
+        label,
+        value: void_val.id
+    })
+
+    const checked = elseBranch({
+        scope: {
+            ...yes_scope,
+            state: no_brk.state
+        },
+        condition: is_ws.id,
+        yes_first: yes_closed.first,
+        yes_count: yes_closed.count
+    })
+
+    const looped = forLoop({
+        scope: {
+            ...loop_scope,
+            state: checked
+        },
+        columns: state.loops,
+        iterable: iter.id,
+        capture: bytes.fromText(discard_name)
+    })
+
+    const body = close(looped.state)
+
+    const blk = block({
+        table: next_pos.state.expressions,
+        base: next_pos.state.source.expression_base,
+        label,
+        start: body.first,
+        count: body.count
+    })
+
+    const restored = {
+        ...body.state,
+        root_tags: outer.parent_tags,
+        root_offsets: outer.parent_offsets
+    }
+
+    return {
+        ...state,
+        context: {
+            ...next_pos.state,
+            expressions: blk.table,
+            valid: next_pos.state.valid && blk.valid
+        },
+        statements: evaluate({
+            state: restored,
+            value: blk.id,
+            discard: false
+        }),
+        loops: looped.columns,
+        breaks: no_brk.columns
+    }
+}

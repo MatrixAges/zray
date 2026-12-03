@@ -1,0 +1,322 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import call from "../../../../ast/context/call"
+import conditional from "../../../../ast/context/conditional"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import integer from "../../../../ast/context/integer"
+import standardField from "../../../../ast/context/standard_field"
+import subscript from "../../../../ast/context/subscript"
+import text from "../../../../ast/context/text"
+import undefinedValue from "../../../../ast/context/undefined"
+import catching from "../../../../ast/expressions/catch"
+import assignment from "../../../../ast/statements/builder/assignment"
+import binding from "../../../../ast/statements/builder/binding"
+import close from "../../../../ast/statements/builder/close"
+import elseBranch from "../../../../ast/statements/builder/else_branch"
+import open from "../../../../ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsKind as K
+} from "../../../../printer/model/expressions"
+import {
+    byte_minus,
+    byte_zero,
+    err_capture,
+    err_number,
+    err_overflow,
+    fmt_name,
+    len_name,
+    parse_int_name,
+    var_prefix
+} from "./const"
+import integerDecimal from "./integer_decimal"
+import numberScan from "./number_scan"
+import fail from "./util/fail"
+import fresh from "./util/fresh"
+
+import type { State, Result } from "./model"
+
+export type Input = {
+    state: State,
+    type_expr: u32,
+    is_signed: bool
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const scanned = numberScan({
+        state: in.state,
+        allow_string: true
+    })
+
+    const n_res = fresh({
+        state: scanned.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_res.state
+    const label = st0.source.label
+
+    const undef = undefinedValue(st0.context)
+
+    const res_id = identifier({
+        state: undef.state,
+        name: n_res.name
+    })
+
+    const zero = integer({
+        state: res_id.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const two = integer({
+        state: one.state,
+        value: 2
+    })
+
+    const ten = integer({
+        state: two.state,
+        value: 10
+    })
+
+    const b_res = binding({
+        state: st0.statements,
+        name: n_res.name,
+        type_expr: in.type_expr,
+        value: undef.id,
+        mutable: true
+    })
+
+    const err_id = identifier({
+        state: ten.state,
+        name: bytes.fromText(err_capture)
+    })
+
+    const ovf_lit = text({
+        state: err_id.state,
+        kind: K.ErrorValue,
+        value: bytes.fromText(err_overflow)
+    })
+
+    const num_lit = text({
+        state: ovf_lit.state,
+        kind: K.ErrorValue,
+        value: bytes.fromText(err_number)
+    })
+
+    const is_ovf = binary({
+        state: num_lit.state,
+        operator: B.Equal,
+        left: err_id.id,
+        right: ovf_lit.id
+    })
+
+    const mapped_err = conditional({
+        state: is_ovf.state,
+        condition: is_ovf.id,
+        yes: ovf_lit.id,
+        no: num_lit.id
+    })
+
+    const parse_fn = standardField({
+        state: mapped_err.state,
+        path: [
+            fmt_name,
+            parse_int_name
+        ]
+    })
+
+    const parse_raw = call({
+        state: parse_fn.state,
+        callee: parse_fn.id,
+        arguments: [
+            in.type_expr,
+            scanned.slice_id,
+            ten.id
+        ],
+        fallible: false
+    })
+
+    const parse_caught = catching({
+        table: parse_raw.state.expressions,
+        base: parse_raw.state.source.expression_base,
+        value: parse_raw.id,
+        capture: bytes.fromText(err_capture),
+        label,
+        result: mapped_err.id
+    })
+
+    const ctx_p = {
+        ...parse_raw.state,
+        expressions: parse_caught.table,
+        valid: parse_raw.state.valid && parse_caught.valid
+    }
+
+    const slow_sc = open(b_res)
+
+    const slow_done = integerDecimal({
+        state: {
+            ...st0,
+            context: ctx_p,
+            statements: slow_sc.state
+        },
+        sl: scanned.slice_id,
+        type_expr: in.type_expr,
+        is_signed: in.is_signed,
+        result: res_id.id
+    })
+
+    const slow_cl = close(slow_done.statements)
+
+    if (in.is_signed) {
+        const fast_set = assignment({
+            state: slow_cl.state,
+            target: res_id.id,
+            value: parse_caught.id
+        })
+
+        return {
+            state: {
+                ...slow_done,
+                statements: elseBranch({
+                    scope: {
+                        ...slow_sc,
+                        state: fast_set
+                    },
+                    condition: scanned.has_frac,
+                    yes_first: slow_cl.first,
+                    yes_count: slow_cl.count
+                })
+            },
+            value: res_id.id
+        }
+    }
+
+    const mn = integer({
+        state: slow_done.context,
+        value: byte_minus
+    })
+
+    const d0 = integer({
+        state: mn.state,
+        value: byte_zero
+    })
+
+    const sl0 = subscript({
+        state: d0.state,
+        target: scanned.slice_id,
+        index: zero.id
+    })
+
+    const is_neg = binary({
+        state: sl0.state,
+        operator: B.Equal,
+        left: sl0.id,
+        right: mn.id
+    })
+
+    const sl_len = field({
+        state: is_neg.state,
+        target: scanned.slice_id,
+        name: bytes.fromText(len_name)
+    })
+
+    const len_eq2 = binary({
+        state: sl_len.state,
+        operator: B.Equal,
+        left: sl_len.id,
+        right: two.id
+    })
+
+    const sl1 = subscript({
+        state: len_eq2.state,
+        target: scanned.slice_id,
+        index: one.id
+    })
+
+    const is_d0 = binary({
+        state: sl1.state,
+        operator: B.Equal,
+        left: sl1.id,
+        right: d0.id
+    })
+
+    const is_neg_zero = binary({
+        state: is_d0.state,
+        operator: B.LogicalAnd,
+        left: len_eq2.id,
+        right: is_d0.id
+    })
+
+    const neg_sc = open(slow_cl.state)
+    const nz_sc = open(neg_sc.state)
+
+    const set_zero = assignment({
+        state: nz_sc.state,
+        target: res_id.id,
+        value: zero.id
+    })
+
+    const nz_cl = close(set_zero)
+
+    const neg_ovf = fail({
+        state: {
+            ...slow_done,
+            context: is_neg_zero.state,
+            statements: nz_cl.state
+        },
+        error: err_overflow
+    })
+
+    const neg_br = elseBranch({
+        scope: {
+            ...nz_sc,
+            state: neg_ovf.statements
+        },
+        condition: is_neg_zero.id,
+        yes_first: nz_cl.first,
+        yes_count: nz_cl.count
+    })
+
+    const neg_cl = close(neg_br)
+
+    const pos_set = assignment({
+        state: neg_cl.state,
+        target: res_id.id,
+        value: parse_caught.id
+    })
+
+    const fast_br = elseBranch({
+        scope: {
+            ...neg_sc,
+            state: pos_set
+        },
+        condition: is_neg.id,
+        yes_first: neg_cl.first,
+        yes_count: neg_cl.count
+    })
+
+    return {
+        state: {
+            ...neg_ovf,
+            statements: elseBranch({
+                scope: {
+                    ...slow_sc,
+                    state: fast_br
+                },
+                condition: scanned.has_frac,
+                yes_first: slow_cl.first,
+                yes_count: slow_cl.count
+            })
+        },
+        value: res_id.id
+    }
+}

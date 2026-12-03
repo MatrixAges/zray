@@ -1,0 +1,207 @@
+import integers from "std:integer"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import addInput from "../dag/input"
+import { ValueKind } from "./model"
+import scalarInfo from "./scalar_info"
+
+import type { Table as Types } from "core/type_table/model"
+import type { State, ValueResult } from "./model"
+
+export type Input = {
+    state: State,
+    types: Types,
+    type_id: u32,
+    path: string
+}
+
+export type Output = ValueResult
+
+export type Frame = {
+    type_id: u32,
+    path: string,
+    entered: bool,
+    is_obj: bool,
+    first: u64,
+    count: u64,
+    next: u64,
+    elems: u32[]
+}
+
+export default function (in: Input): Output {
+    const { types } = in
+
+    const empty_elems: u32[] = []
+
+    const init_stack: Frame[] = [
+        {
+            type_id: in.type_id,
+            path: in.path,
+            entered: false,
+            is_obj: false,
+            first: 0,
+            count: 0,
+            next: 0,
+            elems: empty_elems
+        }
+    ]
+
+    const init_results: u32[] = []
+
+    const walk = loop({
+        st: in.state,
+        stack: init_stack,
+        results: init_results
+    }, {
+        while: s => s.st.valid && s.stack.length > 0,
+        next: s => {
+            const top_idx = s.stack.length - 1
+            const frame = s.stack[top_idx]
+
+            if (!frame.entered) {
+                const row = integers.widen(frame.type_id)
+                const k = typeKind(types.kinds[row])
+
+                if (k == Kind.Object || k == Kind.Tuple) {
+                    s.stack[top_idx] = {
+                        ...frame,
+                        entered: true,
+                        is_obj: k == Kind.Object,
+                        first: integers.widen(types.first[row]),
+                        count: integers.widen(types.second[row]),
+                        next: 0
+                    }
+                } else {
+                    s.stack = s.stack.pop()[0]
+                    const info = scalarInfo({
+                        types,
+                        type_id: frame.type_id,
+                        allow_enum: false
+                    })
+
+                    if (!info.valid) {
+                        s.st = {
+                            ...s.st,
+                            valid: false,
+                            message: "unsupported hardware port type"
+                        }
+                    } else if (info.is_void) {
+                        const vid = integers.narrow(s.st.values.length)
+
+                        s.st = {
+                            ...s.st,
+                            values: s.st.values.push({
+                                kind: ValueKind.Unit,
+                                node: 0,
+                                first: 0,
+                                count: 0
+                            })[0]
+                        }
+                        s.results = s.results.push(vid)[0]
+                    } else {
+                        const name = `input_${s.st.builder.inputs.length}`
+                        const emitted = addInput({
+                            builder: s.st.builder,
+                            width: info.width,
+                            boolean: info.boolean,
+                            signed: info.signed,
+                            name,
+                            path: frame.path
+                        })
+                        const vid = integers.narrow(s.st.values.length)
+
+                        s.st = {
+                            ...s.st,
+                            builder: emitted.builder,
+                            values: s.st.values.push({
+                                kind: ValueKind.Scalar,
+                                node: emitted.id,
+                                first: 0,
+                                count: 0
+                            })[0]
+                        }
+                        s.results = s.results.push(vid)[0]
+                    }
+                }
+            } else {
+                const has_child = frame.next > 0
+                const child_val = has_child ? s.results[s.results.length - 1] : 0
+
+                if (has_child) {
+                    s.results = s.results.pop()[0]
+                }
+
+                const elems = has_child ? frame.elems.push(child_val)[0] : frame.elems
+
+                if (frame.next < frame.count) {
+                    const slot = frame.first + frame.next
+                    const c_type = match frame.is_obj {
+                        true => types.field_types[slot],
+                        _ => types.children[slot]
+                    }
+                    const c_path = match frame.is_obj {
+                        true => `${frame.path}.${types.field_names[slot]}`,
+                        _ => `${frame.path}[${frame.next}]`
+                    }
+
+                    s.stack[top_idx] = {
+                        ...frame,
+                        next: frame.next + 1,
+                        elems
+                    }
+                    s.stack = s.stack.push({
+                        type_id: c_type,
+                        path: c_path,
+                        entered: false,
+                        is_obj: false,
+                        first: 0,
+                        count: 0,
+                        next: 0,
+                        elems: empty_elems
+                    })[0]
+                } else {
+                    s.stack = s.stack.pop()[0]
+                    const first = integers.narrow(s.st.children.length)
+                    const children = loop({
+                        i: 0,
+                        arr: s.st.children
+                    }, {
+                        while: p => p.i < elems.length,
+                        next: p => {
+                            p.arr = p.arr.push(elems[p.i])[0]
+                            p.i += 1
+                        },
+                        return: p => p.arr
+                    })
+                    const vid = integers.narrow(s.st.values.length)
+
+                    s.st = {
+                        ...s.st,
+                        children,
+                        values: s.st.values.push({
+                            kind: ValueKind.Aggregate,
+                            node: 0,
+                            first,
+                            count: integers.narrow(elems.length)
+                        })[0]
+                    }
+                    s.results = s.results.push(vid)[0]
+                }
+            }
+        },
+        return: s => s
+    })
+
+    if (!walk.st.valid || walk.results.length == 0) {
+        return {
+            state: walk.st,
+            value: 0
+        }
+    }
+
+    return {
+        state: walk.st,
+        value: walk.results[0]
+    }
+}

@@ -1,8 +1,13 @@
 import address from "../../../../ast/context/address"
 import path from "../../../../ast/context/path"
 import invoke from "../../tree/invoke"
-import { arena_name } from "../context/const"
-import { application_name, request_name, execute_name } from "../task/const"
+import { sync_arena_name } from "../context/const"
+import {
+    application_name,
+    context_name,
+    request_name,
+    execute_name
+} from "../task/const"
 
 import type { State, Node as Output } from "../../tree/model"
 
@@ -26,7 +31,10 @@ export default function (in: Input): Output {
 
     const arena = path({
         state: in.state.ast.context,
-        path: [arena_name]
+        path: [
+            context_name,
+            sync_arena_name
+        ]
     })
 
     const pointer = address({

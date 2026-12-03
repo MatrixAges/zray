@@ -1,11 +1,43 @@
 const std = @import("std");
 const zx = @import("zx");
-const Conditions = @import("../../verification/root.zig").Conditions;
 const scratch_buffer_size = 32 * 1024;
 pub const validate = GraphView.validate;
 pub const Circuit = GraphView.FlatCircuit;
 pub const Result = Generated(ir.Module);
 pub const CircuitResult = Generated(Circuit);
+
+pub const EmitOptions = struct {
+    clocked: bool = false,
+    module_name: ?[]const u8 = null,
+    skid_buffer: bool = false,
+    multi_cycle_div: bool = true,
+};
+
+pub fn emitNamed(owner: std.mem.Allocator, module: ir.Module, options: EmitOptions) ![]u8 {
+    var scratch: std.heap.ArenaAllocator = .init(owner);
+
+    defer scratch.deinit();
+
+    const allocator = scratch.allocator();
+    var view: GraphView = undefined;
+
+    try view.init(allocator, module);
+
+    const render = zx.facade.OperationWith(@import("generated_execution_compiler_facade"), "RenderVerilog", "render_verilog", .{ .wrap_out = true });
+
+    const text = render.executeIn(allocator, &.{
+        .circuit = &view.scan(),
+        .clocked = options.clocked,
+        .module_name = options.module_name,
+        .skid_buffer = options.skid_buffer,
+        .multi_cycle_div = options.multi_cycle_div,
+    }) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    return owner.dupe(u8, text orelse return error.InvalidHardwareIr);
+}
 
 fn Generated(comptime Graph: type) type {
     return struct {
@@ -41,20 +73,36 @@ fn generateGraph(comptime Graph: type, allocator: std.mem.Allocator, program: zx
     var buffer: [scratch_buffer_size]u8 = undefined;
     var memory = std.heap.BufferFirstAllocator.init(&buffer, symbolic.allocator());
     const scratch = memory.allocator();
-    var reporter: zx.Reporter = .{};
-    var evaluation_scratch = zx.Arena.init(allocator);
+    const build_op = zx.facade.Operation(@import("generated_execution_compiler_facade"), "BuildHardwareGraph", "build_hardware_graph");
+    const Input = std.meta.Child(build_op.Input);
+    const types = zx.columns.borrow(std.meta.Child(@FieldType(Input, "types")), &program.types);
+    const expressions = zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), &program.expressions);
+    const control = zx.columns.borrow(std.meta.Child(@FieldType(Input, "control")), program.body.control);
+    const root_block: ?u32 = if (program.body.root) |id| @backingInt(id) else null;
 
-    defer evaluation_scratch.deinit();
-
-    var conditions = Conditions{ .allocator = scratch, .scratch = &evaluation_scratch, .program = program, .reporter = &reporter };
-
-    const result = conditions.constructGraph(scratch) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-
-        return .{ .arena = arena, .value = .{ .diagnostic = reporter.diagnostic orelse diagnostic("unsupported hardware symbolic model") } };
+    const outcome = build_op.executeIn(scratch, &.{
+        .types = &types,
+        .expressions = &expressions,
+        .control = &control,
+        .root_block = root_block,
+        .symbol_count = @intCast(program.symbols.count()),
+        .input_type = @backingInt(program.input_type),
+        .output_type = @backingInt(program.output_type),
+        .file_name = program.file_name,
+        .type_only = program.type_only,
+        .has_stores = program.stores.count() != 0,
+    }) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
     };
 
-    const module = try publish(Graph, arena.allocator(), result.graph.?);
+    if (outcome.diagnostic) |issue| {
+        const message = try arena.allocator().dupe(u8, issue.message);
+
+        return .{ .arena = arena, .value = .{ .diagnostic = diagnostic(message) } };
+    }
+
+    const module = try publish(Graph, arena.allocator(), outcome.graph.?);
 
     return .{ .arena = arena, .value = .{ .module = module } };
 }

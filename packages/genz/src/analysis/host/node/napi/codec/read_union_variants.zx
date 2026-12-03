@@ -1,0 +1,57 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import text from "../../../../../ast/context/text"
+import result from "../../../../../ast/statements/builder/result"
+import { ExpressionsKind as K } from "../../../../../printer/model/expressions"
+import { invalid_union_tag } from "./const"
+import variant from "./read_union_variant"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const id = integers.widen(in.source.id)
+    const first = integers.widen(in.source.types.first[id])
+    const count = integers.widen(in.source.types.second[id])
+
+    const updated = loop({
+        state: in,
+        index: 0
+    }, {
+        while: current => current.index < count,
+        next: current => {
+            const position = first + current.index
+
+            current.state = variant({
+                state: current.state,
+                variant_name: current.state.source.types.field_names[position],
+                child: current.state.source.types.field_types[position]
+            })
+            current.index += 1
+        },
+        return: current => current.state
+    })
+
+    const invalid = text({
+        state: updated.tree.ast.context,
+        kind: K.ErrorValue,
+        value: bytes.fromText(invalid_union_tag)
+    })
+
+    const returned = result({
+        state: updated.tree.ast.statements,
+        value: invalid.id
+    })
+
+    return {
+        ...updated,
+        tree: {
+            ...updated.tree,
+            ast: {
+                ...updated.tree.ast,
+                context: invalid.state,
+                statements: returned
+            }
+        }
+    }
+}

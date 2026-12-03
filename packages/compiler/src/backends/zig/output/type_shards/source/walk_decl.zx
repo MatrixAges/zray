@@ -1,0 +1,118 @@
+import integers from "std:integer"
+
+import { DeclarationsKind } from "../../../../../genz/printer/model/declarations"
+
+import type { Ast } from "../../../../../genz/printer/model"
+import type { Work } from "./model"
+
+export type Input = {
+    ast: Ast,
+    decl_row: u32,
+    work: Work
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const { ast, work } = in
+
+    const decls = ast.declarations
+    const index = integers.widen(in.decl_row)
+    const tag = decls.tags[index]
+    const slot = integers.widen(decls.offsets[index])
+
+    if (tag == DeclarationsKind.Constant) {
+        const type_expr = decls.constant_type_expr[slot]
+
+        const with_type = match {
+            type_expr == null => work.exprs,
+            _ => work.exprs.push(type_expr)[0]
+        }
+
+        return {
+            ...work,
+            exprs: with_type.push(decls.constant_value[slot])[0]
+        }
+    }
+
+    if (tag == DeclarationsKind.Variable) {
+        const type_expr = decls.variable_type_expr[slot]
+
+        const with_type = match {
+            type_expr == null => work.exprs,
+            _ => work.exprs.push(type_expr)[0]
+        }
+
+        return {
+            ...work,
+            exprs: with_type.push(decls.variable_value[slot])[0]
+        }
+    }
+
+    if (tag == DeclarationsKind.Function) {
+        const start = integers.widen(decls.function_parameters_start[slot])
+        const end = start + integers.widen(decls.function_parameters_len[slot])
+
+        const with_params = loop({
+            row: start,
+            exprs: work.exprs
+        }, {
+            while: state => state.row < end,
+            next: state => {
+                state.exprs = state.exprs.push(ast.fields.value[state.row])[0]
+                state.row += 1
+            },
+            return: state => state.exprs
+        })
+
+        const body_start = integers.widen(decls.function_body_start[slot])
+        const body_end = body_start + integers.widen(decls.function_body_len[slot])
+
+        const with_body = loop({
+            row: body_start,
+            stmts: work.stmts
+        }, {
+            while: state => state.row < body_end,
+            next: state => {
+                state.stmts = state.stmts.push(integers.narrow(state.row))[0]
+                state.row += 1
+            },
+            return: state => state.stmts
+        })
+
+        const cc = decls.function_calling_convention[slot]
+
+        const with_cc = match {
+            cc == null => with_params,
+            _ => with_params.push(cc)[0]
+        }
+
+        return {
+            ...work,
+            exprs: with_cc.push(decls.function_return_type[slot])[0],
+            stmts: with_body
+        }
+    }
+
+    if (tag == DeclarationsKind.ComptimeScope) {
+        const start = integers.widen(decls.comptime_scope_start[slot])
+        const end = start + integers.widen(decls.comptime_scope_len[slot])
+
+        return {
+            ...work,
+            stmts: loop({
+                row: start,
+                stmts: work.stmts
+            }, {
+                while: state => state.row < end,
+                next: state => {
+                    state.stmts = state.stmts.push(integers.narrow(state.row))[0]
+                    state.row += 1
+                },
+                return: state => state.stmts
+            })
+        }
+    }
+
+    return work
+}

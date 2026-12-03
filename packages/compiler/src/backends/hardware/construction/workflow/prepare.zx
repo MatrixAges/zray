@@ -1,0 +1,103 @@
+import integers from "std:integer"
+
+import buildInput from "../lower/build_input"
+import { unset_binding } from "../lower/model"
+
+import type { BuilderNode } from "../dag/model"
+import type { State, Value } from "../lower/model"
+import type { Port, Program } from "./model"
+
+export type Input = Program
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const empty_nodes: BuilderNode[] = []
+    const empty_ports: Port[] = []
+    const empty_keys: string[] = []
+    const empty_ids: u32[] = []
+    const empty_buckets: u32[] = []
+    const values: Value[] = []
+    const children: u32[] = []
+    const init_env: u32[] = []
+    const target = integers.widen(in.symbol_count)
+
+    const env = loop({
+        count: 0,
+        arr: init_env
+    }, {
+        while: s => s.count < target,
+        next: s => {
+            s.arr = s.arr.push(unset_binding)[0]
+            s.count += 1
+        },
+        return: s => s.arr
+    })
+
+    const base: State = {
+        builder: {
+            nodes: empty_nodes,
+            inputs: empty_ports,
+            keys: empty_keys,
+            ids: empty_ids,
+            buckets: empty_buckets
+        },
+        values,
+        children,
+        env,
+        valid: true,
+        message: ""
+    }
+
+    if (in.type_only) {
+        return {
+            ...base,
+            valid: false,
+            message: "hardware backend requires an executable entry function"
+        }
+    }
+
+    if (in.has_stores) {
+        return {
+            ...base,
+            valid: false,
+            message: "hardware backend does not support runtime stores"
+        }
+    }
+
+    if (in.root_block == null) {
+        return {
+            ...base,
+            valid: false,
+            message: "hardware entry function has no body"
+        }
+    }
+
+    const built = buildInput({
+        state: base,
+        types: in.types,
+        type_id: in.input_type,
+        path: "in"
+    })
+
+    if (!built.state.valid) {
+        return built.state
+    }
+
+    const bound_env = loop({
+        i: 0,
+        arr: init_env
+    }, {
+        while: s => s.i < built.state.env.length,
+        next: s => {
+            s.arr = s.arr.push(s.i == 0 ? built.value : built.state.env[s.i])[0]
+            s.i += 1
+        },
+        return: s => s.arr
+    })
+
+    return {
+        ...built.state,
+        env: bound_env
+    }
+}

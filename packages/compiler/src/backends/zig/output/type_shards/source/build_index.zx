@@ -1,0 +1,14 @@
+import bytes from "std:bytes"
+
+import pathIndex from "../../../path_index"
+
+import type { RawSource as Input, Source as Output } from "./model"
+
+export default function (in: Input): Output {
+    const keys = in.names.map(name => bytes.fromText(name))[0]
+
+    return {
+        ...in,
+        index: pathIndex(keys)
+    }
+}

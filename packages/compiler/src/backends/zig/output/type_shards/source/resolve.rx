@@ -1,0 +1,19 @@
+<Module>
+    <Type from="model" as="Source" />
+
+    <Args in={Source.ResolveInput} out={Source.Source?} />
+
+    <If on={$in.ast != null}>
+        <Call module="extract" in={$in.ast} />
+
+        <Return value={$ctx.extract} />
+    </If>
+
+    <If on={$in.raw != null}>
+        <Call fn="build_index" in={$in.raw} />
+
+        <Return value={$ctx.build_index} />
+    </If>
+
+    <Return value={null} />
+</Module>

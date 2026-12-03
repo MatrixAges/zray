@@ -1,0 +1,37 @@
+import assignment from "../../../../ast/statements/builder/assignment"
+import elseBranch from "../../../../ast/statements/builder/else_branch"
+
+import type { State, Result } from "./model"
+import type { Output as Opened } from "./optional_open"
+
+export type Input = {
+    opened: Opened,
+    state: State,
+    value: u32
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const set_val = assignment({
+        state: in.state.statements,
+        target: in.opened.res_id,
+        value: in.value
+    })
+
+    return {
+        state: {
+            ...in.state,
+            statements: elseBranch({
+                scope: {
+                    ...in.opened.scope,
+                    state: set_val
+                },
+                condition: in.opened.is_null,
+                yes_first: in.opened.yes_first,
+                yes_count: in.opened.yes_count
+            })
+        },
+        value: in.opened.res_id
+    }
+}

@@ -1,0 +1,379 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import boolean from "../../../../ast/context/boolean"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import integer from "../../../../ast/context/integer"
+import primitive from "../../../../ast/context/primitive"
+import subscript from "../../../../ast/context/subscript"
+import undefinedValue from "../../../../ast/context/undefined"
+import unit from "../../../../ast/context/unit"
+import binding from "../../../../ast/statements/builder/binding"
+import branch from "../../../../ast/statements/builder/branch"
+import close from "../../../../ast/statements/builder/close"
+import open from "../../../../ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsPrimitive as P
+} from "../../../../printer/model/expressions"
+import {
+    byte_close_brace,
+    byte_colon,
+    byte_comma,
+    byte_open_brace,
+    byte_quote,
+    err_syntax,
+    len_name,
+    loop_prefix,
+    var_prefix
+} from "./const"
+import expectByte from "./expect_byte"
+import decodeString from "./string"
+import advancePos from "./util/advance_pos"
+import expectEof from "./util/expect_eof"
+import fail from "./util/fail"
+import failStarter from "./util/fail_starter"
+import fieldType from "./util/field_type"
+import fresh from "./util/fresh"
+import range from "./util/range"
+import skipWs from "./util/skip_ws"
+import unwrapPointerType from "./util/unwrap_pointer_type"
+
+import type { Scope } from "../../../../ast/statements/builder/model"
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    type_expr: u32,
+    first: u64,
+    count: u64
+}
+
+export type Output = {
+    state: State,
+    type_expr: u32,
+    value_type: u32,
+    first: u64,
+    count: u64,
+    val_ids: u32[],
+    seen_ids: u32[],
+    field_type_exprs: u32[],
+    key_id: u32,
+    matched_id: u32,
+    emp_sc: Scope,
+    emp_first: u32,
+    emp_count: u32,
+    outer: Scope,
+    lp_sc: Scope,
+    lp_name: u8[],
+    is_cb: u32,
+    is_cm: u32,
+    iter: u32,
+    void_val: u32,
+    true_lit: u32,
+    u8_t: u32
+}
+
+export default function (in: Input): Output {
+    const ws0 = skipWs(in.state)
+    const eof0 = expectEof(ws0)
+
+    const ch0 = subscript({
+        state: eof0.context,
+        target: eof0.source.src,
+        index: eof0.source.pos
+    })
+
+    const ob = integer({
+        state: ch0.state,
+        value: byte_open_brace
+    })
+
+    const cb = integer({
+        state: ob.state,
+        value: byte_close_brace
+    })
+
+    const cm = integer({
+        state: cb.state,
+        value: byte_comma
+    })
+
+    const not_ob = binary({
+        state: cm.state,
+        operator: B.NotEqual,
+        left: ch0.id,
+        right: ob.id
+    })
+
+    const ob_sc = open(eof0.statements)
+
+    const ob_fl = failStarter({
+        ...eof0,
+        context: not_ob.state,
+        statements: ob_sc.state
+    })
+
+    const s_ob = branch({
+        scope: {
+            ...ob_sc,
+            state: ob_fl.statements
+        },
+        condition: not_ob.id
+    })
+
+    const st_open = expectEof(skipWs(advancePos({
+        state: {
+            ...ob_fl,
+            statements: s_ob
+        },
+        delta: 1
+    })))
+
+    const u8_t = primitive({
+        state: st_open.context,
+        value: P.U8
+    })
+
+    const undef = undefinedValue(u8_t.state)
+
+    const false_lit = boolean({
+        state: undef.state,
+        value: false
+    })
+
+    const true_lit = boolean({
+        state: false_lit.state,
+        value: true
+    })
+
+    const len = field({
+        state: true_lit.state,
+        target: st_open.source.src,
+        name: bytes.fromText(len_name)
+    })
+
+    const zero = integer({
+        state: len.state,
+        value: 0
+    })
+
+    const iter = range({
+        state: zero.state,
+        start: zero.id,
+        end: len.id
+    })
+
+    const void_val = unit(iter.state)
+
+    const ch1 = subscript({
+        state: void_val.state,
+        target: st_open.source.src,
+        index: st_open.source.pos
+    })
+
+    const is_cb = binary({
+        state: ch1.state,
+        operator: B.Equal,
+        left: ch1.id,
+        right: cb.id
+    })
+
+    const is_cm = binary({
+        state: is_cb.state,
+        operator: B.Equal,
+        left: ch1.id,
+        right: cm.id
+    })
+
+    const val_t = unwrapPointerType({
+        state: is_cm.state,
+        target: in.type_expr
+    })
+
+    const empty_ids: u32[] = []
+
+    const decls = loop({
+        state: {
+            ...st_open,
+            context: val_t.state
+        },
+        idx: 0,
+        val_ids: empty_ids,
+        seen_ids: empty_ids,
+        field_type_exprs: empty_ids
+    }, {
+        while: cur => cur.idx < in.count,
+        next: cur => {
+            const fname =
+                bytes.fromText(
+                    cur.state.source.types.field_names[in.first + cur.idx]
+                )
+            const nv = fresh({
+                state: cur.state,
+                prefix: var_prefix
+            })
+            const ns = fresh({
+                state: nv.state,
+                prefix: var_prefix
+            })
+            const ft = fieldType({
+                state: ns.state.context,
+                target: val_t.id,
+                name: fname
+            })
+            const vid = identifier({
+                state: ft.state,
+                name: nv.name
+            })
+            const sid = identifier({
+                state: vid.state,
+                name: ns.name
+            })
+            const bv = binding({
+                state: ns.state.statements,
+                name: nv.name,
+                type_expr: ft.id,
+                value: undef.id,
+                mutable: true
+            })
+            const bs = binding({
+                state: bv,
+                name: ns.name,
+                value: false_lit.id,
+                mutable: true
+            })
+
+            cur.state = {
+                ...ns.state,
+                context: sid.state,
+                statements: bs
+            }
+            cur.val_ids = cur.val_ids.push(vid.id)[0]
+            cur.seen_ids = cur.seen_ids.push(sid.id)[0]
+            cur.field_type_exprs = cur.field_type_exprs.push(ft.id)[0]
+            cur.idx += 1
+        },
+        return: cur => cur
+    })
+
+    const n_lp = fresh({
+        state: decls.state,
+        prefix: loop_prefix
+    })
+
+    const n_mat = fresh({
+        state: n_lp.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_mat.state
+
+    const mat_id = identifier({
+        state: st0.context,
+        name: n_mat.name
+    })
+
+    const emp_sc = open(st0.statements)
+
+    const emp_adv = advancePos({
+        state: {
+            ...st0,
+            context: mat_id.state,
+            statements: emp_sc.state
+        },
+        delta: 1
+    })
+
+    const emp_cl = close(emp_adv.statements)
+    const outer = open(emp_cl.state)
+    const lp_sc = open(outer.state)
+
+    const kw = expectEof(skipWs({
+        ...emp_adv,
+        statements: lp_sc.state
+    }))
+
+    const kch = subscript({
+        state: kw.context,
+        target: kw.source.src,
+        index: kw.source.pos
+    })
+
+    const kqt = integer({
+        state: kch.state,
+        value: byte_quote
+    })
+
+    const not_kqt = binary({
+        state: kqt.state,
+        operator: B.NotEqual,
+        left: kch.id,
+        right: kqt.id
+    })
+
+    const k_sc = open(kw.statements)
+
+    const k_fl = fail({
+        state: {
+            ...kw,
+            context: not_kqt.state,
+            statements: k_sc.state
+        },
+        error: err_syntax
+    })
+
+    const k_chk = branch({
+        scope: {
+            ...k_sc,
+            state: k_fl.statements
+        },
+        condition: not_kqt.id
+    })
+
+    const key_res = decodeString({
+        ...k_fl,
+        statements: k_chk
+    })
+
+    const after_colon = expectByte({
+        state: key_res.state,
+        byte: byte_colon
+    })
+
+    const b_mat = binding({
+        state: after_colon.statements,
+        name: n_mat.name,
+        value: false_lit.id,
+        mutable: in.count > 0
+    })
+
+    return {
+        state: {
+            ...after_colon,
+            statements: b_mat
+        },
+        type_expr: in.type_expr,
+        value_type: val_t.id,
+        first: in.first,
+        count: in.count,
+        val_ids: decls.val_ids,
+        seen_ids: decls.seen_ids,
+        field_type_exprs: decls.field_type_exprs,
+        key_id: key_res.value,
+        matched_id: mat_id.id,
+        emp_sc,
+        emp_first: emp_cl.first,
+        emp_count: emp_cl.count,
+        outer,
+        lp_sc,
+        lp_name: n_lp.name,
+        is_cb: is_cb.id,
+        is_cm: is_cm.id,
+        iter: iter.id,
+        void_val: void_val.id,
+        true_lit: true_lit.id,
+        u8_t: u8_t.id
+    }
+}

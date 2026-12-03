@@ -1,0 +1,180 @@
+import binary from "../../../../ast/context/binary"
+import call from "../../../../ast/context/call"
+import identifier from "../../../../ast/context/identifier"
+import integer from "../../../../ast/context/integer"
+import standardField from "../../../../ast/context/standard_field"
+import subscript from "../../../../ast/context/subscript"
+import undefinedValue from "../../../../ast/context/undefined"
+import assignment from "../../../../ast/statements/builder/assignment"
+import binding from "../../../../ast/statements/builder/binding"
+import close from "../../../../ast/statements/builder/close"
+import elseBranch from "../../../../ast/statements/builder/else_branch"
+import open from "../../../../ast/statements/builder/open"
+import { ExpressionsBinaryOperator as B } from "../../../../printer/model/expressions"
+import {
+    byte_quote,
+    meta_name,
+    string_to_enum_name,
+    var_prefix
+} from "./const"
+import assignFromNumeric from "./enumeration_numeric"
+import numberScan from "./number_scan"
+import decodeString from "./string"
+import expectEof from "./util/expect_eof"
+import fresh from "./util/fresh"
+import skipWs from "./util/skip_ws"
+
+import type { State, Result } from "./model"
+
+export type Input = {
+    state: State,
+    type_expr: u32
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const ws = skipWs(in.state)
+    const eof_ok = expectEof(ws)
+
+    const n_res = fresh({
+        state: eof_ok,
+        prefix: var_prefix
+    })
+
+    const n_named = fresh({
+        state: n_res.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_named.state
+
+    const undef = undefinedValue(st0.context)
+
+    const res_id = identifier({
+        state: undef.state,
+        name: n_res.name
+    })
+
+    const named_id = identifier({
+        state: res_id.state,
+        name: n_named.name
+    })
+
+    const ch0 = subscript({
+        state: named_id.state,
+        target: st0.source.src,
+        index: st0.source.pos
+    })
+
+    const qt = integer({
+        state: ch0.state,
+        value: byte_quote
+    })
+
+    const is_qt = binary({
+        state: qt.state,
+        operator: B.Equal,
+        left: ch0.id,
+        right: qt.id
+    })
+
+    const b_res = binding({
+        state: st0.statements,
+        name: n_res.name,
+        type_expr: in.type_expr,
+        value: undef.id,
+        mutable: true
+    })
+
+    const str_sc = open(b_res)
+
+    const str_res = decodeString({
+        ...st0,
+        context: is_qt.state,
+        statements: str_sc.state
+    })
+
+    const s2e_fn = standardField({
+        state: str_res.state.context,
+        path: [
+            meta_name,
+            string_to_enum_name
+        ]
+    })
+
+    const s2e_call = call({
+        state: s2e_fn.state,
+        callee: s2e_fn.id,
+        arguments: [
+            in.type_expr,
+            str_res.value
+        ],
+        fallible: false
+    })
+
+    const hit_sc = open(str_res.state.statements)
+
+    const set_hit = assignment({
+        state: hit_sc.state,
+        target: res_id.id,
+        value: named_id.id
+    })
+
+    const hit_cl = close(set_hit)
+
+    const num_str = assignFromNumeric({
+        state: {
+            ...str_res.state,
+            context: s2e_call.state,
+            statements: hit_cl.state
+        },
+        type_expr: in.type_expr,
+        slice_id: str_res.value,
+        result: res_id.id
+    })
+
+    const str_done = elseBranch({
+        scope: {
+            ...hit_sc,
+            state: num_str.statements
+        },
+        condition: s2e_call.id,
+        capture: n_named.name,
+        yes_first: hit_cl.first,
+        yes_count: hit_cl.count
+    })
+
+    const str_cl = close(str_done)
+
+    const num_scan = numberScan({
+        state: {
+            ...num_str,
+            statements: str_cl.state
+        },
+        allow_string: false
+    })
+
+    const num_done = assignFromNumeric({
+        state: num_scan.state,
+        type_expr: in.type_expr,
+        slice_id: num_scan.slice_id,
+        result: res_id.id
+    })
+
+    return {
+        state: {
+            ...num_done,
+            statements: elseBranch({
+                scope: {
+                    ...str_sc,
+                    state: num_done.statements
+                },
+                condition: is_qt.id,
+                yes_first: str_cl.first,
+                yes_count: str_cl.count
+            })
+        },
+        value: res_id.id
+    }
+}

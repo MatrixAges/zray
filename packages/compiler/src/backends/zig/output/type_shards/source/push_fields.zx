@@ -1,0 +1,35 @@
+import integers from "std:integer"
+
+import type { Ast } from "../../../../../genz/printer/model"
+
+export type Input = {
+    ast: Ast,
+    start: u32,
+    len: u32,
+    exprs: u32[]
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const first = integers.widen(in.start)
+    const end = first + integers.widen(in.len)
+
+    return loop({
+        row: first,
+        exprs: in.exprs
+    }, {
+        while: state => state.row < end,
+        next: state => {
+            state.exprs = state.exprs.push(in.ast.fields.value[state.row])[0]
+            const def = in.ast.fields.default_value[state.row]
+
+            if (def != null) {
+                state.exprs = state.exprs.push(def)[0]
+            }
+
+            state.row += 1
+        },
+        return: state => state.exprs
+    })
+}

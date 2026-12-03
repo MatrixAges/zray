@@ -1,0 +1,52 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../../ast/context/binary"
+import field from "../../../../../ast/context/field"
+import branch from "../../../../../ast/statements/builder/branch"
+import open from "../../../../../ast/statements/builder/open"
+import { ExpressionsBinaryOperator as B } from "../../../../../printer/model/expressions"
+import { err_eof, len_name } from "../const"
+import fail from "./fail"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const len = field({
+        state: in.context,
+        target: in.source.src,
+        name: bytes.fromText(len_name)
+    })
+
+    const at_eof = binary({
+        state: len.state,
+        operator: B.GreaterEqual,
+        left: in.source.pos,
+        right: len.id
+    })
+
+    const scope = open(in.statements)
+
+    const failed = fail({
+        state: {
+            ...in,
+            context: at_eof.state,
+            statements: scope.state
+        },
+        error: err_eof
+    })
+
+    return {
+        ...failed,
+        statements: branch({
+            scope: {
+                ...scope,
+                state: failed.statements
+            },
+            condition: at_eof.id
+        })
+    }
+}

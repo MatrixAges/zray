@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const Printing = @import("../render.zig");
 
-pub const Output = struct { types: zx.ir.TypeTable, id: zx.ir.TypeId };
+pub const Output = struct { types: zx.ir.TypeTable, input: zx.ir.TypeId, id: zx.ir.TypeId };
 
 pub fn gateway(allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
     const entry = zx.facade.OperationWith(@import("generated_genz_emit_facade"), "GatewayHost", "gateway_host", .{ .wrap_out = true });
@@ -26,6 +26,7 @@ fn renderProgram(allocator: std.mem.Allocator, comptime entry: type, stateful: b
     const input: Input = .{
         .stateful = stateful,
         .types = &types,
+        .input_type = @backingInt(output.input),
         .output_type = @backingInt(output.id),
     };
 

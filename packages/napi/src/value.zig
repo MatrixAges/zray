@@ -14,7 +14,20 @@ pub fn kind(env: api.Env, value: api.Value) !api.Kind {
     return result;
 }
 
+pub fn shortString(env: api.Env, value: api.Value, buffer: *[256]u8) !?[]const u8 {
+    var size: usize = 0;
+
+    try check(api.napi_get_value_string_utf8(env, value, buffer, buffer.len, &size));
+    if (size + 4 < buffer.len) return buffer[0..size];
+
+    return null;
+}
+
 pub fn string(allocator: std.mem.Allocator, env: api.Env, value: api.Value) ![:0]const u8 {
+    var stack: [256]u8 = undefined;
+
+    if (try shortString(env, value, &stack)) |slice| return allocator.dupeZ(u8, slice);
+
     var size: usize = 0;
 
     try check(api.napi_get_value_string_utf8(env, value, null, 0, &size));

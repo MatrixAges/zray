@@ -1,0 +1,58 @@
+import integers from "std:integer"
+import { Kind } from "hardware_graph_host"
+
+import type { Builder, EmitResult } from "./model"
+
+export type Input = {
+    builder: Builder,
+    width: u16,
+    boolean: bool,
+    signed: bool,
+    name: string,
+    path: string
+}
+
+export type Output = EmitResult
+
+export default function (in: Input): Output {
+    const { builder, width, boolean, signed, name, path } = in
+
+    const input_idx = builder.inputs.length
+    const id = integers.narrow(builder.nodes.length)
+
+    const nodes = builder.nodes.push({
+        node: {
+            kind: Kind.Input,
+            width,
+            boolean,
+            first: input_idx,
+            second: 0,
+            third: 0,
+            operator: 0,
+            extra: 0,
+            signed: false
+        },
+        origin: null,
+        wide: null
+    })[0]
+
+    const inputs = builder.inputs.push({
+        name,
+        path,
+        node: id,
+        sort: {
+            width,
+            boolean
+        },
+        signed
+    })[0]
+
+    return {
+        builder: {
+            ...builder,
+            nodes,
+            inputs
+        },
+        id
+    }
+}

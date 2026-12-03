@@ -1,0 +1,101 @@
+import integers from "std:integer"
+
+import hashKey from "./hash"
+import { empty_slot } from "./model"
+
+import type { Builder } from "./model"
+
+export type Input = {
+    builder: Builder,
+    key: string,
+    id: u32
+}
+
+export type Output = Builder
+
+export default function (in: Input): Output {
+    const { builder, key, id } = in
+
+    const entry_idx = integers.narrow(builder.keys.length)
+    const keys = builder.keys.push(key)[0]
+    const ids = builder.ids.push(id)[0]
+
+    const need_grow =
+        builder.buckets.length == 0 || keys.length * 2 >= builder.buckets.length
+
+    if (!need_grow) {
+        const mask = builder.buckets.length - 1
+        const start = integers.andBits(hashKey(key), mask)
+
+        const buckets = loop({
+            pos: start,
+            arr: builder.buckets,
+            placed: false
+        }, {
+            while: s => !s.placed,
+            next: s => {
+                if (s.arr[s.pos] == empty_slot) {
+                    s.arr[s.pos] = entry_idx
+                    s.placed = true
+                } else {
+                    s.pos = integers.andBits(s.pos + 1, mask)
+                }
+            },
+            return: s => s.arr
+        })
+
+        return {
+            ...builder,
+            keys,
+            ids,
+            buckets
+        }
+    }
+
+    const cap = builder.buckets.length == 0 ? 64 : builder.buckets.length * 2
+    const empty_arr: u32[] = []
+
+    const fresh = loop({
+        count: 0,
+        arr: empty_arr
+    }, {
+        while: s => s.count < cap,
+        next: s => {
+            s.arr = s.arr.push(empty_slot)[0]
+            s.count += 1
+        },
+        return: s => s.arr
+    })
+
+    const mask = cap - 1
+
+    const buckets = loop({
+        idx: 0,
+        arr: fresh
+    }, {
+        while: s => s.idx < keys.length,
+        next: s => {
+            const start = integers.andBits(hashKey(keys[s.idx]), mask)
+            const target = loop({
+                pos: start
+            }, {
+                while: p => s.arr[p.pos] != empty_slot,
+                next: p => {
+                    p.pos = integers.andBits(p.pos + 1, mask)
+                },
+                return: p => p.pos
+            })
+
+            s.arr[target] = integers.narrow(s.idx)
+            s.idx += 1
+        },
+        return: s => s.arr
+    })
+
+    return {
+        ...builder,
+        keys,
+        ids,
+        buckets
+    }
+}

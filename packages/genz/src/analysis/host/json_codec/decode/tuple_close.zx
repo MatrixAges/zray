@@ -1,0 +1,37 @@
+import tuple from "../../../../ast/context/tuple"
+import { byte_close_bracket } from "./const"
+import expectByte from "./expect_byte"
+import wrapPointerValue from "./util/wrap_pointer_value"
+
+import type { State, Result } from "./model"
+
+export type Input = {
+    state: State,
+    type_expr: u32,
+    value_type: u32,
+    values: u32[]
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const closed = expectByte({
+        state: in.state,
+        byte: byte_close_bracket
+    })
+
+    const tup = tuple({
+        state: closed.context,
+        values: in.values
+    })
+
+    return wrapPointerValue({
+        state: {
+            ...closed,
+            context: tup.state
+        },
+        target_type: in.type_expr,
+        value_type: in.value_type,
+        value: tup.id
+    })
+}

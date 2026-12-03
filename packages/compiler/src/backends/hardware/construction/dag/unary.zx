@@ -1,0 +1,234 @@
+import integers from "std:integer"
+import { Kind } from "hardware_graph_host"
+
+import addOp from "../wide/add"
+import extendWide from "../wide/extend"
+import { ArithOp } from "../wide/model"
+import traits from "../wide/traits"
+import constant from "./constant"
+import insert from "./insert"
+import lookup from "./lookup"
+import { UnaryKind } from "./model"
+
+import type { NodeOrigin } from "../workflow/model"
+import type { Builder, EmitResult } from "./model"
+
+export type Input = {
+    builder: Builder,
+    kind: UnaryKind,
+    operand: u32,
+    signed: bool,
+    extra: u16,
+    origin?: NodeOrigin
+}
+
+export type Output = EmitResult
+
+export default function (in: Input): Output {
+    const { builder, kind, operand, signed, extra, origin } = in
+
+    const entry = builder.nodes[integers.widen(operand)]
+
+    if (kind == UnaryKind.Extend) {
+        if (extra == 0) {
+            return {
+                builder,
+                id: operand
+            }
+        }
+
+        const width = entry.node.width + extra
+
+        if (entry.wide != null) {
+            return constant({
+                builder,
+                width,
+                boolean: false,
+                value: extendWide({
+                    value: entry.wide,
+                    extra,
+                    signed
+                })
+            })
+        }
+
+        const s_flag = signed ? 1 : 0
+        const key = `e:${operand}:${s_flag}:${extra}`
+
+        const existing = lookup({
+            builder,
+            key
+        })
+
+        if (existing != null) {
+            return {
+                builder,
+                id: existing
+            }
+        }
+
+        const id = integers.narrow(builder.nodes.length)
+
+        const nodes = builder.nodes.push({
+            node: {
+                kind: Kind.Extend,
+                width,
+                boolean: false,
+                first: integers.widen(operand),
+                second: 0,
+                third: 0,
+                operator: 0,
+                extra,
+                signed
+            },
+            origin,
+            wide: null
+        })[0]
+
+        return {
+            builder: insert({
+                builder: {
+                    ...builder,
+                    nodes
+                },
+                key,
+                id
+            }),
+            id
+        }
+    }
+
+    if (kind == UnaryKind.Invert) {
+        if (entry.wide != null) {
+            return constant({
+                builder,
+                width: 1,
+                boolean: true,
+                value: {
+                    width: 1,
+                    l0: traits(entry.wide).is_zero ? 1 : 0,
+                    l1: 0,
+                    l2: 0,
+                    l3: 0
+                }
+            })
+        }
+
+        if (entry.node.kind == Kind.Invert) {
+            return {
+                builder,
+                id: integers.narrow(entry.node.first)
+            }
+        }
+
+        const key = `i:${operand}`
+
+        const existing = lookup({
+            builder,
+            key
+        })
+
+        if (existing != null) {
+            return {
+                builder,
+                id: existing
+            }
+        }
+
+        const id = integers.narrow(builder.nodes.length)
+
+        const nodes = builder.nodes.push({
+            node: {
+                kind: Kind.Invert,
+                width: 1,
+                boolean: true,
+                first: integers.widen(operand),
+                second: 0,
+                third: 0,
+                operator: 0,
+                extra: 0,
+                signed: false
+            },
+            origin,
+            wide: null
+        })[0]
+
+        return {
+            builder: insert({
+                builder: {
+                    ...builder,
+                    nodes
+                },
+                key,
+                id
+            }),
+            id
+        }
+    }
+
+    const width = entry.node.width
+
+    if (entry.wide != null) {
+        return constant({
+            builder,
+            width,
+            boolean: false,
+            value: addOp({
+                op: ArithOp.Neg,
+                left: entry.wide,
+                right: entry.wide
+            })
+        })
+    }
+
+    if (entry.node.kind == Kind.Negate) {
+        return {
+            builder,
+            id: integers.narrow(entry.node.first)
+        }
+    }
+
+    const key = `n:${operand}`
+
+    const existing = lookup({
+        builder,
+        key
+    })
+
+    if (existing != null) {
+        return {
+            builder,
+            id: existing
+        }
+    }
+
+    const id = integers.narrow(builder.nodes.length)
+
+    const nodes = builder.nodes.push({
+        node: {
+            kind: Kind.Negate,
+            width,
+            boolean: false,
+            first: integers.widen(operand),
+            second: 0,
+            third: 0,
+            operator: 0,
+            extra: 0,
+            signed: false
+        },
+        origin,
+        wide: null
+    })[0]
+
+    return {
+        builder: insert({
+            builder: {
+                ...builder,
+                nodes
+            },
+            key,
+            id
+        }),
+        id
+    }
+}

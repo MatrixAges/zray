@@ -1,0 +1,85 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import integers from "std:integer"
+
+import { DeclarationsKind } from "../../../../../genz/printer/model/declarations"
+import { sort_equal, sort_greater, sort_less } from "../../../partition/layout/const"
+import pathIndex from "../../../path_index"
+
+import type { AstSource as Input, Collected as Output } from "./model"
+
+export type Entry = {
+    row: u32,
+    name: u8[],
+    exported: bool
+}
+
+export default function (in: Input): Output {
+    const decls = in.ast.declarations
+    const empty: Entry[] = []
+
+    const entries = loop({
+        range: 0,
+        offset: 0,
+        items: empty
+    }, {
+        while: state => state.range < in.range_starts.length,
+        next: state => {
+            const len = integers.widen(in.range_lens[state.range])
+
+            if (state.offset >= len) {
+                state.range += 1
+                state.offset = 0
+            } else {
+                const row = integers.narrow(
+                    integers.widen(
+                        in.range_starts[state.range]
+                    ) + state.offset
+                )
+                const index = integers.widen(row)
+                const tag = decls.tags[index]
+                const slot = integers.widen(decls.offsets[index])
+
+                if (tag == DeclarationsKind.Constant) {
+                    state.items = state.items.push({
+                        row,
+                        name: decls.constant_name[slot],
+                        exported: decls.constant_exported[slot]
+                    })[0]
+                } else if (tag == DeclarationsKind.Variable) {
+                    state.items = state.items.push({
+                        row,
+                        name: decls.variable_name[slot],
+                        exported: decls.variable_exported[slot]
+                    })[0]
+                } else if (tag == DeclarationsKind.Function) {
+                    state.items = state.items.push({
+                        row,
+                        name: decls.function_name[slot],
+                        exported: decls.function_exported[slot]
+                    })[0]
+                }
+
+                state.offset += 1
+            }
+        },
+        return: state => state.items
+    })
+
+    const ordered = entries.sort(
+        (left, right) => match {
+            bytes.equals(left.name, right.name) => sort_equal,
+            bytes.lessThan(left.name, right.name) => sort_less,
+            _ => sort_greater
+        }
+    )[0]
+
+    const keys = ordered.map(item => item.name)[0]
+
+    return {
+        rows: ordered.map(item => item.row)[0],
+        names: keys.map(name => encoding.decodeUtf8(name))[0],
+        exported: ordered.map(item => item.exported)[0],
+        index: pathIndex(keys)
+    }
+}

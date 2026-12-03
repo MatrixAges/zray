@@ -1,0 +1,53 @@
+import type { Builder } from "../dag/model"
+
+export const unset_binding: u32 = 4294967295
+
+export const none_id: u32 = 4294967295
+
+export enum ValueKind {
+    Unit,
+    Scalar,
+    Aggregate
+}
+
+export type Value = {
+    kind: ValueKind,
+    node: u32,
+    first: u32,
+    count: u32
+}
+
+export type ScalarInfo = {
+    width: u16,
+    boolean: bool,
+    signed: bool,
+    valid: bool,
+    is_void: bool
+}
+
+export type State = {
+    builder: Builder,
+    values: Value[],
+    children: u32[],
+    env: u32[],
+    valid: bool,
+    message: string
+}
+
+export type ValueResult = {
+    state: State,
+    value: u32
+}
+
+export type ExprResult = {
+    state: State,
+    value: u32,
+    safe: u32
+}
+
+export type BlockResult = {
+    state: State,
+    returned: bool,
+    value: u32,
+    safe: u32
+}

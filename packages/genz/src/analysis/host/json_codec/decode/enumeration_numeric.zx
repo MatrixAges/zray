@@ -1,0 +1,133 @@
+import call from "../../../../ast/context/call"
+import identifier from "../../../../ast/context/identifier"
+import integer from "../../../../ast/context/integer"
+import standardField from "../../../../ast/context/standard_field"
+import assignment from "../../../../ast/statements/builder/assignment"
+import close from "../../../../ast/statements/builder/close"
+import elseBranch from "../../../../ast/statements/builder/else_branch"
+import open from "../../../../ast/statements/builder/open"
+import {
+    enums_name,
+    err_enum,
+    fmt_name,
+    from_int_name,
+    parse_int_name,
+    var_prefix
+} from "./const"
+import catchBreak from "./util/catch_break"
+import fail from "./util/fail"
+import fresh from "./util/fresh"
+import tagType from "./util/tag_type"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    type_expr: u32,
+    slice_id: u32,
+    result: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const n_ev = fresh({
+        state: in.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_ev.state
+    const label = st0.source.label
+
+    const tag_t = tagType({
+        state: st0.context,
+        target: in.type_expr
+    })
+
+    const ten = integer({
+        state: tag_t.state,
+        value: 10
+    })
+
+    const parse_fn = standardField({
+        state: ten.state,
+        path: [
+            fmt_name,
+            parse_int_name
+        ]
+    })
+
+    const parse_raw = call({
+        state: parse_fn.state,
+        callee: parse_fn.id,
+        arguments: [
+            tag_t.id,
+            in.slice_id,
+            ten.id
+        ],
+        fallible: false
+    })
+
+    const parsed_tag = catchBreak({
+        state: parse_raw.state,
+        value: parse_raw.id,
+        label,
+        error: err_enum
+    })
+
+    const from_fn = standardField({
+        state: parsed_tag.state,
+        path: [
+            enums_name,
+            from_int_name
+        ]
+    })
+
+    const from_raw = call({
+        state: from_fn.state,
+        callee: from_fn.id,
+        arguments: [
+            in.type_expr,
+            parsed_tag.id
+        ],
+        fallible: false
+    })
+
+    const ev_id = identifier({
+        state: from_raw.state,
+        name: n_ev.name
+    })
+
+    const yes_sc = open(st0.statements)
+
+    const set_r = assignment({
+        state: yes_sc.state,
+        target: in.result,
+        value: ev_id.id
+    })
+
+    const yes_cl = close(set_r)
+
+    const no_fl = fail({
+        state: {
+            ...st0,
+            context: ev_id.state,
+            statements: yes_cl.state
+        },
+        error: err_enum
+    })
+
+    return {
+        ...no_fl,
+        statements: elseBranch({
+            scope: {
+                ...yes_sc,
+                state: no_fl.statements
+            },
+            condition: from_raw.id,
+            capture: n_ev.name,
+            yes_first: yes_cl.first,
+            yes_count: yes_cl.count
+        })
+    }
+}

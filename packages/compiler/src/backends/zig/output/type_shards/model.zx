@@ -1,22 +1,21 @@
 import type { Index } from "core/bytes/index/model"
 import type { File } from "../assembly/model"
 import type { Output as Buckets } from "./buckets"
-import type { Source } from "./source/model"
+import type { AstSource, RawSource } from "./source/model"
 
 export type PrepareInput = {
-    head: File[]
+    types?: RawSource,
+    ast?: AstSource
 }
 
 export type Catalog = {
-    types: Source.Omit("index"),
+    types: RawSource,
     index: Index,
     buckets: Buckets,
     shards: File[]
 }
 
-export type Prepared = Catalog.Omit("shards") & {
-    signatures?: string
-}
+export type Prepared = Catalog.Omit("shards")
 
 export type BatchInput = Catalog.Pick("types", "buckets") & {
     start: u64,
@@ -35,12 +34,15 @@ export type FinishInput = Catalog & {
     head: File[],
     functions: File[],
     partitions: u32,
-    signatures?: string
+    signatures?: RawSource,
+    signatures_ast?: AstSource
 }
 
 export type FinishOutput = File[]
 
 export type Input = {
+    types: RawSource,
+    signatures?: RawSource,
     head: File[],
     functions: File[],
     partitions: u32

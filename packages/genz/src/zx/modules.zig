@@ -22,17 +22,64 @@ pub const Error = std.mem.Allocator.Error || error{ InvalidNames, InvalidFunctio
 pub const PublicMember = struct { name: []const u8, function: ir.FunctionId };
 pub const TypeScratch = @import("types.zig").TypeScratch;
 
+pub const AstBundle = struct {
+    const view = @import("../node/view.zig");
+    nodes: @import("../node/storage.zig"),
+    range_starts: []const u32,
+    range_lens: []const u32,
+    text: []const u8,
+    pub fn Borrowed(comptime Target: type) type {
+        return struct {
+            expressions: std.meta.Child(@FieldType(Target, "expressions")),
+            statements: std.meta.Child(@FieldType(Target, "statements")),
+            declarations: std.meta.Child(@FieldType(Target, "declarations")),
+            fields: std.meta.Child(@FieldType(Target, "fields")),
+            arms: std.meta.Child(@FieldType(Target, "arms")),
+            pub fn bind(self: *const @This()) Target {
+                return .{ .expressions = &self.expressions, .statements = &self.statements, .declarations = &self.declarations, .fields = &self.fields, .arms = &self.arms };
+            }
+        };
+    }
+
+    pub fn borrow(self: *const AstBundle, comptime Target: type) Borrowed(Target) {
+        const B = Borrowed(Target);
+
+        return .{
+            .expressions = view.rows(@FieldType(B, "expressions"), &self.nodes.expressions),
+            .statements = view.rows(@FieldType(B, "statements"), &self.nodes.statements),
+            .declarations = view.rows(@FieldType(B, "declarations"), &self.nodes.declaration_rows),
+            .fields = view.members(@FieldType(B, "fields"), &self.nodes.field_columns),
+            .arms = view.members(@FieldType(B, "arms"), &self.nodes.arm_columns),
+        };
+    }
+};
+
 /// Function types for separately compiled files, with no dependency on their bodies.
 pub fn functionSignatures(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, units: []const FunctionUnit) Error![]u8 {
     var arena = std.heap.ArenaAllocator.init(backing);
 
     defer arena.deinit();
 
-    const temporary = arena.allocator();
-    var lower = try initialize(temporary, backing, program, names, facts, null, false);
+    var lower = try initialize(arena.allocator(), backing, program, names, facts, null, false);
     const declarations = try @import("modules/signature.zig").lowerUnits(&lower, names.functions, units);
 
     return @import("../render.zig").renderStored(allocator, lower.builder.nodes, declarations);
+}
+
+pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, units: []const FunctionUnit) Error!AstBundle {
+    var lower = try initialize(allocator, backing, program, names, facts, null, false);
+    const decls = try @import("modules/signature.zig").lowerUnits(&lower, names.functions, units);
+    const text = try @import("../render.zig").renderStored(allocator, lower.builder.nodes, decls);
+
+    return .{ .nodes = lower.builder.nodes.*, .range_starts = try allocator.dupe(u32, &.{decls.start}), .range_lens = try allocator.dupe(u32, &.{decls.len}), .text = text };
+}
+
+pub fn typeDeclarations(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis) Error!AstBundle {
+    var lower = try initialize(allocator, backing, program, names, facts, null, false);
+
+    lower.shared_types = false;
+
+    return TypeBundle.extract(allocator, &lower);
 }
 
 pub fn publicEntry(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, members: []const PublicMember) Error![]u8 {
@@ -214,6 +261,17 @@ pub const TypeBundle = struct {
             .{ .start = @intCast(first), .len = @intCast(end - first) },
             roots,
         });
+    }
+    pub fn extract(allocator: std.mem.Allocator, self: *Lower) Lower.Error!AstBundle {
+        const first: u32 = @intCast(self.builder.nodes.declaration_rows.tags.items.len);
+
+        try @import("types.zig").lower(self, null, true);
+
+        const len: u32 = @intCast(self.builder.nodes.declaration_rows.tags.items.len - first);
+        const roots = try appendNamespaces(self);
+        const text = try printer.renderStoredScoped(allocator, self.workspace, self.builder.nodes, &.{ .{ .start = first, .len = len }, roots });
+
+        return .{ .nodes = self.builder.nodes.*, .range_starts = try allocator.dupe(u32, &.{ first, roots.start }), .range_lens = try allocator.dupe(u32, &.{ len, roots.len }), .text = text };
     }
     fn appendNamespaces(self: *Lower) Lower.Error!Range {
         const ast = @import("construction/publication.zig");

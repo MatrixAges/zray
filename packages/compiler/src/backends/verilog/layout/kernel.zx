@@ -8,10 +8,16 @@ import type { Interface as Input } from "./model"
 export type Output = string
 
 export default function (in: Input): Output {
-    const { inputs, outputs } = in
+    const { inputs, outputs, kernel_name } = in
 
     return strings.join("", [
-        templateFile("./templates/clocked_header.tpl"),
+        `module ${kernel_name}(\n`,
+        "    input wire clk,\n",
+        "    input wire reset,\n",
+        "    input wire input_valid,\n",
+        "    output wire input_ready,\n",
+        "    output reg output_valid,\n",
+        "    input wire output_ready,\n",
         ports({
             ports: inputs,
             prefix: wire_input

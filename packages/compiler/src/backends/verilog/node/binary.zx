@@ -2,21 +2,22 @@ import integers from "std:integer"
 import readU16 from "core/column_view/u16"
 
 import fromCode from "../../hardware/binary/from_code"
-import { Rendering } from "../../hardware/binary/model"
+import { Operator, Rendering } from "../../hardware/binary/model"
 import traits from "../../hardware/binary/traits"
 import {
+    wire_width,
+    wire_index,
     wire_name,
     bit_select,
     signed_concat,
     sign_repeat,
-    remainder_join,
     signed_end,
     signed_wire,
     signed_operator,
-    signed_right,
     close_paren,
     space,
-    right_wire
+    safe_rhs_suffix,
+    wide_rem_suffix
 } from "./const"
 
 import type { Wire as Input } from "./model"
@@ -24,35 +25,66 @@ import type { Wire as Input } from "./model"
 export type Output = string
 
 export default function (in: Input): Output {
-    const { node } = in
+    const { index, node } = in
 
     const left = node.first
     const right = integers.widen(node.second)
-    const info = traits(fromCode(node.operator))
+    const op = fromCode(node.operator)
+    const info = traits(op)
     const rendering = info.rendering
 
+    const is_div_rem = match op {
+        Operator.unsigned_divide => true,
+        Operator.signed_divide => true,
+        Operator.unsigned_remainder => true,
+        Operator.signed_remainder => true,
+        _ => false
+    }
+
+    const width = readU16({
+        ...in.widths,
+        row: left
+    })
+
+    const width_u64 = integers.widenShort(width)
+    const high = width_u64 - 1
+
+    const rhs_ref = match is_div_rem {
+        true => `${wire_name}${index}${safe_rhs_suffix}`,
+        _ => `${wire_name}${right}`
+    }
+
+    const safe_decl = match is_div_rem {
+        true =>
+            `${wire_width}${high}${wire_index}${index}${safe_rhs_suffix} = (|${wire_name}${right}) ? ${wire_name}${right} : ${width_u64}'d1;\n`,
+        _ => ""
+    }
+
     if (rendering == Rendering.SignedRemainder) {
-        const width = readU16({
-            ...in.widths,
-            row: left
-        })
-
-        const high = integers.widenShort(width) - 1
-
         const numerator =
             `${signed_concat}${left}${bit_select}${high}${sign_repeat}${left}`
 
         const denominator =
-            `${remainder_join}${right}${bit_select}${high}${sign_repeat}${right}`
+            `}) % $signed({${rhs_ref}${bit_select}${high}], ${rhs_ref}`
 
-        return `${numerator}${denominator}${signed_end}`
+        const wide_decl =
+            `wire signed [${width_u64}:0] ${wire_name}${index}${wide_rem_suffix} = ${numerator}${denominator}${signed_end};\n`
+
+        const out_decl =
+            `${wire_width}${high}${wire_index}${index};\nassign ${wire_name}${index} = ${wire_name}${index}${wide_rem_suffix}[${high}:0]`
+
+        return `${safe_decl}${wide_decl}${out_decl}`
     }
 
     const token = info.token
+    const out_high = integers.widenShort(node.width) - 1
+
+    const head =
+        `${wire_width}${out_high}${wire_index}${index};\nassign ${wire_name}${index} = `
 
     if (rendering == Rendering.Signed) {
-        return `${signed_wire}${left}${signed_operator}${token}${signed_right}${right}${close_paren}`
+        return `${safe_decl}${head}${signed_wire}${left}${signed_operator}${token} $signed(${rhs_ref}${close_paren}`
     }
 
-    return `${wire_name}${left}${space}${token}${right_wire}${right}`
+    return `${safe_decl}${head}${wire_name}${left}${space}${token}${space}${rhs_ref}`
 }

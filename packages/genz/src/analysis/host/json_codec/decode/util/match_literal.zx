@@ -1,0 +1,100 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../../ast/context/binary"
+import call from "../../../../../ast/context/call"
+import field from "../../../../../ast/context/field"
+import integer from "../../../../../ast/context/integer"
+import primitive from "../../../../../ast/context/primitive"
+import slice from "../../../../../ast/context/slice"
+import standardField from "../../../../../ast/context/standard_field"
+import text from "../../../../../ast/context/text"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "../../../../../printer/model/expressions"
+import { eql_name, len_name, mem_name } from "../const"
+
+import type { State as Context, Node } from "../../../../../ast/context/model"
+import type { Source } from "../model"
+
+export type Input = {
+    source: Source,
+    context: Context,
+    literal: string
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const lit_bytes = bytes.fromText(in.literal)
+
+    const len = field({
+        state: in.context,
+        target: in.source.src,
+        name: bytes.fromText(len_name)
+    })
+
+    const count = integer({
+        state: len.state,
+        value: lit_bytes.length
+    })
+
+    const end = binary({
+        state: count.state,
+        operator: B.Add,
+        left: in.source.pos,
+        right: count.id
+    })
+
+    const fits = binary({
+        state: end.state,
+        operator: B.LessEqual,
+        left: end.id,
+        right: len.id
+    })
+
+    const u8_type = primitive({
+        state: fits.state,
+        value: P.U8
+    })
+
+    const chunk = slice({
+        state: u8_type.state,
+        target: in.source.src,
+        start: in.source.pos,
+        end: end.id
+    })
+
+    const expected = text({
+        state: chunk.state,
+        kind: K.String,
+        value: lit_bytes
+    })
+
+    const eql_fn = standardField({
+        state: expected.state,
+        path: [
+            mem_name,
+            eql_name
+        ]
+    })
+
+    const eq = call({
+        state: eql_fn.state,
+        callee: eql_fn.id,
+        arguments: [
+            u8_type.id,
+            chunk.id,
+            expected.id
+        ],
+        fallible: false
+    })
+
+    return binary({
+        state: eq.state,
+        operator: B.LogicalAnd,
+        left: fits.id,
+        right: eq.id
+    })
+}

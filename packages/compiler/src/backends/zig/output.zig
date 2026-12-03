@@ -20,9 +20,10 @@ pub const tree = struct {
         const entry = zx.facade.OperationWith(facade, "BootstrapTree", "bootstrap_tree", .{ .wrap_out = true });
         const TreeInput = std.meta.Child(entry.Input);
         const AssemblyInput = std.meta.Child(@FieldType(TreeInput, "assembly"));
-        const modules = zx.memory.borrowReadFields(.{ .names = "name", .bodies = "source" }, bundle.modules);
+        const modules = zx.memory.borrowReadFields(.{ .names = "name", .bodies = "source", .imports = "imports", .variants = "variants", .inline_names = "inline_names" }, bundle.modules);
         const paths = zx.memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, bundle.public_modules);
         const bodies = zx.memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, bundle.public_modules);
+        const public_imports = zx.memory.borrowNestedColumn([]const []const u8, &.{ "file", "imports" }, bundle.public_modules);
         const companions = zx.memory.borrowTextColumn("state_companion", bundle.public_modules);
 
         const public = zx.memory.borrowReadFields(.{
@@ -44,6 +45,7 @@ pub const tree = struct {
             .paths = zx.columns.pointer(@FieldType(TreeInput, "paths"), &paths),
             .bodies = zx.columns.pointer(@FieldType(TreeInput, "bodies"), &bodies),
             .companions = zx.columns.pointer(@FieldType(TreeInput, "companions"), &companions),
+            .public_imports = zx.columns.pointer(@FieldType(TreeInput, "public_imports"), &public_imports),
             .signatures = bundle.signatures,
             .public = &public.bind(std.meta.Child(@FieldType(TreeInput, "public"))),
         };
@@ -52,21 +54,51 @@ pub const tree = struct {
 
         try Partition.Scanning.valid(published.status);
 
-        return shards(scratch, .{
+        return shards(scratch, bundle, .{
             .head = zx.columns.slice(Mirror.FileRows, published.head),
             .functions = zx.columns.slice(Mirror.FileRows, published.functions),
         }, partitions);
     }
+    pub const RawSource = struct {
+        names: []const []const u8,
+        sources: []const []const u8,
+        exported: []const bool,
+        dep_targets: []const u64,
+        dep_starts: []const u64,
+        dep_counts: []const u64,
+    };
 
-    fn shards(scratch: std.mem.Allocator, sections: Mirror.Sections, partitions: u32) !Mirror.Sections {
+    pub fn extractRawSource(owned: std.mem.Allocator, ast_bundle: *const @import("genz").zx.modules.AstBundle) std.mem.Allocator.Error!RawSource {
+        const prepare = zx.facade.OperationWith(facade, "TypeShardsPrepare", "type_shards_prepare", .{ .wrap_out = true });
+        const AstSource = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(prepare.Input), "ast")).optional.child);
+        const borrowed = ast_bundle.borrow(std.meta.Child(@FieldType(AstSource, "ast")));
+        const ast = borrowed.bind();
+        const source: AstSource = .{ .ast = &ast, .range_starts = ast_bundle.range_starts, .range_lens = ast_bundle.range_lens };
+        var arena = std.heap.ArenaAllocator.init(default_backing);
+
+        defer arena.deinit();
+
+        const res = (prepare.execute(&arena, &.{ .types = null, .ast = &source }) catch return error.OutOfMemory) orelse return error.OutOfMemory;
+        const names = try owned.alloc([]const u8, res.types.names.len);
+        const sources = try owned.alloc([]const u8, res.types.sources.len);
+
+        for (res.types.names, names) |n, *dst| dst.* = try owned.dupe(u8, n);
+        for (res.types.sources, sources) |s, *dst| dst.* = try owned.dupe(u8, s);
+
+        return .{ .names = names, .sources = sources, .exported = try owned.dupe(bool, res.types.exported), .dep_targets = try owned.dupe(u64, res.types.dep_targets), .dep_starts = try owned.dupe(u64, res.types.dep_starts), .dep_counts = try owned.dupe(u64, res.types.dep_counts) };
+    }
+    fn shards(scratch: std.mem.Allocator, bundle: *const Bundle, sections: Mirror.Sections, partitions: u32) !Mirror.Sections {
         const prepare = zx.facade.OperationWith(facade, "TypeShardsPrepare", "type_shards_prepare", .{ .wrap_out = true });
         const batch = zx.facade.OperationWith(facade, "TypeShardsBatch", "type_shards_batch", .{ .wrap_out = true });
         const finish = zx.facade.OperationWith(facade, "TypeShardsFinish", "type_shards_finish", .{ .wrap_out = true });
+        const TargetRaw = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(prepare.Input), "types")).optional.child);
+        const td = bundle.type_declarations orelse return error.OutOfMemory;
+        const type_source: TargetRaw = .{ .names = td.names, .sources = td.sources, .exported = td.exported, .dep_targets = td.dep_targets, .dep_starts = td.dep_starts, .dep_counts = td.dep_counts };
         var prep_arena = std.heap.ArenaAllocator.init(default_backing);
 
         defer prep_arena.deinit();
 
-        const prepared = (prepare.execute(&prep_arena, &.{ .head = sections.head }) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
+        const prepared = (prepare.execute(&prep_arena, &.{ .types = &type_source, .ast = null }) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
         const Row = std.meta.Child(std.meta.Elem(Mirror.FileRows));
         const shard_files = try scratch.alloc(Row, prepared.buckets.ids.len);
 
@@ -103,6 +135,8 @@ pub const tree = struct {
 
         defer finish_arena.deinit();
 
+        const sig_source: ?TargetRaw = if (bundle.signature_declarations) |sd| .{ .names = sd.names, .sources = sd.sources, .exported = sd.exported, .dep_targets = sd.dep_targets, .dep_starts = sd.dep_starts, .dep_counts = sd.dep_counts } else null;
+
         const finished = (finish.execute(&finish_arena, &.{
             .types = prepared.types,
             .index = prepared.index,
@@ -111,7 +145,8 @@ pub const tree = struct {
             .head = sections.head,
             .functions = sections.functions,
             .partitions = partitions,
-            .signatures = prepared.signatures,
+            .signatures = if (sig_source) |*value| value else null,
+            .signatures_ast = null,
         }) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
 
         const head = try scratch.alloc(std.meta.Elem(Mirror.FileRows), finished.len + shard_rows.len);

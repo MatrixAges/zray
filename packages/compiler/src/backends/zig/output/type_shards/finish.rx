@@ -33,7 +33,10 @@
             ]}
         />
 
-        <If on={$in.partitions != 0 && $in.signatures != null}>
+        <If
+            on={$in.partitions != 0 &&
+                ($in.signatures != null || $in.signatures_ast != null)}
+        >
             <Call
                 module="scope/append"
                 in={{
@@ -44,6 +47,7 @@
                         "shards"
                     ]),
                     signatures: $in.signatures,
+                    signatures_ast: $in.signatures_ast,
                     files: $ctx.replace_types,
                     functions: $in.functions,
                     partitions: $in.partitions

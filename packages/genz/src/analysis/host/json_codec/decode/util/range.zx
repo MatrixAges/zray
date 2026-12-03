@@ -1,0 +1,29 @@
+import range from "../../../../../ast/expressions/range"
+
+import type { State, Node } from "../../../../../ast/context/model"
+
+export type Input = {
+    state: State,
+    start: u32,
+    end: u32
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const built = range({
+        table: in.state.expressions,
+        base: in.state.source.expression_base,
+        start: in.start,
+        end: in.end
+    })
+
+    return {
+        id: built.id,
+        state: {
+            ...in.state,
+            expressions: built.table,
+            valid: in.state.valid && built.valid
+        }
+    }
+}

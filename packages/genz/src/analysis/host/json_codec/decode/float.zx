@@ -1,0 +1,83 @@
+import call from "../../../../ast/context/call"
+import identifier from "../../../../ast/context/identifier"
+import standardField from "../../../../ast/context/standard_field"
+import binding from "../../../../ast/statements/builder/binding"
+import {
+    err_number,
+    fmt_name,
+    parse_float_name,
+    var_prefix
+} from "./const"
+import numberScan from "./number_scan"
+import catchBreak from "./util/catch_break"
+import fresh from "./util/fresh"
+
+import type { State, Result } from "./model"
+
+export type Input = {
+    state: State,
+    type_expr: u32
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const scanned = numberScan({
+        state: in.state,
+        allow_string: true
+    })
+
+    const n_val = fresh({
+        state: scanned.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_val.state
+
+    const parse_fn = standardField({
+        state: st0.context,
+        path: [
+            fmt_name,
+            parse_float_name
+        ]
+    })
+
+    const parse_raw = call({
+        state: parse_fn.state,
+        callee: parse_fn.id,
+        arguments: [
+            in.type_expr,
+            scanned.slice_id
+        ],
+        fallible: false
+    })
+
+    const parsed = catchBreak({
+        state: parse_raw.state,
+        value: parse_raw.id,
+        label: st0.source.label,
+        error: err_number
+    })
+
+    const val_id = identifier({
+        state: parsed.state,
+        name: n_val.name
+    })
+
+    const b_val = binding({
+        state: st0.statements,
+        name: n_val.name,
+        type_expr: in.type_expr,
+        value: parsed.id,
+        mutable: false
+    })
+
+    return {
+        state: {
+            ...st0,
+            context: val_id.state,
+            statements: b_val
+        },
+        value: val_id.id
+    }
+}

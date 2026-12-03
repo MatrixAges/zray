@@ -4,6 +4,14 @@ const value_api = @import("value.zig");
 const check = value_api.check;
 
 pub fn read(comptime T: type, comptime shape: anytype, allocator: std.mem.Allocator, env: api.Env, value: api.Value) anyerror!T {
+    return readWith(T, shape, false, allocator, env, value);
+}
+
+pub fn readBorrowed(comptime T: type, comptime shape: anytype, allocator: std.mem.Allocator, env: api.Env, value: api.Value) anyerror!T {
+    return readWith(T, shape, true, allocator, env, value);
+}
+
+fn readWith(comptime T: type, comptime shape: anytype, comptime borrow_bytes: bool, allocator: std.mem.Allocator, env: api.Env, value: api.Value) anyerror!T {
     return switch (@typeInfo(T)) {
         .void => {},
         .bool => result: {
@@ -15,16 +23,24 @@ pub fn read(comptime T: type, comptime shape: anytype, allocator: std.mem.Alloca
         },
         .int, .float => value_api.number(T, env, value),
         .@"enum" => {
-            const name = try value_api.string(allocator, env, value);
+            var stack: [256]u8 = undefined;
+            const short = try value_api.shortString(env, value, &stack);
+            const owned: ?[:0]const u8 = if (short != null) null else try value_api.string(allocator, env, value);
 
-            defer allocator.free(name);
+            defer if (owned) |slice| allocator.free(slice);
+
+            const name = short orelse owned.?;
 
             return std.meta.stringToEnum(T, name) orelse error.InvalidEnumMember;
         },
         .error_set => |info| result: {
-            const name = try value_api.string(allocator, env, value);
+            var stack: [256]u8 = undefined;
+            const short = try value_api.shortString(env, value, &stack);
+            const owned: ?[:0]const u8 = if (short != null) null else try value_api.string(allocator, env, value);
 
-            defer allocator.free(name);
+            defer if (owned) |slice| allocator.free(slice);
+
+            const name = short orelse owned.?;
 
             inline for (info.error_names orelse @compileError("Node input requires a finite error set")) |member| {
                 if (std.mem.eql(u8, name, member)) break :result @field(T, member);
@@ -35,15 +51,15 @@ pub fn read(comptime T: type, comptime shape: anytype, allocator: std.mem.Alloca
         .optional => |info| if (switch (try value_api.kind(env, value)) {
             .null, .undefined => true,
             else => false,
-        }) null else try read(info.child, shape.child, allocator, env, value),
+        }) null else try readWith(info.child, shape.child, borrow_bytes, allocator, env, value),
         .pointer => |info| switch (info.size) {
             .one => result: {
                 const result = try allocator.create(info.child);
-                result.* = try read(info.child, shape, allocator, env, value);
+                result.* = try readWith(info.child, shape, borrow_bytes, allocator, env, value);
 
                 break :result result;
             },
-            .slice => if (shape.kind == .string) value_api.string(allocator, env, value) else list(T, shape.child, allocator, env, value),
+            .slice => if (shape.kind == .string) value_api.string(allocator, env, value) else list(T, shape.child, borrow_bytes, allocator, env, value),
             else => @compileError("unsupported Node input pointer"),
         },
         .@"struct" => |info| result: {
@@ -58,16 +74,46 @@ pub fn read(comptime T: type, comptime shape: anytype, allocator: std.mem.Alloca
 
                 try check(if (info.is_tuple) api.napi_get_element(env, value, index, &item) else api.napi_get_named_property(env, value, field_name ++ "\x00", &item));
 
-                @field(result, field_name) = try read(info.field_types[index], @field(shape.fields, field_name), allocator, env, item);
+                @field(result, field_name) = try readWith(info.field_types[index], @field(shape.fields, field_name), borrow_bytes, allocator, env, item);
             }
 
             break :result result;
+        },
+        .@"union" => |info| result: {
+            if (info.tag_type == null) @compileError("unsupported Node input union");
+            if (try value_api.kind(env, value) != .object) return error.ExpectedObject;
+
+            var tag_value: api.Value = null;
+
+            try check(api.napi_get_named_property(env, value, "tag\x00", &tag_value));
+
+            var stack: [256]u8 = undefined;
+            const short = try value_api.shortString(env, tag_value, &stack);
+            const owned: ?[:0]const u8 = if (short != null) null else try value_api.string(allocator, env, tag_value);
+
+            defer if (owned) |slice| allocator.free(slice);
+
+            const tag_name = short orelse owned.?;
+
+            inline for (info.fields) |field| {
+                if (std.mem.eql(u8, tag_name, field.name)) {
+                    if (field.type == void) break :result @unionInit(T, field.name, {});
+
+                    var payload: api.Value = null;
+
+                    try check(api.napi_get_named_property(env, value, "value\x00", &payload));
+
+                    break :result @unionInit(T, field.name, try readWith(field.type, @field(shape.variants, field.name), borrow_bytes, allocator, env, payload));
+                }
+            }
+
+            return error.InvalidUnionTag;
         },
         else => @compileError("unsupported Node input type"),
     };
 }
 
-fn list(comptime T: type, comptime child_shape: anytype, allocator: std.mem.Allocator, env: api.Env, value: api.Value) !T {
+fn list(comptime T: type, comptime child_shape: anytype, comptime borrow_bytes: bool, allocator: std.mem.Allocator, env: api.Env, value: api.Value) !T {
     const Child = @typeInfo(T).pointer.child;
 
     if (Child == u8) {
@@ -85,8 +131,9 @@ fn list(comptime T: type, comptime child_shape: anytype, allocator: std.mem.Allo
             try check(api.napi_get_typedarray_info(env, value, &kind, &count, &bytes, &buffer, &offset));
 
             if (kind != 1 and kind != 2) return error.ExpectedByteArray;
+            if (count == 0) return &.{};
 
-            return if (count == 0) &.{} else allocator.dupe(u8, bytes.?[0..count]);
+            return if (borrow_bytes) bytes.?[0..count] else allocator.dupe(u8, bytes.?[0..count]);
         }
     }
 
@@ -98,7 +145,7 @@ fn list(comptime T: type, comptime child_shape: anytype, allocator: std.mem.Allo
 
         try check(api.napi_get_element(env, value, @intCast(index), &input));
 
-        item.* = try read(Child, child_shape, allocator, env, input);
+        item.* = try readWith(Child, child_shape, borrow_bytes, allocator, env, input);
     }
 
     return result;

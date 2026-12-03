@@ -1,0 +1,36 @@
+import type { Node } from "hardware_graph_host"
+import type { WideInt } from "../wide/model"
+import type { NodeOrigin, Port } from "../workflow/model"
+
+export const empty_slot: u32 = 4294967295
+
+export const op_add: u8 = 3
+
+export const op_multiply: u8 = 5
+
+export const shift32_factor: u64 = 4294967296
+
+export type BuilderNode = {
+    node: Node,
+    origin?: NodeOrigin,
+    wide?: WideInt
+}
+
+export type Builder = {
+    nodes: BuilderNode[],
+    inputs: Port[],
+    keys: string[],
+    ids: u32[],
+    buckets: u32[]
+}
+
+export type EmitResult = {
+    builder: Builder,
+    id: u32
+}
+
+export enum UnaryKind {
+    Invert,
+    Negate,
+    Extend
+}

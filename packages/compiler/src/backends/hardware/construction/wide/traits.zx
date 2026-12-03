@@ -1,0 +1,90 @@
+import integers from "std:integer"
+
+import mask from "./mask"
+import { full_word } from "./model"
+
+import type { WideInt, WideTraits } from "./model"
+
+export type Input = WideInt
+
+export type Output = WideTraits
+
+export default function (in: Input): Output {
+    const lo_zero = in.l0 == 0 && in.l1 == 0
+    const hi_zero = in.l2 == 0 && in.l3 == 0
+    const is_zero = lo_zero && hi_zero
+    const fits_u64 = in.l1 == 0 && hi_zero
+    const is_one = in.l0 == 1 && fits_u64
+
+    const all = mask({
+        width: in.width,
+        l0: full_word,
+        l1: full_word,
+        l2: full_word,
+        l3: full_word
+    })
+
+    const same_lo = in.l0 == all.l0 && in.l1 == all.l1
+    const same_hi = in.l2 == all.l2 && in.l3 == all.l3
+    const is_all_ones = in.width > 0 && same_lo && same_hi
+
+    const w = integers.widenShort(in.width)
+    const sign_idx = w == 0 ? 0 : w - 1
+
+    const sign_limb = match {
+        sign_idx < 64 => in.l0,
+        sign_idx < 128 => in.l1,
+        sign_idx < 192 => in.l2,
+        _ => in.l3
+    }
+
+    const sign_bit =
+        w != 0 && integers.andBits(sign_limb, integers.bitMask(sign_idx % 64)) != 0
+
+    const c0 = in.l0 != 0 ? 1 : 0
+    const c1 = in.l1 != 0 ? 1 : 0
+    const c2 = in.l2 != 0 ? 1 : 0
+    const c3 = in.l3 != 0 ? 1 : 0
+
+    const nz_limb = match {
+        in.l0 != 0 => in.l0,
+        in.l1 != 0 => in.l1,
+        in.l2 != 0 => in.l2,
+        _ => in.l3
+    }
+
+    const nz_base = match {
+        in.l0 != 0 => 0,
+        in.l1 != 0 => 64,
+        in.l2 != 0 => 128,
+        _ => 192
+    }
+
+    const is_pow2 =
+        c0 + c1 + c2 + c3 == 1 && integers.andBits(nz_limb, nz_limb - 1) == 0
+
+    const trailing_zeros = match is_zero {
+        true => w,
+        _ => nz_base + loop({
+            val: nz_limb,
+            cnt: 0
+        }, {
+            while: s => s.val != 0 && integers.andBits(s.val, 1) == 0,
+            next: s => {
+                s.val = integers.shiftRight(s.val, 1)
+                s.cnt += 1
+            },
+            return: s => s.cnt
+        })
+    }
+
+    return {
+        is_zero,
+        is_one,
+        is_all_ones,
+        fits_u64,
+        is_pow2,
+        trailing_zeros,
+        sign_bit
+    }
+}

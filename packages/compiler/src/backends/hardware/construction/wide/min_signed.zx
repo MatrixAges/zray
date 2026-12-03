@@ -1,0 +1,63 @@
+import integers from "std:integer"
+
+import mask from "./mask"
+
+import type { WideInt } from "./model"
+
+export type Input = u16
+
+export type Output = WideInt
+
+export default function (in: Input): Output {
+    const w = integers.widenShort(in)
+
+    if (w == 0) {
+        return {
+            width: in,
+            l0: 0,
+            l1: 0,
+            l2: 0,
+            l3: 0
+        }
+    }
+
+    const bit = w - 1
+
+    if (bit < 64) {
+        return mask({
+            width: in,
+            l0: integers.bitMask(bit),
+            l1: 0,
+            l2: 0,
+            l3: 0
+        })
+    }
+
+    if (bit < 128) {
+        return mask({
+            width: in,
+            l0: 0,
+            l1: integers.bitMask(bit - 64),
+            l2: 0,
+            l3: 0
+        })
+    }
+
+    if (bit < 192) {
+        return mask({
+            width: in,
+            l0: 0,
+            l1: 0,
+            l2: integers.bitMask(bit - 128),
+            l3: 0
+        })
+    }
+
+    return mask({
+        width: in,
+        l0: 0,
+        l1: 0,
+        l2: 0,
+        l3: integers.bitMask(bit - 192)
+    })
+}

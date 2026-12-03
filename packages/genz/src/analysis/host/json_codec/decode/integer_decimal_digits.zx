@@ -1,0 +1,185 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import integer from "../../../../ast/context/integer"
+import subscript from "../../../../ast/context/subscript"
+import unit from "../../../../ast/context/unit"
+import block from "../../../../ast/expressions/block"
+import assignment from "../../../../ast/statements/builder/assignment"
+import breakValue from "../../../../ast/statements/builder/break_value"
+import close from "../../../../ast/statements/builder/close"
+import elseBranch from "../../../../ast/statements/builder/else_branch"
+import evaluate from "../../../../ast/statements/builder/evaluate"
+import forLoop from "../../../../ast/statements/builder/for_loop"
+import open from "../../../../ast/statements/builder/open"
+import { ExpressionsBinaryOperator as B } from "../../../../printer/model/expressions"
+import { byte_nine, byte_zero, discard_name, loop_prefix } from "./const"
+import fresh from "./util/fresh"
+import range from "./util/range"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    sl: u32,
+    sl_len: u32,
+    idx: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const n_lp = fresh({
+        state: in.state,
+        prefix: loop_prefix
+    })
+
+    const st0 = n_lp.state
+
+    const zero = integer({
+        state: st0.context,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const d0 = integer({
+        state: one.state,
+        value: byte_zero
+    })
+
+    const d9 = integer({
+        state: d0.state,
+        value: byte_nine
+    })
+
+    const void_val = unit(d9.state)
+
+    const iter = range({
+        state: void_val.state,
+        start: zero.id,
+        end: in.sl_len
+    })
+
+    const in_bounds = binary({
+        state: iter.state,
+        operator: B.Less,
+        left: in.idx,
+        right: in.sl_len
+    })
+
+    const ch = subscript({
+        state: in_bounds.state,
+        target: in.sl,
+        index: in.idx
+    })
+
+    const ge0 = binary({
+        state: ch.state,
+        operator: B.GreaterEqual,
+        left: ch.id,
+        right: d0.id
+    })
+
+    const le9 = binary({
+        state: ge0.state,
+        operator: B.LessEqual,
+        left: ch.id,
+        right: d9.id
+    })
+
+    const is_dig = binary({
+        state: le9.state,
+        operator: B.LogicalAnd,
+        left: ge0.id,
+        right: le9.id
+    })
+
+    const cond = binary({
+        state: is_dig.state,
+        operator: B.LogicalAnd,
+        left: in_bounds.id,
+        right: is_dig.id
+    })
+
+    const next_idx = binary({
+        state: cond.state,
+        operator: B.Add,
+        left: in.idx,
+        right: one.id
+    })
+
+    const outer = open(st0.statements)
+    const lp_sc = open(outer.state)
+    const yes_sc = open(lp_sc.state)
+
+    const bumped = assignment({
+        state: yes_sc.state,
+        target: in.idx,
+        value: next_idx.id
+    })
+
+    const yes_cl = close(bumped)
+
+    const no_brk = breakValue({
+        state: yes_cl.state,
+        columns: st0.breaks,
+        label: n_lp.name,
+        value: void_val.id
+    })
+
+    const chk = elseBranch({
+        scope: {
+            ...yes_sc,
+            state: no_brk.state
+        },
+        condition: cond.id,
+        yes_first: yes_cl.first,
+        yes_count: yes_cl.count
+    })
+
+    const looped = forLoop({
+        scope: {
+            ...lp_sc,
+            state: chk
+        },
+        columns: st0.loops,
+        iterable: iter.id,
+        capture: bytes.fromText(discard_name)
+    })
+
+    const body = close(looped.state)
+
+    const blk = block({
+        table: next_idx.state.expressions,
+        base: next_idx.state.source.expression_base,
+        label: n_lp.name,
+        start: body.first,
+        count: body.count
+    })
+
+    const restored = {
+        ...body.state,
+        root_tags: outer.parent_tags,
+        root_offsets: outer.parent_offsets
+    }
+
+    return {
+        ...st0,
+        context: {
+            ...next_idx.state,
+            expressions: blk.table,
+            valid: next_idx.state.valid && blk.valid
+        },
+        statements: evaluate({
+            state: restored,
+            value: blk.id,
+            discard: false
+        }),
+        loops: looped.columns,
+        breaks: no_brk.columns
+    }
+}

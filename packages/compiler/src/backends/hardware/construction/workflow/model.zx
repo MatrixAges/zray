@@ -1,45 +1,21 @@
-import type { Binding } from "../../../../verification/execution/parameter/model"
-import type {
-    Called,
-    Diagnostic,
-    Ports
-} from "../../../../verification/execution/program/model"
-import type { Node as ValueNode } from "../../../../verification/graph/selection/model"
-import type {
-    Table as DefinitionRows
-} from "../../../../verification/graph/workflow/model"
-import type { Layout } from "../../../../verification/terms/layout"
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
+import type { Node } from "hardware_graph_host"
+import type { Diagnostic } from "../../../../verification/execution/program/model"
 import type { Sort } from "../../binary/model"
-import type { Graph, Row } from "../../terms/parse/model"
-import type { Table } from "../../terms/table"
 
-export type OutputTree = {
-    graph: Graph,
-    variables: Table,
-    types: Ports,
-    type_id: u32,
-    values: ValueNode[],
-    value_layout: Layout
+export type NodeOrigin = {
+    file: string,
+    span: {
+        start: u64,
+        end: u64
+    }
 }
 
-export type Safety = {
-    graph: Graph,
-    variables: Table,
-    expression: string
-}
-
-export type Input = {
-    types: Ports,
-    inputs: Binding[],
-    rows: DefinitionRows,
-    output_type: u32,
-    output: ValueNode[],
-    value_layout: Layout,
-    safety: string
-}
-
-export type InputPort = Sort & {
-    signed: bool
+export type Row = {
+    node: Node,
+    origin?: NodeOrigin
 }
 
 export type Port = {
@@ -50,70 +26,6 @@ export type Port = {
     signed: bool
 }
 
-export type InputWalk = Input.Pick("inputs", "types") & {
-    row: u64,
-    valid: bool,
-    ports: Port[],
-    nodes: Row[]
-}
-
-export type Definitions = Input.Pick("rows") & {
-    graph: Graph,
-    variables: Table
-}
-
-export type DefinitionWalk = Definitions & {
-    row: u64,
-    origin_file?: string,
-    valid: bool,
-    running: bool
-}
-
-export type OutputChildren = {
-    object: bool,
-    first: u64,
-    count: u64,
-    next: u64
-}
-
-export type OutputValue = {
-    row?: u64,
-    packed?: u8[]
-}
-
-export type OutputFrame = OutputTree.Pick("type_id") & {
-    value: OutputValue,
-    path: string,
-    children?: OutputChildren
-}
-
-export type OutputWalk =
-    OutputTree.Pick("graph", "variables", "types", "value_layout", "values") & {
-        stack: OutputFrame[],
-        ports: Port[],
-        valid: bool,
-        running: bool
-    }
-
-export type OutputLeaf = {
-    path: string,
-    expression: string,
-    width: u64,
-    boolean: bool,
-    signed: bool
-}
-
-export type OutputSearch = {
-    valid: bool,
-    stack: OutputFrame[],
-    leaf?: OutputLeaf
-}
-
-export type Outputs = {
-    graph: Graph,
-    ports: Port[]
-}
-
 export type Output = {
     nodes: Row[],
     safe: u32,
@@ -122,21 +34,19 @@ export type Output = {
 }
 
 export type Program = {
-    types: Ports,
-    inputs: Binding[],
-    output: u32,
-    layout: Layout,
-    model: Called
+    types: Types,
+    expressions: Expressions,
+    control: Control,
+    root_block?: u32,
+    symbol_count: u32,
+    input_type: u32,
+    output_type: u32,
+    file_name: string,
+    type_only: bool,
+    has_stores: bool
 }
 
 export type Result = {
     graph?: Output,
     diagnostic?: Diagnostic
-}
-
-export type OutputWrite = {
-    sort: Sort,
-    leaf: OutputLeaf,
-    node: u32,
-    ports: Port[]
 }

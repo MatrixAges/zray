@@ -12,12 +12,15 @@ export type Output = PublicOutput
 export default function (in: Input): Output {
     const empty_adapters: File[] = []
     const empty_files: File[] = []
+    const empty_list: string[] = []
+    const empty_imports: string[][] = []
     const empty_modules: Module[] = []
 
     return loop({
         index: 0,
         adapters: empty_adapters,
         public_files: empty_files,
+        public_imports: empty_imports,
         modules: empty_modules
     }, {
         while: state => state.index < in.count,
@@ -26,6 +29,8 @@ export default function (in: Input): Output {
             const source = (memory.readTextColumn(in.bodies, index, false) ?? "")
             const stem = (memory.readTextColumn(in.paths, index, false) ?? "")
             const name = (memory.readTextColumn(in.names, index, false) ?? "")
+            const imports =
+                memory.readTextListColumn(in.imports, index, false) ?? empty_list
             const path = `${stem}${zig_suffix}`
             const adapter = `${name}${zig_suffix}`
 
@@ -37,6 +42,7 @@ export default function (in: Input): Output {
                 path,
                 source
             })[0]
+            state.public_imports = state.public_imports.push(imports)[0]
             state.modules = state.modules.push({
                 name: bytes.fromText(name),
                 file: bytes.fromText(path)
@@ -56,6 +62,7 @@ export default function (in: Input): Output {
         return: state => state.pick([
             "adapters",
             "public_files",
+            "public_imports",
             "modules"
         ])
     })

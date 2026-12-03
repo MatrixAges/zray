@@ -1,0 +1,29 @@
+import integers from "std:integer"
+
+import variant from "./write_union_variant"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const id = integers.widen(in.source.id)
+    const first = integers.widen(in.source.types.first[id])
+    const count = integers.widen(in.source.types.second[id])
+
+    return loop({
+        state: in,
+        index: 0
+    }, {
+        while: current => current.index < count,
+        next: current => {
+            const position = first + current.index
+
+            current.state = variant({
+                state: current.state,
+                variant_name: current.state.source.types.field_names[position],
+                child: current.state.source.types.field_types[position]
+            })
+            current.index += 1
+        },
+        return: current => current.state
+    })
+}

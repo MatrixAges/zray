@@ -1,0 +1,475 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import boolean from "../../../../ast/context/boolean"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import integer from "../../../../ast/context/integer"
+import primitive from "../../../../ast/context/primitive"
+import slice from "../../../../ast/context/slice"
+import subscript from "../../../../ast/context/subscript"
+import unit from "../../../../ast/context/unit"
+import block from "../../../../ast/expressions/block"
+import assignment from "../../../../ast/statements/builder/assignment"
+import binding from "../../../../ast/statements/builder/binding"
+import branch from "../../../../ast/statements/builder/branch"
+import breakValue from "../../../../ast/statements/builder/break_value"
+import close from "../../../../ast/statements/builder/close"
+import elseBranch from "../../../../ast/statements/builder/else_branch"
+import evaluate from "../../../../ast/statements/builder/evaluate"
+import forLoop from "../../../../ast/statements/builder/for_loop"
+import open from "../../../../ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsPrimitive as P
+} from "../../../../printer/model/expressions"
+import {
+    byte_dot,
+    byte_lower_e,
+    byte_minus,
+    byte_nine,
+    byte_plus,
+    byte_upper_e,
+    byte_zero,
+    discard_name,
+    len_name,
+    loop_prefix,
+    var_prefix
+} from "./const"
+import failStarter from "./util/fail_starter"
+import fresh from "./util/fresh"
+import range from "./util/range"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    sl_id: u32,
+    hf_id: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const n_st = fresh({
+        state: in.state,
+        prefix: var_prefix
+    })
+
+    const n_p = fresh({
+        state: n_st.state,
+        prefix: var_prefix
+    })
+
+    const n_lp = fresh({
+        state: n_p.state,
+        prefix: loop_prefix
+    })
+
+    const n_c = fresh({
+        state: n_lp.state,
+        prefix: var_prefix
+    })
+
+    const st0 = n_c.state
+
+    const usize_t = primitive({
+        state: st0.context,
+        value: P.Usize
+    })
+
+    const st_id = identifier({
+        state: usize_t.state,
+        name: n_st.name
+    })
+
+    const p_id = identifier({
+        state: st_id.state,
+        name: n_p.name
+    })
+
+    const c_id = identifier({
+        state: p_id.state,
+        name: n_c.name
+    })
+
+    const true_lit = boolean({
+        state: c_id.state,
+        value: true
+    })
+
+    const zero = integer({
+        state: true_lit.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const void_val = unit(one.state)
+
+    const ch0 = subscript({
+        state: void_val.state,
+        target: st0.source.src,
+        index: st0.source.pos
+    })
+
+    const mn = integer({
+        state: ch0.state,
+        value: byte_minus
+    })
+
+    const pl = integer({
+        state: mn.state,
+        value: byte_plus
+    })
+
+    const dt = integer({
+        state: pl.state,
+        value: byte_dot
+    })
+
+    const le = integer({
+        state: dt.state,
+        value: byte_lower_e
+    })
+
+    const ue = integer({
+        state: le.state,
+        value: byte_upper_e
+    })
+
+    const d0 = integer({
+        state: ue.state,
+        value: byte_zero
+    })
+
+    const d9 = integer({
+        state: d0.state,
+        value: byte_nine
+    })
+
+    const is_mn = binary({
+        state: d9.state,
+        operator: B.Equal,
+        left: ch0.id,
+        right: mn.id
+    })
+
+    const ge0 = binary({
+        state: is_mn.state,
+        operator: B.GreaterEqual,
+        left: ch0.id,
+        right: d0.id
+    })
+
+    const le9 = binary({
+        state: ge0.state,
+        operator: B.LessEqual,
+        left: ch0.id,
+        right: d9.id
+    })
+
+    const is_d0 = binary({
+        state: le9.state,
+        operator: B.LogicalAnd,
+        left: ge0.id,
+        right: le9.id
+    })
+
+    const is_num_start = binary({
+        state: is_d0.state,
+        operator: B.LogicalOr,
+        left: is_mn.id,
+        right: is_d0.id
+    })
+
+    const len = field({
+        state: is_num_start.state,
+        target: st0.source.src,
+        name: bytes.fromText(len_name)
+    })
+
+    const iter = range({
+        state: len.state,
+        start: zero.id,
+        end: len.id
+    })
+
+    const at_eof = binary({
+        state: iter.state,
+        operator: B.GreaterEqual,
+        left: p_id.id,
+        right: len.id
+    })
+
+    const c_expr = subscript({
+        state: at_eof.state,
+        target: st0.source.src,
+        index: p_id.id
+    })
+
+    const c_ge0 = binary({
+        state: c_expr.state,
+        operator: B.GreaterEqual,
+        left: c_id.id,
+        right: d0.id
+    })
+
+    const c_le9 = binary({
+        state: c_ge0.state,
+        operator: B.LessEqual,
+        left: c_id.id,
+        right: d9.id
+    })
+
+    const c_dig = binary({
+        state: c_le9.state,
+        operator: B.LogicalAnd,
+        left: c_ge0.id,
+        right: c_le9.id
+    })
+
+    const c_mn = binary({
+        state: c_dig.state,
+        operator: B.Equal,
+        left: c_id.id,
+        right: mn.id
+    })
+
+    const c_pl = binary({
+        state: c_mn.state,
+        operator: B.Equal,
+        left: c_id.id,
+        right: pl.id
+    })
+
+    const c_dt = binary({
+        state: c_pl.state,
+        operator: B.Equal,
+        left: c_id.id,
+        right: dt.id
+    })
+
+    const c_le = binary({
+        state: c_dt.state,
+        operator: B.Equal,
+        left: c_id.id,
+        right: le.id
+    })
+
+    const c_ue = binary({
+        state: c_le.state,
+        operator: B.Equal,
+        left: c_id.id,
+        right: ue.id
+    })
+
+    const c_exp = binary({
+        state: c_ue.state,
+        operator: B.LogicalOr,
+        left: c_le.id,
+        right: c_ue.id
+    })
+
+    const c_fe = binary({
+        state: c_exp.state,
+        operator: B.LogicalOr,
+        left: c_dt.id,
+        right: c_exp.id
+    })
+
+    const c_sgn = binary({
+        state: c_fe.state,
+        operator: B.LogicalOr,
+        left: c_mn.id,
+        right: c_pl.id
+    })
+
+    const c_ok1 = binary({
+        state: c_sgn.state,
+        operator: B.LogicalOr,
+        left: c_dig.id,
+        right: c_fe.id
+    })
+
+    const c_ok = binary({
+        state: c_ok1.state,
+        operator: B.LogicalOr,
+        left: c_ok1.id,
+        right: c_sgn.id
+    })
+
+    const p_plus1 = binary({
+        state: c_ok.state,
+        operator: B.Add,
+        left: p_id.id,
+        right: one.id
+    })
+
+    const raw_sl = slice({
+        state: p_plus1.state,
+        target: st0.source.src,
+        start: st_id.id,
+        end: p_id.id
+    })
+
+    const num_sc = open(st0.statements)
+
+    const s_st = binding({
+        state: num_sc.state,
+        name: n_st.name,
+        type_expr: usize_t.id,
+        value: st0.source.pos,
+        mutable: false
+    })
+
+    const s_p = binding({
+        state: s_st,
+        name: n_p.name,
+        type_expr: usize_t.id,
+        value: st_id.id,
+        mutable: true
+    })
+
+    const outer = open(s_p)
+    const lp_sc = open(outer.state)
+    const eof_sc = open(lp_sc.state)
+
+    const eof_brk = breakValue({
+        state: eof_sc.state,
+        columns: st0.breaks,
+        label: n_lp.name,
+        value: void_val.id
+    })
+
+    const s_eof = branch({
+        scope: {
+            ...eof_sc,
+            state: eof_brk.state
+        },
+        condition: at_eof.id
+    })
+
+    const s_c = binding({
+        state: s_eof,
+        name: n_c.name,
+        value: c_expr.id,
+        mutable: false
+    })
+
+    const ok_sc = open(s_c)
+    const fe_sc = open(ok_sc.state)
+
+    const fe_set = assignment({
+        state: fe_sc.state,
+        target: in.hf_id,
+        value: true_lit.id
+    })
+
+    const s_fe = branch({
+        scope: {
+            ...fe_sc,
+            state: fe_set
+        },
+        condition: c_fe.id
+    })
+
+    const s_adv = assignment({
+        state: s_fe,
+        target: p_id.id,
+        value: p_plus1.id
+    })
+
+    const ok_cl = close(s_adv)
+
+    const no_brk = breakValue({
+        state: ok_cl.state,
+        columns: eof_brk.columns,
+        label: n_lp.name,
+        value: void_val.id
+    })
+
+    const s_chk = elseBranch({
+        scope: {
+            ...ok_sc,
+            state: no_brk.state
+        },
+        condition: c_ok.id,
+        yes_first: ok_cl.first,
+        yes_count: ok_cl.count
+    })
+
+    const looped = forLoop({
+        scope: {
+            ...lp_sc,
+            state: s_chk
+        },
+        columns: st0.loops,
+        iterable: iter.id,
+        capture: bytes.fromText(discard_name)
+    })
+
+    const body = close(looped.state)
+
+    const blk = block({
+        table: raw_sl.state.expressions,
+        base: raw_sl.state.source.expression_base,
+        label: n_lp.name,
+        start: body.first,
+        count: body.count
+    })
+
+    const restored = {
+        ...body.state,
+        root_tags: outer.parent_tags,
+        root_offsets: outer.parent_offsets
+    }
+
+    const after_lp = evaluate({
+        state: restored,
+        value: blk.id,
+        discard: false
+    })
+
+    const set_pos = assignment({
+        state: after_lp,
+        target: st0.source.pos,
+        value: p_id.id
+    })
+
+    const set_sl = assignment({
+        state: set_pos,
+        target: in.sl_id,
+        value: raw_sl.id
+    })
+
+    const num_cl = close(set_sl)
+
+    const bad_fl = failStarter({
+        ...st0,
+        context: {
+            ...raw_sl.state,
+            expressions: blk.table,
+            valid: raw_sl.state.valid && blk.valid
+        },
+        statements: num_cl.state,
+        loops: looped.columns,
+        breaks: no_brk.columns
+    })
+
+    return {
+        ...bad_fl,
+        statements: elseBranch({
+            scope: {
+                ...num_sc,
+                state: bad_fl.statements
+            },
+            condition: is_num_start.id,
+            yes_first: num_cl.first,
+            yes_count: num_cl.count
+        })
+    }
+}

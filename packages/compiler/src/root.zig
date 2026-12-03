@@ -60,7 +60,7 @@ pub const verilog = struct {
 
         const render = zx.facade.OperationWith(@import("generated_execution_compiler_facade"), "RenderVerilog", "render_verilog", .{ .wrap_out = true });
 
-        const text = render.executeIn(allocator, &.{ .circuit = &view.scan(), .clocked = clocked }) catch |err| switch (err) {
+        const text = render.executeIn(allocator, &.{ .circuit = &view.scan(), .clocked = clocked, .module_name = null, .skid_buffer = null, .multi_cycle_div = null }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };

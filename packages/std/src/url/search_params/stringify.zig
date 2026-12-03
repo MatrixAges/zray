@@ -1,4 +1,5 @@
 const std = @import("std");
+const fast = @import("bytes_backend");
 const abi = @import("zxc_abi").native.@"std:url/search_params";
 
 pub fn stringify(allocator: std.mem.Allocator, input: []const abi.Entry) ![]const u8 {
@@ -17,7 +18,7 @@ pub fn stringify(allocator: std.mem.Allocator, input: []const abi.Entry) ![]cons
 }
 
 fn encode(allocator: std.mem.Allocator, output: *std.ArrayList(u8), input: []const u8) !void {
-    if (!std.unicode.utf8ValidateSlice(input)) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(input)) return error.InvalidUtf8;
 
     const hex = "0123456789ABCDEF";
 

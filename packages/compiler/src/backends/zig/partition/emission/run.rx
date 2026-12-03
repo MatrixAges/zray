@@ -10,43 +10,26 @@
     <Call
         fn="scan"
         in={{
-            sources: $in.files.bodies,
+            imports: $in.function_imports,
+            variants: $in.function_variants,
+            inline_names: $in.function_inline_names,
             index: $ctx.path_index
         }}
     />
 
-    <If on={$ctx.scan.status != Partition.Status.Valid}>
-        <Return
-            value={{
-                status: $ctx.scan.status
-            }}
-        />
-    </If>
-
     <Call
-        fn="support_batch"
-        in={[
-            $in.support,
-            $ctx.path_index
-        ]}
+        fn="support"
+        in={{
+            imports: $in.support_imports,
+            variants: $in.function_variants,
+            index: $ctx.path_index
+        }}
     />
-
-    <Call fn="../scanning/batch" />
-
-    <If on={$ctx.batch.status != Partition.Status.Valid}>
-        <Return
-            value={{
-                status: $ctx.batch.status
-            }}
-        />
-    </If>
-
-    <Call fn="support" in={$ctx.batch.rows} />
 
     <Call
         module="../layout/plan"
         in={{
-            ...$ctx.scan.columns,
+            ...$ctx.scan,
             ...$ctx.support,
             paths: $ctx.path_keys,
             ...$in.pick([

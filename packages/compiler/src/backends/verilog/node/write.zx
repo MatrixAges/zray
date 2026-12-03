@@ -10,11 +10,15 @@ import type { Wire as Input } from "./model"
 export type Output = string
 
 export default function (in: Input): Output {
-    const head = declaration(in)
     const kind = in.node.kind
 
+    if (kind == Kind.Binary) {
+        return `${binary(in)}${wire_end}`
+    }
+
+    const head = declaration(in)
+
     const body = match (kind) {
-        Kind.Binary => binary(in),
         Kind.Extend => extend(in),
         _ => scalar(in)
     }

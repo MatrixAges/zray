@@ -129,10 +129,20 @@ fn restore(state: api.Blake3State) error{InvalidState}!Blake3 {
     if (block_len > Blake3.block_length or blocks >= chunk_bytes / Blake3.block_length or
         stack_len > stack_capacity) return error.InvalidState;
 
-    // The last subtree can be left as two stack nodes when there is no partial chunk.
-    const stack_expected = @popCount(counter) + @intFromBool(block_len == 0 and counter != 0);
+    // With an empty partial chunk after complete subtrees, std.crypto.hash.Blake3 defers
+    // cv_stack merging until the next push or final, leaving 1..@ctz(counter) extra nodes.
+    const pop_count: u8 = @popCount(counter);
 
-    if (stack_len != stack_expected or (block_len == 0 and (blocks != 0 or counter % 2 != 0)))
+    const valid_stack = if (block_len == 0)
+        blocks == 0 and counter % 2 == 0 and if (counter == 0)
+            stack_len == 0
+        else
+            stack_len >= pop_count + 1 and stack_len <= pop_count + @as(u8, @ctz(counter))
+
+    else
+        stack_len == pop_count;
+
+    if (!valid_stack)
         return error.InvalidState;
 
     var hash = Blake3.init(.{});

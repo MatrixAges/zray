@@ -52,6 +52,14 @@
             <Return value={$ctx.return_result} />
         </Case>
 
+        <Case value={Codec.Kind.TaggedUnion}>
+            <Call fn="read_union_tag" in={$in} />
+
+            <Call fn="read_union_variants" />
+
+            <Return value={$ctx.read_union_variants} />
+        </Case>
+
         <Default>
             <Call fn="unsupported" in={$in} />
 

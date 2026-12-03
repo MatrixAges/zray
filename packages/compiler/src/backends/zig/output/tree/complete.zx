@@ -24,17 +24,17 @@ export default function (in: Input): Output {
         return: state => state.files
     })
 
-    const { original, sections } = assembled
+    const { original } = assembled
 
     const partition: Partition? = match {
         original == null => null,
         _ => {
             ...original,
             count: partitions,
-            support: {
-                first: sections.support,
-                end: sections.signatures
-            }
+            function_imports: assembled.function_imports,
+            function_variants: assembled.function_variants,
+            function_inline_names: assembled.function_inline_names,
+            support_imports: assembled.support_imports
         }
     }
 

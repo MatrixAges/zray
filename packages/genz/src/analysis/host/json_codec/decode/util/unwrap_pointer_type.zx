@@ -1,0 +1,54 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../../ast/context/binary"
+import builtin from "../../../../../ast/context/builtin"
+import conditional from "../../../../../ast/context/conditional"
+import text from "../../../../../ast/context/text"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K
+} from "../../../../../printer/model/expressions"
+import childType from "./child_type"
+
+import type { State, Node } from "../../../../../ast/context/model"
+
+export type Input = {
+    state: State,
+    target: u32
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const info = builtin({
+        state: in.state,
+        name: Builtin.TypeInfo,
+        arguments: [in.target]
+    })
+
+    const ptr_tag = text({
+        state: info.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("pointer")
+    })
+
+    const is_ptr = binary({
+        state: ptr_tag.state,
+        operator: B.Equal,
+        left: info.id,
+        right: ptr_tag.id
+    })
+
+    const child = childType({
+        state: is_ptr.state,
+        target: in.target
+    })
+
+    return conditional({
+        state: child.state,
+        condition: is_ptr.id,
+        yes: child.id,
+        no: in.target
+    })
+}

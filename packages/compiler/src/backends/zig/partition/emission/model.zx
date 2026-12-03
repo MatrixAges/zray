@@ -1,16 +1,21 @@
 import type { Input as Layout } from "../layout/model"
 import type { State, Output as Placement } from "../placement/model"
-import type { Batch, Status } from "../scanning/model"
 
-export { Status } from "../scanning/model"
+export enum Status {
+    Valid,
+    UnterminatedImport,
+    UnsupportedFunctionReference,
+    MissingFunctionFile
+}
 
 export type Scan = Layout.Pick("callees", "variants", "inline_names")
 
-export type Support = Batch.Pick("sources", "first", "end")
-
 export type Input = Layout.Pick("sizes", "count") & {
     files: State,
-    support: Support
+    function_imports: string[][],
+    function_variants: string[][],
+    function_inline_names: string[][],
+    support_imports: string[][]
 }
 
 export type Output = {

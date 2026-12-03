@@ -1,0 +1,56 @@
+import integers from "std:integer"
+
+import { DeclarationsKind } from "../../../../../genz/printer/model/declarations"
+
+import type { Ast } from "../../../../../genz/printer/model"
+import type { Work } from "./model"
+
+export type Input = {
+    ast: Ast,
+    start: u32,
+    len: u32,
+    work: Work
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const first = integers.widen(in.start)
+    const end = first + integers.widen(in.len)
+
+    return loop({
+        row: first,
+        decls: in.work.decls,
+        shadows: in.work.shadows
+    }, {
+        while: state => state.row < end,
+        next: state => {
+            const tag = in.ast.declarations.tags[state.row]
+            const slot = integers.widen(in.ast.declarations.offsets[state.row])
+
+            state.decls = state.decls.push(integers.narrow(state.row))[0]
+
+            if (tag == DeclarationsKind.Constant) {
+                state.shadows = state.shadows.push(
+                    in.ast.declarations.constant_name[slot]
+                )[0]
+            } else if (tag == DeclarationsKind.Variable) {
+                state.shadows = state.shadows.push(
+                    in.ast.declarations.variable_name[slot]
+                )[0]
+            } else if (tag == DeclarationsKind.Function) {
+                state.shadows = state.shadows.push(
+                    in.ast.declarations.function_name[slot]
+                )[0]
+            }
+
+            state.row += 1
+        },
+        return: state => ({
+            exprs: in.work.exprs,
+            decls: state.decls,
+            stmts: in.work.stmts,
+            shadows: state.shadows
+        })
+    })
+}

@@ -1,0 +1,314 @@
+import integers from "std:integer"
+
+import addOp from "./add"
+import mask from "./mask"
+import { ArithOp, BitOp, full_word, sign_clear_mask } from "./model"
+import traits from "./traits"
+
+import type { WideInt } from "./model"
+
+export type Input = {
+    op: BitOp,
+    left: WideInt,
+    right: WideInt
+}
+
+export type Output = WideInt
+
+export default function (in: Input): Output {
+    const { op, left, right } = in
+
+    const width = left.width
+
+    if (op == BitOp.And) {
+        return mask({
+            width,
+            l0: integers.andBits(left.l0, right.l0),
+            l1: integers.andBits(left.l1, right.l1),
+            l2: integers.andBits(left.l2, right.l2),
+            l3: integers.andBits(left.l3, right.l3)
+        })
+    }
+
+    if (op == BitOp.Or) {
+        return mask({
+            width,
+            l0: integers.orBits(left.l0, right.l0),
+            l1: integers.orBits(left.l1, right.l1),
+            l2: integers.orBits(left.l2, right.l2),
+            l3: integers.orBits(left.l3, right.l3)
+        })
+    }
+
+    if (op == BitOp.Xor) {
+        return mask({
+            width,
+            l0: integers.xorBits(left.l0, right.l0),
+            l1: integers.xorBits(left.l1, right.l1),
+            l2: integers.xorBits(left.l2, right.l2),
+            l3: integers.xorBits(left.l3, right.l3)
+        })
+    }
+
+    const w = integers.widenShort(width)
+
+    const zero_val: WideInt = {
+        width,
+        l0: 0,
+        l1: 0,
+        l2: 0,
+        l3: 0
+    }
+
+    if (op == BitOp.Mul) {
+        return loop({
+            acc: zero_val,
+            lhs: left,
+            rhs: right,
+            steps: w
+        }, {
+            while: s => s.steps > 0,
+            next: s => {
+                if (integers.andBits(s.rhs.l0, 1) != 0) {
+                    s.acc = addOp({
+                        op: ArithOp.Add,
+                        left: s.acc,
+                        right: s.lhs
+                    })
+                }
+
+                const c0 = integers.shiftRight(s.lhs.l0, 63)
+                const c1 = integers.shiftRight(s.lhs.l1, 63)
+                const c2 = integers.shiftRight(s.lhs.l2, 63)
+
+                s.lhs = mask({
+                    width,
+                    l0:
+                        integers.shiftLeft(
+                            integers.andBits(
+                                s.lhs.l0,
+                                sign_clear_mask
+                            ),
+                            1
+                        ),
+                    l1: integers.orBits(
+                        integers.shiftLeft(
+                            integers.andBits(
+                                s.lhs.l1,
+                                sign_clear_mask
+                            ),
+                            1
+                        ),
+                        c0
+                    ),
+                    l2: integers.orBits(
+                        integers.shiftLeft(
+                            integers.andBits(
+                                s.lhs.l2,
+                                sign_clear_mask
+                            ),
+                            1
+                        ),
+                        c1
+                    ),
+                    l3: integers.orBits(
+                        integers.shiftLeft(
+                            integers.andBits(
+                                s.lhs.l3,
+                                sign_clear_mask
+                            ),
+                            1
+                        ),
+                        c2
+                    )
+                })
+
+                const b1 = integers.shiftLeft(integers.andBits(s.rhs.l1, 1), 63)
+                const b2 = integers.shiftLeft(integers.andBits(s.rhs.l2, 1), 63)
+                const b3 = integers.shiftLeft(integers.andBits(s.rhs.l3, 1), 63)
+
+                s.rhs = mask({
+                    width,
+                    l0: integers.orBits(integers.shiftRight(s.rhs.l0, 1), b1),
+                    l1: integers.orBits(integers.shiftRight(s.rhs.l1, 1), b2),
+                    l2: integers.orBits(integers.shiftRight(s.rhs.l2, 1), b3),
+                    l3: integers.shiftRight(s.rhs.l3, 1)
+                })
+                s.steps -= 1
+            },
+            return: s => s.acc
+        })
+    }
+
+    const r_hi_nz = right.l1 != 0 || right.l2 != 0 || right.l3 != 0
+
+    if (r_hi_nz || right.l0 >= w) {
+        if (op == BitOp.Ashr && traits(left).sign_bit) {
+            return mask({
+                width,
+                l0: full_word,
+                l1: full_word,
+                l2: full_word,
+                l3: full_word
+            })
+        }
+
+        return zero_val
+    }
+
+    if (op == BitOp.Shl) {
+        return loop({
+            val: left,
+            rem: right.l0
+        }, {
+            while: s => s.rem > 0,
+            next: s => {
+                const c0 = integers.shiftRight(s.val.l0, 63)
+                const c1 = integers.shiftRight(s.val.l1, 63)
+                const c2 = integers.shiftRight(s.val.l2, 63)
+
+                s.val = mask({
+                    width,
+                    l0:
+                        integers.shiftLeft(
+                            integers.andBits(
+                                s.val.l0,
+                                sign_clear_mask
+                            ),
+                            1
+                        ),
+                    l1: integers.orBits(
+                        integers.shiftLeft(
+                            integers.andBits(
+                                s.val.l1,
+                                sign_clear_mask
+                            ),
+                            1
+                        ),
+                        c0
+                    ),
+                    l2: integers.orBits(
+                        integers.shiftLeft(
+                            integers.andBits(
+                                s.val.l2,
+                                sign_clear_mask
+                            ),
+                            1
+                        ),
+                        c1
+                    ),
+                    l3: integers.orBits(
+                        integers.shiftLeft(
+                            integers.andBits(
+                                s.val.l3,
+                                sign_clear_mask
+                            ),
+                            1
+                        ),
+                        c2
+                    )
+                })
+                s.rem -= 1
+            },
+            return: s => s.val
+        })
+    }
+
+    const shifted = loop({
+        val: left,
+        rem: right.l0
+    }, {
+        while: s => s.rem > 0,
+        next: s => {
+            const b1 = integers.shiftLeft(integers.andBits(s.val.l1, 1), 63)
+            const b2 = integers.shiftLeft(integers.andBits(s.val.l2, 1), 63)
+            const b3 = integers.shiftLeft(integers.andBits(s.val.l3, 1), 63)
+
+            s.val = mask({
+                width,
+                l0: integers.orBits(integers.shiftRight(s.val.l0, 1), b1),
+                l1: integers.orBits(integers.shiftRight(s.val.l1, 1), b2),
+                l2: integers.orBits(integers.shiftRight(s.val.l2, 1), b3),
+                l3: integers.shiftRight(s.val.l3, 1)
+            })
+            s.rem -= 1
+        },
+        return: s => s.val
+    })
+
+    const plain_shift = op == BitOp.Lshr || right.l0 == 0
+
+    if (plain_shift || !traits(left).sign_bit) {
+        return shifted
+    }
+
+    const fill = loop({
+        val: mask({
+            width,
+            l0: full_word,
+            l1: full_word,
+            l2: full_word,
+            l3: full_word
+        }),
+        rem: w - right.l0
+    }, {
+        while: s => s.rem > 0,
+        next: s => {
+            const c0 = integers.shiftRight(s.val.l0, 63)
+            const c1 = integers.shiftRight(s.val.l1, 63)
+            const c2 = integers.shiftRight(s.val.l2, 63)
+
+            s.val = mask({
+                width,
+                l0:
+                    integers.shiftLeft(
+                        integers.andBits(
+                            s.val.l0,
+                            sign_clear_mask
+                        ),
+                        1
+                    ),
+                l1: integers.orBits(
+                    integers.shiftLeft(
+                        integers.andBits(
+                            s.val.l1,
+                            sign_clear_mask
+                        ),
+                        1
+                    ),
+                    c0
+                ),
+                l2: integers.orBits(
+                    integers.shiftLeft(
+                        integers.andBits(
+                            s.val.l2,
+                            sign_clear_mask
+                        ),
+                        1
+                    ),
+                    c1
+                ),
+                l3: integers.orBits(
+                    integers.shiftLeft(
+                        integers.andBits(
+                            s.val.l3,
+                            sign_clear_mask
+                        ),
+                        1
+                    ),
+                    c2
+                )
+            })
+            s.rem -= 1
+        },
+        return: s => s.val
+    })
+
+    return mask({
+        width,
+        l0: integers.orBits(shifted.l0, fill.l0),
+        l1: integers.orBits(shifted.l1, fill.l1),
+        l2: integers.orBits(shifted.l2, fill.l2),
+        l3: integers.orBits(shifted.l3, fill.l3)
+    })
+}

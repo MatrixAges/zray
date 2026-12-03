@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 
-import identifierName from "../lex/identifier_name"
 import privateName from "./private_name"
 
 import type { Catalog } from "../model"
@@ -31,7 +30,7 @@ export default function (in: Input): Output {
             const visible = exported[row] || shared
 
             if (selected && visible) {
-                const original = identifierName(bytes.fromText(names[row]))
+                const original = bytes.fromText(names[row])
                 const name = exported[row] ? original : privateName(original)
 
                 state.aliases = state.aliases.push({

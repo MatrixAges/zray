@@ -1,0 +1,102 @@
+import bytes from "std:bytes"
+
+import call from "../../../../ast/context/call"
+import standardField from "../../../../ast/context/standard_field"
+import text from "../../../../ast/context/text"
+import assignment from "../../../../ast/statements/builder/assignment"
+import branch from "../../../../ast/statements/builder/branch"
+import open from "../../../../ast/statements/builder/open"
+import { ExpressionsKind as K } from "../../../../printer/model/expressions"
+import { eql_name, err_duplicate, mem_name } from "./const"
+import fail from "./util/fail"
+
+import type { Scope } from "../../../../ast/statements/builder/model"
+import type { State } from "./model"
+import type { Output as Opened } from "./object_open"
+
+export type Input = {
+    opened: Opened,
+    state: State,
+    index: u64
+}
+
+export type Output = {
+    state: State,
+    scope: Scope,
+    cond: u32,
+    val_id: u32,
+    type_expr: u32
+}
+
+export default function (in: Input): Output {
+    const fname =
+        bytes.fromText(in.state.source.types.field_names[in.opened.first + in.index])
+
+    const lit = text({
+        state: in.state.context,
+        kind: K.String,
+        value: fname
+    })
+
+    const eql_fn = standardField({
+        state: lit.state,
+        path: [
+            mem_name,
+            eql_name
+        ]
+    })
+
+    const cond = call({
+        state: eql_fn.state,
+        callee: eql_fn.id,
+        arguments: [
+            in.opened.u8_t,
+            in.opened.key_id,
+            lit.id
+        ],
+        fallible: false
+    })
+
+    const f_sc = open(in.state.statements)
+    const dup_sc = open(f_sc.state)
+
+    const dup_fl = fail({
+        state: {
+            ...in.state,
+            context: cond.state,
+            statements: dup_sc.state
+        },
+        error: err_duplicate
+    })
+
+    const s_dup = branch({
+        scope: {
+            ...dup_sc,
+            state: dup_fl.statements
+        },
+        condition: in.opened.seen_ids[in.index]
+    })
+
+    const s_seen = assignment({
+        state: s_dup,
+        target: in.opened.seen_ids[in.index],
+        value: in.opened.true_lit
+    })
+
+    const s_mat = assignment({
+        state: s_seen,
+        target: in.opened.matched_id,
+        value: in.opened.true_lit
+    })
+
+    return {
+        state: {
+            ...dup_fl,
+            statements: s_mat
+        },
+        scope: f_sc,
+        cond: cond.id,
+        val_id: in.opened.val_ids[in.index],
+        type_expr: in.opened.field_type_exprs[in.index]
+    }
+}

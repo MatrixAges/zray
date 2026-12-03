@@ -21,7 +21,7 @@ export default function walk(in: Input): Output {
     const types = in.state.source.types
     const target = kind(types.kinds[index])
 
-    if (target == Kind.Task) {
+    if (target == Kind.Task || target == Kind.NativeReference) {
         return {
             ...state,
             supported: false
@@ -33,6 +33,7 @@ export default function walk(in: Input): Output {
         - or target == Kind.List
         - or target == Kind.Object
         - or target == Kind.Tuple
+        - or target == Kind.TaggedUnion
     )
 
     if (!composite) {

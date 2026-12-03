@@ -1,7 +1,6 @@
 import bytes from "std:bytes"
 
 import { types_file } from "../../assembly/const"
-import identifierName from "../lex/identifier_name"
 import privateName from "./private_name"
 
 import type { Batch } from "../model"
@@ -61,7 +60,7 @@ export default function (in: Input): Output {
     const facade = `../${types_file}`
 
     const imports = distinct.map(target => {
-        const name = identifierName(bytes.fromText(names[target]))
+        const name = bytes.fromText(names[target])
         const item: Alias = {
             name,
             path: facade,
@@ -81,7 +80,7 @@ export default function (in: Input): Output {
             const row = members[state.member]
 
             if (shared_private[row]) {
-                const name = identifierName(bytes.fromText(names[row]))
+                const name = bytes.fromText(names[row])
 
                 state.aliases = state.aliases.push({
                     name: privateName(name),

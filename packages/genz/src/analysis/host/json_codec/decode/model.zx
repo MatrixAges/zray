@@ -1,0 +1,35 @@
+import type { Table } from "core/type_table/model"
+import type { State as Context } from "../../../../ast/context/model"
+import type { Columns as Fields } from "../../../../ast/fields/model"
+import type { Columns as Breaks } from "../../../../ast/statements/builder/break_value"
+import type { Columns as Loops } from "../../../../ast/statements/builder/for_loop"
+import type { State as Statements } from "../../../../ast/statements/builder/model"
+
+export type Source = {
+    types: Table,
+    src: u32,
+    pos: u32,
+    allocator: u32,
+    label: u8[]
+}
+
+export type State = {
+    source: Source,
+    context: Context,
+    statements: Statements,
+    loops: Loops,
+    breaks: Breaks,
+    fields: Fields,
+    sequence: u64
+}
+
+export type Visit = {
+    state: State,
+    type_id: u32,
+    type_expr: u32
+}
+
+export type Result = {
+    state: State,
+    value: u32
+}

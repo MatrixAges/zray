@@ -1,0 +1,165 @@
+import { Operator } from "../../binary/model"
+import addOp from "../wide/add"
+import bitOp from "../wide/bitwise"
+import cmpOp from "../wide/compare"
+import divOp from "../wide/div"
+import { ArithOp, BitOp, CompareOp, DivOp } from "../wide/model"
+import traits from "../wide/traits"
+
+import type { WideInt } from "../wide/model"
+
+export type Input = {
+    op: Operator,
+    left: WideInt,
+    right: WideInt
+}
+
+export type Output = WideInt?
+
+export default function (in: Input): Output {
+    const { op, left, right } = in
+
+    if (op == Operator.logical_and || op == Operator.logical_or) {
+        const lt = !traits(left).is_zero
+        const rt = !traits(right).is_zero
+        const v = op == Operator.logical_and ? lt && rt : lt || rt
+
+        return {
+            width: 1,
+            l0: v ? 1 : 0,
+            l1: 0,
+            l2: 0,
+            l3: 0
+        }
+    }
+
+    if (op == Operator.add) {
+        return addOp({
+            op: ArithOp.Add,
+            left,
+            right
+        })
+    }
+
+    if (op == Operator.subtract) {
+        return addOp({
+            op: ArithOp.Sub,
+            left,
+            right
+        })
+    }
+
+    if (op == Operator.multiply) {
+        return bitOp({
+            op: BitOp.Mul,
+            left,
+            right
+        })
+    }
+
+    if (op == Operator.unsigned_divide) {
+        return divOp({
+            op: DivOp.Udiv,
+            left,
+            right
+        })
+    }
+
+    if (op == Operator.signed_divide) {
+        return divOp({
+            op: DivOp.Sdiv,
+            left,
+            right
+        })
+    }
+
+    if (op == Operator.unsigned_remainder) {
+        return divOp({
+            op: DivOp.Urem,
+            left,
+            right
+        })
+    }
+
+    if (op == Operator.signed_remainder) {
+        return divOp({
+            op: DivOp.Srem,
+            left,
+            right
+        })
+    }
+
+    if (op == Operator.bit_and) {
+        return bitOp({
+            op: BitOp.And,
+            left,
+            right
+        })
+    }
+
+    if (op == Operator.bit_or) {
+        return bitOp({
+            op: BitOp.Or,
+            left,
+            right
+        })
+    }
+
+    if (op == Operator.bit_xor) {
+        return bitOp({
+            op: BitOp.Xor,
+            left,
+            right
+        })
+    }
+
+    if (op == Operator.shift_left) {
+        return bitOp({
+            op: BitOp.Shl,
+            left,
+            right
+        })
+    }
+
+    if (op == Operator.unsigned_shift_right) {
+        return bitOp({
+            op: BitOp.Lshr,
+            left,
+            right
+        })
+    }
+
+    if (op == Operator.signed_shift_right) {
+        return bitOp({
+            op: BitOp.Ashr,
+            left,
+            right
+        })
+    }
+
+    const cmp = match op {
+        Operator.equal => CompareOp.Eql,
+        Operator.unsigned_less => CompareOp.Ult,
+        Operator.unsigned_less_equal => CompareOp.Ule,
+        Operator.unsigned_greater => CompareOp.Ugt,
+        Operator.unsigned_greater_equal => CompareOp.Uge,
+        Operator.signed_less => CompareOp.Slt,
+        Operator.signed_less_equal => CompareOp.Sle,
+        Operator.signed_greater => CompareOp.Sgt,
+        _ => CompareOp.Sge
+    }
+
+    const b = cmpOp({
+        op: cmp,
+        left,
+        right
+    })
+
+    return {
+        width: 1,
+        l0: b ? 1 : 0,
+        l1: 0,
+        l2: 0,
+        l3: 0
+    }
+}

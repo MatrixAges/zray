@@ -10,10 +10,12 @@ import binding from "../../../../ast/statements/builder/binding"
 import invoke from "../../tree/invoke"
 import {
     std_name,
+    api_name,
     env_name,
     heap_name,
-    page_allocator_name,
+    host_allocator_name,
     arena_name,
+    sync_arena_name,
     arena_type,
     release_name
 } from "../context/const"
@@ -38,9 +40,8 @@ export default function (in: Input): Output {
             }
         },
         path: [
-            std_name,
-            heap_name,
-            page_allocator_name,
+            api_name,
+            host_allocator_name,
             create_name
         ],
         arguments: [context_type_node.id],
@@ -67,9 +68,8 @@ export default function (in: Input): Output {
     const allocator = path({
         state: target.state,
         path: [
-            std_name,
-            heap_name,
-            page_allocator_name
+            api_name,
+            host_allocator_name
         ]
     })
 
@@ -99,13 +99,20 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
+    const sync_arena_field = field({
+        table: arena_field,
+        name: bytes.fromText(sync_arena_name),
+        value: arena.id,
+        comptime_parameter: false
+    })
+
     const environment = path({
         state: arena.state.ast.context,
         path: [env_name]
     })
 
     const env_field = field({
-        table: arena_field,
+        table: sync_arena_field,
         name: bytes.fromText(env_name),
         value: environment.id,
         comptime_parameter: false
@@ -114,7 +121,7 @@ export default function (in: Input): Output {
     const initialized = object({
         state: environment.state,
         first: integers.narrow(in.tree.ast.fields.name.length),
-        count: 2
+        count: 3
     })
 
     const stored = assignment({

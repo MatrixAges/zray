@@ -1,0 +1,158 @@
+import integers from "std:integer"
+import {
+    scalar_void,
+    scalar_bool,
+    scalar_u8,
+    scalar_u16,
+    scalar_u32,
+    scalar_u64,
+    scalar_i32,
+    scalar_i64
+} from "core/type_table/const"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table as Types } from "core/type_table/model"
+import type { ScalarInfo } from "./model"
+
+export type Input = {
+    types: Types,
+    type_id: u32,
+    allow_enum: bool
+}
+
+export type Output = ScalarInfo
+
+export default function (in: Input): Output {
+    const { types, type_id, allow_enum } = in
+
+    const row = integers.widen(type_id)
+    const k = typeKind(types.kinds[row])
+
+    if (k == Kind.Enumeration && allow_enum) {
+        const members = integers.widen(types.second[row])
+
+        const bits = match members <= 2 {
+            true => 1,
+            _ => loop({
+                b: 1,
+                rem: members - 1
+            }, {
+                while: s => s.rem > 1,
+                next: s => {
+                    s.rem = s.rem / 2
+                    s.b += 1
+                },
+                return: s => s.b
+            })
+        }
+
+        return {
+            width: integers.narrowShort(bits),
+            boolean: false,
+            signed: false,
+            valid: true,
+            is_void: false
+        }
+    }
+
+    if (k != Kind.Scalar) {
+        return {
+            width: 0,
+            boolean: false,
+            signed: false,
+            valid: false,
+            is_void: false
+        }
+    }
+
+    const code = types.first[row]
+
+    if (code == scalar_void) {
+        return {
+            width: 0,
+            boolean: false,
+            signed: false,
+            valid: true,
+            is_void: true
+        }
+    }
+
+    if (code == scalar_bool) {
+        return {
+            width: 1,
+            boolean: true,
+            signed: false,
+            valid: true,
+            is_void: false
+        }
+    }
+
+    if (code == scalar_u8) {
+        return {
+            width: 8,
+            boolean: false,
+            signed: false,
+            valid: true,
+            is_void: false
+        }
+    }
+
+    if (code == scalar_u16) {
+        return {
+            width: 16,
+            boolean: false,
+            signed: false,
+            valid: true,
+            is_void: false
+        }
+    }
+
+    if (code == scalar_u32) {
+        return {
+            width: 32,
+            boolean: false,
+            signed: false,
+            valid: true,
+            is_void: false
+        }
+    }
+
+    if (code == scalar_u64) {
+        return {
+            width: 64,
+            boolean: false,
+            signed: false,
+            valid: true,
+            is_void: false
+        }
+    }
+
+    if (code == scalar_i32) {
+        return {
+            width: 32,
+            boolean: false,
+            signed: true,
+            valid: true,
+            is_void: false
+        }
+    }
+
+    if (code == scalar_i64) {
+        return {
+            width: 64,
+            boolean: false,
+            signed: true,
+            valid: true,
+            is_void: false
+        }
+    }
+
+    return {
+        width: 0,
+        boolean: false,
+        signed: false,
+        valid: false,
+        is_void: false
+    }
+}

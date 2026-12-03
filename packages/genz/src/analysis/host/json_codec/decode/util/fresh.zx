@@ -1,0 +1,28 @@
+import bytes from "std:bytes"
+
+import integerText from "../../../../../printer/text/integer"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    prefix: string
+}
+
+export type Output = {
+    state: State,
+    name: u8[]
+}
+
+export default function (in: Input): Output {
+    return {
+        state: {
+            ...in.state,
+            sequence: in.state.sequence + 1
+        },
+        name: integerText({
+            output: bytes.fromText(in.prefix),
+            value: in.state.sequence
+        })
+    }
+}

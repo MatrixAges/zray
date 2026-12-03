@@ -1,33 +1,36 @@
 import bytes from "std:bytes"
 
-import emptyObject from "../../../../ast/context/empty_object"
-import invoke from "../../../../ast/context/invoke"
 import path from "../../../../ast/context/path"
+import tryValue from "../../../../ast/context/try_value"
 import block from "../../../../ast/expressions/block"
 import binding from "../../../../ast/statements/builder/binding"
 import breakValue from "../../../../ast/statements/builder/break_value"
 import close from "../../../../ast/statements/builder/close"
 import open from "../../../../ast/statements/builder/open"
+import decode from "../../json_codec/decode"
 import {
     allocator_name,
     application_name,
     input_name,
     input_type,
-    json_name,
-    parse_name,
-    source_name,
-    standard_name
+    source_name
 } from "../const"
 import stdinSource from "./stdin"
 
-import type { State as Input, State as Output } from "../model"
+import type { Table } from "core/type_table/model"
+import type { State, State as Output } from "../model"
+
+export type Input = {
+    state: State,
+    types: Table,
+    input_type: u32
+}
 
 export default function (in: Input): Output {
-    const resolved = stdinSource(in)
-    const options = emptyObject(resolved.state.context)
+    const resolved = stdinSource(in.state)
 
     const target = path({
-        state: options.state,
+        state: resolved.state.context,
         path: [
             application_name,
             input_type
@@ -44,23 +47,25 @@ export default function (in: Input): Output {
         path: [source_name]
     })
 
-    const parsed = invoke({
-        state: source.state,
-        path: [
-            standard_name,
-            json_name,
-            parse_name
-        ],
-        arguments: [
-            target.id,
-            allocator.id,
-            source.id,
-            options.id
-        ],
-        fallible: true
+    const decoded = decode({
+        types: in.types,
+        type_id: in.input_type,
+        type_expr: target.id,
+        source_expr: source.id,
+        allocator: allocator.id,
+        context: source.state,
+        statements: resolved.state.statements,
+        loops: resolved.state.loops,
+        breaks: resolved.state.breaks,
+        fields: resolved.state.fields
     })
 
-    const outer = open(resolved.state.statements)
+    const parsed = tryValue({
+        state: decoded.context,
+        value: decoded.id
+    })
+
+    const outer = open(decoded.statements)
 
     const bound = binding({
         state: outer.state,
@@ -71,7 +76,7 @@ export default function (in: Input): Output {
 
     const exited = breakValue({
         state: bound,
-        columns: resolved.state.breaks,
+        columns: decoded.breaks,
         label: bytes.fromText(input_name),
         value: parsed.id
     })
@@ -98,7 +103,9 @@ export default function (in: Input): Output {
             root_tags: outer.parent_tags,
             root_offsets: outer.parent_offsets
         },
+        loops: decoded.loops,
         breaks: exited.columns,
+        fields: decoded.fields,
         parsed_input: value.id
     }
 }

@@ -1,6 +1,6 @@
 import type { ReadColumn, TextColumn } from "memory"
+import type { Status } from "../../partition/emission/model"
 import type { Job } from "../../partition/placement/model"
-import type { Status } from "../../partition/scanning/model"
 import type { File, Input as AssemblyInput } from "../assembly/model"
 import type { OriginalFunctions } from "../inventory/model"
 
@@ -12,6 +12,7 @@ export type Input = {
     paths: TextColumn,
     bodies: TextColumn,
     companions: TextColumn,
+    public_imports: ReadColumn,
     signatures?: string,
     partitions: u32
 }
@@ -43,10 +44,10 @@ export type Render = OriginalFunctions.Pick("paths", "names") & {
 
 export type Partition = OriginalFunctions & {
     count: u32,
-    support: {
-        first: u64,
-        end: u64
-    }
+    function_imports: string[][],
+    function_variants: string[][],
+    function_inline_names: string[][],
+    support_imports: string[][]
 }
 
 export type Public = {

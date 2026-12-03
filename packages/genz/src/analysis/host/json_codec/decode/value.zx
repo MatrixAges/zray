@@ -1,0 +1,196 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import integerText from "../../../../printer/text/integer"
+import { byte_comma } from "./const"
+import decodeEnum from "./enumeration"
+import expectByte from "./expect_byte"
+import decodeFallback from "./fallback"
+import closeList from "./list_close"
+import openList from "./list_open"
+import closeObject from "./object_close"
+import closeObjectField from "./object_field_close"
+import openObjectField from "./object_field_open"
+import openObject from "./object_open"
+import closeOptional from "./optional_close"
+import openOptional from "./optional_open"
+import decodeScalar from "./scalar"
+import closeTuple from "./tuple_close"
+import openTuple from "./tuple_open"
+import fieldType from "./util/field_type"
+import unwrapPointerType from "./util/unwrap_pointer_type"
+
+import type { Visit as Input, Result as Output } from "./model"
+
+export default function decodeValue(in: Input): Output {
+    const types = in.state.source.types
+    const row = integers.widen(in.type_id)
+    const category = kind(types.kinds[row])
+
+    if (category == Kind.Scalar) {
+        return decodeScalar({
+            state: in.state,
+            scalar: types.first[row],
+            type_expr: in.type_expr
+        })
+    }
+
+    if (category == Kind.Enumeration) {
+        return decodeEnum({
+            state: in.state,
+            type_expr: in.type_expr
+        })
+    }
+
+    if (category == Kind.Optional) {
+        const opened = openOptional({
+            state: in.state,
+            type_expr: in.type_expr
+        })
+
+        const inner = decodeValue({
+            state: opened.state,
+            type_id: types.first[row],
+            type_expr: opened.inner_type_expr
+        })
+
+        return closeOptional({
+            opened,
+            state: inner.state,
+            value: inner.value
+        })
+    }
+
+    if (category == Kind.List) {
+        const opened = openList({
+            state: in.state,
+            type_expr: in.type_expr
+        })
+
+        const elem = decodeValue({
+            state: opened.state,
+            type_id: types.first[row],
+            type_expr: opened.elem_type_expr
+        })
+
+        return closeList({
+            opened,
+            state: elem.state,
+            value: elem.value
+        })
+    }
+
+    if (category == Kind.Tuple) {
+        const first = integers.widen(types.first[row])
+        const count = integers.widen(types.second[row])
+        const started = openTuple(in.state)
+
+        const val_t = unwrapPointerType({
+            state: started.context,
+            target: in.type_expr
+        })
+
+        const empty_ids: u32[] = []
+
+        const built = loop({
+            state: {
+                ...started,
+                context: val_t.state
+            },
+            index: 0,
+            values: empty_ids
+        }, {
+            while: cur => cur.index < count,
+            next: cur => {
+                const st_sep = match {
+                    cur.index > 0 => expectByte({
+                        state: cur.state,
+                        byte: byte_comma
+                    }),
+                    _ => cur.state
+                }
+                const fname = integerText({
+                    output: [],
+                    value: cur.index
+                })
+                const ft = fieldType({
+                    state: st_sep.context,
+                    target: val_t.id,
+                    name: fname
+                })
+
+                const elem = decodeValue({
+                    state: {
+                        ...st_sep,
+                        context: ft.state
+                    },
+                    type_id: types.children[first + cur.index],
+                    type_expr: ft.id
+                })
+
+                cur.state = elem.state
+                cur.values = cur.values.push(elem.value)[0]
+                cur.index += 1
+            },
+            return: cur => cur
+        })
+
+        return closeTuple({
+            state: built.state,
+            type_expr: in.type_expr,
+            value_type: val_t.id,
+            values: built.values
+        })
+    }
+
+    if (category == Kind.Object) {
+        const first = integers.widen(types.first[row])
+        const count = integers.widen(types.second[row])
+
+        const opened = openObject({
+            state: in.state,
+            type_expr: in.type_expr,
+            first,
+            count
+        })
+
+        const filled = loop({
+            state: opened.state,
+            index: 0
+        }, {
+            while: cur => cur.index < count,
+            next: cur => {
+                const fld = openObjectField({
+                    opened,
+                    state: cur.state,
+                    index: cur.index
+                })
+
+                const val = decodeValue({
+                    state: fld.state,
+                    type_id: types.field_types[first + cur.index],
+                    type_expr: fld.type_expr
+                })
+
+                cur.state = closeObjectField({
+                    field: fld,
+                    state: val.state,
+                    value: val.value
+                })
+                cur.index += 1
+            },
+            return: cur => cur.state
+        })
+
+        return closeObject({
+            opened,
+            state: filled
+        })
+    }
+
+    return decodeFallback({
+        state: in.state,
+        type_expr: in.type_expr
+    })
+}

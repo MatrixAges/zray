@@ -1,3 +1,4 @@
+import encoding from "std:encoding"
 import integers from "std:integer"
 import strings from "std:string"
 
@@ -34,8 +35,14 @@ export default function (in: Input): Output {
                     next: cursor => {
                         const current = cursor.current
                         const parent = in.parents[current]
+                        const prefix = match {
+                            parent != null => in.lengths[integers.widen(parent)],
+                            _ => 0
+                        }
+                        const count = in.lengths[current] - prefix
+                        const part = encoding.sliceBytes(in.parts[current], 0, count)
 
-                        cursor.parts = cursor.parts.push(in.parts[current])[0]
+                        cursor.parts = cursor.parts.push(part)[0]
 
                         if (parent == null) {
                             cursor.active = false

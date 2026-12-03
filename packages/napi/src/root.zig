@@ -1,5 +1,6 @@
 pub const api = @import("api.zig");
 pub const read = @import("read.zig").read;
+pub const readBorrowed = @import("read.zig").readBorrowed;
 pub const write = @import("write.zig").write;
 pub const check = @import("value.zig").check;
 

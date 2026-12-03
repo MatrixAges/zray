@@ -17,11 +17,10 @@ import {
     hooked_name,
     state_field,
     deinit_name,
-    std_name,
-    heap_name,
-    page_allocator_name,
+    host_allocator_name,
     destroy_name,
-    arena_name
+    arena_name,
+    sync_arena_name
 } from "./const"
 import invoke from "./invoke"
 import method from "./method"
@@ -166,12 +165,22 @@ export default function (in: Input): Output {
         discard: false
     })
 
-    const freed = invoke({
+    const sync_released = invoke({
         state: released,
         path: [
-            std_name,
-            heap_name,
-            page_allocator_name,
+            self_name,
+            sync_arena_name,
+            deinit_name
+        ],
+        arguments: [],
+        discard: false
+    })
+
+    const freed = invoke({
+        state: sync_released,
+        path: [
+            api_name,
+            host_allocator_name,
             destroy_name
         ],
         arguments: [receiver.id],
