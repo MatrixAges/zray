@@ -11,8 +11,6 @@ export enum Group {
 }
 
 export type InputsResponse = Response.Pick(
-    "input_snapshot_accept",
-    "input_snapshot_seal",
     "input_snapshot_digest",
     "input_file_update",
     "input_file_retire",
@@ -74,8 +72,6 @@ export type EmissionResponse = Response.Pick(
 
 export type InputsRequest = Request.Pick(
     "op",
-    "input_snapshot_accept",
-    "input_snapshot_seal",
     "input_snapshot_digest",
     "input_file_update",
     "input_file_retire",
@@ -144,8 +140,6 @@ export type Output = Group
 
 export default function group(in: Input): Output {
     return match in {
-        Operation.InputSnapshotAccept => Group.Inputs,
-        Operation.InputSnapshotSeal => Group.Inputs,
         Operation.InputSnapshotDigest => Group.Inputs,
         Operation.InputFileUpdate => Group.Inputs,
         Operation.InputFileRetire => Group.Inputs,

@@ -497,10 +497,6 @@ pub const Sources = struct {
             try frame.generate(gen_count, pending);
 
             if (pending) |positions| {
-                for (positions, frame.results) |row, result| {
-                    sources[@intCast(row)] = result.owned.?;
-                }
-
                 try frame.commit(positions);
             } else {
                 const pub_sources = zx.memory.borrowReadColumn(?[]const u8, "source", frame.results);
@@ -609,12 +605,33 @@ pub const Sources = struct {
         fn commit(self: *const Frame, positions: []const u64) std.mem.Allocator.Error!void {
             const cached = &self.cached.?;
 
-            for (positions, self.results) |row, *result| {
+            for (positions, self.results, 0..) |row, *result, i| {
                 const found = cached.lookups[@intCast(row)];
+                const source = result.owned.?;
+
+                if (cached.cache.entries.getPtr(found.name)) |existing| {
+                    if (std.mem.eql(u8, &existing.key, &found.key) and std.mem.eql(u8, existing.source, source)) {
+                        self.sources[@intCast(row)] = existing.source;
+                        std.heap.smp_allocator.free(source);
+
+                        result.source = null;
+                        result.owned = null;
+
+                        continue;
+                    }
+
+                    for (positions[0..i]) |earlier| {
+                        const slot = &self.sources[@intCast(earlier)];
+
+                        if (slot.*.ptr == existing.source.ptr) slot.* = try self.owned.dupe(u8, existing.source);
+                    }
+                }
 
                 cached.cache.generated += 1;
 
-                try cached.cache.putShared(found.name, found.key, result.owned.?);
+                try cached.cache.putShared(found.name, found.key, source);
+
+                self.sources[@intCast(row)] = source;
 
                 result.source = null;
                 result.owned = null;
@@ -703,6 +720,19 @@ pub const Sources = struct {
             const step = indexing.executeIn(temporary, &step_input) catch |err| return generationError(err);
 
             if (step.ready.len == 0) break;
+
+            if (batch.cache) |cache| {
+                for (step.ready) |pos| {
+                    const index: usize = @intCast(pos);
+                    const name = batch.names.functions[@backingInt(units[index].id)];
+
+                    if (cache.entries.getPtr(name)) |existing| {
+                        for (sources, 0..) |*slot, idx| {
+                            if (idx != index and slot.*.ptr == existing.source.ptr) slot.* = try owned.dupe(u8, existing.source);
+                        }
+                    }
+                }
+            }
 
             generated_sources = try createJobs(owned, .{
                 .batch = batch,

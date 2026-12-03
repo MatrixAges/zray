@@ -273,13 +273,13 @@ pub const Snapshot = struct {
         }
     };
     pub fn open(allocator: std.mem.Allocator, bytes: []const u8) std.mem.Allocator.Error!?[]const u8 {
-        const accept = zx.facade.OperationWith(@import("generated_compiler_facade"), "InputSnapshotAccept", "input_snapshot_accept", .{ .wrap_out = true });
+        const accept = zx.facade.OperationWith(@import("generated_execution_compiler_facade"), "InputSnapshotAccept", "input_snapshot_accept", .{ .wrap_out = true });
 
         return accept.executeIn(allocator, bytes) catch |err| return envelopeFailure(err);
     }
     pub fn seal(payload: []const u8) ?Tag {
-        const rule = zx.facade.OperationWith(@import("generated_compiler_facade"), "InputSnapshotSeal", "input_snapshot_seal", .{ .wrap_out = true });
-        var buffer: [4096 + facade_scratch.compiler + facade_scratch.bytes(rule.Output)]u8 = undefined;
+        const rule = zx.facade.OperationWith(@import("generated_execution_compiler_facade"), "InputSnapshotSeal", "input_snapshot_seal", .{ .wrap_out = true });
+        var buffer: [4096 + facade_scratch.execution + facade_scratch.bytes(rule.Output)]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const tag = rule.executeIn(scratch.allocator(), payload) catch unreachable;
 

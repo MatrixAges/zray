@@ -532,11 +532,7 @@ const Unification = struct {
 
             switch (out.action) {
                 .Done => {
-                    if (out.publish) |effect| {
-                        const members = if (effect.members.len != 0) try graph.allocator.dupe(u32, effect.members) else &.{};
-
-                        try publishNode(graph, span, effect, members);
-                    }
+                    if (out.publish) |effect| try publishNode(graph, span, effect, try publishMembers(graph, effect));
 
                     return;
                 },
@@ -579,12 +575,7 @@ const Unification = struct {
 
                     try publishNode(graph, span, out.publish.?, @ptrCast(merged));
                 },
-                .Publish => {
-                    const effect = out.publish.?;
-                    const members = if (effect.members.len != 0) try graph.allocator.dupe(u32, effect.members) else &.{};
-
-                    try publishNode(graph, span, effect, members);
-                },
+                .Publish => try publishNode(graph, span, out.publish.?, try publishMembers(graph, out.publish.?)),
                 .Intern => {
                     const scan = out.scan.?;
                     const id = @backingInt(try graph.known(@fromBackingInt(scan.right), span));
@@ -597,6 +588,16 @@ const Unification = struct {
                 .Step => {},
             }
         }
+    }
+
+    fn publishMembers(graph: *Self, effect: anytype) std.mem.Allocator.Error![]const u32 {
+        if (effect.members.len == 0) return &.{};
+
+        const kind: Nodes.Kind = @fromBackingInt(@intCast(@backingInt(effect.kind)));
+
+        if (kind == .Object) return effect.members;
+
+        return graph.allocator.dupe(u32, effect.members);
     }
     fn publishNode(graph: *Self, span: zx.Span, effect: anytype, members: []const u32) zx.Error!void {
         const rows = graph.nodes.slice();

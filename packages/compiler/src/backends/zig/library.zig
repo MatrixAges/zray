@@ -699,6 +699,7 @@ pub const store_initializers = struct {
             const request = step.request orelse break;
 
             frame.current = frame.source(request, &frame.linked_source);
+            frame.entries[@intCast(step.cursor.?.row)].identity = frame.current.identity;
             frame.candidate = try frame.describe(frame.current);
             cursor = step.cursor;
         }
